@@ -13,6 +13,7 @@ import type {
   AdminAiUsageFilters,
   AdminAiUsageLogResponse,
   AdminAiUsageSummary,
+  AiChatTurn,
   AiHelperStatus,
   AiProviderFeature,
   AiReportPayload,
@@ -78,6 +79,12 @@ export const aiHelperApi = {
     return apiGet<AiHelperStatus>('/ai/status')
   },
   chatStream: apiChatStream,
+  chatHistory(page: number) {
+    return apiGet<PageResponse<AiChatTurn>>('/ai/chat/history', { params: { page, size: 5 } })
+  },
+  clearChats(latestAnswerId: number) {
+    return apiDelete<void>('/ai/chat/history', { params: { latestAnswerId } })
+  },
   xiaomeiReply(context: XiaomeiContext & { message: string }) {
     return apiPost<XiaomeiReply>('/ai/conversation/reply', context, AI_REQUEST_CONFIG)
   },

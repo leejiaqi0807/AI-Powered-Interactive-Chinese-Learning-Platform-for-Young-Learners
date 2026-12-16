@@ -5,7 +5,14 @@ import { deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { SupportStatus } from '@/types/ops'
 
-const api = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), create: vi.fn(), followUp: vi.fn(), solve: vi.fn() }))
+const api = vi.hoisted(() => ({
+  list: vi.fn(),
+  get: vi.fn(),
+  create: vi.fn(),
+  followUp: vi.fn(),
+  solve: vi.fn(),
+  screenshot: vi.fn(),
+}))
 vi.mock('@/api/ops', () => ({ supportApi: api }))
 
 import StudentSupportPage from './StudentSupportPage.vue'
@@ -20,6 +27,7 @@ function thread(number: number, status: SupportStatus = 'ANSWERED') {
       status,
       topic: 'ACCOUNT',
       createdAt,
+      updatedAt: createdAt,
       closesAt: status === 'ANSWERED' ? '2026-10-08T00:00:00Z' : null,
     },
     messages: [{ id: number + 1, body: 'Hello ' + number, fromSupport: false, createdAt }],
@@ -53,6 +61,23 @@ describe('My requests', () => {
     expect(wrapper.get<HTMLInputElement>('#ticket-subject').element.value).toBe('')
   })
 
+  it('preserves a hidden draft when navigation is cancelled and allows explicit discard', async () => {
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path)
+    await wrapper.get('#ticket-subject').setValue('Draft subject')
+    await router.push(path + '?request=101')
+    await flushPromises()
+    await router.push('/student/home')
+    await flushPromises()
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    await router.push(path)
+    expect(wrapper.get<HTMLInputElement>('#ticket-subject').element.value).toBe('Draft subject')
+    await router.push('/student/home')
+    await flushPromises()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/student/home')
+  })
+
   it('isolates drafts and ignores a late read after switching requests', async () => {
     const first = deferred()
     api.get.mockReturnValueOnce(first.promise)
@@ -72,6 +97,27 @@ describe('My requests', () => {
     expect(wrapper.get<HTMLTextAreaElement>('#ticket-body').element.value).toBe('My second request')
   })
 
+  it('retries a screenshot on its own thread and ignores its late error after navigation', async () => {
+    const ticket = thread(101, 'SOLVED')
+    const pending = deferred()
+    api.get.mockResolvedValueOnce({ ...ticket, messages: [{ ...ticket.messages[0], hasScreenshot: true }] })
+    api.screenshot.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(pending.promise)
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    const open = wrapper.get('[data-testid="ticket-screenshot"]')
+    await open.trigger('click')
+    await flushPromises()
+    expect(api.screenshot).toHaveBeenCalledWith(101, 102)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Could not open the screenshot')
+    await open.trigger('click')
+    expect(open.attributes('disabled')).toBeDefined()
+    await router.push(path + '?request=102')
+    pending.reject(new Error('late'))
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="ticket-screenshot"]').exists()).toBe(false)
+  })
+
   it('requires confirmation before closing a thread and keeps its history readable', async () => {
     api.solve.mockResolvedValue(thread(101, 'SOLVED'))
     const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
@@ -81,7 +127,7 @@ describe('My requests', () => {
     await wrapper.get('[data-testid="ticket-close"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
-    expect(api.solve).toHaveBeenCalledWith(101, 102, expect.any(String))
+    expect(api.solve).toHaveBeenCalledWith(101, 102, expect.any(String), createdAt)
     expect(wrapper.text()).toContain('Hello 101')
     expect(wrapper.text()).toContain('This request is closed.')
     expect(wrapper.find('[data-testid="ticket-close"]').exists()).toBe(false)
@@ -120,7 +166,7 @@ describe('My requests', () => {
     await wrapper.get('#ticket-body').setValue('More information')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(api.followUp).toHaveBeenCalledWith(101, 'More information', 102, expect.any(String))
+    expect(api.followUp).toHaveBeenCalledWith(101, 'More information', 102, expect.any(String), createdAt)
     expect(wrapper.get('form').isVisible()).toBe(false)
     expect(wrapper.get<HTMLTextAreaElement>('#ticket-draft').element.value).toBe('More information')
     expect(wrapper.text()).toContain('This request is closed.')
@@ -137,11 +183,18 @@ describe('My requests', () => {
     await wrapper.get('form').trigger('submit')
     expect(api.followUp).toHaveBeenCalledOnce()
     const updated = thread(101)
+    updated.request.updatedAt = '2026-10-02T11:00:00Z'
     updated.messages.push({ id: 103, fromSupport: true, body: 'Another answer', createdAt })
     refresh.resolve(updated)
     await flushPromises()
     expect(wrapper.text()).toContain('Another answer')
     await wrapper.get('form').trigger('submit')
-    expect(api.followUp).toHaveBeenLastCalledWith(101, 'Here is more', 103, expect.any(String))
+    expect(api.followUp).toHaveBeenLastCalledWith(
+      101,
+      'Here is more',
+      103,
+      expect.any(String),
+      updated.request.updatedAt,
+    )
   })
 })

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { setLocale } from '@/plugins/i18n'
 import { setAccessToken } from '@/api/http'
+import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
 import { mountAtRoute } from '@/test/routes'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { learningPlan, planOptions, planWithClassChoice } from '@/test/planFixtures'
@@ -235,6 +236,47 @@ describe('StudentPlanPage', () => {
     expect(tasks.text()).toContain('Class · Food and drink')
     expect(tasks.get('a[href="/student/classes/4/lessons/51"]').text()).toContain('Ordering tea')
     expect(tasks.text()).not.toContain('next lesson')
+  })
+
+  it('refreshes date options without discarding a draft, then catches up with another tab', async () => {
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="update-goal"]').trigger('click')
+    await flushPromises()
+    const pace = () => wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]')
+    await pace().trigger('click')
+    api.options.mockResolvedValue({ ...planOptions(), today: '2026-05-19' })
+    refreshPlatformDay()
+    receiveProgressChange('study:1')
+    await flushPromises()
+    expect(api.options).toHaveBeenCalledTimes(2)
+    expect(api.plan).toHaveBeenCalledTimes(1)
+    expect(pace().attributes('aria-pressed')).toBe('true')
+    await buttonNamed(wrapper, 'Cancel').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.plan).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects an older background read while a class pick is saving and refreshes after the receipt', async () => {
+    const original = planWithClassChoice()
+    const selected = { ...original, pickedClassId: 23 }
+    const oldRead = deferred<typeof original>()
+    const save = deferred<typeof original>()
+    api.plan.mockResolvedValueOnce(original).mockReturnValueOnce(oldRead.promise).mockResolvedValue(selected)
+    api.pickClass.mockReturnValueOnce(save.promise)
+    const { wrapper } = await mountPage()
+    receiveProgressChange()
+    await flushPromises()
+    const pick = () => wrapper.get('[data-testid="pick-class-23"]')
+    await pick().trigger('click')
+    oldRead.resolve(original)
+    await flushPromises()
+    expect(pick().attributes('aria-pressed')).toBe('true')
+    expect(api.plan).toHaveBeenCalledTimes(2)
+    save.resolve(selected)
+    await flushPromises()
+    expect(api.plan).toHaveBeenCalledTimes(3)
+    expect(pick().attributes('aria-pressed')).toBe('true')
   })
 
   it('draws a fork for two optional classes and keeps the class the learner picks first with the plan', async () => {

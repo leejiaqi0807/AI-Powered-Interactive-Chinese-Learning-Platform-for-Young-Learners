@@ -978,6 +978,72 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void reorderingAndReplacingItemsPreservesOnlyTheSameExerciseAcrossStorageFormats() throws Exception {
+        String admin = api.adminToken();
+        String student = api.registerStudent(uniqueEmail("reordered-practice"));
+        for (PracticeType type : List.of(PracticeType.LISTENING, PracticeType.TYPING, PracticeType.FLASHCARDS,
+                PracticeType.MATCHING, PracticeType.DRAG_DROP)) {
+            String slug = type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+            String title = "Practice identity " + uniqueSuffix();
+            var tea = practiceWord(type, "茶", "chá", "tea");
+            var water = practiceWord(type, "水", "shuǐ", "water");
+            var rice = practiceWord(type, "米", "mǐ", "rice");
+            var milk = practiceWord(type, "奶", "nǎi", "milk");
+            var request = new HashMap<String, Object>(Map.of("title", title, "hskLevel", 1, "items", List.of(tea, water, rice)));
+            String library = LIBRARY + "/" + slug;
+            Long id = api.id(mockMvc.perform(api.jsonPost(library, admin, request)).andExpect(status().isOk()).andReturn());
+            String editor = library + "/" + id;
+            String path = "/api/v1/students/practice/" + slug + "/sets/" + id;
+            try {
+                // Simulate sets written before JSON items had persistent keys.
+                if (type == PracticeType.LISTENING) {
+                    jdbc.update("update listening_exercises set question_payload=json_remove(question_payload,"
+                            + "'$.questions[0].key','$.questions[1].key','$.questions[2].key') where id=?", id);
+                } else if (type == PracticeType.TYPING) {
+                    jdbc.update("update typing_exercises set word_payload=json_remove(word_payload,"
+                            + "'$.words[0].key','$.words[1].key','$.words[2].key') where id=?", id);
+                }
+                mockMvc.perform(api.authPost(editor + "/publish", admin)).andExpect(status().isOk());
+                JsonNode original = api.data(mockMvc.perform(api.authGet(path, student)).andReturn()).required("items");
+                String teaKey = original.get(0).required("key").asText();
+                if (type == PracticeType.LISTENING) {
+                    mockMvc.perform(api.jsonPost(path + "/check", student, Map.of("itemKey", teaKey, "answer", "other")))
+                            .andExpect(jsonPath("$.data.correct").value(false));
+                }
+                request.put("items", List.of(rice, water));
+                mockMvc.perform(api.jsonPut(editor, admin, request)).andExpect(status().isOk());
+                request.put("items", List.of(milk, rice, water));
+                mockMvc.perform(api.jsonPut(editor, admin, request)).andExpect(status().isOk());
+                JsonNode updated = api.data(mockMvc.perform(api.authGet(path, student)).andReturn()).required("items");
+                String milkKey = updated.get(0).required("key").asText();
+                assertThat(milkKey).as(slug).isNotIn(teaKey, original.get(1).get("key").asText(), original.get(2).get("key").asText());
+                assertThat(updated.get(1).get("key")).as(slug).isEqualTo(original.get(2).get("key"));
+                assertThat(updated.get(2).get("key")).as(slug).isEqualTo(original.get(1).get("key"));
+                if (type == PracticeType.LISTENING) {
+                    mockMvc.perform(api.jsonPost(path + "/check", student, Map.of("itemKey", teaKey, "answer", "other")))
+                            .andExpect(status().isNotFound());
+                    mockMvc.perform(api.jsonPost(path + "/check", student, Map.of("itemKey", milkKey, "answer", "other")))
+                            .andExpect(jsonPath("$.data.correct").value(false));
+                    mockMvc.perform(api.authGet("/api/v1/students/mistakes", student))
+                            .andExpect(jsonPath("$.data.practice").value(2));
+                }
+            } finally {
+                deletePracticeSet(type, id);
+            }
+        }
+    }
+
+    private static Map<String, Object> practiceWord(PracticeType type, String hanzi, String pinyin, String meaning) {
+        return switch (type) {
+            case LISTENING -> Map.of("audioText", hanzi, "prompt", "Which word?", "correctIndex", 0,
+                    "options", List.of(Map.of("text", meaning), Map.of("text", "other")));
+            case TYPING -> Map.of("hanzi", hanzi, "meaning", meaning, "pinyin", pinyin, "distractors", "山 川");
+            case DRAG_DROP -> Map.of("hanzi", "我 要 " + hanzi, "meaning", "I want " + meaning);
+            default -> Map.of("hanzi", hanzi, "pinyin", pinyin, "meaning", meaning);
+        };
+    }
+
+    @Test
     void eachTypeChecksItsOwnItems() throws Exception {
         String admin = api.adminToken();
         assertPracticeSetRejected(admin, "matching",

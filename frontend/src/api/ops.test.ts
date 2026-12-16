@@ -78,17 +78,27 @@ describe('ops API', () => {
     const calls = installAxiosCapture()
     await supportApi.list(2)
     await supportApi.get(1042)
-    await supportApi.followUp(1042, 'More detail', 17, 'follow-up')
-    await supportApi.solve(1042, 19, 'close')
+    await supportApi.followUp(1042, 'More detail', 17, 'follow-up', 'version1')
+    await supportApi.solve(1042, 19, 'close', 'version2')
+    await adminSupportApi.reply(99, 'Answer', 'reply', 19, 'version3')
     expect(calls).toMatchObject([
       { method: 'GET', url: '/users/me/support', params: { page: 2, size: 8 } },
       { method: 'GET', url: '/users/me/support/1042' },
       {
         method: 'POST',
         url: '/users/me/support/1042/replies',
-        params: { lastMessageId: 17, operationId: 'follow-up' },
+        params: { lastMessageId: 17, operationId: 'follow-up', expectedUpdatedAt: 'version1' },
       },
-      { method: 'POST', url: '/users/me/support/1042/solve', params: { lastMessageId: 19, operationId: 'close' } },
+      {
+        method: 'POST',
+        url: '/users/me/support/1042/solve',
+        params: { lastMessageId: 19, operationId: 'close', expectedUpdatedAt: 'version2' },
+      },
+      {
+        method: 'POST',
+        url: '/admin/support/99/replies',
+        params: { operationId: 'reply', lastMessageId: 19, expectedUpdatedAt: 'version3' },
+      },
     ])
   })
 
@@ -130,11 +140,13 @@ describe('ops API', () => {
 
     const exported = await adminOverviewApi.exportAuditLog({ actor: 'olivia' })
     const attachment = await adminSupportApi.attachment(9)
+    await supportApi.screenshot(1042, 16)
     expect(exported.fileName).toBe('audit.csv')
     expect(attachment.fileName).toBe('audit.csv')
     expect(blobCalls).toMatchObject([
       { method: 'GET', url: '/admin/audit-logs/export', params: { actor: 'olivia' }, responseType: 'blob' },
       { method: 'GET', url: '/admin/support/attachments/9', params: undefined, responseType: 'blob' },
+      { method: 'GET', url: '/users/me/support/1042/attachments/16', responseType: 'blob' },
     ])
   })
 })

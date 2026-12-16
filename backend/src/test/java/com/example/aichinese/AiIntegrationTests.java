@@ -146,6 +146,9 @@ class AiIntegrationTests extends ApiIntegrationTest {
         assertThat(turn.path("aiResponse").asText()).isEqualTo(UNAVAILABLE_MESSAGE);
         assertThat(turn.hasNonNull("sessionId")).isFalse();
         assertThat(turn.hasNonNull("chatMessageId")).isFalse();
+        mockMvc.perform(api.authGet("/api/v1/ai/chat/history", studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(0));
         mockMvc.perform(api.jsonPost("/api/v1/ai/conversation/reply", studentToken, xiaomeiReply("我很好！")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("UNAVAILABLE"))

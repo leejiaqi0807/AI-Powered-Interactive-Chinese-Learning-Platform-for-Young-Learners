@@ -155,8 +155,8 @@ export const mistakesApi = {
   list(source: MistakeSource | null, size: number, page = 0) {
     return apiGet<MistakeList>('/students/mistakes', { params: { source: source ?? 'all', size, page } })
   },
-  review(source: MistakeSource | null = null) {
-    return apiGet<MistakeReview>('/students/mistakes/review', { params: { source: source ?? 'all' } })
+  review(source: MistakeSource | null = null, mistakeId?: number) {
+    return apiGet<MistakeReview>('/students/mistakes/review', { params: { source: source ?? 'all', mistakeId } })
   },
   check(answer: MistakeAnswer) {
     return apiPost<AnswerCheck>('/students/mistakes/review/check', answer)

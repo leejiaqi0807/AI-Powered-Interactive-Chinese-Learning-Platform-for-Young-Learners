@@ -1,5 +1,6 @@
 package com.example.aichinese.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,15 +39,15 @@ public interface QuizAttemptAnswerRepository extends JpaRepository<QuizAttemptAn
     void deleteByQuizAttempt(QuizAttempt attempt);
 
     /**
-     * Bulk-deletes answers belonging to unsubmitted attempts of a quiz; {@code clearAutomatically} is intentionally
+     * Removes only answers to replaced questions in open attempts. {@code clearAutomatically} is intentionally
      * omitted so the caller's locked lesson/quiz graph remains managed in the persistence context.
      */
     @Modifying(flushAutomatically = true)
     @Query("""
             delete from QuizAttemptAnswer a
-            where a.quizAttempt.id in (
+            where a.question.id in :questionIds and a.quizAttempt.id in (
                 select qa.id from QuizAttempt qa where qa.quiz.id = :quizId and qa.submitted = false
             )
             """)
-    void deleteUnsubmittedByQuizId(@Param("quizId") Long quizId);
+    void deleteReplacedAnswers(@Param("quizId") Long quizId, @Param("questionIds") Collection<Long> questionIds);
 }

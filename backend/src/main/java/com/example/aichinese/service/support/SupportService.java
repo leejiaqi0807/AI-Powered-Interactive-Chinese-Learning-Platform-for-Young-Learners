@@ -146,7 +146,8 @@ public class SupportService {
     // or overwrite a later staff decision. Replaying a lost acknowledgement just reads the current thread.
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LearnerSupport.Conversation followUp(
-            SecurityUserDetails currentUser, int number, String body, UUID operationId, Long lastMessageId) {
+            SecurityUserDetails currentUser, int number, String body, UUID operationId, Long lastMessageId,
+            Instant expectedUpdatedAt) {
         User owner = requireLearner(currentAccount.lock(currentUser));
         SupportRequest request = requireOwned(owner, number);
         refreshWithWriteLock(request);
@@ -156,19 +157,21 @@ public class SupportService {
             }
             // An additional staff answer can leave the status ANSWERED. Check it only for a new operation.
             checkLastMessage(request.getId(), lastMessageId);
+            requireUnchanged(request, expectedUpdatedAt);
             SupportMessage message = addMessage(request, owner, false, body, null);
             receipts.attachToSupportRequest(operationId, request);
             request.markWaiting();
             notifyAdminsOfNewRequest(request, owner.getDisplayName());
             return message.getId();
         });
+        requestRepository.flush();
         return conversation(request);
     }
 
     /** Learners can withdraw a pending request or confirm that an answer helped. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LearnerSupport.Conversation solveMine(
-            SecurityUserDetails currentUser, int number, long lastMessageId, UUID operationId) {
+            SecurityUserDetails currentUser, int number, long lastMessageId, UUID operationId, Instant expectedUpdatedAt) {
         User owner = requireLearner(currentAccount.lock(currentUser));
         SupportRequest request = requireOwned(owner, number);
         refreshWithWriteLock(request);
@@ -180,6 +183,7 @@ public class SupportService {
                 if (messages.isEmpty() || messages.getLast().id() != lastMessageId) {
                     throw new ResponseStatusException(CONFLICT, "There are new messages. Read them before continuing.");
                 }
+                requireUnchanged(request, expectedUpdatedAt);
                 request.markSolved(SupportClosedBy.REQUESTER, LocalDateTime.now());
                 auditLogService.record(owner, "SUPPORT_REQUEST_SOLVED", target(request), null,
                         "The learner closed request #" + number + ".");
@@ -187,6 +191,7 @@ public class SupportService {
             receipts.attachToSupportRequest(operationId, request);
             return request.getId();
         });
+        requestRepository.flush();
         return new LearnerSupport.Conversation(ticket(request, LocalDateTime.now()), messages);
     }
 
@@ -200,7 +205,7 @@ public class SupportService {
         boolean expired = isAutoCloseDue(request, now);
         return new LearnerSupport.Ticket(request.getNumber(), request.getSubject(), request.getTopic(),
                 request.getCreatedAt(), expired ? SupportRequestStatus.SOLVED : request.getStatus(),
-                expired ? null : request.getClosesAt());
+                expired ? null : request.getClosesAt(), request.getUpdatedAt());
     }
 
     private LearnerSupport.Conversation conversation(SupportRequest request) {
@@ -285,12 +290,13 @@ public class SupportService {
     /** Commit the attempt before contacting SMTP. A retry can inspect it without sending a second email. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public SupportRequestDetailResponse reply(SecurityUserDetails currentUser, Long requestId, String body,
-            UUID operationId, Long lastMessageId) {
+            UUID operationId, Long lastMessageId, Instant expectedUpdatedAt) {
         Delivery delivery = transactions.writeReadCommitted(() -> {
             LockedSupportWrite locked = lockForWrite(currentUser, requestId);
             return receipts.runWithReference(operationId, locked.agent().getId(), List.of("support.reply", requestId, body),
                     Long.class, () -> {
                         checkLastMessage(requestId, lastMessageId);
+                        requireUnchanged(locked.request(), expectedUpdatedAt);
                         return prepareReply(locked, body, operationId);
                     }, Delivery::messageId, storedId -> null);
         });
@@ -417,6 +423,14 @@ public class SupportService {
         if (expectedUpdatedAt != null && !request.matchesUpdateTime(expectedUpdatedAt)) {
             throw new ResponseStatusException(CONFLICT, "This request changed. Review its latest status before continuing.");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public StoredFileDownload learnerScreenshot(SecurityUserDetails currentUser, int number, long messageId) {
+        Long owner = requireLearner(currentAccount.require(currentUser)).getId();
+        UploadedFile file = messageRepository.findLearnerScreenshot(owner, number, messageId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Requested file could not be found."));
+        return fileStorageService.loadSupportScreenshot(file);
     }
 
     public StoredFileDownload attachment(Long messageId) {

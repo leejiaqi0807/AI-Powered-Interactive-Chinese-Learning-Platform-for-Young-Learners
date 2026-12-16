@@ -251,6 +251,7 @@ import { classLessonRoute } from '@/utils/classes'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
+import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
@@ -299,8 +300,33 @@ const { failure: actionFailure, error: actionError } = useRequestFailure((reason
 const errorNotice = ref<HTMLElement | null>(null)
 const draft = ref<GoalDraft>(emptyDraft())
 
-const { picked, togglePick, pickError, whenSaved } = usePlanPick(data, () => t('plan.path.pickError'))
+const { picked, picking, togglePick, pickError, whenSaved } = usePlanPick(data, () => t('plan.path.pickError'))
 const { isUnmounted, guardRequest } = useStaleGuard()
+
+// A background read must not replace the edit base or reset an optimistic class pick.
+const editing = computed(() => updating.value || rebuilding.value || picking.value)
+let refreshPending = false
+function refreshPlan() {
+  if (editing.value) refreshPending = true
+  else void resource.reload()
+}
+onDataChange(['progress', 'study', 'ai', 'day', 'resume'], refreshPlan)
+onDataChange(['day'], () => {
+  if (updating.value && !rebuilding.value) void options.refresh()
+})
+watch(
+  editing,
+  (busy) => {
+    if (busy && resource.pending.value && data.value) {
+      resource.replace(data.value)
+      refreshPending = true
+    } else if (!busy && refreshPending) {
+      refreshPending = false
+      void resource.reload()
+    }
+  },
+  { flush: 'sync' },
+)
 
 /** The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it (S12.11). */
 const baselineDraft = computed(() =>
@@ -457,6 +483,7 @@ async function saveGoal(): Promise<boolean> {
     const updated = await goalSubmission.send(target, language, base)
     if (isStale()) return false
     resource.replace(updated)
+    notifyOtherTabs('study')
     updating.value = false
     showToast(t('plan.page.updated'))
     return true
@@ -468,6 +495,7 @@ async function saveGoal(): Promise<boolean> {
       if (isStale()) return false
       if (latest !== undefined && latest?.id !== base) {
         resource.replace(latest)
+        notifyOtherTabs('study')
         updating.value = false
         const goalMatches = latest && sameGoal(target, draftFromPlan(latest))
         showToast(t(goalMatches ? 'plan.page.updated' : 'plan.page.planReloaded'))

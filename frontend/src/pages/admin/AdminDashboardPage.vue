@@ -87,6 +87,7 @@ import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { adminDashboardMessages } from '@/plugins/adminDashboardMessages'
 import { reportReasonKey } from '@/plugins/aiSafetyMessages'
 import { formatBadgeCount, formatRelativeTime, formatShortDate } from '@/utils/format'
@@ -113,6 +114,7 @@ interface Queue {
 const { t } = useLocalMessages({ adminHome: adminDashboardMessages })
 
 const dashboard = useResource(adminOverviewApi.dashboard)
+onDataChange(['resume', 'progress'], dashboard.reload)
 const data = dashboard.data
 
 /** A quick look (A1.01): the server sends the first two items of each queue; its page has the rest. */

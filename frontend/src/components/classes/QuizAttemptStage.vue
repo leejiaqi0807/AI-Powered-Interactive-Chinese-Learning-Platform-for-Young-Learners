@@ -255,12 +255,15 @@ watch(
   { flush: 'post' },
 )
 
-const locked = computed(() => navigating.value || submitting.value || props.leaving)
+const pausing = ref(false)
+const locked = computed(() => navigating.value || submitting.value || props.leaving || pausing.value)
 
 const {
   chosen,
   typed,
   savingOption,
+  hasUnsaved,
+  saveForLater,
   isAnswered,
   answeredCount,
   remaining,
@@ -287,6 +290,24 @@ const {
 })
 
 const busy = computed(() => locked.value || savingOption.value)
+
+async function pause(): Promise<boolean> {
+  if (locked.value || !ownsAttempt()) return false
+  pausing.value = true
+  try {
+    return await saveForLater()
+  } finally {
+    pausing.value = false
+  }
+}
+
+function warnBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!ownsAttempt() || (!hasUnsaved.value && !submitting.value)) return
+  event.preventDefault()
+  event.returnValue = true
+}
+window.addEventListener('beforeunload', warnBeforeUnload)
+defineExpose({ pause, hasUnsaved, pausing })
 
 const currentTypedAnswer = computed({
   get: () => (question.value ? (typed.value[question.value.id] ?? '') : ''),
@@ -519,6 +540,7 @@ useQuestionShortcuts((action, event) => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', warnBeforeUnload)
   active = false
   stopTimersAndAudio()
   if (submitting.value) emit('submitting', false)

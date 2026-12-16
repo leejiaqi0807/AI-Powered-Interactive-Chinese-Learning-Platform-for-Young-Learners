@@ -125,6 +125,21 @@ describe('AdminAiReportsPage', () => {
     expect(api.reviewReport).not.toHaveBeenCalled()
   })
 
+  it('restores each report draft after switching, and protects even a background draft on reload', async () => {
+    api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
+    const wrapper = await mountPage()
+    const input = () => wrapper.get<HTMLTextAreaElement>('textarea')
+    await input().setValue('Note for Amira.')
+    await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
+    expect(input().element.value).toBe('')
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    await input().setValue('Note for Ben.')
+    await wrapper.get('[data-testid="admin-ai-report-7"]').trigger('click')
+    expect(input().element.value).toBe('Note for Amira.')
+    await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
+    expect(input().element.value).toBe('Note for Ben.')
+  })
+
   it('does not carry a note error over to another report', async () => {
     api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
     const wrapper = await mountPage()
@@ -204,6 +219,7 @@ describe('AdminAiReportsPage', () => {
     expect(api.report.mock.calls).toEqual([[7], [7]])
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('We couldn’t confirm your decision.')
     expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain('Closed by another reviewer.')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea[readonly]').element.value).toBe('My decision')
   })
 
   it('still refreshes the badges when the admin leaves before the decision is saved', async () => {

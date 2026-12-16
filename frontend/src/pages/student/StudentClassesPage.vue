@@ -127,6 +127,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import { usePageActive } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -148,6 +149,7 @@ const router = useRouter()
 const pageActive = usePageActive()
 
 const resource = useResource(studentClassesApi.myClasses)
+onDataChange(['study', 'resume'], resource.reload)
 const overview = resource.data
 const undoFailure = shallowRef<'unconfirmed' | { reason: unknown; title: string } | null>(null)
 const undoError = computed(() => {
@@ -190,6 +192,7 @@ async function undoJoin(classId: number, enrolmentId: number): Promise<void> {
     undoing = false
   }
   if (isStale()) return
+  notifyOtherTabs('study')
   if (pageActive.value) await router.push({ name: 'student-classes-find' }).catch(() => undefined)
   if (
     !isStale() &&

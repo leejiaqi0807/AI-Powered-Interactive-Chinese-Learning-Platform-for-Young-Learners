@@ -1,6 +1,20 @@
 import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, signInAmira } from './studentSupport'
-import { expect, signIn, signOut, test } from './support'
+import { expect, expectLeaveStep, sidebar, signIn, signOut, test } from './support'
+
+test('a visitor can keep an unfinished support message or discard it to sign in', async ({ page }) => {
+  await page.goto('/help#contact')
+  const message = page.locator('#help-message')
+  await message.fill('Question about my account')
+  const signInLink = page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true })
+  await signInLink.click()
+  const dialog = await expectLeaveStep(page, 'Leave without saving?', 'Leave without saving', 'Keep editing')
+  await dialog.getByTestId('confirm-dialog-cancel').click()
+  await expect(message).toHaveValue('Question about my account')
+  await signInLink.click()
+  await dialog.getByTestId('confirm-dialog-confirm').click()
+  await expect(page).toHaveURL(/\/auth$/)
+})
 
 test('a learner and support exchange messages in the same ticket with email turned off', async ({ page }) => {
   const subject = 'Help with a typing exercise'
@@ -8,6 +22,16 @@ test('a learner and support exchange messages in the same ticket with email turn
   await page.locator('#ticket-topic').selectOption('LEARNING')
   await page.locator('#ticket-subject').fill(subject)
   await page.locator('#ticket-body').fill('How do I enter the third tone?')
+  await page.locator('#ticket-file').setInputFiles({
+    name: 'typing.png',
+    mimeType: 'image/png',
+    buffer: await page.locator('#ticket-body').screenshot(),
+  })
+  await sidebar(page).getByRole('link', { name: 'Home' }).click()
+  const leave = await expectLeaveStep(page, 'Leave without saving?', 'Leave without saving', 'Keep editing')
+  await leave.getByTestId('confirm-dialog-cancel').click()
+  await expect(page.locator('#ticket-file')).toHaveValue(/typing\.png$/)
+  await expect(page.locator('#ticket-body')).toHaveValue('How do I enter the third tone?')
   await page.getByTestId('ticket-send').click()
   const title = page.getByTestId('ticket-title')
   await expect(title).toContainText(subject)
@@ -22,6 +46,10 @@ test('a learner and support exchange messages in the same ticket with email turn
   const detail = page.getByTestId('admin-support-detail')
   await expect(detail).toContainText(subject)
   await detail.getByTestId('admin-support-reply').fill('Use the tone marks above the keyboard.')
+  await sidebar(page).getByRole('link', { name: 'Audit log' }).click()
+  const warning = await expectLeaveStep(page, 'Leave without saving?', 'Leave without saving', 'Keep editing')
+  await warning.getByTestId('confirm-dialog-cancel').click()
+  await expect(detail.getByTestId('admin-support-reply')).toHaveValue('Use the tone marks above the keyboard.')
   await detail.getByTestId('admin-support-send').click()
   await expect(detail).toContainText('Delivered in Support')
   await signOut(page, E2E_ACCOUNTS.admin)
@@ -46,6 +74,11 @@ test('a learner and support exchange messages in the same ticket with email turn
   await page.reload()
   await expect(page.locator('.support-messages li')).toHaveCount(3)
   await expect(page.getByTestId('ticket-close')).toHaveCount(0)
+  const preview = page.waitForEvent('popup')
+  await page.getByTestId('ticket-screenshot').click()
+  const screenshot = await preview
+  await expect(screenshot.locator('img')).toBeVisible()
+  await screenshot.close()
   expect(await page.locator('html').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 })
 

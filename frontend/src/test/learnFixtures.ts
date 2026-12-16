@@ -319,6 +319,7 @@ export function progressOverview(overrides: Partial<ProgressOverview> = {}): Pro
       month: '2026-05',
       today: '2026-05-18',
       joinedOn: '2026-05-01',
+      xpByDay: {},
       goalDays: ['2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2026-05-15', '2026-05-16', '2026-05-17'],
       previousMonth: null,
       nextMonth: null,

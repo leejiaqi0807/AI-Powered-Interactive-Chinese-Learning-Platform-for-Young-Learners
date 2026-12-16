@@ -104,6 +104,7 @@ export const lessonEditorMessages = {
     quiz: {
       questions: 'Questions',
       locked: 'Learners have taken this quiz, so its questions are locked to keep their results true.',
+      openAnswers: 'Publishing clears saved answers only for questions you change or remove.',
       addQuestion: 'Add question',
       keep: 'Keep',
       keepLabel: 'Keep question {number}',
@@ -327,6 +328,8 @@ export const lessonEditorMessages = {
     quiz: {
       questions: 'Soalan',
       locked: 'Pelajar telah mengambil kuiz ini, jadi soalannya dikunci supaya keputusan mereka kekal tepat.',
+      openAnswers:
+        'Apabila diterbitkan, hanya jawapan tersimpan bagi soalan yang diubah atau dipadam akan dikosongkan.',
       addQuestion: 'Tambah soalan',
       keep: 'Kekalkan',
       keepLabel: 'Kekalkan soalan {number}',
@@ -549,6 +552,7 @@ export const lessonEditorMessages = {
     quiz: {
       questions: '题目',
       locked: '已有学习者做过这份测验，题目已锁定，以保证成绩准确。',
+      openAnswers: '发布后，仅清除被修改或删除题目的未交卷答案。',
       addQuestion: '添加题目',
       keep: '保留',
       keepLabel: '保留第 {number} 题',

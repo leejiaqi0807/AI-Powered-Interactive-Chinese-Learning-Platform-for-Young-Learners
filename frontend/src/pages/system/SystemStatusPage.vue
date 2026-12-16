@@ -109,6 +109,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
 import AppBrand from '@/components/layout/AppBrand.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { useRequestFailure } from '@/composables/useResource'
 import { systemMessages } from '@/plugins/systemMessages'
@@ -273,6 +274,7 @@ async function joinClass(): Promise<void> {
         return
       }
     }
+    notifyOtherTabs('study')
     // A full-page link can retry a failed page download without another enrolment request.
     await router.replace(target).catch(() => undefined)
     if (stillHere()) joinedLessonHref.value = router.resolve(target).href

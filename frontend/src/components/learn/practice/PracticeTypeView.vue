@@ -6,7 +6,12 @@
       :selected-id="selectedId"
       :loading="sets.loading.value && !setList.length"
       :type="type"
-    />
+    >
+      <div v-if="completion && sets.error.value" class="callout is-compact" role="status">
+        <p>{{ t('practice.setsRefreshError') }}</p>
+        <button class="btn btn-secondary btn-sm" type="button" @click="sets.reload">{{ t('common.retry') }}</button>
+      </div>
+    </PracticeSetList>
 
     <section class="panel practice-stage" :aria-labelledby="selected ? `${baseId}-title` : undefined">
       <StatePanel
@@ -75,6 +80,7 @@
         <component
           :is="PLAYERS[type]"
           v-else
+          ref="player"
           :key="`${detail.data.value.id}-${detail.data.value.runSignature ?? ''}`"
           :set="detail.data.value"
           @finished="onFinished"
@@ -82,6 +88,13 @@
       </template>
     </section>
 
+    <ConfirmDialog
+      v-bind="leaveDialog"
+      :title="t('practice.leaveTitle')"
+      :message="t(player?.unconfirmed ? 'practice.saveUnconfirmed' : 'practice.leaveMessage')"
+      :confirm-label="t('practice.leave')"
+      :cancel-label="t('practice.keepGoing')"
+    />
     <RankUpDialog
       v-if="rankingUp && completion?.result.xp.rankUp"
       :rank-up="completion.result.xp.rankUp"
@@ -93,15 +106,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, provide, shallowRef, useId, watch, type Component } from 'vue'
+import { computed, provide, shallowRef, useId, useTemplateRef, watch, type Component } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { practiceApi } from '@/api/learn'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import StatePanel from '@/components/common/StatePanel.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure, useResource } from '@/composables/useResource'
-import { PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
+import { PRACTICE_ACTIVITIES, practiceSetRoute, practiceXpClaimed } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSetSummary, PracticeType } from '@/types/learn'
 import { parseRecordId } from '@/utils/recordId'
@@ -113,7 +129,7 @@ import PracticeSetList from './PracticeSetList.vue'
 import type { PracticeCompletion } from './practiceTypes'
 import SetDoneCard from './SetDoneCard.vue'
 import TracingPlayer from './TracingPlayer.vue'
-import { practiceInvalidated } from './usePracticeRun'
+import { practiceInvalidated, type PracticeNavigation } from './usePracticeRun'
 import { useRankUpLater } from './useRankUpLater'
 
 /**
@@ -141,7 +157,17 @@ const setList = computed(() => sets.data.value ?? [])
 
 const hasSetLink = computed(() => route.query.set !== undefined)
 const defaultSet = computed(() => setList.value.find((item) => !item.done) ?? setList.value[0] ?? null)
+const activeDefault = shallowRef<PracticeSetSummary | null>(null)
+watch(
+  () => route.query.set,
+  () => {
+    activeDefault.value = null
+  },
+)
 const listed = computed<PracticeSetSummary | null>(() => {
+  if (!hasSetLink.value && activeDefault.value) {
+    return setList.value.find((item) => item.id === activeDefault.value?.id) ?? activeDefault.value
+  }
   if (!hasSetLink.value) return defaultSet.value
   const wanted = parseRecordId(route.query.set)
   return setList.value.find((item) => item.id === wanted) ?? null
@@ -153,7 +179,22 @@ const selected = computed(
   () => listed.value ?? (receiptSet.value?.id === parseRecordId(route.query.set) ? receiptSet.value : null),
 )
 const selectedId = computed(() => selected.value?.id ?? null)
+const player = useTemplateRef<PracticeNavigation>('player')
+const { leaveDialog } = useEditorLeaveGuard(
+  (target) =>
+    target.name === 'student-practice' &&
+    target.params.type === route.params.type &&
+    (target.query.set === route.query.set ||
+      (target.query.set === undefined ? defaultSet.value?.id : parseRecordId(target.query.set)) === selectedId.value),
+  computed(() => !!player.value?.dirty),
+  computed(() => !!player.value?.busy),
+)
 const detail = useRecordById(selectedId, (id) => practiceApi.set(props.type, id))
+onDataChange(['progress', 'resume'], () => {
+  // Completing the suggested set in another tab must not move this player to the next set.
+  if (!hasSetLink.value) activeDefault.value = selected.value
+  void sets.reload()
+})
 
 const completion = shallowRef<PracticeCompletion | null>(null)
 const removedAfterCompletion = computed(() => !!completion.value && detail.errorStatus.value === 404)
@@ -173,7 +214,7 @@ const meta = computed(() => {
   const parts = [t(`practiceType.${props.type}`)]
   if (units !== null) parts.push(t(PRACTICE_ACTIVITIES[props.type].unitKey, { count: units }, units))
   if (set.hskLevel) parts.push(t('hsk.number', { level: set.hskLevel }))
-  parts.push(t('practice.xpTag', { xp: set.xpReward }))
+  parts.push(practiceXpClaimed(props.type, set) ? t('practice.xpClaimed') : t('practice.xpTag', { xp: set.xpReward }))
   return parts.join(' · ')
 })
 
@@ -195,7 +236,13 @@ async function onFinished(done: PracticeCompletion): Promise<void> {
   receiptSet.value = selected.value
   completion.value = done
   // If a guard kept us on the default route, reloading would immediately hide the receipt.
-  if (parseRecordId(route.query.set) === finished.id) void sets.reload()
+  if (parseRecordId(route.query.set) !== finished.id) return
+  // The saved run is authoritative even if the catalogue refresh fails. Never undo a prior mastery.
+  const mastered = finished.done || !!selected.value?.done || done.result.allCorrect
+  sets.replace(
+    setList.value.map((set) => (set.id === finished.id ? { ...set, done: mastered, started: !mastered } : set)),
+  )
+  void sets.reload()
 }
 
 /**

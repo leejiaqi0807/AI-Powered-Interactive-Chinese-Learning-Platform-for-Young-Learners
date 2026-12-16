@@ -39,6 +39,19 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
     private QuizAttemptAnswerRepository answerRepository;
 
     @Test
+    void lessonAndHistoryAgreeWhenScalingTheScoreWouldOverflowABigint() throws Exception {
+        PublishedClass published = api.publishedClass(api.adminToken(), "Large scores " + uniqueSuffix());
+        String token = api.registerStudent(uniqueEmail("wide-score"));
+        long attemptId = api.submitQuiz(token, published.quizId(), true, "hǎo").required("attemptId").asLong();
+        jdbc.update("update quiz_attempts set score = ?, max_score = ? where id = ?",
+                Long.MAX_VALUE - 1, Long.MAX_VALUE, attemptId);
+        mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.quiz.bestPercent").value(99));
+        mockMvc.perform(api.authGet(STUDENT + "/quizzes/" + published.quizId() + "/attempts", token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].percent").value(99));
+    }
+
+    @Test
     void catalogueShowsPublishedClassesAndLessonsOpenOnlyAfterJoining() throws Exception {
         String adminToken = api.adminToken();
         String title = "Journey class " + uniqueSuffix();

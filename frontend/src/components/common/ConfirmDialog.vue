@@ -21,6 +21,7 @@
       >
         {{ cancelLabel || t('common.cancel') }}
       </button>
+      <slot name="actions" />
       <button
         type="button"
         class="btn"

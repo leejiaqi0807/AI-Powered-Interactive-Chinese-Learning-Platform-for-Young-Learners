@@ -113,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowReactive } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ListenButtons from '@/components/learn/ListenButtons.vue'
@@ -140,7 +140,8 @@ const run = usePracticeRun(props.set, t)
 const index = ref(0)
 const flipped = ref(false)
 const { locked } = run
-const ratings: { itemKey: string; answer: FlashcardRating }[] = []
+const ratings = shallowReactive<{ itemKey: string; answer: FlashcardRating }[]>([])
+defineExpose(run.navigation(() => ratings.length > 0))
 /** The rating being sent with the finished set (its button shows it is busy). */
 const rated = ref<FlashcardRating | null>(null)
 const flipButton = ref<HTMLButtonElement | null>(null)

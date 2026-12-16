@@ -93,6 +93,7 @@ import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useResource } from '@/composables/useResource'
+import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import { useToast } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { shownAiNotice } from '@/plugins/aiSafetyMessages'
@@ -126,6 +127,7 @@ const TABS = {
 } as const
 
 const statusResource = useResource(aiHelperApi.status)
+onDataChange(['ai', 'day', 'resume'], statusResource.reload)
 const status = statusResource.data
 const reportRevision = ref(0)
 // The live call's Tavus deployment, as the server names it (null while live video is off).
@@ -204,7 +206,10 @@ const tabProps = computed(() => {
  * confirmation ("Check deleted.") goes to the toast with its Undo.
  */
 const tabListeners = {
-  used: statusResource.reload,
+  used: () => {
+    notifyOtherTabs('ai')
+    void statusResource.reload()
+  },
   reported: () => {
     reportRevision.value++
     showToast(tab.value === 'ask' ? t('aiHelper.reportSentHere') : t('aiSafety.reportSent'))

@@ -1,5 +1,6 @@
 package com.example.aichinese.service;
 
+import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.util.Arrays;
@@ -13,8 +14,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.ai.AiChatRequest;
 import com.example.aichinese.dto.ai.AiChatResponse;
+import com.example.aichinese.dto.ai.AiChatTurn;
 import com.example.aichinese.dto.ai.AiQuizGeneratorRequest;
 import com.example.aichinese.dto.ai.AiQuizGeneratorResponse;
 import com.example.aichinese.dto.ai.AiStoryGeneratorRequest;
@@ -40,6 +43,7 @@ import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.classes.LessonEditorService;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.LanguageCodes;
+import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.PersonalDataRedactor;
 import com.example.aichinese.util.TextUtils;
 
@@ -47,7 +51,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Ask SparkBot, Quick quiz and Story for learners, and quiz drafts for lesson authors.
- * Every request goes through {@link AiGateway}; nothing here is a canned answer.
+ * Every generation goes through {@link AiGateway}. Reading and erasing saved chats work without a provider.
  *
  * <p>Data minimisation: no user name, e-mail address or id is ever placed in a prompt; student text is sanitised
  * here and redacted of direct identifiers ({@link PersonalDataRedactor}) before it is stored as chat history and
@@ -86,6 +90,28 @@ public class AiService {
     private final AiChatMessageRepository aiChatMessageRepository;
     private final LessonEditorService lessonEditorService;
     private final TransactionRunner transactions;
+
+    public PageResponse<AiChatTurn> savedAnswers(SecurityUserDetails currentUser, int page, int size) {
+        return transactions.readOnly(() -> PageResponse.from(PaginationUtils.readPage(
+                PaginationUtils.pageRequest(page, Math.min(size, 10)),
+                request -> aiChatMessageRepository.findHistory(currentUser.getUserId(), request))));
+    }
+
+    /** Serialize with completeChat and reports. A lost response can be retried but never erases a newer answer. */
+    public void clearChats(SecurityUserDetails currentUser, Long latestAnswerId) {
+        transactions.writeReadCommitted(() -> {
+            Long userId = currentAccount.lock(currentUser).getId();
+            var latest = aiChatMessageRepository.latestAnswerId(userId);
+            if (latest.isEmpty()) {
+                return;
+            }
+            if (!latest.get().equals(latestAnswerId)) {
+                throw new ResponseStatusException(CONFLICT, "Chat history changed. Reopen it before clearing.");
+            }
+            aiChatMessageRepository.deleteBySessionUserId(userId);
+            aiChatSessionRepository.deleteByUserId(userId);
+        });
+    }
 
     /** Validated inputs and prior turns for a single Ask SparkBot turn, ready for provider execution. */
     public record PreparedChat(

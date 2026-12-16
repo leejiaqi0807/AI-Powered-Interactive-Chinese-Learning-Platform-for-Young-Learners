@@ -66,15 +66,17 @@ test('the AI endpoints say the AI is unavailable instead of making up an answer'
 })
 
 test.describe('Notifications, AI Helper, and Progress', () => {
-  test('a stale tab reconciles the notification counts and cannot undo another tab’s read', async ({
+  test('a stale browser reconciles the notification counts and cannot undo another session’s read', async ({
     page,
+    browser,
     request,
   }) => {
     await signInAmira(page, '/student/notifications')
-    const second = await page.context().newPage()
+    // Separate browsers do not receive each other's storage events.
+    const second = await browser.newPage({ baseURL: new URL(page.url()).origin })
     let changedId: number | undefined
     try {
-      await second.goto('/student/notifications')
+      await signInAmira(second, '/student/notifications')
       const unreadFilter = second.getByTestId('notifications-filter-unread')
       await unreadFilter.click()
       const firstButton = page.getByTestId('notification-mark-read').first()
@@ -125,6 +127,11 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await expect(unreadRows).toHaveCount(unread)
 
     // No confirm step: it is done at once, and the toast can take it back.
+    const second = await page.context().newPage()
+    await second.goto('/student/notifications')
+    const otherUnread = second.getByTestId('notifications-filter-unread')
+    await otherUnread.click()
+    await expect(otherUnread).toHaveText(`Unread · ${unread}`)
     await page.clock.install()
     let markedIds: number[] = []
     try {
@@ -144,6 +151,8 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       await undo.hover()
       await expect(unreadChip).toHaveText('Unread · 0')
       await expect(unreadRows).toHaveCount(0)
+      await expect(otherUnread).toHaveText('Unread · 0')
+      await expect(second.getByTestId('notification-mark-read')).toHaveCount(0)
       await expect(bell).toHaveAccessibleName('Notifications')
       await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0)
 
@@ -155,8 +164,11 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       await expect(unreadChip).toHaveText(`Unread · ${unread}`)
       await expect(unreadRows).toHaveCount(unread)
       await expect(bell).toHaveAccessibleName(`Notifications - ${unread} unread`)
+      await expect(otherUnread).toHaveText(`Unread · ${unread}`)
+      await expect(second.getByTestId('notification-mark-read')).toHaveCount(unread)
       markedIds = []
     } finally {
+      await second.close()
       if (markedIds.length > 0) {
         await bestEffortApi(request, AMIRA, (headers) =>
           request.patch(`${API_BASE_URL}/notifications/unread`, { headers, data: { ids: markedIds } }),
@@ -275,6 +287,51 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       'placeholder',
       'SparkBot is unavailable right now',
     )
+  })
+
+  test('saved answers work without a provider and cancelling the clear action keeps the answer open', async ({
+    page,
+  }) => {
+    await signInAmira(page, '/student/ai/ask')
+    const open = page.getByTestId('open-chat-history')
+    await expect(page.getByTestId('ai-blocked')).toBeVisible()
+    await open.click()
+    const history = page.getByTestId('chat-history')
+    await expect(history).toContainText('No saved answers yet')
+    await page.keyboard.press('Escape')
+    await expect(open).toBeFocused()
+
+    // The demo provider never creates a turn. Exercise the saved state without sending a real prompt.
+    await page.route(/\/api\/v1\/ai\/chat\/history\?/, async (route) => {
+      const items = [
+        {
+          chatMessageId: 37,
+          question: 'How do I thank someone?',
+          answer: '谢谢 (xièxie) means thank you.',
+          createdAt: '2026-05-12T09:14:00Z',
+        },
+        {
+          chatMessageId: 32,
+          question: 'When should I say 早上好?',
+          answer: 'Say it in the morning.',
+          createdAt: '2026-05-12T09:10:00Z',
+        },
+      ]
+      await route.fulfill({ json: { success: true, data: { items, page: 0, size: 5, totalItems: 2, totalPages: 1 } } })
+    })
+    await open.click()
+    await history.locator('summary').first().click()
+    await expect(history.getByText('谢谢 (xièxie) means thank you.')).toBeVisible()
+    await history.locator('details[open] button').click()
+    await expect(page.getByTestId('ai-report-dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(history).toBeVisible()
+    await history.getByTestId('clear-chats').click()
+    await expect(page.getByTestId('confirm-dialog-cancel')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(history.getByText('谢谢 (xièxie) means thank you.')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(open).toBeFocused()
   })
 
   test('pronunciation and handwriting handle successful and unreadable practice checks in the browser', async ({
@@ -397,6 +454,16 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     const streak = page.getByRole('region', { name: /^\d+ day streak$/ })
     await expect(streak).toContainText(/Best: \d+ days/)
     await expect(streak.getByRole('table')).toBeVisible()
+    const day = streak.getByRole('button', { name: /· \d+ XP$/ }).first()
+    await day.click()
+    const details = page.getByTestId('xp-day')
+    await expect(details).toBeVisible()
+    const amounts = await details.locator('dd').allTextContents()
+    const total = amounts.reduce((sum, amount) => sum + parseInt(amount, 10), 0)
+    expect(total).toBeGreaterThan(0)
+    await expect(details.getByRole('heading')).toContainText(`· ${total} XP`)
+    await page.keyboard.press('Escape')
+    await expect(day).toBeFocused()
 
     const badges = page.getByRole('region', { name: 'Badges' })
     await expect(badges.getByRole('button')).toHaveCount(8)
@@ -437,7 +504,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     const weakestSkill = SKILLS[weakest]
     if (!weakestSkill) throw new Error(`Unexpected weakest skill ${weakest}`)
     const { label, tab } = weakestSkill
-    await expect(card).toContainText(`Weakest right now: ${label}.`)
+    await expect(card).toContainText(`Lowest completion rate: ${label}.`)
     await card.getByRole('link', { name: `Practise ${label.toLowerCase()}` }).click()
     await expect(page).toHaveURL(new RegExp(`/student/practice/${tab}$`))
   })

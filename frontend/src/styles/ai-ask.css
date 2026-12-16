@@ -31,6 +31,36 @@
 
 .ai-ask-chat > .section-header {
   min-height: var(--control-height-sm);
+  flex-wrap: wrap;
+}
+
+.ai-history-list > li {
+  padding-block: 0;
+}
+
+.ai-history-list details {
+  width: 100%;
+  min-width: 0;
+}
+
+.ai-history-list summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  padding-block: var(--space-3);
+}
+
+.ai-history-list summary strong {
+  display: block;
+  margin-top: var(--space-1);
+  white-space: pre-wrap;
+}
+
+.ai-history-list .ai-answer {
+  max-width: 100%;
+}
+
+.ai-history-list details[open] {
+  padding-bottom: var(--space-3);
 }
 
 .ai-thread,

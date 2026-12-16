@@ -29,13 +29,12 @@ public interface LearningMistakeRepository extends JpaRepository<LearningMistake
             @Param("studentId") Long studentId,
             @Param("itemRefs") Collection<String> itemRefs);
 
-    /** "Sure" mistakes first. The list shows newest first and a review asks the oldest first. */
+    /** The list and the rotating review queue use different sort orders. */
     @Query("""
             select m from LearningMistake m
             where m.student.id = :studentId
               and m.clearedAt is null
               and (:source is null or m.mistakeSource = :source)
-            order by m.sureWrong desc
             """)
     List<LearningMistake> findWaiting(
             @Param("studentId") Long studentId,

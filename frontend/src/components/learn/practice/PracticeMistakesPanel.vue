@@ -1,7 +1,7 @@
 <template>
   <section class="panel practice-stage" :aria-labelledby="counts.all > 0 ? titleId : undefined">
     <ResourcePanel
-      v-if="(mistakes.loading.value || mistakes.error.value) && !mistakes.data.value"
+      v-if="(mistakes.loading.value || mistakes.error.value) && !counts.all"
       class="practice-stage-state"
       heading-tag="h2"
       :resource="mistakes"
@@ -40,11 +40,7 @@
         />
         <div v-if="reviewTotal && !changingSource && !mistakes.error.value" class="practice-footer-end">
           <p class="practice-mistakes-call">{{ reviewLine }}</p>
-          <RouterLink
-            class="btn btn-primary"
-            :to="{ name: 'student-practice-review', query: { source: source ?? undefined } }"
-            data-testid="start-review"
-          >
+          <RouterLink class="btn btn-primary" :to="reviewRoute()" data-testid="start-review">
             <IconGlyph name="retry" :size="16" />{{ t('practice.startReview') }}
           </RouterLink>
         </div>
@@ -65,7 +61,9 @@
         <ul v-if="rows.length" class="practice-mistake-list">
           <li v-for="row in rows" :key="row.id" class="practice-mistake" data-testid="mistake-row">
             <div class="practice-mistake-copy">
-              <p class="practice-mistake-question"><CjkText :text="questionOf(row)" /></p>
+              <p :id="`${titleId}-question-${row.id}`" class="practice-mistake-question">
+                <CjkText :text="questionOf(row)" />
+              </p>
               <p class="practice-mistake-answers"><CjkText :text="detailOf(row)" /></p>
             </div>
             <span class="practice-mistake-tags">
@@ -74,6 +72,14 @@
                 {{ row.source === 'LEARN' ? t('nav.learn') : t('nav.practice') }}
               </span>
             </span>
+            <RouterLink
+              class="btn btn-secondary btn-sm"
+              :to="reviewRoute(row.id)"
+              :aria-describedby="`${titleId}-question-${row.id}`"
+              data-testid="review-one"
+            >
+              {{ t('practice.reviewOne') }}
+            </RouterLink>
           </li>
         </ul>
         <StatePanel
@@ -109,6 +115,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useResource, useServerPage } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { MISTAKES_REVIEW_SIZE, mistakeSource, mistakesReview } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { MistakeRow, MistakeSource } from '@/types/learn'
@@ -136,6 +143,7 @@ const mistakes = useResource(async () => {
 function syncAddress() {
   sync({ query: { source: source.value ?? undefined, page: pageQuery(page.value) } })
 }
+onDataChange(['progress', 'resume'], mistakes.reload)
 const {
   items: rows,
   displayedPage,
@@ -165,6 +173,13 @@ watch(mistakes.data, (list) => {
 })
 
 const changingSource = computed(() => mistakes.data.value?.source !== source.value)
+
+function reviewRoute(id?: number) {
+  return {
+    name: 'student-practice-review',
+    query: { source: source.value ?? undefined, page: pageQuery(displayedPage.value), mistakeId: id },
+  }
+}
 
 const counts = computed(() => mistakes.data.value ?? { all: 0, learn: 0, practice: 0 })
 

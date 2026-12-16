@@ -5,7 +5,7 @@
     :title="existing ? t('adminLearning.editActivity') : t('adminLearning.newActivity')"
     :subtitle="subtitle"
     test-id="set-editor"
-    @close="emit('close')"
+    @close="requestClose"
   >
     <form
       :id="formId"
@@ -24,7 +24,7 @@
         <label class="field-label" :for="`${formId}-type`">{{ t('adminLearning.type') }}</label>
         <select
           :id="`${formId}-type`"
-          v-model="type"
+          :value="type"
           class="select"
           :disabled="saving"
           data-testid="editor-type"
@@ -226,7 +226,7 @@
         </button>
       </template>
       <p v-else-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message() }}</p>
-      <button class="btn btn-secondary" type="button" @click="emit('close')">
+      <button class="btn btn-secondary" type="button" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
       <button
@@ -242,6 +242,17 @@
       </button>
     </template>
   </AppOverlay>
+  <ConfirmDialog v-bind="leaveDialog" tone="danger" />
+  <ConfirmDialog
+    :open="pendingType !== null"
+    :title="t('adminLearning.switchTypeTitle')"
+    :message="t('adminLearning.switchTypeMessage')"
+    :confirm-label="t('adminLearning.switchType')"
+    :cancel-label="t('common.keepEditing')"
+    tone="danger"
+    @cancel="pendingType = null"
+    @confirm="applyType"
+  />
 </template>
 
 <script setup lang="ts">
@@ -249,6 +260,8 @@ import { computed, nextTick, reactive, ref, useId } from 'vue'
 
 import type { adminLearningApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -309,6 +322,22 @@ const tracing = useTracingSetFields(
   props.existing,
   serverRule,
 )
+const snapshot = () => JSON.stringify([form, tracing.strokeCount, tracing.characterStrokes])
+const initial = snapshot()
+const dirty = computed(() =>
+  props.existing ? snapshot() !== initial : Boolean(form.title) || form.hskLevel !== 1 || hasEnteredContent(),
+)
+const { leaveDialog, askToLeave } = useEditorLeaveGuard(
+  (route) => route.name === 'admin-practice-library',
+  dirty,
+  saving,
+)
+
+function requestClose(): void {
+  // This editor also supports saving in the background, with the result reported on the library page.
+  if (dirty.value && !saving.value) askToLeave(() => emit('close'))
+  else emit('close')
+}
 const { error: titleError, validate: validateTitle } = useFieldCheck(
   computed(() => form.title),
   (title) => (title.trim() ? null : t('adminLearning.titleRequired')),
@@ -373,7 +402,25 @@ function removeItem(index: number): void {
   focusAfterRowEdit(itemsFieldset, addItemButton, index)
 }
 
-function changeType(): void {
+const pendingType = ref<PracticeType | null>(null)
+
+function hasEnteredContent(): boolean {
+  return JSON.stringify(form.items) !== JSON.stringify([emptyItem(type.value)]) || tracing.strokeCount !== null
+}
+
+function changeType(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  const next = select.value as PracticeType
+  select.value = type.value
+  if (saving.value || next === type.value || props.existing) return
+  pendingType.value = next
+  if (!hasEnteredContent()) applyType()
+}
+
+function applyType(): void {
+  if (!pendingType.value) return
+  type.value = pendingType.value
+  pendingType.value = null
   form.items = [emptyItem(type.value)]
   formError.value = null
 }

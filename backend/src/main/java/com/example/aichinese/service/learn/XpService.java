@@ -7,9 +7,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Pageable;
@@ -19,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.learn.DailyGoalResponse;
+import com.example.aichinese.dto.learn.ProgressOverviewResponse.XpSource;
 import com.example.aichinese.dto.learn.RewardSummaryResponse;
 import com.example.aichinese.dto.learn.TodayResponse;
 import com.example.aichinese.dto.learn.XpResultResponse;
@@ -56,6 +60,7 @@ public class XpService {
     public static final String SOURCE_LEARN_LESSON = "LEARN_LESSON";
     public static final String SOURCE_MISTAKES_REVIEW = "MISTAKES_REVIEW";
     public static final String SOURCE_DAILY_GOAL = "DAILY_GOAL";
+    private static final String REVIEW_PREFIX = "LESSON_REVIEW#";
 
     private static final int WEEK_DAYS = 7;
     private final PointsTransactionRepository pointsTransactionRepository;
@@ -94,7 +99,10 @@ public class XpService {
     @Transactional(readOnly = true)
     public RewardSummaryResponse rewardSummary(SecurityUserDetails currentUser) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        return new RewardSummaryResponse(student.getTotalPoints(), streak(student).current());
+        Instant now = clock.now();
+        LocalDate day = clock.dayAt(now);
+        return new RewardSummaryResponse(student.getTotalPoints(), streak(student, day).current(), day,
+                clock.millisUntilNextDay(now));
     }
 
     /** Days (in {@code [from, to]}) on which the student reached the daily goal. */
@@ -104,6 +112,27 @@ public class XpService {
                         student.getId(), SOURCE_DAILY_GOAL, from.toEpochDay(), to.toEpochDay()).stream()
                 .map(LocalDate::ofEpochDay)
                 .collect(Collectors.toSet());
+    }
+
+    /** Group the learner's ledger using the same day boundaries as Home, including days below the target. */
+    Map<LocalDate, Map<XpSource, Integer>> xpByDay(StudentProfile student, LocalDate from, LocalDate until) {
+        Map<LocalDate, Map<XpSource, Integer>> days = new TreeMap<>();
+        for (var award : pointsTransactionRepository.findAwardsBetween(student.getId(), clock.startOf(from), clock.startOf(until))) {
+            days.computeIfAbsent(clock.dayOf(award.at()), ignored -> new EnumMap<>(XpSource.class))
+                    .merge(category(award.source()), award.points(), Math::addExact);
+        }
+        return days;
+    }
+
+    private static XpSource category(String source) {
+        return switch (source) {
+            case SOURCE_LEARN_LESSON -> XpSource.LEARN;
+            case SOURCE_MISTAKES_REVIEW -> XpSource.MISTAKES;
+            case SOURCE_DAILY_GOAL -> XpSource.DAILY_GOAL;
+            case String type when type.startsWith(REVIEW_PREFIX) -> XpSource.LESSON_REVIEW;
+            case String type when type.startsWith("PRACTICE_") -> XpSource.PRACTICE;
+            case null, default -> XpSource.OTHER;
+        };
     }
 
     @Transactional(readOnly = true)
@@ -142,7 +171,7 @@ public class XpService {
     // Scoping the source type to the platform day makes the existing unique award constraint cover
     // each (student, day, lesson), independently of first-completion XP.
     private static String reviewSource(LocalDate day) {
-        return "LESSON_REVIEW#" + day.toEpochDay();
+        return REVIEW_PREFIX + day.toEpochDay();
     }
 
     private boolean reviewsAvailable(StudentProfile student, LocalDate day) {

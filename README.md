@@ -71,7 +71,8 @@ V8 adds distinct HSK 3 and HSK 4+ choices to learning plans. Existing placements
 V9 adds two bands to the question bank. The startup seeder adds Units 9–12 and the advanced questions once.
 It preserves edited content, skips occupied higher bands and leaves a custom advanced path intact if it would
 conflict with the new units. V10 stores the required starting level per plan. Older plans keep their original
-sequence until a new plan version is built.
+sequence until a new plan version is built. V11 adds a nullable last-review time and a queue index for mistakes.
+Existing mistakes start with no review time. Their answers, counts and XP history stay intact.
 Hibernate validates the mappings after migration. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
 the data on restart. If Flyway reports a conflicting schema or checksum, keep that database intact and choose a
 separate empty database for this installation.
@@ -216,7 +217,7 @@ in its terminal. To restart, start MySQL, rerun the backend command with the dat
    Verify that the video plays in the lesson, then try the flashcards, tracing, matching and five-question quiz.
 4. Change the learner's display name and restart the local backend. Sign back in to verify persistence.
    In MySQL, `SELECT version, success FROM ai_chinese_learning.flyway_schema_history ORDER BY installed_rank;`
-   should show every migration through V10 with `success=1`.
+   should show every migration through V11 with `success=1`.
 
 ### Choosing a starting level
 
@@ -597,6 +598,11 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+After a full run, select `ai_chinese_learning_e2e` in a MySQL client and run
+[desktop-regression.sql](backend/src/test/resources/desktop-regression.sql). These read-only checks cover
+the demo data and the actions in this suite. Expect six practice types and zero mismatches on all 25 checks.
+They include the XP ledger, quiz scoring, plan steps, course membership, notifications, AI reports and support.
+
 On Linux hosts missing browser system libraries, use `npx playwright install --with-deps chromium` with
 permission to install the OS packages. The suite uses a real MySQL database and browser with external providers
 and email disabled. Live delivery, video and provider responses require separate credentials and checks.
@@ -618,6 +624,16 @@ that exact session or its submitted result. A discarded attempt returns 404. Rea
 On quiz submission, the web client sends `expectedAnswers` with each question ID and its chosen option ID or typed
 answer. If another tab changed the open attempt, the server returns 409 and leaves it open for review. A request
 without a body still grades the saved answers. Retrying a submitted attempt returns its existing result.
+
+**Save and leave** waits for the last answer and returns to the lesson without grading or deleting the attempt.
+**Resume quiz** restores the saved answers. Navigating away inside the app also waits for pending edits. If a text
+save fails, the learner can retry or explicitly leave with only the server's copy. **Discard attempt** removes
+the open attempt and leaves previous results intact.
+
+When publishing an edited quiz with no submitted attempts, the server matches unchanged questions and their
+options one-to-one, even after a reorder. It keeps the saved answers for those questions and clears only answers
+to removed or changed questions. A question change advances every open attempt's version, including empty attempts.
+Reload that attempt before saving again. Once anyone has submitted, the published questions remain locked.
 
 `GET /api/v1/students/classes/quizzes/{quizId}/attempts` accepts zero-based `page` and `size`. It lists only the
 current learner's submissions, newest first, with the score and submission time. The newest submission wins a tie
@@ -667,14 +683,47 @@ Matching submits the whole board as `{ "answers": [...] }` to `POST /api/v1/stud
 The server records answers and mistakes in one transaction and returns `correctByItem`, keyed by item ID.
 Use a separate operation ID for `complete` to claim the result and any XP.
 
+A first flashcard review earns the set's XP even if some cards need more work. The set counts towards skill
+completion only after a fully correct run. Other practice types also require a fully correct run to award XP.
+After a saved result, retrying a failed list refresh reads only the catalogue. It cannot resubmit the attempt.
+For a reading goal, Home and the weekly plan move from unfinished flashcard sets to unfinished matching sets.
+
+`GET /api/v1/students/progress/skills` includes each skill's published `total`. A zero total means no content
+is available for that skill. The `weakest` field identifies the lowest completion rate among available skills
+after the first completion. Use `nextPractice` for the action when present. If there are lessons left but no
+matching practice set, link to Learn. These percentages measure completion, not proficiency.
+
+`GET /api/v1/students/progress/overview?month=YYYY-MM` returns `calendar.xpByDay` grouped by platform date and
+source for the displayed month. A day can have XP without meeting the target. Use `goalDays` for the streak,
+including days when the learner raised the goal after reaching it.
+
 `GET /api/v1/students/mistakes` accepts zero-based `page`, `size` and optional `source` (`LEARN` or `PRACTICE`).
 The page total follows the filter. Source counts cover all waiting mistakes. Pass the same `source` to
-`GET /api/v1/students/mistakes/review` to review that group. The first daily review reward is shared across sources.
+`GET /api/v1/students/mistakes/review` to review that group. Add `mistakeId` to request one specific waiting
+mistake. A cleared, inaccessible or out-of-filter item returns an empty review. A batch contains up to 20 items.
+New and newly missed items come first, then the least recently reviewed. Ties favour confident wrong answers,
+then the oldest error. Finishing a batch rotates skipped items without changing the original answer or error count.
+Leaving an unfinished batch does not rotate it. The first daily reward for clearing a mistake is shared across sources.
 Send the corresponding `context[].wrongCount` as `expectedWrongCount` with each check, hint and answer in
 the final batch. If the same mistake has changed in another tab, checks and hints return HTTP 409.
 Completion leaves the newer mistake untouched and grades the remaining answers. The response reports the number
 of outdated answers skipped in `changed`, with `learnLeft` and `practiceLeft` adding up to the overall `left`.
 The review page offers the next batch for the selected source, then a link to the other source when applicable.
+If a later question disappears or changes while the learner is answering it, they can omit it and finish the
+remaining questions. Each submitted answer keeps its own original version.
+
+Lessons, mistake reviews and the six practice activities ask before leaving unfinished work. An unfinished
+practice set starts over on the next visit. Mistakes already recorded by the server remain. When browser
+storage is available, tabs sharing the signed-in account receive a change marker and reload the relevant data
+from the API. This covers progress, class activity and membership, plan changes, AI usage and notification
+reads or undo. The marker contains no answers, account details, messages or scores. An open plan editor keeps
+the version being edited. It catches up after the draft closes or a pending class selection settles.
+
+`GET /api/v1/students/rewards` returns `platformDay` and `nextDayInMillis` alongside XP and streak.
+The interval ends at the next midnight in `APP_DEFAULT_TIME_ZONE`, including days with an offset change.
+The desktop app uses it to refresh day-dependent views and AI availability without restarting a practice run.
+Returning to the dashboard after at least one minute in the background also refreshes counts and open
+read-only views. Other devices do not receive browser storage events.
 
 A perfect review of a lesson or unit review first completed before the current platform day earns 10 XP. The
 server awards this once per lesson for up to three different lessons per day. Checkpoints and bonus chests are
@@ -700,9 +749,19 @@ form always creates a visitor request, even when the email matches an account. V
 With mail enabled, SMTP acceptance publishes a learner reply to the inbox. Unconfirmed email attempts remain
 open for staff attention. With mail disabled, learners receive replies in the inbox and visitor replies wait.
 
-When replying to an answered support request, send the last visible message's id as `lastMessageId` alongside
-`operationId`. If a newer reply causes HTTP 409, refresh the conversation and let the learner review their draft.
+For learner follow-ups and closures and for staff replies, send the last visible message's ID as `lastMessageId`
+and the request's `updatedAt` as `expectedUpdatedAt` alongside `operationId`. This detects a close and reopen
+even if the last message is unchanged. Keep the same operation ID when retrying an unconfirmed write.
+On HTTP 409, refresh the conversation and let the author review the draft before sending it again.
 
+When a learner message has `hasScreenshot: true`, the owner can open the image with
+`GET /api/v1/users/me/support/{number}/attachments/{messageId}` even after closure. Both identifiers must
+match a message belonging to that learner. Staff use the separate admin attachment endpoint.
+
+Help, learner Support, Admin Support and AI review ask before navigating away with unsent text. The learner's
+new request also protects a subject or attachment on its own. Request and report drafts live only in the open
+page, keyed by record ID. Reloading, leaving or losing access clears them. If another reviewer closes the
+record, the editor can still show the local draft for copying separately from the saved reply.
 Admin Support keeps unsent replies per request while the page is open. Sending a reply or solving that request
 clears its draft. Pass the request's `updatedAt` as `expectedUpdatedAt` when solving or reopening it. Undo uses
 the timestamp returned by the solve action and is offered only after an acknowledged write. The admin Users
@@ -726,6 +785,15 @@ Pass it unchanged as `expectedUpdatedAt` when changing the publication or archiv
 the write response for Undo. If that response is lost, a later read can confirm the current status but cannot
 identify who made the change, so the page omits Undo. A change since the last view returns HTTP 409. Content
 edits still use `expectedRevision`. Learners answering a question do not invalidate its publication timestamp.
+The practice and level check editors confirm before closing an unsaved draft. Changing a new practice
+activity's type after entering items requires confirmation and retains the title and HSK level.
+
+Treat each practice `itemKey` as an opaque string. When an admin reorders or replaces questions, the server
+matches unchanged questions first, then matches the same characters and meaning or the same listening audio
+text and correct option. Each old key can be used only once. New items get new keys, keeping old mistakes and
+hints separate. Listening and typing read legacy JSON without a key by using its original zero-based position.
+The next edit persists the matched keys. Records already overwritten by a past edit cannot be reconstructed
+from their positions alone.
 
 Class details use a revision of the editable fields. Read `detailsRevision` from the class page and send it as
 `expectedRevision` when saving details. A stale write that changes a value returns HTTP 409. Repeating the
@@ -746,6 +814,20 @@ For a learner joining a class, send a fresh UUID as `requestId`. The join respon
 `id` as `expectedEnrolmentId` when leaving or undoing a join. The server returns HTTP 409 if the learner
 has since left and rejoined. A delayed replay of the original successful join cannot recreate a membership
 after leaving. Use a fresh request ID to rejoin. Progress stays available after rejoining.
+
+### Ask SparkBot history
+
+`GET /api/v1/ai/chat/history` returns only the signed-in learner's saved answers, newest answer ID first.
+Pages start at zero and default to five answers, with a maximum of ten. The server pairs each answer with the
+preceding question in the same conversation and masks direct identifiers again when reading older records.
+The history works when the AI provider is unavailable or the daily limit has been reached. Reporting an answer
+uses its `chatMessageId` so the server can attach the original question and answer.
+
+New chat ends the current conversation in the editor and keeps saved answers. After explicit confirmation,
+`DELETE /api/v1/ai/chat/history?latestAnswerId=...` clears all of that learner's SparkBot chats. Use the first
+answer ID from page zero. A newer saved answer causes HTTP 409 and requires a fresh review and confirmation.
+An already empty history accepts a retry. Submitted reports and usage counts remain. A tab with a removed
+session retains the unsent question for the learner to send in a new chat.
 
 ### AI settings and hint rules
 

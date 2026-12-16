@@ -2,6 +2,8 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
+
 import { buttonNamed, deferred, pageOf, rateFlashcard } from '@/test/helpers'
 import { mountAtRoute, testRouter } from '@/test/routes'
 import { answerCheck, flashcardSet, practiceItem, practiceResult, today, xpResult } from '@/test/learnFixtures'
@@ -141,6 +143,56 @@ describe('StudentPracticePage', () => {
     expect(goal.classes()).toContain('is-reached')
     expect(goal.get('strong').text()).toBe('30 / 30 XP')
     expect(goal.get('.practice-goal-note').text()).toBe('Goal reached')
+  })
+
+  it('separates a claimed first review reward from flashcard mastery', async () => {
+    api.sets.mockResolvedValue([summary(4, 'Numbers cards', true), { ...summary(5, 'Greetings cards'), started: true }])
+    api.set.mockResolvedValue(flashcardSet())
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    for (const selector of ['[data-testid="set-4"]', '[data-testid="set-5"]', '.practice-stage h2']) {
+      expect(wrapper.get(selector).text()).toContain('XP earned')
+      expect(wrapper.get(selector).text()).not.toContain('+10 XP')
+    }
+    expect(wrapper.get('[data-testid="set-5"]').attributes('aria-current')).toBe('true')
+  })
+
+  it('keeps the reward available after an unsuccessful listening run', async () => {
+    api.sets.mockResolvedValue([{ ...summary(8, 'Food'), started: true }])
+    api.set.mockResolvedValue(foodListening())
+    const { wrapper } = await mountAt('/student/practice/listening')
+    expect(wrapper.get('[data-testid="set-8"]').text()).toContain('+10 XP')
+  })
+
+  it('keeps unfinished ratings across a cancelled set switch and allows an intentional exit', async () => {
+    api.sets.mockResolvedValue([summary(5, 'Greetings cards'), summary(6, 'Food cards')])
+    api.set.mockImplementation((_type, id: number) => Promise.resolve({ ...flashcardSet(), id }))
+    const { wrapper, router } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    await router.push({ query: { set: '5' } })
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    await router.push({ query: { set: '6' } })
+    expect(router.currentRoute.value.query.set).toBe('5')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.text()).toContain('Card 2 of 2')
+    await router.push({ query: { set: '6' } })
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.set).toBe('6')
+    expect(wrapper.text()).toContain('Card 1 of 2')
+    expect(api.complete).not.toHaveBeenCalled()
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  })
+
+  it('protects a listening selection before the learner chooses a confidence level', async () => {
+    api.sets.mockResolvedValue([summary(8, 'Food')])
+    api.set.mockResolvedValue(foodListening())
+    const { wrapper, router } = await mountAt('/student/practice/listening')
+    await wrapper.get('[data-testid="option-0"]').trigger('click')
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    await router.push('/student/practice/matching')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.get('[data-testid="option-0"]').attributes('aria-pressed')).toBe('true')
+    expect(api.check).not.toHaveBeenCalled()
   })
 
   it('opens the first set not done yet; rating the last card finishes it with every rating', async () => {
@@ -394,6 +446,7 @@ describe('StudentPracticePage', () => {
     expect(rows[1]!.text()).toContain('What does 你好 mean?')
     expect(rows[1]!.text()).toContain('Flashcards · marked “Still learning” · 你好 = Hello')
     expect(rows[1]!.get('.tag').text()).toBe('Practice')
+    expect(rows[1]!.get('[data-testid="review-one"]').attributes('href')).toBe('/student/practice/review?mistakeId=4')
     expect(wrapper.get('.pagination-info').text()).toBe('Page 1 of 2')
     // The footer says what the review takes: all 8, about half a minute each.
     expect(wrapper.get('.practice-mistakes-call').text()).toBe(
@@ -418,6 +471,9 @@ describe('StudentPracticePage', () => {
     expect(wrapper.findAll('[data-testid="mistake-row"]').map((row) => row.get('.tag').text())).toEqual(['Practice'])
     expect(wrapper.find('.pagination').exists()).toBe(false)
     expect(wrapper.get('.practice-mistakes-call').text()).toContain('Review all 4')
+    expect(wrapper.get('[data-testid="review-one"]').attributes('href')).toBe(
+      '/student/practice/review?source=PRACTICE&mistakeId=4',
+    )
     expect(wrapper.get('[data-testid="start-review"]').attributes('href')).toBe(
       '/student/practice/review?source=PRACTICE',
     )
@@ -471,6 +527,18 @@ describe('StudentPracticePage', () => {
     expect(wrapper.text()).toContain('No mistakes yet')
     expect(wrapper.find('.route-tab.is-active .route-tab-count').exists()).toBe(false)
     expect(api.mistakes).toHaveBeenCalledOnce()
+  })
+
+  it('offers retry instead of an outdated empty list if a refresh from another tab fails', async () => {
+    const { wrapper } = await mountAt('/student/practice/mistakes')
+    expect(wrapper.text()).toContain('No mistakes yet')
+    api.mistakes.mockRejectedValueOnce(new Error('offline'))
+    receiveProgressChange()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('No mistakes yet')
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('No mistakes yet')
   })
 
   it('says so when no mistake is waiting, with one next step', async () => {
@@ -622,6 +690,16 @@ describe('StudentPracticePage', () => {
     expect(wrapper.text()).not.toContain('The sets could not be loaded')
     expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
     expect(wrapper.get('[data-testid="set-5"]').text()).toContain('Greetings cards')
+    expect(wrapper.get('[data-testid="set-5"]').text()).toContain('XP earned')
+    expect(wrapper.get('[data-testid="set-5"]').text()).toContain('Completed')
+    expect(wrapper.text()).toContain('Result saved')
+    api.sets.mockResolvedValueOnce([summary(5, 'Updated cards', true)])
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Result saved')
+    expect(wrapper.get('[data-testid="set-5"]').text()).toContain('Updated cards')
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
+    expect(api.complete).toHaveBeenCalledOnce()
   })
 
   it('opens matching groups for a search and lets the learner fold them without changing the unfiltered list', async () => {
@@ -654,6 +732,21 @@ describe('StudentPracticePage', () => {
     await empty.get('button').trigger('click')
     expect(wrapper.find('[data-testid="sets-no-match"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="set-4"]').exists()).toBe(true)
+  })
+
+  it('updates the catalogue but keeps the suggested card open when another tab finishes it', async () => {
+    api.sets
+      .mockResolvedValueOnce([summary(5, 'Greetings cards'), summary(6, 'Food cards')])
+      .mockResolvedValue([summary(5, 'Greetings cards', true), summary(6, 'Food cards')])
+    api.set.mockResolvedValue(oneCardSet())
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await buttonNamed(wrapper, 'Show meaning').trigger('click')
+    receiveProgressChange()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-5"]').text()).toContain('Completed')
+    expect(buttonNamed(wrapper, 'Still learning').exists()).toBe(true)
+    expect(api.set).toHaveBeenCalledOnce()
+    expect(api.complete).not.toHaveBeenCalled()
   })
 
   it('keeps the saved receipt usable when a guard refuses to pin the default set', async () => {

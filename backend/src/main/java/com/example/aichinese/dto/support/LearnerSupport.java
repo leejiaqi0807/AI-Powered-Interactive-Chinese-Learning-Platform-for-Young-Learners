@@ -14,14 +14,14 @@ public final class LearnerSupport {
     }
 
     public record Ticket(int number, String subject, SupportTopic topic, LocalDateTime createdAt,
-            SupportRequestStatus status, LocalDateTime closesAt) {
+            SupportRequestStatus status, LocalDateTime closesAt, LocalDateTime updatedAt) {
         @Override
         public String toString() {
             return "Ticket[number=" + number + ", status=" + status + "]";
         }
     }
 
-    public record Message(long id, boolean fromSupport, String body, LocalDateTime createdAt) {
+    public record Message(long id, boolean fromSupport, String body, LocalDateTime createdAt, boolean hasScreenshot) {
         @Override
         public String toString() {
             return "Message[fromSupport=" + fromSupport + ", body=" + redactLength(body) + "]";

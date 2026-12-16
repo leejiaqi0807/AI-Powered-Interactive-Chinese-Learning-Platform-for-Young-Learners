@@ -204,11 +204,18 @@ describe('PracticeSetEditor', () => {
     expect(wrapper.text()).toContain('+10 XP when a learner first finishes reviewing the cards.')
   })
 
-  it('drops validation and stroke counts when leaving and reopening tracing', async () => {
+  it('keeps tracing content until a type switch is confirmed and then clears only the items', async () => {
     const wrapper = await newTracingSet('好', '61')
     await wrapper.get('input[id$="-strokes"]').trigger('blur')
     const type = wrapper.get('[data-testid="editor-type"]')
     await type.setValue('LISTENING')
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="editor-type"]').element.value).toBe('TRACING')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.get<HTMLInputElement>('input[id$="-strokes"]').element.value).toBe('61')
+    expect(wrapper.get<HTMLInputElement>('input[id$="-chars"]').element.value).toBe('好')
+    await type.setValue('LISTENING')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('Write it')
     expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeUndefined()
     await type.setValue('TRACING')
     expect(wrapper.get<HTMLInputElement>('input[id$="-strokes"]').element.value).toBe('')

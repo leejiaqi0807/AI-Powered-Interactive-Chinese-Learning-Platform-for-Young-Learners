@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import { deferred } from '@/test/helpers'
 
-const api = vi.hoisted(() => ({ chatStream: vi.fn(), report: vi.fn() }))
+const api = vi.hoisted(() => ({ chatStream: vi.fn(), report: vi.fn(), chatHistory: vi.fn(), clearChats: vi.fn() }))
 
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
 
@@ -41,6 +41,16 @@ function mockAbortableStream() {
     signal: () => signal,
     emitDelta: (chunk: string) => onDelta!(chunk),
   }
+}
+
+function saved(chatMessageId: number) {
+  return { chatMessageId, question: 'Why 了?', answer: 'A change of state.', createdAt: '2026-01-05T10:00:00Z' }
+}
+
+async function openHistory(wrapper: ReturnType<typeof mountAsk>) {
+  await wrapper.get('[data-testid="open-chat-history"]').trigger('click')
+  await flushPromises()
+  return wrapper.get('[data-testid="chat-history"]')
 }
 
 describe('AiAskTab (Ask SparkBot)', () => {
@@ -314,6 +324,87 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(wrapper.findAll('.ai-message')).toHaveLength(0)
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Explain 了')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('loads history only on request and lets a learner retry, page and report with AI offline', async () => {
+    api.chatHistory
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: [saved(29)], page: 0, totalPages: 2 })
+      .mockResolvedValueOnce({ items: [saved(6)], page: 1, totalPages: 2 })
+    api.report.mockResolvedValue({ id: 3, status: 'PENDING_REVIEW' })
+    const wrapper = mountAsk('Unsent question')
+    await wrapper.setProps({ blocked: 'limit' })
+    expect(api.chatHistory).not.toHaveBeenCalled()
+    await openHistory(wrapper)
+    const history = () => wrapper.get('[data-testid="chat-history"]')
+    expect(history().text()).toContain('Couldn’t load past answers')
+    await history().get('.state-actions button').trigger('click')
+    await flushPromises()
+    expect(api.chatHistory.mock.calls).toEqual([[0], [0]])
+    expect(history().text()).toContain('Why 了?')
+    await history().get('.pagination button:last-child').trigger('click')
+    await flushPromises()
+    expect(api.chatHistory.mock.calls).toEqual([[0], [0], [1]])
+    expect(history().find('[data-testid="clear-chats"]').exists()).toBe(false)
+    expect(history().get('summary').text()).toContain('Why 了?')
+    await history().get('details button').trigger('click')
+    await wrapper.get('[data-testid="ai-report-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.report).toHaveBeenCalledWith(
+      expect.objectContaining({ featureKey: 'CHAT_TUTOR', chatMessageId: 6 }),
+      expect.any(String),
+    )
+    expect(history().get('.ai-reported').text()).toBe('Reported')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Unsent question')
+    expect(wrapper.emitted('used')).toBeUndefined()
+  })
+
+  it('requires a new confirmation after a concurrent answer and clears the current session but keeps a draft', async () => {
+    api.chatStream.mockResolvedValue({ sessionId: 9, chatMessageId: 55, aiResponse: 'First answer', status: 'SUCCESS' })
+    api.chatHistory
+      .mockResolvedValueOnce({ items: [saved(55)], page: 0 })
+      .mockResolvedValueOnce({ items: [saved(65)], page: 0 })
+    api.clearChats.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(undefined)
+    const wrapper = mountAsk()
+    await askQuestion(wrapper, 'First question')
+    await wrapper.get('textarea').setValue('My draft')
+    const history = await openHistory(wrapper)
+    const clear = () => history.get('[data-testid="clear-chats"]').trigger('click')
+    const confirm = () => wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await clear()
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(api.clearChats).not.toHaveBeenCalled()
+    await clear()
+    await confirm()
+    await flushPromises()
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('A new answer arrived')
+    expect(wrapper.get('.ai-thread').text()).toContain('First answer')
+    await clear()
+    await confirm()
+    await flushPromises()
+    expect(api.clearChats.mock.calls).toEqual([[55], [65]])
+    expect(wrapper.find('[data-testid="chat-history"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('My draft')
+    expect(wrapper.findAll('.ai-message')).toHaveLength(0)
+    await askQuestion(wrapper, 'My draft')
+    expect(api.chatStream.mock.calls[1]?.[0].sessionId).toBeUndefined()
+  })
+
+  it('recovers a question for explicit retry when a different tab erased the conversation', async () => {
+    api.chatStream
+      .mockResolvedValueOnce({ sessionId: 9, chatMessageId: 55, aiResponse: 'First answer', status: 'SUCCESS' })
+      .mockRejectedValueOnce({ response: { status: 404, data: { message: 'AI chat session was not found.' } } })
+      .mockResolvedValueOnce({ sessionId: 10, chatMessageId: 62, aiResponse: 'Fresh answer', status: 'SUCCESS' })
+    const wrapper = mountAsk()
+    await askQuestion(wrapper, 'First question')
+    await askQuestion(wrapper, 'Follow-up')
+    expect(wrapper.text()).toContain('start a new chat')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Follow-up')
+    expect(api.chatStream).toHaveBeenCalledTimes(2)
+    await askQuestion(wrapper, 'Follow-up')
+    expect(api.chatStream.mock.calls[2]?.[0].sessionId).toBeUndefined()
+    expect(wrapper.text()).toContain('Fresh answer')
   })
 
   it('clears exchanges and starts a fresh session after clicking New chat', async () => {

@@ -59,9 +59,10 @@ public class AdminSupportController {
             @PathVariable Long id,
             @RequestParam(required = false) UUID operationId,
             @RequestParam(required = false) Long lastMessageId,
+            @RequestParam(required = false) Instant expectedUpdatedAt,
             @Valid @RequestBody SupportReplyRequest request) {
         return ApiResponse.success("Reply recorded.", supportService.reply(
-                currentUser, id, request.body(), operationId, lastMessageId));
+                currentUser, id, request.body(), operationId, lastMessageId, expectedUpdatedAt));
     }
 
     @PostMapping("/{id}/solve")

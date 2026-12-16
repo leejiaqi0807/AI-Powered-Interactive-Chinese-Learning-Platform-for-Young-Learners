@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 
 import { i18n } from '@/plugins/i18n'
+import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
 import { formatDateTime } from '@/utils/format'
 import { deferred, pageOf } from '@/test/helpers'
 import type { AiHelperStatus } from '@/types/ai'
@@ -309,6 +310,23 @@ describe('StudentAiHelperPage', () => {
     expect(count.text()).toBe('60 of 60 requests today')
     expect(count.classes()).toContain('is-strong')
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toContain('limit')
+  })
+
+  it('re-enables AI on a new platform day without requiring navigation', async () => {
+    api.status
+      .mockResolvedValueOnce(status({ usedToday: 59, dailyLimit: 60 }))
+      .mockResolvedValueOnce(status({ usedToday: 60, dailyLimit: 60 }))
+      .mockResolvedValue(status({ usedToday: 0, dailyLimit: 60 }))
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
+    receiveProgressChange('ai:1')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(true)
+    refreshPlatformDay()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="ai-requests-today"]').exists()).toBe(false)
+    expect(api.status).toHaveBeenCalledTimes(3)
   })
 
   it('keeps the configured live-call route available when a different tab reaches quota', async () => {

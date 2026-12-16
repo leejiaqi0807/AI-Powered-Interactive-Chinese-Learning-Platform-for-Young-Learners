@@ -21,6 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.ai.AiChatRequest;
+import com.example.aichinese.dto.ai.AiChatTurn;
 import com.example.aichinese.dto.ai.AiHelperStatusResponse;
 import com.example.aichinese.dto.ai.AiQuizGeneratorRequest;
 import com.example.aichinese.dto.ai.AiQuizGeneratorResponse;
@@ -185,6 +186,21 @@ public class AiController {
         return ApiResponse.success(
                 "AI response report submitted for review successfully.",
                 aiResponseReportService.createReport(currentUser, request, operationId));
+    }
+
+    @GetMapping("/chat/history")
+    public ApiResponse<PageResponse<AiChatTurn>> chatHistory(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "5") int size) {
+        return ApiResponse.success("Saved answers retrieved successfully.", aiService.savedAnswers(currentUser, page, size));
+    }
+
+    @DeleteMapping("/chat/history")
+    public ApiResponse<Void> clearChats(@AuthenticationPrincipal SecurityUserDetails currentUser,
+            @RequestParam Long latestAnswerId) {
+        aiService.clearChats(currentUser, latestAnswerId);
+        return ApiResponse.success("Chat history cleared successfully.", null);
     }
 
     @GetMapping("/reports/{id}")

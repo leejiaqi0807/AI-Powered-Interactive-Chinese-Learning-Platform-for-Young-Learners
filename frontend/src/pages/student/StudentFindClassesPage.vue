@@ -77,6 +77,7 @@ import StudentClassesTabs from '@/components/classes/StudentClassesTabs.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 
@@ -89,6 +90,7 @@ const {
   error: membershipError,
   reload: reloadMembership,
 } = useResource(studentClassesApi.catalogueMembership)
+onDataChange(['study', 'resume'], reloadMembership)
 const joinedCount = computed(() => membership.value?.joinedCount)
 const planClassIds = computed(() => new Set(membership.value?.plannedClassIds))
 </script>

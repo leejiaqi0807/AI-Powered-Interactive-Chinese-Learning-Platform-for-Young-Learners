@@ -25,6 +25,20 @@ public interface PointsTransactionRepository extends JpaRepository<PointsTransac
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
 
+    record Award(LocalDateTime at, String source, int points) {
+    }
+
+    @Query("""
+            select new com.example.aichinese.repository.PointsTransactionRepository$Award(
+                p.createdAt, p.sourceType, p.pointsDelta)
+            from PointsTransaction p
+            where p.student.id = :studentId and p.createdAt >= :from and p.createdAt < :to
+            """)
+    List<Award> findAwardsBetween(
+            @Param("studentId") Long studentId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
     /** Bounded ascending slice of active learner user ids who earned XP since {@code since} ("New in Practice"). */
     @Query("""
             select distinct p.student.user.id from PointsTransaction p

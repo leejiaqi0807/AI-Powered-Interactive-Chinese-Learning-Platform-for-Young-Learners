@@ -167,6 +167,7 @@ import { unreadNotificationsKey } from '@/composables/navigationCounts'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive } from '@/composables/usePageNavigation'
+import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
@@ -247,6 +248,17 @@ const resource = useResource(() =>
   }),
 )
 const { data: unread, replace: setUnread, reload: reloadUnread } = inject(unreadNotificationsKey)!
+
+// Keep filters and pagination. Defer a foreign receipt until our own read or undo has settled.
+const syncPending = ref(false)
+onDataChange(['notifications', 'progress', 'resume'], () => {
+  syncPending.value = true
+})
+watch([syncPending, markAllBusy], ([needed, busy]) => {
+  if (!needed || busy) return
+  syncPending.value = false
+  void resource.reload()
+})
 
 // Reading the last item of a later Unread page leaves that page empty: it steps back a page.
 const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, { stepBackFromEmpty: true })
@@ -458,6 +470,7 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
     }
   } finally {
     pendingUndos.value -= 1
+    if (version === getAuthSessionVersion()) notifyOtherTabs('notifications')
   }
 }
 
@@ -502,6 +515,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     return false
   } finally {
     markingIds.delete(item.id)
+    if (version === getAuthSessionVersion()) notifyOtherTabs('notifications')
   }
 }
 
@@ -542,6 +556,7 @@ async function markAllRead(): Promise<void> {
     }
   } finally {
     markingAll.value = false
+    if (version === getAuthSessionVersion()) notifyOtherTabs('notifications')
   }
   await restoreFocusIfDropped(() => (unreadTotal.value === 0 ? selectedFilterChip() : markAllButton.value))
 }

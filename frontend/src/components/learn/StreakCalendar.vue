@@ -37,7 +37,19 @@
       <tbody>
         <tr v-for="(week, index) in weeks" :key="index">
           <td v-for="(cell, dayIndex) in week" :key="dayIndex">
-            <span v-if="cell" class="progress-day" :class="`is-${cell.state}`" role="img" :aria-label="cell.label">
+            <button
+              v-if="cell?.awards"
+              type="button"
+              class="progress-day"
+              :class="`is-${cell.state}`"
+              aria-haspopup="dialog"
+              :title="cell.label"
+              :aria-label="cell.label"
+              @click="selectedDay = cell.key"
+            >
+              {{ cell.day }}
+            </button>
+            <span v-else-if="cell" class="progress-day" :class="`is-${cell.state}`" role="img" :aria-label="cell.label">
               <span aria-hidden="true">{{ cell.day }}</span>
             </span>
           </td>
@@ -46,15 +58,34 @@
     </table>
     <ul class="progress-calendar-legend">
       <li><span class="progress-legend-dot is-learned" aria-hidden="true" />{{ t('progress.legendLearned') }}</li>
+      <li v-if="hasPartial">
+        <span class="progress-legend-dot is-partial" aria-hidden="true" />{{ t('progress.legendPartial') }}
+      </li>
       <li><span class="progress-legend-dot is-today" aria-hidden="true" />{{ t('progress.legendToday') }}</li>
       <li><span class="progress-legend-dot" aria-hidden="true" />{{ t('progress.legendMissed') }}</li>
     </ul>
+    <p v-if="hasXp" class="type-caption">{{ t('progress.xpHint') }}</p>
+    <AppOverlay
+      v-if="selected"
+      :title="selected.title"
+      :subtitle="selected.goalLabel"
+      test-id="xp-day"
+      @close="selectedDay = null"
+    >
+      <dl class="progress-xp-sources">
+        <div v-for="(xp, source) in selected.awards" :key="source">
+          <dt>{{ t(`progress.xpSources.${source}`) }}</dt>
+          <dd>{{ xp }} XP</dd>
+        </div>
+      </dl>
+    </AppOverlay>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
+import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { progressMessages } from '@/plugins/progressMessages'
@@ -71,13 +102,14 @@ const emit = defineEmits<{ month: [month: string] }>()
 
 const { t, locale } = useLocalMessages({ progress: progressMessages })
 
-type DayState = 'learned' | 'today' | 'learned-today' | 'missed' | 'future' | 'before'
+type DayState = 'learned' | 'today' | 'learned-today' | 'partial' | 'missed' | 'future' | 'before'
 
 const LABEL_KEYS: Partial<Record<DayState, string>> = {
   learned: 'progress.dayLearned',
   'learned-today': 'progress.dayLearnedToday',
   today: 'progress.dayToday',
   missed: 'progress.dayMissed',
+  partial: 'progress.dayPartial',
 }
 
 const monthStart = computed(() => parseDate(`${props.calendar.month}-01`))
@@ -93,6 +125,13 @@ function switchMonth(month: string | null): void {
 }
 
 const weekdays = computed(() => calendarWeekdays(locale.value))
+const selectedDay = ref<string | null>(null)
+watch(
+  () => props.calendar.month,
+  () => {
+    selectedDay.value = null
+  },
+)
 
 const weeks = computed(() => {
   const start = monthStart.value
@@ -102,15 +141,32 @@ const weeks = computed(() => {
   return calendarWeeks(start, (date, day) => {
     const key = `${props.calendar.month}-${String(day).padStart(2, '0')}`
     const learned = goalDays.has(key)
+    const awards = props.calendar.xpByDay?.[key]
     let state: DayState
     if (key === props.calendar.today) state = learned ? 'learned-today' : 'today'
     else if (learned) state = 'learned'
     else if (key > props.calendar.today) state = 'future'
     else if (key < props.calendar.joinedOn) state = 'before'
+    else if (awards) state = 'partial'
     else state = 'missed'
     const dateLabel = formatDay(date)
     const labelKey = LABEL_KEYS[state]
-    return { day, state, label: labelKey ? t(labelKey, { date: dateLabel }) : dateLabel }
+    const status = labelKey ? t(labelKey, { date: dateLabel }) : dateLabel
+    const xp = awards ? Object.values(awards).reduce((sum, value) => sum + value, 0) : 0
+    const title = t('progress.dayXp', { date: dateLabel, xp })
+    return {
+      key,
+      day,
+      state,
+      goalLabel: t(learned ? 'progress.legendLearned' : 'progress.legendPartial'),
+      awards,
+      title,
+      label: awards ? t('progress.dayXp', { date: status, xp }) : status,
+    }
   })
 })
+const days = computed(() => weeks.value.flat())
+const hasXp = computed(() => days.value.some((cell) => cell?.awards))
+const hasPartial = computed(() => days.value.some((cell) => cell?.state === 'partial'))
+const selected = computed(() => days.value.find((cell) => cell?.key === selectedDay.value))
 </script>

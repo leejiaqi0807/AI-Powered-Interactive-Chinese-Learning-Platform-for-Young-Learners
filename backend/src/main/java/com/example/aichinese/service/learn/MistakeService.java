@@ -52,7 +52,9 @@ public class MistakeService {
 
     /** Questions in one review. */
     private static final int REVIEW_SIZE = 20;
-    private static final Sort OLDEST_FIRST = Sort.by("lastWrongAt", "id");
+    private static final Sort LIST_ORDER = Sort.by("sureWrong", "lastWrongAt", "id").descending();
+    private static final Sort REVIEW_ORDER = Sort.by(Sort.Order.asc("lastReviewedAt"), Sort.Order.desc("sureWrong"),
+            Sort.Order.asc("lastWrongAt"), Sort.Order.asc("id"));
     /**
      * What a review's run is signed for, and its served hints are recorded under with the mistake id
      * ({@code MISTAKES#78}).
@@ -140,6 +142,7 @@ public class MistakeService {
         mistake.setSureWrong(sure);
         mistake.setStillLearning(stillLearning);
         mistake.setLastWrongAt(now);
+        mistake.setLastReviewedAt(null);
         mistake.setClearedAt(null);
         return mistake;
     }
@@ -178,7 +181,7 @@ public class MistakeService {
     @Transactional(readOnly = true)
     public MistakeListResponse list(SecurityUserDetails currentUser, MistakeSource source, int page, int size) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        PageRequest pageable = PaginationUtils.pageRequest(page, size).withSort(OLDEST_FIRST.descending());
+        PageRequest pageable = PaginationUtils.pageRequest(page, size).withSort(LIST_ORDER);
         Map<MistakeSource, Long> counts = waitingCounts(student);
         long learn = counts.getOrDefault(MistakeSource.LEARN, 0L);
         long practice = counts.getOrDefault(MistakeSource.PRACTICE, 0L);
@@ -198,10 +201,13 @@ public class MistakeService {
     }
 
     @Transactional(readOnly = true)
-    public MistakeReviewResponse review(SecurityUserDetails currentUser, MistakeSource source) {
+    public MistakeReviewResponse review(SecurityUserDetails currentUser, MistakeSource source, Long mistakeId) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        List<LearningMistake> mistakes = mistakeRepository.findWaiting(
-                student.getId(), source, PageRequest.of(0, REVIEW_SIZE, OLDEST_FIRST));
+        // An unavailable selection must never silently start a different review.
+        List<LearningMistake> mistakes = mistakeId == null
+                ? mistakeRepository.findWaiting(student.getId(), source, PageRequest.of(0, REVIEW_SIZE, REVIEW_ORDER))
+                : mistakeRepository.findByIdAndStudentIdAndClearedAtIsNull(mistakeId, student.getId())
+                        .filter(row -> source == null || row.getMistakeSource() == source).stream().toList();
         HintPolicyService.Run run = hintPolicyService.startRun(student, REVIEW_HINT_REF);
         List<QuestionResponse> questions = new ArrayList<>(mistakes.size());
         List<MistakeReviewResponse.ReviewContext> context = new ArrayList<>(mistakes.size());
@@ -240,7 +246,7 @@ public class MistakeService {
     /**
      * Clears every mistake answered right; +10 XP once a day when at least one was cleared. A mistake answered wrong
      * again stays waiting with that answer as its last one, as a wrong answer in a lesson or set records it; a skipped
-     * one ("Skip": it stays in your mistakes) stays waiting as it was.
+     * one keeps its answer and wrong count. Only a completed review rotates the batch to the back of the queue.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public MistakeReviewCompleteResponse completeReview(
@@ -263,11 +269,12 @@ public class MistakeService {
             // Leave a newer attempt for its own review, without losing progress on the rest of this batch.
             QuestionAnswerRequest answer = answers.get(mistake.getId());
             String given = answer.answer();
-            if (given == null) {
+            if (changed(mistake, answer.expectedWrongCount())) {
+                if (given != null) changedCount++;
                 continue;
             }
-            if (changed(mistake, answer.expectedWrongCount())) {
-                changedCount++;
+            mistake.setLastReviewedAt(now);
+            if (given == null) {
                 continue;
             }
             if (LearnAnswers.isCorrect(mistake.getQuestionKind(), mistake.getAnswer(), given)) {

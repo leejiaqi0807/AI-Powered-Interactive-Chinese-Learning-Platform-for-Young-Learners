@@ -263,6 +263,96 @@ describe('DashboardLayout', () => {
     expect(wrapper.get('.sidebar-count').text()).toBe('2')
   })
 
+  it('refreshes the feed and bell together on return from a long absence, skipping brief tab switches', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    try {
+      mocks.notificationPage
+        .mockResolvedValueOnce({ ...pageOf([]), counts: { read: 0, unread: 0 } })
+        .mockResolvedValue({
+          ...pageOf([
+            {
+              id: 78,
+              title: 'Support replied',
+              message: 'Read it now',
+              type: 'SUPPORT_REQUEST',
+              status: 'UNREAD',
+              targetPath: null,
+              createdAt: new Date().toISOString(),
+            },
+          ]),
+          counts: { read: 0, unread: 1 },
+        })
+      const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
+      async function returnAfter(ms: number) {
+        hidden.mockReturnValue(true)
+        document.dispatchEvent(new Event('visibilitychange'))
+        vi.setSystemTime(Date.now() + ms)
+        hidden.mockReturnValue(false)
+        document.dispatchEvent(new Event('visibilitychange'))
+        await flushPromises()
+      }
+      await returnAfter(5000)
+      expect(mocks.notificationPage).toHaveBeenCalledTimes(1)
+      await returnAfter(61000)
+      expect(mocks.notificationPage).toHaveBeenCalledTimes(2)
+      expect(mocks.unreadCount).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('Support replied')
+      expect(wrapper.get('.topbar-notification-badge').text()).toBe('1')
+      wrapper.unmount()
+    } finally {
+      hidden.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('updates once after sleeping across the platform year boundary and stops on unmount', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    try {
+      mocks.rewards
+        .mockResolvedValueOnce({ ...summary(130, 2), platformDay: '2026-12-31', nextDayInMillis: 1000 })
+        .mockResolvedValue({ ...summary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
+      const { wrapper } = await mountSignedIn()
+      await vi.advanceTimersByTimeAsync(65000)
+      expect(mocks.rewards).toHaveBeenCalledTimes(1)
+      visibility.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('pageshow'))
+      await flushPromises()
+      expect(mocks.rewards).toHaveBeenCalledTimes(2)
+      expect(statusText(wrapper)).not.toContain('2-day streak')
+      wrapper.unmount()
+      await vi.advanceTimersByTimeAsync(3600001)
+      window.dispatchEvent(new Event('online'))
+      await flushPromises()
+      expect(mocks.rewards).toHaveBeenCalledTimes(2)
+    } finally {
+      visibility.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('retries a failed day change on reconnect without waiting a second day', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      mocks.rewards
+        .mockResolvedValueOnce({ ...summary(130, 2), platformDay: '2026-12-31', nextDayInMillis: 500 })
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ ...summary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
+      const { wrapper } = await mountSignedIn()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(mocks.rewards).toHaveBeenCalledTimes(2)
+      window.dispatchEvent(new Event('online'))
+      await flushPromises()
+      expect(mocks.rewards).toHaveBeenCalledTimes(3)
+      expect(statusText(wrapper)).not.toContain('2-day streak')
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the last summary when a re-read fails', async () => {
     mocks.rewards.mockResolvedValueOnce(summary(130, 2)).mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = await mountSignedIn()

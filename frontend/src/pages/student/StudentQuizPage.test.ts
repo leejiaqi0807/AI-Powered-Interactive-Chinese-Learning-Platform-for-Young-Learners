@@ -388,13 +388,71 @@ describe('StudentQuizPage', () => {
     },
   )
 
-  it('asks before leaving: the answers of this attempt go, the best score stays', async () => {
+  it('saves an unblurred draft before navigating and keeps the attempt when offline', async () => {
+    api.startQuiz.mockResolvedValue(typedSession())
+    const { wrapper, router } = await mountQuiz()
+    const box = wrapper.get<HTMLInputElement>('#answer-1')
+    await box.setValue('  你好  ')
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    api.saveAnswer.mockRejectedValueOnce(new Error('offline'))
+    await router.push({ name: 'student-classes' })
+    expect(router.currentRoute.value.name).toBe('student-quiz')
+    expect(wrapper.text()).toContain('This answer could not be saved. Try again.')
+    expect(box.element.value).toBe('  你好  ')
+    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    api.saveAnswer.mockReturnValueOnce(save.promise)
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="quiz-pause"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-quiz')
+    expect(api.saveAnswer).toHaveBeenLastCalledWith(40, { questionId: 1, answerText: '你好' }, 'v1')
+    save.resolve({ updatedAt: 'v2', questionId: 1, optionId: null, answerText: '你好' })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-class-lesson')
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+    expect(api.discardAttempt).not.toHaveBeenCalled()
+    expect(api.submitQuiz).not.toHaveBeenCalled()
+  })
+
+  it('allows an explicit exit after a failed text save without deleting the saved attempt', async () => {
+    api.startQuiz.mockResolvedValue(typedSession())
+    api.saveAnswer.mockRejectedValue(new Error('offline'))
+    const { wrapper, router } = await mountQuiz()
+    await wrapper.get('#answer-1').setValue('无法保存')
+    await router.push({ name: 'student-classes' })
+    expect(router.currentRoute.value.name).toBe('student-quiz')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Unsaved text will be lost.')
+    await buttonNamed(wrapper, 'Leave anyway').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-class-lesson')
+    expect(api.discardAttempt).not.toHaveBeenCalled()
+    expect(api.submitQuiz).not.toHaveBeenCalled()
+  })
+
+  it('waits for an option to save before leaving and stays if the save fails', async () => {
+    const { wrapper, router } = await mountQuiz()
+    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    api.saveAnswer.mockReturnValueOnce(save.promise)
+    await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
+    const pending = router.push({ name: 'student-classes' })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-quiz')
+    save.reject(new Error('offline'))
+    await pending
+    expect(router.currentRoute.value.name).toBe('student-quiz')
+    expect(wrapper.text()).toContain('This answer could not be saved. Try again.')
+  })
+
+  it('offers to resume later or discard this attempt without losing the best score', async () => {
     const { wrapper, router } = await mountQuiz()
 
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     const dialog = wrapper.get('[data-testid="confirm-dialog"]')
     expect(dialog.text()).toContain('Leave the quiz?')
-    expect(dialog.text()).toContain('Your answers in this attempt won’t be saved. Your best score, 80%, stays.')
+    expect(dialog.text()).toContain(
+      'Save your answers to resume later, or discard this attempt. Your best score, 80%, stays.',
+    )
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
     expect(router.currentRoute.value.name).toBe('student-quiz')
     expect(api.discardAttempt).not.toHaveBeenCalled()
@@ -413,7 +471,7 @@ describe('StudentQuizPage', () => {
 
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain(
-      'Your answers in this attempt won’t be saved.',
+      'Save your answers to resume later, or discard this attempt.',
     )
     expect(wrapper.get('[data-testid="confirm-dialog"]').text()).not.toContain('best score')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')

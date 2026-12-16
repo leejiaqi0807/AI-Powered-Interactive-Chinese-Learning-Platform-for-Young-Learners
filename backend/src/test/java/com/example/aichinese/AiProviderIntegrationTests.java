@@ -179,6 +179,48 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void savedAnswersArePrivateAndClearingPreservesNewerWorkAndSubmittedReports() throws Exception {
+        String path = "/api/v1/ai/chat/history";
+        String token = api.registerStudent(uniqueEmail("chat-review"));
+        String other = api.registerStudent(uniqueEmail("chat-review-other"));
+        JsonNode first = api.chat(token, Map.of("message", "Hello amy@example.com"));
+        long firstId = first.required("chatMessageId").asLong();
+        JsonNode second = api.chat(token, Map.of("message", "And goodbye?", "sessionId", first.required("sessionId").asLong()));
+        long latestId = second.required("chatMessageId").asLong();
+        api.chat(other, Map.of("message", "A separate question"));
+        int calls = REQUESTS.size();
+
+        mockMvc.perform(api.authGet(path, api.adminToken())).andExpect(status().isForbidden());
+        mockMvc.perform(api.authGet(path, token).param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(2))
+                .andExpect(jsonPath("$.data.items[0].chatMessageId").value(latestId))
+                .andExpect(jsonPath("$.data.items[0].question").value("And goodbye?"));
+        mockMvc.perform(api.authGet(path, token).param("size", "1").param("page", "1"))
+                .andExpect(jsonPath("$.data.items[0].chatMessageId").value(firstId))
+                .andExpect(jsonPath("$.data.items[0].question").value("Hello [EMAIL]"))
+                .andExpect(jsonPath("$.data.items[0].answer").value(first.required("aiResponse").asText()))
+                .andExpect(jsonPath("$.data.items[0].sessionId").doesNotExist());
+        mockMvc.perform(api.authDelete(path, token).param("latestAnswerId", Long.toString(firstId)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost("/api/v1/ai/reports", token, Map.of(
+                        "featureKey", "CHAT_TUTOR", "reasonCategory", "OTHER", "chatMessageId", firstId)))
+                .andExpect(status().isOk());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(api.authDelete(path, token).param("latestAnswerId", Long.toString(latestId)))
+                    .andExpect(status().isOk());
+        }
+        mockMvc.perform(api.authGet(path, token)).andExpect(jsonPath("$.data.totalItems").value(0));
+        mockMvc.perform(api.authGet(path, other)).andExpect(jsonPath("$.data.totalItems").value(1));
+        mockMvc.perform(api.authGet("/api/v1/ai/reports", token))
+                .andExpect(jsonPath("$.data.items[0].promptSnapshot").value("Hello [EMAIL]"));
+        mockMvc.perform(api.jsonPost("/api/v1/ai/chat/stream", token,
+                        Map.of("message", "Hi", "sessionId", first.required("sessionId").asLong())))
+                .andExpect(status().isNotFound());
+        assertThat(REQUESTS).hasSize(calls);
+    }
+
+    @Test
     void xiaomeiRepliesWithATipAndSummarisesTheChat() throws Exception {
         String studentToken = api.registerStudent(uniqueEmail("provider-xiaomei"));
         List<Map<String, String>> turns = List.of(

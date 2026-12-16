@@ -1,7 +1,9 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
-import { useRouter, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { routerKey, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router'
 
 import { i18n } from '@/plugins/i18n'
+
+type LeaveTarget = RouteLocationRaw | (() => void)
 
 /**
  * Keep edits across an editor's tabs and confirm before leaving the edited record.
@@ -10,9 +12,11 @@ import { i18n } from '@/plugins/i18n'
 export function useEditorLeaveGuard(
   isEditorRoute: (route: RouteLocationNormalized) => boolean,
   dirty: Readonly<Ref<boolean>>,
+  saving?: Readonly<Ref<boolean>>,
 ) {
-  const router = useRouter()
-  const prompt = ref<{ path: string; status: 'ready' | 'pending' | 'failed' } | null>(null)
+  // Drawers may also close locally, without a route change.
+  const router = inject(routerKey, null)
+  const prompt = ref<{ target: LeaveTarget; status: 'ready' | 'pending' | 'failed' } | null>(null)
   let confirmedPath: string | null = null
   const pendingSaves = new Map<Promise<boolean>, () => boolean>()
 
@@ -29,31 +33,39 @@ export function useEditorLeaveGuard(
     }
   }
 
-  const removeGuard = router.beforeEach(async (to, from) => {
+  function askToLeave(target: LeaveTarget) {
+    prompt.value = { target, status: 'ready' }
+  }
+
+  const removeGuard = router?.beforeEach(async (to, from) => {
     if (to.fullPath === confirmedPath || !isEditorRoute(from) || isEditorRoute(to)) return
     // Access revocation must take effect immediately. A service outage still allows the editor to keep a draft.
-    if (to.name === 'auth' || to.name === 'unauthorized') return
+    if (to.name === 'unauthorized') return
+    // Visitors can choose to sign in while drafting a message on a public page.
+    if (to.name === 'auth' && (from.meta.roles?.length || to.query.reason === 'expired')) return
+    if (saving?.value) return false
     // Independent forms can save concurrently or start another save while the first one is pending.
     while (pendingSaves.size && [...pendingSaves.values()].every((matches) => matches())) {
       const saved = await Promise.all(pendingSaves.keys())
       if (saved.includes(false)) return false
     }
     if (!pendingSaves.size && !dirty.value) return
-    prompt.value = { path: to.fullPath, status: 'ready' }
+    askToLeave(to.fullPath)
     return false
   })
 
   function warnOnUnload(event: BeforeUnloadEvent): void {
-    if (dirty.value || pendingSaves.size) event.preventDefault()
+    if (dirty.value || saving?.value || pendingSaves.size) event.preventDefault()
   }
 
   onMounted(() => window.addEventListener('beforeunload', warnOnUnload))
   onBeforeUnmount(() => {
-    removeGuard()
+    removeGuard?.()
     window.removeEventListener('beforeunload', warnOnUnload)
   })
 
   async function leaveTo(target: RouteLocationRaw) {
+    if (!router) return true
     const path = router.resolve(target).fullPath
     confirmedPath = path
     try {
@@ -66,8 +78,13 @@ export function useEditorLeaveGuard(
   async function leaveWithoutSaving(): Promise<void> {
     const current = prompt.value
     if (!current || current.status === 'pending') return
+    if (typeof current.target === 'function') {
+      prompt.value = null
+      current.target()
+      return
+    }
     current.status = 'pending'
-    const failed = await leaveTo(current.path).catch(() => true)
+    const failed = await leaveTo(current.target).catch(() => true)
     if (prompt.value !== current) return
     if (failed) current.status = 'failed'
     else prompt.value = null
@@ -86,5 +103,5 @@ export function useEditorLeaveGuard(
     onConfirm: leaveWithoutSaving,
   }))
 
-  return { leaveDialog, leaveTo, trackSave }
+  return { leaveDialog, leaveTo, trackSave, askToLeave }
 }

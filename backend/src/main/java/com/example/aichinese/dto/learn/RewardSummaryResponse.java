@@ -1,5 +1,7 @@
 package com.example.aichinese.dto.learn;
 
-/** What the student sidebar shows: total XP and the current streak (days the daily goal was reached). */
-public record RewardSummaryResponse(int totalPoints, int currentStreak) {
+import java.time.LocalDate;
+
+/** The server's platform day and time remaining let open pages refresh without guessing the learner's time zone. */
+public record RewardSummaryResponse(int totalPoints, int currentStreak, LocalDate platformDay, long nextDayInMillis) {
 }

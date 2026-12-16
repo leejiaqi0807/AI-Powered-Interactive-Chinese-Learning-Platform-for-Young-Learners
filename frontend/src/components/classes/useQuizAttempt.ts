@@ -1,4 +1,4 @@
-import { computed, ref, type ComputedRef } from 'vue'
+import { computed, reactive, ref, shallowReactive, shallowRef, type ComputedRef } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
 import type { RequestFailure } from '@/composables/useResource'
@@ -30,10 +30,11 @@ interface UseQuizAttemptOptions {
 export function useQuizAttempt(options: UseQuizAttemptOptions) {
   const chosen = ref<Record<number, number>>({})
   const typed = ref<Record<number, string>>({})
-  const savingOption = ref(false)
+  const pendingOption = shallowRef<Promise<boolean> | null>(null)
+  const savingOption = computed(() => pendingOption.value !== null)
   // Only one text box is mounted. Changing questions waits for its save.
   let typingTimer: ReturnType<typeof setTimeout> | undefined
-  const pendingTyped = new Map<number, { text: string; promise: Promise<TypedSaveResult> }>()
+  const pendingTyped = shallowReactive(new Map<number, { text: string; promise: Promise<TypedSaveResult> }>())
 
   const { session } = options
   let version = session.updatedAt
@@ -50,8 +51,14 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     if (answer.answerText !== null && typedQuestionIds.has(answer.questionId))
       typed.value[answer.questionId] = answer.answerText
   }
-  const savedTyped: Record<number, string> = {}
+  const savedTyped = reactive<Record<number, string>>({})
   for (const id of typedQuestionIds) savedTyped[id] = typed.value[id] ?? ''
+  const hasUnsaved = computed(
+    () =>
+      savingOption.value ||
+      pendingTyped.size > 0 ||
+      [...typedQuestionIds].some((id) => (typed.value[id] ?? '').trim() !== savedTyped[id]),
+  )
 
   /** A typed answer counts while its box holds text; Submit flushes any unsaved draft before grading. */
   function isAnswered(questionId: number): boolean {
@@ -73,18 +80,26 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     options.onActionError(null)
     options.onClearSubmitError()
     chosen.value[questionId] = optionId
-    savingOption.value = true
+    pendingOption.value = persistOption(questionId, optionId)
+    try {
+      await pendingOption.value
+    } finally {
+      pendingOption.value = null
+    }
+  }
+
+  async function persistOption(questionId: number, optionId: number): Promise<boolean> {
     try {
       acknowledge(await studentClassesApi.saveAnswer(session.attemptId, { questionId, optionId }, version))
+      return canPersist()
     } catch (reason) {
-      if (!options.ownsAttempt()) return
+      if (!options.ownsAttempt()) return false
       // The server may have saved the new choice. Require an acknowledged choice before grading.
       delete chosen.value[questionId]
       if (!options.leaving.value) {
         options.onActionError({ reason, fallback: options.saveErrorMessage })
       }
-    } finally {
-      if (options.ownsAttempt()) savingOption.value = false
+      return false
     }
   }
 
@@ -149,6 +164,11 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     return { ok: true }
   }
 
+  async function saveForLater(): Promise<boolean> {
+    if (pendingOption.value && !(await pendingOption.value)) return false
+    return (await flushTypedAnswers()).ok && !hasUnsaved.value && canPersist()
+  }
+
   /** Compare the answers shown in this tab with the saved attempt under the server's submit lock. */
   function expectedAnswers(): QuizAnswer[] {
     return session.questions.map(({ id: questionId }) =>
@@ -160,6 +180,8 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
 
   return {
     chosen,
+    hasUnsaved,
+    saveForLater,
     expectedAnswers,
     typed,
     savingOption,

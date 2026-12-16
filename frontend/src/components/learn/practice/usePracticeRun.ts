@@ -12,6 +12,12 @@ import { retryableSubmission } from '@/utils/retryableSubmission'
 /** The parent replaces a stale player with one recovery action for grades, hints and typing lookups. */
 export const practiceInvalidated: InjectionKey<(reason: unknown) => void> = Symbol('practiceInvalidated')
 
+export interface PracticeNavigation {
+  busy: boolean
+  dirty: boolean
+  unconfirmed: boolean
+}
+
 export function watchPracticeError(reason: Readonly<Ref<unknown>>) {
   const invalidate = inject(practiceInvalidated, null)
   if (!invalidate) return
@@ -89,5 +95,13 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
     })
   }
 
-  return { busy, locked, error, clearError, check, checkPairs, complete }
+  function navigation(hasProgress: () => boolean) {
+    return {
+      busy,
+      dirty: computed(() => state.value === 'ready' && hasProgress()),
+      unconfirmed: computed(() => !!errorReason.value && isWriteOutcomeUnknown(errorReason.value)),
+    }
+  }
+
+  return { busy, locked, error, clearError, check, checkPairs, complete, navigation }
 }

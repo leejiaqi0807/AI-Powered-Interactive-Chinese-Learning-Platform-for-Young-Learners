@@ -197,6 +197,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classesMessages } from '@/plugins/classesMessages'
@@ -231,6 +232,9 @@ const reporting = ref(false)
 const { failure: videoProgressFailure, error: videoProgressError } = useRequestFailure()
 const { guardRequest } = useStaleGuard()
 let markingVideo: (() => boolean) | null = null
+onDataChange(['study', 'resume'], () => {
+  if (lessonId.value && !markingVideo && !reporting.value) void resource.reload()
+})
 
 watch(lessonId, () => {
   markingVideo = null
@@ -317,6 +321,7 @@ async function markWatched(): Promise<void> {
   videoProgressFailure.value = null
   try {
     await studentClassesApi.markVideoWatched(id, video.id)
+    if (stillMarking()) notifyOtherTabs('study')
     if (lesson.value !== current || !stillMarking()) return
     resource.replace({
       ...current,
@@ -339,7 +344,10 @@ async function markWatched(): Promise<void> {
         showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
         return
       }
-      if (refreshed.video.watched) return
+      if (refreshed.video.watched) {
+        notifyOtherTabs('study')
+        return
+      }
     }
     videoProgressFailure.value = { reason, fallback: () => t('studentClasses.lesson.videoProgressError') }
   } finally {
