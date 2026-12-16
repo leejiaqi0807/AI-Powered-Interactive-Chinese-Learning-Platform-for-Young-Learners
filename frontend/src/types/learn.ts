@@ -554,6 +554,7 @@ export interface LevelCheckStep {
     readonly options: readonly { readonly id: number; readonly text: string }[]
   } | null
   readonly done: boolean
+  /** A finished check has no result when too few skills remain available for placement. */
   readonly result: {
     /** The starting level the check placed the learner at. */
     readonly level: MandarinLevel
@@ -561,7 +562,7 @@ export interface LevelCheckStep {
   } | null
   readonly answeredCount: number
   readonly maxQuestions: number
-  /** Server-signed token binding this check's issued questions and answers to the current learner. */
+  /** Server-signed token binding the question, answers and marks to the learner. Absent for an unavailable check. */
   readonly runToken?: string | null
 }
 

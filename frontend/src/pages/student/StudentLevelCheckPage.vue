@@ -40,6 +40,7 @@
       :start-level="planSummary.level"
       :paused="leaving"
       @progress="onProgress"
+      @unavailable="phase = { kind: 'unavailable' }"
       @finished="finishCheck"
     />
     <section v-else-if="phase.kind === 'unavailable'" class="plan-center" data-testid="check-unavailable">
@@ -170,8 +171,8 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
 
 /**
- * Retaking the level check from My learning plan (focus mode). It starts at the plan's level; the server grades the
- * answers again and, when the level changed, rebuilds the plan for the same goal (progress is kept). Leaving midway
+ * Retaking the level check from My learning plan (focus mode). It starts at the plan's level; the server verifies
+ * the signed result and rebuilds the plan for a confirmed change (progress is kept). Leaving midway
  * asks first: the answers of this try are not saved and the level stays. The result leads with the level reached and
  * what it means for the plan; back on the plan a changed level is confirmed.
  */
@@ -284,10 +285,6 @@ function restartCheck(): void {
 /** A new entry level changes the required path. Confirm that change before saving. */
 function finishCheck(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null): void {
   const plan = planSummary.value
-  if (!answers.length) {
-    phase.value = { kind: 'unavailable' }
-    return
-  }
   if (plan && plan.level !== result.level) {
     phase.value = { kind: 'review', answers, result, runToken }
     return

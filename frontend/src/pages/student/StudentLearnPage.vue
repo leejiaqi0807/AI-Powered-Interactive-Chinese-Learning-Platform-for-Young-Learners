@@ -49,8 +49,17 @@
       <div class="learn-path">
         <!-- Pinned: the level and the unit the learner is on. Only the map below scrolls. -->
         <header class="learn-path-header">
-          <h2 class="learn-level-title">{{ hskLevelName(t, pinned.level.hskLevel) }}</h2>
-          <LearnUnitBanner :unit="pinned.unit" here @guidebook="guidebookUnit = $event" />
+          <h2 class="learn-level-title">
+            {{ hskLevelName(t, pinned.level.hskLevel) }}
+            <span v-if="pinned.level.optionalReview" class="tag" data-testid="optional-review">{{
+              t('learn.optionalReview')
+            }}</span>
+          </h2>
+          <LearnUnitBanner
+            :unit="pinned.unit"
+            :here="!pinned.level.optionalReview"
+            @guidebook="guidebookUnit = $event"
+          />
         </header>
 
         <div
@@ -245,7 +254,8 @@ const pinned = computed(() => {
       if (data.nextLesson ? unit.id === data.nextLesson.unitId : unit.lessons.some((stop) => stop.current)) {
         return { unit, level }
       }
-      if (!fallback || unit.state !== 'LOCKED') fallback = { unit, level }
+      // If only review is published, keep its first unit aligned with the top of the map.
+      if (!fallback || (!level.optionalReview && unit.state !== 'LOCKED')) fallback = { unit, level }
     }
   }
   return fallback

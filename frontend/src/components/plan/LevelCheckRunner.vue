@@ -72,15 +72,16 @@ import type {
   MandarinLevel,
   QuestionView,
 } from '@/types/learn'
+import { hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { useAnswerKeys } from '@/utils/questionShortcut'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /**
  * The level check (setup step 4 and the retake from My learning plan): one question per skill. After an answer, and
  * after "I don't know yet" on any question, the right option is marked in place (dark, with a white tick; a wrong pick
  * keeps a cross) with "No problem!" or "Almost!" and why, until the server says it is done. Number keys pick an answer and
- * Enter checks or goes on. The server grades every answer and grades them all again when the plan is saved, so nothing
- * here decides the level. The idioms question is the stretch one.
+ * Enter checks or goes on. The server signs each mark so saving a plan uses the same result as the check.
  */
 const props = defineProps<{
   startLevel: MandarinLevel
@@ -91,6 +92,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** The question on screen: how many are answered and the most there can be, for the page's progress bar. */
   progress: [answered: number, max: number]
+  unavailable: []
   finished: [answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null]
 }>()
 
@@ -101,7 +103,11 @@ const current = shallowRef<LevelCheckStep | null>(null)
 const after = shallowRef<LevelCheckStep | null>(null)
 const choice = ref<string | null>(null)
 const pending = ref(false)
-const { error, errorStatus, failure } = useRequestFailure()
+const { error, errorStatus, failure } = useRequestFailure((reason, fallback) =>
+  hasServerMessage(reason, SERVER_MESSAGE.RESTART_LEVEL_CHECK)
+    ? t('plan.check.outdated')
+    : resolveApiError(reason, fallback),
+)
 const restartable = computed(() => current.value !== null && errorStatus.value === 400)
 const restartButton = ref<HTMLButtonElement | null>(null)
 const isStale = useStaleGuard().guardRequest()
@@ -168,8 +174,9 @@ const verdict = computed<AnswerCheck | null>(() => {
  * when none is published). The progress bar moves on with the next question, not while the answer to this one is shown.
  */
 function show(step: LevelCheckStep): void {
-  if (step.done && step.result) {
-    emit('finished', answers, step.result, step.runToken ?? null)
+  if (step.done) {
+    if (!step.result || !answers.length) emit('unavailable')
+    else emit('finished', answers, step.result, step.runToken ?? null)
     return
   }
   if (!step.next) {

@@ -46,7 +46,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.EntityManager;
 
 /**
- * The learning plan end to end: setup state, building from the level check (graded again by the server), the
+ * The learning plan end to end: setup state, building from the level check (verified by the server), the
  * rule-based plan when SparkBot is unavailable (the test profile has no AI provider), new goals and retaken checks
  * as new versions, Home, and who may read what.
  */
@@ -182,6 +182,48 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aQuestionEditAfterTheResultCannotChangeTheConfirmedPlacement() throws Exception {
+        String token = api.registerStudent(uniqueEmail("plan-confirmed-level"));
+        FinishedCheck check = finishCheck(token, "BEGINNER_1");
+        Object lastId = check.answers().getLast().get("questionId");
+        String update = "update level_check_questions set mandarin_level = ? where id = ?";
+        assertThat(jdbc.queryForObject("select mandarin_level from level_check_questions where id = ?",
+                String.class, lastId)).isEqualTo("INTERMEDIATE");
+        jdbc.update(update, "BEGINNER_1", lastId);
+        try {
+            JsonNode plan = api.startPlan(token, goal("WORK", List.of(), "HOURS_1_TO_2", List.of()),
+                    Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", check.answers(),
+                            "runToken", check.runToken()));
+            assertThat(plan.path("level").path("placed").asText()).isEqualTo("INTERMEDIATE");
+            assertThat(learnPath(token).path("nextLesson").path("unitNumber").asInt()).isEqualTo(11);
+        } finally {
+            jdbc.update(update, "INTERMEDIATE", lastId);
+        }
+    }
+
+    @Test
+    void reviewUnitsAloneDoNotMeanTheMainPathWasCompleted() throws Exception {
+        String token = api.registerStudent(uniqueEmail("review-only"));
+        api.startPlan(token, goal("WORK", List.of(), "HOURS_1_TO_2", List.of()),
+                Map.of("selfLevel", "INTERMEDIATE", "skipped", true, "answers", List.of()));
+        List<Long> ids = jdbc.queryForList(
+                "select id from learn_units where path_level = 4 and publish_status = 'PUBLISHED'", Long.class);
+        assertThat(ids).isNotEmpty();
+        String update = "update learn_units set publish_status = ? where id = ?";
+        try {
+            ids.forEach(id -> jdbc.update(update, "DRAFT", id));
+            assertThat(plan(token).path("progress").path("status").asText()).isEqualTo("NO_LESSONS");
+            assertThat(learnPath(token).path("levels").valueStream()).isNotEmpty()
+                    .allMatch(level -> level.path("optionalReview").asBoolean());
+            assertThat(home(token).required("hasPublishedLessons").asBoolean()).isFalse();
+        } finally {
+            ids.forEach(id -> jdbc.update(update, "PUBLISHED", id));
+        }
+        assertThat(home(token).required("hasPublishedLessons").asBoolean()).isTrue();
+        assertThat(learnPath(token).path("nextLesson").path("unitNumber").asInt()).isEqualTo(11);
+    }
+
+    @Test
     void theServerGradesACompletedCheckAndStartsAtTheAssessedBand() throws Exception {
         String token = api.registerStudent(uniqueEmail("plan-strong"));
         FinishedCheck check = finishCheck(token, "BEGINNER_1");
@@ -232,6 +274,31 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         if (tier.equals("HSK3")) {
             assertThat(path.path("levels").get(0).path("optionalReview").asBoolean()).isTrue();
             assertThat(learnSteps(built).toList()).isNotEmpty().noneMatch(step -> step.required("quickReview").asBoolean());
+        }
+    }
+
+    @Test
+    void aRetakeKeepsTheMarksShownBeforeTheAnswerKeyChanged() throws Exception {
+        String token = api.registerStudent(uniqueEmail("retake-key"));
+        api.startPlan(token, goal("STUDY", List.of(), "UNDER_30_MIN", List.of()),
+                Map.of("selfLevel", "A_LITTLE", "skipped", true));
+        FinishedCheck check = finishCheck(token, "BEGINNER_1");
+        long id = ((Number) check.answers().getLast().get("questionId")).longValue();
+        long right = rightLevelCheckOption(id);
+        long alternative = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id).stream()
+                .filter(option -> !option.isCorrect()).findFirst().orElseThrow().getId();
+        String changeKey = "update level_check_options set correct = (id = ?) where question_id = ?";
+        jdbc.update(changeKey, alternative, id);
+        try {
+            JsonNode saved = retake(token, check);
+            assertThat(saved.required("changed").asBoolean()).isTrue();
+            assertThat(saved.required("level").asText()).isEqualTo("INTERMEDIATE");
+            var level = plan(token).required("level");
+            assertThat(level.required("knownSkills").size()).isEqualTo(8);
+            assertThat(level.required("newSkills").size()).isZero();
+            assertThat(learnPath(token).path("nextLesson").path("unitNumber").asInt()).isEqualTo(11);
+        } finally {
+            jdbc.update(changeKey, right, id);
         }
     }
 
@@ -301,10 +368,11 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("plan-no-questions");
         String token = api.registerStudent(email);
         try (var ignored = hidePublishedQuestions(null)) {
-            // Nothing to ask: the check is over at once, at the level it starts from.
+            // No questions cannot establish a level. The learner can choose one instead.
             JsonNode step = api.levelCheckNext(token, "BEGINNER_2", List.of(), null);
             assertThat(step.path("done").asBoolean()).isTrue();
-            assertThat(step.path("result").path("level").asText()).isEqualTo("BEGINNER_2");
+            assertThat(step.hasNonNull("result")).isFalse();
+            assertThat(step.hasNonNull("runToken")).isFalse();
             assertThat(step.path("answeredCount").asInt()).isZero();
 
             mockMvc.perform(api.jsonPost(PLAN, token, Map.of(

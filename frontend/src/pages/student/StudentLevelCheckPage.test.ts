@@ -137,6 +137,24 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.get('[data-testid="check-unavailable"]').text()).toContain('Your plan is unchanged')
   })
 
+  it('keeps the plan when too few questions remain after a submitted answer', async () => {
+    api.next
+      .mockReset()
+      .mockResolvedValueOnce(checkStep())
+      .mockResolvedValueOnce(
+        checkDone({
+          result: null,
+          runToken: null,
+          feedback: { correct: false, skipped: true, correctAnswer: 'Hello', explanation: null },
+        }),
+      )
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+    expect(wrapper.get('[data-testid="check-unavailable"]').text()).toContain('Your plan is unchanged')
+    expect(wrapper.find('[data-testid="placement-result"]').exists()).toBe(false)
+    expect(api.retake).not.toHaveBeenCalled()
+  })
+
   it('asks before leaving in the middle of the check: the level stays and the answers are not saved', async () => {
     const { wrapper, router } = await mountPage()
 

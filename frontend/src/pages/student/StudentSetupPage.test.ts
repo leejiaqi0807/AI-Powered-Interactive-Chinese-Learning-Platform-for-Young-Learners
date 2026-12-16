@@ -457,13 +457,13 @@ describe('StudentSetupPage', () => {
   )
 
   it('offers manual placement when no question exists, without reporting the default level as a result', async () => {
-    api.next.mockResolvedValueOnce(checkDone({ answeredCount: 0, maxQuestions: 0 }))
+    api.next.mockResolvedValueOnce(checkDone({ answeredCount: 0, maxQuestions: 0, result: null }))
     const { wrapper } = await mountPage()
     await answerTheGoal(wrapper)
     await pick(wrapper, 'self-level-choices', 'NOT_SURE')
     await primary(wrapper)
     await flushPromises()
-    expect(wrapper.text()).toContain('No questions are available')
+    expect(wrapper.text()).toContain('There aren’t enough questions')
     expect(wrapper.find('[data-testid="level-check-done"]').exists()).toBe(false)
     await startWithoutCheck(wrapper)
     expect(api.build.mock.calls[0]![0].levelCheck).toEqual({ selfLevel: 'NEW_TO_MANDARIN', skipped: true, answers: [] })
@@ -481,6 +481,28 @@ describe('StudentSetupPage', () => {
     await primary(wrapper)
     expect(api.build.mock.calls[0]![0].levelCheck).toEqual({ selfLevel: 'ELEMENTARY', skipped: true, answers: [] })
     expect(api.next).toHaveBeenCalledOnce()
+  })
+
+  it('returns from pace to the level picker and keeps the completed result until the learner changes level', async () => {
+    api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone({ runToken: 'signed' }))
+    const { wrapper } = await mountPage()
+    await completeLevelCheck(wrapper)
+    const back = () => wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    await back()
+    await back()
+    await flushPromises()
+    await primary(wrapper)
+    expect(wrapper.find('[data-testid="self-level-choices"]').exists()).toBe(true)
+    await primary(wrapper)
+    expect(wrapper.find('[data-testid="level-check-done"]').exists()).toBe(true)
+    expect(api.next).toHaveBeenCalledTimes(2)
+    await primary(wrapper)
+    await primary(wrapper)
+    expect(api.build.mock.calls[0]![0].levelCheck).toMatchObject({
+      selfLevel: 'NOT_SURE',
+      skipped: false,
+      runToken: 'signed',
+    })
   })
 
   it('drops the previous check and suggestion when switching to an explicit level', async () => {

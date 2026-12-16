@@ -11,7 +11,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * One step of the adaptive level check: feedback on the last answer (null on the first call), the next question
- * without its answer (null when done) and, when done, the placement result.
+ * without its answer (null when done) and, when done, the placement result. If too few skills are available,
+ * the check ends with no result and no token. That response cannot be used for placement.
  */
 public record LevelCheckNextResponse(
         Feedback feedback,

@@ -18,6 +18,10 @@
           {{ t('learn.startWithXp', { xp: goal.checkpoint.xpReward }) }}
         </RouterLink>
       </template>
+      <template v-else-if="goal.kind === 'unavailable'">
+        <p class="learn-rail-title">{{ t('learn.emptyPathTitle') }}</p>
+        <p class="learn-rail-text">{{ t('learn.emptyPathMessage') }}</p>
+      </template>
       <p v-else class="learn-rail-title">{{ t('learn.pathFinished') }}</p>
     </section>
 
@@ -50,7 +54,7 @@ import { RouterLink } from 'vue-router'
 
 import DataNotice from '@/components/common/DataNotice.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { learnMessages } from '@/plugins/learnMessages'
+import { learnBundle } from '@/plugins/learnMessages'
 import type { LearnPath, PathCheckpoint, TodaySummary } from '@/types/learn'
 
 import DailyGoalMeter from './DailyGoalMeter.vue'
@@ -69,11 +73,12 @@ interface Props {
 
 const props = defineProps<Props>()
 
-const { t } = useLocalMessages({ learn: learnMessages })
+const { t } = useLocalMessages({ learn: learnBundle })
 
 type Goal =
   | { kind: 'lessons'; title: string; remaining: number }
   | { kind: 'checkpoint'; checkpoint: PathCheckpoint; hskLevel: number }
+  | { kind: 'unavailable' }
   | { kind: 'done' }
 
 /**
@@ -82,6 +87,9 @@ type Goal =
  */
 const goal = computed<Goal>(() => {
   const { nextLesson, levels } = props.path
+  if (!levels.some((level) => !level.optionalReview && level.units.some((unit) => unit.lessonCount > 0))) {
+    return { kind: 'unavailable' }
+  }
   let remaining = 0
   for (const level of levels) {
     if (level.optionalReview) continue

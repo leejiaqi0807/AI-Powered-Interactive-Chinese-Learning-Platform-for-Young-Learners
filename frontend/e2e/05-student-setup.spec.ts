@@ -1,6 +1,9 @@
 import type { Locator, Page } from '@playwright/test'
 
+import { E2E_ACCOUNTS } from './accounts'
 import {
+  API_BASE_URL,
+  apiAuthHeaders,
   CONFLICT,
   CONNECTION_RESET,
   expect,
@@ -320,10 +323,7 @@ test('a learner who picks No date gets a plan that follows her daily time', asyn
   await expect(homeGoal.getByText(/^Week \d+ of \d+ · /)).toHaveText(/^Week 1 of \d+ · just started$/)
 })
 
-test('a learner who is unsure can reach the advanced band and open the recommended lesson from Home', async ({
-  page,
-}) => {
-  await registerStudent(page, 'Amina Lee', 'assessed-high')
+async function reachLevelPicker(page: Page): Promise<Locator> {
   const next = page.getByTestId('setup-primary')
   await next.click()
   await page.locator('[data-value="TRAVEL"]').click()
@@ -331,6 +331,115 @@ test('a learner who is unsure can reach the advanced band and open the recommend
   await next.click()
   await page.getByTestId('date-none').click()
   await next.click()
+  await expect(page.getByTestId('self-level-choices')).toBeVisible()
+  return next
+}
+
+test('an admin editing the current question lets the learner restart without scoring an unseen prompt', async ({
+  page,
+  request,
+  expectedConsoleErrors,
+}) => {
+  await registerStudent(page, 'Amina Lee', 'question-change')
+  const next = await reachLevelPicker(page)
+  await page.locator('[data-value="NOT_SURE"]').click()
+  const issued = page.waitForResponse((response) => response.url().endsWith('/students/level-check/next'))
+  await next.click()
+  const id = (await (await issued).json()).data.next.id
+  await expect(page.getByTestId('skip')).toBeVisible()
+  const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
+  const url = `${API_BASE_URL}/admin/learning-path/level-check-questions/${id}`
+  type LevelCheckQuestionDetail = { prompt: string; revision: string; answeredCount: number } & Record<string, unknown>
+  const readQuestion = async (): Promise<LevelCheckQuestionDetail> => {
+    const response = await request.get(url, { headers })
+    expect(response.ok()).toBe(true)
+    return (await response.json()).data
+  }
+  const original = await readQuestion()
+  const changePrompt = async (prompt: string, revision: string) => {
+    const { hanzi, pinyin, audioText, skill, difficulty, level, status, options } = original
+    const changed = await request.put(url, {
+      headers,
+      params: { expectedRevision: revision },
+      data: { prompt, hanzi, pinyin, audioText, skill, difficulty, level, status, options },
+    })
+    expect(changed.ok()).toBe(true)
+    return (await changed.json()).data as LevelCheckQuestionDetail
+  }
+  const revised = await changePrompt(original.prompt + ' (revised)', original.revision)
+  try {
+    expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+    const rejected = page.waitForResponse((response) => response.url().endsWith('/students/level-check/next'))
+    await page.getByTestId('skip').click()
+    expect((await rejected).status()).toBe(400)
+    const restart = page.getByRole('button', { name: 'Start level check again' })
+    await expect(restart).toBeVisible()
+    await expect(page.getByRole('alert')).toContainText('The question changed or your check expired.')
+    await expect(page.getByTestId('continue')).toHaveCount(0)
+    expect((await readQuestion()).answeredCount).toBe(original.answeredCount)
+    await restart.click()
+    await expect(page.getByRole('heading', { name: revised.prompt, exact: true })).toBeVisible()
+    await page.getByTestId('skip').click()
+    await page.getByTestId('continue').click()
+    expect((await readQuestion()).answeredCount).toBe(original.answeredCount + 1)
+    await page.getByTestId('change-level').click()
+    await page.locator('[data-value="ELEMENTARY"]').click()
+    await next.click()
+    await expect(page.getByRole('heading', { name: 'What do you want to get better at?' })).toBeVisible()
+    await next.click()
+    await expect(page.locator('.plan-result-level')).toContainText('HSK 3')
+    await expect(page.getByTestId('plan-result-skipped')).toBeVisible()
+  } finally {
+    await changePrompt(original.prompt, revised.revision)
+  }
+})
+
+test('returning from a completed check to choose HSK 2 drops the answers and keeps the new start after reload', async ({
+  page,
+}) => {
+  await registerStudent(page, 'Amina Lee', 'change-placement')
+  const next = await reachLevelPicker(page)
+  const back = page.getByTestId('setup-secondary')
+  await page.locator('[data-value="NOT_SURE"]').click()
+  await next.click()
+  for (let i = 0; i < 3; i++) {
+    await page.getByTestId('skip').click()
+    await page.getByTestId('continue').click()
+  }
+  await expect(page.getByTestId('level-check-done')).toContainText('Pre-HSK')
+  await next.click()
+  await expect(page.getByRole('heading', { name: 'What do you want to get better at?' })).toBeVisible()
+  await back.click()
+  await back.click()
+  await expect(page.locator('[data-value="NOT_SURE"]')).toHaveAttribute('aria-pressed', 'true')
+  await back.click()
+  await expect(page.getByTestId('date-none')).toBeVisible()
+  await next.click()
+  await page.locator('[data-value="BEGINNER_2"]').click()
+  await next.click()
+  await expect(page.getByRole('heading', { name: 'What do you want to get better at?' })).toBeVisible()
+  await expect(page.getByTestId('focus-suggested')).toHaveCount(0)
+  const submitted = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === '/api/v1/students/plan' && request.method() === 'POST',
+  )
+  await next.click()
+  expect((await submitted).postDataJSON().levelCheck).toEqual({ selfLevel: 'THE_BASICS', skipped: true, answers: [] })
+  await expect(page.locator('.plan-result-level')).toContainText('HSK 2')
+  await expect(page.getByTestId('plan-result-skipped')).toBeVisible()
+  await next.click()
+  await startMyPath(page)
+  await page.reload()
+  await expect(page.getByTestId('home-next')).toContainText('Time and completed actions')
+  await page.goto('/student/progress/plan')
+  await expect(page.getByTestId('plan-stats')).toContainText('Self-selected level')
+  await expect(page.locator('.plan-stat-value').first()).toContainText('HSK 2')
+})
+
+test('a learner who is unsure can reach the advanced band and open the recommended lesson from Home', async ({
+  page,
+}) => {
+  await registerStudent(page, 'Amina Lee', 'assessed-high')
+  const next = await reachLevelPicker(page)
   await page.locator('[data-value="NOT_SURE"]').click()
   await next.click()
 
@@ -379,13 +488,7 @@ for (const [choice, label] of [
       if (request.url().endsWith('/students/level-check/next')) checks.push(request.url())
     })
     await registerStudent(page, 'Amina Lee', `level-${choice.toLowerCase().replace('_', '-')}`)
-    const next = page.getByTestId('setup-primary')
-    await next.click()
-    await page.locator('[data-value="TRAVEL"]').click()
-    await next.click()
-    await next.click()
-    await page.getByTestId('date-none').click()
-    await next.click()
+    const next = await reachLevelPicker(page)
     await expect(next).toBeDisabled()
     await page.locator(`[data-value="${choice}"]`).click()
     await expect(next).toHaveText('Continue')
