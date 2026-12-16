@@ -64,6 +64,12 @@ describe('format numeric helpers', () => {
     expect(stepProgress(1, 3, false)).toBe(33)
     expect(stepProgress(0, 0, true)).toBe(0)
   })
+
+  it('rounds ties up for progress and analytics shares', () => {
+    expect(ratioPercent(23, 40)).toBe(58)
+    expect(ratioPercent(23, 80, { digits: 1 })).toBe(28.8)
+    expect(ratioPercent(41, 160, { digits: 2 })).toBe(25.63)
+  })
 })
 
 describe('formatList', () => {

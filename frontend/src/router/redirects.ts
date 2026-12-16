@@ -32,9 +32,14 @@ export function createMaintenanceCheck(
 
   async function check(): Promise<void> {
     const answer = await health().catch(() => null)
-    if (answer?.status === 'UP' || router.currentRoute.value !== affectedRoute) return
+    const current = router.currentRoute.value
+    if (answer?.status === 'UP' || current !== affectedRoute) return
+    // Keep the workspace address through recovery. Public URLs can contain one-time email tokens.
+    const destination = current.meta.roles?.length
+      ? { name: 'maintenance', query: { redirect: current.fullPath, reason: 'unavailable' } }
+      : { name: 'maintenance' }
     // A failed navigation (the page's chunk could not be loaded either) leaves the user where they are.
-    await router.replace({ name: 'maintenance' }).catch(() => undefined)
+    await router.replace(destination).catch(() => undefined)
   }
 
   return () => {

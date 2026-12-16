@@ -146,11 +146,14 @@ class EntityLayerContractTests {
             verifiedEnums++;
             Object[] constants = enumClass.getEnumConstants();
             assertThat(constants).as(enumClass.getSimpleName() + " must declare at least one constant").isNotEmpty();
-            for (Object constant : constants) {
-                String name = ((Enum<?>) constant).name();
+            for (Object value : constants) {
+                Enum<?> constant = (Enum<?>) value;
+                String name = constant.name();
                 assertThat(name)
                         .as("%s.%s must be uppercase so EnumLookups.tryFrom can match it", enumClass.getSimpleName(), name)
                         .isEqualTo(name.toUpperCase(Locale.ROOT));
+                String input = "  " + name.toLowerCase(Locale.ROOT) + "\t";
+                assertThat(EnumLookups.tryFrom(constant.getDeclaringClass(), input).orElseThrow()).isSameAs(constant);
             }
         }
         assertThat(verifiedEnums).as("at least one enum exists").isPositive();

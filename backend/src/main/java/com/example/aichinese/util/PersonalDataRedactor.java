@@ -11,9 +11,8 @@ import java.util.regex.Pattern;
  *   <li>e-mail addresses &rarr; {@value #EMAIL_PLACEHOLDER}</li>
  *   <li>Malaysian NRIC-like numbers ({@code ######-##-####} or 12 consecutive digits)
  *       &rarr; {@value #ID_NUMBER_PLACEHOLDER}</li>
- *   <li>phone numbers (optional {@code +} country code, then 8&ndash;12 digits written in
- *       2&ndash;4 / 3&ndash;4 / 3&ndash;4 digit groups, optionally separated by spaces,
- *       dashes or a bracketed area code) &rarr; {@value #PHONE_PLACEHOLDER}</li>
+ *   <li>phone numbers with an optional country or area code, including grouped local
+ *       numbers &rarr; {@value #PHONE_PLACEHOLDER}</li>
  * </ol>
  *
  * <p>The patterns are deliberately conservative: short numbers used in learning content
@@ -29,9 +28,12 @@ public final class PersonalDataRedactor {
 
     public static final String ID_NUMBER_PLACEHOLDER = "[ID_NUMBER]";
 
-    // A mailbox can touch Chinese prose. Treat a preceding Han run as prose unless it ends at the @.
-    // Prefer a Latin suffix to keep following Han text, and cap domain-label repetition on long messages.
-    private static final String MAILBOX_CHAR = "(?:(?!\\p{IsHan})[\\p{L}\\p{M}\\p{Nd}.．＋＿－!#$%&'*+/=?^_`{|}~-])";
+    // Chinese prose can touch a Latin mailbox. Keep it unless a digit, punctuation or @ follows the Han name.
+    // Bound the mixed-script suffix so alternating scripts cannot cause repeated scans of the entire message.
+    private static final String MAILBOX_CHAR = "[\\p{L}\\p{M}\\p{Nd}.．＋＿－!#$%&'*+/=?^_`{|}~-]";
+    private static final String NON_HAN = "(?:(?!\\p{IsHan})" + MAILBOX_CHAR + ")";
+    private static final String MAILBOX = "(?<!" + NON_HAN + ")" + NON_HAN + "++" + MAILBOX_CHAR + "{0,64}+"
+            + "|(?<!\\p{IsHan})\\p{IsHan}++(?!\\p{L})" + MAILBOX_CHAR + "{0,64}+";
     private static final String DOMAIN_CHAR = "[\\p{L}\\p{M}\\p{Nd}－-]";
     private static final String QUOTED_MAILBOX = "\"(?:[^\"\\\\\\r\\n]|\\\\[^\\r\\n]){1,64}\"";
     private static final String DOTTED_DOMAIN = DOMAIN_CHAR + "++(?:[.．]" + DOMAIN_CHAR + "++){0,63}[.．]"
@@ -41,7 +43,7 @@ public final class PersonalDataRedactor {
     private static final String LOCAL_DOMAIN = "(?:[\\p{IsLatin}\\p{M}\\p{Nd}－-]{1,63}+(?=\\p{IsHan})|"
             + DOMAIN_CHAR + "{1,63}+(?!" + DOMAIN_CHAR + "|[.．]" + DOMAIN_CHAR + "))";
     private static final Pattern EMAIL_PATTERN = Pattern.compile(
-            "(?:" + QUOTED_MAILBOX + "|(?<!" + MAILBOX_CHAR + ")" + MAILBOX_CHAR + "++|(?<!\\p{IsHan})\\p{IsHan}++)[@＠]"
+            "(?:" + QUOTED_MAILBOX + "|" + MAILBOX + ")[@＠]"
                     + "(?:" + ADDRESS_LITERAL + "|" + DOTTED_DOMAIN + "|" + LOCAL_DOMAIN + ")");
 
     // Pasted number groups can have several spaces around a dash, but must not span lines.
@@ -51,10 +53,15 @@ public final class PersonalDataRedactor {
             "(?<![\\d+＋\\p{Pd}])(?:\\d{6}" + SEP + "\\d{2}" + SEP + "\\d{4}|\\d{12})(?![\\d\\p{Pd}])",
             Pattern.UNICODE_CHARACTER_CLASS);
 
+    private static final String PHONE_GROUPS = "(?:" + SEP + "?\\d{3,4}){2}";
+    private static final String INTERNATIONAL = "[+＋]\\d{1,3}" + SEP + "?(?:[(（][0０][)）]" + SEP + "?)?"
+            + "(?:(?:[(（]\\d{1,4}[)）]|\\d{1,4})" + PHONE_GROUPS + "|\\d{4}" + SEP + "?\\d{4})";
     private static final Pattern PHONE = Pattern.compile(
             "(?<![A-Za-z\\d+＋])(?:"
-                    + "[+＋]\\d{1,3}" + SEP + "?(?:(?:[(（]\\d{1,4}[)）]|\\d{1,4})(?:" + SEP + "?\\d{3,4}){2}|\\d{4}" + SEP + "?\\d{4})"
-                    + "|(?:[(（]\\d{2,4}[)）]|\\d{2,4})(?:" + SEP + "?\\d{3,4}){2}"
+                    + INTERNATIONAL
+                    + "|(?:[(（]\\d{2,4}[)）]|\\d{2,4})" + PHONE_GROUPS
+                    // Local 4+4 grouping. Restrict the prefix to avoid matching pairs of years.
+                    + "|[689６８９]\\d{3}" + SEP + "\\d{4}"
                     + ")(?![A-Za-z\\d])",
             Pattern.UNICODE_CHARACTER_CLASS);
 

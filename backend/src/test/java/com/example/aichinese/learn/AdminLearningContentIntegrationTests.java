@@ -665,6 +665,10 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         try {
             mockMvc.perform(api.authPost(edit + "/publish", admin)).andExpect(status().isOk());
             String revision = api.data(mockMvc.perform(api.authGet(play, student)).andReturn()).required("revision").asText();
+            // Even older clients that omit expectedRevision must not invalidate a run on an unchanged save.
+            mockMvc.perform(api.jsonPut(edit, admin, listeningSet(title))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.history", hasSize(2)));
+            mockMvc.perform(api.authGet(play, student)).andExpect(jsonPath("$.data.revision").value(revision));
             var answer = Map.of("itemKey", "0", "answer", "red", "confidence", "SURE");
             var result = Map.of("answers", List.of(answer));
             String check = play + "/check?expectedRevision=" + revision;
@@ -690,6 +694,37 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .param("operationId", finishKey)).andExpect(status().isConflict());
         } finally {
             deletePracticeSet(PracticeType.LISTENING, id);
+        }
+    }
+
+    @Test
+    void retryingAnEditComparesTilesAndStrokesAsStored() throws Exception {
+        String admin = api.adminToken();
+        assertEditRetry(admin, PracticeType.TRACING, "tracing", Map.of(
+                "title", "Write", "strokeCount", 4, "items", List.of(Map.of("hanzi", "中"))));
+        assertEditRetry(admin, PracticeType.DRAG_DROP, "drag-drop", Map.of(
+                "title", "Build", "items", List.of(Map.of("hanzi", "我　 喜欢  茶", "meaning", "I like tea",
+                        "distractors", "爱  水"))));
+        assertEditRetry(admin, PracticeType.TYPING, "typing", Map.of(
+                "title", "Type", "items", List.of(Map.of("hanzi", "谢谢", "pinyin", "xièxie", "meaning", "Thanks",
+                        "distractors", "写写  斜斜 写写"))));
+    }
+
+    private void assertEditRetry(String admin, PracticeType type, String slug, Map<String, Object> body) throws Exception {
+        String url = LIBRARY + "/" + slug;
+        JsonNode created = api.data(mockMvc.perform(api.jsonPost(url, admin, body)).andExpect(status().isOk()).andReturn());
+        long id = created.required("id").asLong();
+        try {
+            var edit = new HashMap<>(body);
+            edit.put("title", "New title " + uniqueSuffix());
+            String revision = created.required("revision").asText();
+            JsonNode saved = api.data(mockMvc.perform(api.jsonPut(url + "/" + id, admin, edit)
+                    .param("expectedRevision", revision)).andExpect(status().isOk()).andReturn());
+            JsonNode retry = api.data(mockMvc.perform(api.jsonPut(url + "/" + id, admin, edit)
+                    .param("expectedRevision", revision)).andExpect(status().isOk()).andReturn());
+            assertThat(retry).isEqualTo(saved);
+        } finally {
+            deletePracticeSet(type, id);
         }
     }
 

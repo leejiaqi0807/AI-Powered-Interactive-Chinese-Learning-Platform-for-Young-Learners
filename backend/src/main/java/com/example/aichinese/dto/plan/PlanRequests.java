@@ -22,6 +22,7 @@ import com.example.aichinese.entity.enums.PlanPace;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.util.LanguageCodes;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 /** Requests of the learning plan: the setup, a new goal, the class to take first, and a retaken level check. */
 public final class PlanRequests {
@@ -128,7 +129,7 @@ public final class PlanRequests {
         }
     }
 
-    /** "Update my goal": the level stays. */
+    /** Confirmation keeps the draft id. Setup edits must require a draft even when the id still matches. */
     public record UpdateGoalRequest(
             @NotNull(message = "Tell us about your goal.")
             @Valid
@@ -137,7 +138,8 @@ public final class PlanRequests {
             @Size(max = 20, message = "Language preference must not exceed 20 characters.")
             String language,
             @Positive(message = "Base plan id must be positive.") Long basePlanId,
-            UUID operationId) {
+            UUID operationId,
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean draftOnly) {
 
         public UpdateGoalRequest {
             language = trimToNull(language);
@@ -153,7 +155,8 @@ public final class PlanRequests {
     /** "Pick this first" on the road map: one of the plan's classes, or null to go back to the plan's own order. */
     public record ClassPickRequest(
             @Positive(message = "Pick a class from your plan.")
-            Long classId) {
+            Long classId,
+            boolean draftOnly) {
     }
 
     /** A retaken level check: every answer and the server-signed run token of that check. */

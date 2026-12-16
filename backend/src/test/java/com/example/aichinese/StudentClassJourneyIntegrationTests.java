@@ -401,6 +401,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         String saved = api.data(mockMvc.perform(api.saveAnswer(learner, id, answer).param("expectedUpdatedAt", before))
                 .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
         assertThat(saved).isNotEqualTo(before);
+        mockMvc.perform(api.saveAnswer(learner, id, answer).param("expectedUpdatedAt", saved))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.updatedAt").value(saved));
         mockMvc.perform(api.saveAnswer(learner, id, Map.of("questionId", questionId, "answerText", "older"))
                         .param("expectedUpdatedAt", before))
                 .andExpect(status().isConflict());
@@ -455,6 +458,10 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         JsonNode resumed = api.startQuiz(studentToken, hintedQuiz);
         assertThat(resumed.path("attemptId").asLong()).isEqualTo(attemptId);
         assertThat(resumed.path("answers")).hasSize(1);
+        String version = resumed.required("updatedAt").asText();
+        mockMvc.perform(api.saveAnswer(studentToken, attemptId, firstAnswer).param("expectedUpdatedAt", version))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.updatedAt").value(version));
 
         long typedQuestionId = questions.get(1).path("id").asLong();
         String typedAnswerPath = STUDENT + "/quiz-attempts/" + attemptId + "/answers/" + typedQuestionId;

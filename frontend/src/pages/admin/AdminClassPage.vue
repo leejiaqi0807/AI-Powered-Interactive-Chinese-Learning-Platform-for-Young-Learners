@@ -91,6 +91,7 @@
         :class-id="page.id"
         :units="page.units"
         :editable="editable"
+        :class-saving="saving"
         @updated="showPage"
         @lesson-created="openCreatedLesson"
         @notice="showToast"
@@ -319,9 +320,7 @@ const meta = computed(() => {
   const current = page.value
   if (!current) return ''
   const theme = current.category?.name ?? (current.status === 'DRAFT' ? t('adminClasses.page.noTheme') : null)
-  return [theme, current.lessonCount ? t('adminClasses.page.lessons', current.lessonCount) : null]
-    .filter(Boolean)
-    .join(' · ')
+  return [theme, current.lessonCount ? t('common.lessonCount', current.lessonCount) : null].filter(Boolean).join(' · ')
 })
 
 const tabs = computed<RouteTab[]>(() => [
@@ -591,7 +590,7 @@ function removedContentMessage(units: AdminUnit[]): string {
   const allDrafts = lessons.every((lesson) => lesson.status === 'DRAFT')
   return t('adminClasses.remove.messageUnitsLessons', {
     units: unitsText,
-    lessons: t(allDrafts ? 'adminClasses.remove.draftLessons' : 'adminClasses.page.lessons', lessons.length),
+    lessons: t(allDrafts ? 'adminClasses.remove.draftLessons' : 'common.lessonCount', lessons.length),
   })
 }
 

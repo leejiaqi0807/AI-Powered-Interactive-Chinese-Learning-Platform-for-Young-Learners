@@ -32,6 +32,7 @@
         </div>
       </div>
 
+      <DataNotice v-if="audioFailed" :error="t('classPlayer.quiz.audioError')" />
       <img
         v-if="question.imageUrl && !pictureFailed"
         :key="question.id"
@@ -228,6 +229,7 @@ const isLast = computed(() => index.value >= props.session.questions.length - 1)
 const questionHeading = ref<HTMLHeadingElement | null>(null)
 const questionPicture = ref<HTMLImageElement | null>(null)
 const pictureFailed = ref(false)
+const audioFailed = ref(false)
 watch(question, () => {
   pictureFailed.value = false
 })
@@ -339,6 +341,7 @@ const offer = useHintOffer({
 const hintContext = computed(() => `${props.session.quiz.lessonTitle} · ${question.value?.text ?? ''}`)
 
 function stopAudio(): void {
+  audioFailed.value = false
   const clip = audio
   audio = null
   clip?.pause()
@@ -418,15 +421,14 @@ function onHintReported(hintId: number): void {
 async function playAudio(): Promise<void> {
   const url = question.value?.audioUrl
   if (!url || !ownsAttempt()) return
-  emit('failure', null)
   stopAudio()
   let clip: HTMLAudioElement | null = null
   try {
     clip = new Audio(url)
     audio = clip
     await clip.play()
-  } catch (reason) {
-    if (ownsAttempt() && audio === clip) emit('failure', { reason, fallback: () => t('classPlayer.quiz.audioError') })
+  } catch {
+    if (ownsAttempt() && audio === clip) audioFailed.value = true
   }
 }
 

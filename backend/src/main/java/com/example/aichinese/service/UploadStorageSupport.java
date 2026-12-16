@@ -75,11 +75,8 @@ final class UploadStorageSupport {
     private UploadStorageSupport() {
     }
 
-    /**
-     * Runs every upload check in the same order for each kind of upload: present, within the size limit, a
-     * safe original name with an allowed extension and content type, and a matching file signature.
-     */
-    static ValidatedUpload validateUpload(MultipartFile multipartFile, DataSize maxFileSize, UploadPolicy policy) {
+    /** Check metadata before opening a stream or allocating space for the upload. */
+    static UploadMetadata validateMetadata(MultipartFile multipartFile, DataSize maxFileSize, UploadPolicy policy) {
         if (multipartFile == null || multipartFile.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, policy.requiredMessage());
         }
@@ -98,10 +95,7 @@ final class UploadStorageSupport {
             boolean acceptsExtension = format.extensions.contains(extension);
             boolean acceptsType = format.contentTypes.contains(contentType);
             if (acceptsExtension && acceptsType) {
-                if (!format.matches(readPrefix(multipartFile), fileSize)) {
-                    throw new ResponseStatusException(BAD_REQUEST, policy.signatureMismatchMessage());
-                }
-                return new ValidatedUpload(originalFileName, extension, contentType);
+                return new UploadMetadata(originalFileName, extension, contentType, fileSize, format, policy);
             }
             knownExtension |= acceptsExtension;
             knownType |= acceptsType;
@@ -150,6 +144,7 @@ final class UploadStorageSupport {
 
     static Path storeMultipartFile(
             MultipartFile multipartFile,
+            UploadMetadata metadata,
             Path baseDirectory,
             String storedFileName,
             String storageFailureMessage,
@@ -164,9 +159,12 @@ final class UploadStorageSupport {
                     INVALID_UPLOAD_TARGET_MESSAGE);
             // CREATE_NEW establishes ownership before cleanup can run; an existing target is never removed.
             OutputStream output = Files.newOutputStream(targetPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-            try (output; InputStream inputStream = multipartFile.getInputStream()) {
-                long bytes = inputStream.transferTo(digest == null ? output : new DigestOutputStream(output, digest));
-                if (bytes != multipartFile.getSize()) {
+            try (output; InputStream inputStream = openUpload(multipartFile)) {
+                byte[] prefix = metadata.readPrefix(inputStream);
+                OutputStream destination = digest == null ? output : new DigestOutputStream(output, digest);
+                destination.write(prefix);
+                long bytes = prefix.length + inputStream.transferTo(destination);
+                if (bytes != metadata.size()) {
                     throw new IOException("Incomplete upload");
                 }
             } catch (IOException | RuntimeException exception) {
@@ -319,16 +317,6 @@ final class UploadStorageSupport {
         return stripped.substring(lastSeparator + 1);
     }
 
-    private static byte[] readPrefix(MultipartFile multipartFile) {
-        try (InputStream inputStream = multipartFile.getInputStream()) {
-            return inputStream.readNBytes(SIGNATURE_PREFIX_BYTES);
-        } catch (IOException exception) {
-            log.warn("Could not read uploaded file prefix: {}", exception.getClass().getSimpleName());
-            ExceptionLogUtils.debugOrigin(log, exception);
-            throw new ResponseStatusException(BAD_REQUEST, "Uploaded file could not be read.", exception);
-        }
-    }
-
     private static boolean startsWith(byte[] bytes, int... values) {
         if (bytes.length < values.length) {
             return false;
@@ -408,8 +396,33 @@ final class UploadStorageSupport {
             String signatureMismatchMessage) {
     }
 
-    /** The sanitised original file name, lower-case extension and normalised content type of an accepted upload. */
-    record ValidatedUpload(String originalFileName, String extension, String contentType) {
+    private static InputStream openUpload(MultipartFile file) {
+        try {
+            return file.getInputStream();
+        } catch (IOException exception) {
+            throw unreadable(exception);
+        }
+    }
+
+    static ResponseStatusException unreadable(IOException cause) {
+        return new ResponseStatusException(BAD_REQUEST, "Uploaded file could not be read.", cause);
+    }
+
+    record UploadMetadata(String originalFileName, String extension, String contentType, long size,
+            FileSignature format, UploadPolicy policy) {
+
+        /** Consume the signature once. These exact bytes start the stored file or the practice check. */
+        byte[] readPrefix(InputStream input) {
+            try {
+                byte[] prefix = input.readNBytes((int) Math.min(size, SIGNATURE_PREFIX_BYTES));
+                if (!format.matches(prefix, size)) {
+                    throw new ResponseStatusException(BAD_REQUEST, policy.signatureMismatchMessage());
+                }
+                return prefix;
+            } catch (IOException exception) {
+                throw unreadable(exception);
+            }
+        }
     }
 
     enum FileSignature {

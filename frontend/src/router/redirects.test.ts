@@ -28,10 +28,10 @@ describe('sessionExpiredRedirect', () => {
 describe('createMaintenanceCheck', () => {
   const UP: HealthStatusResponse = { status: 'UP', ai: 'AVAILABLE' }
 
-  function setup(health: () => Promise<HealthStatusResponse>, routeName = 'student-home') {
-    const currentRoute = ref({ name: routeName })
+  function setup(health: () => Promise<HealthStatusResponse>, routeName = 'help') {
+    const currentRoute = ref({ name: routeName, ...route('/' + routeName) })
     const replace = vi.fn(async (to: { name: string }) => {
-      currentRoute.value = { name: to.name }
+      currentRoute.value = { name: to.name, ...route('/' + to.name) }
     })
     const router = { currentRoute, replace } as unknown as Pick<Router, 'currentRoute' | 'replace'>
     return { check: createMaintenanceCheck(router, health), replace, currentRoute }
@@ -58,6 +58,17 @@ describe('createMaintenanceCheck', () => {
     expect(replace).toHaveBeenCalledExactlyOnceWith({ name: 'maintenance' })
   })
 
+  it('keeps a protected destination through a mid-session outage without copying public link tokens', async () => {
+    const { check, currentRoute, replace } = setup(async () => ({ ...UP, status: 'DOWN' }))
+    const fullPath = '/student/learn?unit=2'
+    currentRoute.value = { name: 'student-learn', ...route(fullPath, { roles: ['STUDENT'] }) }
+    await check()
+    expect(replace).toHaveBeenCalledWith({ name: 'maintenance', query: { redirect: fullPath, reason: 'unavailable' } })
+    currentRoute.value = { name: 'reset-password', ...route('/reset-password?token=private') }
+    await check()
+    expect(replace).toHaveBeenLastCalledWith({ name: 'maintenance' })
+  })
+
   it('shares one health check between requests that fail together, and checks again later', async () => {
     const answer = deferred<HealthStatusResponse>()
     const health = vi.fn().mockReturnValueOnce(answer.promise).mockResolvedValue(UP)
@@ -79,7 +90,7 @@ describe('createMaintenanceCheck', () => {
     const health = vi.fn().mockReturnValue(response.promise)
     const { check, replace, currentRoute } = setup(health)
     const first = check()
-    currentRoute.value = { name: 'student-practice' }
+    currentRoute.value = { name: 'student-practice', ...route('/student/practice/listening', { roles: ['STUDENT'] }) }
     if (alsoDown) void check()
     response.resolve({ status: 'DOWN', ai: 'AVAILABLE' })
     await first
@@ -109,7 +120,7 @@ describe('createMaintenanceCheck', () => {
   })
 
   it('survives a navigation that fails', async () => {
-    const currentRoute = ref({ name: 'student-home' })
+    const currentRoute = ref({ name: 'student-home', ...route('/student/home', { roles: ['STUDENT'] }) })
     const replace = vi.fn().mockRejectedValue(new Error('chunk failed'))
     const router = { currentRoute, replace } as unknown as Pick<Router, 'currentRoute' | 'replace'>
     const check = createMaintenanceCheck(router, () => Promise.reject(new Error('503')))

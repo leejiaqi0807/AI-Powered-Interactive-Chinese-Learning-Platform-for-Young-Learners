@@ -1,11 +1,11 @@
 package com.example.aichinese.config;
 
 import java.io.IOException;
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAccessor;
 
 import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
@@ -72,7 +72,7 @@ public class JsonTimeConfig {
                 return parsed instanceof OffsetDateTime withOffset
                         ? withOffset.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime()
                         : (LocalDateTime) parsed;
-            } catch (DateTimeParseException exception) {
+            } catch (DateTimeException exception) {
                 return (LocalDateTime) context.handleWeirdStringValue(
                         LocalDateTime.class, value, "Expected an ISO date-time, with or without an offset");
             }

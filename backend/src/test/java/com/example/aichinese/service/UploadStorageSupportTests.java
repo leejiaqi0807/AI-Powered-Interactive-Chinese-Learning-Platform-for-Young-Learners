@@ -7,10 +7,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.service.UploadStorageSupport.FileSignature;
+import com.example.aichinese.service.UploadStorageSupport.UploadMetadata;
 import com.example.aichinese.support.TestTransactions;
+import com.example.aichinese.support.TestUploadFixtures;
 
 @ExtendWith(OutputCaptureExtension.class)
 class UploadStorageSupportTests {
@@ -44,48 +46,51 @@ class UploadStorageSupportTests {
 
     private final TransactionTemplate transaction = TestTransactions.synchronizingTemplate();
 
+    private Path store(MockMultipartFile file, String name) {
+        var metadata = new UploadMetadata("photo.png", ".png", "image/png", file.getSize(),
+                FileSignature.PNG, FileStorageService.IMAGE_POLICY);
+        return UploadStorageSupport.storeMultipartFile(file, metadata, tempDir, name, STORAGE_FAILED_MESSAGE, null);
+    }
+
     @Test
     void interruptedCopyRemovesItsPartialFile() {
-        MockMultipartFile upload = new MockMultipartFile("file", new byte[] {1, 2}) {
+        MockMultipartFile upload = new MockMultipartFile("file", new byte[128]) {
             @Override
             public InputStream getInputStream() {
                 return new InputStream() {
-                    private boolean first = true;
+                    private final byte[] partial = Arrays.copyOf(TestUploadFixtures.minimalPng(), 80);
+                    private int offset;
 
                     @Override
                     public int read() throws IOException {
-                        if (first) {
-                            first = false;
-                            return 1;
+                        if (offset < partial.length) {
+                            return partial[offset++] & 0xff;
                         }
                         throw new IOException("Upload interrupted");
                     }
                 };
             }
         };
-        assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
-                upload, tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE, null), 500, STORAGE_FAILED_MESSAGE);
+        assertHttpError(() -> store(upload, STORED_FILE_NAME), 500, STORAGE_FAILED_MESSAGE);
         assertThat(tempDir.resolve(STORED_FILE_NAME)).doesNotExist();
     }
 
     @Test
     void aPrematureEndOfStreamAlsoRemovesThePartialFile() {
-        MockMultipartFile upload = new MockMultipartFile("file", new byte[] { 1 }) {
+        MockMultipartFile upload = new MockMultipartFile("file", TestUploadFixtures.minimalPng()) {
             @Override
             public long getSize() {
-                return 2;
+                return super.getSize() + 1;
             }
         };
-        assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
-                upload, tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE, null), 500, STORAGE_FAILED_MESSAGE);
+        assertHttpError(() -> store(upload, STORED_FILE_NAME), 500, STORAGE_FAILED_MESSAGE);
         assertThat(tempDir.resolve(STORED_FILE_NAME)).doesNotExist();
     }
 
     @Test
     void failedCopyDoesNotOverwriteOrDeleteAnExistingTarget() throws IOException {
         Path existing = Files.writeString(tempDir.resolve(STORED_FILE_NAME), CONTENT);
-        assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
-                new MockMultipartFile("file", new byte[] {1, 2}), tempDir, STORED_FILE_NAME, STORAGE_FAILED_MESSAGE, null),
+        assertHttpError(() -> store(new MockMultipartFile("file", TestUploadFixtures.minimalPng()), STORED_FILE_NAME),
                 500, STORAGE_FAILED_MESSAGE);
         assertThat(existing).hasContent(CONTENT);
     }
@@ -127,13 +132,9 @@ class UploadStorageSupportTests {
     void storeMultipartFileClosesTheUploadStreamAfterCopying() throws IOException {
         CloseTrackingMultipartFile multipartFile = new CloseTrackingMultipartFile();
 
-        Path storedPath = UploadStorageSupport.storeMultipartFile(
-                multipartFile,
-                tempDir,
-                STORED_FILE_NAME,
-                STORAGE_FAILED_MESSAGE, null);
+        Path storedPath = store(multipartFile, STORED_FILE_NAME);
 
-        assertThat(storedPath).hasBinaryContent(CONTENT.getBytes(StandardCharsets.UTF_8));
+        assertThat(storedPath).hasBinaryContent(TestUploadFixtures.minimalPng());
         assertThat(multipartFile.openedStreams).hasSize(1);
         assertThat(multipartFile.openedStreams.getFirst().closed).isTrue();
     }
@@ -142,11 +143,7 @@ class UploadStorageSupportTests {
     void storeMultipartFileRejectsManagedPathEscape() {
         CloseTrackingMultipartFile multipartFile = new CloseTrackingMultipartFile();
 
-        assertHttpError(() -> UploadStorageSupport.storeMultipartFile(
-                multipartFile,
-                tempDir,
-                ESCAPING_FILE_NAME,
-                STORAGE_FAILED_MESSAGE, null),
+        assertHttpError(() -> store(multipartFile, ESCAPING_FILE_NAME),
                 400, UploadStorageSupport.INVALID_UPLOAD_TARGET_MESSAGE);
 
         assertThat(multipartFile.openedStreams).isEmpty();
@@ -280,7 +277,7 @@ class UploadStorageSupportTests {
         private final List<CloseTrackingInputStream> openedStreams = new ArrayList<>();
 
         private CloseTrackingMultipartFile() {
-            super("file", CONTENT.getBytes(StandardCharsets.UTF_8));
+            super("file", TestUploadFixtures.minimalPng());
         }
 
         @Override

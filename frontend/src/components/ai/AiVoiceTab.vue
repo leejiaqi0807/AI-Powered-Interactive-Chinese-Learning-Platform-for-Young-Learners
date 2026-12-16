@@ -125,9 +125,9 @@
               ref="previewAudio"
               :src="recorder.previewUrl.value"
               preload="metadata"
-              @play="previewPlaying = true"
-              @pause="previewPlaying = false"
-              @ended="previewPlaying = false"
+              @play="onPlayback"
+              @pause="onPlayback"
+              @ended="onPlayback"
             />
             <div class="btn-group is-sm">
               <button class="btn btn-ghost btn-sm" type="button" :disabled="checking" @click="togglePreview">
@@ -328,6 +328,7 @@ const {
   playing: previewPlaying,
   play: playPreview,
   pause: pausePreview,
+  onPlayback,
 } = useRecordingPreview(() => {
   failure.value = { reason: null, fallback: () => t('aiHelper.previewFailed') }
 })

@@ -243,6 +243,8 @@ describe('AdminAiProvidersPage', () => {
     await inputLabelled(wrapper, 'CHAT_TUTOR', 'Provider').setValue('deepseek')
     await inputLabelled(wrapper, 'CHAT_TUTOR', 'Model').setValue(' deepseek-chat ')
     await inputLabelled(wrapper, 'CHAT_TUTOR', 'API key').setValue('sk-test-a1b2')
+    await card(wrapper, 'CHAT_TUTOR').get('button[aria-pressed]').trigger('click')
+    expect(inputLabelled(wrapper, 'CHAT_TUTOR', 'API key').attributes('type')).toBe('text')
     await card(wrapper, 'CHAT_TUTOR').trigger('submit')
     await flushPromises()
 
@@ -267,6 +269,7 @@ describe('AdminAiProvidersPage', () => {
     expect(saved.get('[data-testid="ai-provider-status"]').text()).toBe('Configured · custom')
     expect(saved.get('[data-testid="ai-provider-key-hint"]').text()).toBe('Saved key …a1b2 — leave empty to keep it.')
     expect(inputLabelled(wrapper, 'CHAT_TUTOR', 'API key').element.value).toBe('')
+    expect(inputLabelled(wrapper, 'CHAT_TUTOR', 'API key').attributes('type')).toBe('password')
     expect(saved.text()).toContain(`Saved ${formatDateTime(CUSTOM_CHAT.updatedAt)} by Admin Lee.`)
     expect(save.element.disabled).toBe(true)
   })
@@ -321,19 +324,26 @@ describe('AdminAiProvidersPage', () => {
     const provider = inputLabelled(wrapper, 'CHAT_TUTOR', 'Provider')
     const url = inputLabelled(wrapper, 'CHAT_TUTOR', 'API base URL')
     const key = inputLabelled(wrapper, 'CHAT_TUTOR', 'API key')
+    const reveal = card(wrapper, 'CHAT_TUTOR').get('button[aria-pressed]')
     await provider.setValue('openai')
     await key.setValue('sk-test')
+    await reveal.trigger('click')
     await url.setValue('https://api.openai.com/v1/')
     expect(key.element.value).toBe('sk-test')
+    expect(key.attributes('type')).toBe('text')
 
     await url.setValue('https://proxy.example.com/v1')
     expect(key.element.value).toBe('')
+    expect(reveal.attributes('aria-pressed')).toBe('false')
+    expect(key.attributes('type')).toBe('password')
     await card(wrapper, 'CHAT_TUTOR').trigger('submit')
     expect(api.saveProvider).not.toHaveBeenCalled()
 
     await key.setValue('sk-proxy')
+    await reveal.trigger('click')
     await provider.setValue('deepseek')
     expect(key.element.value).toBe('')
+    expect(key.attributes('type')).toBe('password')
   })
 
   it('asks for the saved key again once the provider changes', async () => {
@@ -386,6 +396,8 @@ describe('AdminAiProvidersPage', () => {
     // The message goes once the field changes.
     await baseUrl.setValue('https://api.example.com/v1')
     expect(form.text()).not.toContain('Masukkan alamat HTTPS bagi hos awam.')
+    await form.get('[data-testid="ai-provider-source-DEFAULT"]').setValue(true)
+    expect(form.find('[data-testid="ai-provider-error"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -784,6 +796,26 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Leave without saving?')
   })
 
+  it('does not let a late request failure clear a conflict detected by another save', async () => {
+    const pending = deferred<AdminAiProviders>()
+    api.saveProvider
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(providers({ CHAT_TUTOR: savedOff(1), STORY_GENERATOR: savedOff(4) }))
+    const { wrapper } = await mountPage()
+    await editStory(wrapper)
+    await inputLabelled(wrapper, 'STORY_GENERATOR', 'API key').setValue('test-key')
+    const story = card(wrapper, 'STORY_GENERATOR')
+    await story.trigger('submit')
+    await saveChatAsOff(wrapper)
+    pending.reject(new Error('Response lost'))
+    await flushPromises()
+    expect(story.find('[data-testid="ai-provider-load-saved"]').exists()).toBe(true)
+    expect(story.get<HTMLButtonElement>('[data-testid="ai-provider-save"]').element.disabled).toBe(true)
+    expect(inputLabelled(wrapper, 'STORY_GENERATOR', 'Model').element.value).toBe('my-model')
+    await story.trigger('submit')
+    expect(api.saveProvider).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps a draft that met a conflict when another card is saved', async () => {
     api.saveProvider
       .mockRejectedValueOnce({ response: { status: 409, data: { message: 'Changed.' } } })
@@ -798,6 +830,25 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     await saveChatAsOff(wrapper)
     expect(inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').element.value).toBe('my-deployment')
     expect(card(wrapper, 'LIVE_VIDEO').get('.data-notice').text()).toContain('Your draft is still here.')
+  })
+
+  it('keeps edits made while loading the saved values after a conflict', async () => {
+    api.saveProvider.mockRejectedValueOnce({ response: { status: 409 } })
+    const { wrapper } = await mountPage()
+    await editStory(wrapper)
+    await inputLabelled(wrapper, 'STORY_GENERATOR', 'API key').setValue('test-key')
+    const story = card(wrapper, 'STORY_GENERATOR')
+    await story.trigger('submit')
+    await flushPromises()
+    const reload = deferred<AdminAiProviders>()
+    api.providers.mockReturnValueOnce(reload.promise)
+    await story.get('[data-testid="ai-provider-load-saved"]').trigger('click')
+    const key = inputLabelled(wrapper, 'STORY_GENERATOR', 'API key')
+    await key.setValue('replacement-key')
+    reload.resolve(providers({ STORY_GENERATOR: savedOff(4) }))
+    await flushPromises()
+    expect(key.element.value).toBe('replacement-key')
+    expect(story.find('[data-testid="ai-provider-load-saved"]').exists()).toBe(true)
   })
 
   it('never completes a failed reload with an unrelated save response', async () => {

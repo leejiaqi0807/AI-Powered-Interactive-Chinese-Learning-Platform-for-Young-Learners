@@ -194,8 +194,7 @@ async function generate(): Promise<void> {
     }
     if (draft.status === 'UNAVAILABLE') {
       // The provider may have been disabled since this panel opened.
-      availability.data.value = null
-      await availability.reload()
+      await availability.clearAndReload()
       if (!isCurrent() || !available.value) return
     }
     const { status, message } = draft

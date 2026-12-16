@@ -14,7 +14,7 @@ public record ProgressOverviewResponse(
         int totalXp,
         int level,
         int xpIntoLevel,
-        int nextLevelXp,
+        long nextLevelXp,
         int currentStreak,
         int bestStreak,
         Calendar calendar,

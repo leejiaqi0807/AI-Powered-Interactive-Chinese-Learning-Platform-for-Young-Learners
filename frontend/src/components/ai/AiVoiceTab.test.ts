@@ -74,7 +74,7 @@ async function submitRecording(wrapper: Voice) {
 }
 
 function stubMicrophonePrompt(permission: Promise<{ state: PermissionState }> = Promise.resolve({ state: 'prompt' })) {
-  const getUserMedia = vi.fn(() => new Promise<MediaStream>(() => undefined))
+  const getUserMedia = vi.fn(() => new Promise<MediaStream>(() => {}))
   vi.stubGlobal('navigator', {
     mediaDevices: { getUserMedia },
     permissions: { query: () => permission },

@@ -232,8 +232,7 @@ watch(activity, resetRun)
 
 function reloadActivity(): void {
   resetRun()
-  resource.replace(null)
-  void resource.reload()
+  void resource.clearAndReload()
 }
 
 /** The activities of the lesson done so far: half an activity while on it, the whole one once finished. */

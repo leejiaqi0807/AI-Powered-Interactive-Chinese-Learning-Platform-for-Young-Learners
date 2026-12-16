@@ -23,6 +23,6 @@ public record XpResultResponse(
      * A rank reached (every 100 XP opens the next one): its number, the total XP it opens at and the total XP the rank
      * after it opens at.
      */
-    public record RankUp(int rank, int rankXp, int nextRankXp) {
+    public record RankUp(int rank, long rankXp, long nextRankXp) {
     }
 }

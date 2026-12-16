@@ -158,7 +158,7 @@ class DtoToStringRedactionTests {
     void planDiagnosticsKeepLanguageCodesWithoutEchoingPersonalText() {
         String privateText = "Jane Example";
         var build = new PlanRequests.BuildRequest(null, null, privateText, null);
-        var update = new PlanRequests.UpdateGoalRequest(null, privateText, 1L, null);
+        var update = new PlanRequests.UpdateGoalRequest(null, privateText, 1L, null, false);
         var retake = new PlanRequests.RetakeRequest(List.of(), privateText, null, null, null);
 
         assertThat(List.of(build, update, retake)).allSatisfy(request ->

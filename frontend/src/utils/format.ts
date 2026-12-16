@@ -43,21 +43,24 @@ interface PercentOptions {
 }
 
 /** 0-100, rounded to `digits` decimals. */
-export function clampPercent(value: number | null | undefined, { digits = 0 }: PercentOptions = {}): number {
-  const factor = 10 ** digits
-  return Math.round(Math.min(100, Math.max(0, toFiniteNumber(value))) * factor) / factor
+export function clampPercent(value: number | null | undefined, options?: PercentOptions): number {
+  return ratioPercent(value, 100, options)
 }
 
 /** `numerator` as a percentage of `denominator` (0-100); 0 when there is nothing to divide by. */
 export function ratioPercent(
   numerator: number | null | undefined,
   denominator: number | null | undefined,
-  options?: PercentOptions,
+  { digits = 0 }: PercentOptions = {},
 ): number {
+  const count = toFiniteNumber(numerator)
   const divisor = toFiniteNumber(denominator)
-  if (divisor <= 0) return 0
-
-  return clampPercent((toFiniteNumber(numerator) / divisor) * 100, options)
+  if (count <= 0 || divisor <= 0) return 0
+  if (count >= divisor) return 100
+  // Scale counts before division so half-way values like 23/40 stay exactly 57.5.
+  const factor = 10 ** digits
+  const scaled = count * (100 * factor)
+  return Math.round(Number.isFinite(scaled) ? scaled / divisor : (count / divisor) * 100 * factor) / factor
 }
 
 /** Progress through `total` steps on step `index` (0-based); the current step counts once its answer is checked. */

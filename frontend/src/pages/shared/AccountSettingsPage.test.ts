@@ -209,7 +209,7 @@ describe('AccountSettingsPage', () => {
   })
 
   it('keeps the daily goal off while it loads, without saying it cannot be loaded', async () => {
-    xpApi.dailyGoal.mockReturnValue(new Promise(() => undefined))
+    xpApi.dailyGoal.mockReturnValue(new Promise(() => {}))
     const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="account-goal-10"]').attributes('disabled')).toBeDefined()
@@ -648,6 +648,24 @@ describe('AccountSettingsPage', () => {
       expect(wrapper.get<HTMLInputElement>(id).element.value, id).toBe('')
     }
     expect(wrapper.get<HTMLButtonElement>('[data-testid="account-change-password"]').element.disabled).toBe(true)
+  })
+
+  it('keeps hint controls working and shows the new session date after a password change', async () => {
+    accountOpsApi.changePassword.mockResolvedValue({ token: 'fresh-token' })
+    auth.replaceAccessToken.mockImplementationOnce((token: string) => {
+      setAccessToken(token)
+      return true
+    })
+    const wrapper = await mountPage()
+    accountOpsApi.session.mockResolvedValueOnce({ signedInAt: '2026-05-18T09:30:00' })
+    await submitPasswordChange(wrapper)
+    await flushPromises()
+
+    await wrapper.get('[data-testid="hint-mode-off"]').trigger('click')
+    await flushPromises()
+    expect(hintApi.setMode).toHaveBeenCalledExactlyOnceWith('OFF')
+    expect(wrapper.get('[data-testid="hint-mode-off"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="account-device"]').text()).toContain('signed in since 18 May')
   })
 
   it('keeps Change password off until all three fields are filled', async () => {

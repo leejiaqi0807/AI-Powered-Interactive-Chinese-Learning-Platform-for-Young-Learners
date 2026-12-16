@@ -426,9 +426,9 @@ final class LearnQuestionGenerator {
                 }
                 boolean clash = candidate.hanzi().equals(word.hanzi())
                         || LearnAnswers.matches(candidate.meaning(), word.meaning())
-                        || (heard && candidate.pinyin().equalsIgnoreCase(word.pinyin()))
+                        || (heard && LearnAnswers.matches(candidate.pinyin(), word.pinyin()))
                         || picked.stream().anyMatch(other -> other.hanzi().equals(candidate.hanzi())
-                                || (heard && other.pinyin().equalsIgnoreCase(candidate.pinyin())));
+                                || (heard && LearnAnswers.matches(other.pinyin(), candidate.pinyin())));
                 if (!clash) {
                     picked.add(candidate);
                 }

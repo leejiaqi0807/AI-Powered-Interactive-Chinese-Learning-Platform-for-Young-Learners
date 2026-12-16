@@ -197,6 +197,13 @@ export function useRecordingPreview(onFailure: () => void) {
   const playing = ref(false)
   let version = 0
 
+  // Revoking the previous blob URL can queue media events after the next preview has mounted.
+  function onPlayback(event: Event): void {
+    if (event.currentTarget !== audio.value) return
+    playing.value = event.type === 'play'
+    if (event.type === 'error') onFailure()
+  }
+
   watch(audio, (element, _, cleanup) => {
     if (!element) return
     cleanup(() => {
@@ -229,5 +236,5 @@ export function useRecordingPreview(onFailure: () => void) {
       onFailure()
     }
   }
-  return { playing, play, pause }
+  return { playing: readonly(playing), play, pause, onPlayback }
 }

@@ -62,6 +62,9 @@ export async function writeWithReadback<T>(
 
 export const withOperationId = (operationId?: string) => ({ params: { operationId } })
 export const withRevision = (expectedRevision?: string | number) => ({ params: { expectedRevision } })
+export const withUpdatedAt = (expectedUpdatedAt: string, operationId?: string) => ({
+  params: { expectedUpdatedAt, operationId },
+})
 
 /** The file name of a Content-Disposition header (the UTF-8 form first), or null. */
 function parseContentDispositionFileName(contentDisposition: unknown): string | null {

@@ -401,6 +401,18 @@ describe('SystemStatusPage maintenance', () => {
     expect(auth.restoreSession).toHaveBeenCalledTimes(role === null ? 1 : 0)
   })
 
+  it('explains a service outage and returns to the current workspace when service resumes', async () => {
+    signInAs('STUDENT')
+    route.query = { redirect: '/student/learn?unit=2', reason: 'unavailable' }
+    health.mockResolvedValue({ status: 'UP' })
+    const wrapper = mountPage('maintenance')
+    expect(wrapper.get('h1').text()).toBe('Can’t reach MandarinSpark')
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+    expect(auth.restoreSession).not.toHaveBeenCalled()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(route.query.redirect)
+  })
+
   it('keeps the requested page while a session check fails and returns there once the account is confirmed', async () => {
     route.query = { redirect: '/student/practice/listening?set=3' }
     health.mockResolvedValue({ status: 'UP' })
@@ -456,7 +468,7 @@ describe('SystemStatusPage maintenance', () => {
     expect(wrapper.get(RETRY).attributes('disabled')).toBeUndefined()
 
     // The note clears while the next check runs, so its return is announced again.
-    health.mockReturnValueOnce(new Promise(() => undefined))
+    health.mockReturnValueOnce(new Promise(() => {}))
     await wrapper.get(RETRY).trigger('click')
     expect(wrapper.get(STILL_DOWN).text()).toBe('')
   })

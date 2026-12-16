@@ -191,7 +191,7 @@ public class AdminOverviewService {
     }
 
     /**
-     * Each attempt has equal weight. Keep guard digits for repeating fractions until aggregation.
+     * Each attempt has equal weight. Allow the full BIGINT score and keep guard digits for repeating fractions.
      * Compare the mean at ten decimal places so an exact 60% cannot fall just below the support threshold.
      */
     private QuizStatistics quizStatistics(LocalDateTime start, LocalDateTime end) {
@@ -199,7 +199,7 @@ public class AdminOverviewService {
                         select round(sum(s.totalPercent) / sum(s.attempts), 10),
                                count(s.attempts) filter (where round(s.totalPercent / s.attempts, 10) < :threshold)
                         from (
-                            select sum(100 * cast(a.score as BigDecimal(30, 16)) / a.maxScore) as totalPercent,
+                            select sum(100 * cast(a.score as BigDecimal(38, 16)) / a.maxScore) as totalPercent,
                                    count(a) as attempts
                         """ + SCORED_ATTEMPTS_IN_PERIOD + " group by a.student.id) s", QuizStatistics.class)
                 .setParameter("start", start)

@@ -277,11 +277,16 @@ describe('AdminPracticeLibraryPage', () => {
   })
 
   it('reloads stale details and the library when a different draft was saved before publishing', async () => {
-    api.practiceSet.mockResolvedValueOnce(draft()).mockResolvedValue(draft({ title: 'Revised questions' }))
+    const refresh = deferred<AdminPracticeSetDetail>()
+    api.practiceSet.mockResolvedValueOnce(draft()).mockReturnValueOnce(refresh.promise)
     api.changePracticeSet.mockRejectedValue({ response: { status: 409 } })
     const wrapper = await openFirstSet()
     const loads = listLoads()
     await wrapper.get('[data-testid="set-publish"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="set-publish"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="set-edit"]').exists()).toBe(false)
+    refresh.resolve(draft({ title: 'Revised questions' }))
     await flushPromises()
     expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('Revised questions')
     expect(wrapper.find('[data-testid="set-details"] .overlay-footer [role="alert"]').exists()).toBe(true)

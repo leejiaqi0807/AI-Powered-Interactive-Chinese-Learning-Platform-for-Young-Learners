@@ -26,8 +26,8 @@ describe('learning plan API wrappers', () => {
     await planApi.plan()
     await planApi.overview()
     await planApi.confirm()
-    await planApi.pickClass(7)
-    await planApi.pickClass(null)
+    await planApi.pickClass(7, { basePlanId: 17, draftOnly: true })
+    await planApi.pickClass(null, { basePlanId: 17, draftOnly: false })
     await planApi.skip()
 
     expect(calls).toMatchObject([
@@ -36,18 +36,27 @@ describe('learning plan API wrappers', () => {
       { method: 'GET', url: '/students/plan', params: undefined, data: undefined },
       { method: 'GET', url: '/students/plan/overview', params: undefined, data: undefined },
       { method: 'POST', url: '/students/plan/confirm', params: undefined, data: undefined },
-      { method: 'PUT', url: '/students/plan/class-pick', params: undefined, data: { classId: 7 } },
-      { method: 'PUT', url: '/students/plan/class-pick', params: undefined, data: { classId: null } },
+      {
+        method: 'PUT',
+        url: '/students/plan/class-pick',
+        params: { basePlanId: 17 },
+        data: { classId: 7, draftOnly: true },
+      },
+      {
+        method: 'PUT',
+        url: '/students/plan/class-pick',
+        params: { basePlanId: 17 },
+        data: { classId: null, draftOnly: false },
+      },
       { method: 'POST', url: '/students/plan/skip', params: { discardDraft: false }, data: undefined },
     ])
   })
 
-  it('identifies the displayed plan when confirming, discarding, or changing a class pick', async () => {
+  it('identifies the displayed plan when confirming or discarding it', async () => {
     const calls = installAxiosCapture()
     await planApi.confirm(17)
     await planApi.skip(17)
-    await planApi.pickClass(null, 17)
-    expect(calls.map((call) => call.params)).toEqual([{ basePlanId: 17 }, { basePlanId: 17 }, { basePlanId: 17 }])
+    expect(calls.map((call) => call.params)).toEqual([{ basePlanId: 17 }, { basePlanId: 17 }])
   })
 
   it('sends plan build, goal update and level-check retake requests with the 60-second AI build timeout', async () => {
@@ -62,7 +71,7 @@ describe('learning plan API wrappers', () => {
       },
       language: 'en',
     })
-    await planApi.updateGoal(GOAL, 'ms')
+    await planApi.updateGoal(GOAL, 'ms', { basePlanId: 17, draftOnly: true, operationId: 'edit-key' })
     await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN')
     await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN', 'signed-retake-token', 17, 'retake-key')
 
@@ -84,7 +93,7 @@ describe('learning plan API wrappers', () => {
       {
         method: 'PUT',
         url: '/students/plan/goal',
-        data: { goal: GOAL, language: 'ms' },
+        data: { goal: GOAL, language: 'ms', basePlanId: 17, draftOnly: true, operationId: 'edit-key' },
         timeout: 60_000,
       },
       {

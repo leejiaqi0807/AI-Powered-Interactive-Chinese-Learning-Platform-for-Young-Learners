@@ -504,21 +504,14 @@ function fieldId(field: FieldName): string {
   return `${baseId}-${field}`
 }
 
-/**
- * What the server said about each field of the last save, kept while the field still holds the value it was sent
- * with (English as sent; shown in the page language).
- */
-const serverErrors = shallowRef<{ messages: Record<string, string>; sent: Draft; unplaced: string[] } | null>(null)
-
-function serverError(field: FieldName): string | null {
-  const current = serverErrors.value
-  const message = current?.messages[field]
-  if (!current || !message || draft[field] !== current.sent[field]) return null
-  return localizeServerMessage(message, appLocale.value)
-}
+// Keep only the server's messages. Neither a failed save nor a pending reload needs a copy of the secret.
+const serverErrors = ref<{ messages: Record<string, string>; unplaced: string[] } | null>(null)
 
 function fieldError(field: FieldName): string | null {
-  return (checked.has(field) ? issues.value[field] : null) ?? serverError(field)
+  const issue = checked.has(field) && issues.value[field]
+  if (issue) return issue
+  const message = serverErrors.value?.messages[field]
+  return message ? localizeServerMessage(message, appLocale.value) : null
 }
 
 function fieldAttrs(field: FieldName, hasHint = false) {
@@ -615,14 +608,25 @@ watch(
   },
 )
 
-function matchesDraft(sent: Draft): boolean {
-  return draft.source === sent.source && FIELD_ORDER.every((field) => draft[field] === sent[field])
-}
+let draftVersion = 0
+watch(
+  () => ({ ...draft }),
+  (current, previous) => {
+    draftVersion++
+    saveFailure.value = null
+    if (current.source !== previous.source) serverErrors.value = null
+    if (!serverErrors.value) return
+    for (const field of FIELD_ORDER) {
+      if (current[field] !== previous[field]) delete serverErrors.value.messages[field]
+    }
+  },
+  { flush: 'sync' },
+)
 
 function loadSaved(): void {
-  const sent = { ...draft }
+  const version = draftVersion
   emit('reload', () => {
-    if (isUnmounted() || !matchesDraft(sent)) return
+    if (isUnmounted() || version !== draftVersion) return
     resetDraft()
     void restoreFocusIfDropped(firstControl, () => !isUnmounted())
   })
@@ -636,7 +640,7 @@ async function save(): Promise<void> {
     return
   }
   const isStale = guardRequest()
-  const sent = { ...draft }
+  const version = draftVersion
   const feature = props.config.feature
   const focusedBefore = document.activeElement
   let invalidField: FieldName | null = null
@@ -655,7 +659,8 @@ async function save(): Promise<void> {
       return true
     } catch (reason) {
       if (isStale()) return false
-      conflict.value = apiErrorStatus(reason) === 409
+      // A different card may already have supplied a newer revision during this request.
+      conflict.value ||= apiErrorStatus(reason) === 409
       if (!conflict.value) {
         const messages = apiFieldErrors(reason)
         if (Object.keys(messages).length) {
@@ -666,13 +671,13 @@ async function save(): Promise<void> {
               delete unplaced[field]
             }
           }
-          serverErrors.value = { messages, sent, unplaced: Object.values(unplaced) }
+          serverErrors.value = { messages, unplaced: Object.values(unplaced) }
         } else saveFailure.value = { reason }
       }
       return false
     }
   })()
-  emit('saving', result, () => matchesDraft(sent))
+  emit('saving', result, () => version === draftVersion)
   await result
   if (isStale()) return
   saving.value = false

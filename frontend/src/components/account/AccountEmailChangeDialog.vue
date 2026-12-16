@@ -13,7 +13,7 @@
           class="input"
           type="email"
           autocomplete="email"
-          maxlength="150"
+          :maxlength="EMAIL_MAX_LENGTH"
           required
           :aria-invalid="Boolean(newEmailError) || errorTarget === 'email'"
           :aria-describedby="
@@ -77,7 +77,7 @@ import { useStaleGuard } from '@/composables/useStaleGuard'
 import { accountMessages } from '@/plugins/accountMessages'
 import type { EmailChangeResponse } from '@/types/ops'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { isValidEmail } from '@/utils/email'
+import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { isBlankPassword, passwordEncodingIssue } from '@/utils/password'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -97,7 +97,7 @@ const error = computed(() => failure.value?.message())
 const errorTarget = computed(() => failure.value?.target)
 const emailTouched = ref(false)
 const form = reactive({ newEmail: '', password: '' })
-const normalizedEmail = computed(() => form.newEmail.trim().toLowerCase())
+const normalizedEmail = computed(() => normalizeEmail(form.newEmail))
 
 function newEmailIssue(address: string): string | null {
   if (!isValidEmail(address)) return 'common.emailInvalid'

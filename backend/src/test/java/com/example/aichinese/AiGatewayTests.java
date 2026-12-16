@@ -1,17 +1,17 @@
 package com.example.aichinese;
 
-import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static com.example.aichinese.service.ai.AiPromptBuilder.buildPrompt;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
+import static com.example.aichinese.support.TestPrincipals.userWithRoles;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,16 +37,17 @@ import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.service.AiLogService;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
+import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.ai.AiAvailabilityService;
 import com.example.aichinese.service.ai.AiExecutionResult;
 import com.example.aichinese.service.ai.AiFeatureProblem;
-import com.example.aichinese.service.ai.AiTestSupport;
-import com.example.aichinese.service.ai.AiTextTarget;
 import com.example.aichinese.service.ai.AiGateway;
 import com.example.aichinese.service.ai.AiPromptBuilder;
 import com.example.aichinese.service.ai.AiProviderClient;
 import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.ai.AiProviderResult;
+import com.example.aichinese.service.ai.AiTestSupport;
+import com.example.aichinese.service.ai.AiTextTarget;
 import com.example.aichinese.service.ai.AiUsageLimiter;
 import com.example.aichinese.service.ai.TencentPronunciationClient;
 
@@ -63,7 +64,8 @@ class AiGatewayTests {
     private static final PracticeUpload RECORDING = new PracticeUpload(new byte[] { 1, 2, 3 }, "audio/webm");
 
     private final AiAvailabilityService availability = mock(AiAvailabilityService.class);
-    private final ContentSafetyService safetyGuard = mock(ContentSafetyService.class);
+    private final PlatformSettingsService settings = mock(PlatformSettingsService.class);
+    private final ContentSafetyService safetyGuard = spy(new ContentSafetyService(settings));
     private final AiUsageLimiter limiter = mock(AiUsageLimiter.class);
     private final AiProviderClient client = mock(AiProviderClient.class);
     private final TencentPronunciationClient pronunciation = mock(TencentPronunciationClient.class);
@@ -256,7 +258,7 @@ class AiGatewayTests {
     void escapedUnsafeWordsInAJsonReplyAreWithheld() {
         String escaped = "{\"reply\":{\"chinese\":\"\\u53bb\\u6b7b\"}}";
         when(client.generateText(any(), any())).thenReturn(AiProviderResult.success(escaped, 3));
-        when(safetyGuard.blocksAiReply(contains("去死"))).thenReturn(true);
+        when(settings.aiSafetyCheckEnabled()).thenReturn(true);
 
         var withheld = gateway.execute(xiaomeiJsonCall());
 
@@ -270,14 +272,22 @@ class AiGatewayTests {
     void benignAdjacentJsonFieldsDoNotTriggerCrossLeafReplyBlocks() {
         String reply = "{\"reply\":{\"first\":\"红色\",\"second\":\"情况\"}}";
         when(client.generateText(any(), any())).thenReturn(AiProviderResult.success(reply, 3));
-        when(safetyGuard.blocksAiReply(any())).thenAnswer(invocation -> {
-            String value = invocation.getArgument(0);
-            return value != null && value.replaceAll("\\s+", "").contains("红色情况");
-        });
+        when(settings.aiSafetyCheckEnabled()).thenReturn(true);
 
         var result = gateway.execute(xiaomeiJsonCall());
 
         assertThat(result.succeeded()).isTrue();
+        verifyNoInteractions(settings);
+    }
+
+    @Test
+    void readsTheReplyPolicyOnlyOnceEvenWhenSeveralJsonFieldsMatch() {
+        String reply = "{\"reply\":{\"lines\":[\"去死\",\"去死\"]},\"extra\":\"去死\"}";
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success(reply, 3));
+        when(settings.aiSafetyCheckEnabled()).thenReturn(false);
+
+        assertThat(gateway.execute(xiaomeiJsonCall()).succeeded()).isTrue();
+        verify(settings).aiSafetyCheckEnabled();
     }
 
     @Test

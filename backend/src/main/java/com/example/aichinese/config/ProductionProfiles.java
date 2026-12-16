@@ -23,8 +23,9 @@ public final class ProductionProfiles {
 
     /** True for the documented example values that must never reach production. */
     public static boolean isPlaceholder(String value) {
-        String normalized = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+        String normalized = value == null ? "" : value.strip().toLowerCase(Locale.ROOT);
         return normalized.startsWith("replace-with-")
+                || (normalized.startsWith("replace_") && normalized.endsWith("_password"))
                 || normalized.equals("changeme")
                 || normalized.equals("change-me")
                 || normalized.equals("todo");

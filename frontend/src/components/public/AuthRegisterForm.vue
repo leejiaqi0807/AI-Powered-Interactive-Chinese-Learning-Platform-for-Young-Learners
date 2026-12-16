@@ -63,7 +63,7 @@
         type="email"
         autocomplete="email"
         required
-        maxlength="150"
+        :maxlength="EMAIL_MAX_LENGTH"
         :placeholder="t('auth.emailPlaceholder')"
         :aria-invalid="Boolean(errors.email)"
         :aria-describedby="errors.email ? 'register-email-error' : undefined"
@@ -201,7 +201,7 @@ import { useAuthStore } from '@/stores/auth'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { signedInDestination } from '@/utils/appRoute'
-import { isValidEmail } from '@/utils/email'
+import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { isBlankPassword, meetsPasswordMinimum, passwordEncodingIssue } from '@/utils/password'
 import { defaultRouteForRole } from '@/utils/role'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -222,7 +222,7 @@ const route = useRoute()
 const { t } = useLocalMessages({ auth: authMessages })
 
 const form = reactive({ fullName: '', email: '', password: '', confirmPassword: '', consent: false })
-const address = computed(() => form.email.trim().toLowerCase())
+const address = computed(() => normalizeEmail(form.email))
 const errors = reactive<Partial<Record<RegisterField, string>>>({})
 const takenEmails = new Set<string>()
 const { submitting, submitButton, failure: registerFailure, isShown, sameSession, enter, finishSubmit } = useAuthForm()

@@ -199,6 +199,7 @@ class CoreUtilitiesAndGuardsTests {
     @ParameterizedTest
     @CsvSource({
             "spring.datasource.password, replace-with-db-pass, DB_PASSWORD",
+            "spring.datasource.password, REPLACE_DB_PASSWORD, DB_PASSWORD",
             "spring.flyway.enabled, false, spring.flyway.enabled",
             "spring.flyway.baseline-on-migrate, true, spring.flyway.baseline-on-migrate",
             "spring.jpa.hibernate.ddl-auto, update, spring.jpa.hibernate.ddl-auto",

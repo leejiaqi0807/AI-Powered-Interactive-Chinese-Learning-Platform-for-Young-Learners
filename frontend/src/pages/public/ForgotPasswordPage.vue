@@ -27,7 +27,7 @@
           type="email"
           autocomplete="email"
           required
-          maxlength="150"
+          :maxlength="EMAIL_MAX_LENGTH"
           :placeholder="t('recovery.emailPlaceholder')"
           :aria-invalid="Boolean(emailError)"
           :aria-describedby="emailError ? 'forgot-email-error' : undefined"
@@ -104,7 +104,7 @@ import { useRequestFailure } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { isPlausibleAccountEmail } from '@/utils/email'
+import { EMAIL_MAX_LENGTH, isPlausibleAccountEmail, normalizeEmail } from '@/utils/email'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { getSessionStorage, safeGetItem, safeRemoveItem, storageKeys } from '@/utils/storage'
 
@@ -114,7 +114,7 @@ const { toast, showToast, hideToast } = useToast()
 
 const email = ref(readRememberedEmail())
 const submitButton = ref<HTMLButtonElement | null>(null)
-const normalizedEmail = computed(() => email.value.trim().toLowerCase())
+const normalizedEmail = computed(() => normalizeEmail(email.value))
 /** The link went to the address in the field (the confirmation speaks of "this email"). */
 const sent = ref(false)
 const submitting = ref(false)

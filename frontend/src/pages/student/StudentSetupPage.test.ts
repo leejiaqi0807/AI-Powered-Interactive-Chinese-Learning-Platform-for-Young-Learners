@@ -549,8 +549,7 @@ describe('StudentSetupPage', () => {
     expect(api.updateGoal).toHaveBeenCalledWith(
       expect.objectContaining({ goals: ['ORDER_FOOD', 'ASK_DIRECTIONS'], deadline: null }),
       'en',
-      1,
-      expect.any(String),
+      { basePlanId: 1, operationId: expect.any(String), draftOnly: true },
     )
     expect(wrapper.get('[data-testid="plan-result"]').text()).toContain('Eat well in Shanghai')
   })
@@ -585,7 +584,7 @@ describe('StudentSetupPage', () => {
     expect(wrapper.get('.plan-road-fork .plan-road-title').text()).toBe('Then: pick a class for your trip')
     await wrapper.get('[data-testid="pick-class-23"]').trigger('click')
     await flushPromises()
-    expect(api.pickClass).toHaveBeenCalledWith(23, learningPlan().id)
+    expect(api.pickClass).toHaveBeenCalledWith(23, { basePlanId: learningPlan().id, draftOnly: true })
     expect(wrapper.get('[data-testid="pick-class-23"]').text()).toBe('Picked')
     expect(wrapper.find('[data-testid="pick-error"]').exists()).toBe(false)
   })
@@ -703,7 +702,8 @@ describe('StudentSetupPage', () => {
     expect(router.currentRoute.value.name).toBe('student-home')
   })
 
-  it('builds a plan again from the same answers when it is too old to start', async () => {
+  it('rebuilds the displayed draft with its self-selected level when it is too old to start', async () => {
+    api.updateGoal.mockResolvedValueOnce(learningPlan({ id: 2 }))
     api.confirm
       .mockRejectedValueOnce(apiStatusError(409, 'This plan was built more than a day ago. Build it again.'))
       .mockResolvedValueOnce(learningPlan())
@@ -719,16 +719,20 @@ describe('StudentSetupPage', () => {
     await wrapper.get('[data-testid="setup-build-again"]').trigger('click')
     await flushPromises()
 
-    expect(api.build).toHaveBeenCalledTimes(2)
-    const { operationId: first, ...original } = itemAt(api.build.mock.calls, 0)[0]
-    const { operationId: second, ...rebuilt } = itemAt(api.build.mock.calls, 1)[0]
-    expect(rebuilt).toEqual(original)
-    expect(second).not.toBe(first)
+    expect(api.build).toHaveBeenCalledOnce()
+    const { operationId, goal, language } = itemAt(api.build.mock.calls, 0)[0]
+    expect(api.updateGoal).toHaveBeenCalledExactlyOnceWith(goal, language, {
+      basePlanId: learningPlan().id,
+      draftOnly: true,
+      operationId: expect.any(String),
+    })
+    expect(api.updateGoal.mock.calls[0]![2].operationId).not.toBe(operationId)
     expect(wrapper.find('[data-testid="plan-start-error"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
     await primary(wrapper)
     await primary(wrapper)
     expect(api.confirm).toHaveBeenCalledTimes(2)
+    expect(api.confirm).toHaveBeenLastCalledWith(2)
     expect(router.currentRoute.value.name).toBe('student-home')
   })
 
@@ -764,12 +768,11 @@ describe('StudentSetupPage', () => {
     await flushPromises()
 
     expect(api.build).toHaveBeenCalledOnce()
-    expect(api.updateGoal).toHaveBeenCalledWith(
-      expect.objectContaining({ deadline: null }),
-      'en',
-      1,
-      expect.any(String),
-    )
+    expect(api.updateGoal).toHaveBeenCalledWith(expect.objectContaining({ deadline: null }), 'en', {
+      basePlanId: 1,
+      operationId: expect.any(String),
+      draftOnly: true,
+    })
     expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
   })
 

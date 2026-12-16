@@ -20,27 +20,19 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.example.aichinese.dto.classes.ClassRequests;
+import com.example.aichinese.config.seed.LessonSeed.Word;
 import com.example.aichinese.entity.CoursePackage;
-import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
-import com.example.aichinese.entity.LessonKeyPhrase;
-import com.example.aichinese.entity.MatchingGame;
-import com.example.aichinese.entity.MatchingGameItem;
 import com.example.aichinese.entity.Quiz;
-import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.SystemSetting;
-import com.example.aichinese.entity.TracingExercise;
-import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.entity.enums.RecordedVideoSourceType;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
-import com.example.aichinese.service.classes.TracingCharacters;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -67,7 +59,6 @@ public class CourseLibrarySeeder implements CommandLineRunner {
     record Unit(String title, List<Section> lessons) {}
     record Section(String title, Video video, List<Word> phrases, List<Word> pairs, List<Word> trace,
                    Scenario scenario, Gap gap) {}
-    record Word(String chinese, String pinyin, String meaning) {}
     record Video(String id, String author, int seconds) {}
     record Scenario(String prompt, String answer, String explanation) {}
     record Gap(String sentence, String answer) {}
@@ -133,63 +124,27 @@ public class CourseLibrarySeeder implements CommandLineRunner {
         video.setDurationSeconds(spec.video().seconds());
         entityManager.persist(video);
 
-        int order = 1;
-        for (Word word : spec.phrases()) {
-            LessonKeyPhrase phrase = new LessonKeyPhrase();
-            phrase.setLesson(lesson);
-            phrase.setChinese(word.chinese());
-            phrase.setPinyin(word.pinyin());
-            phrase.setMeaning(word.meaning());
-            phrase.setSortOrder(order++);
-            entityManager.persist(phrase);
-        }
-        // Flashcards follow the lesson's key phrases until an editor customizes them.
-        activity(new Flashcard(), lesson, "Review the five key phrases");
-        TracingExercise tracing = new TracingExercise();
-        TracingCharacters.write(tracing, spec.trace().stream()
-                .map(word -> new ClassRequests.TraceCharacter(word.chinese(), word.pinyin(), word.meaning()))
-                .toList());
-        activity(tracing, lesson, "Trace " + spec.trace().getFirst().chinese() + " and " + spec.trace().getLast().chinese());
-        MatchingGame matching = new MatchingGame();
-        activity(matching, lesson, "Match the words to their meanings");
-        order = 1;
-        for (Word pair : spec.pairs()) {
-            MatchingGameItem item = new MatchingGameItem();
-            item.setMatchingGame(matching);
-            item.setLeftText(pair.chinese());
-            item.setPinyin(pair.pinyin());
-            item.setRightText(pair.meaning());
-            item.setSortOrder(order++);
-            entityManager.persist(item);
-        }
-        createQuiz(lesson, spec);
+        LessonSeed seed = new LessonSeed(entityManager, lesson, null);
+        seed.phrases(spec.phrases());
+        seed.flashcards("Review the five key phrases");
+        seed.tracing(spec.trace());
+        seed.matching("Match the words to their meanings", spec.pairs());
+        createQuiz(seed, spec);
     }
 
-    private void activity(LessonActivity activity, Lesson lesson, String title) {
-        activity.setTitle(title);
-        activity.setLesson(lesson);
-        activity.setContentStatus(PUBLISHED);
-        entityManager.persist(activity);
-    }
-
-    private void createQuiz(Lesson lesson, Section spec) {
-        Quiz quiz = new Quiz();
-        quiz.setTitle(lesson.getTitle());
-        quiz.setLesson(lesson);
-        quiz.setHintsAllowed(true);
-        quiz.setContentStatus(PUBLISHED);
-        entityManager.persist(quiz);
+    private void createQuiz(LessonSeed seed, Section spec) {
+        Quiz quiz = seed.quiz();
 
         // Vary the vocabulary and choice positions but keep a fresh installation reproducible.
         Random random = new Random(spec.video().id().hashCode());
         List<Word> words = new ArrayList<>(spec.pairs());
         Collections.shuffle(words, random);
         Word meaning = words.get(0);
-        question(quiz, 1, MATCH_WORD_MEANING, "What does “" + meaning.chinese() + "” mean here?",
+        question(seed, quiz, 1, MATCH_WORD_MEANING, "What does “" + meaning.chinese() + "” mean here?",
                 meaning.meaning(), gloss(meaning), words.stream().map(Word::meaning).toList());
         Word sound = words.get(1);
         Collections.shuffle(words, random);
-        question(quiz, 2, CHOOSE_PINYIN, "Which pinyin matches “" + sound.chinese() + "”?",
+        question(seed, quiz, 2, CHOOSE_PINYIN, "Which pinyin matches “" + sound.chinese() + "”?",
                 sound.pinyin(), gloss(sound), words.stream().map(Word::pinyin).toList());
 
         List<Word> phrases = new ArrayList<>(spec.phrases());
@@ -198,13 +153,13 @@ public class CourseLibrarySeeder implements CommandLineRunner {
         Collections.shuffle(phrases, random);
         Word translation = phrases.stream().filter(p -> !p.chinese().equals(scenario.answer())
                 && !p.chinese().equals(gap.sentence())).findFirst().orElseThrow();
-        question(quiz, 3, MULTIPLE_CHOICE, "What does “" + translation.chinese() + "” mean?",
+        question(seed, quiz, 3, MULTIPLE_CHOICE, "What does “" + translation.chinese() + "” mean?",
                 translation.meaning(), gloss(translation), phrases.stream().map(Word::meaning).toList());
         Collections.shuffle(phrases, random);
-        question(quiz, 4, MULTIPLE_CHOICE, scenario.prompt(), scenario.answer(), scenario.explanation(),
+        question(seed, quiz, 4, MULTIPLE_CHOICE, scenario.prompt(), scenario.answer(), scenario.explanation(),
                 phrases.stream().map(Word::chinese).toList());
         Word sentence = phrases.stream().filter(p -> p.chinese().equals(gap.sentence())).findFirst().orElseThrow();
-        question(quiz, 5, FILL_BLANK, "Type the missing Chinese characters. "
+        question(seed, quiz, 5, FILL_BLANK, "Type the missing Chinese characters. "
                 + sentence.chinese().replace(gap.answer(), "___") + " (" + sentence.meaning() + ")",
                 gap.answer(), gloss(sentence), List.of());
     }
@@ -213,25 +168,13 @@ public class CourseLibrarySeeder implements CommandLineRunner {
         return word.chinese() + " (" + word.pinyin() + ") — " + word.meaning();
     }
 
-    private void question(Quiz quiz, int order, QuizQuestionType type, String prompt, String answer,
+    private void question(LessonSeed seed, Quiz quiz, int order, QuizQuestionType type, String prompt, String answer,
             String explanation, List<String> choices) {
         QuizQuestion question = new QuizQuestion();
-        question.setQuiz(quiz);
-        question.setSortOrder(order);
-        question.setPoints(2);
         question.setQuestionType(type);
         question.setQuestionText(prompt);
         question.setCorrectAnswerText(answer);
         question.setExplanation(explanation);
-        entityManager.persist(question);
-        int index = 1;
-        for (String choice : choices) {
-            QuizOption option = new QuizOption();
-            option.setQuestion(question);
-            option.setOptionText(choice);
-            option.setCorrectOption(choice.equals(answer));
-            option.setSortOrder(index++);
-            entityManager.persist(option);
-        }
+        seed.question(quiz, order, question, choices);
     }
 }

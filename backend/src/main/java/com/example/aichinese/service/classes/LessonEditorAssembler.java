@@ -51,7 +51,10 @@ class LessonEditorAssembler {
 
     /** The editor of the lesson, showing its working copy while it has one. */
     AdminClassResponses.LessonEditor view(CoursePackage coursePackage, Lesson lesson) {
-        Lesson shown = content.revisionOf(lesson).orElse(lesson);
+        return view(coursePackage, lesson, content.revisionOf(lesson).orElse(lesson));
+    }
+
+    AdminClassResponses.LessonEditor view(CoursePackage coursePackage, Lesson lesson, Lesson shown) {
         return view(coursePackage, lesson, shown, shown.getRevisionOf() != null && diff.hasChanges(shown));
     }
 

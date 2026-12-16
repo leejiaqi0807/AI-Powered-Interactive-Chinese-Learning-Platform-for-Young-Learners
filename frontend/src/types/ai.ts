@@ -285,7 +285,7 @@ export const AI_PHOTO_PROVIDERS = ['openai', 'anthropic'] as const
 export const AI_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 /** Why a feature does not work now (null when it does). */
-type AiProviderProblem =
+export type AiProviderProblem =
   | 'MASTER_SWITCH_OFF'
   | 'OFF'
   | 'NOT_CONFIGURED'

@@ -101,6 +101,33 @@ async function expectExternalRequestWithoutCredentials(url: string, requestConfi
 }
 
 describe('http auth refresh interceptor', () => {
+  it('stops waiting for a shared refresh as soon as an individual request is cancelled', async () => {
+    const gate = deferred<void>()
+    const controller = new AbortController()
+    const sent = vi.fn()
+    setAccessToken(STALE_TOKEN)
+    http.defaults.adapter = async (config) => {
+      sent(config.url)
+      if (config.url !== REFRESH_URL) return authExpired(config)
+      await gate.promise
+      return tokenResponse(config, FRESH_TOKEN)
+    }
+    const cancelled = vi.fn()
+    const request = http.get(HOME_URL, { signal: controller.signal }).catch(cancelled)
+    await flushPromises()
+    const shared = refreshAccessToken()
+    controller.abort()
+    await flushPromises()
+    const stoppedWhileRefreshing = cancelled.mock.calls.length
+    gate.resolve()
+    await request
+    await expect(shared).resolves.toBe(FRESH_TOKEN)
+    expect(stoppedWhileRefreshing).toBe(1)
+    expect(cancelled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'ERR_CANCELED' }))
+    expect(sent.mock.calls).toEqual([[HOME_URL], [REFRESH_URL]])
+    expect(getAccessToken()).toBe(FRESH_TOKEN)
+  })
+
   it('coalesces concurrent 401 refreshes and retries with the rotated access token', async () => {
     const protectedAuthorizations: Array<string | null> = []
     let refreshCalls = 0

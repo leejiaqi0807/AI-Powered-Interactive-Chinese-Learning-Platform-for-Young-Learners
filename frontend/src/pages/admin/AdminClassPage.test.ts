@@ -546,6 +546,24 @@ describe('AdminClassPage', () => {
     }
   })
 
+  it('waits for a details save before allowing another class write on the Lessons tab', async () => {
+    const course = draft({ units: [PUBLISHED_UNITS[0]!] })
+    const save = deferred<ClassPage>()
+    api.classPage.mockResolvedValue(course)
+    api.saveDetails.mockReturnValueOnce(save.promise)
+    const { wrapper, router } = await mountPage('/admin/content/classes/5/details')
+    await wrapper.get('form textarea').setValue('New description')
+    await wrapper.get('form').trigger('submit')
+    await router.push('/admin/content/classes/5')
+    await flushPromises()
+    const actions = wrapper.findAll<HTMLButtonElement>('.authoring-card button')
+    expect(actions.map((button) => button.text())).toEqual(['Add unit', 'Rename', 'Add lesson'])
+    expect(actions.every((button) => button.element.disabled)).toBe(true)
+    save.resolve({ ...course, description: 'New description' })
+    await flushPromises()
+    expect(actions.every((button) => !button.element.disabled)).toBe(true)
+  })
+
   it('keeps the details typed on the Details tab when a unit is added on the Lessons tab', async () => {
     api.classPage.mockResolvedValue(draft())
     api.addUnit.mockResolvedValue(

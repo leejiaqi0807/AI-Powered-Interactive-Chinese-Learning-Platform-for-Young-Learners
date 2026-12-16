@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -139,7 +140,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         build();
         clearInvocations(advisor);
         var edit = new PlanRequests.UpdateGoalRequest(goal(LATEST, PlanPace.UNDER_30_MIN), "en",
-                current().getId(), UUID.randomUUID());
+                current().getId(), UUID.randomUUID(), false);
         duringDraft(() -> service.updateGoal(principal, edit),
                 () -> assertHttpError(() -> service.updateGoal(principal, edit), 409));
         long saved = current().getId();
@@ -172,6 +173,28 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         build();
         assertHttpError(() -> buildDraft(LATEST, PlanPace.UNDER_30_MIN), 409);
         assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId)).isEmpty();
+    }
+
+    @Test
+    void aDraftDiscardedAfterCommitCannotReturnItsOldGoalWithMissingSteps() {
+        assertHttpError(() -> afterDraftCommit(() -> service.skip(principal, null, true)), 409);
+        assertThat(service.current(principal, true)).isNull();
+    }
+
+    @Test
+    void aSignOutAfterCommitPreventsReturningTheSavedGoal() {
+        assertHttpError(() -> afterDraftCommit(() -> auth.logout(principal)), 401);
+    }
+
+    /** Interleave a second tab after the write releases its locks but before assembling the response. */
+    private void afterDraftCommit(Runnable concurrent) throws Exception {
+        withPausedOperation(pause -> withAfterMethod(plans, "save",
+                () -> TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        pause.run();
+                    }
+                }), () -> buildDraft(ORIGINAL, PlanPace.HOURS_1_TO_2)), concurrent);
     }
 
     @Test
@@ -342,7 +365,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     }
 
     private void updateGoal(String words, PlanPace pace) {
-        service.updateGoal(principal, new PlanRequests.UpdateGoalRequest(goal(words, pace), "en", null, null));
+        service.updateGoal(principal, new PlanRequests.UpdateGoalRequest(goal(words, pace), "en", null, null, false));
     }
 
     private record FinishedCheck(List<Answer> answers, String runToken) {

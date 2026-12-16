@@ -86,6 +86,8 @@ class RewardRulesTests {
         assertThat(RewardRules.rankXp(1)).isZero();
         assertThat(RewardRules.rankXp(3)).isEqualTo(200);
         assertThat(RewardRules.levelFor(RewardRules.rankXp(4))).isEqualTo(4);
+        int highestStoredLevel = RewardRules.levelFor(Integer.MAX_VALUE);
+        assertThat(RewardRules.rankXp(highestStoredLevel + 1)).isEqualTo(2_147_483_700L);
     }
 
     /** UI rules: fixed XP for Flashcards, Tracing and Matching; XP per answer times the items for the others. */

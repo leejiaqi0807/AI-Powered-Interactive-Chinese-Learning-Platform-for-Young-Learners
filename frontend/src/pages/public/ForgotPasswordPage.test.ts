@@ -1,7 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred, toastMessageStub } from '@/test/helpers'
+import { deferred, EXPANDING_EMAIL, toastMessageStub } from '@/test/helpers'
 import { storageKeys } from '@/utils/storage'
 
 const mocks = vi.hoisted(() => ({ forgotPassword: vi.fn(), platformSettings: vi.fn() }))
@@ -84,9 +84,8 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
 
   it('checks the length of the lowercased address that will be sent', async () => {
     const wrapper = mountPage()
-    const email = 'İ'.repeat(32) + '@' + 'a'.repeat(113) + '.com'
-    expect(email).toHaveLength(150)
-    await wrapper.get('#forgot-email').setValue(email)
+    expect(EXPANDING_EMAIL).toHaveLength(150)
+    await wrapper.get('#forgot-email').setValue(EXPANDING_EMAIL)
     await send(wrapper)
     expect(wrapper.get('#forgot-email-error').text()).toBe('Enter a valid email address.')
     expect(mocks.forgotPassword).not.toHaveBeenCalled()

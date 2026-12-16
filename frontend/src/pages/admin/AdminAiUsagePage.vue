@@ -159,17 +159,7 @@
         <header class="admin-list-head">
           <h2 :id="`${baseId}-features`" class="card-title">{{ t('adminAi.byFeature') }}</h2>
         </header>
-        <ul class="admin-shares">
-          <li v-for="row in featureShares" :key="row.featureKey">
-            <span class="admin-share-head">
-              <span>{{ row.label }}</span>
-              <span>{{ row.count }} · {{ row.percentText }}</span>
-            </span>
-            <span class="progress-bar is-sm" aria-hidden="true">
-              <span :style="{ width: `${row.percent}%` }" />
-            </span>
-          </li>
-        </ul>
+        <AdminShares :rows="featureShares" :total="summary.totalRequests" />
       </section>
     </div>
     <AppToast :message="toast" />
@@ -183,6 +173,8 @@ import { useRoute } from 'vue-router'
 import { adminAiApi } from '@/api/ai'
 import { aiFeatureLabel } from '@/components/admin/adminDisplay'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
+import AdminShares from '@/components/admin/AdminShares.vue'
+import { useCsvExport } from '@/components/admin/useCsvExport'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -193,7 +185,6 @@ import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
-import { useCsvExport } from '@/components/admin/useCsvExport'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import type { AdminAiUsageFilters } from '@/types/ai'
@@ -291,20 +282,13 @@ const { exporting, exportError, toast, exportCsv } = useCsvExport({
   failureMessage: () => t('adminAi.csvError'),
 })
 
-const featureShares = computed(() => {
-  const totals = summary.value
-  if (!totals) return []
-  return totals.byFeature.map((row) => {
-    const percent = ratioPercent(row.requests, totals.totalRequests, { digits: 1 })
-    return {
-      featureKey: row.featureKey,
-      label: aiFeatureLabel(row.featureKey, t),
-      count: formatNumber(row.requests),
-      percent,
-      percentText: formatPercent(percent, { digits: 1 }),
-    }
-  })
-})
+const featureShares = computed(() =>
+  (summary.value?.byFeature ?? []).map(({ featureKey, requests }) => ({
+    key: featureKey,
+    label: aiFeatureLabel(featureKey, t),
+    count: requests,
+  })),
+)
 
 /** The all-time totals: each figure with what it means (A5.04); Successful is its share of all requests. */
 const figures = computed(() => {

@@ -537,6 +537,26 @@ describe('AdminLearningPathPage', () => {
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
+  it('withholds stale publication controls until a conflicting unit can be read again', async () => {
+    const refresh = deferred<AdminUnitDetail>()
+    api.unit.mockResolvedValueOnce(unitDetail('DRAFT')).mockReturnValueOnce(refresh.promise)
+    api.setUnitPublished.mockRejectedValueOnce({ response: { status: 409 } })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="open-unit-1"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="unit-publish"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="unit-publish"]').exists()).toBe(false)
+    refresh.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="unit-publish"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="unit-detail"] [role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(api.unit).toHaveBeenCalledTimes(3)
+    expect(api.setUnitPublished).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="unit-unpublish"]').exists()).toBe(true)
+  })
+
   it('says in the open drawer when unpublishing a unit fails, once the confirmation has closed', async () => {
     api.setUnitPublished.mockRejectedValue(new Error('offline'))
     const wrapper = await mountPage()

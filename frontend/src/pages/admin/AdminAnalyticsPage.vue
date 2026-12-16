@@ -135,15 +135,7 @@
               <IconGlyph name="chevronRight" :size="16" />
             </RouterLink>
           </header>
-          <ul class="admin-shares">
-            <li v-for="row in section.rows" :key="row.status" :data-testid="`${section.id}-row`">
-              <span class="admin-share-head">
-                <span>{{ row.label }}</span>
-                <span>{{ row.text }}</span>
-              </span>
-              <span class="progress-bar is-sm" aria-hidden="true"><span :style="{ width: `${row.percent}%` }" /></span>
-            </li>
-          </ul>
+          <AdminShares :rows="section.rows" :total="section.total" :row-test-id="`${section.id}-row`" />
         </section>
       </div>
     </template>
@@ -157,6 +149,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { adminOverviewApi } from '@/api/ops'
+import AdminShares from '@/components/admin/AdminShares.vue'
 import TrendChart, { type TrendPoint } from '@/components/admin/TrendChart.vue'
 import { useCsvExport } from '@/components/admin/useCsvExport'
 import AppToast from '@/components/common/AppToast.vue'
@@ -173,7 +166,7 @@ import type { AiResultStatus, ContentStatus } from '@/types/api'
 import type { AdminAnalyticsResponse } from '@/types/ops'
 import { csvBlob } from '@/utils/csv'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { formatNumber, formatPercent, formatShortDate, ratioPercent } from '@/utils/format'
+import { formatNumber, formatPercent, formatShortDate } from '@/utils/format'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -281,19 +274,8 @@ const trend = computed<TrendPoint[]>(() => {
 })
 
 function sharesByStatus<S extends string>(statuses: readonly (readonly [S, string])[], counts: Record<S, number>) {
-  const total = statuses.reduce((sum, [status]) => sum + counts[status], 0)
-  const rows = statuses.map(([status, key]) => {
-    const count = counts[status]
-    const percent = ratioPercent(count, total, { digits: 1 })
-    return {
-      status,
-      label: t(key),
-      count,
-      percent,
-      text: t('adminInsights.share', { count: formatNumber(count), percent: formatPercent(percent, { digits: 1 }) }),
-    }
-  })
-  return { total, rows }
+  const rows = statuses.map(([key, label]) => ({ key, label: t(label), count: counts[key] }))
+  return { rows, total: rows.reduce((sum, row) => sum + row.count, 0) }
 }
 
 const shareSections = computed(() => {
@@ -307,7 +289,7 @@ const shareSections = computed(() => {
       summary: t('adminInsights.contentDetail', { total: formatNumber(content.total) }, content.total),
       link: t('adminInsights.openContent'),
       route: 'admin-classes',
-      rows: content.rows,
+      ...content,
     },
     {
       id: 'admin-insights-ai',
@@ -319,7 +301,7 @@ const shareSections = computed(() => {
       ),
       link: t('adminInsights.openAiUsage'),
       route: 'admin-ai-usage',
-      rows: ai.rows,
+      ...ai,
     },
   ]
 })

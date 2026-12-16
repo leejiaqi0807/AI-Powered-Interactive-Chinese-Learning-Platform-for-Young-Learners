@@ -12,8 +12,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -294,28 +292,10 @@ class AnthropicAiProviderClientTests {
     }
 
     @Test
-    @Timeout(value = 10, unit = TimeUnit.SECONDS)
+    @Timeout(10)
     void slowProviderTimesOutWithAControlledFailure() throws Exception {
-        CountDownLatch hang = new CountDownLatch(1);
-        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> {
-            try {
-                hang.await(10, TimeUnit.SECONDS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        })) {
-            AiProperties properties = properties(server);
-            properties.setTimeoutSeconds(1);
-            long started = System.nanoTime();
-
-            AiProviderResult result = generate(properties, prompt(false, List.of(), null));
-
-            long elapsedMillis = (System.nanoTime() - started) / 1_000_000L;
-            assertThat(result.success()).isFalse();
-            assertThat(result.errorSummary()).isEqualTo(AiGateway.PROVIDER_FAILED_ERROR);
-            assertThat(elapsedMillis).isBetween(900L, 5_000L);
-        } finally {
-            hang.countDown();
+        try (StubHttpServer server = StubHttpServer.stalled(MESSAGES_PATH)) {
+            AiTestSupport.assertProviderTimeout(properties(server), prompt(false, List.of(), null));
         }
     }
 

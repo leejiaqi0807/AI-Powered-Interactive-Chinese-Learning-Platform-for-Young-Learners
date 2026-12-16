@@ -112,7 +112,7 @@ describe('usePlanPick', () => {
     state.togglePick(20)
     await state.whenSaved()
 
-    expect(mocks.pickClass).toHaveBeenCalledExactlyOnceWith(20, plan.value!.id)
+    expect(mocks.pickClass).toHaveBeenCalledExactlyOnceWith(20, { basePlanId: plan.value!.id, draftOnly: false })
     expect(plan.value?.pickedClassId).toBe(20)
     scope.stop()
   })
@@ -128,7 +128,7 @@ describe('usePlanPick', () => {
     state.togglePick(10)
     expect(state.picked.value).toBe(10)
     await Promise.resolve()
-    expect(mocks.pickClass).toHaveBeenCalledExactlyOnceWith(10, plan.value!.id)
+    expect(mocks.pickClass).toHaveBeenCalledExactlyOnceWith(10, { basePlanId: plan.value!.id, draftOnly: false })
 
     // Parent replaces the plan (e.g. after updating goal) while pickClass(10) is still in flight.
     plan.value = makePlan(20)

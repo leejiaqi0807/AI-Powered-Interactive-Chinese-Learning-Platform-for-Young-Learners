@@ -309,7 +309,8 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
                     """, List.of(
                     new Object[]{quizId, firstId, 0, 5, completedAt, completedAt, completedAt},
                     new Object[]{quizId, firstId, 1, 5, completedAt, completedAt, completedAt},
-                    new Object[]{quizId, secondId, 3, 3, completedAt, completedAt, completedAt},
+                    // A perfect score across the full BIGINT range must still count as 100%.
+                    new Object[]{quizId, secondId, Long.MAX_VALUE, Long.MAX_VALUE, completedAt, completedAt, completedAt},
                     // Exactly 60% on average. A sum of rounded terms can fall just below the boundary.
                     new Object[]{quizId, boundaryId, 1, 3, completedAt, completedAt, completedAt},
                     new Object[]{quizId, boundaryId, 11, 15, completedAt, completedAt, completedAt},

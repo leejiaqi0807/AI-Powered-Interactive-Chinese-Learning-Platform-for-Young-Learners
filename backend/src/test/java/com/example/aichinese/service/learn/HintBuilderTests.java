@@ -126,6 +126,30 @@ class HintBuilderTests {
     }
 
     @Test
+    void aClueMasksWordsNextToHanziAndPreservesLongerWords() {
+        assertThat(HintBuilder.maskedExplanation(
+                "Menu\nmeans 菜单. 请看Me\u200Bnu选择菜品, not submenu.",
+                new ChoiceOptionDto("Menu", null), null, null, null, null))
+                .isEqualTo("___ means 菜单. 请看___选择菜品, not submenu.");
+    }
+
+    @Test
+    void anInitialThatIsTheEntireAnswerFallsBackToAPartialHint() {
+        var listening = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.LISTEN_CHOOSE, null,
+                null, null, null, "啊", List.of(new ChoiceOptionDto("a", null), new ChoiceOptionDto("o", null)),
+                List.of(), "a", null);
+        assertThat(HintBuilder.ladder(listening)).extracting(HintDto.Step::kind).containsExactly("LISTEN_SLOW");
+
+        var initial = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.PINYIN, "Choose the initial",
+                "上", null, null, null, List.of(new ChoiceOptionDto("sh", null), new ChoiceOptionDto("zh", null)),
+                List.of(), "sh", null);
+        assertThat(HintBuilder.ladder(initial)).singleElement().satisfies(step -> {
+            assertThat(step.kind()).isEqualTo("FIRST_LETTER");
+            assertThat(step.words()).containsExactly("S");
+        });
+    }
+
+    @Test
     void aClueMasksWidthVariantsAndDoesNotRevealASingleLetterWithPunctuation() {
         assertThat(HintBuilder.maskedExplanation(
                 "Menu or Ｍｅｎｕ lists what you can order.", new ChoiceOptionDto("Menu", null), null, null, null, null))

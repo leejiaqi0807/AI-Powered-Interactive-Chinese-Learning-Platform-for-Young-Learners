@@ -848,6 +848,26 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     },
   )
 
+  it('uses the submitted address and fresh credentials every time registration hands back to sign-in', async () => {
+    registerStudent.mockRejectedValue({ request: {} })
+    const wrapper = mountPage()
+    await fillRegistration(wrapper)
+    async function returnToSignIn() {
+      await submitRegistration(wrapper)
+      await wrapper.get('[data-testid="register-error"] button').trigger('click')
+      await flushPromises()
+    }
+    await returnToSignIn()
+    await wrapper.get('#login-email').setValue('other@example.com')
+    await wrapper.get('#login-password').setValue('Other-password')
+    await wrapper.get('[data-testid="keep-signed-in"]').setValue(true)
+    await wrapper.get('#auth-tab-register').trigger('click')
+    await returnToSignIn()
+    expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('mei@example.com')
+    expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="keep-signed-in"]').element.checked).toBe(false)
+  })
+
   it('opens sign in with the address filled in when the automatic sign-in fails', async () => {
     auth.login.mockRejectedValue(apiError(500))
     const wrapper = mountPage()
@@ -859,6 +879,8 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(wrapper.get('#auth-tab-signin').attributes('aria-selected')).toBe('true')
     expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('mei@example.com')
     expect(wrapper.get('[data-testid="auth-notice"]').text()).toBe('Your account is ready. Sign in to continue.')
+    await wrapper.get('#login-email').setValue('another@example.com')
+    expect(wrapper.find('[data-testid="auth-notice"]').exists()).toBe(false)
   })
 
   it('does not replace the registration view when its automatic sign-in was superseded', async () => {

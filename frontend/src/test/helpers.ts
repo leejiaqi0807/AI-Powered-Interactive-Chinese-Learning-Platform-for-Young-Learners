@@ -7,6 +7,9 @@ import type { PracticeSet } from '@/types/learn'
 
 import { itemAt } from './itemAt'
 
+/** Exactly 150 characters in the field. Lowercasing İ adds a combining dot to the submitted address. */
+export const EXPANDING_EMAIL = 'İ@' + 'a'.repeat(60) + '.' + 'b'.repeat(60) + '.' + 'c'.repeat(22) + '.com'
+
 /** A visible control's client rects for focus tests; jsdom has no layout engine. */
 export function visibleElementRects(): DOMRectList {
   const rect = new DOMRect(0, 0, 100, 20)

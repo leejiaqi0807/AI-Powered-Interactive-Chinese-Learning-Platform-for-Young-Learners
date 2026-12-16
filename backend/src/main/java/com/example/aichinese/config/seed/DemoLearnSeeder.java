@@ -55,7 +55,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * Demo learning histories that match the prototype: Amira is in Unit 1 with two lessons done (next: Initials 1), 279 XP (Rank 3),
  * a 7-day streak ending yesterday, 20 of 30 XP today, six mistakes waiting (two from Learn, four from Practice), five
- * badges and a spread of skills with Listening the weakest. Chen Hao and Zhang Yi have shorter histories; Nur Aisyah
+ * badges and lower coverage in Sentences than in her other skills. Chen Hao and Zhang Yi have shorter histories; Nur Aisyah
  * has not started. Dates are relative to today.
  *
  * <p>The histories follow the reward rules: a day is a daily-goal day (+5 XP, and a streak day) exactly when its XP

@@ -219,10 +219,11 @@ import type {
   LevelCheckSkill,
   PublishStatus,
 } from '@/types/learn'
-import { optionLabelProblem } from '@/utils/answerText'
+import { MAX_ANSWERS, MIN_ANSWERS, optionLabelProblem } from '@/utils/answerText'
 import { resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DIFFICULTY_KEYS, LEVEL_HSK, SKILL_KEYS } from '@/utils/learnLabels'
+import { LISTENING_TEXT_REQUIRED_MESSAGE, RIGHT_ANSWER_REQUIRED_MESSAGE } from '@/utils/serverMessageRows/learn'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
 /**
@@ -234,10 +235,6 @@ const emit = defineEmits<{
   close: []
   saved: [question: LevelCheckQuestionDetail, previousStatus: PublishStatus | null]
 }>()
-
-/** A question has 2 to 6 answers (the server's rule): Remove and Add answer stop at these. */
-const MIN_ANSWERS = 2
-const MAX_ANSWERS = 6
 
 const { t, locale } = useLocalMessages({ adminLearning: adminLearningPathBundle })
 const serverRule = (message: string) => localizeServerMessage(message, locale.value)
@@ -337,12 +334,9 @@ function formProblem(): { field: string; message: () => string } | null {
   if (!form.prompt.trim()) return { field: 'prompt', message: () => t('adminLearning.questionRequired') }
   const issue = optionLabelProblem(form.options)
   if (issue) return { field: `answer-${issue.index}`, message: () => serverRule(issue.message) }
-  if (!rightOption.value) return { field: 'correct-0', message: () => serverRule('Tick exactly one right answer.') }
+  if (!rightOption.value) return { field: 'correct-0', message: () => serverRule(RIGHT_ANSWER_REQUIRED_MESSAGE) }
   if (form.status === 'PUBLISHED' && form.skill === 'LISTENING' && !form.audioText.trim()) {
-    return {
-      field: 'audio',
-      message: () => serverRule('Every listening question needs the Chinese that is read aloud.'),
-    }
+    return { field: 'audio', message: () => serverRule(LISTENING_TEXT_REQUIRED_MESSAGE) }
   }
   return null
 }

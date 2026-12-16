@@ -1,10 +1,10 @@
 package com.example.aichinese.service;
 
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
-
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
@@ -16,13 +16,13 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.repository.UploadedFileRepository;
 import com.example.aichinese.service.UploadStorageSupport.FileSignature;
+import com.example.aichinese.service.UploadStorageSupport.UploadMetadata;
 import com.example.aichinese.service.UploadStorageSupport.UploadPolicy;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.PaginationUtils;
@@ -61,7 +61,7 @@ public class FileStorageService {
             "Uploaded audio content does not match the declared WEBM/WAV/MP3 type.");
 
     /** Handwriting photos of practice checks and support screenshots. */
-    private static final UploadPolicy IMAGE_POLICY = mediaUploadPolicy(
+    static final UploadPolicy IMAGE_POLICY = mediaUploadPolicy(
             Set.of(
                     FileSignature.PNG,
                     FileSignature.JPEG),
@@ -106,14 +106,13 @@ public class FileStorageService {
 
     private static StagedUpload stage(MultipartFile file, DataSize maxSize, UploadPolicy policy,
             String directory, String failureMessage, MessageDigest digest) {
-        UploadStorageSupport.ValidatedUpload validated = UploadStorageSupport.validateUpload(
-                file, maxSize, policy);
-        String storedName = UUID.randomUUID() + validated.extension();
-        Path path = UploadStorageSupport.storeMultipartFile(file, UploadStorageSupport.resolveBaseDirectory(directory),
-                storedName, failureMessage, digest);
+        UploadMetadata metadata = UploadStorageSupport.validateMetadata(file, maxSize, policy);
+        String storedName = UUID.randomUUID() + metadata.extension();
+        Path path = UploadStorageSupport.storeMultipartFile(file, metadata,
+                UploadStorageSupport.resolveBaseDirectory(directory), storedName, failureMessage, digest);
         List<String> fingerprint = digest == null ? List.of()
-                : List.of(validated.originalFileName(), HexFormat.of().formatHex(digest.digest()));
-        return new StagedUpload(path, validated, file.getSize(), fingerprint);
+                : List.of(metadata.originalFileName(), HexFormat.of().formatHex(digest.digest()));
+        return new StagedUpload(path, metadata, fingerprint);
     }
 
     /** Once metadata is saved, the database transaction owns the file and removes it on rollback. */
@@ -122,10 +121,10 @@ public class FileStorageService {
         AfterCommit.onRollback(() -> UploadStorageSupport.deleteQuietly(staged.path));
         UploadedFile metadata = new UploadedFile();
         metadata.setOwnerUser(owner);
-        metadata.setFileName(staged.validated.originalFileName());
+        metadata.setFileName(staged.metadata.originalFileName());
         metadata.setStoredFileName(staged.path.getFileName().toString());
-        metadata.setContentType(staged.validated.contentType());
-        metadata.setFileSize(staged.size);
+        metadata.setContentType(staged.metadata.contentType());
+        metadata.setFileSize(staged.metadata.size());
         UploadedFile saved = uploadedFileRepository.save(metadata);
         staged.saved = true;
         return saved;
@@ -135,8 +134,7 @@ public class FileStorageService {
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class StagedUpload implements AutoCloseable {
         private final Path path;
-        private final UploadStorageSupport.ValidatedUpload validated;
-        private final long size;
+        private final UploadMetadata metadata;
         private final List<String> fingerprint;
         private boolean saved;
 
@@ -188,12 +186,17 @@ public class FileStorageService {
 
     private static PracticeUpload readPracticeUpload(
             MultipartFile multipartFile, DataSize maxFileSize, UploadPolicy policy) {
-        UploadStorageSupport.ValidatedUpload validated =
-                UploadStorageSupport.validateUpload(multipartFile, maxFileSize, policy);
-        try {
-            return new PracticeUpload(multipartFile.getBytes(), validated.contentType());
+        UploadMetadata metadata = UploadStorageSupport.validateMetadata(multipartFile, maxFileSize, policy);
+        try (InputStream input = multipartFile.getInputStream()) {
+            byte[] prefix = metadata.readPrefix(input);
+            byte[] data = Arrays.copyOf(prefix, Math.toIntExact(metadata.size()));
+            int remaining = data.length - prefix.length;
+            if (input.readNBytes(data, prefix.length, remaining) != remaining || input.read() != -1) {
+                throw new IOException("Upload size mismatch");
+            }
+            return new PracticeUpload(data, metadata.contentType());
         } catch (IOException exception) {
-            throw new ResponseStatusException(BAD_REQUEST, "Uploaded file could not be read.", exception);
+            throw UploadStorageSupport.unreadable(exception);
         }
     }
 

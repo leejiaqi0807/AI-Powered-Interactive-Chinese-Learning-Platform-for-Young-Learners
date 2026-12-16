@@ -277,8 +277,7 @@ function restartCheck(): void {
   phase.value = { kind: 'checking' }
   checkQuestion.value = null
   if (shouldReloadPlan) {
-    overview.replace(null)
-    void overview.reload()
+    void overview.clearAndReload()
   }
 }
 

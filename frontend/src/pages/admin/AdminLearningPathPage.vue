@@ -66,7 +66,7 @@
           {{ t('adminLearning.levelCheckTitle') }}
           <span v-if="questionTotal" class="count-badge" aria-hidden="true">{{ formatBadgeCount(questionTotal) }}</span>
           <span v-if="questionTotal" class="sr-only">
-            {{ t('adminLearning.levelCheckDescription', { count: formatNumber(questionTotal) }, questionTotal) }}
+            {{ t('common.questionCount', { count: formatNumber(questionTotal) }, questionTotal) }}
           </span>
         </h2>
         <button

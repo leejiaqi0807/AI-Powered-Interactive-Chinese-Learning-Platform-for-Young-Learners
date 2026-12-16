@@ -410,7 +410,7 @@ async function changeAccess(reason?: string): Promise<void> {
       if (hasServerMessage(failure, SERVER_MESSAGE.ACCOUNT_CHANGED)) {
         closeDeactivate()
         void users.reload()
-        void detail.reload()
+        void detail.clearAndReload()
       }
       accessFailure.value = {
         reason: failure,

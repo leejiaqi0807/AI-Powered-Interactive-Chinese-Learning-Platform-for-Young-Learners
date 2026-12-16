@@ -154,11 +154,12 @@ class LearnPathContentTests {
         assertThat(LearnAnswers.readOptions(sample.choices())).extracting(ChoiceOptionDto::text).containsExactly("bà", "pà", "mà");
     }
 
-    /** Every tile of every sentence is a word taught at or before that stop (excluding skipped bonus chests). */
+    /** Published lessons must work even if students never see draft units or open bonus chests. */
     @Test
     void sentencesUseOnlyWhatWasTaught() {
-        Set<Integer> mandatoryCharacters = new HashSet<>();
+        Set<Integer> published = new HashSet<>();
         for (UnitSpec unit : PATH) {
+            Set<Integer> mandatoryCharacters = unit.status() == PublishStatus.PUBLISHED ? published : new HashSet<>(published);
             for (LessonSpec lesson : unit.lessons()) {
                 Set<Integer> allowedCharacters = new HashSet<>(mandatoryCharacters);
                 lesson.words().forEach(word -> word.hanzi().codePoints().forEach(allowedCharacters::add));
@@ -181,8 +182,9 @@ class LearnPathContentTests {
     /** A distractor is never something taught after the stop (or in a skipped optional bonus chest). */
     @Test
     void distractorsComeOnlyFromWhatWasTaught() {
-        TaughtVocabulary mandatory = new TaughtVocabulary();
+        TaughtVocabulary published = new TaughtVocabulary();
         for (UnitSpec unit : PATH) {
+            TaughtVocabulary mandatory = unit.status() == PublishStatus.PUBLISHED ? published : published.copy();
             for (LessonSpec lesson : unit.lessons()) {
                 TaughtVocabulary allowed = lesson.kind() == LearnLessonKind.BONUS ? mandatory.copy() : mandatory;
                 allowed.record(lesson);
@@ -255,6 +257,7 @@ class LearnPathContentTests {
                     if (question.type() == LearnQuestionType.LISTEN_CHOOSE) {
                         List<String> heard = LearnAnswers.readOptions(question.choices()).stream()
                                 .map(option -> option.pinyin() != null ? option.pinyin() : option.text())
+                                .map(LearnAnswers::normalize)
                                 .toList();
                         assertThat(heard).as(lesson.title() + ": " + question.answer()).doesNotHaveDuplicates();
                     }

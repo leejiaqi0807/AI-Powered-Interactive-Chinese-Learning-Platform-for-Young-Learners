@@ -654,11 +654,21 @@ function chooseScenario(key: XiaomeiScenario): void {
   else restart(key)
 }
 
+function keepDraft(message: string): void {
+  // A microphone retry may have an earlier, unsent draft of its own.
+  if (!draft.value.trim()) draft.value = message
+  typedMode.value = true
+}
+
 async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<void> {
   const heardOrTyped = text.trim()
   // Recognition can exceed the input limit. Mask contacts while they are still complete.
   const message = heardOrTyped.length > MAX_REPLY ? redactAndTruncate(heardOrTyped, MAX_REPLY) : heardOrTyped
-  if (!message || !canSend.value || isStale()) return
+  if (!message || isStale()) return
+  if (!canSend.value) {
+    if (via === 'voice' && props.blocked) keepDraft(message)
+    return
+  }
   const hadReplyFocus = via === 'voice' || Boolean(replyDock.value?.contains(document.activeElement))
   startActiveClock()
   const mine = conversation
@@ -669,8 +679,7 @@ async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<v
   entries.value.push({ id: nextId++, speaker: 'STUDENT', ai: false, chinese: message, via })
   const student = entries.value.at(-1)!
   const failSend = (reason: unknown, serverMessage?: string | null): void => {
-    if (!draft.value.trim()) draft.value = message
-    if (via === 'voice') typedMode.value = true
+    keepDraft(message)
     failure.value = { reason, fallback: () => serverMessageOr(serverMessage, t('aiHelper.xiaomeiError')) }
   }
   if (via === 'typed') draft.value = ''

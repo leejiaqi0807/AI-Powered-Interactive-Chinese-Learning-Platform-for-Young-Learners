@@ -151,7 +151,7 @@ export const adminSupportMessages = {
     reopen: '重新打开请求',
     replyRecorded: '已记录请求 #{number} 的回复。',
     deliveryPending: '正在等待邮件服务器确认。',
-    deliveryInApp: '已发送至学员的支持页面。邮件功能已关闭。',
+    deliveryInApp: '回复已送达学习者的“支持”页面。邮件功能已关闭。',
     deliveryAccepted: '邮件服务器已接受此邮件。',
     deliveryUnconfirmed: '暂时无法确认邮件是否发出，请先核实再重发。',
     refreshDelivery: '刷新邮件状态',

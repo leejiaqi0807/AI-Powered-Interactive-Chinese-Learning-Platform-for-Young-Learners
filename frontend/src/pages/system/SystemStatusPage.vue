@@ -151,7 +151,7 @@ const classesRoute = computed<RouteLocationRaw>(() =>
   auth.roles.includes('STUDENT') ? { name: 'student-classes-find' } : { name: 'classes' },
 )
 
-/** The requested page retained during an access refusal or a temporary session check failure. */
+/** The requested page retained during an access refusal, session check failure or outage. */
 const refusedPath = computed(() => normalizeAppRoute(firstQueryText(route.query.redirect)))
 /** The class of a refused lesson, for a signed-in learner: lessons open once the class is joined (joining is free). */
 const lockedClassId = computed(() => {
@@ -164,7 +164,7 @@ const classRoute = computed<RouteLocationRaw | null>(() =>
 const joinedLessonHref = ref<string | null>(null)
 const texts = computed(() => {
   if (joinedLessonHref.value) return { title: 'system.joinedTitle', copy: 'system.openLessonAgain' }
-  if (props.kind === 'maintenance' && refusedPath.value) {
+  if (props.kind === 'maintenance' && refusedPath.value && route.query.reason !== 'unavailable') {
     return { title: 'system.sessionCheckTitle', copy: 'system.sessionCheckCopy' }
   }
   if (classRoute.value) return TEXTS['lesson-locked']

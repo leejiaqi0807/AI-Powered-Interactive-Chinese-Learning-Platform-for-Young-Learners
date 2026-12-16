@@ -102,15 +102,13 @@ public class PracticeLibraryService {
         if (set.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(CONFLICT, "Restore this set before you edit it.");
         }
-        if (expectedRevision != null) {
-            SetContent content = catalog.content(set);
-            PracticeSetRequest current = content.editableRequest(set);
-            if (current.equals(request)) {
-                return toDetail(type, set, content, current);
-            }
-            if (!expectedRevision.equals(revision(type, set, current))) {
-                throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
-            }
+        SetContent content = catalog.content(set);
+        PracticeSetRequest current = content.editableRequest(set);
+        if (current.equals(PracticeCatalog.editableFields(type, request))) {
+            return toDetail(type, set, content, current);
+        }
+        if (expectedRevision != null && !expectedRevision.equals(revision(type, set, current))) {
+            throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
         }
         catalog.update(set, request);
         entityManager.flush();

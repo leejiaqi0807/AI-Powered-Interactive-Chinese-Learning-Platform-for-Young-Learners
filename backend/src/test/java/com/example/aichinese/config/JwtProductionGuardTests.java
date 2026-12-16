@@ -31,7 +31,7 @@ class JwtProductionGuardTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"local", "demo"})
+    @ValueSource(strings = {"local", "demo", "test"})
     void rejectsTheSigningKeyShippedWithEachDevelopmentProfile(String profile) throws Exception {
         var defaults = new MockEnvironment();
         var profileFile = new ClassPathResource("application-" + profile + ".yml");

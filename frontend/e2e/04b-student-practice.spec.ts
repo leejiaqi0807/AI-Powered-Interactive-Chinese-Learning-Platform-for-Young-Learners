@@ -141,6 +141,12 @@ test.describe('Practice', () => {
     await expect(newest).toContainText('What does 机场 mean?')
     await expect(newest).toContainText('Flashcards · marked “Still learning” · 机场 = airport')
     await expect(newest).toContainText('Practice')
+    await mistakes.getByRole('button', { name: 'Next', exact: true }).click()
+    await expect(mistakes).toContainText('Page 2 of')
+    await expect(mistakes.getByRole('listitem')).toHaveCount(Math.min(6, total - 6))
+    await mistakes.getByRole('button', { name: 'Learn · 2' }).click()
+    await expect(page).toHaveURL('/student/practice/mistakes?source=LEARN')
+    await expect(mistakes.getByRole('listitem')).toHaveCount(2)
   })
 
   test('finishing the suggested flashcard set keeps its result on screen', async ({ page }) => {
@@ -268,9 +274,6 @@ test.describe('Practice', () => {
       `· about ${Math.ceil(Math.min(total, 20) / 2)} min · First mistake cleared each day: +10 XP`,
     )
 
-    await mistakes.getByRole('button', { name: 'Next', exact: true }).click()
-    await expect(mistakes).toContainText('Page 2 of')
-    await expect(mistakes.getByRole('listitem')).toHaveCount(Math.min(6, total - 6))
     await filters.getByRole('button', { name: 'Learn · 2' }).click()
     await expect(filters.getByRole('button', { name: 'Learn · 2' })).toHaveAttribute('aria-pressed', 'true')
     await expect(mistakes.getByRole('listitem')).toHaveCount(2)

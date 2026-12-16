@@ -3,7 +3,6 @@ export const learnSharedMessages = {
   en: {
     emptyPathTitle: 'The path is being prepared',
     emptyPathMessage: 'New lessons appear here as soon as they are published.',
-    xpOfGoal: '{xp} / {goal} XP',
     goalReached: 'Goal reached',
     listen: 'Listen',
     slow: 'Slow',
@@ -43,7 +42,6 @@ export const learnSharedMessages = {
   ms: {
     emptyPathTitle: 'Laluan sedang disediakan',
     emptyPathMessage: 'Pelajaran baharu muncul di sini sebaik sahaja diterbitkan.',
-    xpOfGoal: '{xp} / {goal} XP',
     goalReached: 'Matlamat dicapai',
     listen: 'Dengar',
     slow: 'Perlahan',
@@ -83,7 +81,6 @@ export const learnSharedMessages = {
   'zh-CN': {
     emptyPathTitle: '学习路径正在准备中',
     emptyPathMessage: '新课时发布后会显示在这里。',
-    xpOfGoal: '{xp} / {goal} XP',
     goalReached: '目标已完成',
     listen: '听',
     slow: '慢速',

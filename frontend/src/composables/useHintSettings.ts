@@ -53,7 +53,7 @@ function fetchSettings(targetSession: number, allowRetry = true): Promise<void> 
   return request
 }
 
-function reload(): Promise<void> {
+export function reloadHintSettings(): Promise<void> {
   const current = getAuthSessionVersion()
   syncSession(current)
   return fetchSettings(current)
@@ -109,6 +109,6 @@ export function useHintSettings() {
     saving,
     saveMode,
     remember: (changed: HintSettings, expectedSession = session) => rememberSettings(changed, expectedSession),
-    reload,
+    reload: reloadHintSettings,
   }
 }

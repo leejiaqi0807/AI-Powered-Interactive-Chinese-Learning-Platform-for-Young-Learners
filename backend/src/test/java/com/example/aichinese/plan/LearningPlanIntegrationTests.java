@@ -493,7 +493,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
         // "Edit goal" before starting: the draft is rebuilt, still waiting.
         var edit = Map.of("goal", goal("WORK", List.of("GREET_CUSTOMERS"), "MINUTES_30_TO_60", List.of()),
-                "basePlanId", draft.path("id").asLong(), "operationId", UUID.randomUUID());
+                "basePlanId", draft.path("id").asLong(), "operationId", UUID.randomUUID(), "draftOnly", true);
         JsonNode edited = api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, edit))
                 .andExpect(status().isOk())
                 .andReturn());
@@ -532,6 +532,23 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(activePlan(email).isConfirmed()).isTrue();
         mockMvc.perform(api.authGet("/api/v1/students/daily-goal", token))
                 .andExpect(jsonPath("$.data.dailyGoalXp").value(20));
+    }
+
+    @Test
+    void pendingSetupChangesCannotEditTheSamePlanAfterAnotherTabStartsIt() throws Exception {
+        String email = uniqueEmail("plan-late-draft");
+        String token = api.registerStudent(email);
+        long id = buildDraft(token, goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of())).required("id").asLong();
+        mockMvc.perform(api.authPost(PLAN + "/confirm", token)).andExpect(status().isOk());
+
+        mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of(
+                        "goal", goal("WORK", List.of(), "MINUTES_30_TO_60", List.of()),
+                        "basePlanId", id, "draftOnly", true, "operationId", UUID.randomUUID())))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPut(PLAN + "/class-pick", token, Map.of("draftOnly", true))
+                        .param("basePlanId", Long.toString(id)))
+                .andExpect(status().isConflict());
+        assertThat(activePlan(email).getId()).isEqualTo(id);
     }
 
     /** "Set up later" after the plan was built removes it; there is then nothing to start. */

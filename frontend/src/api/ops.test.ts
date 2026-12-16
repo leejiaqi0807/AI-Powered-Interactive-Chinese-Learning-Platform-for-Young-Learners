@@ -76,9 +76,13 @@ describe('ops API', () => {
 
   it('binds follow-ups and closure to the last visible message and the original operation', async () => {
     const calls = installAxiosCapture()
+    await supportApi.list(2)
+    await supportApi.get(1042)
     await supportApi.followUp(1042, 'More detail', 17, 'follow-up')
     await supportApi.solve(1042, 19, 'close')
     expect(calls).toMatchObject([
+      { method: 'GET', url: '/users/me/support', params: { page: 2, size: 8 } },
+      { method: 'GET', url: '/users/me/support/1042' },
       {
         method: 'POST',
         url: '/users/me/support/1042/replies',

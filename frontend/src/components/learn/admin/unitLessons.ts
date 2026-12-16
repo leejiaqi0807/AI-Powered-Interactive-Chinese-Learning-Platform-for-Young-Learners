@@ -6,11 +6,11 @@ import { setStatusKey } from '@/utils/learnLabels'
 type UnitCounts = Pick<AdminUnitRow, 'lessonCount' | 'bonusCount'>
 
 /**
- * "7 lessons", or "7 lessons + bonus chest" for a unit with one (keys of the `adminLearning` bundle). The server's
+ * "7 lessons", or "7 lessons + bonus chest" for a unit with one. The server's
  * `lessonCount` is the unit's lessons only, as on the learner's path: its bonus chests are `bonusCount`, named beside.
  */
 export function unitLessonsLabel(t: Translate, unit: UnitCounts): string {
-  const lessons = t('adminLearning.unitLessons', { count: unit.lessonCount }, unit.lessonCount)
+  const lessons = t('common.lessonCount', { count: unit.lessonCount }, unit.lessonCount)
   return unit.bonusCount > 0
     ? t('adminLearning.unitLessonsBonus', { lessons, count: unit.bonusCount }, unit.bonusCount)
     : lessons

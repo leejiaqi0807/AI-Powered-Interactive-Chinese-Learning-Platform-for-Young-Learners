@@ -170,8 +170,8 @@ async function changeStatus(publish: boolean): Promise<void> {
     if (isStale()) return
     actionFailure.value = { reason, fallback: () => t('adminLearning.saveFailed') }
     if (apiErrorStatus(reason) === 409) {
+      void detail.clearAndReload()
       emit('stale')
-      void detail.reload()
     }
   } finally {
     if (!isUnmounted()) {

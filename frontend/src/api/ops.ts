@@ -2,7 +2,7 @@
  * API of the ops module: the Account page, support requests, and the admin users, support queue, dashboard, analytics
  * and audit log.
  */
-import { apiDelete, apiDownload, apiGet, apiPost, apiPut } from './request'
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut, withUpdatedAt } from './request'
 import type {
   AccountSettingsResponse,
   AdminAnalyticsResponse,
@@ -112,11 +112,11 @@ export const adminUsersApi = {
     return apiGet<AdminUserDetail>(`/admin/users/${id}`)
   },
   deactivate(id: number, reason: string, expectedUpdatedAt: string) {
-    return apiPost<AdminUserDetail>(`/admin/users/${id}/deactivate`, { reason }, { params: { expectedUpdatedAt } })
+    return apiPost<AdminUserDetail>(`/admin/users/${id}/deactivate`, { reason }, withUpdatedAt(expectedUpdatedAt))
   },
   /** Runs at once: reactivating needs no reason. */
   reactivate(id: number, expectedUpdatedAt: string) {
-    return apiPost<AdminUserDetail>(`/admin/users/${id}/reactivate`, undefined, { params: { expectedUpdatedAt } })
+    return apiPost<AdminUserDetail>(`/admin/users/${id}/reactivate`, undefined, withUpdatedAt(expectedUpdatedAt))
   },
   invites() {
     return apiGet<AdminInvite[]>('/admin/admin-invites')
@@ -162,7 +162,7 @@ export const adminSupportApi = {
   },
   /** The Undo of Mark as solved: back to Answered after a reply, otherwise Open. */
   reopen(id: number, expectedUpdatedAt: string) {
-    return apiPost<SupportRequestDetail>(`/admin/support/${id}/reopen`, undefined, { params: { expectedUpdatedAt } })
+    return apiPost<SupportRequestDetail>(`/admin/support/${id}/reopen`, undefined, withUpdatedAt(expectedUpdatedAt))
   },
   attachment(messageId: number) {
     return apiDownload(`/admin/support/attachments/${messageId}`)

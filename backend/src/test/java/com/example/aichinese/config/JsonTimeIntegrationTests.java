@@ -72,4 +72,14 @@ class JsonTimeIntegrationTests extends ApiIntegrationTest {
         assertThatThrownBy(() -> objectMapper.readValue("12345", LocalDateTime.class))
                 .isInstanceOf(JsonMappingException.class);
     }
+
+    @Test
+    void outOfRangeInstantsAreReportedAsMalformedTimestamps() {
+        // Valid ISO values can overflow LocalDateTime when converted to the server's time zone.
+        var rules = ZoneId.systemDefault().getRules();
+        String timestamp = rules.getOffset(OffsetDateTime.MAX.toInstant()).equals(ZoneOffset.MIN)
+                ? OffsetDateTime.MIN.toString() : OffsetDateTime.MAX.toString();
+        assertThatThrownBy(() -> objectMapper.readValue('"' + timestamp + '"', LocalDateTime.class))
+                .isInstanceOf(JsonMappingException.class);
+    }
 }

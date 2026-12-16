@@ -216,20 +216,15 @@ class MySqlMigrationSmokeTests {
         // "_schema_check" matches the database name provisioned for the least-privilege MySQL test user.
         try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {
             JdbcTemplate jdbc = schema.jdbc();
-            Flyway.configure().dataSource(schema.dataSource()).target("2").load().migrate();
-            seedLearner(jdbc, at);
-            jdbc.update("""
-                    insert into xiaomei_memory_notes (student_user_id, plan_reason, forgotten_at, created_at, updated_at)
-                    values (1, 'TRAVEL', ?, ?, ?)
-                    """, at, at, at);
+            Flyway.configure().dataSource(schema.dataSource()).target("1").load().migrate();
+            seedOriginalSchema(jdbc, at);
 
             Flyway.configure().dataSource(schema.dataSource()).load().migrate();
-            assertThat(jdbc.queryForObject("""
-                    select count(*) from xiaomei_memory_notes
-                    where student_user_id = 1 and plan_reason = 'TRAVEL' and forgotten_at = ?
-                      and note_text is null and goal_fingerprint is null
-                    """, Long.class, at)).isOne();
-            assertColumnWidths(jdbc);
+            assertUpgradedRecords(jdbc, at);
+            assertColumnWidth(jdbc, "password_reset_tokens", "token_hash", 64);
+            assertColumnWidth(jdbc, "tracing_exercises", "pinyin", 400);
+            assertColumnWidth(jdbc, "tracing_exercises", "meaning", 700);
+            assertColumnWidth(jdbc, "learning_mistakes", "your_answer", 356);
             assertAdminInviteConstraints(jdbc, at, expires);
             assertCourseAndQuizConstraints(jdbc, at);
             assertAiTableConstraints(jdbc, at);
@@ -237,22 +232,14 @@ class MySqlMigrationSmokeTests {
         }
     }
 
-    private static void assertColumnWidths(JdbcTemplate jdbc) {
+    private static void assertColumnWidth(JdbcTemplate jdbc, String table, String column, int expected) {
         assertThat(jdbc.queryForObject("""
                 select character_maximum_length from information_schema.columns
-                where table_schema = database() and table_name = 'password_reset_tokens' and column_name = 'token_hash'
-                """, Integer.class)).isEqualTo(64);
-        assertThat(jdbc.queryForObject("""
-                select character_maximum_length from information_schema.columns
-                where table_schema = database() and table_name = 'tracing_exercises' and column_name = 'pinyin'
-                """, Integer.class)).isEqualTo(400);
-        assertThat(jdbc.queryForObject("""
-                select character_maximum_length from information_schema.columns
-                where table_schema = database() and table_name = 'tracing_exercises' and column_name = 'meaning'
-                """, Integer.class)).isEqualTo(700);
+                where table_schema = database() and table_name = ? and column_name = ?
+                """, Integer.class, table, column)).as("%s.%s", table, column).isEqualTo(expected);
     }
 
-    private static void seedLearner(JdbcTemplate jdbc, LocalDateTime at) {
+    private static void seedOriginalSchema(JdbcTemplate jdbc, LocalDateTime at) {
         jdbc.update("""
                 insert into users (id, active, created_at, updated_at, display_name, email, password_hash, session_version,
                     notify_review_queues)
@@ -261,8 +248,59 @@ class MySqlMigrationSmokeTests {
         jdbc.update("""
                 insert into student_profiles (id, total_points, created_at, updated_at, user_id, daily_goal_xp, hint_mode,
                     plan_setup_state, plan_skip_revision)
-                values (1, 0, ?, ?, 1, 20, 'AUTOMATIC', 'NOT_STARTED', 0)
+                values (1, 0, ?, ?, 1, 20, 'AUTOMATIC', 'COMPLETED', 0)
                 """, at, at);
+        jdbc.update("""
+                insert into xiaomei_memory_notes (student_user_id, plan_reason, forgotten_at, created_at, updated_at)
+                values (1, 'TRAVEL', ?, ?, ?)
+                """, at, at, at);
+        jdbc.update("""
+                insert into course_packages (id, created_at, updated_at, title, content_status)
+                values (20, ?, ?, 'Original class', 'PUBLISHED')
+                """, at, at);
+        jdbc.update("""
+                insert into class_enrolments (student_id, course_package_id, joined_at, created_at, updated_at)
+                values (1, 20, ?, ?, ?)
+                """, at, at, at);
+        jdbc.update("""
+                insert into learning_plans (student_id, version, active, confirmed, plan_reason, goal_picks, plan_pace,
+                    focus_skills, self_level, placed_level, head_start, known_skills, new_skills, level_check_answered,
+                    target_level, ai_assisted, starts_on, total_weeks, content_weeks, created_at, updated_at)
+                values (1, 1, true, true, 'TRAVEL', 'ORDER_FOOD', 'HOURS_1_TO_2', '', 'THE_BASICS', 'BEGINNER_1',
+                    false, '', '', 0, 'BEGINNER_2', false, ?, 5, 4, ?, ?)
+                """, at.toLocalDate(), at, at);
+        jdbc.update("""
+                insert into level_check_questions (id, prompt, skill, difficulty, mandarin_level, publish_status,
+                    answered_count, correct_count, created_at, updated_at)
+                values (41, 'Pick two', 'NUMBERS', 'EASY', 'BEGINNER_2', 'PUBLISHED', 7, 5, ?, ?)
+                """, at, at);
+        jdbc.update("""
+                insert into level_check_options (id, question_id, position, option_text, correct, created_at, updated_at)
+                values (42, 41, 1, '二', true, ?, ?), (43, 41, 2, '三', false, ?, ?)
+                """, at, at, at, at);
+    }
+
+    private static void assertUpgradedRecords(JdbcTemplate jdbc, LocalDateTime at) {
+        assertThat(jdbc.queryForObject("""
+                select count(*) from xiaomei_memory_notes
+                where student_user_id = 1 and plan_reason = 'TRAVEL' and forgotten_at = ?
+                  and note_text is null and goal_fingerprint is null
+                """, Long.class, at)).isOne();
+        assertThat(jdbc.queryForObject("""
+                select count(*) from class_enrolments
+                where student_id = 1 and course_package_id = 20 and joined_at = ? and join_request_id is null
+                """, Long.class, at)).isOne();
+        assertThat(jdbc.queryForObject("""
+                select count(*) from learning_plans where student_id = 1 and active and confirmed
+                  and self_level = 'THE_BASICS' and placed_level = 'BEGINNER_1' and target_level = 'BEGINNER_2'
+                  and path_start_level = 1 and starts_on = ?
+                """, Long.class, at.toLocalDate())).isOne();
+        assertThat(jdbc.queryForList("""
+                select o.option_text from level_check_options o join level_check_questions q on q.id = o.question_id
+                where q.id = 41 and q.mandarin_level = 'BEGINNER_2' and q.answered_count = 7 and q.correct_count = 5
+                  and ((o.id = 42 and o.correct) or (o.id = 43 and not o.correct))
+                order by o.position
+                """, String.class)).containsExactly("二", "三");
     }
 
     private static void assertAdminInviteConstraints(JdbcTemplate jdbc, LocalDateTime at, LocalDateTime expires) {

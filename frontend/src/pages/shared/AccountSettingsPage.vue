@@ -566,6 +566,8 @@ function onEmailChangeRequested(change: EmailChangeResponse): void {
 }
 
 function onPasswordChanged(): void {
+  // The replacement session has its own start time. A failed refresh must not show the previous date.
+  void sessionResource.clearAndReload()
   // Changing the password retires any open email-change confirmation on the server (AuthService.changePassword).
   setPendingChange(null)
   pendingFailure.value = null

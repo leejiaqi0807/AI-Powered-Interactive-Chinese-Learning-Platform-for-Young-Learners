@@ -35,6 +35,7 @@ import com.example.aichinese.util.TextUtils;
 final class HintBuilder {
 
     private static final Pattern HAN = Pattern.compile("\\p{IsHan}");
+    private static final String NON_HAN_WORD = "[\\p{L}\\p{N}&&\\P{IsHan}]";
     /** Where a clue leaves the answer out: "菜单 (càidān) is the ___." */
     private static final String BLANK = "___";
 
@@ -160,8 +161,11 @@ final class HintBuilder {
         List<String> syllables = Pinyin.syllables(soundSource(item, answer, listening));
         // Listening prefers the first sound to the explanation.
         if (!syllables.isEmpty()) {
-            return new Step("FIRST_SOUND", List.of(), List.of(), firstSound(syllables.get(0)), syllables.size(),
-                    List.of());
+            String sound = firstSound(syllables.getFirst());
+            // Initial drills can ask for "sh" itself. A sound hint would give the entire answer.
+            if (!sound.equals(Pinyin.typed(answer.text()))) {
+                return new Step("FIRST_SOUND", List.of(), List.of(), sound, syllables.size(), List.of());
+            }
         }
         if (masked != null) {
             return new Step("CLUE", List.of(), List.of(), masked, null, List.of());
@@ -219,7 +223,7 @@ final class HintBuilder {
             return null;
         }
         // Fold width and combining tone marks as grading does, including within the same explanation.
-        String normalized = Normalizer.normalize(explanation, Normalizer.Form.NFKC);
+        String normalized = clueText(explanation);
         Matcher answerInExplanation = anyCase(answer.text()).matcher(normalized);
         if (!answerInExplanation.find()) {
             return null;
@@ -248,17 +252,23 @@ final class HintBuilder {
         return anyCase(field).matcher(text).replaceAll("");
     }
 
+    private static String clueText(String text) {
+        String visible = TextUtils.stripControlAndFormat(TextUtils.collapseWhitespaceToNull(text));
+        return visible == null ? "" : Normalizer.normalize(visible, Normalizer.Form.NFKC);
+    }
+
     /** The text, stripped, as a case-insensitive literal with word boundaries on non-Han letter/digit edges. */
     private static Pattern anyCase(String text) {
-        String stripped = Normalizer.normalize(text.strip(), Normalizer.Form.NFKC);
+        String stripped = clueText(text);
+        if (stripped.isEmpty()) {
+            return Pattern.compile("(?!)");
+        }
         String pattern = Pattern.quote(stripped);
-        if (!stripped.isEmpty()) {
-            if (TextUtils.isNonHanLetterOrDigit(stripped.codePointAt(0))) {
-                pattern = "(?<![\\p{L}\\p{N}])" + pattern;
-            }
-            if (TextUtils.isNonHanLetterOrDigit(stripped.codePointBefore(stripped.length()))) {
-                pattern = pattern + "(?![\\p{L}\\p{N}])";
-            }
+        if (TextUtils.isNonHanLetterOrDigit(stripped.codePointAt(0))) {
+            pattern = "(?<!" + NON_HAN_WORD + ")" + pattern;
+        }
+        if (TextUtils.isNonHanLetterOrDigit(stripped.codePointBefore(stripped.length()))) {
+            pattern = pattern + "(?!" + NON_HAN_WORD + ")";
         }
         return Pattern.compile(pattern, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }

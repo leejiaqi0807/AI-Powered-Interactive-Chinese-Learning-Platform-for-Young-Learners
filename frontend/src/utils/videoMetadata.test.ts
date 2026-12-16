@@ -22,6 +22,12 @@ function setupVideoProbe(options: { duration?: number; hasPicture?: boolean; loa
 }
 
 describe('probeVideoMetadata', () => {
+  it('skips object URL creation for a probe cancelled before it starts', async () => {
+    const { createObjectURL } = setupVideoProbe()
+    await expect(probeVideoMetadata(new File([], 'lesson.mp4'), AbortSignal.abort())).resolves.toBeNull()
+    expect(createObjectURL).not.toHaveBeenCalled()
+  })
+
   it('resolves rounded duration on loadedmetadata and revokes the Blob URL even if load() throws', async () => {
     const { video, revokeObjectURL } = setupVideoProbe({ duration: 42.6, loadThrows: true })
 

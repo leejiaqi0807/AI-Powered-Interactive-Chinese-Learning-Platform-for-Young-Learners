@@ -237,6 +237,18 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(router.currentRoute.value.params.type).toBe('mistakes')
   })
 
+  it('dismisses an old leave confirmation when history changes the review group', async () => {
+    const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review?source=LEARN')
+    await wrapper.get('[data-testid="option-0"]').trigger('click')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(true)
+
+    await router.replace({ query: { source: 'PRACTICE' } })
+    await flushPromises()
+    expect(api.review).toHaveBeenLastCalledWith('PRACTICE')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+  })
+
   it('moves from a cleared group to the other source and starts a fresh batch on repeat', async () => {
     api.check.mockResolvedValue(answerCheck())
     api.complete
@@ -366,6 +378,8 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="review-reload"]').text()).toBe('Reload mistakes')
     expect(wrapper.find('[data-testid="hint-offer"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="skip"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="option-0"]').attributes('disabled')).toBeDefined()
   })
 
   it('says there is nothing to review when no mistake is waiting', async () => {
@@ -407,6 +421,10 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
 
     const reload = wrapper.get('[data-testid="review-reload"]')
     expect(reload.text()).toBe('Reload mistakes')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flushPromises()
+    expect(api.check).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="check"]').exists()).toBe(false)
     api.review.mockResolvedValueOnce({ questions: [], context: [], runStartedAt: RUN, runSignature: SIGNATURE })
     await reload.trigger('click')
     await flushPromises()

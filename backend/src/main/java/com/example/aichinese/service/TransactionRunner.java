@@ -20,6 +20,7 @@ public class TransactionRunner {
     public TransactionRunner(PlatformTransactionManager transactionManager) {
         this.readOnlyTemplate = new TransactionTemplate(transactionManager);
         this.readOnlyTemplate.setReadOnly(true);
+        this.readOnlyTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         this.readCommittedWriteTemplate = new TransactionTemplate(transactionManager);
         this.readCommittedWriteTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }

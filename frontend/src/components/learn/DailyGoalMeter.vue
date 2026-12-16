@@ -56,5 +56,5 @@ const { t } = useLocalMessages({ learn: learnSharedMessages })
 
 const reached = computed(() => props.today.goalReached)
 const percent = computed(() => ratioPercent(props.today.todayXp, props.today.dailyGoalXp))
-const score = computed(() => t('learn.xpOfGoal', { xp: props.today.todayXp, goal: props.today.dailyGoalXp }))
+const score = computed(() => t('common.xpOfGoal', { xp: props.today.todayXp, goal: props.today.dailyGoalXp }))
 </script>

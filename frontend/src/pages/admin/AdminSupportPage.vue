@@ -358,8 +358,7 @@ function showTab(next: SupportStatus, nextPage: number): void {
   if (selectedId.value === null) actionFailure.value = null
   status.value = next
   page.value = nextPage
-  queue.data.value = null
-  void queue.reload()
+  void queue.clearAndReload()
 }
 
 function selectTab(next: SupportStatus): void {
@@ -396,6 +395,9 @@ type SupportAction = 'reply' | 'solve' | 'reopen'
 const replyEditor = ref<HTMLTextAreaElement | null>(null)
 const replySubmissions = retryableSubmission()
 function reuseReply(body: string) {
+  if (selectedId.value === null) return
+  // Reusing a recorded message starts a new delivery, even if its first acknowledgement was lost.
+  replySubmissions.reset(selectedId.value)
   reply.value = body
   replyEditor.value?.focus()
 }
@@ -508,6 +510,7 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
   if (httpStatus === 404) {
     preserveErrorOnSelectionChange = true
     drafts.delete(targetId)
+    replySubmissions.reset(targetId)
     void select(null)
   } else {
     void detail.reload()
@@ -561,6 +564,7 @@ async function changeRequest(action: SupportAction, targetId: number, undoVersio
     }
     void queue.reload()
     if (action !== 'reopen') drafts.delete(targetId)
+    if (action === 'solve') replySubmissions.reset(targetId)
   } catch (failure) {
     const httpStatus = apiErrorStatus(failure)
     const stateDrift = httpStatus === 400 || httpStatus === 404 || httpStatus === 409
@@ -603,8 +607,13 @@ async function updateStatus(id: number, action: 'solve' | 'reopen', session: num
     const applied =
       action === 'solve' ? request.status === 'SOLVED' && request.closedBy === 'SUPPORT' : request.status !== 'SOLVED'
     if (!applied) {
-      // Another actor may have closed the request. Show its confirmed state without offering Undo for their change.
-      if (!isUnmounted() && selectedId.value === id && current.value?.request.status !== request.status) {
+      // A new message may have changed the version without changing the status.
+      const previous = current.value?.request
+      if (
+        !isUnmounted() &&
+        selectedId.value === id &&
+        (previous?.status !== request.status || previous.updatedAt !== request.updatedAt)
+      ) {
         detail.replace(latest)
         void queue.reload()
         notifyProgressChanged()

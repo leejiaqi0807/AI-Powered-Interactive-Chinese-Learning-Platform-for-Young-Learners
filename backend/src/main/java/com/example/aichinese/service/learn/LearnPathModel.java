@@ -46,7 +46,7 @@ final class LearnPathModel {
             LearnUnit unit = rows.getFirst().unit();
             // Each lower level is independent optional review. Required order starts again at placement.
             if (prerequisite != null && prerequisite.getUnit().getPathLevel() < startLevel
-                    && prerequisite.getUnit().getPathLevel() != unit.getPathLevel()) {
+                    && !prerequisite.getUnit().getPathLevel().equals(unit.getPathLevel())) {
                 prerequisite = null;
             }
             List<StopNode> stops = new ArrayList<>();

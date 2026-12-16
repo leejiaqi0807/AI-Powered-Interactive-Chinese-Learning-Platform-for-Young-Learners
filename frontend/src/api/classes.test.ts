@@ -90,6 +90,14 @@ describe('class API wrappers', () => {
     ])
   })
 
+  it('pages past attempts separately from starting a new attempt', async () => {
+    const calls = installAxiosCapture()
+    await studentClassesApi.quizHistory(9, 1)
+    expect(calls).toMatchObject([
+      { method: 'GET', url: '/students/classes/quizzes/9/attempts', params: { page: 1, size: 5 } },
+    ])
+  })
+
   it('does not treat a stale answer conflict as a lost submission', async () => {
     const calls = installAxiosCapture((config) => {
       throw axiosHttpError(config, 409, {})

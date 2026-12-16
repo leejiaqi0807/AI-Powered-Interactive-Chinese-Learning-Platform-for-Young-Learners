@@ -82,15 +82,11 @@ public final class AiJson {
 
     /** A sanitised JSON string. Missing, blank and non-string fields have no text. */
     public static String text(Map<?, ?> map, String key) {
-        return sanitizedString(get(map, key), AiInputSanitizer.DEFAULT_LONG_INPUT_LIMIT);
+        return get(map, key) instanceof String value ? AiInputSanitizer.sanitizeLong(value) : null;
     }
 
     private static Object get(Map<?, ?> map, String key) {
         return map == null ? null : map.get(key);
-    }
-
-    private static String sanitizedString(Object value, int maxLength) {
-        return value instanceof String string ? AiInputSanitizer.sanitize(string, maxLength) : null;
     }
 
     public static boolean hasText(Map<?, ?> map, String key) {
@@ -140,7 +136,7 @@ public final class AiJson {
             return List.of();
         }
         return list.stream()
-                .map(item -> sanitizedString(item, AiInputSanitizer.DEFAULT_SHORT_INPUT_LIMIT))
+                .map(item -> item instanceof String value ? AiInputSanitizer.sanitizeShort(value) : null)
                 .filter(Objects::nonNull)
                 .limit(MAX_OPTION_ITEMS)
                 .toList();

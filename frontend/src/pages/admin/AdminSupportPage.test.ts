@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { progressVersion } from '@/composables/useProgressRefresh'
-import { deferred, pageOf } from '@/test/helpers'
+import { buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 import type { SupportQueueResponse, SupportRequestDetail, SupportRequestSummary, SupportStatus } from '@/types/ops'
@@ -167,12 +167,39 @@ describe('AdminSupportPage', () => {
     expect(first).toEqual(expect.any(String))
     expect(supportApi.reply.mock.calls[1]![2]).toBe(first)
     expect(wrapper.text()).toContain('Email delivery could not be confirmed.')
-    const reuse = wrapper.findAll('button').find((button) => button.text() === 'Use this reply again')
-    await reuse!.trigger('click')
+    await buttonNamed(wrapper, 'Use this reply again').trigger('click')
     expect(replyInput(wrapper).element.value).toBe(body)
     await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
     await flushPromises()
     expect(supportApi.reply.mock.calls[2]![2]).not.toBe(first)
+  })
+
+  it('starts a new send when explicitly reusing an unconfirmed reply found after a lost response', async () => {
+    const detail = detailOf(summary())
+    const body = 'Please try again.'
+    detail.messages.push({
+      ...detail.messages[0]!,
+      id: 2,
+      body,
+      fromSupport: true,
+      deliveryStatus: 'UNCONFIRMED',
+    })
+    supportApi.reply.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValue(detail)
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue(body)
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await flushPromises()
+    await router.replace({ query: { request: '42' } })
+    await flushPromises()
+    supportApi.get.mockResolvedValueOnce(detail)
+    await router.replace({ query: { request: '41' } })
+    await flushPromises()
+    await replyInput(wrapper).setValue('')
+    await buttonNamed(wrapper, 'Use this reply again').trigger('click')
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await flushPromises()
+    expect(supportApi.reply).toHaveBeenLastCalledWith(41, body, expect.any(String), 2)
+    expect(supportApi.reply.mock.calls[1]![2]).not.toBe(supportApi.reply.mock.calls[0]![2])
   })
 
   it('locks the pending reply against edits and repeated form submission', async () => {
@@ -477,6 +504,21 @@ describe('AdminSupportPage', () => {
     expect(supportApi.solve).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('Marked as solved by the requester')
     expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
+  })
+
+  it('shows new messages on an open request read back after losing the solve response', async () => {
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('Keep this draft')
+    supportApi.solve.mockRejectedValue({ request: {} })
+    const latest = detailOf(summary({ updatedAt: '2026-07-21T09:10:00Z' }))
+    latest.messages.push({ ...latest.messages[0]!, id: 2, body: 'One more thing' })
+    supportApi.get.mockResolvedValueOnce(latest)
+    await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('One more thing')
+    expect(replyInput(wrapper).element.value).toBe('Keep this draft')
+    await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
+    expect(supportApi.solve).toHaveBeenLastCalledWith(41, 2, latest.request.updatedAt)
   })
 
   it.each([403, null])('keeps an unsent draft when a solve has no effect (status %s)', async (status) => {

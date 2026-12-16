@@ -2,6 +2,7 @@ package com.example.aichinese.service;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
+import java.math.BigInteger;
 import java.util.List;
 
 import org.springframework.web.server.ResponseStatusException;
@@ -59,6 +60,9 @@ public final class QuizScoring {
 
     /** Whole percentage rounded down, so 79.6 % never meets an "at least 80 %" rule (SDD 5.5). */
     public static int percentage(long score, long maxScore) {
-        return maxScore <= 0 ? 0 : (int) (score * 100L / maxScore);
+        if (maxScore <= 0) return 0;
+        // The stored score can occupy all 63 positive bits before scaling.
+        return BigInteger.valueOf(score).multiply(BigInteger.valueOf(100))
+                .divide(BigInteger.valueOf(maxScore)).intValueExact();
     }
 }

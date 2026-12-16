@@ -56,7 +56,7 @@
         name="username"
         autocomplete="username"
         required
-        maxlength="150"
+        :maxlength="EMAIL_MAX_LENGTH"
         :placeholder="t('auth.emailPlaceholder')"
         :aria-invalid="loginFailure === 'fields' && !addressValid"
         :aria-describedby="describedBy"
@@ -119,7 +119,7 @@ import { authMessages } from '@/plugins/authMessages'
 import { useAuthStore } from '@/stores/auth'
 import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { signedInDestination } from '@/utils/appRoute'
-import { isPlausibleAccountEmail } from '@/utils/email'
+import { EMAIL_MAX_LENGTH, isPlausibleAccountEmail, normalizeEmail } from '@/utils/email'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { isBlankPassword, passwordEncodingIssue } from '@/utils/password'
 import { getSessionStorage, safeSetItem, storageKeys } from '@/utils/storage'
@@ -138,26 +138,16 @@ const NOTICES = {
   expired: { message: 'auth.noticeExpired', tone: 'info' },
 } as const
 
-const props = withDefaults(
-  defineProps<{
-    /** Pre-filled address from registration fallback or an ended session. */
-    initialEmail: string
-    /** True when arriving directly from registration after automatic sign-in failed. */
-    accountCreated?: boolean
-  }>(),
-  { accountCreated: false },
-)
+const props = defineProps<{
+  registration: { email: string; created: boolean } | null
+}>()
 
 const auth = useAuthStore()
 const route = useRoute()
 const { t } = useLocalMessages({ auth: authMessages })
 
-const form = reactive({
-  email: props.initialEmail,
-  password: '',
-  keepSignedIn: false,
-})
-const address = computed(() => form.email.trim().toLowerCase())
+const form = reactive({ email: '', password: '', keepSignedIn: false })
+const address = computed(() => normalizeEmail(form.email))
 const addressValid = computed(() => isPlausibleAccountEmail(address.value))
 const {
   submitting,
@@ -185,7 +175,7 @@ const deactivated = ref(false)
 let unlockTimer: ReturnType<typeof setTimeout> | undefined
 
 const notice = computed(() => {
-  if (props.accountCreated) return NOTICES.created
+  if (props.registration?.created && props.registration.email === address.value) return NOTICES.created
   if (route.query.reset === 'done') return NOTICES.reset
   if (route.query.email === 'changed') return NOTICES.email
   if (route.query.invite === 'done') return NOTICES.invite
@@ -210,15 +200,18 @@ watch(loginError, (message) => {
   if (loginFailure.value === 'fields' && message === null) loginFailure.value = null
 })
 
-// Registration can hand this cached form a different email. Clear the password when switching addresses.
+// KeepAlive preserves ordinary tab edits. Each registration handoff is new, even for the same address.
 watch(
-  () => props.initialEmail,
-  (email) => {
-    if (email && email !== form.email) {
-      form.email = email
-      form.password = ''
-    }
+  [() => props.registration, () => (route.query.reason === 'expired' ? auth.endedSessionEmail : null)],
+  ([registration, expiredEmail]) => {
+    const email = registration?.email ?? expiredEmail
+    if (!email) return
+    form.email = email
+    form.password = ''
+    form.keepSignedIn = false
+    signedIn = null
   },
+  { immediate: true },
 )
 /** "Forgot password?" takes the address typed here along (session storage, read once). */
 function rememberRecoveryEmail(): void {
