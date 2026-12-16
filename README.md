@@ -24,7 +24,7 @@ The frontend calls the REST API under `/api/v1`; in development Vite proxies `/a
 - Git and a desktop browser. The first build downloads Maven, Java dependencies, npm packages and, for browser tests, Chromium. Allow access to GitHub, Maven Central, the npm registry and the Playwright download servers.
 - JDK 21 with `java` and `javac` on `PATH`. If set, `JAVA_HOME` must point to the JDK directory. Use the included Maven wrapper. On Unix, install `unzip` and either `sha256sum` or `shasum` to verify the pinned Maven ZIP. On Windows, `mvnw.cmd` calls Windows PowerShell.
 - Node.js 22.18 or newer **within 22.x** with npm and npx. Run `java -version`, `javac -version`, `node -v` and `npm -v` to check. In PowerShell you can use `npm.cmd` and `npx.cmd` throughout.
-- MySQL 8 with `utf8mb4`, enforced CHECK constraints and a MySQL client. The steps below were tested on MySQL 8.4. Use a local instance where you can create a database and users. The [database setup](#1-prepare-mysql) includes a Windows option for starting an isolated instance.
+- MySQL 8 with `utf8mb4`, enforced CHECK constraints and a MySQL client. Use MySQL 8.4 to reproduce the tested setup. Use a local instance where you can create a database and users. The [database setup](#1-prepare-mysql) includes a Windows option for starting an isolated instance.
 - The core app works without paid services. [AI providers](#ai-providers), [pronunciation](#pronunciation-and-handwriting) (including FFmpeg), [live calls](#live-video-with-xiaomei) and outgoing email require additional configuration. See [Tests and checks](#tests-and-checks) for the optional audio tests.
 
 Clone the default branch and open the project directory. Start each new terminal in this directory.
@@ -35,6 +35,23 @@ cd MandarinSpark
 ```
 
 For persistent development use [Running locally](#running-locally). For a catalogue with sample classes and learner accounts use [Demo data](#demo-data). Both use the same frontend.
+
+<details>
+<summary>Optional Windows check with empty dependency caches</summary>
+
+Start with a new clone and fresh terminals. Choose an unused cache directory for each independent install.
+Set the same paths in each PowerShell terminal for that install before running Maven, npm or Playwright.
+The tools populate these directories on demand. Leave other projects' caches intact.
+
+```powershell
+$cache = Join-Path $env:LOCALAPPDATA 'MandarinSpark\packages'
+$env:MAVEN_USER_HOME = Join-Path $cache 'm2'
+$env:MAVEN_OPTS = '-Dmaven.repo.local="' + (Join-Path $cache 'm2\repository') + '"'
+$env:npm_config_cache = Join-Path $cache 'npm'
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $cache 'browsers'
+```
+
+</details>
 
 ## Backend profiles
 
@@ -79,19 +96,26 @@ Keep MySQL running while you use the app.
 <details>
 <summary>Optional Windows setup with a fresh MySQL 8.4 ZIP distribution</summary>
 
-Extract MySQL and put its `bin` directory on `PATH`. In PowerShell choose an unused directory and a free port.
+Extract MySQL and put its `bin` directory on `PATH`. Choose an unused directory and a free port.
+Run MySQL from an ASCII-only working directory. On Windows a non-ASCII working directory can cause
+`CreateProcess Failed (267)` on server startup. The examples use `LOCALAPPDATA` for this purpose.
+If that path contains non-ASCII characters, choose a private ASCII-only path for the working and data
+directories in both blocks. The project itself can stay in a separate directory.
 Run the following initialization **once**. Store the temporary root password printed by MySQL privately.
 
 ```powershell
+Set-Location -LiteralPath $env:LOCALAPPDATA
 $data = Join-Path $env:LOCALAPPDATA 'MandarinSpark\mysql'
 if (Test-Path -LiteralPath $data) { throw 'Choose an unused data directory.' }
 New-Item -ItemType Directory -Path $data -ErrorAction Stop
 mysqld.exe --no-defaults "--datadir=$data" --initialize --console
+if ($LASTEXITCODE -ne 0) { throw 'MySQL initialization failed.' }
 ```
 
 Start the server in this terminal. Repeat only this block on subsequent starts.
 
 ```powershell
+Set-Location -LiteralPath $env:LOCALAPPDATA
 $data = Join-Path $env:LOCALAPPDATA 'MandarinSpark\mysql'
 mysqld.exe --no-defaults "--datadir=$data" --bind-address=127.0.0.1 --port=3307 --mysqlx=OFF --performance-schema=ON --console
 ```
@@ -111,7 +135,7 @@ mysql --protocol=TCP -h 127.0.0.1 -P 3307 -u root -p
 
 Check the instance and create the empty database and local application user once. Replace the password markers
 in these instructions with different, private values. Use the same `REPLACE_DB_PASSWORD` value in SQL and the backend.
-The grants here and below escape literal underscores for MySQL's default `partial_revokes=OFF`.
+The grants here and below [escape literal underscores](https://dev.mysql.com/doc/refman/8.4/en/grant.html) for MySQL's default `partial_revokes=OFF`.
 If `@@partial_revokes` is 1, use plain underscores in the grants.
 
 ```sql
