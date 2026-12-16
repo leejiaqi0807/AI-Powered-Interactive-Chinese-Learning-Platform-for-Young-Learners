@@ -117,7 +117,7 @@ class PlanViewAssembler {
                 new PlanResponses.Goal(plan.getGoalTitle(), plan.getGoalSummary(), goal.reason(), goal.reasonText(),
                         goal.picks(), goal.effectiveGoals(), goal.ownWords(), goal.deadline(), goal.focus(),
                         PlanCodec.lines(plan.getWorkOn())),
-                new PlanResponses.Level(plan.getPlacedLevel(), plan.getTargetLevel(),
+                new PlanResponses.Level(plan.getPlacedLevel(), plan.getTargetLevel(), plan.getLevelCheckedAt() == null,
                         PlanCodec.skills(plan.getKnownSkills()), PlanCodec.skills(plan.getNewSkills())),
                 weeks(plan, live.today()),
                 progress(student, plan, steps, live.today()),

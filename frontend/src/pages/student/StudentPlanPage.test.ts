@@ -136,6 +136,20 @@ describe('StudentPlanPage', () => {
     expect(wrapper.find('[data-testid="plan-report"]').exists()).toBe(true)
   })
 
+  it('labels a self-placement without awarding the target or claiming a previous check', async () => {
+    api.plan.mockResolvedValue(
+      learningPlan({
+        level: { placed: 'INTERMEDIATE', target: 'INTERMEDIATE', selfSelected: true, knownSkills: [], newSkills: [] },
+      }),
+    )
+    const { wrapper } = await mountPage()
+    const stats = wrapper.get('[data-testid="plan-stats"]').text()
+    expect(stats).toContain('HSK 4+')
+    expect(stats).toContain('Self-selected level')
+    expect(stats).not.toContain('Target reached')
+    expect(wrapper.get('a[href="/student/progress/plan/level-check"]').text()).toBe('Take level check')
+  })
+
   it('says the target is reached when the level is the plan’s target', async () => {
     const plan = learningPlan()
     api.plan.mockResolvedValue(learningPlan({ level: { ...plan.level, placed: 'BEGINNER_2', target: 'BEGINNER_2' } }))

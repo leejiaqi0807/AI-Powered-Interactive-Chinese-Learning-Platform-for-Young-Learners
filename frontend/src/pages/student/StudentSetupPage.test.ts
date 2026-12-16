@@ -89,7 +89,8 @@ async function answerTheGoal(wrapper: VueWrapper): Promise<void> {
 }
 
 async function startWithoutCheck(wrapper: VueWrapper): Promise<void> {
-  await wrapper.get('[data-testid="skip-check"]').trigger('click')
+  await pick(wrapper, 'self-level-choices', 'NEW')
+  await primary(wrapper)
   await primary(wrapper)
 }
 
@@ -101,7 +102,7 @@ async function buildTravelPlan(wrapper: VueWrapper): Promise<void> {
 
 async function completeLevelCheck(wrapper: VueWrapper): Promise<void> {
   await answerTheGoal(wrapper)
-  await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
+  await pick(wrapper, 'self-level-choices', 'NOT_SURE')
   await primary(wrapper)
   await checkChoice(wrapper, 1)
   await wrapper.get('[data-testid="continue"]').trigger('click')
@@ -132,10 +133,10 @@ describe('StudentSetupPage', () => {
     const { wrapper, router } = await mountPage()
 
     await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
+    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
     await primary(wrapper)
 
-    // The level check starts at HSK 1 for "HSK 1 · Basic"; the top bar names the flow, the bar shows where it is.
+    // Not sure uses the server's default HSK 1 starting point.
     expect(api.next).toHaveBeenCalledWith('BEGINNER_1', [])
     expect(wrapper.get('.focus-topbar-label').text()).toBe('Level check')
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Press 1–2 to choose · Enter to check')
@@ -168,7 +169,7 @@ describe('StudentSetupPage', () => {
       focus: ['LISTENING'],
     })
     expect(payload.levelCheck).toEqual({
-      selfLevel: 'A_LITTLE',
+      selfLevel: 'NOT_SURE',
       skipped: false,
       answers: [{ questionId: 1, optionId: 12 }],
     })
@@ -318,7 +319,7 @@ describe('StudentSetupPage', () => {
     await answerTheGoal(wrapper)
     expect(wrapper.get('.focus-topbar-label').text()).toBe('Your plan')
     expect(bar()).toBe(80)
-    await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
+    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
     await primary(wrapper)
 
     // The check goes on from there, a question at a time.
@@ -346,7 +347,7 @@ describe('StudentSetupPage', () => {
     const { wrapper } = await mountPage()
     const bar = () => Number(wrapper.get('[role="progressbar"]').attributes('aria-valuenow'))
     await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
+    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
     await primary(wrapper)
 
     expect(bar()).toBe(80)
@@ -370,7 +371,14 @@ describe('StudentSetupPage', () => {
       ['HSK 4+', 'Confident'],
       ['Not sure', ''],
     ])
-    expect(wrapper.text()).toContain('Level check: up to 8 short questions. You can’t fail it.')
+    expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).not.toContain('Up to 8 short questions')
+    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
+    expect(wrapper.text()).toContain('Up to 8 short questions')
+    expect(wrapper.get('[data-testid="setup-primary"]').text()).toBe('Start the level check')
+    await pick(wrapper, 'self-level-choices', 'BEGINNER_1')
+    expect(wrapper.text()).not.toContain('Up to 8 short questions')
+    expect(wrapper.get('[data-testid="setup-primary"]').text()).toBe('Continue')
   })
 
   it('lets a brand-new learner skip the check and builds a plan from the first lesson', async () => {
@@ -386,18 +394,19 @@ describe('StudentSetupPage', () => {
     })
   })
 
-  it('starts a learner who picks Pre-HSK from the first lesson, and says the check was skipped', async () => {
+  it('starts a learner who picks Pre-HSK from the first lesson', async () => {
     api.build.mockResolvedValue(
-      learningPlan({ level: { placed: 'NEW_TO_MANDARIN', target: 'BEGINNER_1', knownSkills: [], newSkills: [] } }),
+      learningPlan({
+        level: { placed: 'NEW_TO_MANDARIN', selfSelected: true, target: 'BEGINNER_1', knownSkills: [], newSkills: [] },
+      }),
     )
     const { wrapper } = await mountPage()
     await answerTheGoal(wrapper)
 
-    // S1.32: Pre-HSK turns the main button into "Start from the first lesson"; the check stays on offer as a link.
     await pick(wrapper, 'self-level-choices', 'NEW')
-    expect(wrapper.get('[data-testid="setup-primary"]').text()).toBe('Start from the first lesson')
+    expect(wrapper.get('[data-testid="setup-primary"]').text()).toBe('Continue')
     expect(wrapper.find('[data-testid="skip-check"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="take-check"]').text()).toBe('Not new after all? Take the level check instead')
+    expect(wrapper.find('[data-testid="take-check"]').exists()).toBe(false)
     await primary(wrapper)
     expect(api.next).not.toHaveBeenCalled()
     await pick(wrapper, 'focus-choices', 'LISTENING')
@@ -413,22 +422,50 @@ describe('StudentSetupPage', () => {
       answers: [],
     })
 
-    // S1.25: the result says the check was skipped instead of what the learner can already do.
+    // A self-selected level has no assessed skills.
     expect(wrapper.get('.plan-result-level').text()).toBe('Pre-HSK (New)')
-    expect(wrapper.get('[data-testid="plan-result-skipped"]').text()).toContain('Level check skipped')
+    expect(wrapper.get('[data-testid="plan-result-skipped"]').text()).toContain('Your starting point')
     expect(wrapper.find('[data-testid="plan-result-known"]').exists()).toBe(false)
   })
 
-  it('lets a learner who picked Pre-HSK take the level check after all', async () => {
-    api.next.mockResolvedValueOnce(checkStep())
-    const { wrapper } = await mountPage()
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'NEW')
+  it.each([
+    ['BEGINNER_1', 'A_LITTLE', 'HSK 1'],
+    ['BEGINNER_2', 'THE_BASICS', 'HSK 2'],
+    ['ELEMENTARY', 'ELEMENTARY', 'HSK 3'],
+    ['INTERMEDIATE', 'INTERMEDIATE', 'HSK 4+'],
+  ] as const)(
+    'places %s directly and preserves the selected level when returning from focus',
+    async (level, selfLevel, label) => {
+      api.build.mockResolvedValue(
+        learningPlan({ level: { placed: level, selfSelected: true, target: level, knownSkills: [], newSkills: [] } }),
+      )
+      const { wrapper } = await mountPage()
+      await answerTheGoal(wrapper)
+      await pick(wrapper, 'self-level-choices', level)
+      await primary(wrapper)
+      expect(wrapper.get('h2').text()).toBe('What do you want to get better at?')
+      await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+      expect(wrapper.get(`[data-value="${level}"]`).attributes('aria-pressed')).toBe('true')
+      await primary(wrapper)
+      await primary(wrapper)
+      expect(api.next).not.toHaveBeenCalled()
+      expect(api.build.mock.calls[0]![0].levelCheck).toEqual({ selfLevel, skipped: true, answers: [] })
+      expect(wrapper.get('.plan-result-level').text()).toContain(label)
+      expect(wrapper.get('.plan-ladder-rung .tag.is-strong').element.closest('li')?.textContent).toContain(label)
+      expect(wrapper.get('[data-testid="plan-result-skipped"]').text()).not.toContain('first lesson')
+    },
+  )
 
-    await wrapper.get('[data-testid="take-check"]').trigger('click')
-    await flushPromises()
-    expect(api.next).toHaveBeenCalledWith('NEW_TO_MANDARIN', [])
-    expect(wrapper.get('.focus-topbar-label').text()).toBe('Level check')
+  it('drops the previous check and suggestion when switching to an explicit level', async () => {
+    api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone({ runToken: 'signed' }))
+    const { wrapper } = await mountPage()
+    await completeLevelCheck(wrapper)
+    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    await pick(wrapper, 'self-level-choices', 'INTERMEDIATE')
+    await primary(wrapper)
+    expect(wrapper.find('[data-testid="focus-suggested"]').exists()).toBe(false)
+    await primary(wrapper)
+    expect(api.build.mock.calls[0]![0].levelCheck).toEqual({ selfLevel: 'INTERMEDIATE', skipped: true, answers: [] })
   })
 
   it('sets the daily goal from the plan result and confirms it (S1.09)', async () => {

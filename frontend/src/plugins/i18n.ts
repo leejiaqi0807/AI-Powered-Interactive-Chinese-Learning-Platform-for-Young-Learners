@@ -78,6 +78,7 @@ const messages = {
       level1: 'HSK 1 (Basic)',
       level2: 'HSK 2 (Survival)',
       level3: 'HSK 3 (Conversational)',
+      level4: 'HSK 4+ (Confident)',
       number: 'HSK {level}',
     },
     chrome: {
@@ -193,6 +194,7 @@ const messages = {
       level1: 'HSK 1 (Asas)',
       level2: 'HSK 2 (Harian)',
       level3: 'HSK 3 (Perbualan)',
+      level4: 'HSK 4+ (Yakin)',
       number: 'HSK {level}',
     },
     chrome: {
@@ -308,6 +310,7 @@ const messages = {
       level1: 'HSK 1（基础）',
       level2: 'HSK 2（日常）',
       level3: 'HSK 3（会话）',
+      level4: 'HSK 4+（自如交流）',
       number: 'HSK {level}',
     },
     chrome: {

@@ -132,14 +132,15 @@ public class HintPolicyService {
         return settings(managed);
     }
 
-    /**
-     * The rule for the student's level: HSK 2 for a plan placed at Beginner 2, HSK 1 for any other placement and for a
-     * student without a plan. The path teaches Beginner 1 and 2 only, so no student gets the HSK 3 rule yet.
-     */
+    /** HSK 3 and above share the highest configured hint tier. */
     private HintPolicyDto.Level levelOf(StudentProfile student) {
         MandarinLevel placed = planRepository.findActivePlacement(student)
                 .orElse(MandarinLevel.NEW_TO_MANDARIN);
-        String tier = placed == MandarinLevel.BEGINNER_2 ? "HSK2" : "HSK1";
+        String tier = switch (placed) {
+            case NEW_TO_MANDARIN, BEGINNER_1 -> "HSK1";
+            case BEGINNER_2 -> "HSK2";
+            case ELEMENTARY, INTERMEDIATE -> "HSK3";
+        };
         return levels().stream().filter(level -> level.tier().equals(tier)).findFirst().orElseThrow();
     }
 

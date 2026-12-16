@@ -21,6 +21,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -198,12 +199,67 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(learnSteps.getLast().required("quickReview").asBoolean(true)).isFalse();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "NEW_TO_MANDARIN, NEW_TO_MANDARIN, HSK1",
+            "A_LITTLE, BEGINNER_1, HSK1",
+            "THE_BASICS, BEGINNER_2, HSK2",
+            "ELEMENTARY, ELEMENTARY, HSK3",
+            "INTERMEDIATE, INTERMEDIATE, HSK3"
+    })
+    void explicitLevelsPersistWithoutInventingCheckEvidence(String choice, String level, String tier) throws Exception {
+        String email = uniqueEmail("self-level");
+        String token = api.registerStudent(email);
+        JsonNode built = api.startPlan(token, goal("TRAVEL", List.of("ORDER_FOOD"), "UNDER_30_MIN", List.of()),
+                Map.of("selfLevel", choice, "skipped", true, "answers", List.of()));
+        assertThat(plan(token).path("level").path("placed").asText()).isEqualTo(level);
+        assertThat(built.path("level").required("selfSelected").asBoolean()).isTrue();
+        assertThat(overview(token).path("plan").path("level").asText()).isEqualTo(level);
+        assertThat(plansOf(studentProfile(email).getId())).singleElement().satisfies(saved -> {
+            assertThat(saved.getSelfLevel().name()).isEqualTo(choice);
+            assertThat(saved.getLevelCheckedAt()).isNull();
+            assertThat(saved.getLevelCheckAnswered()).isZero();
+        });
+        assertThat(built.path("level").required("knownSkills").size()).isZero();
+        assertThat(built.path("level").required("newSkills").size()).isZero();
+        mockMvc.perform(api.authGet("/api/v1/students/hint-settings", token))
+                .andExpect(jsonPath("$.data.tier").value(tier));
+        if (tier.equals("HSK3")) {
+            assertThat(built.path("level").path("target").asText()).isEqualTo(level);
+            assertThat(learnSteps(built).toList()).isNotEmpty().allMatch(step -> step.required("quickReview").asBoolean());
+        }
+    }
+
     @Test
-    void anUnfinishedCheckOrASkippedCheckThatIsNotBrandNewIsRejected() throws Exception {
+    void aHigherSelfPlacementCanExplicitlyApplyASignedFoundationRetake() throws Exception {
+        String token = api.registerStudent(uniqueEmail("foundation-retake"));
+        api.startPlan(token, goal("STUDY", List.of(), "UNDER_30_MIN", List.of()),
+                Map.of("selfLevel", "INTERMEDIATE", "skipped", true));
+        FinishedCheck check = finishCheck(token, "INTERMEDIATE");
+        assertThat(plan(token).path("level").path("placed").asText()).isEqualTo("INTERMEDIATE");
+        assertThat(retake(token, check).path("level").asText()).isEqualTo("BEGINNER_2");
+        assertThat(plan(token).path("level").path("placed").asText()).isEqualTo("BEGINNER_2");
+        assertThat(plan(token).path("level").required("selfSelected").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    void aSelfPlacementCannotIncludeAnAssessmentTranscript() throws Exception {
+        String token = api.registerStudent(uniqueEmail("mixed-level"));
+        for (var invalid : List.of(
+                Map.of("selfLevel", "THE_BASICS", "skipped", true, "runToken", "unexpected"),
+                Map.of("selfLevel", "ELEMENTARY", "skipped", true, "answers", List.of(Map.of("questionId", 1))))) {
+            mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
+                            "goal", goal("TRAVEL", List.of(), "UNDER_30_MIN", List.of()), "levelCheck", invalid)))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void anUnfinishedCheckOrSkippingWithNotSureIsRejected() throws Exception {
         String token = api.registerStudent(uniqueEmail("plan-unfinished"));
         mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
                         "goal", goal("TRAVEL", List.of(), "UNDER_30_MIN", List.of()),
-                        "levelCheck", Map.of("selfLevel", "A_LITTLE", "skipped", true))))
+                        "levelCheck", Map.of("selfLevel", "NOT_SURE", "skipped", true))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Finish the level check first."));
 

@@ -75,7 +75,7 @@ public final class PlanRequests {
 
     /**
      * The level check of the setup: where the student said they are, and either every answer of the finished check or
-     * {@code skipped} (brand new: start from the first lesson).
+     * {@code skipped} for an explicit self-placement without answers or a run token.
      */
     public record LevelCheckInput(
             @NotNull(message = "Tell us how much Mandarin you know.")

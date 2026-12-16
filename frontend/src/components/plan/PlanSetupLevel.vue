@@ -12,23 +12,8 @@
       test-id="self-level-choices"
       @toggle="choice = $event"
     />
-    <p class="callout is-compact">
+    <p v-if="choice === 'NOT_SURE'" class="callout is-compact" role="status">
       <IconGlyph name="info" :size="16" /><span>{{ t('plan.setup.checkInfo') }}</span>
-    </p>
-    <!-- Brand new learners start from the first lesson (S1.32); anyone else can still skip the check. -->
-    <p>
-      <button
-        v-if="choice === 'NEW'"
-        class="btn btn-link"
-        type="button"
-        data-testid="take-check"
-        @click="emit('startCheck')"
-      >
-        {{ t('plan.setup.takeCheckInstead') }}
-      </button>
-      <button v-else class="btn btn-link" type="button" data-testid="skip-check" @click="emit('skipCheck')">
-        {{ t('plan.setup.skipCheck') }}
-      </button>
     </p>
   </section>
 </template>
@@ -43,12 +28,7 @@ import { planSetupBundle } from '@/plugins/planSetupMessages'
 import PlanChoiceGrid, { type PlanChoice } from './PlanChoiceGrid.vue'
 import { SELF_LEVELS, type SelfLevelChoice } from './planLabels'
 
-/**
- * The setup's "How much Mandarin do you know?": the six answers (each only sets where the level check starts) and the
- * way past the check, or back to it for a learner who picked brand new. The page's footer starts the check.
- */
 const choice = defineModel<SelfLevelChoice | null>({ required: true })
-const emit = defineEmits<{ startCheck: []; skipCheck: [] }>()
 
 const { t } = useLocalMessages({ plan: planSetupBundle })
 

@@ -144,6 +144,7 @@ public final class PlanResponses {
     public record Level(
             MandarinLevel placed,
             MandarinLevel target,
+            boolean selfSelected,
             List<LevelCheckSkill> knownSkills,
             List<LevelCheckSkill> newSkills) {
     }

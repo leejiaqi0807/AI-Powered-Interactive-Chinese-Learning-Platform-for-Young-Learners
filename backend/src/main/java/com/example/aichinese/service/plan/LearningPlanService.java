@@ -52,7 +52,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * The student's learning plan: built at the end of the setup (or later from Home) and saved once the learner starts it,
  * rebuilt when the goal changes or a retaken level check changes the level, and read by Home, Progress and Find
- * classes. The level always comes from the system's level check; the steps from the real catalogue; weeks from the
+ * classes. Levels are self-selected or assessed. Steps come from the catalogue and weeks from the
  * rules ({@link PlanComposer}); SparkBot only adds texts and orders classes ({@link PlanAdvisor}). Each rebuild keeps
  * the earlier versions, and progress (read from real completions) is never touched. The daily goal is an Account
  * setting: no plan changes it.
@@ -131,9 +131,8 @@ public class LearningPlanService {
     }
 
     /**
-     * "Build my plan": the level from the finished level check (graded again here, or New to Mandarin when a brand-new
-     * student skipped it; with no published question, the level the check starts from for the student's own answer
-     * to "how much Mandarin do you know"), saved as a draft that "Start my path" ({@link #confirm}) makes the plan.
+     * Build a draft using an explicit level or a completed check graded by the server.
+     * Only {@link #confirm} makes that draft the learner's current plan.
      */
     public PlanResponses.Plan build(SecurityUserDetails currentUser, PlanRequests.BuildRequest request) {
         var submission = new Submission(request.operationId(), List.of("plan.build", request));
@@ -648,12 +647,11 @@ public class LearningPlanService {
 
     private PlanComposer.Placement placement(Long studentId, PlanRequests.LevelCheckInput input) {
         if (input.skipped()) {
-            // "Brand new? Skip the check": only someone new to Mandarin may skip it.
-            if (input.selfLevel() != PlanSelfLevel.NEW_TO_MANDARIN) {
+            MandarinLevel selected = input.selfLevel().selectedLevel();
+            if (selected == null || !input.answers().isEmpty() || input.runToken() != null) {
                 throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
             }
-            return new PlanComposer.Placement(input.selfLevel(), MandarinLevel.NEW_TO_MANDARIN, List.of(),
-                    List.of(), 0, false);
+            return new PlanComposer.Placement(input.selfLevel(), selected, List.of(), List.of(), 0, false);
         }
         return placementOf(input.selfLevel(),
                 levelCheckService.evaluate(studentId, input.selfLevel().checkStart(), input.answers(), input.runToken()));
