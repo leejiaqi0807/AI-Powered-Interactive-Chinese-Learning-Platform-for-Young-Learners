@@ -134,6 +134,8 @@ export const planPathMessages = {
     },
     page: {
       retake: 'Retake level check',
+      takeCheck: 'Take level check',
+      selfSelected: 'Self-selected level',
       update: 'Update my goal',
       statsLabel: 'Your plan at a glance',
       targetReached: 'Target reached',
@@ -150,7 +152,7 @@ export const planPathMessages = {
       aiNote:
         'SparkBot helped build this plan. Its suggestions can contain mistakes. Your progress updates as you learn.',
       noPlanTitle: 'You don’t have a learning plan yet',
-      noPlanMessage: 'Tell us your goal and take a short level check. We’ll map out your lessons and classes.',
+      noPlanMessage: 'Tell us your goal and choose your level. We’ll map out your lessons and classes.',
       keptNote: 'Your progress and level stay.',
       deadlinePassed: 'Your goal date has passed. Pick a new date, or No date.',
       rebuild: 'Rebuild my plan',
@@ -299,6 +301,8 @@ export const planPathMessages = {
     },
     page: {
       retake: 'Ambil semula semakan tahap',
+      takeCheck: 'Ambil semakan tahap',
+      selfSelected: 'Tahap pilihan sendiri',
       update: 'Kemas kini matlamat saya',
       statsLabel: 'Pelan anda secara ringkas',
       targetReached: 'Sasaran dicapai',
@@ -315,8 +319,7 @@ export const planPathMessages = {
       aiNote:
         'SparkBot membantu membina pelan ini. Cadangannya mungkin tersilap. Kemajuan anda dikemas kini semasa anda belajar.',
       noPlanTitle: 'Anda belum mempunyai pelan pembelajaran',
-      noPlanMessage:
-        'Beritahu matlamat anda dan ambil semakan tahap yang ringkas. Kami akan memetakan pelajaran dan kelas anda.',
+      noPlanMessage: 'Beritahu matlamat anda dan pilih tahap anda. Kami akan merancang pelajaran dan kelas anda.',
       keptNote: 'Kemajuan dan tahap anda kekal.',
       deadlinePassed: 'Tarikh matlamat anda telah berlalu. Pilih tarikh baharu, atau Tiada tarikh.',
       rebuild: 'Bina semula pelan saya',
@@ -465,6 +468,8 @@ export const planPathMessages = {
     },
     page: {
       retake: '重新做水平测试',
+      takeCheck: '进行水平测试',
+      selfSelected: '自主选择的等级',
       update: '更新我的目标',
       statsLabel: '计划概览',
       targetReached: '已达到目标',
@@ -480,7 +485,7 @@ export const planPathMessages = {
       learnCheckpoint: '学习 · 本级关卡 · {minutes} 分钟',
       aiNote: 'SparkBot 参与制定了这份计划，提出的建议可能有误。学习进度会随你的学习更新。',
       noPlanTitle: '你还没有学习计划',
-      noPlanMessage: '告诉我们你的目标，再做一个简短的水平测试。我们会为你规划课时和课堂。',
+      noPlanMessage: '告诉我们你的目标并选择中文水平，我们会为你规划课时和课堂。',
       keptNote: '你的进度和水平会保留。',
       deadlinePassed: '你的目标日期已经过了。请选择新的日期，或选“不设日期”。',
       rebuild: '重新生成我的计划',

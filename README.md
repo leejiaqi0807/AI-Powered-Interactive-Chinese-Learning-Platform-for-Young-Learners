@@ -67,6 +67,7 @@ V6 extends the level check index so each step can load the first published quest
 difficulty at each level, together with questions the learner has already answered.
 V7 adds an optional request ID to class enrolments. The learner page uses it to recognise its own join
 after a lost response. Existing enrolments keep their IDs and have no associated request.
+V8 adds distinct HSK 3 and HSK 4+ choices to learning plans. Existing placements and assessment records are preserved.
 Hibernate validates the mappings after migration. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
 the data on restart. If Flyway reports a conflicting schema or checksum, keep that database intact and choose a
 separate empty database for this installation.
@@ -210,7 +211,19 @@ in its terminal. To restart, start MySQL, rerun the backend command with the dat
    Verify that the video plays in the lesson, then try the flashcards, tracing, matching and five-question quiz.
 4. Change the learner's display name and restart the local backend. Sign back in to verify persistence.
    In MySQL, `SELECT version, success FROM ai_chinese_learning.flyway_schema_history ORDER BY installed_rank;`
-   should show every migration through V7 with `success=1`.
+   should show every migration through V8 with `success=1`.
+
+### Choosing a starting level
+
+In **How much Mandarin do you know?**, choose **Pre-HSK**, **HSK 1**, **HSK 2**, **HSK 3** or **HSK 4+** and
+select **Continue** to go directly to **What do you want to get better at?**. Only **Not sure** starts the adaptive
+check of up to eight questions. After the result, continue to focus selection or go back to change the level.
+A self-selected level is saved without test answers, assessed skills or a test date.
+
+The current Learn curriculum and check cover foundations through HSK 2. For HSK 3 and HSK 4+, the plan keeps
+the selected level, treats the available Learn units as review and uses the highest available hint tier.
+A placement never grants completion credit or bypasses checkpoints. Learners can take the check later from
+**My learning plan**. Those above the tested range choose whether to keep their level or apply the foundation result.
 
 ### Local course library
 

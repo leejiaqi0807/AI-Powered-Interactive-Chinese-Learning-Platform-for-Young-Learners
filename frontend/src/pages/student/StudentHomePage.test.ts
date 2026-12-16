@@ -364,7 +364,7 @@ describe('StudentHomePage', () => {
     const build = wrapper.get('[data-testid="home-build"]')
     expect(build.text()).toContain('Build your learning plan')
     // No duration: the three minutes are the whole setup, not the level check (S3.04).
-    expect(build.text()).toContain('Tell us your goal and take a short level check.')
+    expect(build.text()).toContain('Tell us your goal and choose your Mandarin level.')
     expect(build.text()).not.toContain('minutes')
     expect(wrapper.get('[data-testid="home-next"]').text()).toContain('Start here · Learn · Unit 1')
     const week = wrapper.get('[data-testid="home-week"]').text()

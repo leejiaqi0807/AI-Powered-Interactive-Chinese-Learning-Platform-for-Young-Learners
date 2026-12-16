@@ -9,7 +9,7 @@
       </template>
       <template v-if="data" #actions>
         <RouterLink class="btn btn-ghost" :to="{ name: 'student-level-check' }">
-          {{ t('plan.page.retake') }}
+          {{ t(data.level.selfSelected ? 'plan.page.takeCheck' : 'plan.page.retake') }}
         </RouterLink>
         <button class="btn btn-secondary" type="button" data-testid="update-goal" @click="openUpdate">
           {{ t('plan.page.update') }}
@@ -44,7 +44,8 @@
         <div class="plan-stat">
           <p class="page-eyebrow">{{ t('plan.page.mandarinLevel') }}</p>
           <p class="plan-stat-value">{{ levelSpan(t, data.level.placed, data.level.target) }}</p>
-          <p v-if="data.level.placed === data.level.target" class="type-caption">
+          <p v-if="data.level.selfSelected" class="type-caption">{{ t('plan.page.selfSelected') }}</p>
+          <p v-else-if="data.level.placed === data.level.target" class="type-caption">
             {{ t('plan.page.targetReached') }}
           </p>
         </div>

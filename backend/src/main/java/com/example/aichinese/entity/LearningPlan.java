@@ -23,7 +23,7 @@ import com.example.aichinese.entity.enums.PlanSelfLevel;
 
 /**
  * One version of a student's learning plan: the goal in the student's words and picks, the pace, the level the
- * level check placed them at, and what SparkBot wrote (goal title and summary, skills to work on, outcomes, a first
+ * student selected or the check determined, and what SparkBot wrote (goal title and summary, skills to work on, outcomes, a first
  * milestone), null when the plan was built from rules. A new goal or a changed level makes a new version; earlier
  * versions are kept inactive, and progress is never stored here (it is read from the student's real completions). The
  * setup's plan is a draft ({@code confirmed} false) until the learner starts it.
@@ -93,7 +93,7 @@ public class LearningPlan extends BaseEntity {
     @Column(name = "new_skills", nullable = false, length = 200)
     private String newSkills = "";
 
-    /** When the level check was taken; null when the student was brand new and skipped it. */
+    /** When the level check was taken; null for a self-selected level. */
     @Column(name = "level_checked_at")
     private LocalDateTime levelCheckedAt;
 

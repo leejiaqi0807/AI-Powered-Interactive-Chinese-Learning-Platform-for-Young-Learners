@@ -1,27 +1,26 @@
 package com.example.aichinese.entity.enums;
 
-/**
- * How much Mandarin the student says they know (setup step 4). Served to the setup page via
- * {@code PlanResponses.Options.checkStarts} as the single source of truth; on the server it is kept with the plan, places
- * the student when no level check question is published ({@link #checkStart}), and only {@code NEW_TO_MANDARIN} may
- * skip the check.
- */
+/** One setup selection per level. NOT_SURE requests a signed adaptive check instead of a self-placement. */
 public enum PlanSelfLevel {
 
-    NEW_TO_MANDARIN,
+    NEW_TO_MANDARIN(MandarinLevel.NEW_TO_MANDARIN),
+    A_LITTLE(MandarinLevel.BEGINNER_1),
+    THE_BASICS(MandarinLevel.BEGINNER_2),
+    ELEMENTARY(MandarinLevel.ELEMENTARY),
+    INTERMEDIATE(MandarinLevel.INTERMEDIATE),
+    NOT_SURE(null);
 
-    A_LITTLE,
+    private final MandarinLevel selectedLevel;
 
-    THE_BASICS,
+    PlanSelfLevel(MandarinLevel selectedLevel) {
+        this.selectedLevel = selectedLevel;
+    }
 
-    NOT_SURE;
+    public MandarinLevel selectedLevel() {
+        return selectedLevel;
+    }
 
-    /** The level the adaptive level check starts from for this self-estimate. */
     public MandarinLevel checkStart() {
-        return switch (this) {
-            case NEW_TO_MANDARIN -> MandarinLevel.NEW_TO_MANDARIN;
-            case THE_BASICS -> MandarinLevel.BEGINNER_2;
-            case A_LITTLE, NOT_SURE -> MandarinLevel.BEGINNER_1;
-        };
+        return selectedLevel == null ? MandarinLevel.BEGINNER_1 : selectedLevel.checkStart();
     }
 }

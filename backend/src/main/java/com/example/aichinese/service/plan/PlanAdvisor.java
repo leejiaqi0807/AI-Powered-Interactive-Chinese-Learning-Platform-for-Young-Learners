@@ -109,7 +109,7 @@ public class PlanAdvisor {
         if (!goal.focus().isEmpty()) {
             prompt.append("They want to get better at: ").append(words(goal.focus())).append(".\n");
         }
-        prompt.append("Level check: ").append(levelName(placement.level()))
+        prompt.append(placement.checked() ? "Level check: " : "Self-selected level: ").append(levelName(placement.level()))
                 .append(placement.headStart() && placement.answered() > 0 && !placement.knownSkills().isEmpty()
                         ? " with a head start" : "");
         if (!placement.knownSkills().isEmpty()) {
@@ -142,7 +142,8 @@ public class PlanAdvisor {
                 .append(" Return JSON with keys: goalTitle (at most 6 words, e.g. \"Travel to Shanghai\"),")
                 .append(" summary (one or two sentences to the student, in the second person, saying what they want to")
                 .append(" be able to do), workOn (2 to 4 short skill topics the goal needs, e.g. \"food words\"),")
-                .append(" targetLevel (NEW_TO_MANDARIN, BEGINNER_1 or BEGINNER_2: a realistic level for the time given),")
+                .append(" targetLevel (NEW_TO_MANDARIN, BEGINNER_1, BEGINNER_2, ELEMENTARY or INTERMEDIATE)."
+                + " Keep a higher self-selected level when the lessons only review foundations,")
                 .append(" steps (the plan in order: every U id above in the same order, plus up to ")
                 .append(PlanComposer.MAX_PLAN_CLASSES)
                 .append(" C ids placed where they help most — keeping every joined class; each item {id, reason} with")
@@ -188,6 +189,8 @@ public class PlanAdvisor {
 
     private static String levelName(MandarinLevel level) {
         return switch (level) {
+            case INTERMEDIATE -> "Intermediate (HSK 4+)";
+            case ELEMENTARY -> "Elementary (HSK 3)";
             case BEGINNER_2 -> "Beginner 2 (HSK 2)";
             case BEGINNER_1 -> "Beginner 1 (HSK 1)";
             default -> "New to Mandarin";

@@ -192,13 +192,12 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   await expect(page.getByRole('heading', { name: 'How much Mandarin do you know?', level: 2 })).toBeVisible()
   await expectSetupProgress(page, 80)
   const level = page.getByRole('group', { name: 'How much Mandarin do you know?' }).getByRole('button', {
-    name: /^Pre-HSK New/,
+    name: /^Not sure/,
   })
   await level.click()
   await expect(level).toHaveAttribute('aria-pressed', 'true')
-  // S1.32: brand new starts from the first lesson; she takes the level check after all.
-  await expect(page.getByRole('button', { name: 'Start from the first lesson' })).toBeVisible()
-  await page.getByRole('button', { name: 'Not new after all? Take the level check instead' }).click()
+  await expect(page.getByText(/Up to 8 short questions on HSK/)).toBeVisible()
+  await page.getByRole('button', { name: 'Start the level check' }).click()
   await expect(page.getByText(/^Question 1 of \d+ · /)).toBeVisible()
   // The bar goes on from the 80% of the steps before instead of starting again.
   await expectSetupProgress(page, /^(8[1-9]|9\d)$/)
@@ -296,7 +295,8 @@ test('a learner who picks No date gets a plan that follows her daily time', asyn
 
   // Brand new: she skips the level check and starts from the first lesson.
   await expect(page.getByRole('heading', { name: 'How much Mandarin do you know?', level: 2 })).toBeVisible()
-  await page.getByRole('button', { name: 'Brand new? Skip the check and start from the first lesson' }).click()
+  await page.getByRole('button', { name: /^Pre-HSK New/ }).click()
+  await next.click()
   await expect(page.getByRole('heading', { name: 'What do you want to get better at?', level: 2 })).toBeVisible()
   // No focus is a balanced plan.
   await page.getByRole('button', { name: 'Build my plan' }).click()
@@ -319,6 +319,65 @@ test('a learner who picks No date gets a plan that follows her daily time', asyn
   // Without a date, the plan's weeks come from her daily time.
   await expect(homeGoal.getByText(/^Week \d+ of \d+ · /)).toHaveText(/^Week 1 of \d+ · just started$/)
 })
+
+for (const [choice, label] of [
+  ['BEGINNER_1', 'HSK 1'],
+  ['BEGINNER_2', 'HSK 2'],
+  ['ELEMENTARY', 'HSK 3'],
+  ['INTERMEDIATE', 'HSK 4+'],
+] as const) {
+  test(`choosing ${label} goes directly to focus and saves that level without a check`, async ({ page }) => {
+    const checks: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/students/level-check/next')) checks.push(request.url())
+    })
+    await registerStudent(page, 'Amina Lee', `level-${choice.toLowerCase().replace('_', '-')}`)
+    const next = page.getByTestId('setup-primary')
+    await next.click()
+    await page.locator('[data-value="TRAVEL"]').click()
+    await next.click()
+    await next.click()
+    await page.getByTestId('date-none').click()
+    await next.click()
+    await expect(next).toBeDisabled()
+    await page.locator(`[data-value="${choice}"]`).click()
+    await expect(next).toHaveText('Continue')
+    await next.click()
+    await expect(page.getByRole('heading', { name: 'What do you want to get better at?' })).toBeVisible()
+    await next.click()
+    await expect(page.locator('.plan-result-level')).toContainText(label)
+    await expect(page.getByTestId('plan-result-skipped')).not.toContainText('first lesson')
+    await next.click()
+    await startMyPath(page)
+    await page.goto('/student/progress/plan')
+    await expect(page.locator('.plan-stat-value').first()).toContainText(label)
+    await expect(page.getByTestId('plan-stats')).toContainText('Self-selected level')
+    expect(checks).toHaveLength(0)
+
+    if (choice === 'ELEMENTARY' || choice === 'INTERMEDIATE') {
+      await page.getByRole('link', { name: 'Take level check' }).click()
+      const review = page.getByTestId('foundation-result')
+      const unknown = page.getByTestId('skip')
+      for (let asked = 0; ; asked++) {
+        await expect(unknown.or(review)).toBeVisible()
+        if (await review.isVisible()) break
+        expect(asked).toBeLessThan(8)
+        await unknown.click()
+        await page.getByTestId('continue').click()
+      }
+      await expect(review).toContainText('Pre-HSK')
+      if (choice === 'ELEMENTARY') {
+        await page.getByTestId('keep-level').click()
+        await expect(page.getByTestId('plan-stats')).toContainText(label)
+      } else {
+        await page.getByTestId('apply-foundation').click()
+        await page.getByTestId('back-to-plan').click()
+        await expect(page.getByTestId('plan-stats')).toContainText('Pre-HSK')
+        await expect(page.getByTestId('plan-stats')).not.toContainText('Self-selected level')
+      }
+    }
+  })
+}
 
 test('a new learner can set the plan up later and gets Home without a plan', async ({ page }) => {
   const email = await registerStudent(page, 'Farid Ismail', 'later')

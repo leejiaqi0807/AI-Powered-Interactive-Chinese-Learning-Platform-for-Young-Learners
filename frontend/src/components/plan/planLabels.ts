@@ -36,17 +36,16 @@ export const FOCUS_ICONS: Readonly<Record<PlanFocus, IconName>> = {
   WRITING: 'pen',
 }
 
-/** The code alone, for short stats and the first three rungs of the ladder. */
+/** The code alone, for short stats and the level ladder. */
 export const LEVEL_CODE_KEYS: Readonly<Record<MandarinLevel, string>> = {
   NEW_TO_MANDARIN: 'plan.ladder.PRE_HSK',
   BEGINNER_1: 'plan.ladder.HSK_1',
   BEGINNER_2: 'plan.ladder.HSK_2',
+  ELEMENTARY: 'plan.ladder.HSK_3',
+  INTERMEDIATE: 'plan.ladder.HSK_4',
 }
 
-/**
- * The six answers to "How much Mandarin do you know?": the HSK code as the label and its one word as the tag. Each
- * only sets where the level check starts (`self`).
- */
+/** Each explicit choice has its own persistent level. Only NOT_SURE starts the check. */
 export type SelfLevelChoice = 'NEW' | 'BEGINNER_1' | 'BEGINNER_2' | 'ELEMENTARY' | 'INTERMEDIATE' | 'NOT_SURE'
 
 export const SELF_LEVELS: Readonly<
@@ -83,15 +82,15 @@ export const SELF_LEVELS: Readonly<
     icon: 'utensils',
   },
   ELEMENTARY: {
-    self: 'THE_BASICS',
-    label: 'plan.ladder.HSK_3',
+    self: 'ELEMENTARY',
+    label: LEVEL_CODE_KEYS.ELEMENTARY,
     tag: 'plan.ladder.CONVERSATIONAL',
     hint: 'plan.selfLevel.ELEMENTARY_hint',
     icon: 'chat',
   },
   INTERMEDIATE: {
-    self: 'THE_BASICS',
-    label: 'plan.ladder.HSK_4',
+    self: 'INTERMEDIATE',
+    label: LEVEL_CODE_KEYS.INTERMEDIATE,
     tag: 'plan.ladder.CONFIDENT',
     hint: 'plan.selfLevel.INTERMEDIATE_hint',
     icon: 'classes',
@@ -110,16 +109,19 @@ export const LEVEL_KEYS: Readonly<Record<MandarinLevel, string>> = {
   NEW_TO_MANDARIN: 'plan.level.NEW_TO_MANDARIN',
   BEGINNER_1: 'hsk.level1',
   BEGINNER_2: 'hsk.level2',
+  ELEMENTARY: 'hsk.level3',
+  INTERMEDIATE: 'hsk.level4',
 }
 
-/** The Mandarin ladder as the Result shows it; the platform places learners on its first three rungs. */
-export const LADDER: readonly { readonly level: MandarinLevel | null; readonly code: string }[] = [
-  { level: 'NEW_TO_MANDARIN', code: LEVEL_CODE_KEYS.NEW_TO_MANDARIN },
-  { level: 'BEGINNER_1', code: LEVEL_CODE_KEYS.BEGINNER_1 },
-  { level: 'BEGINNER_2', code: LEVEL_CODE_KEYS.BEGINNER_2 },
-  { level: null, code: 'plan.ladder.HSK_3' },
-  { level: null, code: 'plan.ladder.HSK_4' },
-]
+/** The same order as the self-placement choices, without the check action. */
+export const LADDER = (Object.keys(LEVEL_CODE_KEYS) as MandarinLevel[]).map((level) => ({
+  level,
+  code: LEVEL_CODE_KEYS[level],
+}))
+
+export function aboveCheckRange(level: MandarinLevel): boolean {
+  return level === 'ELEMENTARY' || level === 'INTERMEDIATE'
+}
 
 /** How high a level is on the ladder, to compare two levels. */
 export function ladderRung(level: MandarinLevel): number {

@@ -35,7 +35,7 @@ export type PlanGoal =
 /** "Time I can give each day", the study-time bands of Shen & Wu (2026); HOURS_1_TO_2 is the default. */
 export type PlanPace = 'UNDER_30_MIN' | 'MINUTES_30_TO_60' | 'HOURS_1_TO_2' | 'HOURS_2_PLUS'
 export type PlanFocus = 'LISTENING' | 'SPEAKING' | 'READING' | 'WRITING'
-export type PlanSelfLevel = 'NEW_TO_MANDARIN' | 'A_LITTLE' | 'THE_BASICS' | 'NOT_SURE'
+export type PlanSelfLevel = 'NEW_TO_MANDARIN' | 'A_LITTLE' | 'THE_BASICS' | 'ELEMENTARY' | 'INTERMEDIATE' | 'NOT_SURE'
 export type PlanStatus = 'STARTS_TODAY' | 'ON_TRACK' | 'BEHIND' | 'COMPLETE' | 'NO_LESSONS'
 export type StepStatus =
   | 'DONE'
@@ -152,6 +152,7 @@ export interface LearningPlan {
   }
   readonly level: {
     readonly placed: MandarinLevel
+    readonly selfSelected: boolean
     readonly target: MandarinLevel
     readonly knownSkills: readonly LevelCheckSkill[]
     readonly newSkills: readonly LevelCheckSkill[]

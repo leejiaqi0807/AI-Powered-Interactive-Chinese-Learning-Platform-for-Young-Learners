@@ -10,14 +10,20 @@ vi.mock('@/api/learn', () => ({ xpApi: xp }))
 
 import PlanResult from './PlanResult.vue'
 
-function mountResult(plan: LearningPlan = learningPlan(), skippedCheck = false) {
+function mountResult(plan: LearningPlan = learningPlan()) {
   return mount(PlanResult, {
-    props: { plan, skippedCheck },
+    props: { plan },
     global: { stubs: { IconGlyph: true } },
   })
 }
 
-const NEW_LEVEL = { placed: 'NEW_TO_MANDARIN', target: 'BEGINNER_1', knownSkills: [], newSkills: [] } as const
+const NEW_LEVEL = {
+  placed: 'NEW_TO_MANDARIN',
+  selfSelected: false,
+  target: 'BEGINNER_1',
+  knownSkills: [],
+  newSkills: [],
+} as const
 
 describe('PlanResult', () => {
   beforeEach(() => {
@@ -151,12 +157,12 @@ describe('PlanResult', () => {
   })
 
   it('says a learner who skipped the level check starts from the first lesson and can take it later (S1.25)', () => {
-    const wrapper = mountResult({ ...learningPlan(), level: { ...NEW_LEVEL } }, true)
+    const wrapper = mountResult({ ...learningPlan(), level: { ...NEW_LEVEL, selfSelected: true } })
 
     expect(wrapper.get('.plan-result-level').text()).toBe('Pre-HSK (New)')
     expect(wrapper.find('[data-testid="plan-result-known"]').exists()).toBe(false)
     const skipped = wrapper.get('[data-testid="plan-result-skipped"]')
-    expect(skipped.get('h4').text()).toBe('Level check skipped')
+    expect(skipped.get('h4').text()).toBe('Your starting point')
     expect(skipped.findAll('li').map((item) => item.text())).toEqual([
       'You start from the first lesson.',
       'Take the level check any time from My learning plan.',

@@ -32,7 +32,7 @@
             </div>
             <div>
               <dt>{{ retakeWhen }}</dt>
-              <dd>{{ t('plan.side.workingRetake') }}</dd>
+              <dd>{{ t(plan.level.selfSelected ? 'plan.page.takeCheck' : 'plan.side.workingRetake') }}</dd>
             </div>
           </dl>
         </section>

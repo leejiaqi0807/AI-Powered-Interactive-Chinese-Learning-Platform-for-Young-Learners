@@ -528,7 +528,7 @@ export interface PracticeSetPayload {
 
 // Level check (student; the plan module's setup uses it)
 
-export type MandarinLevel = 'NEW_TO_MANDARIN' | LevelCheckLevel
+export type MandarinLevel = 'NEW_TO_MANDARIN' | LevelCheckLevel | 'ELEMENTARY' | 'INTERMEDIATE'
 
 export interface LevelCheckAnswer {
   questionId: number

@@ -24,12 +24,11 @@
         </li>
       </ol>
       <p class="plan-result-level">{{ t(LEVEL_KEYS[plan.level.placed]) }}</p>
-      <!-- What the level means for this learner, shown at once: what they can do and what the plan teaches. A learner who
-           skipped the level check starts from the first lesson and can take the check later (S1.25). -->
-      <div v-if="skippedCheck" class="plan-result-list" data-testid="plan-result-skipped">
+      <!-- Self-placement has no assessed skill evidence. -->
+      <div v-if="plan.level.selfSelected" class="plan-result-list" data-testid="plan-result-skipped">
         <h4 class="plan-result-sub">{{ t('plan.result.skippedTitle') }}</h4>
         <ul class="plan-icon-list">
-          <li><IconGlyph name="learn" :size="16" />{{ t('plan.result.skippedStart') }}</li>
+          <li><IconGlyph name="learn" :size="16" />{{ t(startMessage) }}</li>
           <li><IconGlyph name="target" :size="16" />{{ t('plan.result.skippedLater') }}</li>
         </ul>
       </div>
@@ -106,17 +105,17 @@ import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } fro
 
 import PlanDailyGoal from './PlanDailyGoal.vue'
 import { goalTitle, paceDaily } from './planFormat'
-import { FOCUS_ICONS, LADDER, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
+import { aboveCheckRange, FOCUS_ICONS, LADDER, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
 import PlanReportLink from './PlanReportLink.vue'
 
 /**
  * "Your plan is ready!", two equal cards. Left, where the learner stands: the level ladder and the level, then what
- * they can already do (or, when they skipped the level check, that they start from the first lesson) and what they will
+ * they can already do (or how their self-selected level guides the plan) and what they will
  * learn, shown at once. Right, where they are going: the goal and its date, SparkBot's summary to confirm (a date too
  * close for the plan gets a first milestone instead), and their typical week: the daily time, the daily goal (S1.09)
  * and the focus.
  */
-const props = defineProps<{ plan: LearningPlan; skippedCheck?: boolean }>()
+const props = defineProps<{ plan: LearningPlan }>()
 const emit = defineEmits<{ reported: []; dailyGoal: [message: string] }>()
 
 const { t, locale } = useLocalMessages({ plan: planPathBundle })
@@ -124,6 +123,11 @@ const { t, locale } = useLocalMessages({ plan: planPathBundle })
 /** The lists stay short: the road and the rail on the next screen carry the rest. */
 const LIST_LENGTH = 3
 
+const startMessage = computed(() => {
+  const level = props.plan.level.placed
+  if (level === 'NEW_TO_MANDARIN') return 'plan.result.skippedStart'
+  return aboveCheckRange(level) ? 'plan.result.reviewStart' : 'plan.result.selectedStart'
+})
 const placedIndex = computed(() => ladderRung(props.plan.level.placed))
 
 const title = computed(() => goalTitle(t, props.plan.goal.title, props.plan.goal.reason))

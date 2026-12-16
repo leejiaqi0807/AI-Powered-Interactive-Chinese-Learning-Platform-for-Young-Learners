@@ -40,8 +40,14 @@
       :start-level="planSummary.level"
       :paused="leaving"
       @progress="onProgress"
-      @finished="(sent, _result, token) => save(sent, token)"
+      @finished="finishCheck"
     />
+    <section v-else-if="phase.kind === 'review'" class="plan-center" data-testid="foundation-result">
+      <h2 ref="doneHeading" class="focus-headline" tabindex="-1">
+        {{ t('plan.retake.reviewTitle', { result: t(LEVEL_KEYS[phase.result.level]) }) }}
+      </h2>
+      <p class="plan-center-lead">{{ t('plan.retake.reviewLead') }}</p>
+    </section>
     <StatePanel
       v-else-if="phase.kind === 'saving'"
       heading-tag="h2"
@@ -81,7 +87,24 @@
       <p v-if="outcome.lead" class="plan-center-lead" data-testid="level-check-lead">{{ outcome.lead }}</p>
     </section>
 
-    <FocusFooter v-if="outcome">
+    <FocusFooter v-if="phase.kind === 'review' && planSummary">
+      <template #start>
+        <button
+          type="button"
+          class="btn btn-secondary btn-lg"
+          data-testid="apply-foundation"
+          @click="save(phase.answers, phase.runToken)"
+        >
+          {{ t('plan.retake.useLevel', { level: t(LEVEL_CODE_KEYS[phase.result.level]) }) }}
+        </button>
+      </template>
+      <template #end>
+        <RouterLink class="btn btn-primary btn-lg" :to="planRoute" data-testid="keep-level">
+          {{ t('plan.retake.keepLevel', { level: t(LEVEL_CODE_KEYS[planSummary.level]) }) }}
+        </RouterLink>
+      </template>
+    </FocusFooter>
+    <FocusFooter v-else-if="outcome">
       <template v-if="outcome.targetReached" #start>
         <RouterLink
           class="btn btn-secondary btn-lg"
@@ -127,7 +150,7 @@ import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
 import { planSubmission } from '@/components/plan/planGoalSubmission'
-import { ladderRung, LEVEL_KEYS } from '@/components/plan/planLabels'
+import { aboveCheckRange, ladderRung, LEVEL_CODE_KEYS, LEVEL_KEYS } from '@/components/plan/planLabels'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -135,7 +158,7 @@ import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
 import { planSetupBundle } from '@/plugins/planSetupMessages'
 import type { AppLanguage } from '@/types/api'
-import type { LevelCheckAnswer } from '@/types/learn'
+import type { LevelCheckAnswer, LevelCheckResult } from '@/types/learn'
 import type { RetakeResult } from '@/types/plan'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -154,6 +177,7 @@ const overview = useResource(planApi.overview)
 
 type RetakePhase =
   | { kind: 'checking' }
+  | { kind: 'review'; answers: LevelCheckAnswer[]; result: LevelCheckResult; runToken: string | null }
   | { kind: 'saving' }
   | {
       kind: 'error'
@@ -222,7 +246,7 @@ const statusAnnouncement = computed(() => {
 watch(
   phase,
   (next) => {
-    if (next.kind === 'done' && outcome.value) {
+    if (next.kind === 'review' || (next.kind === 'done' && outcome.value)) {
       void restoreFocusIfDropped(
         () => doneHeading.value,
         () => !isUnmounted(),
@@ -250,6 +274,16 @@ function restartCheck(): void {
     overview.replace(null)
     void overview.reload()
   }
+}
+
+/** A foundation check cannot distinguish HSK 3 from HSK 4+. Let the learner choose before a retake is saved. */
+function finishCheck(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null): void {
+  const plan = planSummary.value
+  if (plan && aboveCheckRange(plan.level) && answers.length > 0) {
+    phase.value = { kind: 'review', answers, result, runToken }
+    return
+  }
+  void save(answers, runToken)
 }
 
 async function save(sent: LevelCheckAnswer[], token: string | null): Promise<void> {
@@ -291,6 +325,7 @@ function close(): void {
   // Nothing of this try is left to lose: it is saved (or may be), must start over anyway, or there is no plan.
   const nothingToLose =
     current.kind === 'done' ||
+    current.kind === 'review' ||
     (current.kind === 'error' && (current.unconfirmed || current.restart !== null)) ||
     !planSummary.value
   if (nothingToLose) openPage(planRoute.value)

@@ -207,7 +207,7 @@ public class LevelCheckService {
     }
 
     private static MandarinLevel normalizedStartLevel(MandarinLevel picked) {
-        return picked == null ? MandarinLevel.BEGINNER_1 : picked;
+        return picked == null ? MandarinLevel.BEGINNER_1 : picked.checkStart();
     }
 
     // Rules

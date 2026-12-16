@@ -111,12 +111,7 @@
       </section>
 
       <!-- How much Mandarin -->
-      <PlanSetupLevel
-        v-else-if="step === 'level'"
-        v-model="levelChoice"
-        @start-check="startCheck"
-        @skip-check="skipCheck"
-      />
+      <PlanSetupLevel v-else-if="step === 'level'" v-model="levelChoice" />
 
       <!-- Level check -->
       <LevelCheckRunner
@@ -183,7 +178,7 @@
       <!-- Result -->
       <section v-else-if="step === 'result' && plan" class="focus-stage plan-wide" aria-labelledby="plan-result-title">
         <h2 id="plan-result-title" class="focus-headline" tabindex="-1">{{ t('plan.setup.resultTitle') }}</h2>
-        <PlanResult :plan="plan" :skipped-check="!check" @reported="reported" @daily-goal="showToast" />
+        <PlanResult :plan="plan" @reported="reported" @daily-goal="showToast" />
       </section>
 
       <!-- Path -->
@@ -320,7 +315,7 @@ import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /**
  * The learning plan setup after sign-up (focus mode, about 3 minutes): why, the goal, the goal date (picked on a
- * calendar, or No date) with the daily time, how much Mandarin, the level check, the focus, then the plan is built
+ * calendar, or No date) with the daily time, self-placement or a level check, the focus, then the plan is built
  * (with SparkBot, or from rules when it is unavailable) as a draft, revealed for the learner to confirm, and shown as a
  * road map; "Start my path" makes the draft the learner's plan. "Set up later" (× asks first) leaves for Home and
  * discards a draft. A learner who already has a plan is sent to My learning plan, where the goal and the level change.
@@ -462,6 +457,7 @@ const LEVEL_CHECK_RESTART_MESSAGES = [
 
 const needsCheckRestart = computed(
   () =>
+    selfLevel.value === 'NOT_SURE' &&
     buildErrorStatus.value === 400 &&
     LEVEL_CHECK_RESTART_MESSAGES.some((message) => hasServerMessage(buildErrorReason.value, message)),
 )
@@ -499,6 +495,12 @@ function reloadPage(): void {
 }
 
 const selfLevel = computed<PlanSelfLevel>(() => (levelChoice.value ? SELF_LEVELS[levelChoice.value].self : 'NOT_SURE'))
+
+// Backtracking must never carry a signed run or suggested focus into a different placement.
+watch(levelChoice, () => {
+  check.value = null
+  checkQuestion.value = null
+})
 
 const suggestedFocus = computed(() => {
   const skill = check.value?.result.newSkills[0]
@@ -565,13 +567,13 @@ const footer = computed<{ primary: FooterAction; secondary?: FooterAction; note?
       return {
         secondary: { label: t('plan.common.back'), run: returnToPace },
         primary:
-          levelChoice.value === 'NEW'
-            ? { label: t('plan.setup.startFirstLesson'), run: skipCheck }
-            : { label: t('plan.setup.startCheck'), run: startCheck, disabled: levelChoice.value === null },
+          levelChoice.value === 'NOT_SURE' && !check.value
+            ? { label: t('plan.setup.startCheck'), run: startCheck }
+            : continueTo(check.value ? 'checkDone' : 'focus', levelChoice.value === null),
       }
     case 'checkDone':
       return {
-        secondary: { label: t('plan.common.back'), run: returnToPace },
+        secondary: back('level'),
         primary: continueTo('focus'),
       }
     case 'focus':
@@ -768,13 +770,6 @@ function startCheck(): void {
   check.value = null
   checkQuestion.value = null
   step.value = 'check'
-}
-
-/** "Brand new? Skip the check": start from the first lesson. */
-function skipCheck(): void {
-  levelChoice.value = 'NEW'
-  check.value = null
-  step.value = 'focus'
 }
 
 function checkProgress(answered: number, max: number): void {

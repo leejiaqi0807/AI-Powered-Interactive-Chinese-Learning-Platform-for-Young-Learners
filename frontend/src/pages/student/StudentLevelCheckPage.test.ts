@@ -67,6 +67,23 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.get('[data-testid="back-to-plan"]').attributes('href')).toBe('/student/progress/plan')
   })
 
+  it.each(['ELEMENTARY', 'INTERMEDIATE'] as const)(
+    'keeps %s until the learner accepts a foundation result',
+    async (level) => {
+      api.overview.mockResolvedValue({ plan: planSummary({ level, targetLevel: level }) })
+      api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: true })
+      const { wrapper } = await mountPage()
+      await answerOnce(wrapper)
+      expect(wrapper.get('[data-testid="foundation-result"]').text()).toContain('up to HSK 2')
+      expect(wrapper.get('[data-testid="keep-level"]').attributes('href')).toBe('/student/progress/plan')
+      expect(api.retake).not.toHaveBeenCalled()
+      await wrapper.get('[data-testid="apply-foundation"]').trigger('click')
+      await flushPromises()
+      expect(api.retake).toHaveBeenCalledOnce()
+      expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toContain('HSK 1')
+    },
+  )
+
   it('says the target level is reached, offers a new goal, and confirms the level on the plan', async () => {
     api.retake.mockResolvedValue({ level: 'BEGINNER_2', changed: true })
     const { wrapper } = await mountPage()

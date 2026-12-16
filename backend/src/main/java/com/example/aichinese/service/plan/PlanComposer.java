@@ -116,7 +116,7 @@ public final class PlanComposer {
         return deadline == null ? null : (int) Math.max(1, Math.ceilDiv(ChronoUnit.DAYS.between(today, deadline), 7));
     }
 
-    /** Where the level check placed the student; {@code checked} is false when a brand-new student skipped it. */
+    /** A self-selected level or a graded check. Only the latter contributes skill evidence. */
     public record Placement(
             PlanSelfLevel selfLevel,
             MandarinLevel level,
@@ -192,7 +192,9 @@ public final class PlanComposer {
         }
         int placedLevel = pathLevel(placement.level());
         int reach = firstIndex(units, unit -> unit.level() > placedLevel);
-        end = Math.max(end, reach >= 0 ? reach : firstIndex(units, unit -> unit.level() >= placedLevel));
+        // When the selection is above all published units, cover the available path as review.
+        int through = reach >= 0 ? reach : firstIndex(units, unit -> unit.level() >= placedLevel);
+        end = Math.max(end, through >= 0 ? through : units.size() - 1);
         return List.copyOf(units.subList(start, end + 1));
     }
 
@@ -477,9 +479,11 @@ public final class PlanComposer {
 
     private static int pathLevel(MandarinLevel level) {
         return switch (level) {
+            case INTERMEDIATE -> 4;
+            case ELEMENTARY -> 3;
             case BEGINNER_2 -> 2;
             case BEGINNER_1 -> 1;
-            default -> 0;
+            case NEW_TO_MANDARIN -> 0;
         };
     }
 

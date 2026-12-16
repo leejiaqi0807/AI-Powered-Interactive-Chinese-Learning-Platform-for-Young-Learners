@@ -22,6 +22,8 @@ export function planOptions(): PlanOptions {
       NEW_TO_MANDARIN: 'NEW_TO_MANDARIN',
       A_LITTLE: 'BEGINNER_1',
       THE_BASICS: 'BEGINNER_2',
+      ELEMENTARY: 'BEGINNER_2',
+      INTERMEDIATE: 'BEGINNER_2',
       NOT_SURE: 'BEGINNER_1',
     },
     goalTextMax: 200,
@@ -71,6 +73,7 @@ export function learningPlan(overrides: Partial<LearningPlan> = {}): LearningPla
     },
     level: {
       placed: 'BEGINNER_1',
+      selfSelected: false,
       target: 'BEGINNER_2',
       knownSkills: ['VOCABULARY'],
       newSkills: ['LISTENING'],
