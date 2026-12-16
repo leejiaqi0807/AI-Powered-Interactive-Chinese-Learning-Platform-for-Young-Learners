@@ -279,10 +279,27 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         assertThat(closed.getClosedBy()).isEqualTo(SupportClosedBy.AUTO);
     }
 
-    /**
-     * "Mark as solved" works with or without a reply, and its Undo (reopen) puts the request back where it was: Open
-     * without a reply, Answered (closing 7 days after the last reply) with one. Only a solved request reopens.
-     */
+    @Test
+    void anOldSolveOrUndoCannotReverseALaterDecisionEvenWithoutNewMessages() throws Exception {
+        String learner = api.registerStudent(uniqueEmail("support-status"));
+        String path = ADMIN + "/" + supportRequestId(createRequest(learner, "Status change"));
+        String admin = api.adminToken();
+        String original = api.data(mockMvc.perform(api.authGet(path, admin)).andReturn())
+                .required("request").required("updatedAt").asText();
+        String solved = api.data(mockMvc.perform(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", original))
+                .andExpect(status().isOk()).andReturn()).required("request").required("updatedAt").asText();
+        String reopened = api.data(mockMvc.perform(api.authPost(path + "/reopen", admin).param("expectedUpdatedAt", solved))
+                .andExpect(status().isOk()).andReturn()).required("request").required("updatedAt").asText();
+        mockMvc.perform(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", original))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", reopened))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authPost(path + "/reopen", admin).param("expectedUpdatedAt", solved))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(path, admin)).andExpect(jsonPath("$.data.request.status").value("SOLVED"));
+    }
+
+    /** Undo returns an unanswered request to Open and an answered one to its existing reply window. */
     @Test
     void adminsSolveWithOrWithoutAReplyAndCanUndoIt() throws Exception {
         String token = api.registerStudent(uniqueEmail("support-solve"));

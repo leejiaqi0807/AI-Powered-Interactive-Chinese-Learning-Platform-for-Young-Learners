@@ -24,7 +24,8 @@ class PlanViewsSerializationTests {
                 new PlanResponses.WeekTask.LearnDone("Greetings", LocalDate.of(2026, 5, 18)),
                 new PlanResponses.WeekTask.LearnNext("Numbers", 4, 22L, LearnLessonKind.LESSON),
                 new PlanResponses.WeekTask.Practice("At the Café", PracticeType.LISTENING, 9L),
-                new PlanResponses.WeekTask.Xiaomei(true, false));
+                new PlanResponses.WeekTask.Xiaomei(true, false),
+                new PlanResponses.WeekTask.ClassNext("Introductions", 32L, "Conversation", 12L));
 
         String serialized = mapper.writeValueAsString(tasks);
         JsonNode json = mapper.readTree(serialized);
@@ -38,6 +39,8 @@ class PlanViewsSerializationTests {
         assertThat(json.get(2).path("practiceSetId").asLong()).isEqualTo(9L);
         assertThat(json.get(3).path("kind").asText()).isEqualTo("XIAOMEI");
         assertThat(json.get(3).path("done").asBoolean()).isTrue();
+        assertThat(json.get(4).path("kind").asText()).isEqualTo("CLASS_NEXT");
+        assertThat(json.get(4).path("classId").asLong()).isEqualTo(12L);
 
         List<PlanResponses.WeekTask> deserialized = mapper.readValue(
                 serialized,

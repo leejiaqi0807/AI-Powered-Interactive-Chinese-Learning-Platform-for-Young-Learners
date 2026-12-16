@@ -10,7 +10,15 @@
     />
 
     <div ref="stageRef" class="focus-stage">
-      <template v-if="play">
+      <ClassLoadError
+        v-if="stale"
+        :title="t('classPlayer.activity.loadErrorTitle')"
+        :message="saveError"
+        :back-to="lessonRoute"
+        :back-label="t('common.openLesson')"
+        :on-retry="reloadActivity"
+      />
+      <template v-else-if="play">
         <DataNotice
           :error="completionNeedsCheck && !saving ? t('classPlayer.activity.saveUnconfirmed') : actionError"
           :on-retry="completionNeedsCheck && !saving ? complete : undefined"
@@ -38,6 +46,7 @@
           :key="`m-${run}`"
           :title="play.title"
           :activity-id="play.id"
+          :revision="play.revision"
           :lesson-title="play.lessonTitle"
           :words="play.words"
           :meanings="play.meanings"
@@ -45,6 +54,7 @@
           :done="done"
           @outcome="finished"
           @busy="saving = $event"
+          @stale="failure = { reason: $event }"
           @error="matchingError = $event"
         />
 
@@ -130,12 +140,13 @@ import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import { CLASS_ACTIVITY_TYPES, type ActivityOutcome, type ActivityPlay } from '@/types/classes'
+import { CLASS_ACTIVITY_TYPES, type ActivityOutcome } from '@/types/classes'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { classActivityRoute, classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatList, ratioPercent } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import '@/styles/classes.css'
 
@@ -150,6 +161,8 @@ const { failure, error: saveError } = useRequestFailure((reason) =>
   resolveApiError(reason, t('classPlayer.activity.saveError')),
 )
 const actionError = computed(() => matchingError.value ?? saveError.value)
+const stale = computed(() => hasServerMessage(failure.value?.reason, SERVER_MESSAGE.ACTIVITY_CHANGED))
+const submission = retryableSubmission()
 
 const routeClassId = computed(() => parseRecordId(route.params.classId))
 const routeLessonId = computed(() => parseRecordId(route.params.lessonId))
@@ -206,14 +219,22 @@ const run = ref(0)
 onBeforeUnmount(() => {
   run.value++
 })
-watch(activity, () => {
+function resetRun(): void {
   run.value++
+  submission.reset()
   phase.value = 'playing'
   completionNeedsCheck.value = false
   saving.value = false
   matchingError.value = null
   failure.value = null
-})
+}
+watch(activity, resetRun)
+
+function reloadActivity(): void {
+  resetRun()
+  resource.replace(null)
+  void resource.reload()
+}
 
 /** The activities of the lesson done so far: half an activity while on it, the whole one once finished. */
 const progress = computed(() => {
@@ -240,20 +261,6 @@ function finished({ lessonCompletedNow }: ActivityOutcome): void {
   phase.value = lessonCompletedNow ? 'lesson-completed' : 'done'
 }
 
-async function checkCompletion(current: ActivityPlay, isCurrent: () => boolean): Promise<void> {
-  const lesson = await studentClassesApi.lesson(current.lessonId).catch(() => null)
-  if (!isCurrent() || !lesson?.available || lesson.archived || lesson.classId !== current.classId) return
-  const step = lesson.activities.find((activity) => activity.type === current.type && activity.id === current.id)
-  if (!step) return
-  completionNeedsCheck.value = false
-  if (step.done) {
-    // The stored result confirms this activity. Only the write response can say this visit completed the lesson.
-    phase.value = 'done'
-  } else {
-    failure.value = { reason: null }
-  }
-}
-
 async function complete(): Promise<void> {
   const current = play.value
   if (!current || saving.value || done.value) return
@@ -262,18 +269,17 @@ async function complete(): Promise<void> {
   const isCurrent = () => version === run.value && session === getAuthSessionVersion()
   saving.value = true
   failure.value = null
+  completionNeedsCheck.value = false
   try {
-    if (completionNeedsCheck.value) {
-      await checkCompletion(current, isCurrent)
-    } else {
-      const result = await studentClassesApi.completeActivity(current.type, current.id)
-      if (isCurrent()) finished(result)
-    }
+    // An earlier play may already have marked this step done. Only this run's receipt confirms its outcome.
+    const result = await submission.send([current.type, current.id, current.revision], (id) =>
+      studentClassesApi.completeActivity(current.type, current.id, current.revision, id),
+    )
+    if (isCurrent()) finished(result)
   } catch (reason) {
     if (!isCurrent()) return
     if (isWriteOutcomeUnknown(reason)) {
       completionNeedsCheck.value = true
-      await checkCompletion(current, isCurrent)
     } else {
       failure.value = { reason }
     }

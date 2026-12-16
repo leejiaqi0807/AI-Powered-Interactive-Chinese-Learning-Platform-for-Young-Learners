@@ -306,6 +306,21 @@ describe('AccountSettingsPage', () => {
     }
   })
 
+  it('allows cancellation but no new email links while delivery is paused', async () => {
+    accountOpsApi.settings.mockResolvedValue(
+      settings({ pendingEmail: 'new@example.com', emailDeliveryAvailable: false }),
+    )
+    accountOpsApi.cancelEmailChange.mockResolvedValue(null)
+    const wrapper = await mountPage(document.body)
+    expect(wrapper.get('[data-testid="account-change-email"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="account-email-resend"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="account-email-cancel"]').trigger('click')
+    await flushPromises()
+    expect(accountOpsApi.cancelEmailChange).toHaveBeenCalledWith(11)
+    expect(wrapper.find('[data-testid="account-email-pending"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('#account-email').element)
+  })
+
   it('sends the link of a waiting email change again, or cancels the change', async () => {
     accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'amira.new@example.com' }))
     const resend = deferred<{ pendingEmail: string; pendingChangeId: number }>()

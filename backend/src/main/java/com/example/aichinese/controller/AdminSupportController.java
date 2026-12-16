@@ -2,6 +2,7 @@ package com.example.aichinese.controller;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.core.io.Resource;
@@ -66,16 +67,18 @@ public class AdminSupportController {
     @PostMapping("/{id}/solve")
     public ApiResponse<SupportRequestDetailResponse> solve(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long id, @RequestParam(required = false) Long lastMessageId) {
-        return ApiResponse.success("Marked as solved.", supportService.solve(currentUser, id, lastMessageId));
+            @PathVariable Long id, @RequestParam(required = false) Long lastMessageId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        return ApiResponse.success("Marked as solved.", supportService.solve(currentUser, id, lastMessageId, expectedUpdatedAt));
     }
 
     /** Reopens a solved request (the Undo of "Mark as solved"): back to Answered after a reply, otherwise Open. */
     @PostMapping("/{id}/reopen")
     public ApiResponse<SupportRequestDetailResponse> reopen(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long id) {
-        return ApiResponse.success("Request reopened.", supportService.reopen(currentUser, id));
+            @PathVariable Long id,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        return ApiResponse.success("Request reopened.", supportService.reopen(currentUser, id, expectedUpdatedAt));
     }
 
     @StoredFileResponse

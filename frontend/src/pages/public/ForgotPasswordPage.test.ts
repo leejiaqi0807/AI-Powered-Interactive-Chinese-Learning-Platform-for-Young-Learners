@@ -4,11 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { deferred, toastMessageStub } from '@/test/helpers'
 import { storageKeys } from '@/utils/storage'
 
-const mocks = vi.hoisted(() => ({ forgotPassword: vi.fn() }))
+const mocks = vi.hoisted(() => ({ forgotPassword: vi.fn(), platformSettings: vi.fn() }))
 
 vi.mock('vue-router', async () => ({ RouterLink: (await import('@/test/helpers')).routerLinkStub }))
 
-vi.mock('@/api/services', () => ({ authApi: { forgotPassword: mocks.forgotPassword } }))
+vi.mock('@/api/services', () => ({
+  authApi: { forgotPassword: mocks.forgotPassword },
+  publicApi: { platformSettings: mocks.platformSettings },
+}))
 
 import ForgotPasswordPage from './ForgotPasswordPage.vue'
 
@@ -34,11 +37,27 @@ async function send(wrapper: VueWrapper): Promise<void> {
 }
 
 beforeEach(() => {
+  mocks.platformSettings.mockResolvedValue({ emailDeliveryAvailable: true })
   mocks.forgotPassword.mockReset()
   mocks.forgotPassword.mockResolvedValue(undefined)
 })
 
 describe('ForgotPasswordPage (FRAUTH04)', () => {
+  it('blocks a paused reset and checks availability again without sending a link', async () => {
+    mocks.platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
+    window.sessionStorage.setItem(storageKeys.recoveryEmail, 'mei@example.com')
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.get(SUBMIT).attributes('disabled')).toBeDefined()
+    await send(wrapper)
+    await wrapper.get('#forgot-paused button').trigger('click')
+    await flushPromises()
+    expect(mocks.forgotPassword).not.toHaveBeenCalled()
+    expect(wrapper.get(SUBMIT).attributes('disabled')).toBeUndefined()
+    await send(wrapper)
+    expect(mocks.forgotPassword).toHaveBeenCalledWith('mei@example.com')
+  })
+
   it('starts with the address typed on the sign-in page, read once', () => {
     window.sessionStorage.setItem(storageKeys.recoveryEmail, 'mei@example.com')
 

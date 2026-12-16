@@ -19,6 +19,8 @@ const supportApi = vi.hoisted(() => ({
 }))
 
 vi.mock('@/api/ops', () => ({ adminSupportApi: supportApi }))
+const platformSettings = vi.hoisted(() => vi.fn())
+vi.mock('@/api/services', () => ({ publicApi: { platformSettings } }))
 
 import AdminSupportPage from './AdminSupportPage.vue'
 
@@ -91,6 +93,7 @@ const replyInput = (wrapper: VueWrapper) => wrapper.get<HTMLTextAreaElement>('[d
 
 describe('AdminSupportPage', () => {
   beforeEach(() => {
+    platformSettings.mockResolvedValue({ emailDeliveryAvailable: true })
     Object.values(supportApi).forEach((mock) => mock.mockReset())
     supportApi.queue.mockImplementation(async (status: SupportStatus) =>
       queueOf(status, status === 'OPEN' ? [summary(), visitor] : []),
@@ -383,7 +386,7 @@ describe('AdminSupportPage', () => {
     expect(send().attributes('disabled')).toBeDefined()
   })
 
-  it('starts the reply clean on another request', async () => {
+  it('keeps unsent drafts separate while switching between requests', async () => {
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
 
     await wrapper.get('[data-testid="admin-support-reply"]').setValue('Half a reply')
@@ -392,6 +395,10 @@ describe('AdminSupportPage', () => {
 
     expect(replyInput(wrapper).element.value).toBe('')
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
+    await replyInput(wrapper).setValue('A different draft')
+    await router.replace({ query: { request: '41' } })
+    await flushPromises()
+    expect(replyInput(wrapper).element.value).toBe('Half a reply')
     expect(supportApi.reply).not.toHaveBeenCalled()
   })
 
@@ -413,9 +420,8 @@ describe('AdminSupportPage', () => {
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="admin-support-solve"]').exists()).toBe(false)
-    const undo = wrapper.get('[data-testid="toast"] .toast-action')
-    expect(undo.text()).toBe('Undo')
-    await undo.trigger('click')
+    expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
+    await wrapper.get('[data-testid="admin-support-reopen"]').trigger('click')
     await flushPromises()
     expect(supportApi.solve).toHaveBeenCalledTimes(1)
     expect(supportApi.reopen).toHaveBeenCalledTimes(1)
@@ -487,6 +493,20 @@ describe('AdminSupportPage', () => {
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
+  it('keeps a visitor reply editable while mail is paused and checks availability without sending it', async () => {
+    platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
+    await replyInput(wrapper).setValue('First draft')
+    const send = wrapper.get('[data-testid="admin-support-send"]')
+    expect(send.attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="admin-support-solve"]').text()).toBe('Solve without sending')
+    await wrapper.get('#support-email-paused button').trigger('click')
+    await flushPromises()
+    expect(replyInput(wrapper).element.value).toBe('First draft')
+    expect(send.attributes('disabled')).toBeUndefined()
+    expect(supportApi.reply).not.toHaveBeenCalled()
+  })
+
   it('speaks of a visitor by email and marks the request solved with Undo (A1.08)', async () => {
     supportApi.solve.mockResolvedValue(solved(visitor))
     supportApi.reopen.mockResolvedValue(detailOf(visitor))
@@ -502,7 +522,7 @@ describe('AdminSupportPage', () => {
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
     await flushPromises()
 
-    expect(supportApi.solve).toHaveBeenCalledWith(42, 1)
+    expect(supportApi.solve).toHaveBeenCalledWith(42, 1, now)
     const toast = wrapper.get('[data-testid="toast"]')
     expect(toast.get('span').text()).toBe('#1042 marked as solved.')
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('Solved')
@@ -514,14 +534,16 @@ describe('AdminSupportPage', () => {
     // Undo reopens it: the request is open again, with an empty reply box.
     await toast.get('.toast-action').trigger('click')
     await flushPromises()
-    expect(supportApi.reopen).toHaveBeenCalledWith(42)
+    expect(supportApi.reopen).toHaveBeenCalledWith(42, now)
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
     expect(replyInput(wrapper).element.value).toBe('')
     expect(supportApi.queue).toHaveBeenCalledTimes(3)
   })
 
   it('undoes a solve without replacing another request opened since', async () => {
-    supportApi.solve.mockResolvedValue(solved(summary()))
+    const closed = solved(summary())
+    closed.request.updatedAt = '2026-05-20T09:00:00Z'
+    supportApi.solve.mockResolvedValue(closed)
     supportApi.reopen.mockResolvedValue(detailOf(summary({ status: 'ANSWERED' })))
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
 
@@ -532,7 +554,7 @@ describe('AdminSupportPage', () => {
     await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
     await flushPromises()
 
-    expect(supportApi.reopen).toHaveBeenCalledWith(41)
+    expect(supportApi.reopen).toHaveBeenCalledWith(41, closed.request.updatedAt)
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1042')
   })
 
@@ -602,7 +624,7 @@ describe('AdminSupportPage', () => {
 
     await wrapper.get('[data-testid="admin-support-reopen"]').trigger('click')
     await flushPromises()
-    expect(supportApi.reopen).toHaveBeenCalledWith(55)
+    expect(supportApi.reopen).toHaveBeenCalledWith(55, now)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('#1055 reopened.')
     expect(wrapper.find('[data-testid="admin-support-reply"]').exists()).toBe(true)
 

@@ -3,7 +3,7 @@
     <FocusTopBar
       :label="t('classes.lessonQuiz')"
       :close-label="t('classPlayer.quiz.leaveLabel')"
-      :close-disabled="submitting || leaving"
+      :close-disabled="submitting || leaving || reloading"
       :progress="topProgress"
       @close="requestLeave"
     />
@@ -22,15 +22,18 @@
       @retry-lesson="readLesson"
     />
 
-    <!-- An attempt in progress (keyed by attemptId so each attempt mounts with fresh local state) -->
+    <!-- Reset local fields only once the replacement session has loaded successfully. -->
     <QuizAttemptStage
       v-else-if="activeSession"
-      :key="activeSession.attemptId"
+      :key="`${activeSession.attemptId}-${reloadCount}`"
       :error="actionError"
+      :conflict="actionStatus === 409 || reloadFailed"
       :session="activeSession"
       :leave-open="leaveOpen"
-      :leaving="leaving"
+      :leaving="leaving || reloading"
       @failure="actionFailure = $event"
+      @saved="attemptVersion = $event"
+      @reload="reloadAttempt"
       @progress="attemptProgress = $event"
       @submitting="submitting = $event"
       @submitted="onSubmitted"
@@ -129,7 +132,11 @@ const opening = shallowRef<{ id: number; result: boolean } | null>(null)
 const justSubmitted = ref(false)
 const submitting = ref(false)
 const attemptProgress = ref(0)
-const { failure: actionFailure, error: actionError } = useRequestFailure()
+const attemptVersion = ref('')
+const reloadCount = ref(0)
+const reloading = ref(false)
+const reloadFailed = ref(false)
+const { failure: actionFailure, error: actionError, errorStatus: actionStatus } = useRequestFailure()
 const leaveOpen = ref(false)
 const leaving = ref(false)
 const discardedTarget = ref<RouteLocationRaw | null>(null)
@@ -188,6 +195,8 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
   }
   if (opening.value?.id === id && opening.value.result === readResult) return
   const version = ++viewVersion
+  reloading.value = false
+  reloadFailed.value = false
   submitting.value = false
   attemptProgress.value = 0
   leaveOpen.value = false
@@ -203,12 +212,36 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
     const next = readResult ? await studentClassesApi.quizResult(id) : await studentClassesApi.startQuiz(id)
     if (!ownsView(version)) return
     attempt.value = next
+    if ('answers' in next) attemptVersion.value = next.updatedAt
     justSubmitted.value = false
     void readLesson(next.quiz.lessonId)
   } catch (reason) {
     if (ownsView(version)) actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
   } finally {
     if (ownsView(version)) opening.value = null
+  }
+}
+
+async function reloadAttempt(): Promise<void> {
+  const current = activeSession.value
+  if (!current || submitting.value || leaving.value || reloading.value || account !== getAuthSessionVersion()) return
+  const version = viewVersion
+  reloading.value = true
+  try {
+    const next = await studentClassesApi.attemptState(current.attemptId)
+    if (!ownsView(version)) return
+    actionFailure.value = null
+    reloadFailed.value = false
+    reloadCount.value++
+    attempt.value = next
+    if ('answers' in next) attemptVersion.value = next.updatedAt
+    void readLesson(next.quiz.lessonId)
+  } catch (reason) {
+    if (!ownsView(version)) return
+    reloadFailed.value = true
+    actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
+  } finally {
+    if (ownsView(version)) reloading.value = false
   }
 }
 
@@ -226,7 +259,7 @@ function onSubmitted(next: QuizResult): void {
 }
 
 function requestLeave(): void {
-  if (submitting.value || leaving.value) return
+  if (submitting.value || leaving.value || reloading.value) return
   if (activeSession.value) leaveOpen.value = true
   else openPage(lessonRoute.value)
 }
@@ -239,7 +272,7 @@ async function leave(): Promise<void> {
   leaving.value = true
   actionFailure.value = null
   try {
-    await studentClassesApi.discardAttempt(current.attemptId)
+    await studentClassesApi.discardAttempt(current.attemptId, attemptVersion.value)
   } catch (reason) {
     if (ownsView(version)) {
       actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.leaveError') }

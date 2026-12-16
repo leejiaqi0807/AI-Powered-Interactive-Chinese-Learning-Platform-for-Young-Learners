@@ -118,6 +118,13 @@ export interface PlanStep {
 
 /** One of this week's to-dos: a discriminated union keyed by `kind`. */
 type WeekTask =
+  | {
+      readonly kind: 'CLASS_NEXT'
+      readonly classId: number
+      readonly lessonId: number
+      readonly title: string
+      readonly classTitle: string
+    }
   | { readonly kind: 'LEARN_DONE'; readonly title: string; readonly doneOn: string }
   | {
       readonly kind: 'LEARN_NEXT'

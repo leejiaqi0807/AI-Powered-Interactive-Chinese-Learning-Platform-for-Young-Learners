@@ -47,17 +47,9 @@ public class ClassProgressService {
         if (quiz == null || !quiz.submitted()) {
             return new QuizHistory(0, null, null);
         }
-        var scores = quizAttemptRepository.findSubmittedScores(student.getId(), quiz.quizId());
-        Long bestAttemptId = null;
-        Integer bestPercent = null;
-        for (var row : scores) {
-            int percent = QuizScoring.percentage(row.score(), row.maxScore());
-            if (bestPercent == null || percent > bestPercent) {
-                bestPercent = percent;
-                bestAttemptId = row.attemptId();
-            }
-        }
-        return new QuizHistory(scores.size(), bestAttemptId, bestPercent);
+        return quizAttemptRepository.bestSubmittedScore(student.getId(), quiz.quizId())
+                .map(best -> new QuizHistory(best.getSubmittedCount(), best.getAttemptId(), best.getPercentScore()))
+                .orElseGet(() -> new QuizHistory(0, null, null));
     }
 
     /** Live activities and the lesson quiz. A video can start a lesson but never counts as a step. */

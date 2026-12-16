@@ -64,7 +64,8 @@ describe('StudentQuizAttemptPage', () => {
       'Lesson quiz',
     ])
     const summary = wrapper.get('[data-testid="quiz-result"]')
-    expect(summary.text()).toContain('Submitted 18 May')
+    expect(summary.get('time').attributes('datetime')).toBe('2026-05-18T10:04:00')
+    expect(summary.text()).toContain('Submitted 18 May 2026, 10:04 AM')
     // Not the best attempt (that one scored 100%): its own score, plainly.
     expect(summary.get('dt').text()).toBe('Score')
     expect(summary.get('dd').text()).toBe('1 out of 2 (50%)')

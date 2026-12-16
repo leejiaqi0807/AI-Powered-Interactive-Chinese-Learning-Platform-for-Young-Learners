@@ -123,15 +123,7 @@
                   }}
                 </RouterLink>
               </div>
-              <RouterLink
-                v-if="bestAttempt"
-                class="btn btn-link student-lesson-best-link"
-                :to="bestAttempt"
-                data-testid="quiz-best"
-              >
-                <IconGlyph name="history" :size="16" />{{ t('studentClasses.lesson.bestResult') }}
-                <IconGlyph name="chevronRight" :size="16" />
-              </RouterLink>
+              <LessonQuizResults v-if="quiz.bestAttemptId" :key="quiz.id" :quiz="quiz" />
             </template>
           </section>
         </div>
@@ -178,6 +170,10 @@
         :back-label="t('classes.openClass')"
         @retry="resource.reload"
       />
+      <section v-if="lesson && !lesson.available && quiz?.bestAttemptId" class="panel student-lesson-quiz">
+        <h2 class="card-title">{{ t('classes.lessonQuiz') }}</h2>
+        <LessonQuizResults :key="quiz.id" :quiz="quiz" />
+      </section>
     </template>
   </div>
 </template>
@@ -191,6 +187,7 @@ import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import ClassPageHeader from '@/components/classes/ClassPageHeader.vue'
 import KeyPhraseCards from '@/components/classes/KeyPhraseCards.vue'
 import LessonVideo from '@/components/classes/LessonVideo.vue'
+import LessonQuizResults from '@/components/classes/LessonQuizResults.vue'
 import ReportProblemDialog from '@/components/classes/ReportProblemDialog.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
@@ -290,13 +287,6 @@ const nextAction = computed(() => {
   }
   return { to: classRoute.value, label: t('classes.openClass') }
 })
-
-/** The attempt with the best score: "See best result" (a later, lower retake does not replace it). */
-const bestAttempt = computed(() =>
-  quiz.value?.bestAttemptId
-    ? { name: 'student-quiz-attempt', params: { quizId: quiz.value.id, attemptId: quiz.value.bestAttemptId } }
-    : null,
-)
 
 /** The row itself supplies the activity name, type and status. Its tooltip describes the action. */
 function activityLink(activity: StudentLesson['activities'][number]) {

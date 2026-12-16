@@ -65,10 +65,11 @@ public class AdminUsersController {
     public ApiResponse<AdminUserDetailResponse> deactivate(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long id,
-            @Valid @RequestBody AdminDeactivationRequest request) {
+            @Valid @RequestBody AdminDeactivationRequest request,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success(
                 "User deactivated.",
-                adminUserService.deactivate(currentUser, id, request.reason()));
+                adminUserService.deactivate(currentUser, id, request.reason(), expectedUpdatedAt));
     }
 
     /** Runs at once and needs no reason, so the body may be left out; a reason given is audited. */
@@ -76,10 +77,11 @@ public class AdminUsersController {
     public ApiResponse<AdminUserDetailResponse> reactivate(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long id,
-            @Valid @RequestBody(required = false) AdminReactivationRequest request) {
+            @Valid @RequestBody(required = false) AdminReactivationRequest request,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success(
                 "User reactivated.",
-                adminUserService.reactivate(currentUser, id, request == null ? null : request.reason()));
+                adminUserService.reactivate(currentUser, id, request == null ? null : request.reason(), expectedUpdatedAt));
     }
 
     @GetMapping("/admin-invites")

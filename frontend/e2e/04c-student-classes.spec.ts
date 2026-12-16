@@ -313,7 +313,9 @@ test.describe('Classes', () => {
     await other.goto(page.url())
     await expect(other.getByRole('radio').first()).toBeChecked()
     const saved = other.waitForResponse(
-      (response) => /\/quiz-attempts\/\d+\/answers$/.test(response.url()) && response.request().method() === 'PUT',
+      (response) =>
+        /\/quiz-attempts\/\d+\/answers$/.test(new URL(response.url()).pathname) &&
+        response.request().method() === 'PUT',
     )
     await other.getByRole('radio').nth(1).click()
     expect((await saved).ok()).toBe(true)
@@ -323,10 +325,8 @@ test.describe('Classes', () => {
     const rejected = page.waitForResponse(/\/quiz-attempts\/\d+\/submit$/)
     await submit.click()
     expect((await rejected).status()).toBe(409)
-    await expect(page.getByTestId('quiz-submit-error')).toHaveText(
-      'Your answers changed. Reload the quiz before submitting.',
-    )
-    await page.reload()
+    await expect(page.getByRole('alert')).toContainText('Your answers changed. Reload the quiz before submitting.')
+    await page.getByRole('button', { name: 'Reload saved answers' }).click()
     await expect(page.getByRole('radio').nth(1)).toBeChecked()
     await page.getByRole('button', { name: 'Leave the quiz' }).click()
     const dialog = await expectLeaveStep(page, 'Leave the quiz?', 'Leave')
@@ -379,6 +379,16 @@ test.describe('Classes', () => {
     await expect(quiz).toContainText('100%')
     await expect(quiz.getByRole('link', { name: 'Retake quiz' })).toBeVisible()
 
+    await quiz.getByTestId('quiz-history').click()
+    const history = quiz.getByTestId('quiz-history-list').getByRole('link')
+    await expect(history.first()).toContainText('100%')
+    await expect(history.nth(1)).toContainText('80%')
+    await expect(history.last()).toContainText('60%')
+    const oldestDate = await history.last().locator('time').innerText()
+    await history.last().click()
+    await expect(page.getByRole('definition')).toHaveText('3 out of 5 (60%)')
+    await expect(page.getByTestId('quiz-result').locator('time')).toHaveText(`Submitted ${oldestDate}`)
+    await page.goBack()
     // "See best result" opens the attempt with the best score, inside the shell.
     await quiz.getByRole('link', { name: 'See best result' }).click()
     await expect(page).toHaveURL(/\/student\/quiz\/\d+\/attempts\/\d+$/)

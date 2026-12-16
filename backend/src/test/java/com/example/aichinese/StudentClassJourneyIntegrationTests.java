@@ -150,6 +150,10 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.enrolment.requestId").value(first));
         mockMvc.perform(api.authPost(path + "/leave", student).param("expectedEnrolmentId", original))
                 .andExpect(status().isOk());
+        // A late retry must not silently undo the learner's decision to leave.
+        mockMvc.perform(api.authPost(path + "/join", student).param("requestId", first))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(path, student)).andExpect(jsonPath("$.data.joined").value(false));
         mockMvc.perform(api.authPost(path + "/join", student).param("requestId", second))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.requestId").value(second));
@@ -199,6 +203,47 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(attemptId));
         mockMvc.perform(api.authGet(STUDENT + "/quiz-attempts/" + attemptId, studentToken))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void classActivitiesUseThePublishedContentAndCountEachRunOnlyOnce() throws Exception {
+        PublishedClass course = api.publishedClass(api.adminToken(), "Revision " + uniqueSuffix());
+        String learner = api.registerStudent(uniqueEmail("activity-version"));
+        api.join(learner, course.classId());
+        JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + course.lessonId(), learner))
+                .andExpect(status().isOk()).andReturn());
+        Long cards = activityIds(lesson).get("FLASHCARDS");
+        String path = STUDENT + "/activities/flashcards/" + cards;
+        String before = api.data(mockMvc.perform(api.authGet(path, learner)).andReturn()).required("revision").asText();
+        // This activity uses the key phrases of the lesson. A publication keeps its activity ID.
+        jdbc.update("update lesson_key_phrases set meaning = 'Updated' where lesson_id = ?", course.lessonId());
+        mockMvc.perform(api.authPost(path + "/complete", learner).param("expectedRevision", before))
+                .andExpect(status().isConflict());
+        assertStepsDone(learner, course.lessonId(), 0);
+        String after = api.data(mockMvc.perform(api.authGet(path, learner)).andReturn()).required("revision").asText();
+        String operation = java.util.UUID.randomUUID().toString();
+        for (int retry = 0; retry < 2; retry++) {
+            mockMvc.perform(api.authPost(path + "/complete", learner).param("expectedRevision", after)
+                            .param("operationId", operation))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.done").value(true));
+        }
+        assertThat(jdbc.queryForObject("""
+                select times_completed from class_activity_completions
+                where activity_type = 'FLASHCARDS' and activity_id = ?
+                """, Integer.class, cards)).isEqualTo(1);
+        String board = STUDENT + "/activities/matching/" + activityIds(lesson).get("MATCHING");
+        JsonNode play = api.data(mockMvc.perform(api.authGet(board, learner)).andReturn());
+        var pairs = List.of(new ChosenPair(wordId(play, "你好"), "hello"), new ChosenPair(wordId(play, "再见"), "goodbye"));
+        mockMvc.perform(api.jsonPost(board + "/check", learner, Map.of("pairs", pairs)).param("expectedRevision", before))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(board + "/hint", learner, Map.of("wordId", wordId(play, "你好")))
+                        .param("expectedRevision", before))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.jsonPost(board + "/check", learner, Map.of("pairs", pairs))
+                        .param("expectedRevision", play.required("revision").asText())
+                        .param("operationId", java.util.UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.done").value(true));
+        assertStepsDone(learner, course.lessonId(), 2);
     }
 
     @Test
@@ -323,6 +368,56 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.quiz.attemptCount").value(4))
                 .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(tiedId))
                 .andExpect(jsonPath("$.data.quiz.inProgress").value(true));
+
+        String history = STUDENT + "/quizzes/" + quizId + "/attempts";
+        mockMvc.perform(api.authGet(history, studentToken).param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalItems").value(4))
+                .andExpect(jsonPath("$.data.items[0].attemptId").value(tiedId))
+                .andExpect(jsonPath("$.data.items[0].submittedAt").isString())
+                .andExpect(jsonPath("$.data.items[1].percent").value(80));
+        mockMvc.perform(api.authGet(history, studentToken).param("size", "2").param("page", "1"))
+                .andExpect(jsonPath("$.data.items[0].attemptId").value(bestAttemptId))
+                .andExpect(jsonPath("$.data.items[1].attemptId").value(firstAttemptId));
+        String other = api.registerStudent(uniqueEmail("history-other"));
+        mockMvc.perform(api.authGet(history, other)).andExpect(status().isConflict());
+        api.join(other, classId);
+        mockMvc.perform(api.authGet(history, other)).andExpect(jsonPath("$.data.totalItems").value(0));
+        mockMvc.perform(api.authPost(STUDENT + "/" + classId + "/leave", studentToken)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(history, studentToken)).andExpect(status().isConflict());
+    }
+
+    @Test
+    void anOldTabCannotOverwriteClearOrDiscardNewerQuizAnswers() throws Exception {
+        PublishedClass course = api.publishedClass(api.adminToken(), "Shared quiz " + uniqueSuffix());
+        String learner = api.registerStudent(uniqueEmail("shared-quiz"));
+        JsonNode session = api.startQuiz(learner, course.quizId());
+        long id = session.required("attemptId").asLong();
+        String before = session.required("updatedAt").asText();
+        String path = STUDENT + "/quiz-attempts/" + id;
+        JsonNode question = session.required("questions").get(1);
+        long questionId = question.required("id").asLong();
+        var answer = Map.of("questionId", questionId, "answerText", "newer");
+        String saved = api.data(mockMvc.perform(api.saveAnswer(learner, id, answer).param("expectedUpdatedAt", before))
+                .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
+        assertThat(saved).isNotEqualTo(before);
+        mockMvc.perform(api.saveAnswer(learner, id, Map.of("questionId", questionId, "answerText", "older"))
+                        .param("expectedUpdatedAt", before))
+                .andExpect(status().isConflict());
+        String clear = path + "/answers/" + questionId;
+        mockMvc.perform(api.authDelete(clear, learner).param("expectedUpdatedAt", before)).andExpect(status().isConflict());
+        mockMvc.perform(api.authDelete(path, learner).param("expectedUpdatedAt", before)).andExpect(status().isConflict());
+        String other = api.registerStudent(uniqueEmail("unrelated-quiz"));
+        mockMvc.perform(api.authGet(path + "/state", other)).andExpect(status().isNotFound());
+        JsonNode resumed = api.data(mockMvc.perform(api.authGet(path + "/state", learner))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.submittedAt").doesNotExist()).andReturn());
+        assertThat(resumed.required("answers").get(0).required("answerText").asText()).isEqualTo("newer");
+        assertThat(resumed.required("updatedAt").asText()).isEqualTo(saved);
+        String cleared = api.data(mockMvc.perform(api.authDelete(clear, learner).param("expectedUpdatedAt", saved))
+                .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
+        assertThat(cleared).isNotEqualTo(saved);
+        mockMvc.perform(api.authDelete(path, learner).param("expectedUpdatedAt", cleared)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(path + "/state", learner)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -462,6 +557,10 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         assertThat(fresh.path("answers")).isEmpty();
         long submittedId = api.submitQuiz(studentToken, published.quizId(), true, "hǎo").path("attemptId").asLong();
         assertThat(submittedId).isEqualTo(fresh.path("attemptId").asLong());
+        mockMvc.perform(api.authGet(STUDENT + "/quiz-attempts/" + submittedId + "/state", studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.attemptId").value(submittedId))
+                .andExpect(jsonPath("$.data.submittedAt").isString());
         mockMvc.perform(api.authDelete(STUDENT + "/quiz-attempts/" + submittedId, studentToken))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This quiz attempt has already been submitted."));

@@ -247,6 +247,7 @@ import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/use
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { practiceSetRoute } from '@/config/practiceActivities'
+import { classLessonRoute } from '@/utils/classes'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
@@ -369,6 +370,14 @@ const tasks = computed<{ key: string; done: boolean; title: string; meta: string
             to: { name: 'student-learn-lesson', params: { lessonId: task.lessonId } },
           }
         }
+        case 'CLASS_NEXT':
+          return {
+            key,
+            done: false,
+            title: task.title,
+            meta: t('plan.page.classNext', { title: task.classTitle }),
+            to: classLessonRoute(task.classId, task.lessonId),
+          }
         case 'PRACTICE':
           return {
             key,

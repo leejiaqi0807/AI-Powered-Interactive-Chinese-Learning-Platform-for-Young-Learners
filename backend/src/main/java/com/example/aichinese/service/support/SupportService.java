@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -244,6 +245,7 @@ public class SupportService {
         if (isAutoCloseDue(request, LocalDateTime.now())) {
             refreshWithWriteLock(request);
             expireIfDue(request);
+            requestRepository.flush();
         }
         return toDetail(request);
     }
@@ -361,15 +363,19 @@ public class SupportService {
 
     /** Marks the request solved, answered or not; solving it again changes nothing. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public SupportRequestDetailResponse solve(SecurityUserDetails currentUser, Long requestId, Long lastMessageId) {
+    public SupportRequestDetailResponse solve(SecurityUserDetails currentUser, Long requestId, Long lastMessageId,
+            Instant expectedUpdatedAt) {
         LockedSupportWrite locked = lockForWrite(currentUser, requestId);
         User agent = locked.agent();
         SupportRequest request = locked.request();
+        requireUnchanged(request, expectedUpdatedAt);
         if (request.getStatus() == SupportRequestStatus.SOLVED) {
+            requestRepository.flush();
             return toDetail(request);
         }
         checkLastMessage(requestId, lastMessageId);
         request.markSolved(SupportClosedBy.SUPPORT, LocalDateTime.now());
+        requestRepository.flush();
         auditLogService.record(agent, "SUPPORT_REQUEST_SOLVED", target(request), null,
                 "Support marked request #" + request.getNumber() + " as solved.");
         return toDetail(request);
@@ -381,17 +387,26 @@ public class SupportService {
      * when that time has passed.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public SupportRequestDetailResponse reopen(SecurityUserDetails currentUser, Long requestId) {
+    public SupportRequestDetailResponse reopen(SecurityUserDetails currentUser, Long requestId, Instant expectedUpdatedAt) {
         LockedSupportWrite locked = lockForWrite(currentUser, requestId);
         User agent = locked.agent();
         SupportRequest request = locked.request();
+        requireUnchanged(request, expectedUpdatedAt);
         if (request.getStatus() != SupportRequestStatus.SOLVED) {
             throw new ResponseStatusException(CONFLICT, "Only a solved request can be reopened.");
         }
         request.reopen(LocalDateTime.now());
+        requestRepository.flush();
         auditLogService.record(agent, "SUPPORT_REQUEST_REOPENED", target(request), null,
                 "Support reopened request #" + request.getNumber() + ".");
         return toDetail(request);
+    }
+
+    /** A solve/reopen cycle can leave the same status and last message but invalidate an earlier Undo. */
+    private static void requireUnchanged(SupportRequest request, Instant expectedUpdatedAt) {
+        if (expectedUpdatedAt != null && !request.matchesUpdateTime(expectedUpdatedAt)) {
+            throw new ResponseStatusException(CONFLICT, "This request changed. Review its latest status before continuing.");
+        }
     }
 
     public StoredFileDownload attachment(Long messageId) {

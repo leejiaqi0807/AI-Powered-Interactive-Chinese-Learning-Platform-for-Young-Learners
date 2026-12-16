@@ -1,5 +1,6 @@
 package com.example.aichinese.controller;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.core.io.Resource;
@@ -125,27 +126,44 @@ public class StudentClassController {
     public ApiResponse<LessonResponses.ActivityOutcome> completeActivity(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable String type,
-            @PathVariable Long activityId) {
-        return ApiResponse.success("Activity completed.", activities.complete(currentUser, type, activityId));
+            @PathVariable Long activityId,
+            @RequestParam(required = false) String expectedRevision,
+            @RequestParam(required = false) UUID operationId) {
+        return ApiResponse.success("Activity completed.",
+                activities.complete(currentUser, type, activityId, expectedRevision, operationId));
     }
 
     @PostMapping("/activities/matching/{activityId}/check")
     public ApiResponse<LessonResponses.ActivityOutcome> checkMatching(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long activityId,
+            @RequestParam(required = false) String expectedRevision,
+            @RequestParam(required = false) UUID operationId,
             @Valid @RequestBody ClassRequests.MatchingAnswer request) {
-        return ApiResponse.success("Pairs checked.", activities.checkMatching(currentUser, activityId, request));
+        return ApiResponse.success("Pairs checked.",
+                activities.checkMatching(currentUser, activityId, request, expectedRevision, operationId));
     }
 
     @PostMapping("/activities/matching/{activityId}/hint")
     public ApiResponse<LessonResponses.MatchHint> matchingHint(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long activityId,
+            @RequestParam(required = false) String expectedRevision,
             @Valid @RequestBody ClassRequests.MatchingHint request) {
-        return ApiResponse.success("Hint retrieved successfully.", activities.matchingHint(currentUser, activityId, request.wordId()));
+        return ApiResponse.success("Hint retrieved successfully.",
+                activities.matchingHint(currentUser, activityId, request.wordId(), expectedRevision));
     }
 
     // Lesson quizzes
+
+    @GetMapping("/quizzes/{quizId}/attempts")
+    public ApiResponse<PageResponse<LessonResponses.AttemptSummary>> quizHistory(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable Long quizId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size) {
+        return ApiResponse.success("Quiz results retrieved successfully.", quizzes.history(currentUser, quizId, page, size));
+    }
 
     @PostMapping("/quizzes/{quizId}/attempts")
     public ApiResponse<LessonResponses.QuizSession> startQuiz(
@@ -155,20 +173,21 @@ public class StudentClassController {
     }
 
     @PutMapping("/quiz-attempts/{attemptId}/answers")
-    public ApiResponse<LessonResponses.SavedAnswer> saveAnswer(
+    public ApiResponse<LessonResponses.AnswerChange> saveAnswer(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long attemptId,
+            @RequestParam(required = false) Instant expectedUpdatedAt,
             @Valid @RequestBody QuizSubmissionAnswerRequest request) {
-        return ApiResponse.success("Answer saved.", quizzes.saveAnswer(currentUser, attemptId, request));
+        return ApiResponse.success("Answer saved.", quizzes.saveAnswer(currentUser, attemptId, request, expectedUpdatedAt));
     }
 
     @DeleteMapping("/quiz-attempts/{attemptId}/answers/{questionId}")
-    public ApiResponse<Void> clearAnswer(
+    public ApiResponse<LessonResponses.AnswerChange> clearAnswer(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @PathVariable Long attemptId,
-            @PathVariable Long questionId) {
-        quizzes.clearAnswer(currentUser, attemptId, questionId);
-        return ApiResponse.success("Answer cleared.", null);
+            @PathVariable Long questionId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        return ApiResponse.success("Answer cleared.", quizzes.clearAnswer(currentUser, attemptId, questionId, expectedUpdatedAt));
     }
 
     @PostMapping("/quiz-attempts/{attemptId}/hint")
@@ -191,9 +210,17 @@ public class StudentClassController {
     @DeleteMapping("/quiz-attempts/{attemptId}")
     public ApiResponse<Void> discardQuizAttempt(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable Long attemptId) {
-        quizzes.discard(currentUser, attemptId);
+            @PathVariable Long attemptId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        quizzes.discard(currentUser, attemptId, expectedUpdatedAt);
         return ApiResponse.success("Quiz attempt discarded.", null);
+    }
+
+    @GetMapping("/quiz-attempts/{attemptId}/state")
+    public ApiResponse<LessonResponses.AttemptState> attemptState(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable Long attemptId) {
+        return ApiResponse.success("Quiz attempt retrieved successfully.", quizzes.state(currentUser, attemptId));
     }
 
     @GetMapping("/quiz-attempts/{attemptId}")

@@ -74,9 +74,10 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
                 .anyMatch(param -> "videoId".equals(param.path("name").textValue()) && param.path("required").asBoolean()));
 
         JsonNode weekTask = document.requiredAt("/components/schemas/WeekTask");
-        assertEquals(4, weekTask.required("oneOf").size());
+        assertEquals(5, weekTask.required("oneOf").size());
         assertEquals("kind", weekTask.requiredAt("/discriminator/propertyName").textValue());
-        assertEquals(4, weekTask.requiredAt("/discriminator/mapping").size());
+        assertEquals(5, weekTask.requiredAt("/discriminator/mapping").size());
+        assertTrue(weekTask.requiredAt("/discriminator/mapping").has("CLASS_NEXT"));
 
         JsonNode auditParams = paths.required("/api/v1/admin/audit-logs").requiredAt("/get/parameters");
         assertTrue(hasQueryParam(auditParams, "keyword"));

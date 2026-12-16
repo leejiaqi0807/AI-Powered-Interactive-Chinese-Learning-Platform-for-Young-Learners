@@ -20,6 +20,7 @@ public record AdminUserDetailResponse(
         /** True once the learner has permanently deleted their account (cannot be deactivated or reactivated). */
         boolean deleted,
         LocalDateTime joinedAt,
+        LocalDateTime updatedAt,
         /** The latest deactivation while the account is deactivated: who, when and why. */
         StatusChange deactivation,
         /** True when this is the signed-in admin's own account (it cannot be deactivated from here). */

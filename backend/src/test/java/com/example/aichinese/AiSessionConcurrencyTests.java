@@ -277,7 +277,7 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     private void endSession(String action) {
         switch (action) {
             case "deleted" -> deletion.delete(principal, principal.getUsername());
-            case "disabled" -> adminUsers.deactivate(principalFor(ADMIN_EMAIL), principal.getUserId(), "Test account no longer available");
+            case "disabled" -> adminUsers.deactivate(principalFor(ADMIN_EMAIL), principal.getUserId(), "Test account no longer available", null);
             case "signed_out" -> auth.logout(principal);
             default -> throw new AssertionError(action);
         }

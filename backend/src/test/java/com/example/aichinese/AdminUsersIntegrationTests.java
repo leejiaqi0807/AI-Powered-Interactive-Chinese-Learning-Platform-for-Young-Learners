@@ -185,6 +185,24 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .anyMatch(notification -> "Your account is active again".equals(notification.getTitle()));
     }
 
+    @Test
+    void staleAccessChangeCannotUndoAnInterveningDeactivateAndReactivate() throws Exception {
+        String email = uniqueEmail("stale-access");
+        api.registerStudentAccount(email);
+        String path = USERS + "/" + user(email).getId();
+        String admin = api.adminToken();
+        String original = api.data(mockMvc.perform(api.authGet(path, admin))
+                .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
+        String disabled = api.data(mockMvc.perform(api.jsonPost(path + "/deactivate", admin, REASON)
+                .param("expectedUpdatedAt", original)).andExpect(status().isOk()).andReturn())
+                .required("updatedAt").asText();
+        mockMvc.perform(api.authPost(path + "/reactivate", admin).param("expectedUpdatedAt", disabled))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(path + "/deactivate", admin, REASON).param("expectedUpdatedAt", original))
+                .andExpect(status().isConflict());
+        assertThat(user(email).isActive()).isTrue();
+    }
+
     /** Reactivating runs at once (UI rules: what is easy to take back needs no question): no reason, no body needed. */
     @Test
     void reactivationNeedsNoReason() throws Exception {

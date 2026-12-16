@@ -1,7 +1,19 @@
 <template>
   <div class="focus-stage">
     <h1 class="sr-only">{{ t('classPlayer.quiz.title', { lesson: session.quiz.lessonTitle }) }}</h1>
-    <DataNotice :error="error" />
+    <DataNotice :error="error || (submitConflict ? submitError : null)">
+      <template v-if="conflict || submitConflict" #actions>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          data-testid="quiz-reload"
+          :disabled="busy"
+          @click="emit('reload')"
+        >
+          {{ t('classPlayer.quiz.reload') }}
+        </button>
+      </template>
+    </DataNotice>
 
     <template v-if="question">
       <div class="class-quiz-question">
@@ -91,7 +103,7 @@
           </button>
         </template>
         <!-- A submit that failed says so here, beside the button that tries again (S11.26). -->
-        <template v-if="submitError" #default>
+        <template v-if="submitError && !submitConflict" #default>
           <span class="focus-footer-error" role="alert" data-testid="quiz-submit-error">{{ submitError }}</span>
         </template>
         <template v-else-if="question.hasHint && (offer.offered.value || hints[question.id])" #middle>
@@ -178,12 +190,15 @@ const ARROW_STEPS: ReadonlyMap<string, 1 | -1> = new Map<string, 1 | -1>([
 const props = defineProps<{
   session: QuizSession
   error: string | null
+  conflict: boolean
   leaveOpen: boolean
   leaving: boolean
 }>()
 
 const emit = defineEmits<{
   failure: [failure: RequestFailure | null]
+  saved: [updatedAt: string]
+  reload: []
   progress: [percent: number]
   submitting: [busy: boolean]
   submitted: [result: QuizResult]
@@ -200,7 +215,8 @@ const submitButton = ref<HTMLButtonElement | null>(null)
 const hintLoadingIds = reactive(new Set<number>())
 const reportedHintIds = reactive(new Set<number>())
 const { failure: hintFailure, error: hintError } = useRequestFailure()
-const { failure: submitFailure, error: submitError } = useRequestFailure()
+const { failure: submitFailure, error: submitError, errorStatus: submitStatus } = useRequestFailure()
+const submitConflict = computed(() => submitStatus.value === 409)
 const account = getAuthSessionVersion()
 let active = true
 let audio: HTMLAudioElement | null = null
@@ -258,6 +274,7 @@ const {
   leaving: computed(() => props.leaving),
   ownsAttempt,
   onPoke: () => offer.poke(),
+  onSaved: (updatedAt) => emit('saved', updatedAt),
   onClearSubmitError: () => {
     submitFailure.value = null
   },

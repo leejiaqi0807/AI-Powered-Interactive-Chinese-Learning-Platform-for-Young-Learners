@@ -21,11 +21,44 @@ async function expectSidebarItems(page: Page, labels: readonly string[]): Promis
   await expect(sidebar(page).getByRole('link')).toHaveText(labels.map(pattern))
 }
 
+test('a failed first page import offers a retry at the same sign-in destination', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route(/\/assets\/PublicLayout-[^/]+\.css$/, (route) => route.abort('connectionreset'), { times: 1 })
+  const destination = '/auth?redirect=%2Fstudent%2Fclasses%2Ffind'
+  await page.goto(destination)
+  const notice = page.getByRole('alert')
+  await expect(notice).toContainText('We couldn’t open that page')
+  await notice.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByLabel(/^Email address/)).toBeVisible()
+  await expect(page).toHaveURL(destination)
+})
+
+test('paused email is visible before a reset, an account change or an admin invitation', async ({ page }) => {
+  await page.goto('/forgot-password')
+  await expect(page.locator('#forgot-paused')).toBeVisible()
+  await expect(page.getByTestId('forgot-submit')).toBeDisabled()
+  await signIn(page, E2E_ACCOUNTS.admin)
+  await page.goto('/admin/account')
+  await expect(page.getByTestId('account-change-email')).toBeDisabled()
+  await page.goto('/admin/users')
+  await expect(page.getByTestId('admin-users-invite')).toBeDisabled()
+  await expect(page.locator('#invites-paused')).toBeVisible()
+})
+
 test('a missing reset-request response offers inbox guidance without revealing account status', async ({
   page,
   expectedConsoleErrors,
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route('**/api/v1/public/platform-settings', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.data.emailDeliveryAvailable = true
+    await route.fulfill({ response, json: body })
+  })
   await page.goto('/forgot-password')
   await page.route('**/api/v1/auth/forgot-password', (route) => route.abort('connectionreset'), { times: 1 })
   await page.getByLabel(/^Email address/).fill('reset-receipt@example.test')

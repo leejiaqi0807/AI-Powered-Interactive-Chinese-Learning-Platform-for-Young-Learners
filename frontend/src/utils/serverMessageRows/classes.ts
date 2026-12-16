@@ -1,9 +1,15 @@
 import type { MessageRow } from './types'
 
 export const JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE = 'Join this class to open its lessons.'
+export const ACTIVITY_CHANGED_MESSAGE = 'This activity changed. Reload it to start again.'
 
 /** Backend messages of the classes module, translated like the rows in utils/serverMessages.ts. */
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
+  [
+    ACTIVITY_CHANGED_MESSAGE,
+    'Aktiviti ini telah berubah. Muat semula untuk bermula semula.',
+    '活动内容已更新，请重新加载后再开始。',
+  ],
   // Classes and units (admin class authoring)
   [
     'This content has changed. Reload the page to review the latest version.',
@@ -248,6 +254,11 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ['This quiz attempt has not been submitted yet.', 'Cubaan kuiz ini belum dihantar.', '该测验作答尚未提交。'],
   ['This quiz attempt has already been submitted.', 'Cubaan kuiz ini sudah dihantar.', '该测验作答已提交。'],
   [
+    'Your answers changed. Reload the quiz to review them.',
+    'Jawapan anda telah berubah. Muat semula kuiz untuk menyemaknya.',
+    '答案已更改，请重新加载测验并核对已保存的答案。',
+  ],
+  [
     'Your answers changed. Reload the quiz before submitting.',
     'Jawapan anda telah berubah. Muat semula kuiz sebelum menghantar.',
     '你的答案已更改。请刷新测验页面，核对后再提交。',
@@ -267,6 +278,11 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ],
 
   // Joining, leaving and archived classes (learners)
+  [
+    'You already left this class. Join again to return.',
+    'Anda sudah keluar daripada kelas ini. Sertai semula untuk kembali.',
+    '你已退出这个课堂。如需返回，请重新加入。',
+  ],
   [
     'You joined this class again. Your new membership is unchanged.',
     'Anda telah menyertai semula kelas ini. Keahlian baharu anda tidak berubah.',

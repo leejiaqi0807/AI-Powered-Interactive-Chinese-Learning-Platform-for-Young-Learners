@@ -59,10 +59,10 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails learner = principalFor(email);
 
         readCommitted(transactions).executeWithoutResult(status -> {
-            quizzes.saveAnswer(learner, attemptId, answer);
+            quizzes.saveAnswer(learner, attemptId, answer, null);
             var saved = answers.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attemptId).getFirst();
             assertThat(entityManager.contains(saved)).isTrue();
-            quizzes.discard(learner, attemptId);
+            quizzes.discard(learner, attemptId, null);
             entityManager.flush();
         });
 
@@ -124,9 +124,9 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
 
         assertHttpError(() -> whileFirstWriteCommits("student_profiles", () -> quizzes.submit(learner, attemptId, null), () -> {
             if (discard) {
-                quizzes.discard(learner, attemptId);
+                quizzes.discard(learner, attemptId, null);
             } else {
-                quizzes.saveAnswer(learner, attemptId, new QuizSubmissionAnswerRequest(questionId, null, "late edit"));
+                quizzes.saveAnswer(learner, attemptId, new QuizSubmissionAnswerRequest(questionId, null, "late edit"), null);
             }
             return null;
         }), 409);
@@ -212,7 +212,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         assertHttpError(() -> whileFirstWriteCommits("course_packages",
                 () -> lessonEditor.publish(admin, published.lessonId(), null),
                 () -> quizzes.saveAnswer(learner, attemptId,
-                        new QuizSubmissionAnswerRequest(oldQuestionId, oldOptionId, null))),
+                        new QuizSubmissionAnswerRequest(oldQuestionId, oldOptionId, null), null)),
                 400, "Question does not belong to this quiz.");
 
         assertThat(answers.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attemptId)).isEmpty();

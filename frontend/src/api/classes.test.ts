@@ -27,17 +27,24 @@ describe('class API wrappers', () => {
       [() => studentClassesApi.lesson(11), 'GET /students/classes/lessons/11'],
       [() => studentClassesApi.markVideoWatched(11, 3), 'POST /students/classes/lessons/11/video/watched'],
       [() => studentClassesApi.activity('FLASHCARDS', 3), 'GET /students/classes/activities/flashcards/3'],
-      [() => studentClassesApi.completeActivity('TRACING', 4), 'POST /students/classes/activities/tracing/4/complete'],
-      [() => studentClassesApi.checkMatching(5, []), 'POST /students/classes/activities/matching/5/check'],
-      [() => studentClassesApi.matchingHint(5, 2), 'POST /students/classes/activities/matching/5/hint'],
-      [() => studentClassesApi.startQuiz(9), 'POST /students/classes/quizzes/9/attempts'],
       [
-        () => studentClassesApi.saveAnswer(40, { questionId: 1, optionId: 2 }),
+        () => studentClassesApi.completeActivity('TRACING', 4, 'v1', 'run'),
+        'POST /students/classes/activities/tracing/4/complete',
+      ],
+      [
+        () => studentClassesApi.checkMatching(5, [], 'board', 'run'),
+        'POST /students/classes/activities/matching/5/check',
+      ],
+      [() => studentClassesApi.matchingHint(5, 2, 'board'), 'POST /students/classes/activities/matching/5/hint'],
+      [() => studentClassesApi.startQuiz(9), 'POST /students/classes/quizzes/9/attempts'],
+      [() => studentClassesApi.attemptState(40), 'GET /students/classes/quiz-attempts/40/state'],
+      [
+        () => studentClassesApi.saveAnswer(40, { questionId: 1, optionId: 2 }, 'v1'),
         'PUT /students/classes/quiz-attempts/40/answers',
       ],
-      [() => studentClassesApi.clearAnswer(40, 1), 'DELETE /students/classes/quiz-attempts/40/answers/1'],
+      [() => studentClassesApi.clearAnswer(40, 1, 'v2'), 'DELETE /students/classes/quiz-attempts/40/answers/1'],
       [() => studentClassesApi.hint(40, 1), 'POST /students/classes/quiz-attempts/40/hint'],
-      [() => studentClassesApi.discardAttempt(40), 'DELETE /students/classes/quiz-attempts/40'],
+      [() => studentClassesApi.discardAttempt(40, 'v3'), 'DELETE /students/classes/quiz-attempts/40'],
       [
         () => studentClassesApi.submitQuiz(40, [{ questionId: 1, optionId: 2 }]),
         'POST /students/classes/quiz-attempts/40/submit',
@@ -47,17 +54,19 @@ describe('class API wrappers', () => {
 
     const calls = installAxiosCapture()
     await publicClassesApi.search({ page: 1, size: 12 })
-    await studentClassesApi.checkMatching(5, [{ wordId: 1, meaning: 'tea' }])
-    await studentClassesApi.matchingHint(5, 2)
-    await studentClassesApi.saveAnswer(40, { questionId: 1, optionId: 2 })
+    await studentClassesApi.checkMatching(5, [{ wordId: 1, meaning: 'tea' }], 'board', 'run')
+    await studentClassesApi.matchingHint(5, 2, 'board')
+    await studentClassesApi.saveAnswer(40, { questionId: 1, optionId: 2 }, 'v1')
     await studentClassesApi.hint(40, 1)
     await studentClassesApi.markVideoWatched(11, 3)
     await studentClassesApi.join(7, 'my-join')
     await studentClassesApi.leave(7, 37)
 
     expect(calls[0]?.params).toEqual({ page: 1, size: 12 })
+    expect(calls[1]?.params).toEqual({ expectedRevision: 'board', operationId: 'run' })
     expect(calls[1]?.data).toEqual({ pairs: [{ wordId: 1, meaning: 'tea' }] })
     expect(calls[2]?.data).toEqual({ wordId: 2 })
+    expect(calls[3]?.params).toEqual({ expectedUpdatedAt: 'v1' })
     expect(calls[3]?.data).toEqual({ questionId: 1, optionId: 2 })
     expect(calls[4]?.data).toEqual({ questionId: 1 })
     expect(calls[5]?.params).toEqual({ videoId: 3 })

@@ -1,6 +1,7 @@
 package com.example.aichinese.service.classes;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
@@ -9,6 +10,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -29,10 +31,12 @@ import com.example.aichinese.repository.ClassActivityCompletionRepository;
 import com.example.aichinese.repository.LessonRepository.StudentLesson;
 import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.util.TextUtils;
 
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -53,6 +57,8 @@ public class StudentClassActivityService {
     private final ClassActivityCompletionRepository completionRepository;
     private final QuizRepository quizRepository;
     private final HintPolicyService hintPolicyService;
+    private final OperationReceipts receipts;
+    private final EntityManager entityManager;
 
     private record OpenActivity(StudentProfile student, Long classId, Lesson lesson, ClassActivityType type, LessonActivity activity) {
     }
@@ -69,6 +75,10 @@ public class StudentClassActivityService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ACTIVITY_NOT_FOUND));
         Long lessonId = activity.lessonId();
         StudentLesson context = forWrite ? access.lockOpenLesson(student, lessonId) : access.requireOpenLesson(student, lessonId);
+        // The activity was read to locate the lock. A publication may have changed the tracing fields while we waited.
+        if (forWrite && type == ClassActivityType.TRACING) {
+            entityManager.refresh(activity);
+        }
         return new OpenActivity(student, context.coursePackage().getId(), context.lesson(), type, activity);
     }
 
@@ -86,11 +96,12 @@ public class StudentClassActivityService {
         List<LessonResponses.TraceCharacter> characters = List.of();
         List<LessonResponses.MatchWord> words = List.of();
         List<String> meanings = List.of();
+        List<MatchingGameItem> items = List.of();
         switch (open.type()) {
             case FLASHCARDS -> cards = flashcards(open);
             case TRACING -> characters = TracingCharacters.read((TracingExercise) open.activity());
             case MATCHING -> {
-                List<MatchingGameItem> items = content.matchingItems(activityId);
+                items = content.matchingItems(activityId);
                 words = new ArrayList<>(items.size());
                 meanings = new ArrayList<>(items.size());
                 for (MatchingGameItem item : items) {
@@ -103,6 +114,7 @@ public class StudentClassActivityService {
         return new LessonResponses.ActivityPlay(
                 open.type().name(),
                 activityId,
+                revision(open, cards, characters, items),
                 open.classId(),
                 open.lesson().getId(),
                 open.activity().getTitle(),
@@ -123,14 +135,43 @@ public class StudentClassActivityService {
         return own.isEmpty() ? content.keyPhraseViews(open.lesson().getId()) : own;
     }
 
+    /** Only published exercise content matters. Drafts, unrelated edits and shuffling the board do not invalidate a run. */
+    private String revision(OpenActivity open, List<LessonResponses.KeyPhrase> cards,
+            List<LessonResponses.TraceCharacter> characters, List<MatchingGameItem> items) {
+        return receipts.fingerprint(List.of(open.type(), open.activity().getId(), cards, characters,
+                items.stream().map(item -> new LessonResponses.MatchWord(item.getId(), item.getLeftText(), item.getPinyin())).toList(),
+                items.stream().map(MatchingGameItem::getRightText).sorted().toList()));
+    }
+
+    private void requireRevision(OpenActivity open, String expected, List<MatchingGameItem> items) {
+        if (expected == null) {
+            return;
+        }
+        String current = revision(open,
+                open.type() == ClassActivityType.FLASHCARDS ? flashcards(open) : List.of(),
+                open.type() == ClassActivityType.TRACING ? TracingCharacters.read((TracingExercise) open.activity()) : List.of(),
+                items);
+        if (!current.equals(expected)) {
+            throw new ResponseStatusException(CONFLICT, "This activity changed. Reload it to start again.");
+        }
+    }
+
     /** Flashcards (every card reviewed) and tracing (not graded) complete when the student says so. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LessonResponses.ActivityOutcome complete(SecurityUserDetails currentUser, String type, Long activityId) {
+    public LessonResponses.ActivityOutcome complete(SecurityUserDetails currentUser, String type, Long activityId,
+            String expectedRevision, UUID operationId) {
         OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), activityType(type), activityId, true);
         if (open.type() == ClassActivityType.MATCHING) {
             throw new ResponseStatusException(BAD_REQUEST, "Check your pairs to finish a matching activity.");
         }
-        return recordOutcome(open, List.of());
+        return receipts.run(operationId, open.student().getUser().getId(),
+                new Submission(open.type(), activityId, expectedRevision, null), LessonResponses.ActivityOutcome.class, () -> {
+                    requireRevision(open, expectedRevision, List.of());
+                    return recordOutcome(open, List.of());
+                });
+    }
+
+    private record Submission(ClassActivityType classActivity, Long id, String revision, ClassRequests.MatchingAnswer answer) {
     }
 
     /** Checks the student's pairs; the activity completes when every pair is right. */
@@ -138,9 +179,16 @@ public class StudentClassActivityService {
     public LessonResponses.ActivityOutcome checkMatching(
             SecurityUserDetails currentUser,
             Long activityId,
-            ClassRequests.MatchingAnswer request) {
+            ClassRequests.MatchingAnswer request, String expectedRevision, UUID operationId) {
         OpenActivity open = open(studentAccess.requireLockedStudent(currentUser), ClassActivityType.MATCHING, activityId, true);
-        List<MatchingGameItem> items = content.matchingItems(activityId);
+        return receipts.run(operationId, open.student().getUser().getId(),
+                new Submission(open.type(), activityId, expectedRevision, request), LessonResponses.ActivityOutcome.class,
+                () -> grade(open, request, expectedRevision));
+    }
+
+    private LessonResponses.ActivityOutcome grade(OpenActivity open, ClassRequests.MatchingAnswer request, String revision) {
+        List<MatchingGameItem> items = content.matchingItems(open.activity().getId());
+        requireRevision(open, revision, items);
         Map<Long, String> chosen = new HashMap<>();
         for (ClassRequests.ChosenPair pair : request.pairs()) {
             if (chosen.containsKey(pair.wordId())) {
@@ -171,13 +219,16 @@ public class StudentClassActivityService {
      * setting of its quiz).
      */
     @Transactional(readOnly = true)
-    public LessonResponses.MatchHint matchingHint(SecurityUserDetails currentUser, Long activityId, Long wordId) {
+    public LessonResponses.MatchHint matchingHint(SecurityUserDetails currentUser, Long activityId, Long wordId,
+            String expectedRevision) {
         OpenActivity open = open(studentAccess.requireStudent(currentUser), ClassActivityType.MATCHING, activityId, false);
         if (!quizRepository.hintsAllowed(open.lesson().getId())) {
             throw new ResponseStatusException(BAD_REQUEST, "Hints are not available in this activity.");
         }
         hintPolicyService.requireHintsOn(open.student());
-        return content.matchingItems(activityId).stream()
+        List<MatchingGameItem> items = content.matchingItems(activityId);
+        requireRevision(open, expectedRevision, items);
+        return items.stream()
                 .filter(item -> item.getId().equals(wordId))
                 .findFirst()
                 .map(item -> new LessonResponses.MatchHint(item.getId(), item.getRightText()))
