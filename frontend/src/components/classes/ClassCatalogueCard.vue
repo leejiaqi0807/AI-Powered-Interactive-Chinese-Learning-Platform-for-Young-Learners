@@ -32,6 +32,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import type { ClassCard } from '@/types/classes'
+import { studyFacts } from '@/utils/classes'
 import { nameTint } from '@/utils/nameTint'
 
 import ClassAvatar from './ClassAvatar.vue'
@@ -50,6 +51,7 @@ const meta = computed(() => {
   const unit = props.card.bestAfterUnit
   return [
     t('classCatalogue.lessons', props.card.lessonCount),
+    studyFacts(props.card, t),
     unit ? t('classCatalogue.bestAfterInline', { unit }) : null,
   ]
     .filter(Boolean)

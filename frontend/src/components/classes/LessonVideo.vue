@@ -3,6 +3,12 @@
     <!-- Open: the player with its own bar (play or pause, where it is, close); a video that did not load says so. -->
     <template v-if="state !== 'closed'">
       <div class="lesson-video-stage" :class="{ 'is-error': state === 'error' }">
+        <div
+          v-if="youtubeId && state !== 'error'"
+          ref="embed"
+          class="lesson-video-embed"
+          :class="{ 'is-loading': state === 'loading' }"
+        />
         <video
           v-if="url"
           ref="player"
@@ -20,8 +26,12 @@
         <p v-else-if="state === 'loading'" class="lesson-video-message" role="status">
           <span class="spinner is-sm" aria-hidden="true" />{{ t('studentClasses.lesson.videoLoading') }}
         </p>
-        <p v-else class="lesson-video-message" role="alert" data-testid="video-error">
-          <IconGlyph name="alert" :size="20" />{{ t('studentClasses.lesson.videoError') }}
+        <p v-else-if="state === 'error'" class="lesson-video-message" role="alert" data-testid="video-error">
+          <IconGlyph name="alert" :size="20" />{{
+            interruptedAt
+              ? t('studentClasses.lesson.videoInterrupted', { time: formatClock(interruptedAt) })
+              : t('studentClasses.lesson.videoError')
+          }}
         </p>
       </div>
       <div class="lesson-video-bar">
@@ -33,10 +43,10 @@
           data-testid="video-retry"
           @click="load"
         >
-          <IconGlyph name="retry" :size="16" />{{ t('studentClasses.lesson.retry') }}
+          <IconGlyph name="retry" :size="16" /> {{ t('studentClasses.lesson.retry') }}
         </button>
         <button
-          v-else
+          v-else-if="!youtubeId"
           ref="primaryButton"
           type="button"
           class="btn btn-primary btn-sm lesson-video-toggle"
@@ -46,27 +56,29 @@
         >
           {{ state === 'playing' ? t('studentClasses.lesson.pause') : t('studentClasses.lesson.play') }}
         </button>
-        <span class="lesson-video-time">{{ formatClock(current) }}</span>
-        <input
-          class="lesson-video-seek"
-          type="range"
-          min="0"
-          :max="Math.max(length, 1)"
-          step="1"
-          :value="current"
-          :disabled="state === 'loading' || state === 'error' || length <= 0"
-          :aria-label="t('studentClasses.lesson.position', { title: video.title })"
-          :aria-valuetext="`${formatClock(current)} / ${durationLabel}`"
-          :style="{ '--seek-progress': `${seekProgress}%` }"
-          @input="seek(Number(($event.target as HTMLInputElement).value))"
-        />
-        <span class="lesson-video-time">{{ durationLabel }}</span>
+        <template v-if="!youtubeId">
+          <span class="lesson-video-time">{{ formatClock(current) }}</span>
+          <input
+            class="lesson-video-seek"
+            type="range"
+            min="0"
+            :max="Math.max(length, 1)"
+            step="1"
+            :value="current"
+            :disabled="state === 'loading' || state === 'error' || length <= 0"
+            :aria-label="t('studentClasses.lesson.position', { title: video.title })"
+            :aria-valuetext="`${formatClock(current)} / ${durationLabel}`"
+            :style="{ '--seek-progress': `${seekProgress}%` }"
+            @input="seek(Number(($event.target as HTMLInputElement).value))"
+          />
+          <span class="lesson-video-time">{{ durationLabel }}</span>
+        </template>
         <button ref="closeButton" type="button" class="btn btn-ghost btn-sm" data-testid="video-close" @click="close">
           <IconGlyph name="close" :size="16" />{{ t('studentClasses.lesson.closeVideo') }}
         </button>
       </div>
       <p v-if="state === 'error'" class="lesson-video-help">
-        {{ t('studentClasses.lesson.stillNotLoading') }}
+        {{ t(youtubeId ? 'studentClasses.lesson.keepLearning' : 'studentClasses.lesson.stillNotLoading') }}
         <button type="button" class="btn btn-link" data-testid="video-report" @click="emit('report')">
           {{ t('studentClasses.report.title') }}<IconGlyph name="chevronRight" :size="14" />
         </button>
@@ -76,7 +88,7 @@
 
     <!-- Closed: the video's row, with what opens it. A lesson of an archived class shows the row without a way to play. -->
     <div v-else class="lesson-video-row">
-      <span v-if="!video.externalUrl" class="lesson-video-thumb" aria-hidden="true"
+      <span v-if="!video.externalUrl || youtubeId" class="lesson-video-thumb" aria-hidden="true"
         ><IconGlyph name="play" :size="24"
       /></span>
       <span class="row-list-copy">
@@ -84,9 +96,10 @@
         <span v-if="video.durationSeconds && !videoSearch" class="row-list-meta">{{
           formatClock(video.durationSeconds)
         }}</span>
+        <span v-if="youtubeId && video.watched" class="row-list-meta"> · {{ t('studentClasses.lesson.watched') }}</span>
       </span>
       <button
-        v-if="video.streamPath"
+        v-if="video.streamPath || youtubeId"
         ref="primaryButton"
         type="button"
         class="btn btn-secondary btn-sm"
@@ -121,16 +134,20 @@ import type { StudentLesson } from '@/types/classes'
 import { isWebLink } from '@/utils/classes'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
+import { playYoutube, youtubeVideoId } from '@/utils/youtube'
 
 type Video = NonNullable<StudentLesson['video']>
 type PlayerState = 'closed' | 'loading' | 'playing' | 'paused' | 'error'
 
-/** Uploaded recordings report playback completion. External viewing is confirmed by the learner. */
+/** Uploaded recordings and embedded videos report completion. Other links require learner confirmation. */
 const props = defineProps<{ video: Video }>()
 const emit = defineEmits<{ watched: []; report: [] }>()
 
 const { t } = useLocalMessages({ studentClasses: studentClassesMessages })
 
+const youtubeId = computed(() => (props.video.streamPath ? null : youtubeVideoId(props.video.externalUrl)))
+const embed = ref<HTMLDivElement | null>(null)
+const interruptedAt = ref(0)
 const videoSearch = computed(() => props.video.externalUrl?.startsWith('https://www.youtube.com/results?') === true)
 const state = ref<PlayerState>('closed')
 const url = ref<string | null>(null)
@@ -164,10 +181,11 @@ function shouldRestoreToPrimary(openingFromButton: boolean): boolean {
   return openingFromButton && focusStayedOrDropped(closeButton.value)
 }
 
-/** Downloads the file (again, after a failure) and starts it. */
+/** Start a fresh player on every open or retry. */
 async function load(): Promise<void> {
   const path = props.video.streamPath
-  if (!path) return
+  const id = youtubeId.value
+  if (!path && !id) return
   const openingFromButton = document.activeElement === primaryButton.value
   release()
   state.value = 'loading'
@@ -180,6 +198,29 @@ async function load(): Promise<void> {
     })
   }
   try {
+    if (!path && id) {
+      await nextTick()
+      if (download !== mine || !embed.value) return
+      await playYoutube(
+        embed.value,
+        id,
+        mine.signal,
+        () => {
+          state.value = 'playing'
+        },
+        () => {
+          interruptedAt.value = 0
+          emit('watched')
+        },
+        (position) => {
+          if (position) interruptedAt.value = position
+          fail(openingFromButton)
+        },
+        Math.max(0, interruptedAt.value - 2),
+      )
+      return
+    }
+    if (!path) return
     const blob = await videoBlob(path, mine.signal)
     if (download !== mine) return
     url.value = URL.createObjectURL(blob)
@@ -248,6 +289,7 @@ function seek(seconds: number): void {
 }
 
 function close(): void {
+  interruptedAt.value = 0
   release()
   state.value = 'closed'
   void nextTick(() => primaryButton.value?.focus())

@@ -205,10 +205,45 @@ in its terminal. To restart, start MySQL, rerun the backend command with the dat
 2. Wait for the initial seed to finish in the backend log. A health response can precede the last seed transaction.
    Sign in at `/auth` with the admin email and password and open the dashboard. Sign out and register a learner.
 3. Open Learn and Practice. A fresh local installation has 8 Learn units, 52 level-check questions and 31 practice sets.
-   The **Classes** catalogue starts empty until an admin publishes a class. For prefilled classes use [Demo data](#demo-data).
+   The [Classes catalogue](http://localhost:5174/classes) should show 7 classes on a new local installation.
+   Open *First meetings in Mandarin*, join as a learner, open *Greetings across the day* and press **Play video**.
+   Verify that the video plays in the lesson, then try the flashcards, tracing, matching and five-question quiz.
 4. Change the learner's display name and restart the local backend. Sign back in to verify persistence.
    In MySQL, `SELECT version, success FROM ai_chinese_learning.flyway_schema_history ORDER BY installed_rank;`
    should show every migration through V7 with `success=1`.
+
+### Local course library
+
+The `local` profile installs [seven Mandarin classes](backend/src/main/resources/courses/mandarin.json) across the five
+catalogue topics. Each has two units of two lessons. The library includes 140 phrases with pinyin and English glosses,
+84 activities and 140 quiz questions. It adds no accounts, attempts or progress. For a fresh installation the
+[public catalogue API](http://localhost:5174/api/v1/public/classes?page=0&size=10) returns `data.totalItems` of 7.
+
+| Class | Recommended after Learn unit | Approximate study time |
+| --- | ---: | ---: |
+| First meetings in Mandarin | 1 | 71 min |
+| Mandarin for the classroom | 3 | 67 min |
+| Planning a weekend with friends | 3 | 73 min |
+| Ordering tea and dining out | 4 | 67 min |
+| Shopping from market to mall | 4 | 66 min |
+| From the airport to your hotel | 5 | 82 min |
+| Your first week at work | 6 | 66 min |
+
+Starter, Beginner and Elementary correspond to suggested Learn units 1–2, 3–4 and 5–6. They are guides, with no
+enrolment restrictions. Estimated study time rounds the combined active video length up to whole minutes and adds
+10 minutes per lesson for practice and the quiz. When a duration is unknown, the estimate is omitted.
+
+- The import runs in one transaction on an empty class catalogue. Any existing class, including a draft or archive,
+  prevents import. A database marker preserves edits and deletions after installation. Subsequent starts leave the
+  material alone. To try the initial content again, use a separate empty development database.
+- For an initially blank catalogue set `COURSE_LIBRARY_ENABLED=false` before starting the backend. Keep the option
+  set while the catalogue is empty. The separate demo, test and production profiles do not install this library.
+- Videos use the [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference) on demand.
+  Each lesson credits its channel. The application stores the public video ID and duration. Playback requires a browser
+  with access to YouTube and its media servers. Allow scripts from `https://www.youtube.com`, frames from
+  `https://www.youtube-nocookie.com` and the site origin in the HTTP Referer if you add a reverse proxy or browser policy.
+  No YouTube API key is required. The player records viewing on completion. A blocked or removed video can be reported
+  from the lesson and does not block the practice activities or quiz. Availability depends on the publisher and region.
 
 ### AI providers
 
@@ -388,6 +423,7 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | `REGISTER_REQUESTS_PER_WINDOW`, `FORGOT_PASSWORD_REQUESTS_PER_WINDOW` | `100`, `10` | requests per 15-minute window: sign-ups per client IP; forgot-password requests per IP and per e-mail address. The first limit also caps sign-up confirmation links per IP, and sign-in attempts and session refreshes per IP at three times its value (every page load and every renewal of the 15-minute access token counts, so raise it when many learners share one address). The second limit also caps reset-password link checks and submissions (per IP), e-mail change links (per IP and new address) and their confirmations (per IP), admin invite links (per IP), Help page messages (per IP and address), learners' support requests (per account), learners' AI response reports (per account) and admins' AI provider connection tests (per account) |
 | `APP_DEFAULT_TIME_ZONE` | `Asia/Singapore` | zone of the platform day (streaks, daily goals, plan weeks, the scheduled jobs below) |
 | `APP_SCHEDULING_ENABLED` | `true` | background jobs: the admins' daily summary e-mail (from 8:00 platform time, once a day, when AI reports or support requests are waiting), the learners' daily-goal reminder (from 19:00, once a day) and the weekly mistakes reminder (Mondays from 10:00, at least 5 waiting); the tests switch them off |
+| `COURSE_LIBRARY_ENABLED` | `true` (local only) | Install the [local course library](#local-course-library) once on an empty class catalogue |
 | `DEFAULT_ADMIN_EMAIL`, `DEFAULT_ADMIN_PASSWORD` | empty | first admin account (see above) |
 | `DEMO_STUDENT_PASSWORD` | `DemoStudent123!` | non-blank password for demo learners, up to 72 UTF-8 bytes (`demo` profile) |
 | `UPLOAD_DIR`, `RECORDED_VIDEO_UPLOAD_DIR` | `./uploads`, `./uploads/recorded-videos` | file storage |

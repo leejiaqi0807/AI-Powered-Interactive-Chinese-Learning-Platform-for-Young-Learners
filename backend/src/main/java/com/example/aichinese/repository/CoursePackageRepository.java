@@ -22,15 +22,18 @@ import jakarta.persistence.LockModeType;
 
 public interface CoursePackageRepository extends JpaRepository<CoursePackage, Long> {
 
-    String CATALOGUE_LIVE_LESSONS = """
+    String JOIN_LESSONS = """
              join LearningModule unit on unit.coursePackage = p
              join Lesson lesson on lesson.module = unit
+            """;
+    String PUBLISHED_ONLY = """
              where p.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
                and lesson.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
                and lesson.revisionOf is null
             """;
-    String CATALOGUE_BASE = " from CoursePackage p " + CATALOGUE_LIVE_LESSONS;
-    String CATALOGUE_ROWS = " from CoursePackage p left join p.category topic " + CATALOGUE_LIVE_LESSONS;
+    String CATALOGUE_BASE = " from CoursePackage p " + JOIN_LESSONS + PUBLISHED_ONLY;
+    String WITH_TOPICS = " from CoursePackage p left join p.category topic " + JOIN_LESSONS;
+    String CATALOGUE_ROWS = WITH_TOPICS + PUBLISHED_ONLY;
     String EXCLUDE_ENROLLED = """
                and (:studentId is null or not exists (
                    select 1 from ClassEnrolment enrolment
@@ -39,8 +42,11 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
             """;
     String CLASS_CARDS = """
             select new com.example.aichinese.dto.classes.ClassResponses$ClassCard(
-                p.id, p.title, p.description, topic.name, p.bestAfterUnit, cast(count(lesson.id) as integer))
-            """ + CATALOGUE_ROWS;
+                p.id, p.title, p.description, topic.name, p.bestAfterUnit, cast(count(lesson.id) as integer),
+                case when count(video.durationSeconds) = count(lesson.id) then sum(video.durationSeconds) else null end)
+            """ + WITH_TOPICS + """
+             left join RecordedLessonVideo video on video.lesson = lesson and video.active = true
+            """ + PUBLISHED_ONLY;
     String GROUP_BY_CLASS = " group by p.id, topic.name";
     String COUNT_CATALOGUE = "select count(distinct p.id)" + CATALOGUE_BASE + EXCLUDE_ENROLLED;
 

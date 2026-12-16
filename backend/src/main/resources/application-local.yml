@@ -12,6 +12,8 @@ server:
   address: 127.0.0.1
 
 app:
+  course-library:
+    enabled: ${COURSE_LIBRARY_ENABLED:true}
   security:
     jwt:
       # Development-only fallback so `mvnw spring-boot:run` can boot against a

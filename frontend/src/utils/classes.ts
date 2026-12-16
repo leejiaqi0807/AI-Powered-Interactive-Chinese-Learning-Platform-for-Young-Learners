@@ -1,7 +1,21 @@
 import type { AdminClassPage, ClassDetailsForm, ClassDetailsPayload } from '@/types/adminClasses'
 import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
-import type { ClassActivityType } from '@/types/classes'
+import type { ClassActivityType, ClassCard } from '@/types/classes'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
+
+/** A guide based on the recommended Learn unit, plus ten minutes per lesson for activities and the quiz. */
+export function studyFacts(
+  card: ClassCard | undefined,
+  t: (key: string, args?: Record<string, number>) => string,
+): string {
+  if (!card?.videoSeconds || card.videoSeconds < 0) return ''
+  const unit = card.bestAfterUnit
+  const level = unit && unit <= 6 ? (unit <= 2 ? 'starter' : unit <= 4 ? 'beginner' : 'elementary') : null
+  const minutes = Math.ceil(card.videoSeconds / 60) + card.lessonCount * 10
+  return [level && t(`classCatalogue.level.${level}`), t('classCatalogue.studyTime', { minutes })]
+    .filter(Boolean)
+    .join(' · ')
+}
 
 /** Only the catalogue's filters follow a class link and its breadcrumb back. */
 export function catalogueQuery(query: { theme?: unknown; page?: unknown }) {

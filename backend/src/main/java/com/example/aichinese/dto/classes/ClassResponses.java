@@ -22,7 +22,8 @@ public final class ClassResponses {
             String description,
             String topicName,
             Integer bestAfterUnit,
-            int lessonCount) {
+            int lessonCount,
+            Long videoSeconds) {
     }
 
     public record LessonPreview(Long id, String title) {
