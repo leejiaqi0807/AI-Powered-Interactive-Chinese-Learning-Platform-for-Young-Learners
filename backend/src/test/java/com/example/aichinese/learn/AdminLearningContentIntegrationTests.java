@@ -73,7 +73,9 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(PATH, admin))
                 .andExpect(status().isOk())
                 // Lessons and reviews only, as on the student path: a bonus chest or a checkpoint is not a lesson.
-                .andExpect(jsonPath("$.data.unitCount").value(8))
+                .andExpect(jsonPath("$.data.unitCount").value(12))
+                .andExpect(jsonPath("$.data.levels[2].units[*].lessonCount").value(contains(4, 4)))
+                .andExpect(jsonPath("$.data.levels[3].units[*].lessonCount").value(contains(4, 4)))
                 .andExpect(jsonPath("$.data.levels[0].units[*].lessonCount").value(contains(7, 5, 7, 6)))
                 .andExpect(jsonPath("$.data.levels[1].units[*].lessonCount").value(contains(5, 5, 5, 5)))
                 // The row says how many chests a unit has beside its lessons (units 4 and 7 have none), so the page can
@@ -413,7 +415,9 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
 
         // The seeded bank has every step, so an alphabetical order (hard before medium) would show here.
         List<String> order = List.of("BEGINNER_1 EASY", "BEGINNER_1 MEDIUM", "BEGINNER_1 HARD",
-                "BEGINNER_2 EASY", "BEGINNER_2 MEDIUM", "BEGINNER_2 HARD");
+                "BEGINNER_2 EASY", "BEGINNER_2 MEDIUM", "BEGINNER_2 HARD",
+                "ELEMENTARY EASY", "ELEMENTARY MEDIUM", "ELEMENTARY HARD",
+                "INTERMEDIATE EASY", "INTERMEDIATE MEDIUM", "INTERMEDIATE HARD");
         assertThat(shown.stream().distinct()).containsExactlyElementsOf(order);
         assertThat(shown).isSortedAccordingTo(Comparator.comparingInt(order::indexOf));
     }

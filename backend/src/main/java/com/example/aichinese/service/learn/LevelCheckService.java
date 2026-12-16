@@ -38,9 +38,7 @@ import lombok.RequiredArgsConstructor;
  * The adaptive level check that places a new student. A database receipt counts each submitted step once across
  * retries. Its questions and answers are carried by a server-signed {@code runToken} ({@link LevelCheckRunSigner}) that
  * binds the learner, starting level, issued questions and submitted answers. It asks one question per skill, in the order of {@link LevelCheckSkill}. The
- * questions are ranked from Beginner 1 easy to Beginner 2 hard; the check starts at the picked level (Beginner 1 by
- * default), a right answer moves one step harder and a wrong or "I don't know yet" answer one step easier, and each
- * skill's question is the one nearest that step. It stops when every skill was asked (8 questions), or from the third
+ * questions are ranked across four HSK bands. It stops when every skill was asked (8 questions), or from the third
  * answer on when the level is already clear. Answers are checked by the system, never by AI, and earn no XP.
  */
 @Service
@@ -48,7 +46,7 @@ import lombok.RequiredArgsConstructor;
 public class LevelCheckService {
 
     private static final int EARLY_STOP_AFTER = 3;
-    private static final int TOP_TIER = 5;
+    private static final int TOP_TIER = LevelCheckLevel.values().length * 3 - 1;
     /** A run's step count is kept a little longer than its tokens stay valid ({@link LevelCheckRunSigner#RUN_TTL}). */
     private static final Duration RUN_COUNT_RETENTION = LevelCheckRunSigner.RUN_TTL.plusMinutes(2);
 
@@ -91,7 +89,7 @@ public class LevelCheckService {
             feedback = feedback(last);
         }
 
-        boolean done = graded.size() >= maxQuestions || (graded.size() >= EARLY_STOP_AFTER && levelIsClear(graded));
+        boolean done = graded.size() >= maxQuestions || levelIsClear(graded);
         Optional<LevelCheckQuestion> next = done ? Optional.empty() : pick(bank, graded, startLevel);
         String token = runSigner.sign(studentId, startLevel, runId, answers, next.map(LevelCheckQuestion::getId).orElse(null), done);
         return new LevelCheckNextResponse(feedback, next.map(this::toQuestion).orElse(null), done,
@@ -207,56 +205,54 @@ public class LevelCheckService {
     }
 
     private static MandarinLevel normalizedStartLevel(MandarinLevel picked) {
-        return picked == null ? MandarinLevel.BEGINNER_1 : picked.checkStart();
+        return picked == null ? MandarinLevel.BEGINNER_1 : picked;
     }
 
     // Rules
 
     private static int startTier(MandarinLevel picked) {
-        if (picked == MandarinLevel.NEW_TO_MANDARIN) {
-            return 0;
-        }
-        return picked == MandarinLevel.BEGINNER_2 ? 3 : 1;
+        return picked == MandarinLevel.NEW_TO_MANDARIN ? 0 : (picked.hsk() - 1) * 3 + 1;
     }
 
     private static int tierOf(LevelCheckQuestion question) {
-        int base = question.getMandarinLevel() == LevelCheckLevel.BEGINNER_2 ? 3 : 0;
-        return base + question.getDifficulty().ordinal();
+        return (question.getMandarinLevel().placement().hsk() - 1) * 3 + question.getDifficulty().ordinal();
+    }
+
+    static boolean levelIsClear(List<Graded> graded) {
+        if (graded.size() < EARLY_STOP_AFTER) return false;
+        if (graded.stream().noneMatch(Graded::correct)) {
+            // A difficult retake must reach the foundation questions before assigning Pre-HSK.
+            return graded.stream().filter(g -> g.question().getMandarinLevel() == LevelCheckLevel.BEGINNER_1).count() >= 2;
+        }
+        return graded.subList(graded.size() - EARLY_STOP_AFTER, graded.size()).stream()
+                .allMatch(g -> g.correct() && g.question().getMandarinLevel() == LevelCheckLevel.INTERMEDIATE)
+                && qualifies(graded, LevelCheckLevel.INTERMEDIATE);
     }
 
     /**
-     * Clear early: every answer so far wrong or unknown, or the last three right on Beginner 2 questions AND the
-     * overall Beginner 2 share already meets {@link #placement}'s threshold (so stopping early never contradicts it).
+     * Evidence for a band: correct here or higher. Evidence against: missed here or lower.
+     * Require two skills and at least 60% positive evidence. Ignoring easier successes and harder
+     * misses avoids downgrading someone just because an earlier success led to a harder question.
      */
-    private static boolean levelIsClear(List<Graded> graded) {
-        if (graded.stream().noneMatch(Graded::correct)) {
-            return true;
-        }
-        List<Graded> lastThree = graded.subList(graded.size() - EARLY_STOP_AFTER, graded.size());
-        return lastThree.stream().allMatch(entry -> entry.correct()
-                && entry.question().getMandarinLevel() == LevelCheckLevel.BEGINNER_2)
-                && qualifiesForBeginner2(graded);
-    }
-
-    private static boolean qualifiesForBeginner2(List<Graded> graded) {
-        int b2Asked = 0;
-        int b2Correct = 0;
-        for (Graded entry : graded) {
-            if (entry.question().getMandarinLevel() == LevelCheckLevel.BEGINNER_2) {
-                b2Asked++;
-                if (entry.correct()) {
-                    b2Correct++;
-                }
+    private static boolean qualifies(List<Graded> graded, LevelCheckLevel band) {
+        Set<LevelCheckSkill> passed = EnumSet.noneOf(LevelCheckSkill.class);
+        int missed = 0;
+        for (Graded grade : graded) {
+            LevelCheckLevel level = grade.question().getMandarinLevel();
+            if (grade.correct() && level.compareTo(band) >= 0) {
+                passed.add(grade.question().getSkill());
+            } else if (!grade.correct() && level.compareTo(band) <= 0) {
+                missed++;
             }
         }
-        return b2Correct >= 2 && b2Correct * 3 >= b2Asked * 2;
+        return passed.size() >= 2 && passed.size() * 2 >= missed * 3;
     }
 
     /**
      * The result of a finished check. A finished check without answers had no published question to ask: the student
      * stays at the level it started from (Beginner 1 by default, as {@link #startTier}).
      */
-    private static Placement placement(List<Graded> graded, MandarinLevel startLevel) {
+    static Placement placement(List<Graded> graded, MandarinLevel startLevel) {
         if (graded.isEmpty()) {
             return new Placement(startLevel, List.of(), List.of(), 0);
         }
@@ -267,7 +263,9 @@ public class LevelCheckService {
             (entry.correct() ? known : fresh).add(entry.question().getSkill());
         }
         fresh.removeAll(known);
-        MandarinLevel level = qualifiesForBeginner2(graded) ? MandarinLevel.BEGINNER_2
+        MandarinLevel level = qualifies(graded, LevelCheckLevel.INTERMEDIATE) ? MandarinLevel.INTERMEDIATE
+                : qualifies(graded, LevelCheckLevel.ELEMENTARY) ? MandarinLevel.ELEMENTARY
+                : qualifies(graded, LevelCheckLevel.BEGINNER_2) ? MandarinLevel.BEGINNER_2
                 : known.size() >= 2 ? MandarinLevel.BEGINNER_1
                 : MandarinLevel.NEW_TO_MANDARIN;
         return new Placement(level, List.copyOf(known), List.copyOf(fresh), graded.size());
@@ -277,13 +275,18 @@ public class LevelCheckService {
      * A question of the next skill not asked yet: the one nearest to the target tier (the lower one on a tie, then the
      * oldest). Skills without a published question are passed over.
      */
-    private static Optional<LevelCheckQuestion> pick(
+    static Optional<LevelCheckQuestion> pick(
             List<LevelCheckQuestion> bank, List<Graded> graded, MandarinLevel startLevel) {
         int tier = startTier(startLevel);
         Set<LevelCheckSkill> asked = EnumSet.noneOf(LevelCheckSkill.class);
         for (Graded grade : graded) {
             asked.add(grade.question().getSkill());
-            tier = grade.correct() ? Math.min(TOP_TIER, tier + 1) : Math.max(0, tier - 1);
+            // Probe twice per band on a strong run. A miss steps down to check the preceding band.
+            if (grade.correct()) {
+                tier = Math.min(TOP_TIER, tier + (tier % 3 == 0 ? 2 : 1));
+            } else {
+                tier = Math.max(0, tier - 2);
+            }
         }
         int target = tier;
         return bank.stream()
@@ -322,7 +325,7 @@ public class LevelCheckService {
                         .toList());
     }
 
-    private record Graded(LevelCheckQuestion question, boolean skipped, LevelCheckOption chosen, LevelCheckOption right) {
+    record Graded(LevelCheckQuestion question, boolean skipped, LevelCheckOption chosen, LevelCheckOption right) {
         boolean correct() {
             return chosen != null && right != null && chosen.getId().equals(right.getId());
         }

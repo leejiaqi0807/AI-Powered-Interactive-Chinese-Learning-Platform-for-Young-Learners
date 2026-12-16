@@ -91,7 +91,10 @@ const ruleText = computed(() => {
   return [
     current.mode === 'ON_REQUEST'
       ? t('account.hintsRuleOnRequest')
-      : t('account.hintsRuleAutomatic', { level: current.tier.replace('HSK', 'HSK '), seconds: current.delaySeconds }),
+      : t('account.hintsRuleAutomatic', {
+          level: current.tier === 'HSK3' ? 'HSK 3+' : current.tier.replace('HSK', 'HSK '),
+          seconds: current.delaySeconds,
+        }),
     current.perSet > 0 ? t('account.hintsPerSet', { count: current.perSet }, current.perSet) : '',
     t('account.hintsNoLevelCheck'),
     t('account.hintsSaveNote'),

@@ -105,7 +105,7 @@ import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } fro
 
 import PlanDailyGoal from './PlanDailyGoal.vue'
 import { goalTitle, paceDaily } from './planFormat'
-import { aboveCheckRange, FOCUS_ICONS, LADDER, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
+import { FOCUS_ICONS, LADDER, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
 import PlanReportLink from './PlanReportLink.vue'
 
 /**
@@ -126,7 +126,7 @@ const LIST_LENGTH = 3
 const startMessage = computed(() => {
   const level = props.plan.level.placed
   if (level === 'NEW_TO_MANDARIN') return 'plan.result.skippedStart'
-  return aboveCheckRange(level) ? 'plan.result.reviewStart' : 'plan.result.selectedStart'
+  return level === 'BEGINNER_1' ? 'plan.result.soundReview' : 'plan.result.selectedStart'
 })
 const placedIndex = computed(() => ladderRung(props.plan.level.placed))
 

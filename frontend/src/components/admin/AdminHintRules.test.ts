@@ -43,7 +43,7 @@ describe('AdminHintRules', () => {
     expect(rows.map((row) => row.get('th').text())).toEqual([
       'HSK 1 (Basic)',
       'HSK 2 (Survival)',
-      'HSK 3 (Conversational)',
+      'HSK 3+',
       adminAiMessages.en.hintsLevelCheckRow,
       'AI Helper stories',
       'Class lesson quizzes',

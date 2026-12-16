@@ -97,7 +97,7 @@ class PlanViewAssembler {
         classIds.removeAll(joined.keySet());
         var optional = classIds.isEmpty() ? List.<CoursePackageRepository.OptionalClass>of()
                 : classes.findOptionalClasses(classIds);
-        LearnPathResponse path = learnPath.path(student);
+        LearnPathResponse path = plan == null ? learnPath.path(student) : learnPath.path(student, plan.getPathStartLevel());
         var units = path.levels().stream().flatMap(level -> level.units().stream())
                 .filter(unit -> unit.lessonCount() > 0)
                 .collect(Collectors.toMap(LearnPathResponse.Unit::id, Function.identity()));
@@ -207,7 +207,7 @@ class PlanViewAssembler {
             return Optional.empty();
         }
         return path.levels().stream()
-                .filter(level -> level.checkpoint() != null && level.checkpoint().state() == StopState.AVAILABLE
+                .filter(level -> !level.optionalReview() && level.checkpoint() != null && level.checkpoint().state() == StopState.AVAILABLE
                         && !level.units().isEmpty())
                 .findFirst()
                 .map(level -> new OpenCheckpoint(level, level.checkpoint()));

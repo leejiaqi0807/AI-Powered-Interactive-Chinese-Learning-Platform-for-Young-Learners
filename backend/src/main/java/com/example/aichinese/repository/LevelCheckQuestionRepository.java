@@ -15,12 +15,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.example.aichinese.entity.LevelCheckQuestion;
+import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.PublishStatus;
 
 public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQuestion, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<LevelCheckQuestion> findLockedById(Long id);
+
+    boolean existsByMandarinLevel(LevelCheckLevel level);
 
     boolean existsByPublishStatus(PublishStatus publishStatus);
 

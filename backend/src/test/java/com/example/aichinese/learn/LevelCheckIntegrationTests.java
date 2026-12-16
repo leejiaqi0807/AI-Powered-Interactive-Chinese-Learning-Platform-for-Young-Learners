@@ -102,7 +102,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void rightAnswersGoHarderAndAnEarlyClearLevelPlacesTheStudent() throws Exception {
+    void aPerfectRunProbesTwoSkillsInEachBandAndReachesHskFour() throws Exception {
         String token = api.registerStudent(uniqueEmail("check-right"));
         List<Map<String, Object>> answers = new ArrayList<>();
         List<LevelCheckLevel> askedLevels = new ArrayList<>();
@@ -115,9 +115,10 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
             step = next(token, answers, step.path("runToken").asText());
             assertThat(step.path("feedback").path("correct").asBoolean()).isTrue();
         }
-        assertThat(answers.size()).isBetween(3, 7);
-        assertThat(askedLevels).containsSubsequence(LevelCheckLevel.BEGINNER_1, LevelCheckLevel.BEGINNER_2);
-        assertThat(step.path("result").path("level").asText()).isEqualTo("BEGINNER_2");
+        assertThat(askedLevels).containsExactly(LevelCheckLevel.BEGINNER_1, LevelCheckLevel.BEGINNER_1,
+                LevelCheckLevel.BEGINNER_2, LevelCheckLevel.BEGINNER_2, LevelCheckLevel.ELEMENTARY,
+                LevelCheckLevel.ELEMENTARY, LevelCheckLevel.INTERMEDIATE, LevelCheckLevel.INTERMEDIATE);
+        assertThat(step.path("result").path("level").asText()).isEqualTo("INTERMEDIATE");
         assertThat(step.path("result").path("newSkills").size()).isZero();
         assertThat(step.path("next").isNull()).isTrue();
     }
@@ -394,8 +395,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void mixedBeginner2TrajectoryDoesNotStopEarlyBeforePlacementIsGuaranteed() throws Exception {
-        // Starting at BEGINNER_2 (tier 3): miss B2 -> B1 right -> miss B2 -> B1 right -> 3 B2 right leaves 3/5 B2 (< 2/3).
-        // Early-stop must wait for Q8 so answering Q8 right reaches 4/6 B2 and places at BEGINNER_2.
+        // A shaky start must not end the check before later skills establish the band.
         String token = api.registerStudent(uniqueEmail("check-b2-mixed"));
         List<Map<String, Object>> answers = new ArrayList<>();
         JsonNode step = api.levelCheckNext(token, "BEGINNER_2", answers, null);

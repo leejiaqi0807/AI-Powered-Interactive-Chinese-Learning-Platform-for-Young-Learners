@@ -155,14 +155,52 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         assertPlayerAccess(path, student, lessons);
     }
 
+    @Test
+    void aPlacedStudentCanReviewEarlierLevelsButMustEarnTheNextOne(@Autowired LearnPathService path) throws Exception {
+        String email = uniqueEmail("hsk3-path");
+        String token = api.registerStudent(email);
+        StudentProfile student = studentProfile(email);
+        var lessons = learnLessonRepository.findPathInOrder();
+        var third = lessons.stream().filter(l -> l.getUnit().getPathLevel() == 3).toList();
+        var fourth = lessons.stream().filter(l -> l.getUnit().getPathLevel() == 4).findFirst().orElseThrow();
+        var gate = third.getLast();
+        assertThat(gate.getLessonKind()).isEqualTo(LearnLessonKind.CHECKPOINT);
+        mockMvc.perform(api.authGet(LESSONS + third.getFirst().getId(), token)).andExpect(status().isConflict());
+        api.startPlan(token, Map.of("reason", "TRAVEL", "goals", List.of("ORDER_FOOD"),
+                "pace", "HOURS_1_TO_2", "focus", List.of()),
+                Map.of("selfLevel", "ELEMENTARY", "skipped", true));
+        assertThat(path.path(student).completedLessons()).isZero();
+        assertThat(path.path(student).nextLesson().id()).isEqualTo(third.getFirst().getId());
+        assertPlayerAccess(path, student, lessons, 3);
+
+        complete(token, lessons.getFirst());
+        assertThat(path.path(student).nextLesson().id()).isEqualTo(third.getFirst().getId());
+        mockMvc.perform(api.authGet(LESSONS + third.get(1).getId(), token)).andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(LESSONS + gate.getId(), token)).andExpect(status().isConflict());
+        for (LearnLesson lesson : third.subList(0, third.size() - 1)) {
+            mockMvc.perform(api.authGet(LESSONS + lesson.getId(), token)).andExpect(status().isOk());
+            complete(token, lesson);
+        }
+        assertThat(path.path(student).completedLessons()).isEqualTo(9);
+        assertThat(path.path(student).nextLesson()).isNull();
+        mockMvc.perform(api.authGet(LESSONS + fourth.getId(), token)).andExpect(status().isConflict());
+        assertThat(complete(token, gate).path("passed").asBoolean()).isTrue();
+        assertThat(path.path(student).nextLesson().id()).isEqualTo(fourth.getId());
+        assertPlayerAccess(path, student, lessons, 3);
+    }
+
     private void assertPlayerAccess(LearnPathService path, StudentProfile student, List<LearnLesson> lessons) {
+        assertPlayerAccess(path, student, lessons, 0);
+    }
+
+    private void assertPlayerAccess(LearnPathService path, StudentProfile student, List<LearnLesson> lessons, int startLevel) {
         var states = new HashMap<Long, StopState>();
         for (var level : path.path(student).levels()) {
             if (level.checkpoint() != null) states.put(level.checkpoint().id(), level.checkpoint().state());
             level.units().forEach(unit -> unit.lessons().forEach(stop -> states.put(stop.id(), stop.state())));
         }
         for (var lesson : lessons) {
-            var access = learnLessonRepository.findLessonAccess(student.getId(), lesson.getId());
+            var access = learnLessonRepository.findLessonAccess(student.getId(), lesson.getId(), startLevel);
             var state = states.get(lesson.getId());
             if (state == null) {
                 assertThat(access).isEmpty();

@@ -9,7 +9,7 @@ import com.example.aichinese.service.learn.LearnAnswers;
 /**
  * The platform's own Learn path, as the prototype's "Library · Curriculum" sets it out: Level 1 (Beginner 1, HSK 1
  * basics) with Units 1-4 (25 lessons, reviews included, and 3 bonus chests) and the Level 1 checkpoint, Level 2
- * (Beginner 2, HSK 2 basics) with Units 5-8 (20 lessons and 3 bonus chests). A bonus chest is optional and is not
+ * (Beginner 2, HSK 2 basics) with Units 5-8, then HSK 3 and 4 with Units 9-12. A bonus chest is optional and is not
  * counted as a lesson. Unit 1 teaches the sounds: its lessons list words with wrong pinyin made only of sounds taught
  * so far. The other lessons are small lists of words and sentences. {@link LearnQuestionGenerator} turns all of them
  * into questions from what was taught up to that stop, so the content stays coherent and every answer is right by
@@ -87,7 +87,8 @@ final class LearnPathContent {
     }
 
     static List<UnitSpec> units() {
-        return List.of(unit1(), unit2(), unit3(), unit4(), unit5(), unit6(), unit7(), unit8());
+        return List.of(unit1(), unit2(), unit3(), unit4(), unit5(), unit6(), unit7(), unit8(),
+                unit9(), unit10(), unit11(), unit12());
     }
 
     // Level 1 · Beginner 1 · HSK 1 basics
@@ -495,6 +496,189 @@ final class LearnPathContent {
                         bonus(List.of(w("当然", "dāngrán", "of course"), w("没关系的", "méi guānxi de", "it's fine"), w("真的", "zhēn de", "really")),
                                 List.of(s("当然 可以", "！", "Dāngrán kěyǐ!", "Of course you can!", null))),
                         review(8, List.of(), List.of())));
+    }
+
+    // HSK 3 and 4: practical requests, travel, work and decisions.
+
+    private static UnitSpec unit9() {
+        return new UnitSpec(9, 3, "Getting around town", "问路与换乘", 3, "map", PublishStatus.PUBLISHED,
+                List.of(p("酒店离地铁站远吗？", "Jiǔdiàn lí dìtiězhàn yuǎn ma?", "Is the hotel far from the subway station?"),
+                        p("先坐地铁，再换乘公交车。", "Xiān zuò dìtiě, zài huànchéng gōngjiāochē.", "Take the subway first, then transfer to a bus."),
+                        p("我九点才到车站。", "Wǒ jiǔ diǎn cái dào chēzhàn.", "I did not get to the station until nine.")),
+                List.of("Put 离 before the place used as the reference point.",
+                        "Use 先 before the first action and 再 before the next.",
+                        "才 after a time suggests the event happened later than expected."),
+                List.of(lesson("Finding a place · 离",
+                                List.of(w("附近", "fùjìn", "nearby"),
+                                        w("路口", "lùkǒu", "intersection"),
+                                        w("左边", "zuǒbian", "left side"),
+                                        w("对面", "duìmiàn", "opposite side"),
+                                        w("离", "lí", "at a distance from"),
+                                        w("地铁站", "dìtiězhàn", "subway station"),
+                                        w("酒店", "jiǔdiàn", "hotel"),
+                                        w("银行", "yínháng", "bank"),
+                                        w("远", "yuǎn", "far")),
+                                List.of(s("酒店 离 地铁站 远 吗", "？", "Jiǔdiàn lí dìtiězhàn yuǎn ma?", "Is the hotel far from the subway station?", "Put 离 before the place used as the reference point."),
+                                        s("银行 在 酒店 对面", "。", "Yínháng zài jiǔdiàn duìmiàn.", "The bank is opposite the hotel.", null))),
+                        lesson("Changing lines · 先…再…",
+                                List.of(w("先", "xiān", "first"),
+                                        w("再", "zài", "then"),
+                                        w("换乘", "huànchéng", "to transfer"),
+                                        w("乘客", "chéngkè", "passenger"),
+                                        w("出口", "chūkǒu", "exit"),
+                                        w("直走", "zhí zǒu", "go straight"),
+                                        w("坐", "zuò", "to take a vehicle"),
+                                        w("公交车", "gōngjiāochē", "city bus"),
+                                        w("从", "cóng", "from")),
+                                List.of(s("先 坐 地铁， 再 换乘 公交车", "。", "Xiān zuò dìtiě, zài huànchéng gōngjiāochē.", "Take the subway first, then transfer to a bus.", "Use 先 before the first action and 再 before the next."),
+                                        s("从 这个 出口 直走", "。", "Cóng zhège chūkǒu zhí zǒu.", "Go straight from this exit.", null))),
+                        lesson("Arriving on time · 才",
+                                List.of(w("堵车", "dǔchē", "traffic jam"),
+                                        w("迟到", "chídào", "to arrive late"),
+                                        w("出发", "chūfā", "to set out"),
+                                        w("终于", "zhōngyú", "finally"),
+                                        w("赶上", "gǎnshàng", "to catch in time"),
+                                        w("准时", "zhǔnshí", "on time"),
+                                        w("才", "cái", "only then"),
+                                        w("火车", "huǒchē", "train")),
+                                List.of(s("我 九点 才 到 车站", "。", "Wǒ jiǔ diǎn cái dào chēzhàn.", "I did not get to the station until nine.", "才 after a time suggests the event happened later than expected."),
+                                        s("我们 终于 赶上 了 火车", "。", "Wǒmen zhōngyú gǎnshàng le huǒchē.", "We finally caught the train.", null))),
+                        review(9, List.of(), List.of())));
+    }
+
+    private static UnitSpec unit10() {
+        return new UnitSpec(10, 3, "Everyday requests and solutions", "请求与解决问题", 3, "chat", PublishStatus.PUBLISHED,
+                List.of(p("请把护照放在桌上。", "Qǐng bǎ hùzhào fàng zài zhuōshang.", "Please put the passport on the table."),
+                        p("空调已经修好了。", "Kōngtiáo yǐjīng xiūhǎo le.", "The air conditioner has been fixed."),
+                        p("如果你不方便，我们就改天见。", "Rúguǒ nǐ bù fāngbiàn, wǒmen jiù gǎitiān jiàn.", "If it is inconvenient for you, we can meet another day.")),
+                List.of("把 moves a specific object before the action and its result.",
+                        "好 after a verb can show that the task is complete.",
+                        "如果 introduces the condition and 就 introduces the result."),
+                List.of(lesson("Giving instructions · 把",
+                                List.of(w("护照", "hùzhào", "passport"),
+                                        w("行李", "xíngli", "luggage"),
+                                        w("放", "fàng", "to put"),
+                                        w("拿", "ná", "to take"),
+                                        w("楼下", "lóuxià", "downstairs"),
+                                        w("柜子", "guìzi", "cabinet"),
+                                        w("请", "qǐng", "please"),
+                                        w("把", "bǎ", "marks an affected object"),
+                                        w("桌上", "zhuōshang", "on the table")),
+                                List.of(s("请 把 护照 放 在 桌上", "。", "Qǐng bǎ hùzhào fàng zài zhuōshang.", "Please put the passport on the table.", "把 moves a specific object before the action and its result."),
+                                        s("请 把 行李 拿 到 楼下", "。", "Qǐng bǎ xíngli ná dào lóuxià.", "Please take the luggage downstairs.", null))),
+                        lesson("Checking results · 好 and 懂",
+                                List.of(w("检查", "jiǎnchá", "to check"),
+                                        w("修理", "xiūlǐ", "to repair"),
+                                        w("空调", "kōngtiáo", "air conditioner"),
+                                        w("说明", "shuōmíng", "instructions"),
+                                        w("解决", "jiějué", "to solve"),
+                                        w("清楚", "qīngchu", "clear"),
+                                        w("看懂", "kàndǒng", "to understand by reading")),
+                                List.of(s("空调 已经 修好 了", "。", "Kōngtiáo yǐjīng xiūhǎo le.", "The air conditioner has been fixed.", "好 after a verb can show that the task is complete."),
+                                        s("我 没 看懂 说明", "。", "Wǒ méi kàndǒng shuōmíng.", "I did not understand the instructions.", null))),
+                        lesson("Offering alternatives · 如果",
+                                List.of(w("如果", "rúguǒ", "if"),
+                                        w("方便", "fāngbiàn", "convenient"),
+                                        w("办法", "bànfǎ", "solution"),
+                                        w("同意", "tóngyì", "to agree"),
+                                        w("安排", "ānpái", "to arrange"),
+                                        w("改天", "gǎitiān", "another day"),
+                                        w("就", "jiù", "then in a conditional sentence")),
+                                List.of(s("如果 你 不 方便， 我们 就 改天 见", "。", "Rúguǒ nǐ bù fāngbiàn, wǒmen jiù gǎitiān jiàn.", "If it is inconvenient for you, we can meet another day.", "如果 introduces the condition and 就 introduces the result."),
+                                        s("你 同意 这个 安排 吗", "？", "Nǐ tóngyì zhège ānpái ma?", "Do you agree with this arrangement?", null))),
+                        review(10, List.of(), List.of()),
+                        new LessonSpec("Level 3 checkpoint", LearnLessonKind.CHECKPOINT, 8, CHECKPOINT_XP,
+                                List.of(), List.of(), null)));
+    }
+
+    private static UnitSpec unit11() {
+        return new UnitSpec(11, 4, "Planning a team project", "工作沟通与协作", 4, "briefcase", PublishStatus.PUBLISHED,
+                List.of(p("请在周五之前提交报告。", "Qǐng zài Zhōuwǔ zhīqián tíjiāo bàogào.", "Please submit the report before Friday."),
+                        p("由于天气原因，会议推迟了。", "Yóuyú tiānqì yuányīn, huìyì tuīchí le.", "The meeting was postponed due to the weather."),
+                        p("只有互相合作，才能按时完成项目。", "Zhǐyǒu hùxiāng hézuò, cái néng ànshí wánchéng xiàngmù.", "Only by working together can we finish the project on time.")),
+                List.of("Put 之前 after a time or event to set an earlier deadline.",
+                        "由于 introduces a cause in a formal explanation.",
+                        "只有 marks a necessary condition for the result after 才."),
+                List.of(lesson("Confirming deadlines · 之前",
+                                List.of(w("项目", "xiàngmù", "project"),
+                                        w("负责", "fùzé", "to be responsible for"),
+                                        w("确认", "quèrèn", "to confirm"),
+                                        w("细节", "xìjié", "detail"),
+                                        w("提交", "tíjiāo", "to submit"),
+                                        w("报告", "bàogào", "report"),
+                                        w("周五", "Zhōuwǔ", "Friday"),
+                                        w("之前", "zhīqián", "before")),
+                                List.of(s("请 在 周五 之前 提交 报告", "。", "Qǐng zài Zhōuwǔ zhīqián tíjiāo bàogào.", "Please submit the report before Friday.", "Put 之前 after a time or event to set an earlier deadline."),
+                                        s("谁 负责 确认 细节", "？", "Shéi fùzé quèrèn xìjié?", "Who is responsible for confirming the details?", null))),
+                        lesson("Explaining changes · 由于",
+                                List.of(w("由于", "yóuyú", "due to"),
+                                        w("推迟", "tuīchí", "to postpone"),
+                                        w("原定", "yuándìng", "originally scheduled"),
+                                        w("会议", "huìyì", "meeting"),
+                                        w("取消", "qǔxiāo", "to cancel"),
+                                        w("通知", "tōngzhī", "to notify"),
+                                        w("原因", "yuányīn", "reason"),
+                                        w("及时", "jíshí", "promptly"),
+                                        w("客户", "kèhù", "client")),
+                                List.of(s("由于 天气 原因， 会议 推迟 了", "。", "Yóuyú tiānqì yuányīn, huìyì tuīchí le.", "The meeting was postponed due to the weather.", "由于 introduces a cause in a formal explanation."),
+                                        s("请 及时 通知 客户", "。", "Qǐng jíshí tōngzhī kèhù.", "Please notify the client promptly.", null))),
+                        lesson("Setting conditions · 只有…才…",
+                                List.of(w("条件", "tiáojiàn", "condition"),
+                                        w("保证", "bǎozhèng", "to ensure"),
+                                        w("质量", "zhìliàng", "quality"),
+                                        w("合作", "hézuò", "to cooperate"),
+                                        w("按时", "ànshí", "on schedule"),
+                                        w("完成", "wánchéng", "to complete"),
+                                        w("只有", "zhǐyǒu", "only if"),
+                                        w("互相", "hùxiāng", "each other"),
+                                        w("能", "néng", "to be able to"),
+                                        w("必须", "bìxū", "must")),
+                                List.of(s("只有 互相 合作， 才 能 按时 完成 项目", "。", "Zhǐyǒu hùxiāng hézuò, cái néng ànshí wánchéng xiàngmù.", "Only by working together can we finish the project on time.", "只有 marks a necessary condition for the result after 才."),
+                                        s("我们 必须 保证 质量", "。", "Wǒmen bìxū bǎozhèng zhìliàng.", "We must ensure quality.", null))),
+                        review(11, List.of(), List.of())));
+    }
+
+    private static UnitSpec unit12() {
+        return new UnitSpec(12, 4, "Discussing choices and trade-offs", "表达观点与权衡", 4, "globe", PublishStatus.PUBLISHED,
+                List.of(p("尽管预算有限，我还是支持这个方案。", "Jǐnguǎn yùsuàn yǒuxiàn, wǒ háishi zhīchí zhège fāngàn.", "Although the budget is limited, I still support this proposal."),
+                        p("与其继续等，不如先讨论方案。", "Yǔqí jìxù děng, bùrú xiān tǎolùn fāngàn.", "Rather than keep waiting, we should discuss the proposal first."),
+                        p("调查结果表明，这个方案值得考虑。", "Diàochá jiéguǒ biǎomíng, zhège fāngàn zhíde kǎolǜ.", "The survey results show that this proposal is worth considering.")),
+                List.of("尽管 acknowledges a difficulty and 还是 introduces the decision.",
+                        "Put the less attractive choice after 与其 and the preferred one after 不如.",
+                        "表明 introduces a finding and 值得 goes before the action worth doing."),
+                List.of(lesson("Making a case · 尽管",
+                                List.of(w("尽管", "jǐnguǎn", "although"),
+                                        w("预算", "yùsuàn", "budget"),
+                                        w("有限", "yǒuxiàn", "limited"),
+                                        w("方案", "fāngàn", "proposal"),
+                                        w("支持", "zhīchí", "to support"),
+                                        w("反对", "fǎnduì", "to oppose"),
+                                        w("为什么", "wèishénme", "why")),
+                                List.of(s("尽管 预算 有限， 我 还是 支持 这个 方案", "。", "Jǐnguǎn yùsuàn yǒuxiàn, wǒ háishi zhīchí zhège fāngàn.", "Although the budget is limited, I still support this proposal.", "尽管 acknowledges a difficulty and 还是 introduces the decision."),
+                                        s("你 为什么 反对 这个 方案", "？", "Nǐ wèishénme fǎnduì zhège fāngàn?", "Why do you oppose this proposal?", null))),
+                        lesson("Weighing options · 与其…不如…",
+                                List.of(w("与其", "yǔqí", "rather than"),
+                                        w("不如", "bùrú", "it would be better to"),
+                                        w("浪费", "làngfèi", "to waste"),
+                                        w("节省", "jiéshěng", "to save resources"),
+                                        w("效率", "xiàolǜ", "efficiency"),
+                                        w("讨论", "tǎolùn", "to discuss"),
+                                        w("继续", "jìxù", "to continue"),
+                                        w("等", "děng", "to wait"),
+                                        w("提高", "tígāo", "to improve")),
+                                List.of(s("与其 继续 等， 不如 先 讨论 方案", "。", "Yǔqí jìxù děng, bùrú xiān tǎolùn fāngàn.", "Rather than keep waiting, we should discuss the proposal first.", "Put the less attractive choice after 与其 and the preferred one after 不如."),
+                                        s("这样 做 能 提高 效率", "。", "Zhèyàng zuò néng tígāo xiàolǜ.", "Doing this can improve efficiency.", null))),
+                        lesson("Drawing conclusions · 因此",
+                                List.of(w("因此", "yīncǐ", "therefore"),
+                                        w("调查", "diàochá", "survey"),
+                                        w("结果", "jiéguǒ", "result"),
+                                        w("表明", "biǎomíng", "to indicate"),
+                                        w("值得", "zhíde", "to be worth"),
+                                        w("考虑", "kǎolǜ", "to consider"),
+                                        w("决定", "juédìng", "to decide")),
+                                List.of(s("调查 结果 表明， 这个 方案 值得 考虑", "。", "Diàochá jiéguǒ biǎomíng, zhège fāngàn zhíde kǎolǜ.", "The survey results show that this proposal is worth considering.", "表明 introduces a finding and 值得 goes before the action worth doing."),
+                                        s("因此 我们 决定 继续 合作", "。", "Yīncǐ wǒmen juédìng jìxù hézuò.", "We have therefore decided to continue working together.", null))),
+                        review(12, List.of(), List.of())));
     }
 
     private static Word w(String hanzi, String pinyin, String meaning) {

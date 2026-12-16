@@ -127,7 +127,7 @@ const { t } = useLocalMessages({ adminAi: adminAiMessages })
 const tierLabels = computed<Record<HintTier, string>>(() => ({
   HSK1: t('hsk.level1'),
   HSK2: t('hsk.level2'),
-  HSK3: t('hsk.level3'),
+  HSK3: 'HSK 3+',
 }))
 const baseId = useId()
 

@@ -64,6 +64,9 @@
             <template v-for="(level, levelIndex) in path.data.value.levels" :key="level.level">
               <h2 v-if="levelIndex > 0 || level !== pinned.level" class="learn-level-title">
                 {{ hskLevelName(t, level.hskLevel) }}
+                <span v-if="level.optionalReview" class="tag" data-testid="optional-review">{{
+                  t('learn.optionalReview')
+                }}</span>
               </h2>
 
               <!-- A level behind its checkpoint: what it holds (published units only), each with its lock. -->
@@ -108,7 +111,7 @@
               <section
                 v-if="level.checkpoint"
                 class="learn-checkpoint"
-                :class="`is-${level.checkpoint.state.toLowerCase()}`"
+                :class="[`is-${level.checkpoint.state.toLowerCase()}`, { 'is-review': level.optionalReview }]"
                 :aria-labelledby="`learn-checkpoint-${level.level}`"
                 data-testid="checkpoint"
               >
@@ -120,7 +123,11 @@
                     }}<span v-if="locale !== 'zh-CN'"> · <span lang="zh-CN">关卡</span></span>
                   </p>
                   <h3 :id="`learn-checkpoint-${level.level}`" class="learn-checkpoint-title">
-                    {{ t('learn.checkpointTitle', { hsk: level.hskLevel + 1 }) }}
+                    {{
+                      level.optionalReview
+                        ? t('learn.optionalReview')
+                        : t('learn.checkpointTitle', { hsk: level.hskLevel + 1 })
+                    }}
                   </h3>
                   <p class="learn-checkpoint-meta">
                     {{
@@ -256,7 +263,9 @@ watch(
   () => {
     const map = scroller.value
     if (!map) return
-    const target = map.querySelector('.learn-level.is-current .learn-level-button, .learn-checkpoint.is-available')
+    const target = map.querySelector(
+      '.learn-level.is-current .learn-level-button, .learn-checkpoint.is-available:not(.is-review)',
+    )
     if (
       target &&
       target.getBoundingClientRect().bottom > Math.min(map.getBoundingClientRect().bottom, window.innerHeight)

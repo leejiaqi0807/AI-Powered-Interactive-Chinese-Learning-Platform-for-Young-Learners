@@ -29,11 +29,13 @@ import com.example.aichinese.repository.LearnLessonRepository.PathEntry;
  */
 final class LearnPathModel {
 
+    private final int startLevel;
     private final List<UnitNode> units;
     private final Map<Long, StopNode> stopsById = new LinkedHashMap<>();
 
     /** Use the same ordered snapshot for both sides of a completion, without re-reading the path. */
-    LearnPathModel(List<PathEntry> entries, Long newlyCompleted) {
+    LearnPathModel(List<PathEntry> entries, Long newlyCompleted, int startLevel) {
+        this.startLevel = startLevel;
         var byUnit = entries.stream().collect(Collectors.groupingBy(
                 entry -> entry.unit().getId(), LinkedHashMap::new, Collectors.toList()));
         List<UnitNode> nodes = new ArrayList<>();
@@ -42,6 +44,11 @@ final class LearnPathModel {
         LearnLesson prerequisite = null;
         for (List<PathEntry> rows : byUnit.values()) {
             LearnUnit unit = rows.getFirst().unit();
+            // Each lower level is independent optional review. Required order starts again at placement.
+            if (prerequisite != null && prerequisite.getUnit().getPathLevel() < startLevel
+                    && prerequisite.getUnit().getPathLevel() != unit.getPathLevel()) {
+                prerequisite = null;
+            }
             List<StopNode> stops = new ArrayList<>();
             int lessonCount = 0;
             int completedCount = 0;
@@ -87,6 +94,7 @@ final class LearnPathModel {
     Optional<StopNode> next() {
         StopNode firstBonus = null;
         for (StopNode stop : stopsById.values()) {
+            if (stop.lesson().getUnit().getPathLevel() < startLevel) continue;
             if (stop.state() == StopState.AVAILABLE) {
                 if (stop.required()) {
                     return Optional.of(stop);

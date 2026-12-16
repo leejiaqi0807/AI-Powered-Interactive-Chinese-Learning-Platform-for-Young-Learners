@@ -182,21 +182,15 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void theServerGradesTheLevelCheckAndAStrongResultStartsWithAQuickReview() throws Exception {
+    void theServerGradesACompletedCheckAndStartsAtTheAssessedBand() throws Exception {
         String token = api.registerStudent(uniqueEmail("plan-strong"));
-        FinishedCheck check = finishCheck(token, "BEGINNER_2");
+        FinishedCheck check = finishCheck(token, "BEGINNER_1");
         JsonNode plan = api.startPlan(token, goal("WORK", List.of("GREET_CUSTOMERS"), "HOURS_1_TO_2", List.of()),
-                Map.of("selfLevel", "THE_BASICS", "skipped", false, "answers", check.answers(),
+                Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", check.answers(),
                         "runToken", check.runToken()));
-
-        assertThat(plan.path("level").path("placed").asText()).isEqualTo("BEGINNER_2");
-        assertThat(plan.path("level").path("target").asText()).isEqualTo("BEGINNER_2");
-        // Level 1 units are a quick review; the plan reaches the first Beginner 2 unit, which is new.
-        List<JsonNode> learnSteps = learnSteps(plan).toList();
-        assertThat(learnSteps.subList(0, learnSteps.size() - 1))
-                .isNotEmpty()
-                .allMatch(step -> step.path("quickReview").asBoolean());
-        assertThat(learnSteps.getLast().required("quickReview").asBoolean(true)).isFalse();
+        assertThat(plan.path("level").path("placed").asText()).isEqualTo("INTERMEDIATE");
+        assertThat(learnUnitNumbers(plan)).containsExactly(11, 12);
+        assertThat(learnPath(token).path("nextLesson").path("unitNumber").asInt()).isEqualTo(11);
     }
 
     @ParameterizedTest
@@ -224,21 +218,32 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(built.path("level").required("newSkills").size()).isZero();
         mockMvc.perform(api.authGet("/api/v1/students/hint-settings", token))
                 .andExpect(jsonPath("$.data.tier").value(tier));
+        int first = switch (level) {
+            case "INTERMEDIATE" -> 11;
+            case "ELEMENTARY" -> 9;
+            case "BEGINNER_2" -> 5;
+            default -> 1;
+        };
+        JsonNode path = learnPath(token);
+        assertThat(path.path("completedLessons").asInt()).isZero();
+        assertThat(path.path("nextLesson").path("unitNumber").asInt()).isEqualTo(first);
+        assertThat(learnUnitNumbers(built)).startsWith(first);
+        assertThat(learnUnitNumbers(plan(token))).startsWith(first);
         if (tier.equals("HSK3")) {
-            assertThat(built.path("level").path("target").asText()).isEqualTo(level);
-            assertThat(learnSteps(built).toList()).isNotEmpty().allMatch(step -> step.required("quickReview").asBoolean());
+            assertThat(path.path("levels").get(0).path("optionalReview").asBoolean()).isTrue();
+            assertThat(learnSteps(built).toList()).isNotEmpty().noneMatch(step -> step.required("quickReview").asBoolean());
         }
     }
 
     @Test
-    void aHigherSelfPlacementCanExplicitlyApplyASignedFoundationRetake() throws Exception {
+    void aHigherSelfPlacementCanConfirmItsLevelWithASignedRetake() throws Exception {
         String token = api.registerStudent(uniqueEmail("foundation-retake"));
         api.startPlan(token, goal("STUDY", List.of(), "UNDER_30_MIN", List.of()),
                 Map.of("selfLevel", "INTERMEDIATE", "skipped", true));
         FinishedCheck check = finishCheck(token, "INTERMEDIATE");
         assertThat(plan(token).path("level").path("placed").asText()).isEqualTo("INTERMEDIATE");
-        assertThat(retake(token, check).path("level").asText()).isEqualTo("BEGINNER_2");
-        assertThat(plan(token).path("level").path("placed").asText()).isEqualTo("BEGINNER_2");
+        assertThat(retake(token, check).path("level").asText()).isEqualTo("INTERMEDIATE");
+        assertThat(plan(token).path("level").path("placed").asText()).isEqualTo("INTERMEDIATE");
         assertThat(plan(token).path("level").required("selfSelected").asBoolean(true)).isFalse();
     }
 
@@ -269,7 +274,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         JsonNode afterOne = api.levelCheckNext(token, "BEGINNER_1", answers, first.required("runToken").asText());
         mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
                         "goal", goal("TRAVEL", List.of(), "UNDER_30_MIN", List.of()),
-                        "levelCheck", Map.of("selfLevel", "A_LITTLE", "skipped", false,
+                        "levelCheck", Map.of("selfLevel", "NOT_SURE", "skipped", false,
                                 "answers", answers,
                                 "runToken", afterOne.path("runToken").asText()))))
                 .andExpect(status().isBadRequest())
@@ -281,7 +286,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("plan-empty-check"));
         mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
                         "goal", goal("TRAVEL", List.of(), "UNDER_30_MIN", List.of()),
-                        "levelCheck", Map.of("selfLevel", "A_LITTLE", "skipped", false, "answers", List.of()))))
+                        "levelCheck", Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", List.of()))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Finish the level check first."));
 
@@ -292,7 +297,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void withNoPublishedQuestionTheCheckPlacesTheStudentWhereItStarts() throws Exception {
+    void anEmptyBankRequiresManualPlacementAndANoopRetakePreservesThePlan() throws Exception {
         String email = uniqueEmail("plan-no-questions");
         String token = api.registerStudent(email);
         try (var ignored = hidePublishedQuestions(null)) {
@@ -302,10 +307,12 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             assertThat(step.path("result").path("level").asText()).isEqualTo("BEGINNER_2");
             assertThat(step.path("answeredCount").asInt()).isZero();
 
-            // "The basics" starts the check at Beginner 2, so the plan is built there.
+            mockMvc.perform(api.jsonPost(PLAN, token, Map.of(
+                            "goal", goal("WORK", List.of(), "HOURS_1_TO_2", List.of()),
+                            "levelCheck", Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", List.of()))))
+                    .andExpect(status().isBadRequest());
             JsonNode plan = api.startPlan(token, goal("WORK", List.of("GREET_CUSTOMERS"), "HOURS_1_TO_2", List.of()),
-                    Map.of("selfLevel", "THE_BASICS", "skipped", false, "answers", List.of(),
-                            "runToken", step.path("runToken").asText()));
+                    Map.of("selfLevel", "THE_BASICS", "skipped", true, "answers", List.of()));
             assertThat(plan.path("level").path("placed").asText()).isEqualTo("BEGINNER_2");
 
             // A retake starts at the plan's level; with nothing asked, the plan and its check stay as they are.
@@ -327,7 +334,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         // A real check first: "don't know" and right answers in turn, so the plan has known and new skills.
         FinishedCheck check = finishCheck(token, "BEGINNER_1", true);
         JsonNode built = api.startPlan(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()),
-                Map.of("selfLevel", "A_LITTLE", "skipped", false, "answers", check.answers(),
+                Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", check.answers(),
                         "runToken", check.runToken()));
         JsonNode level = built.path("level");
         assertThat(level.path("knownSkills").size()).isPositive();

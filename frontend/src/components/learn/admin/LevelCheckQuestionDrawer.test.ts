@@ -95,6 +95,8 @@ describe('LevelCheckQuestionDrawer', () => {
     expect(levels.map((option) => [option.element.value, option.text()])).toEqual([
       ['BEGINNER_1', 'HSK 1'],
       ['BEGINNER_2', 'HSK 2'],
+      ['ELEMENTARY', 'HSK 3'],
+      ['INTERMEDIATE', 'HSK 4'],
     ])
     expect(wrapper.get<HTMLSelectElement>('select[id$="-status"]').element.value).toBe('DRAFT')
   })
