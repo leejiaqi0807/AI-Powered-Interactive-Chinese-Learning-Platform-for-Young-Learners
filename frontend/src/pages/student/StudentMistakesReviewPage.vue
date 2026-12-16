@@ -27,8 +27,8 @@
         heading-tag="h2"
         tone="empty"
         icon="correct"
-        :title="t('learn.nothingToReview')"
-        :message="t('learn.nothingToReviewHint')"
+        :title="t(single ? 'learn.mistakeUnavailable' : 'learn.nothingToReview')"
+        :message="t(single || source ? 'learn.chooseMistake' : 'learn.nothingToReviewHint')"
         spacious
       >
         <template #actions>
@@ -70,7 +70,7 @@
         :context="contextLine"
         :ruled-out="hint.ruledOut.value"
       />
-      <div v-if="reviewError" class="callout is-danger" role="alert">
+      <div v-if="!result && reviewError" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{ reviewError }}</span>
         <button
@@ -78,10 +78,11 @@
           ref="reloadButton"
           class="btn btn-secondary btn-sm"
           type="button"
-          data-testid="review-reload"
-          @click="reloadBatch"
+          :disabled="checking"
+          :data-testid="index === 0 ? 'review-reload' : 'review-omit'"
+          @click="recoverReview"
         >
-          {{ t('learn.reloadMistakes') }}
+          {{ t(index === 0 ? 'learn.reloadMistakes' : isLast ? 'learn.finishReview' : 'learn.skipUnavailable') }}
         </button>
       </div>
     </div>
@@ -141,13 +142,15 @@
     </CheckBar>
 
     <ConfirmDialog
-      :open="leaving"
+      :open="leaveDialog.open"
+      :busy="leaveDialog.busy"
+      :error="leaveDialog.error"
       :title="t('learn.leaveReviewTitle')"
       :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveReviewMessage')"
       :confirm-label="t('learn.leave')"
       :cancel-label="t('learn.keepGoing')"
-      @confirm="leave"
-      @cancel="leaving = false"
+      @confirm="leaveDialog.onConfirm"
+      @cancel="leaveDialog.onCancel"
     />
     <RankUpDialog
       v-if="rankingUp && result?.xp.rankUp"
@@ -177,6 +180,7 @@ import { useRankUpLater } from '@/components/learn/practice/useRankUpLater'
 import QuestionStage from '@/components/learn/QuestionStage.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
@@ -185,6 +189,8 @@ import { learnBundle } from '@/plugins/learnMessages'
 import type { MistakeAnswer, QuestionAnswer } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
+import { parseRecordId } from '@/utils/recordId'
+import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import '@/styles/learn-shared.css'
 
 /**
@@ -198,24 +204,34 @@ const { toast, showToast, openPage } = usePageNavigation()
 
 const route = useRoute()
 const source = computed(() => mistakeSource(route.query.source))
+const single = computed(() => route.query.mistakeId !== undefined)
+const mistakeId = computed(() => parseRecordId(route.query.mistakeId))
+const listQuery = computed(() => ({
+  source: source.value ?? undefined,
+  page: pageQuery(pageFromQuery(route.query.page)),
+}))
 const listRoute = computed(() => ({
   name: 'student-practice',
   params: { type: 'mistakes' },
-  query: { source: source.value ?? undefined },
+  query: listQuery.value,
 }))
-const review = useResource(() => mistakesApi.review(source.value))
-watch(source, () => {
+const review = useResource(async () => {
+  if (!single.value) return mistakesApi.review(source.value)
+  return mistakeId.value ? mistakesApi.review(source.value, mistakeId.value) : null
+})
+watch([source, single, mistakeId], () => {
   if (route.name === 'student-practice-review') reloadBatch()
 })
-const leaving = ref(false)
 const reloadButton = ref<HTMLButtonElement | null>(null)
 const doneHeading = ref<HTMLElement | null>(null)
 
 const questions = computed(() => review.data.value?.questions ?? [])
-// The review's context, questions and submitted answers share the same order, including skips.
-function withVersion(answer: QuestionAnswer, position: number): MistakeAnswer {
+// An outdated item can be omitted mid-run. Keep each answer paired with its original version.
+function withVersion(answer: QuestionAnswer): MistakeAnswer {
+  const position = questions.value.findIndex((item) => item.id === answer.questionId)
   return { ...answer, expectedWrongCount: review.data.value?.context[position]?.wrongCount }
 }
+const finishingEarlierAnswers = ref(false)
 const {
   index,
   answer,
@@ -232,16 +248,28 @@ const {
   hint,
   submit,
   next,
+  omitUnavailable,
+  complete,
   reset,
 } = useQuestionRun({
   questions,
-  grade: (answer, position) => mistakesApi.check(withVersion(answer, position)),
+  grade: (answer) => mistakesApi.check(withVersion(answer)),
   saveResult: (answers, key) => mistakesApi.complete(answers.map(withVersion), key),
   t,
-  keysBlocked: (): boolean => leaving.value || reviewOutdated.value,
+  keysBlocked: (): boolean => leaveDialog.value.open || reviewOutdated.value,
   loadHint: (id, position) => mistakesApi.hint(id, review.data.value, review.data.value?.context[position]?.wrongCount),
 })
+const { leaveDialog, askToLeave } = useEditorLeaveGuard(
+  (target) =>
+    target.name === 'student-practice-review' &&
+    mistakeSource(target.query.source) === source.value &&
+    (target.query.mistakeId !== undefined) === single.value &&
+    parseRecordId(target.query.mistakeId) === mistakeId.value,
+  computed(() => !result.value && hasProgress()),
+  savingResult,
+)
 const reviewOutdated = computed(() => {
+  if (finishingEarlierAnswers.value) return true
   // A failed completion can still be retried with its receipt. Only lock a stale question.
   if (check.value) return false
   const status = actionErrorStatus.value ?? hint.errorStatus.value
@@ -250,7 +278,21 @@ const reviewOutdated = computed(() => {
 watch(reloadButton, (button) => {
   if (button && focusStayedOrDropped(null)) button.focus()
 })
-const reviewError = computed(() => actionError.value || (reviewOutdated.value && hint.refusal.value))
+const reviewError = computed(() => {
+  if (reviewOutdated.value && index.value > 0 && (!finishingEarlierAnswers.value || !actionError.value)) {
+    return t('learn.reviewUnavailable')
+  }
+  return actionError.value || (reviewOutdated.value && hint.refusal.value)
+})
+
+function recoverReview(): void {
+  if (checking.value || !reviewOutdated.value) return
+  if (index.value === 0) return reloadBatch()
+  if (!isLast.value) return omitUnavailable()
+  // Keep Finish available with the same receipt if the final response is lost.
+  finishingEarlierAnswers.value = true
+  void complete()
+}
 const progress = computed(() => {
   if (result.value) return 100
   if (review.loading.value || review.error.value || !questions.value.length) return null
@@ -267,7 +309,8 @@ const topLabel = computed(() =>
 const nextReview = computed(() => {
   const done = result.value
   if (!done?.left) return null
-  if (!source.value) return { label: t('learn.reviewMore'), to: null }
+  const sameSource = single.value ? { name: 'student-practice-review', query: listQuery.value } : null
+  if (!source.value) return { label: t('learn.reviewMore'), to: sameSource }
   if (done.learnLeft == null || done.practiceLeft == null) return null
   const sameGroup = source.value === 'LEARN' ? done.learnLeft : done.practiceLeft
   const next = sameGroup > 0 ? source.value : source.value === 'LEARN' ? 'PRACTICE' : 'LEARN'
@@ -276,7 +319,7 @@ const nextReview = computed(() => {
       next === 'LEARN'
         ? t('learn.reviewLearn', { count: done.learnLeft })
         : t('learn.reviewPractice', { count: done.practiceLeft }),
-    to: next === source.value ? null : { name: 'student-practice-review', query: { source: next } },
+    to: next === source.value ? sameSource : { name: 'student-practice-review', query: { source: next } },
   }
 })
 
@@ -325,20 +368,16 @@ watch(
 const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => result.value?.xp ?? null)
 
 function reloadBatch(): void {
-  leaving.value = false
+  finishingEarlierAnswers.value = false
+  leaveDialog.value.onCancel()
   reset()
   void review.clearAndReload()
 }
 
 function requestLeave(): void {
   if (savingResult.value) return
-  if (result.value || !hasProgress()) leave()
-  else leaving.value = true
-}
-
-function leave(): void {
-  leaving.value = false
-  openPage(listRoute.value)
+  if (result.value || !hasProgress()) openPage(listRoute.value)
+  else askToLeave(listRoute.value)
 }
 </script>
 

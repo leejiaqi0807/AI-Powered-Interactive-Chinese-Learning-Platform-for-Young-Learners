@@ -67,6 +67,7 @@ import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 
 import { goalTitle, levelSpan, planExpired, planWhenLine } from './planFormat'
@@ -77,6 +78,7 @@ import { goalTitle, levelSpan, planExpired, planWhenLine } from './planFormat'
  */
 const { t, locale } = useLocalMessages({ plan: planSummaryMessages })
 const resource = useResource(planApi.overview)
+onDataChange(['progress', 'study', 'ai', 'day', 'resume'], resource.reload)
 
 const summary = computed(() => resource.data.value?.plan ?? null)
 

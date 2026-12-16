@@ -159,6 +159,7 @@ describe('Learn API', () => {
     await mistakesApi.list(null, 20)
     await mistakesApi.list('PRACTICE', 5, 2)
     await mistakesApi.review('LEARN')
+    await mistakesApi.review('PRACTICE', 51)
     await xpApi.progress()
     await xpApi.progress('2026-10')
 
@@ -166,6 +167,7 @@ describe('Learn API', () => {
       { source: 'all', size: 20, page: 0 },
       { source: 'PRACTICE', size: 5, page: 2 },
       { source: 'LEARN' },
+      { source: 'PRACTICE', mistakeId: 51 },
       {},
       { month: '2026-10' },
     ])

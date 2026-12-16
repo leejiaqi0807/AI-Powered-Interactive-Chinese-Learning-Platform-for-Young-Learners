@@ -92,12 +92,12 @@ export interface NewSupportRequest {
 
 export type LearnerTicket = Pick<
   SupportRequestSummary,
-  'number' | 'subject' | 'topic' | 'status' | 'createdAt' | 'closesAt'
+  'number' | 'subject' | 'topic' | 'status' | 'createdAt' | 'closesAt' | 'updatedAt'
 >
 
 export interface LearnerConversation {
   request: LearnerTicket
-  messages: Pick<SupportMessage, 'id' | 'body' | 'fromSupport' | 'createdAt'>[]
+  messages: (Pick<SupportMessage, 'id' | 'body' | 'fromSupport' | 'createdAt'> & { hasScreenshot: boolean })[]
 }
 
 export interface SupportRequestCreated {

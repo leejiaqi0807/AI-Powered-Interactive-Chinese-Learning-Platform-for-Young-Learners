@@ -127,6 +127,9 @@ test.describe('Classes', () => {
     await expect(page.getByRole('listitem').filter({ hasText: 'Greeting Customers' })).toBeVisible()
     await expect(page.getByRole('link', { name: /^Greeting Customers/ })).toHaveCount(0)
 
+    const other = await page.context().newPage()
+    await other.goto('/student/classes')
+    await expect(sections(other).getByRole('link', { name: 'My classes 2' })).toBeVisible()
     let needsLeave = false
     try {
       await page.getByRole('button', { name: 'Join class' }).click()
@@ -146,13 +149,18 @@ test.describe('Classes', () => {
       await expect(card).toContainText('Not started')
       await expect(card.getByRole('link', { name: 'Start lesson 1: Greeting Customers' })).toBeVisible()
       await expect(myClass(page, MY_CLASS)).toBeVisible()
+      await expect(myClass(other, CLASS_TO_JOIN)).toBeVisible()
+      await expect(sections(other).getByRole('link', { name: 'My classes 3' })).toBeVisible()
 
       await undo.click()
       await expect(page).toHaveURL(/\/student\/classes\/find$/)
       needsLeave = false
       await expect(page.getByRole('link', { name: `View class ${CLASS_TO_JOIN}` })).toBeVisible()
       await expect(sections(page).getByRole('link', { name: 'My classes 2' })).toBeVisible()
+      await expect(myClass(other, CLASS_TO_JOIN)).toHaveCount(0)
+      await expect(sections(other).getByRole('link', { name: 'My classes 2' })).toBeVisible()
     } finally {
+      await other.close()
       if (needsLeave) await leaveClass(request, classId)
     }
   })
@@ -275,10 +283,19 @@ test.describe('Classes', () => {
     await expect(page.getByRole('progressbar', { name: 'Lesson quiz' })).toHaveAttribute('aria-valuenow', '0')
     // Each question is answered before the next one.
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
+    await page.getByRole('radio').first().click()
     await page.getByRole('button', { name: 'Leave the quiz' }).click()
-    const dialog = await expectLeaveStep(page, 'Leave the quiz?', 'Leave')
-    await expect(dialog).toContainText('Your answers in this attempt won’t be saved. Your best score, 80%, stays.')
-    await dialog.getByRole('button', { name: 'Leave', exact: true }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Leave the quiz?' })
+    await expect(dialog.getByRole('button', { name: 'Keep going' })).toBeFocused()
+    await expect(dialog).toContainText(
+      'Save your answers to resume later, or discard this attempt. Your best score, 80%, stays.',
+    )
+    await dialog.getByRole('button', { name: 'Save and leave' }).click()
+    await expect(page).toHaveURL(lessonUrl)
+    await quiz.getByRole('link', { name: 'Resume quiz' }).click()
+    await expect(page.getByRole('radio').first()).toBeChecked()
+    await page.getByRole('button', { name: 'Leave the quiz' }).click()
+    await dialog.getByRole('button', { name: 'Discard attempt', exact: true }).click()
     await expect(page).toHaveURL(lessonUrl)
     // The attempt she left is thrown away; her best score stays.
     await expect(quiz.getByRole('link', { name: 'Retake quiz' })).toBeVisible()
@@ -329,8 +346,8 @@ test.describe('Classes', () => {
     await page.getByRole('button', { name: 'Reload saved answers' }).click()
     await expect(page.getByRole('radio').nth(1)).toBeChecked()
     await page.getByRole('button', { name: 'Leave the quiz' }).click()
-    const dialog = await expectLeaveStep(page, 'Leave the quiz?', 'Leave')
-    await dialog.getByRole('button', { name: 'Leave', exact: true }).click()
+    const dialog = page.getByRole('alertdialog', { name: 'Leave the quiz?' })
+    await dialog.getByRole('button', { name: 'Discard attempt', exact: true }).click()
     await expect(page).toHaveURL(lessonUrl)
   })
 

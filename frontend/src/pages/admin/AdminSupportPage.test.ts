@@ -198,7 +198,7 @@ describe('AdminSupportPage', () => {
     await buttonNamed(wrapper, 'Use this reply again').trigger('click')
     await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
     await flushPromises()
-    expect(supportApi.reply).toHaveBeenLastCalledWith(41, body, expect.any(String), 2)
+    expect(supportApi.reply).toHaveBeenLastCalledWith(41, body, expect.any(String), 2, now)
     expect(supportApi.reply.mock.calls[1]![2]).not.toBe(supportApi.reply.mock.calls[0]![2])
   })
 
@@ -259,7 +259,7 @@ describe('AdminSupportPage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
     expect(replyInput(wrapper).element.value).toBe('Visitor reply')
-    expect(supportApi.reply).toHaveBeenLastCalledWith(42, 'Visitor reply', expect.any(String), 1)
+    expect(supportApi.reply).toHaveBeenLastCalledWith(42, 'Visitor reply', expect.any(String), 1, now)
   })
 
   it('shows the queue by status with the counts on the tabs and opens the oldest request', async () => {
@@ -403,7 +403,7 @@ describe('AdminSupportPage', () => {
     await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
     await flushPromises()
 
-    expect(supportApi.reply).toHaveBeenCalledWith(41, 'The time is now fixed.', expect.any(String), 1)
+    expect(supportApi.reply).toHaveBeenCalledWith(41, 'The time is now fixed.', expect.any(String), 1, now)
     expect(wrapper.text()).toContain('Reply recorded for request #1041.')
     expect(replyInput(wrapper).element.value).toBe('')
     expect(supportApi.queue).toHaveBeenCalledTimes(2)

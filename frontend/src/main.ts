@@ -6,13 +6,14 @@ import { systemApi } from './api/services'
 import App from './App.vue'
 import { clearClassNotice, reconcileClassNoticeNavigation } from './composables/useClassNotice'
 import { openSessionDestination } from './composables/usePageNavigation'
+import { receiveProgressChange } from './composables/useProgressRefresh'
 import { i18n } from './plugins/i18n'
 import { router } from './router'
 import { resolveNavigation } from './router/guard'
 import { applyDocumentTitle } from './router/pageTitle'
 import { createMaintenanceCheck, sessionExpiredRedirect } from './router/redirects'
 import { useAuthStore } from './stores/auth'
-import { storageKeys } from './utils/storage'
+import { sessionOwner, storageKeys } from './utils/storage'
 import './styles/main.css'
 
 const pinia = createPinia()
@@ -45,6 +46,10 @@ window.addEventListener(AUTH_INVALIDATED_EVENT, () => {
 // A sign-in or sign-out in another tab: a tab still showing the previous account ends its session (stores/auth.ts).
 window.addEventListener('storage', (event) => {
   if (event.key === storageKeys.sessionOwner) auth.followOtherTabSession(event.newValue)
+  if (event.key === storageKeys.progressMarker && event.newValue && auth.currentUser) {
+    const owner = sessionOwner()
+    if (owner === undefined || owner === auth.currentUser.id) receiveProgressChange(event.newValue)
+  }
 })
 
 const checkMaintenance = createMaintenanceCheck(router, () => systemApi.health())

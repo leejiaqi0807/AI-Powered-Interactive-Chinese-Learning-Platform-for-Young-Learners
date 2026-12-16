@@ -224,6 +224,41 @@
   background: var(--surface-sunken);
 }
 
+button.progress-day {
+  width: 100%;
+  padding: 0;
+  cursor: pointer;
+}
+
+button.progress-day:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.progress-day.is-partial,
+.progress-legend-dot.is-partial {
+  background: var(--color-primary-100);
+  color: var(--color-primary-700);
+  border-color: var(--color-primary-300);
+}
+
+.progress-xp-sources {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.progress-xp-sources > div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.progress-xp-sources dd {
+  margin: 0;
+  font-weight: var(--font-weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
 .progress-day.is-learned,
 .progress-day.is-learned-today {
   border-color: var(--color-primary-500);

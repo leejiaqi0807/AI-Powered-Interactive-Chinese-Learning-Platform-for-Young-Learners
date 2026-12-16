@@ -1,9 +1,11 @@
 package com.example.aichinese.service.classes;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -24,6 +26,7 @@ import com.example.aichinese.repository.LessonKeyPhraseRepository;
 import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.repository.MatchingGameItemRepository;
 import com.example.aichinese.repository.QuizAttemptAnswerRepository;
+import com.example.aichinese.repository.QuizAttemptRepository;
 import com.example.aichinese.repository.QuizOptionRepository;
 import com.example.aichinese.repository.QuizQuestionRepository;
 import com.example.aichinese.repository.QuizRepository;
@@ -42,7 +45,7 @@ import lombok.RequiredArgsConstructor;
  * to the published lesson part by part, so learners keep their completions, video progress and quiz attempts, then
  * deletes the copy. The questions of a quiz with a submitted attempt are never replaced (the editor locks them, and
  * publishing takes the class write lock to serialize with in-flight learner submits); changed questions of any
- * other quiz replace the published ones, and answers saved in attempts still open go with them. A working copy only
+ * other quiz invalidate only their own saved answers. A working copy only
  * adds or edits activities and the quiz.
  */
 @Service
@@ -61,6 +64,7 @@ public class LessonRevisionService {
     private final QuizQuestionRepository quizQuestionRepository;
     private final QuizOptionRepository quizOptionRepository;
     private final QuizAttemptAnswerRepository quizAttemptAnswerRepository;
+    private final QuizAttemptRepository quizAttemptRepository;
     private final VideoProgressRepository videoProgressRepository;
     private final FileStorageService fileStorage;
 
@@ -270,10 +274,7 @@ public class LessonRevisionService {
         if (!diff.questionsLocked(source)) {
             List<QuizQuestion> sourceQuestions = content.questions(source.getId());
             List<QuizQuestion> copyQuestions = content.questions(copy.getId());
-            if (!diff.sameQuestions(sourceQuestions, copyQuestions)) {
-                replaceQuestions(source, sourceQuestions, copyQuestions);
-                changed = true;
-            }
+            changed = applyQuestions(source, sourceQuestions, copyQuestions);
         }
         // The hint setting is not a question: it is applied to a quiz learners have taken too.
         if (source.isHintsAllowed() != copy.isHintsAllowed()) {
@@ -284,14 +285,37 @@ public class LessonRevisionService {
     }
 
     /**
-     * The class write lock prevents new submissions during replacement. Open answers go with their old questions.
+     * Retain the original question and option ids for identical content, even when questions move. Consume each
+     * match once so duplicate prompts cannot share answers. Unused copies disappear with the working lesson.
      */
-    private void replaceQuestions(Quiz source, List<QuizQuestion> sourceQuestions, List<QuizQuestion> copyQuestions) {
-        quizAttemptAnswerRepository.deleteUnsubmittedByQuizId(source.getId());
-        deleteQuestions(sourceQuestions);
-        for (QuizQuestion question : copyQuestions) {
-            question.setQuiz(source);
+    private boolean applyQuestions(Quiz source, List<QuizQuestion> published, List<QuizQuestion> copies) {
+        var options = quizOptionRepository.findForQuestions(Stream.concat(published.stream(), copies.stream()).toList());
+        var remaining = new ArrayList<>(published);
+        var ordered = new ArrayList<QuizQuestion>(copies.size());
+        for (QuizQuestion copy : copies) {
+            var revised = LessonRevisionDiff.questionContent(copy, options.getOrDefault(copy.getId(), List.of()));
+            QuizQuestion match = remaining.stream()
+                    .filter(q -> revised.equals(LessonRevisionDiff.questionContent(q, options.getOrDefault(q.getId(), List.of()))))
+                    .findFirst().orElse(null);
+            if (match != null) {
+                remaining.remove(match);
+            }
+            ordered.add(match != null ? match : copy);
         }
+        if (published.equals(ordered)) {
+            return false;
+        }
+        quizAttemptRepository.advanceOpenVersions(source.getId(), LocalDateTime.now());
+        if (!remaining.isEmpty()) {
+            quizAttemptAnswerRepository.deleteReplacedAnswers(source.getId(), remaining.stream().map(QuizQuestion::getId).toList());
+            deleteQuestions(remaining);
+        }
+        for (int i = 0; i < ordered.size(); i++) {
+            QuizQuestion question = ordered.get(i);
+            question.setQuiz(source);
+            question.setSortOrder(i + 1);
+        }
+        return true;
     }
 
     /**

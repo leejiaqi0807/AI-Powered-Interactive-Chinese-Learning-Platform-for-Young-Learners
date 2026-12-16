@@ -91,6 +91,12 @@ test.describe('Practice', () => {
     await expect(page.getByRole('button', { name: 'Show meaning' })).toBeFocused()
     await previous.click()
     await expect(counter).toHaveText('Card 1 of 6')
+    await activities(page)
+      .getByRole('link', { name: /^Matching/ })
+      .click()
+    const leave = await expectLeaveStep(page, 'Leave this set?', 'Leave')
+    await leave.getByTestId('confirm-dialog-cancel').click()
+    await expect(counter).toHaveText('Card 1 of 6')
     await rateCard(page, 'Still learning')
     for (let card = 2; card <= 5; card += 1) {
       await expect(counter).toHaveText(`Card ${card} of 6`)
@@ -144,6 +150,17 @@ test.describe('Practice', () => {
     await mistakes.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(mistakes).toContainText('Page 2 of')
     await expect(mistakes.getByRole('listitem')).toHaveCount(Math.min(6, total - 6))
+    await mistakes.getByTestId('review-one').first().click()
+    await expect(page).toHaveURL(/\/student\/practice\/review\?page=2&mistakeId=\d+$/)
+    await page.getByTestId('skip').click()
+    await expect(page.getByTestId('continue')).toBeVisible()
+    await page.goBack()
+    await expect(page.getByTestId('confirm-dialog')).toBeVisible()
+    await page.getByTestId('confirm-dialog-cancel').click()
+    await page.getByTestId('continue').click()
+    await expect(page.getByTestId('review-complete')).toBeVisible()
+    await page.getByTestId('review-done').click()
+    await expect(mistakes).toContainText('Page 2 of')
     await mistakes.getByRole('button', { name: 'Learn · 2' }).click()
     await expect(page).toHaveURL('/student/practice/mistakes?source=LEARN')
     await expect(mistakes.getByRole('listitem')).toHaveCount(2)
@@ -217,6 +234,11 @@ test.describe('Practice', () => {
 
   test('two open copies of a matching set show only the XP each completion earns', async ({ page, context }) => {
     await signInAmira(page, '/student/practice/matching')
+    const progress = await context.newPage()
+    await progress.goto('/student/progress')
+    const xpBefore = await numberIn(sidebarStatus(progress).innerText(), /(\d+) XP/)
+    const rankBar = progress.getByRole('progressbar', { name: 'Progress to the next rank' })
+    await expect(rankBar).toHaveAttribute('aria-valuenow', String(xpBefore % 100))
     const sets = page.getByRole('navigation', { name: 'Practice sets' })
     await sets.getByRole('searchbox').fill('Days of the Week')
     await sets.getByRole('link', { name: /^Days of the Week/ }).click()
@@ -249,6 +271,11 @@ test.describe('Practice', () => {
       if (tab === page) {
         expect(xpEarned).toBeGreaterThan(0)
         await expect(result.getByText(`+${xpEarned + bonusXp} XP`, { exact: true })).toBeVisible()
+        const nextXp = xpBefore + xpEarned + bonusXp
+        await expect(sidebarStatus(second)).toContainText(`${nextXp} XP`)
+        await expect(second.getByTestId('check-bar')).toContainText('4 of 4 pairs right')
+        await expect(sidebarStatus(progress)).toContainText(`${nextXp} XP`)
+        await expect(rankBar).toHaveAttribute('aria-valuenow', String(nextXp % 100))
       } else {
         expect(xpEarned + bonusXp).toBe(0)
         await expect(result).toContainText('You earned this set’s XP before.')
@@ -293,16 +320,16 @@ test.describe('Practice', () => {
     await expectFocusMode(page)
     await expect(page.getByRole('heading', { name: 'Mistakes review', level: 1 })).toBeAttached()
     await expect(page.getByText(`Mistakes review · 1 of ${total}`)).toBeVisible()
-    // The oldest first: 你好, marked "Still learning" in Flashcards, asked as what it means.
+    // The single-card review rotated 你好 behind the untouched cards.
     const question = page.getByRole('region', { name: 'Select the correct meaning' })
-    await expect(question).toContainText('你好')
-    await expect(question).toContainText('nǐ hǎo · marked “Still learning” in Flashcards')
+    await expect(question).toContainText('谢谢')
+    await expect(question).toContainText('xièxie · marked “Still learning” in Flashcards')
     // A skipped answer stays a mistake: the right one is marked in place (nothing is cleared until the review ends).
     await page.getByRole('button', { name: 'Skip' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Skipped' })).toContainText(
       'It stays on your Mistakes list.',
     )
-    const correctAnswer = question.getByRole('button', { name: 'Correct answer: hello', exact: true })
+    const correctAnswer = question.getByRole('button', { name: 'Correct answer: thank you', exact: true })
     await expect(correctAnswer).toHaveClass(/\bis-correct\b/)
     await expect(correctAnswer).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeFocused()
@@ -334,12 +361,12 @@ test.describe('Practice', () => {
     await expect(page).toHaveURL(/\/student\/practice\/review$/)
     await expect(page.getByText(`Mistakes review · 1 of ${total}`)).toBeVisible()
 
-    // Fix the oldest mistake (你好 = hello) and skip the remaining ones so the review completes deterministically.
+    // Leaving an unfinished batch did not rotate 谢谢. Fix it and skip the remaining ones.
     const firstQuestion = page.getByRole('region', { name: 'Select the correct meaning' })
-    await expect(firstQuestion).toContainText('你好')
+    await expect(firstQuestion).toContainText('谢谢')
     await firstQuestion
       .getByRole('list', { name: 'Answers' })
-      .getByRole('button', { name: 'hello', exact: true })
+      .getByRole('button', { name: 'thank you', exact: true })
       .click()
     await page.getByRole('button', { name: 'Check', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: 'Correct!' })).toBeVisible()
@@ -347,6 +374,7 @@ test.describe('Practice', () => {
 
     for (let index = 2; index <= total; index += 1) {
       await expect(page.getByText(`Mistakes review · ${index} of ${total}`)).toBeVisible()
+      if (index === total) await expect(firstQuestion).toContainText('你好')
       await page.getByRole('button', { name: 'Skip' }).click()
       await expect(page.getByRole('status').filter({ hasText: 'Skipped' })).toBeVisible()
       await page.getByRole('button', { name: index === total ? 'Finish the review' : 'Continue', exact: true }).click()
@@ -364,5 +392,40 @@ test.describe('Practice', () => {
     await expect(page).toHaveURL(/\/student\/practice\/mistakes$/)
     await expect(page.getByRole('region', { name: `${total - 1} mistakes to fix` })).toBeVisible()
     await expect(tab).toHaveText(new RegExp(`^Mistakes\\s*${total - 1}$`))
+  })
+
+  test('finishing a batch keeps its first answer when the last mistake was cleared in a different tab', async ({
+    page,
+    context,
+    expectedConsoleErrors,
+  }) => {
+    await signInAmira(page, '/student/practice/review?source=LEARN')
+    await expect(page.getByText('Mistakes review · 1 of 2')).toBeVisible()
+    const other = await context.newPage()
+    await other.goto('/student/practice/mistakes?source=LEARN')
+    const list = other.getByTestId('mistake-row')
+    await expect(list).toHaveCount(2)
+    await page.getByRole('button', { name: 'yī', exact: true }).click()
+    await page.getByTestId('check').click()
+    await expect(page.getByTestId('check-bar')).toContainText('Correct!')
+    await page.getByTestId('continue').click()
+    await expect(page.getByText('Mistakes review · 2 of 2')).toBeVisible()
+    await list.filter({ hasText: 'correct: pà' }).getByTestId('review-one').click()
+    await other.getByRole('button', { name: 'pà', exact: true }).click()
+    await other.getByTestId('check').click()
+    await other.getByTestId('continue').click()
+    await expect(other.getByTestId('review-complete')).toBeVisible()
+    await other.getByTestId('review-done').click()
+    await expect(list).toHaveCount(1)
+    expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 404\b/)
+    const stale = page.waitForResponse(/\/mistakes\/review\/check$/)
+    await page.getByTestId('skip').click()
+    expect((await stale).status()).toBe(404)
+    await page.getByTestId('review-omit').click()
+    const result = page.getByTestId('review-complete')
+    await expect(result.getByRole('definition').nth(0)).toHaveText('+0')
+    await expect(result.getByRole('definition').nth(1)).toHaveText('1')
+    await expect(list).toHaveCount(0)
+    await expect(other.getByTestId('start-review')).toHaveCount(0)
   })
 })

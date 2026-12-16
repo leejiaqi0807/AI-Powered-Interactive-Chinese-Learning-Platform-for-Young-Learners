@@ -111,6 +111,7 @@ const glyphs = tracingGlyphs(item.hanzi!)
 const characters = glyphs.join('')
 const required = props.set.strokeCount!
 const strokes = shallowRef<StrokePoint[][]>([])
+defineExpose(run.navigation(() => strokes.value.length > 0))
 const { locked } = run
 
 // Leave long phrases scrollable instead of shrinking each writing cell.

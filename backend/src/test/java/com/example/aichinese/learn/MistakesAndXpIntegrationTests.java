@@ -75,6 +75,46 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aFullBatchOfSkippedPriorityMistakesCannotHideTheNextQuestion() throws Exception {
+        String email = uniqueEmail("review-rotation");
+        String token = api.registerStudent(email);
+        Long owner = studentProfile(email).getId();
+        for (int i = 0; i < 21; i++) {
+            jdbc.update("""
+                    insert into learning_mistakes (student_id, item_ref, source_title, mistake_source, answer_kind,
+                        prompt, choices, answer, your_answer, wrong_count, sure_wrong, still_learning,
+                        created_at, updated_at, last_wrong_at)
+                    values (?, ?, 'Greeting', 'PRACTICE', 'CHOICE', '你好', '["hello","goodbye"]',
+                        'hello', 'goodbye', 1, ?, false, now(), now(), now())
+                    """, owner, "ROTATE#" + i, i < 20);
+        }
+        Long last = jdbc.queryForObject("select id from learning_mistakes where student_id=? and item_ref='ROTATE#20'",
+                Long.class, owner);
+        String path = "/api/v1/students/mistakes/review";
+        String single = path + "?mistakeId=" + last;
+        mockMvc.perform(api.authGet(single, token))
+                .andExpect(jsonPath("$.data.questions.length()").value(1))
+                .andExpect(jsonPath("$.data.questions[0].id").value(last));
+        mockMvc.perform(api.authGet(single + "&source=LEARN", token)).andExpect(jsonPath("$.data.questions").isEmpty());
+        mockMvc.perform(api.authGet(single, api.registerStudent(uniqueEmail("other-review"))))
+                .andExpect(jsonPath("$.data.questions").isEmpty());
+        JsonNode batch = api.data(mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk()).andReturn());
+        var skips = batch.required("questions").valueStream()
+                .map(q -> Map.of("questionId", q.required("id").asLong(), "expectedWrongCount", 1L)).toList();
+        assertThat(skips).hasSize(20).noneMatch(row -> row.get("questionId").equals(last));
+        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", skips)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.left").value(21))
+                .andExpect(jsonPath("$.data.xp.xpEarned").value(0));
+        mockMvc.perform(api.authGet(path, token)).andExpect(jsonPath("$.data.questions[0].id").value(last))
+                .andExpect(jsonPath("$.data.context[1].wrongCount").value(1))
+                .andExpect(jsonPath("$.data.context[1].yourAnswer").value("goodbye"));
+        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(
+                        Map.of("questionId", last, "answer", "hello", "expectedWrongCount", 1)))))
+                .andExpect(jsonPath("$.data.cleared").value(1)).andExpect(jsonPath("$.data.xp.xpEarned").value(10));
+        mockMvc.perform(api.authGet(single, token)).andExpect(jsonPath("$.data.questions").isEmpty());
+    }
+
+    @Test
     void aStaleReviewCannotOverwriteOrClearANewerMistakeOnTheSameQuestion() throws Exception {
         String token = api.registerStudent(uniqueEmail("mistake-tabs"));
         List<LearnQuestion> questions = firstLessonQuestions().subList(0, 2);
@@ -351,6 +391,10 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.week[5].goalReached").value(false));
         mockMvc.perform(api.authGet("/api/v1/students/rewards", token))
                 .andExpect(jsonPath("$.data.currentStreak").value(1));
+        String day = "$.data.calendar.xpByDay['" + clock.today() + "']";
+        mockMvc.perform(api.authGet("/api/v1/students/progress/overview", token))
+                .andExpect(jsonPath(day + ".LEARN").value(10))
+                .andExpect(jsonPath(day + ".DAILY_GOAL").value(5));
         mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 30)))
                 .andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/today", token))
@@ -426,6 +470,45 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void calendarGroupsOnlyMyXpWithinThePlatformMonthIncludingDaysBelowGoal() throws Exception {
+        String email = uniqueEmail("calendar");
+        String token = api.registerStudent(email);
+        StudentProfile learner = studentProfile(email);
+        LocalDate first = clock.today().withDayOfMonth(1);
+        LocalDateTime start = clock.startOf(first);
+        award(learner, start.minusSeconds(1), "PRACTICE_TRACING", 1, 10);
+        award(learner, start, "PRACTICE_FLASHCARDS", 2, 10);
+        award(learner, start.plusSeconds(1), "PRACTICE_TYPING", 3, 2);
+        award(learner, start.plusSeconds(2), "LESSON_REVIEW#" + first.toEpochDay(), 4, 10);
+        award(learner, start.plusSeconds(3), XpService.SOURCE_MISTAKES_REVIEW, first.toEpochDay(), 10);
+        award(learner, clock.startOf(first.plusMonths(1)), "PRACTICE_MATCHING", 5, 15);
+        String other = api.registerStudent(uniqueEmail("calendar-other"));
+        String url = "/api/v1/students/progress/overview";
+        JsonNode calendar = api.data(mockMvc.perform(api.authGet(url, token))
+                .andExpect(status().isOk()).andReturn()).path("calendar");
+        assertThat(calendar.path("goalDays").size()).isZero();
+        JsonNode days = calendar.path("xpByDay");
+        assertThat(days.size()).isOne();
+        JsonNode awards = days.path(first.toString());
+        assertThat(awards.path("PRACTICE").asInt()).isEqualTo(12);
+        assertThat(awards.path("MISTAKES").asInt()).isEqualTo(10);
+        assertThat(awards.path("LESSON_REVIEW").asInt()).isEqualTo(10);
+        mockMvc.perform(api.authGet(url, other)).andExpect(jsonPath("$.data.calendar.xpByDay").isEmpty());
+        mockMvc.perform(api.authGet(url, api.adminToken())).andExpect(status().isForbidden());
+    }
+
+    private void award(StudentProfile student, LocalDateTime at, String source, long id, int xp) {
+        PointsTransaction points = new PointsTransaction();
+        points.setStudent(student);
+        points.setSourceType(source);
+        points.setSourceId(id);
+        points.setPointsDelta(xp);
+        points.setReason("Calendar test");
+        points.setCreatedAt(at);
+        pointsTransactionRepository.save(points);
+    }
+
+    @Test
     void progressOverviewStartsEmptyAndRejectsABadMonth() throws Exception {
         String token = api.registerStudent(uniqueEmail("progress-new"));
         mockMvc.perform(api.authGet("/api/v1/students/progress/overview", token))
@@ -461,6 +544,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(skills, token))
                 .andExpect(jsonPath("$.data.skills[1].percent").value(9))
                 .andExpect(jsonPath("$.data.skills[1].weeklyChange").value(9))
+                .andExpect(jsonPath("$.data.nextPractice").value("FLASHCARDS"))
                 .andExpect(jsonPath("$.data.weakest").value("VOCABULARY"));
 
         // The same lesson finished before the last 7 days still counts, but not as this week's change.
@@ -472,6 +556,38 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.skills[1].weeklyChange").value(0));
         mockMvc.perform(api.authGet(skills, api.adminToken()))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void skillRecommendationSwitchesToMatchingWhenFlashcardsAreDoneAndThenBackToLearn() throws Exception {
+        String email = uniqueEmail("skills-next");
+        String token = api.registerStudent(email);
+        StudentProfile student = studentProfile(email);
+        for (PracticeType type : List.of(PracticeType.FLASHCARDS, PracticeType.LISTENING,
+                PracticeType.TRACING, PracticeType.DRAG_DROP)) {
+            completeSets(student, type);
+        }
+        // Make vocabulary the only skill with work left, including the Learn component of that skill.
+        jdbc.update("""
+                insert into learn_lesson_completions
+                    (student_id, lesson_id, attempts, best_accuracy, first_completed_at, last_completed_at, created_at, updated_at)
+                select ?, l.id, 1, 100, now(), now(), now(), now()
+                from learn_lessons l join learn_units u on u.id = l.unit_id
+                where l.lesson_kind = 'LESSON' and u.position <> 4
+                """, student.getId());
+        String url = "/api/v1/students/progress/skills";
+        mockMvc.perform(api.authGet(url, token))
+                .andExpect(jsonPath("$.data.weakest").value("VOCABULARY"))
+                .andExpect(jsonPath("$.data.nextPractice").value("MATCHING"));
+        completeSets(student, PracticeType.MATCHING);
+        mockMvc.perform(api.authGet(url, token))
+                .andExpect(jsonPath("$.data.weakest").value("VOCABULARY"))
+                .andExpect(jsonPath("$.data.nextPractice").doesNotExist());
+    }
+
+    private void completeSets(StudentProfile student, PracticeType type) {
+        practiceCompletionRepository.saveAll(practiceSets.sets(type, ContentStatus.PUBLISHED).stream()
+                .map(set -> practiceRun(student, type, set.getId(), 1, 1, clock.serverNow())).toList());
     }
 
     @Test

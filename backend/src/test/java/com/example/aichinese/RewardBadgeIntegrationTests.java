@@ -19,7 +19,7 @@ import com.example.aichinese.support.ApiIntegrationTest;
 
 /**
  * Classes earn no XP and do not touch the streak; a high class quiz score still earns Quiz Star from the seeded
- * catalogue, once. The reward summary the sidebar reads keeps its shape.
+ * catalogue, once. The sidebar reads the reward summary and the time left in the platform day together.
  */
 class RewardBadgeIntegrationTests extends ApiIntegrationTest {
 
@@ -44,7 +44,9 @@ class RewardBadgeIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(REWARDS, studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalPoints").value(0))
-                .andExpect(jsonPath("$.data.currentStreak").value(0));
+                .andExpect(jsonPath("$.data.currentStreak").value(0))
+                .andExpect(jsonPath("$.data.platformDay").isString())
+                .andExpect(jsonPath("$.data.nextDayInMillis").value(org.hamcrest.Matchers.greaterThan(0)));
         assertThat(earnedBadges(studentToken)).containsExactly(RewardBadge.QUIZ_STAR.name());
         assertThat(dailyStreakRepository.findByStudentId(studentProfile(email).getId())).isEmpty();
         assertThat(badgeRepository.count()).isEqualTo(catalogueSize);

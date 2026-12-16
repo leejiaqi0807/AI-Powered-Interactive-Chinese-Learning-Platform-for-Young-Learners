@@ -20,6 +20,9 @@
         <p v-if="quiz?.questionsLocked" class="callout">
           <IconGlyph name="lock" :size="18" /><span>{{ t('lessonEditor.quiz.locked') }}</span>
         </p>
+        <p v-else-if="canEdit && editor.status === 'PUBLISHED'" class="field-hint">
+          {{ t('lessonEditor.quiz.openAnswers') }}
+        </p>
         <ol ref="questionList" class="row-list lesson-questions">
           <li v-for="(question, index) in questions" :key="question.id" data-testid="quiz-question">
             <span class="authoring-tile is-sm" aria-hidden="true">{{ index + 1 }}</span>

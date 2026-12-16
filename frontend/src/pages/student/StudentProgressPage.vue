@@ -25,28 +25,35 @@
           <li v-for="row in skillRows" :key="row.skill" class="progress-skill">
             <span class="progress-skill-name">{{ row.label }}</span>
             <span class="type-caption progress-skill-change">{{ row.change }}</span>
-            <strong class="progress-skill-percent">{{ row.percent }}%</strong>
-            <ProgressBar class="is-sm progress-skill-bar" :progress="row.percent" :label="row.label" />
+            <strong class="progress-skill-percent">{{ row.available ? `${row.percent}%` : '—' }}</strong>
+            <ProgressBar
+              v-if="row.available"
+              class="is-sm progress-skill-bar"
+              :progress="row.percent"
+              :label="row.label"
+            />
           </li>
         </ul>
         <ProgressAnswers />
         <div v-if="skills.data.value && !skills.error.value" class="progress-skills-foot">
-          <template v-if="skillsComplete">
+          <p v-if="!hasActivities">{{ t('progress.noActivities') }}</p>
+          <template v-else-if="skillsComplete">
             <p>{{ t('progress.skillsComplete') }}</p>
             <RouterLink class="btn btn-secondary btn-sm" to="/student/practice">{{ t('nav.practice') }}</RouterLink>
           </template>
-          <template v-else-if="weakest">
-            <p>{{ t('progress.weakest', { skill: t(SKILLS[weakest].label) }) }}</p>
+          <template v-else>
+            <p v-if="weakest">{{ t('progress.weakest', { skill: t(SKILLS[weakest].label) }) }}</p>
             <RouterLink
+              v-if="nextPractice"
               class="btn btn-secondary btn-sm"
-              :to="{ name: 'student-practice', params: { type: PRACTICE_ACTIVITIES[SKILLS[weakest].practice].slug } }"
+              :to="{ name: 'student-practice', params: { type: PRACTICE_ACTIVITIES[nextPractice].slug } }"
             >
-              {{ t(SKILLS[weakest].action) }}
+              {{ weakest ? t(SKILLS[weakest].action) : t('common.openPractice') }}
+            </RouterLink>
+            <RouterLink v-else class="btn btn-secondary btn-sm" :to="{ name: 'student-learn' }">
+              {{ t('progress.openPath') }}
             </RouterLink>
           </template>
-          <RouterLink v-else class="btn btn-secondary btn-sm" :to="{ name: 'student-learn' }">
-            {{ t('progress.startUnit') }}
-          </RouterLink>
         </div>
       </section>
 
@@ -176,10 +183,11 @@ import StreakCalendar from '@/components/learn/StreakCalendar.vue'
 import PlanProgressCard from '@/components/plan/PlanProgressCard.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { progressMessages } from '@/plugins/progressMessages'
-import type { BadgeKey, PracticeType, ProgressSkill } from '@/types/learn'
+import type { BadgeKey, ProgressSkill } from '@/types/learn'
 import { formatDate } from '@/utils/format'
 import { BADGES } from '@/utils/learnBadges'
 import { xpLevelTitleKey } from '@/utils/xpLevel'
@@ -190,12 +198,11 @@ import '@/styles/learn-progress.css'
  * practise (with recent answers and hints), the rank beside them, then the streak calendar and the badges.
  */
 
-/** Each skill, how to practise it, and the Practice tab that does. */
-const SKILLS: Readonly<Record<ProgressSkill, { label: string; action: string; practice: PracticeType }>> = {
-  VOCABULARY: { label: 'progress.skillVocabulary', action: 'progress.practiseVocabulary', practice: 'FLASHCARDS' },
-  LISTENING: { label: 'progress.skillListening', action: 'progress.practiseListening', practice: 'LISTENING' },
-  CHARACTERS: { label: 'progress.skillCharacters', action: 'progress.practiseCharacters', practice: 'TRACING' },
-  SENTENCES: { label: 'progress.skillSentences', action: 'progress.practiseSentences', practice: 'DRAG_DROP' },
+const SKILLS: Readonly<Record<ProgressSkill, { label: string; action: string }>> = {
+  VOCABULARY: { label: 'progress.skillVocabulary', action: 'progress.practiseVocabulary' },
+  LISTENING: { label: 'progress.skillListening', action: 'progress.practiseListening' },
+  CHARACTERS: { label: 'progress.skillCharacters', action: 'progress.practiseCharacters' },
+  SENTENCES: { label: 'progress.skillSentences', action: 'progress.practiseSentences' },
 }
 
 const { t } = useLocalMessages({ progress: progressMessages, badges: learnBadgeMessages })
@@ -203,18 +210,29 @@ const { t } = useLocalMessages({ progress: progressMessages, badges: learnBadgeM
 let month: string | null = null
 const overview = useResource(() => xpApi.progress(month))
 const skills = useResource(xpApi.progressSkills)
+onDataChange(['progress', 'study', 'day', 'resume'], overview.reload, skills.reload)
 const data = overview.data
 
 const weakest = computed(() => skills.data.value?.weakest ?? null)
+const nextPractice = computed(() => skills.data.value?.nextPractice)
+const hasActivities = computed(() => skillRows.value.some((row) => row.available))
 // The API chooses the minimum only among skills with published activities.
 const skillsComplete = computed(() => skillRows.value.some((row) => row.skill === weakest.value && row.percent === 100))
 
 const skillRows = computed(() =>
-  (skills.data.value?.skills ?? []).map(({ skill, percent, weeklyChange }) => ({
+  (skills.data.value?.skills ?? []).map(({ skill, percent, weeklyChange, total }) => ({
     skill,
+    available: total !== 0,
     label: t(SKILLS[skill].label),
     percent,
-    change: percent === 0 ? t('progress.notStarted') : weeklyChange > 0 ? `+${weeklyChange}` : '',
+    change:
+      total === 0
+        ? t('progress.unavailable')
+        : percent === 0
+          ? t('progress.notStarted')
+          : weeklyChange > 0
+            ? `+${weeklyChange}`
+            : '',
   })),
 )
 

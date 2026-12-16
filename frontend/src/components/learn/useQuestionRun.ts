@@ -107,9 +107,20 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
       else await complete()
       return
     }
+    advance()
+  }
+
+  function advance(): void {
+    failure.value = null
     index.value += 1
     answer.value = null
     check.value = null
+  }
+
+  /** A changed review item has no verdict. Omit it without dropping already checked answers. */
+  function omitUnavailable(): void {
+    if (busy.value || check.value || result.value || isLast.value || !question.value) return
+    advance()
   }
 
   function reset(): void {
@@ -149,12 +160,13 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     resultUnconfirmed,
     actionError,
     actionErrorStatus,
-    hasProgress: () => answers.length > 0 || answer.value !== null,
+    hasProgress: () => index.value > 0 || check.value !== null || answer.value !== null || busy.value,
     question,
     isLast,
     hint,
     submit,
     next,
+    omitUnavailable,
     complete,
     reset,
   }

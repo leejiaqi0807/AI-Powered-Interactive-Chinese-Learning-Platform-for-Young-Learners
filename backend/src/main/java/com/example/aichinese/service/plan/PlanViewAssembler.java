@@ -441,12 +441,19 @@ class PlanViewAssembler {
             if (type == null) {
                 continue;
             }
-            Optional<PlanResponses.PracticeSuggestion> found = practiceSets.firstUnfinished(type, student.getId())
-                    .map(set -> new PlanResponses.PracticeSuggestion(type, set.id(), set.title()));
+            Optional<PlanResponses.PracticeSuggestion> found = suggestion(student, type);
+            if (found.isEmpty() && focus == PlanFocus.READING) {
+                found = suggestion(student, PracticeType.MATCHING);
+            }
             if (found.isPresent()) {
                 return found.get();
             }
         }
         return null;
+    }
+
+    private Optional<PlanResponses.PracticeSuggestion> suggestion(StudentProfile student, PracticeType type) {
+        return practiceSets.firstUnfinished(type, student.getId())
+                .map(set -> new PlanResponses.PracticeSuggestion(type, set.id(), set.title()));
     }
 }

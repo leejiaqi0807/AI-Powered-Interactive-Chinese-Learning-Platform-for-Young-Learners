@@ -183,6 +183,10 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         var prepared = service.prepareChat(principal, new AiChatRequest("Continue", "en", old.getId()));
         assertThat(prepared.history()).singleElement().satisfies(turn ->
                 assertThat(turn.content()).startsWith(prefix).doesNotContain("mei"));
+        var retained = service.savedAnswers(principal, 0, 1).items().getFirst();
+        assertThat(retained.question()).isNull();
+        assertThat(retained.answer()).isEqualTo(prefix + "[EMAIL]");
+        assertThat(retained.toString()).doesNotContain("字", "mei");
     }
 
     @ParameterizedTest

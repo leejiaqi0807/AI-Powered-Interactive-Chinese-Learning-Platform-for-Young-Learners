@@ -22,6 +22,11 @@ export const PRACTICE_ACTIVITIES = {
 export type PracticeType = keyof typeof PRACTICE_ACTIVITIES
 export const PRACTICE_TYPES = Object.keys(PRACTICE_ACTIVITIES) as readonly PracticeType[]
 
+/** Only flashcards award XP for a first run with items still to learn. */
+export function practiceXpClaimed(type: PracticeType, set: { done: boolean; started: boolean }): boolean {
+  return set.done || (type === 'FLASHCARDS' && set.started)
+}
+
 /** The Practice page opened on one set (`/student/practice/listening?set=12`). */
 export function practiceSetRoute(type: PracticeType, setId: number): RouteLocationRaw {
   return { name: 'student-practice', params: { type: PRACTICE_ACTIVITIES[type].slug }, query: { set: String(setId) } }

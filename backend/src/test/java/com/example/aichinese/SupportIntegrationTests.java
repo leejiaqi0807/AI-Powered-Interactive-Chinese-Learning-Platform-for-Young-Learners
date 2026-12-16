@@ -120,6 +120,20 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[0].attachment.fileName").value("screen.png"))
                 .andReturn());
         String attachmentPath = ADMIN + "/attachments/" + detail.path("messages").path(0).path("id").asLong();
+        int number = created.required("number").asInt();
+        String file = "/attachments/" + detail.requiredAt("/messages/0/id").asLong();
+        String learnerPath = OWN + "/" + number + file;
+        mockMvc.perform(api.authGet(OWN + "/" + number, token))
+                .andExpect(jsonPath("$.data.messages[0].hasScreenshot").value(true))
+                .andExpect(jsonPath("$.data.messages[0].attachment").doesNotExist());
+        mockMvc.perform(api.authGet(learnerPath, token)).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, startsWith("attachment;")))
+                .andExpect(content().bytes(screenshot));
+        mockMvc.perform(api.authGet(learnerPath, api.registerStudent(uniqueEmail("other-screen"))))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(api.authGet(OWN + "/" + createRequest(token, "Another ticket") + file, token))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(api.authGet(learnerPath, adminToken)).andExpect(status().isForbidden());
         mockMvc.perform(api.authGet(attachmentPath, adminToken))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, startsWith("attachment;")))
@@ -137,8 +151,37 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                         && "New support request".equals(notification.getTitle())
                         && id.equals(notification.getTargetId()));
         mockMvc.perform(api.authGet(OWN, token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[0].number").value(created.path("number").asInt()))
+                .andExpect(jsonPath("$.data.items[1].number").value(number))
                 .andExpect(jsonPath("$.data.items[0].requesterEmail").doesNotExist());
+    }
+
+    @Test
+    void reopenInvalidatesStaleRepliesAndClosuresEvenWithTheSameLastMessage() throws Exception {
+        String token = api.registerStudent(uniqueEmail("stale-reopen"));
+        String admin = api.adminToken();
+        int number = createRequest(token, "Reopened ticket");
+        String mine = OWN + "/" + number;
+        String staff = ADMIN + "/" + supportRequestId(number);
+        var reply = Map.of("body", "First answer");
+        mockMvc.perform(api.jsonPost(staff + "/replies", admin, reply)).andExpect(status().isOk());
+        var thread = api.data(mockMvc.perform(api.authGet(mine, token)).andReturn());
+        String old = thread.requiredAt("/request/updatedAt").asText();
+        String last = thread.requiredAt("/messages/1/id").asText();
+        mockMvc.perform(api.authPost(staff + "/solve", admin)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(staff + "/reopen", admin)).andExpect(status().isOk());
+        String follow = mine + "/replies?operationId=" + UUID.randomUUID();
+        for (var action : List.of(api.jsonPost(staff + "/replies", admin, reply),
+                api.jsonPost(follow, token, reply), api.authPost(mine + "/solve?operationId=" + UUID.randomUUID(), token))) {
+            mockMvc.perform(action.param("expectedUpdatedAt", old).param("lastMessageId", last))
+                    .andExpect(status().isConflict());
+        }
+        String current = api.data(mockMvc.perform(api.authGet(mine, token)).andReturn())
+                .requiredAt("/request/updatedAt").asText();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(api.jsonPost(follow, token, reply).param("expectedUpdatedAt", current).param("lastMessageId", last))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                    .andExpect(jsonPath("$.data.messages.length()").value(3));
+        }
     }
 
     @Test

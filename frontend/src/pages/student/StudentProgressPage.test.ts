@@ -44,6 +44,7 @@ describe('StudentProgressPage', () => {
         { skill: 'SENTENCES', percent: 63, weeklyChange: 3 },
       ],
       weakest: 'LISTENING',
+      nextPractice: 'LISTENING',
     })
     api.overview.mockResolvedValue({ plan: planSummary() })
   })
@@ -57,10 +58,39 @@ describe('StudentProgressPage', () => {
     expect(skills.text()).toContain('Percentage points gained in the last 7 days')
     expect(skills.get('.progress-skill-change').text()).toBe('+4')
     expect(skills.text()).toContain('72%')
-    expect(skills.text()).toContain('Weakest right now: Listening.')
+    expect(skills.text()).toContain('Lowest completion rate: Listening.')
     const practise = skills.get('.progress-skills-foot a')
     expect(practise.text()).toBe('Practise listening')
     expect(practise.attributes('href')).toBe('/student/practice/listening')
+  })
+
+  it.each([
+    ['MATCHING', '/student/practice/matching'],
+    [null, '/student/learn'],
+  ])('follows the available vocabulary work when flashcards are done (%s)', async (nextPractice, href) => {
+    api.skills.mockResolvedValue({
+      skills: [
+        { skill: 'VOCABULARY', percent: 62, weeklyChange: 0, total: 13 },
+        { skill: 'LISTENING', percent: 0, weeklyChange: 0, total: 0 },
+      ],
+      weakest: 'VOCABULARY',
+      nextPractice,
+    })
+    const wrapper = await mountPage()
+    expect(wrapper.get('.progress-skills-foot a').attributes('href')).toBe(href)
+    expect(wrapper.get('.progress-skill:last-child').text()).toContain('No activities')
+    expect(wrapper.get('.progress-skill:last-child').text()).not.toContain('0%')
+  })
+
+  it('does not send learners to an empty catalogue', async () => {
+    api.skills.mockResolvedValue({
+      skills: [{ skill: 'LISTENING', percent: 0, weeklyChange: 0, total: 0 }],
+      weakest: null,
+      nextPractice: null,
+    })
+    const wrapper = await mountPage()
+    expect(wrapper.find('.progress-skills-foot a').exists()).toBe(false)
+    expect(wrapper.get('.progress-skills-foot').text()).toContain('when activities are published')
   })
 
   it('offers general practice when even the lowest skill is complete', async () => {
@@ -75,7 +105,7 @@ describe('StudentProgressPage', () => {
     const wrapper = await mountPage()
     const skills = wrapper.get('[data-testid="skills"]')
     expect(skills.text()).toContain('You’ve completed all available skill activities.')
-    expect(skills.text()).not.toContain('Weakest right now')
+    expect(skills.text()).not.toContain('Lowest completion rate')
     expect(skills.get('.progress-skills-foot a').attributes('href')).toBe('/student/practice')
   })
 
@@ -94,7 +124,7 @@ describe('StudentProgressPage', () => {
     const skills = wrapper.get('[data-testid="skills"]')
     expect(skills.find('.progress-card-head .type-caption').exists()).toBe(false)
     expect(skills.text()).toContain('Not started')
-    expect(skills.get('.progress-skills-foot a').text()).toBe('Start Unit 1')
+    expect(skills.get('.progress-skills-foot a').text()).toBe('Open learning path')
   })
 
   it('keeps rank and streak visible while skills load and retries the skills request on its own', async () => {
@@ -108,7 +138,7 @@ describe('StudentProgressPage', () => {
     await flushPromises()
     await wrapper.get('[data-testid="skills"] .state-panel button').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="skills"]').text()).toContain('Weakest right now: Listening.')
+    expect(wrapper.get('[data-testid="skills"]').text()).toContain('Lowest completion rate: Listening.')
     expect(api.progress).toHaveBeenCalledTimes(1)
   })
 
@@ -134,7 +164,7 @@ describe('StudentProgressPage', () => {
   it('keeps skills available when the rank and calendar fail to load', async () => {
     api.progress.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
-    expect(wrapper.get('[data-testid="skills"]').text()).toContain('Weakest right now: Listening.')
+    expect(wrapper.get('[data-testid="skills"]').text()).toContain('Lowest completion rate: Listening.')
     await wrapper.get('.progress-row > .state-panel button').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="xp-level"]').text()).toContain('Rank 3')
@@ -153,6 +183,34 @@ describe('StudentProgressPage', () => {
     // Every reached goal is filled; today has a ring until it is.
     expect(wrapper.findAll('.progress-calendar-grid .progress-day.is-learned')).toHaveLength(7)
     expect(wrapper.findAll('.progress-calendar-grid .progress-day.is-today')).toHaveLength(1)
+  })
+
+  it('distinguishes partial credit from goal days and closes the breakdown on month change', async () => {
+    const calendar = {
+      ...progressOverview().calendar,
+      xpByDay: {
+        '2026-05-09': { PRACTICE: 8 },
+        '2026-05-11': { LEARN: 10, LESSON_REVIEW: 10, DAILY_GOAL: 5 },
+      },
+      previousMonth: '2026-04',
+    }
+    api.progress.mockResolvedValueOnce(progressOverview({ calendar }))
+    const wrapper = await mountPage()
+    const partial = wrapper.get('button.progress-day.is-partial')
+    expect(partial.attributes('aria-label')).toContain('goal not reached · 8 XP')
+    await partial.trigger('click')
+    expect(wrapper.get('[data-testid="xp-day"]').text()).toContain('Practice sets')
+    await wrapper.get('[data-testid="xp-day"] button').trigger('click')
+    await wrapper.get('button.progress-day.is-learned').trigger('click')
+    const detail = wrapper.get('[data-testid="xp-day"]')
+    expect(detail.get('h2').text()).toContain('25 XP')
+    expect(detail.findAll('dd').map((item) => item.text())).toEqual(['10 XP', '10 XP', '5 XP'])
+    expect(detail.text()).toContain('Daily goal bonus')
+    api.progress.mockResolvedValueOnce(progressOverview({ calendar: { ...calendar, month: '2026-04', xpByDay: {} } }))
+    await wrapper.get('button[aria-label="Previous month"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="xp-day"]').exists()).toBe(false)
+    expect(wrapper.find('button.progress-day').exists()).toBe(false)
   })
 
   it('loads another month from the calendar arrows', async () => {

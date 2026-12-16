@@ -4,6 +4,8 @@ export const storageKeys = {
   language: 'mandarin-spark.language',
   /** Written when a tab starts an access-token refresh, so the other tabs learn the refresh cookie may rotate. */
   refreshMarker: 'mandarin-spark.refresh-started',
+  /** A change signal only. Other tabs read their own counts from the API. */
+  progressMarker: 'mandarin-spark.progress-changed',
   /** Written on an explicit sign-in (the account id) or sign-out (null), so the other tabs follow (stores/auth.ts). */
   sessionOwner: 'mandarin-spark.session-owner',
 } as const

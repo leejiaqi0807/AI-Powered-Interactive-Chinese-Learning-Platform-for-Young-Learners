@@ -7,6 +7,8 @@ import type { AiFeatureKey } from '@/types/api'
  */
 export const opsLabelMessages = {
   en: {
+    leaveDrafts: 'Any unsent messages and attachments on this page will be lost.',
+    unsentDraft: 'Your draft was not sent. You can copy it before leaving.',
     topicAccount: 'Account & sign-in',
     topicClasses: 'Classes',
     topicLearning: 'Learn & Practice',
@@ -28,6 +30,8 @@ export const opsLabelMessages = {
     } satisfies Record<AiFeatureKey, string>,
   },
   ms: {
+    leaveDrafts: 'Mesej dan lampiran yang belum dihantar di halaman ini akan hilang.',
+    unsentDraft: 'Draf anda belum dihantar. Anda boleh menyalinnya sebelum keluar.',
     topicAccount: 'Akaun & log masuk',
     topicClasses: 'Kelas',
     topicLearning: 'Belajar & Latihan',
@@ -49,6 +53,8 @@ export const opsLabelMessages = {
     } satisfies Record<AiFeatureKey, string>,
   },
   'zh-CN': {
+    leaveDrafts: '离开后，此页所有未发送的内容和附件都会丢失。',
+    unsentDraft: '你的草稿未发送，离开前可以复制保留。',
     topicAccount: '账号与登录',
     topicClasses: '课堂',
     topicLearning: '学习与练习',

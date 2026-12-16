@@ -3,6 +3,7 @@ package com.example.aichinese.dto.learn;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import com.example.aichinese.entity.enums.RewardBadge;
 
@@ -29,8 +30,14 @@ public record ProgressOverviewResponse(
             LocalDate today,
             LocalDate joinedOn,
             List<LocalDate> goalDays,
+            Map<LocalDate, Map<XpSource, Integer>> xpByDay,
             String previousMonth,
             String nextMonth) {
+    }
+
+    /** Category totals keep the calendar bounded even on a day with many completed lessons. */
+    public enum XpSource {
+        LEARN, PRACTICE, LESSON_REVIEW, MISTAKES, DAILY_GOAL, OTHER
     }
 
     /** {@code key} is the {@link RewardBadge} enum value. */

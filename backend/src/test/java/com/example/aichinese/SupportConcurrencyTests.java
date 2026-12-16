@@ -185,7 +185,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
             var snapshot = supportService.get(id);
             assertThat(snapshot.request().status()).isEqualTo(SupportRequestStatus.OPEN);
             assertThat(snapshot.messages()).hasSize(1);
-        }, () -> supportService.reply(admin, id, "A concurrent reply", null, null));
+        }, () -> supportService.reply(admin, id, "A concurrent reply", null, null, null));
 
         var updated = supportService.get(id);
         assertThat(updated.request().status()).isEqualTo(SupportRequestStatus.ANSWERED);
@@ -196,7 +196,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     void openingAnExpiredTicketRechecksTheDeadlineUnderLock() throws Exception {
         Long id = createRequest(requester());
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        supportService.reply(admin, id, "Original reply", null, null);
+        supportService.reply(admin, id, "Original reply", null, null, null);
         jdbc.update("update support_requests set closes_at = ? where id = ?",
                 Timestamp.valueOf(LocalDateTime.now().minusDays(1)), id);
         afterRequestRead(id, () -> {
@@ -206,7 +206,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
             assertThat(detail.messages().getLast().body()).isEqualTo("Latest answer");
         }, () -> {
             supportService.reopen(admin, id, null);
-            supportService.reply(admin, id, "Latest answer", null, null);
+            supportService.reply(admin, id, "Latest answer", null, null, null);
         });
     }
 
@@ -218,7 +218,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         Long id = createRequest(requester);
 
         assertHttpError(() -> afterRequestRead(id,
-                () -> supportService.reply(admin, id, "Late answer", null, null),
+                () -> supportService.reply(admin, id, "Late answer", null, null, null),
                 () -> supportService.solve(admin, id, null, null)), 400);
 
         assertThat(requestRepository.findById(id).orElseThrow().getStatus()).isEqualTo(SupportRequestStatus.SOLVED);
@@ -321,7 +321,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         SecurityUserDetails requester = requester();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long id = createRequest(requester);
-        supportService.reply(admin, id, "An earlier answer", null, null);
+        supportService.reply(admin, id, "An earlier answer", null, null, null);
         LocalDateTime deadline = LocalDateTime.now().minusDays(1).withNano(0);
         // Bound as a Timestamp, as Hibernate binds it, so the connection's time-zone conversion applies.
         jdbc.update("update support_requests set closes_at = ? where id = ?", Timestamp.valueOf(deadline), id);
@@ -373,7 +373,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         if (solve) {
             supportService.solve(admin, id, null, null);
         } else {
-            supportService.reply(admin, id, "Support reply", null, null);
+            supportService.reply(admin, id, "Support reply", null, null, null);
         }
     }
 

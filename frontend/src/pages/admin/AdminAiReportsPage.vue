@@ -164,6 +164,10 @@
             <h3 :id="`${baseId}-decided`" class="admin-meta">{{ t('adminAi.noteToStudent') }}</h3>
             <p v-if="selected.reviewerNote">{{ selected.reviewerNote }}</p>
             <p class="admin-meta">{{ decisionLine }}</p>
+            <div v-if="note.trim()" class="field">
+              <label :for="`${baseId}-draft`" class="field-label">{{ t('opsLabels.unsentDraft') }}</label>
+              <textarea :id="`${baseId}-draft`" class="textarea" readonly rows="3" :value="note" />
+            </div>
           </section>
         </section>
         <ResourcePanel
@@ -178,6 +182,7 @@
       </div>
     </div>
     <AppToast :message="toast" />
+    <ConfirmDialog v-bind="leaveDialog" :message="t('opsLabels.leaveDrafts')" />
   </div>
 </template>
 
@@ -190,6 +195,7 @@ import { adminAiApi } from '@/api/ai'
 import { adminReportTone, aiFeatureLabel } from '@/components/admin/adminDisplay'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
 import AppToast from '@/components/common/AppToast.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
@@ -201,6 +207,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
@@ -280,7 +287,7 @@ const decisionLine = computed(() => {
     ? t(resolved ? 'adminAi.resolvedBy' : 'adminAi.dismissedBy', { name, time: formatDateTime(report.reviewedAt) })
     : t(resolved ? 'adminAi.resolvedByNoTime' : 'adminAi.dismissedByNoTime', { name })
 })
-const note = ref('')
+const { draft: note, clearDraft, leaveDialog } = useRecordDrafts('admin-ai-reports', () => selectedId.value)
 const noteField = ref<HTMLTextAreaElement | null>(null)
 /** Both decisions need the note, so its missing-note message names both, whichever was pressed. */
 const {
@@ -325,7 +332,7 @@ const selectFromPage = watch(items, (list) => {
 })
 pauseDuringNavigation(selectFromPage)
 
-/** A note belongs to the report it was written for, so another report starts with an empty one. */
+/** Each report has its own draft. Validation errors only apply to the active editor. */
 function select(id: number | null, { syncQuery = true, keepError = false, userInitiated = false } = {}): void {
   if (id === selectedId.value) {
     if (userInitiated) focusDetail()
@@ -333,7 +340,6 @@ function select(id: number | null, { syncQuery = true, keepError = false, userIn
   }
   selectedId.value = id
   cachedReviewed.value = null
-  note.value = ''
   resetNoteError()
   if (!keepError) decisionFailure.value = null
   if (
@@ -409,10 +415,8 @@ async function decide(decision: Decision): Promise<void> {
       showToast(
         t(decision === 'RESOLVED' ? 'adminAi.resolvedNotice' : 'adminAi.dismissedNotice', { name: report.studentName }),
       )
-      if (selectedId.value === report.id) {
-        note.value = ''
-        cachedReviewed.value = reviewed
-      }
+      clearDraft(report.id)
+      if (selectedId.value === report.id) cachedReviewed.value = reviewed
     } else if (wasOffPage && saved?.id === report.id) {
       detail.replace(saved)
     }

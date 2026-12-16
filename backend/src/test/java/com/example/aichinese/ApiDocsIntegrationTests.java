@@ -33,6 +33,8 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/ai/chat/stream'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/ai/chat/history'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/ai/chat/history'].delete").exists())
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
 
         mockMvc.perform(get("/swagger-ui/index.html"))
@@ -201,6 +203,7 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertEquals("binary", downloadFormat(paths, "/api/v1/admin/audit-logs/export", "text/csv"));
         assertEquals("binary", downloadFormat(paths, "/api/v1/admin/ai/usage-logs/export", "text/csv"));
         for (String path : List.of("/api/v1/admin/support/attachments/{messageId}",
+                "/api/v1/users/me/support/{number}/attachments/{messageId}",
                 "/api/v1/students/classes/lessons/{lessonId}/video/{videoId}/stream")) {
             assertEquals("binary", downloadFormat(paths, path, MediaType.ALL_VALUE));
             JsonNode responses = paths.required(path).requiredAt("/get/responses");

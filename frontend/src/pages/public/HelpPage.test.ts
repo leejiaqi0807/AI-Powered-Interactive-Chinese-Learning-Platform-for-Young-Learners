@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({ sendHelpMessage: vi.fn(), platformSettings: vi
 const router = vi.hoisted(() => ({ route: { query: {} as Record<string, unknown>, hash: '' } }))
 
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ roles: mocks.roles }) }))
-vi.mock('vue-router', async () => ({
+vi.mock('vue-router', async (original) => ({
+  ...(await original<typeof import('vue-router')>()),
   RouterLink: (await import('@/test/helpers')).routerLinkStub,
   useRoute: () => router.route,
 }))

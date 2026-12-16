@@ -43,7 +43,7 @@ public class SkillProgressService {
                        when 2 then 'CHARACTERS'
                        when 4 then 'VOCABULARY'
                        else 'SENTENCES'
-                   end as skill, c.first_completed_at
+                   end as skill, c.first_completed_at, null as practice_type
             from learn_lessons l join learn_units u on u.id = l.unit_id
             left join learn_lesson_completions c on c.lesson_id = l.id and c.student_id = :student
             where l.lesson_kind = 'LESSON' and u.publish_status = 'PUBLISHED'
@@ -51,7 +51,9 @@ public class SkillProgressService {
 
     private static final String SKILL_COUNTS = """
             select skill, count(*) as total, count(first_completed_at) as done,
-                   count(case when first_completed_at < :weekStart then 1 end) as done_before
+                   count(case when first_completed_at < :weekStart then 1 end) as done_before,
+                   count(*) - count(practice_type) as lessons,
+                   min(case when first_completed_at is null then practice_type end) as next_practice
             from (
             """ + SKILL_ITEMS + ") items group by skill";
 
@@ -72,26 +74,33 @@ public class SkillProgressService {
         for (Skill skill : Skill.values()) {
             Counts counts = completed.get(skill);
             if (counts == null) {
-                rows.add(new SkillRow(skill, 0, 0));
+                rows.add(new SkillRow(skill, 0, 0, 0));
                 continue;
             }
             int percent = RewardRules.progressPercent(counts.done(), counts.total());
             int before = RewardRules.progressPercent(counts.doneBefore(), counts.total());
-            SkillRow row = new SkillRow(skill, percent, percent - before);
+            SkillRow row = new SkillRow(skill, percent, percent - before, counts.total());
             rows.add(row);
             anyCompleted |= counts.done() > 0;
             if (weakest == null || percent < weakest.percent()) {
                 weakest = row;
             }
         }
-        return new SkillProgressResponse(rows, anyCompleted ? weakest.skill() : null);
+        if (!anyCompleted) {
+            // Start on the learner's own path if available, even for placements above Unit 1.
+            boolean hasLessons = completed.values().stream().anyMatch(counts -> counts.lessons() > 0);
+            PracticeType first = hasLessons || weakest == null ? null : completed.get(weakest.skill()).nextPractice();
+            return new SkillProgressResponse(rows, null, first);
+        }
+        return new SkillProgressResponse(rows, weakest.skill(), completed.get(weakest.skill()).nextPractice());
     }
 
     private static String practiceItems(PracticeType type, Skill skill) {
-        return "select '" + skill.name() + "' as skill, p.first_success as first_completed_at"
+        return "select '" + skill.name() + "' as skill, p.first_success as first_completed_at, '"
+                + type.name() + "' as practice_type"
                 + PracticeSetDirectory.publishedWithProgress(type);
     }
 
-    private record Counts(Skill skill, long total, long done, long doneBefore) {
+    private record Counts(Skill skill, long total, long done, long doneBefore, long lessons, PracticeType nextPractice) {
     }
 }

@@ -174,7 +174,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
@@ -188,6 +188,7 @@ import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import { usePageActive } from '@/composables/usePageNavigation'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useRecordGuard } from '@/composables/useStaleGuard'
@@ -221,6 +222,17 @@ const joinButton = ref<HTMLButtonElement | null>(null)
 const classId = computed(() => (route.name === 'student-class' ? parseRecordId(route.params.classId) : null))
 const resource = useRecordById(classId, studentClassesApi.classPage)
 const page = resource.data
+onDataChange(['study', 'resume'], () => {
+  if (!busy.value && classId.value) void resource.reload()
+})
+// A confirmation must never apply to a replacement enrolment.
+watch(
+  () => page.value?.enrolment?.id,
+  () => {
+    if (leaveOpen.value) setLeaveOpen(false)
+  },
+  { flush: 'sync' },
+)
 
 // Another class in this same page (Back or Forward): nothing of the last one stays.
 const guardClass = useRecordGuard(classId, () => {
@@ -340,6 +352,7 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
       enrolment = page.value.enrolment
     }
     if (!isCurrent()) return
+    notifyOtherTabs('study')
     if (!isJoin) leaveOpen.value = false
     if (pageActive.value) {
       queueClassNotice(

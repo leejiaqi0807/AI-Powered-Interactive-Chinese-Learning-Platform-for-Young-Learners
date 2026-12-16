@@ -689,6 +689,36 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void readingUsesMatchingAfterFlashcardsAndStopsSuggestingCompletedSets() throws Exception {
+        String email = uniqueEmail("plan-reading");
+        String token = api.registerStudent(email);
+        api.startPlan(token, goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of("READING")), SKIPPED_CHECK);
+        Long studentId = studentProfile(email).getId();
+        assertThat(home(token).requiredAt("/plan/practice/type").asText()).isEqualTo("FLASHCARDS");
+        jdbc.update("""
+                insert into practice_completions
+                    (student_id, practice_type, activity_id, correct_count, item_count, created_at, updated_at)
+                select ?, 'FLASHCARDS', id, 1, 1, now(), now() from flashcards
+                where lesson_id is null and content_status = 'PUBLISHED'
+                """, studentId);
+        JsonNode next = home(token).requiredAt("/plan/practice");
+        assertThat(next.required("type").asText()).isEqualTo("MATCHING");
+        JsonNode task = plan(token).required("thisWeek").valueStream()
+                .filter(row -> "PRACTICE".equals(row.path("kind").asText())).findFirst().orElseThrow();
+        assertThat(task.required("practiceType").asText()).isEqualTo("MATCHING");
+        assertThat(task.required("practiceSetId")).isEqualTo(next.required("setId"));
+
+        jdbc.update("""
+                insert into practice_completions
+                    (student_id, practice_type, activity_id, correct_count, item_count, created_at, updated_at)
+                select ?, 'MATCHING', id, 1, 1, now(), now() from matching_games
+                where lesson_id is null and content_status = 'PUBLISHED'
+                """, studentId);
+        assertThat(home(token).requiredAt("/plan/practice").isNull()).isTrue();
+        assertThat(plan(token).path("thisWeek").findValuesAsText("kind")).doesNotContain("PRACTICE");
+    }
+
+    @Test
     void aNewGoalOrAChangedLevelMakesANewVersionAndKeepsTheOldOne() throws Exception {
         String email = uniqueEmail("plan-versions");
         String token = api.registerStudent(email);

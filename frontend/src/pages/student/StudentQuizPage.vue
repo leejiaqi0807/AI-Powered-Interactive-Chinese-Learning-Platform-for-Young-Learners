@@ -3,7 +3,7 @@
     <FocusTopBar
       :label="t('classes.lessonQuiz')"
       :close-label="t('classPlayer.quiz.leaveLabel')"
-      :close-disabled="submitting || leaving || reloading"
+      :close-disabled="submitting || leaving || reloading || stage?.pausing"
       :progress="topProgress"
       @close="requestLeave"
     />
@@ -25,6 +25,7 @@
     <!-- Reset local fields only once the replacement session has loaded successfully. -->
     <QuizAttemptStage
       v-else-if="activeSession"
+      ref="stage"
       :key="`${activeSession.attemptId}-${reloadCount}`"
       :error="actionError"
       :conflict="actionStatus === 409 || reloadFailed"
@@ -78,11 +79,18 @@
       :busy="leaving"
       :title="t('classPlayer.quiz.leaveTitle')"
       :message="leaveMessage"
-      :confirm-label="t('classPlayer.quiz.leave')"
+      :confirm-label="t(leaveUnconfirmed ? 'classPlayer.quiz.leaveAnyway' : 'classPlayer.quiz.leave')"
+      tone="danger"
       :cancel-label="t('classPlayer.quiz.keepGoing')"
       @confirm="leave"
       @cancel="leaveOpen = false"
-    />
+    >
+      <template #actions>
+        <button type="button" class="btn btn-primary" data-testid="quiz-pause" :disabled="leaving" @click="pause">
+          {{ t('classPlayer.quiz.pause') }}
+        </button>
+      </template>
+    </ConfirmDialog>
     <AppToast :message="toast" />
   </div>
 </template>
@@ -102,6 +110,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import { usePageActive, usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
@@ -138,7 +147,9 @@ const reloading = ref(false)
 const reloadFailed = ref(false)
 const { failure: actionFailure, error: actionError, errorStatus: actionStatus } = useRequestFailure()
 const leaveOpen = ref(false)
+const leaveUnconfirmed = ref(false)
 const leaving = ref(false)
+const stage = ref<InstanceType<typeof QuizAttemptStage> | null>(null)
 const discardedTarget = ref<RouteLocationRaw | null>(null)
 let viewVersion = 0
 
@@ -161,6 +172,7 @@ const topProgress = computed(() => {
 })
 
 const leaveMessage = computed(() => {
+  if (leaveUnconfirmed.value) return t('classPlayer.quiz.unconfirmedMessage')
   const activeQuizId = activeSession.value?.quiz.id
   const quiz = lesson.value?.quiz
   const best = quiz && quiz.id === activeQuizId ? quiz.bestPercent : null
@@ -210,6 +222,7 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
   opening.value = { id, result: readResult }
   try {
     const next = readResult ? await studentClassesApi.quizResult(id) : await studentClassesApi.startQuiz(id)
+    if (!readResult && account === getAuthSessionVersion()) notifyOtherTabs('study')
     if (!ownsView(version)) return
     attempt.value = next
     if ('answers' in next) attemptVersion.value = next.updatedAt
@@ -251,6 +264,7 @@ function retake(): void {
 
 function onSubmitted(next: QuizResult): void {
   if (activeSession.value?.attemptId !== next.attemptId || account !== getAuthSessionVersion()) return
+  notifyOtherTabs('study')
   viewVersion += 1
   attempt.value = next
   submitting.value = false
@@ -260,9 +274,27 @@ function onSubmitted(next: QuizResult): void {
 
 function requestLeave(): void {
   if (submitting.value || leaving.value || reloading.value) return
-  if (activeSession.value) leaveOpen.value = true
-  else openPage(lessonRoute.value)
+  if (!activeSession.value) return openPage(lessonRoute.value)
+  // Freeze the meaning of the destructive button while the dialog is visible.
+  leaveUnconfirmed.value = !!stage.value?.hasUnsaved && !!actionError.value
+  leaveOpen.value = true
 }
+
+function pause(): void {
+  leaveOpen.value = false
+  openPage(lessonRoute.value)
+}
+
+// Back and switching quizzes must also wait for the last keystroke or choice to reach the server.
+const removeGuard = router.beforeEach((to, from) => {
+  if (from.name !== 'student-quiz' || !activeSession.value || leaving.value || account !== getAuthSessionVersion())
+    return
+  if (to.name === 'auth' || to.name === 'unauthorized') return
+  if (to.name === from.name && to.params.quizId === from.params.quizId && to.query.attempt === from.query.attempt)
+    return
+  if (submitting.value || reloading.value) return false
+  return stage.value?.hasUnsaved ? stage.value.pause() : true
+})
 
 async function leave(): Promise<void> {
   const current = activeSession.value
@@ -270,9 +302,22 @@ async function leave(): Promise<void> {
   const version = viewVersion
   const target = lessonRoute.value
   leaving.value = true
+  if (leaveUnconfirmed.value) {
+    // Even when the server is unreachable, leaving must not delete an acknowledged answer.
+    leaveOpen.value = false
+    try {
+      await router.push(target)
+    } catch (reason) {
+      if (ownsView(version)) actionFailure.value = { reason }
+    } finally {
+      if (ownsView(version)) leaving.value = false
+    }
+    return
+  }
   actionFailure.value = null
   try {
     await studentClassesApi.discardAttempt(current.attemptId, attemptVersion.value)
+    if (account === getAuthSessionVersion()) notifyOtherTabs('study')
   } catch (reason) {
     if (ownsView(version)) {
       actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.leaveError') }
@@ -327,6 +372,7 @@ usePageRedirect(() => {
 }, pageActive)
 
 onBeforeUnmount(() => {
+  removeGuard()
   viewVersion += 1
   lessonRequest += 1
 })

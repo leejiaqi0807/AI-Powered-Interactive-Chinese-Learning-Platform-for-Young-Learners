@@ -355,6 +355,8 @@ export interface PracticeResult {
 
 // Progress
 
+export type XpSource = 'LEARN' | 'PRACTICE' | 'LESSON_REVIEW' | 'MISTAKES' | 'DAILY_GOAL' | 'OTHER'
+
 export interface ProgressOverview {
   readonly totalXp: number
   readonly level: number
@@ -367,6 +369,7 @@ export interface ProgressOverview {
     readonly today: string
     readonly joinedOn: string
     readonly goalDays: readonly string[]
+    readonly xpByDay: Readonly<Record<string, Partial<Record<XpSource, number>>>>
     readonly previousMonth: string | null
     readonly nextMonth: string | null
   }
@@ -379,6 +382,7 @@ export type ProgressSkill = 'VOCABULARY' | 'LISTENING' | 'CHARACTERS' | 'SENTENC
 export interface SkillProgress {
   readonly skills: readonly {
     readonly skill: ProgressSkill
+    readonly total: number
     /** The share of the skill's published items the student completed. */
     readonly percent: number
     /** Percentage points gained from completions in the last 7 days. */
@@ -386,6 +390,7 @@ export interface SkillProgress {
   }[]
   /** Null until the student has completed anything. */
   readonly weakest: ProgressSkill | null
+  readonly nextPractice: PracticeType | null
 }
 
 // Admin

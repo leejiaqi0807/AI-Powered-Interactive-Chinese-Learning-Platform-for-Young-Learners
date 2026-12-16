@@ -3,13 +3,30 @@
     <section class="panel ai-ask-chat" :aria-labelledby="`${baseId}-title`">
       <header class="section-header">
         <h2 :id="`${baseId}-title`" class="card-title">{{ t('aiHelper.tabAsk') }}</h2>
-        <div v-if="exchanges.length" class="btn-group is-sm">
-          <button v-if="!following" class="btn btn-link btn-sm" type="button" @click="showLatest">
+        <div class="btn-group is-sm">
+          <button v-if="exchanges.length && !following" class="btn btn-link btn-sm" type="button" @click="showLatest">
             <IconGlyph name="chevronDown" :size="16" />
             {{ t('aiHelper.latestMessage') }}
           </button>
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="asking" @click="newChat">
+          <button
+            v-if="exchanges.length"
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="asking"
+            @click="newChat"
+          >
             {{ t('aiHelper.newChat') }}
+          </button>
+          <button
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="asking"
+            aria-haspopup="dialog"
+            data-testid="open-chat-history"
+            @click="historyOpen = true"
+          >
+            <IconGlyph name="history" :size="16" />
+            {{ t('aiHelper.history') }}
           </button>
         </div>
       </header>
@@ -68,10 +85,10 @@
             </p>
             <div v-if="exchange.status === 'answered' && exchange.messageId" class="ai-message-actions">
               <button
-                v-if="!exchange.reported"
+                v-if="!reported.has(exchange.messageId)"
                 class="btn btn-ghost btn-sm"
                 type="button"
-                @click="reportingExchange = exchange"
+                @click="reportingId = exchange.messageId"
               >
                 <IconGlyph name="flag" :size="16" />
                 {{ t('aiSafety.report') }}
@@ -130,13 +147,20 @@
       <AiNotice :text="aiNotice" />
     </div>
 
+    <AiChatHistory
+      v-if="historyOpen"
+      :reported="reported"
+      @report="reportingId = $event"
+      @close="historyOpen = false"
+      @cleared="onCleared"
+    />
     <AiReportDialog
-      v-if="reportingExchange?.messageId"
-      :payload="{ featureKey: 'CHAT_TUTOR', chatMessageId: reportingExchange.messageId }"
+      v-if="reportingId"
+      :payload="{ featureKey: 'CHAT_TUTOR', chatMessageId: reportingId }"
       :title="t('aiHelper.reportAnswerTitle')"
       :subtitle="t('aiHelper.reportLeadHere')"
       :attached="t('aiHelper.reportAnswerAttached')"
-      @close="reportingExchange = null"
+      @close="reportingId = null"
       @sent="onReported"
     />
   </div>
@@ -152,7 +176,6 @@ import {
   onMounted,
   reactive,
   ref,
-  shallowRef,
   useId,
   watch,
 } from 'vue'
@@ -163,15 +186,17 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
+import type { ToastEvent } from '@/composables/useToast'
 import { aiAskBundle } from '@/plugins/aiAskMessages'
 import { appLocale } from '@/plugins/i18n'
 import { AI_QUESTION_LIMIT } from '@/types/ai'
-import { resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { redactAndTruncate } from '@/utils/personalDataRedactor'
 import { isImeComposing } from '@/utils/questionShortcut'
 import { serverMessageOr } from '@/utils/serverMessages'
 
+import AiChatHistory from './AiChatHistory.vue'
 import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiResultLabel from './AiResultLabel.vue'
@@ -189,7 +214,7 @@ const props = defineProps<{
   initialQuestion?: string | null
   aiNotice: string
 }>()
-const emit = defineEmits<{ used: []; reported: [] }>()
+const emit = defineEmits<{ used: []; reported: []; toast: ToastEvent }>()
 
 type ExchangeStatus = 'pending' | 'answered' | 'stopped' | 'problem'
 
@@ -198,7 +223,6 @@ interface Exchange {
   answer: string
   status: ExchangeStatus
   messageId: number | null
-  reported: boolean
 }
 
 const SAMPLE_KEYS = ['aiHelper.sampleHello', 'aiHelper.sampleThanks', 'aiHelper.sampleNumbers'] as const
@@ -221,8 +245,12 @@ const exchanges = ref<Exchange[]>([])
 const following = ref(true)
 let sessionId: number | undefined
 const asking = computed(() => exchanges.value.at(-1)?.status === 'pending')
-const { failure, error } = useRequestFailure((reason) => resolveApiError(reason, t('aiHelper.askError')))
-const reportingExchange = shallowRef<Exchange | null>(null)
+const { failure, error } = useRequestFailure((reason) =>
+  sessionEnded(reason) ? t('aiHelper.sessionEnded') : resolveApiError(reason, t('aiHelper.askError')),
+)
+const historyOpen = ref(false)
+const reportingId = ref<number | null>(null)
+const reported = reactive(new Set<number>())
 let stream: AbortController | null = null
 const stopAsking = () => stream?.abort()
 let activeOnScreen = true
@@ -316,7 +344,6 @@ async function ask(text: string): Promise<void> {
     answer: '',
     status: 'pending',
     messageId: null,
-    reported: false,
   })
   exchanges.value.push(current)
   const controller = new AbortController()
@@ -343,7 +370,14 @@ async function ask(text: string): Promise<void> {
     current.messageId = reply.chatMessageId ?? null
     if (reply.sessionId) sessionId = reply.sessionId
   } catch (reason) {
-    if (isCurrentRequest()) failure.value = { reason }
+    if (isCurrentRequest()) {
+      // Another tab cleared this conversation. Keep the draft for a deliberate retry without the stale context.
+      if (sessionEnded(reason)) {
+        sessionId = undefined
+        exchanges.value = []
+      }
+      failure.value = { reason }
+    }
   } finally {
     stream = null
     // Only one request can append at a time. A stopped partial answer remains readable.
@@ -379,9 +413,20 @@ function newChat(): void {
   }
 }
 
+function sessionEnded(reason: unknown): boolean {
+  return apiErrorStatus(reason) === 404 && hasServerMessage(reason, 'AI chat session was not found.')
+}
+
+function onCleared(): void {
+  historyOpen.value = false
+  reported.clear()
+  newChat()
+  emit('toast', t('aiHelper.historyCleared'))
+}
+
 function onReported(): void {
-  if (reportingExchange.value) reportingExchange.value.reported = true
-  reportingExchange.value = null
+  if (reportingId.value) reported.add(reportingId.value)
+  reportingId.value = null
   emit('reported')
 }
 

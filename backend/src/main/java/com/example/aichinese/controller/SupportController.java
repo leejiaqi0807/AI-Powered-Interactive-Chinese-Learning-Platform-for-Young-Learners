@@ -1,9 +1,12 @@
 package com.example.aichinese.controller;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -51,22 +54,31 @@ public class SupportController {
         return ApiResponse.success("Support request retrieved.", supportService.conversation(currentUser, number));
     }
 
+    @StoredFileResponse
+    @GetMapping("/{number}/attachments/{messageId}")
+    public ResponseEntity<Resource> screenshot(@AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable int number, @PathVariable long messageId) {
+        return FileDownloadResponseBuilder.buildAttachmentDownloadResponse(
+                supportService.learnerScreenshot(currentUser, number, messageId));
+    }
+
     @PostMapping("/{number}/replies")
     public ApiResponse<LearnerSupport.Conversation> followUp(
             @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable int number,
             @RequestParam UUID operationId, @RequestParam(required = false) Long lastMessageId,
+            @RequestParam(required = false) Instant expectedUpdatedAt,
             @Valid @RequestBody SupportReplyRequest reply) {
         rateLimiter.checkLearnerSupportAllowed(currentUser.getUserId());
         return ApiResponse.success("Support request sent.",
-                supportService.followUp(currentUser, number, reply.body(), operationId, lastMessageId));
+                supportService.followUp(currentUser, number, reply.body(), operationId, lastMessageId, expectedUpdatedAt));
     }
 
     @PostMapping("/{number}/solve")
     public ApiResponse<LearnerSupport.Conversation> solve(
             @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable int number,
-            @RequestParam long lastMessageId, @RequestParam UUID operationId) {
+            @RequestParam long lastMessageId, @RequestParam UUID operationId, @RequestParam(required = false) Instant expectedUpdatedAt) {
         return ApiResponse.success("Marked as solved.",
-                supportService.solveMine(currentUser, number, lastMessageId, operationId));
+                supportService.solveMine(currentUser, number, lastMessageId, operationId, expectedUpdatedAt));
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

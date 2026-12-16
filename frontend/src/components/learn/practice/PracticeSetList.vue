@@ -12,6 +12,7 @@
       />
     </div>
 
+    <slot />
     <div v-if="loading" class="practice-set-skeleton" aria-hidden="true">
       <span v-for="row in 5" :key="row" class="skeleton practice-set-skeleton-row" />
     </div>
@@ -72,7 +73,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
+import { PRACTICE_ACTIVITIES, practiceSetRoute, practiceXpClaimed } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSetSummary, PracticeType } from '@/types/learn'
 import { hskLevelName } from '@/utils/hsk'
@@ -169,7 +170,7 @@ function toggle(key: string): void {
 
 /** "6 questions · +18 XP"; tracing sets are measured in strokes (omitted on summaries), so only their XP shows. */
 function metaOf(set: PracticeSetSummary): string {
-  const xp = t('practice.xpTag', { xp: set.xpReward })
+  const xp = practiceXpClaimed(props.type, set) ? t('practice.xpClaimed') : t('practice.xpTag', { xp: set.xpReward })
   if (props.type === 'TRACING') return xp
   return `${t(PRACTICE_ACTIVITIES[props.type].unitKey, { count: set.itemCount }, set.itemCount)} · ${xp}`
 }

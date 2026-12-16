@@ -68,6 +68,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useClassCatalogue } from './useClassCatalogue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { PageResponse } from '@/types/api'
@@ -94,6 +95,7 @@ const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages, classes
 const { resource, allCards, themes, theme, selectTheme, page, items, totalItems, totalPages } = useClassCatalogue(
   (query) => props.load(query),
 )
+onDataChange(['study', 'resume'], resource.reload)
 const headingId = useId()
 const themeChips = useTemplateRef<FilterChipsHandle>('themeChips')
 const themeOptions = computed(() => [

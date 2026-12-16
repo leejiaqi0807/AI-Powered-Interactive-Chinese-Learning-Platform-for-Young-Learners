@@ -194,6 +194,7 @@
         </section>
       </div>
     </div>
+    <ConfirmDialog v-bind="leaveDialog" :message="t('opsLabels.leaveDrafts')" />
   </div>
 </template>
 
@@ -204,10 +205,12 @@ import { RouterLink, useRoute } from 'vue-router'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { publicApi } from '@/api/services'
 import AppToast from '@/components/common/AppToast.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { usePublicSectionNav } from '@/components/public/usePublicSectionNav'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useToast } from '@/composables/useToast'
@@ -364,6 +367,10 @@ const sendFailure = shallowRef<{ reason: unknown; payload: VisitorSupportMessage
 )
 const sendFailureAttempt = ref(0)
 const sentEmail = ref<string | null>(null)
+const { leaveDialog } = useEditorLeaveGuard(
+  (route) => route.name === 'help',
+  computed(() => sentEmail.value === null && Boolean(form.message.trim())),
+)
 const sendButton = useTemplateRef<HTMLButtonElement>('sendButton')
 const sendAnotherButton = useTemplateRef<HTMLButtonElement>('sendAnotherButton')
 

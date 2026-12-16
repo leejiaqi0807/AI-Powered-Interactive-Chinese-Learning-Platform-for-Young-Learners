@@ -33,7 +33,8 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 import DashboardSidebar from '@/components/layout/DashboardSidebar.vue'
 import DashboardTopbar from '@/components/layout/DashboardTopbar.vue'
 import { navigationCountsKey, unreadNotificationsKey } from '@/composables/navigationCounts'
-import { progressVersion } from '@/composables/useProgressRefresh'
+import { onDataChange, progressVersion, useDashboardResume } from '@/composables/useProgressRefresh'
+import { usePlatformDay } from '@/composables/usePlatformDay'
 import { useResource } from '@/composables/useResource'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { useAuthStore } from '@/stores/auth'
@@ -66,6 +67,10 @@ onBeforeUnmount(
 // pages, so a signed-in learner's reward summary is read on opening and again after each navigation and each progress
 // report (the watcher below).
 const { data: rewardSummary, reload: reloadRewardSummary } = useResource(xpApi.rewards, false)
+const needsDay = () =>
+  role.value === 'STUDENT' && auth.isAuthenticated && (!route.meta.focus || route.name === 'student-setup')
+usePlatformDay(rewardSummary, needsDay)
+useDashboardResume(() => auth.isAuthenticated && !route.meta.focus)
 // Sidebar badges (mistakes waiting, open AI reports and support requests) follow the same rhythm.
 const navCountsResource = useResource(shellApi.navCounts, false)
 const latestNavCounts = computed(() =>
@@ -74,6 +79,10 @@ const latestNavCounts = computed(() =>
 provide(navigationCountsKey, { latest: latestNavCounts })
 const unreadNotifications = useResource(notificationsApi.unreadCount, false)
 provide(unreadNotificationsKey, unreadNotifications)
+const onNotificationFeed = () => route.name === 'student-notifications' || route.name === 'admin-notifications'
+onDataChange(['notifications'], () => {
+  if (auth.isAuthenticated && !route.meta.focus && !onNotificationFeed()) void unreadNotifications.reload()
+})
 
 // The card shows no badge until the first check finishes. A completed check can carry a null (offline) result.
 const { data: healthCheck, reload: reloadHealth } = useResource(
@@ -88,13 +97,12 @@ const sidebarProps = computed(() => ({
 
 watch(
   [() => route.path, progressVersion],
-  ([path], [previousPath]) => {
+  () => {
+    if (needsDay()) void reloadRewardSummary()
     if (route.meta.focus || !auth.isAuthenticated) return
-    if (role.value === 'STUDENT') void reloadRewardSummary()
     void navCountsResource.reload()
     // The feed already includes the account-wide unread count when it opens.
-    const onFeed = route.name === 'student-notifications' || route.name === 'admin-notifications'
-    if (!onFeed || path === previousPath) void unreadNotifications.reload()
+    if (!onNotificationFeed()) void unreadNotifications.reload()
     if (role.value === 'ADMIN') void reloadHealth()
   },
   { immediate: true },

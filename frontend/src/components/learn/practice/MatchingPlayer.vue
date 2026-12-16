@@ -150,6 +150,7 @@ const resultButton = ref<HTMLButtonElement | null>(null)
 const unpaired = computed(() => props.set.items.findIndex((item) => !pairs.value.has(item.key)))
 
 const checked = computed(() => results.value.size > 0)
+defineExpose(run.navigation(() => pairs.value.size > 0))
 const locked = computed(() => checked.value || run.busy.value)
 const pairNumbers = computed(() => new Map([...pairs.value.keys()].map((key, index) => [key, index + 1])))
 const pairedWords = computed(() => {

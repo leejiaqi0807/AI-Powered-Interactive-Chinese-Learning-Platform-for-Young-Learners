@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -21,6 +22,14 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     Optional<QuizAttempt> findByIdAndStudentId(Long id, Long studentId);
 
     boolean existsByQuizIdAndSubmittedTrue(Long quizId);
+
+    /** Publishing holds the class lock. Even an empty attempt must reload its questions before the next edit. */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            update quiz_attempts set updated_at = greatest(updated_at + interval 1 microsecond, :now)
+            where quiz_id = :quizId and submitted = false
+            """, nativeQuery = true)
+    void advanceOpenVersions(@Param("quizId") Long quizId, @Param("now") LocalDateTime now);
 
     @Query("""
             select distinct a.quiz.id from QuizAttempt a
@@ -53,7 +62,8 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, Long> 
     /** Keep the result bounded even for frequent retakes. DIV matches QuizScoring.percentage for nonnegative points. */
     @Query(value = """
             select count(*) over () as submittedCount, a.id as attemptId,
-                   case when a.max_score > 0 then (a.score * 100) div a.max_score else 0 end as percentScore
+                   case when a.max_score > 0 then (cast(a.score as decimal(20,0)) * 100) div a.max_score
+                        else 0 end as percentScore
             from quiz_attempts a
             where a.student_id = :studentId and a.quiz_id = :quizId and a.submitted = true
             order by percentScore desc, a.completed_at desc, a.id desc

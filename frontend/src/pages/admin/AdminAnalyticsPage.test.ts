@@ -64,6 +64,7 @@ describe('AdminAnalyticsPage', () => {
     )
     expect(wrapper.text()).toContain('6 of 8')
     expect(wrapper.text()).toContain('Each learner counts once per period')
+    expect(wrapper.text()).toContain('below 60% in this period')
     expect(wrapper.text()).toContain('78%')
 
     const content = wrapper.findAll('[data-testid="admin-insights-content-row"]').map((row) => row.text())
@@ -143,10 +144,12 @@ describe('AdminAnalyticsPage', () => {
       'MandarinSpark analytics',
       'Period,2026-05-01,2026-05-07',
       '',
-      'Metric,Value',
+      '"Current accounts and content, lifetime AI requests",Value',
       'Users,9',
     ])
     expect(lines).toContain('Quiz average,78')
+    expect(lines).toContain('Activity in the selected period,Value')
+    expect(lines.some((line) => line.includes('below 60% in this period'))).toBe(true)
     expect(lines).toContain('2026-05-03,2')
     expect(lines).toContain('Learners,8')
     expect(lines.some((line) => line.startsWith('Teachers'))).toBe(false)

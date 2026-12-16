@@ -80,16 +80,19 @@ export const supportApi = {
   get(number: number) {
     return apiGet<LearnerConversation>(`/users/me/support/${number}`)
   },
-  solve(number: number, lastMessageId: number, operationId: string) {
+  screenshot(number: number, messageId: number) {
+    return apiDownload(`/users/me/support/${number}/attachments/${messageId}`)
+  },
+  solve(number: number, lastMessageId: number, operationId: string, expectedUpdatedAt: string) {
     return apiPost<LearnerConversation>(`/users/me/support/${number}/solve`, undefined, {
-      params: { lastMessageId, operationId },
+      params: { lastMessageId, operationId, expectedUpdatedAt },
     })
   },
-  followUp(number: number, body: string, lastMessageId: number, operationId: string) {
+  followUp(number: number, body: string, lastMessageId: number, operationId: string, expectedUpdatedAt: string) {
     return apiPost<LearnerConversation>(
       `/users/me/support/${number}/replies`,
       { body },
-      { params: { lastMessageId, operationId } },
+      { params: { lastMessageId, operationId, expectedUpdatedAt } },
     )
   },
   create(request: NewSupportRequest, operationId?: string) {
@@ -148,11 +151,11 @@ export const adminSupportApi = {
   get(id: number) {
     return apiGet<SupportRequestDetail>(`/admin/support/${id}`)
   },
-  reply(id: number, body: string, operationId?: string, lastMessageId?: number) {
+  reply(id: number, body: string, operationId?: string, lastMessageId?: number, expectedUpdatedAt?: string) {
     return apiPost<SupportRequestDetail>(
       `/admin/support/${id}/replies`,
       { body },
-      { params: { operationId, lastMessageId } },
+      { params: { operationId, lastMessageId, expectedUpdatedAt } },
     )
   },
   solve(id: number, lastMessageId: number | undefined, expectedUpdatedAt: string) {

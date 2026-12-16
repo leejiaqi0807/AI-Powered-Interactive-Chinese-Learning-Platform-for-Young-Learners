@@ -8,6 +8,14 @@ restoreAxiosAdapterAfterEach()
 const turns = [{ speaker: 'XIAOMEI' as const, text: '你好！我是小美。' }]
 
 describe('AI Helper wrappers', () => {
+  it('pages through saved answers and names the newest reviewed answer when clearing', async () => {
+    const calls = installAxiosCapture()
+    await aiHelperApi.chatHistory(1)
+    await aiHelperApi.clearChats(72)
+    expect(calls[0]).toMatchObject({ method: 'GET', url: '/ai/chat/history', params: { page: 1, size: 5 } })
+    expect(calls[1]).toMatchObject({ method: 'DELETE', url: '/ai/chat/history', params: { latestAnswerId: 72 } })
+  })
+
   it('sends the conversation, quiz, story, report and check-list requests to the /ai endpoints', async () => {
     const calls = installAxiosCapture()
 

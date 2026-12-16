@@ -7,6 +7,7 @@ import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
+import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import type { LearningPlan, PlanStep } from '@/types/plan'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -90,6 +91,7 @@ export function usePlanPick(
       patching = true
       try {
         plan.value = { ...plan.value, pickedClassId: saved.pickedClassId }
+        if (target === 'active') notifyOtherTabs('study')
       } finally {
         patching = false
       }
@@ -116,5 +118,5 @@ export function usePlanPick(
     })
   }
 
-  return { picked, togglePick, pickError, whenSaved: () => saving }
+  return { picked, picking: computed(() => pending.value !== null), togglePick, pickError, whenSaved: () => saving }
 }

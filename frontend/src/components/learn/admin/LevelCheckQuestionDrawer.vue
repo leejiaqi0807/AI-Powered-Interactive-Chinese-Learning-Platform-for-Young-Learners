@@ -7,7 +7,7 @@
     :busy="saving"
     :loading="existing.loading.value"
     test-id="question-drawer"
-    @close="emit('close')"
+    @close="requestClose"
   >
     <ResourcePanel
       v-if="existing.loading.value || existing.error.value"
@@ -183,7 +183,7 @@
     </form>
     <template #footer>
       <p v-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message() }}</p>
-      <button class="btn btn-secondary" type="button" :disabled="saving" @click="emit('close')">
+      <button class="btn btn-secondary" type="button" :disabled="saving" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
       <button
@@ -198,6 +198,7 @@
       </button>
     </template>
   </AppOverlay>
+  <ConfirmDialog v-bind="leaveDialog" tone="danger" />
 </template>
 
 <script setup lang="ts">
@@ -205,6 +206,8 @@ import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 
 import { adminLearningApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import { retryableSubmission } from '@/utils/retryableSubmission'
@@ -276,6 +279,17 @@ function errorAttributes(field: string) {
 /** The edited question as it is stored; a new question has none to read. */
 const existing = useResource(() => adminLearningApi.question(props.questionId!), props.questionId !== null)
 
+const snapshot = () => JSON.stringify([form, rightOption.value ? form.options.indexOf(rightOption.value) : -1])
+const initial = ref(snapshot())
+const dirty = computed(() => snapshot() !== initial.value)
+const { leaveDialog, askToLeave } = useEditorLeaveGuard((route) => route.name === 'admin-learning-path', dirty, saving)
+
+function requestClose(): void {
+  if (saving.value) return
+  if (dirty.value) askToLeave(() => emit('close'))
+  else emit('close')
+}
+
 watch(existing.data, (question) => {
   if (!question) return
   Object.assign(form, {
@@ -290,6 +304,7 @@ watch(existing.data, (question) => {
     options: question.options.map((option) => ({ text: option.text, explanation: option.explanation ?? '' })),
   })
   rightOption.value = form.options[question.options.findIndex((option) => option.correct)] ?? null
+  initial.value = snapshot()
 })
 
 const subtitle = computed(() => {

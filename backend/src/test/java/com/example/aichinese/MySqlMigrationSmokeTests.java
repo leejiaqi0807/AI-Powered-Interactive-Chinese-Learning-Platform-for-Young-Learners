@@ -33,7 +33,7 @@ class MySqlMigrationSmokeTests {
     @Test
     void buildsTheSchemaWithItsReferenceData() {
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
         assertThat(count("select next_number from support_request_numbers where id = 1"))
                 .isGreaterThanOrEqualTo(1000L);
         // Learners and admins.
@@ -120,6 +120,7 @@ class MySqlMigrationSmokeTests {
                 String.class))
                 .contains(
                         "idx_audit_logs_target_created",
+                        "idx_mistake_rotation",
                         "idx_ai_response_reports_student_created",
                         "idx_notifications_user_created_id",
                         "idx_notifications_user_status_created_id",

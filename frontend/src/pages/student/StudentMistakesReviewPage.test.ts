@@ -237,7 +237,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(router.currentRoute.value.params.type).toBe('mistakes')
   })
 
-  it('dismisses an old leave confirmation when history changes the review group', async () => {
+  it('checks before history replaces the current answers with another group', async () => {
     const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review?source=LEARN')
     await wrapper.get('[data-testid="option-0"]').trigger('click')
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
@@ -245,8 +245,43 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
 
     await router.replace({ query: { source: 'PRACTICE' } })
     await flushPromises()
+    expect(router.currentRoute.value.query.source).toBe('LEARN')
+    expect(api.review).toHaveBeenCalledOnce()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
     expect(api.review).toHaveBeenLastCalledWith('PRACTICE')
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+  })
+
+  it('reviews one selected mistake, then offers the remaining batch and remembers the list page', async () => {
+    api.check.mockResolvedValue(answerCheck())
+    api.complete.mockResolvedValue({ cleared: 1, left: 8, learnLeft: 8, practiceLeft: 0, xp: xpResult() })
+    const { wrapper } = await mountAtRoute(
+      StudentMistakesReviewPage,
+      '/student/practice/review?source=LEARN&page=2&mistakeId=7',
+    )
+    expect(api.review).toHaveBeenCalledWith('LEARN', 7)
+    await checkChoice(wrapper, 0)
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="review-done"]').attributes('href')).toBe(
+      '/student/practice/mistakes?source=LEARN&page=2',
+    )
+    await wrapper.get('[data-testid="review-more"]').trigger('click')
+    await flushPromises()
+    expect(api.review).toHaveBeenLastCalledWith('LEARN')
+    expect(wrapper.find('[data-testid="review-complete"]').exists()).toBe(false)
+  })
+
+  it('never falls back to an unrelated batch for a malformed selection or a cleared row', async () => {
+    const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review?mistakeId=bad')
+    expect(api.review).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('This mistake is no longer available')
+    api.review.mockResolvedValueOnce({ ...review(), questions: [], context: [] })
+    await router.replace({ query: { mistakeId: 8 } })
+    await flushPromises()
+    expect(api.review).toHaveBeenCalledWith(null, 8)
+    expect(wrapper.text()).toContain('This mistake is no longer available')
   })
 
   it('moves from a cleared group to the other source and starts a fresh batch on repeat', async () => {
@@ -412,6 +447,40 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     }
     expect(api.check.mock.calls.map(([submitted]) => submitted)).toEqual(expected)
     expect(api.complete).toHaveBeenCalledWith(expected, expect.any(String))
+  })
+
+  it('omits changed items, keeps the original versions and retries the earlier answers after a lost receipt', async () => {
+    const batch = review()
+    api.review.mockResolvedValue({
+      ...batch,
+      questions: [7, 8, 9, 10].map((id) => ({ ...batch.questions[0]!, id })),
+      context: [1, 3, 4, 5].map((wrongCount) => ({ ...batch.context[0]!, wrongCount })),
+    })
+    api.check
+      .mockResolvedValueOnce(answerCheck())
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockResolvedValueOnce(answerCheck())
+      .mockRejectedValueOnce({ response: { status: 404 } })
+    api.complete
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ cleared: 2, left: 1, xp: xpResult() })
+    const wrapper = await mountPage()
+    for (const id of [7, 8, 9, 10]) {
+      await checkChoice(wrapper, 0)
+      const action = id % 2 ? 'continue' : 'review-omit'
+      await wrapper.get(`[data-testid="${action}"]`).trigger('click')
+      await flushPromises()
+    }
+    const payload = [
+      { questionId: 7, expectedWrongCount: 1, answer: 'name' },
+      { questionId: 9, expectedWrongCount: 4, answer: 'name' },
+    ]
+    expect(api.complete).toHaveBeenCalledWith(payload, expect.any(String))
+    await wrapper.get('[data-testid="review-omit"]').trigger('click')
+    await flushPromises()
+    expect(api.complete).toHaveBeenLastCalledWith(payload, api.complete.mock.calls[0]![1])
+    expect(wrapper.find('[data-testid="review-complete"]').exists()).toBe(true)
+    expect(api.review).toHaveBeenCalledOnce()
   })
 
   it.each([404, 409])('offers Reload mistakes when a concurrent change returns %i', async (status) => {

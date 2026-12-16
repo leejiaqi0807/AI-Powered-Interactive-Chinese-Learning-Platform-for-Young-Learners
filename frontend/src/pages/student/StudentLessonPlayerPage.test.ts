@@ -403,6 +403,25 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(close.element.disabled).toBe(false)
   })
 
+  it('protects a skipped answer on navigation, reload and a second navigation after cancellation', async () => {
+    api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
+    const { wrapper, router } = await mountAtRoute(StudentLessonPlayerPage, '/student/learn/lessons/13')
+    const unload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(unload()).toBe(true)
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(unload()).toBe(false)
+    await router.push('/student/home')
+    expect(router.currentRoute.value.name).toBe('student-learn-lesson')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    await router.push('/student/learn/lessons/14')
+    expect(api.lesson).toHaveBeenCalledOnce()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.params.lessonId).toBe('14')
+    expect(unload()).toBe(true)
+  })
+
   it('asks before leaving a lesson in progress: Keep going stays, Leave goes back to the path', async () => {
     api.checkLesson.mockResolvedValue(answerCheck())
     const { wrapper, push } = await mountPage()

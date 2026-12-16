@@ -11,6 +11,13 @@ import type { PlanReason } from './plan'
 
 export const AI_QUESTION_LIMIT = 2000
 
+export interface AiChatTurn {
+  readonly chatMessageId: number
+  readonly createdAt: string
+  readonly question: string | null
+  readonly answer: string | null
+}
+
 export interface AiChatResponse {
   sessionId?: number | null
   /** The stored answer, named when the student reports it; null when SparkBot did not answer. */

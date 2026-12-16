@@ -205,6 +205,7 @@ const question = computed<QuestionView | null>(() => {
 useAnswerKeys({ question, answer, check, ruledOut: hint.ruledOut, blocked: () => run.locked.value, next })
 
 const hasAnswer = computed(() => answer.value !== null || (isTyping && typed.value !== ''))
+defineExpose(run.navigation(() => position.value > 0 || check.value !== null || hasAnswer.value))
 
 function clearAnswer(): void {
   answer.value = null

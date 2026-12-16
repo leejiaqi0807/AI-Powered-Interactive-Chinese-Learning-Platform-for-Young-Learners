@@ -22,7 +22,7 @@ public interface SupportMessageRepository extends JpaRepository<SupportMessage, 
 
     @Query("""
             select new com.example.aichinese.dto.support.LearnerSupport$Message(
-                m.id, m.fromSupport, m.body, m.createdAt)
+                m.id, m.fromSupport, m.body, m.createdAt, (m.fromSupport = false and m.attachment is not null))
             from SupportMessage m
             where m.request.id = :requestId
               and (m.fromSupport = false or m.deliveryStatus in (ACCEPTED, IN_APP))
@@ -35,6 +35,14 @@ public interface SupportMessageRepository extends JpaRepository<SupportMessage, 
 
     @Query("select attachment from SupportMessage m join m.attachment attachment where m.id = :messageId")
     Optional<UploadedFile> findAttachmentByMessageId(@Param("messageId") Long messageId);
+
+    @Query("""
+            select file from SupportMessage m join m.attachment file
+            where m.id = :messageId and m.request.number = :number and m.request.requester.id = :owner
+              and m.fromSupport = false
+            """)
+    Optional<UploadedFile> findLearnerScreenshot(@Param("owner") Long owner, @Param("number") int number,
+            @Param("messageId") long messageId);
 
     @Query("select attachment from SupportMessage m join m.attachment attachment where m.request.id in :requestIds")
     List<UploadedFile> findAttachmentsByRequestIdIn(@Param("requestIds") Collection<Long> requestIds);

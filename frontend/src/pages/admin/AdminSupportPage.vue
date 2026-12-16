@@ -241,11 +241,16 @@
               {{ t('adminSupport.reopen') }}
             </button>
           </div>
+          <div v-if="current.request.status === 'SOLVED' && reply.trim()" class="field">
+            <label for="admin-support-draft" class="field-label">{{ t('opsLabels.unsentDraft') }}</label>
+            <textarea id="admin-support-draft" class="textarea" readonly rows="3" :value="reply" />
+          </div>
         </article>
       </div>
     </div>
 
     <AppToast :message="toast" :action="toastAction" />
+    <ConfirmDialog v-bind="leaveDialog" :message="t('opsLabels.leaveDrafts')" />
   </div>
 </template>
 
@@ -258,6 +263,7 @@ import { adminSupportApi } from '@/api/ops'
 import { adminSupportTone } from '@/components/admin/adminDisplay'
 import { useSelectedRecord } from '@/components/admin/useSelectedRecord'
 import AppToast from '@/components/common/AppToast.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import EmailPausedNotice from '@/components/common/EmailPausedNotice.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
@@ -271,6 +277,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { retryableSubmission } from '@/utils/retryableSubmission'
@@ -390,7 +397,6 @@ function requestMeta(request: SupportRequestSummary): string {
 // The selected request (`?request=<id>`).
 
 /** The reply being written; Send reply waits until there is one (Mark as solved needs none). */
-const drafts = reactive(new Map<number, string>())
 type SupportAction = 'reply' | 'solve' | 'reopen'
 const replyEditor = ref<HTMLTextAreaElement | null>(null)
 const replySubmissions = retryableSubmission()
@@ -415,15 +421,7 @@ const { selectedId, detail, select } = useSelectedRecord(
 const current = detail.data
 const { mailPaused, pending: checkingMail, reload: checkMail } = usePublicPlatformSettings()
 const visitorReplyPaused = computed(() => mailPaused.value && current.value?.request.requesterRole === 'VISITOR')
-const reply = computed({
-  get: () => (selectedId.value === null ? '' : (drafts.get(selectedId.value) ?? '')),
-  set: (text: string) => {
-    const id = selectedId.value
-    if (id === null) return
-    if (text) drafts.set(id, text)
-    else drafts.delete(id)
-  },
-})
+const { draft: reply, clearDraft, leaveDialog } = useRecordDrafts('admin-support', () => selectedId.value)
 const pendingAction = computed<SupportAction | null>(() =>
   selectedId.value === null ? null : (pendingActions.get(selectedId.value) ?? null),
 )
@@ -509,7 +507,7 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
   if (selectedId.value !== targetId) return
   if (httpStatus === 404) {
     preserveErrorOnSelectionChange = true
-    drafts.delete(targetId)
+    clearDraft(targetId)
     replySubmissions.reset(targetId)
     void select(null)
   } else {
@@ -539,7 +537,7 @@ async function changeRequest(action: SupportAction, targetId: number, undoVersio
         ? {
             updated: await replySubmissions.send(
               body,
-              (key) => adminSupportApi.reply(targetId, body, key, lastMessageId.value),
+              (key) => adminSupportApi.reply(targetId, body, key, lastMessageId.value, expectedUpdatedAt),
               targetId,
             ),
             acknowledged: true,
@@ -563,7 +561,7 @@ async function changeRequest(action: SupportAction, targetId: number, undoVersio
       }
     }
     void queue.reload()
-    if (action !== 'reopen') drafts.delete(targetId)
+    if (action !== 'reopen') clearDraft(targetId)
     if (action === 'solve') replySubmissions.reset(targetId)
   } catch (failure) {
     const httpStatus = apiErrorStatus(failure)

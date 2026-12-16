@@ -91,7 +91,11 @@ public class LearningMistake extends BaseEntity {
     @Column(name = "last_wrong_at", nullable = false)
     private LocalDateTime lastWrongAt;
 
-    /** The last wrong answer was given as "Sure": the mistake leads the list and the review until it is cleared. */
+    /** Null until the current mistake has appeared in a completed review, including an explicit skip. */
+    @Column(name = "last_reviewed_at")
+    private LocalDateTime lastReviewedAt;
+
+    /** A "Sure" mistake leads the list and has priority within the same review round. */
     @Column(name = "sure_wrong", nullable = false)
     private boolean sureWrong;
 

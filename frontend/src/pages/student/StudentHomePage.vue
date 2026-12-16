@@ -191,6 +191,7 @@ import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { mistakesReview, practiceSetRoute } from '@/config/practiceActivities'
@@ -214,6 +215,7 @@ const MOVE_DATE_DAYS = 7
 
 const { t, locale } = useLocalMessages({ studentHome: studentHomeMessages, plan: planSummaryMessages })
 const resource = useResource(planApi.home)
+onDataChange(['progress', 'study', 'ai', 'day', 'resume'], resource.reload)
 const { isUnmounted, guardRequest } = useStaleGuard()
 const { toast, showToast } = useToast()
 // Xiaomei is offered when she can reply in text or the server names a live video deployment.

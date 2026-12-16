@@ -126,13 +126,15 @@
     />
 
     <ConfirmDialog
-      :open="leaving"
+      :open="leaveDialog.open"
+      :busy="leaveDialog.busy"
+      :error="leaveDialog.error"
       :title="t('learn.leaveLessonTitle')"
       :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveLessonMessage')"
       :confirm-label="t('learn.leave')"
       :cancel-label="t('learn.keepGoing')"
-      @confirm="leave"
-      @cancel="leaving = false"
+      @confirm="leaveDialog.onConfirm"
+      @cancel="leaveDialog.onCancel"
     />
   </div>
 </template>
@@ -154,6 +156,7 @@ import QuestionStage from '@/components/learn/QuestionStage.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import SayStep from '@/components/learn/SayStep.vue'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
@@ -184,7 +187,6 @@ const { toast, showToast, openPage } = usePageNavigation()
 const lessonId = computed(() => parseRecordId(route.params.lessonId))
 const lesson = useRecordById(lessonId, learnApi.lesson)
 
-const leaving = ref(false)
 const sayDoneButton = ref<HTMLButtonElement | null>(null)
 const isUnmounted = useIsUnmounted()
 
@@ -251,13 +253,20 @@ const {
     if (sayPhrase.value) saying.value = true
     else await complete()
   },
-  keysBlocked: () => leaving.value || saying.value,
+  keysBlocked: (): boolean => leaving.value || saying.value,
   hintsAllowed: () => !isCheckpoint.value,
   loadHint: (id) =>
     lessonId.value === null
       ? Promise.reject(new Error('Missing lesson id'))
       : learnApi.hint(lessonId.value, id, lesson.data.value),
 })
+
+const { leaveDialog, askToLeave } = useEditorLeaveGuard(
+  (target) => target.name === 'student-learn-lesson' && parseRecordId(target.params.lessonId) === lessonId.value,
+  computed(() => !result.value && hasProgress()),
+  savingResult,
+)
+const leaving = computed(() => leaveDialog.value.open)
 
 const progress = computed(() => {
   if (result.value) return 100
@@ -286,7 +295,7 @@ function resetRun(): void {
   reset()
   saying.value = false
   sayPhrase.value = null
-  leaving.value = false
+  leaveDialog.value.onCancel()
   rankingUp.value = false
 }
 
@@ -312,12 +321,7 @@ function requestLeave(): void {
   if (savingResult.value) return
   // A finished lesson is saved: closing is the same as Continue, so the map still says what unlocked.
   if (result.value) finish()
-  else if (!hasProgress()) leave()
-  else leaving.value = true
-}
-
-function leave(): void {
-  leaving.value = false
-  openPage({ name: 'student-learn' })
+  else if (!hasProgress()) openPage({ name: 'student-learn' })
+  else askToLeave({ name: 'student-learn' })
 }
 </script>

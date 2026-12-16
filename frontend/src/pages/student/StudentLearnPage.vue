@@ -199,6 +199,7 @@ import LearnPathRail from '@/components/learn/LearnPathRail.vue'
 import LearnUnitBanner from '@/components/learn/LearnUnitBanner.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { useToast } from '@/composables/useToast'
 import { learnBundle } from '@/plugins/learnMessages'
 import type { PathLevel, PathUnit } from '@/types/learn'
@@ -217,6 +218,7 @@ const { toast, showToast } = useToast()
 
 const path = useResource(learnApi.path)
 const today = useResource(xpApi.today)
+onDataChange(['progress', 'study', 'day', 'resume'], path.reload, today.reload)
 const guidebookUnit = shallowRef<PathUnit | null>(null)
 const scroller = ref<HTMLElement | null>(null)
 
@@ -270,7 +272,8 @@ function checkpointRequirement(level: PathLevel): string {
 
 watch(
   path.data,
-  () => {
+  (_, previous) => {
+    if (previous) return
     const map = scroller.value
     if (!map) return
     const target = map.querySelector(

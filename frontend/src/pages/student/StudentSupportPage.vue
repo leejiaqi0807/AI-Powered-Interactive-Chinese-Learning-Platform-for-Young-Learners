@@ -69,6 +69,20 @@
                 }}</time>
               </div>
               <p>{{ entry.body }}</p>
+              <button
+                v-if="entry.hasScreenshot"
+                class="btn btn-secondary btn-sm"
+                type="button"
+                :disabled="opening.has(entry.id)"
+                :aria-busy="opening.has(entry.id)"
+                data-testid="ticket-screenshot"
+                @click="openScreenshot(entry.id)"
+              >
+                {{ t('inbox.openScreenshot') }}
+              </button>
+              <p v-if="screenshotError === entry.id" class="field-error" role="alert">
+                {{ t('inbox.screenshotError') }}
+              </p>
             </li>
           </ol>
           <p v-if="conversation.request.status === 'SOLVED'" class="field-hint">{{ t('inbox.closed') }}</p>
@@ -121,7 +135,7 @@
               type="file"
               accept="image/png,image/jpeg"
               :disabled="sending || !!selected"
-              @change="creation.reset()"
+              @change="updateScreenshot"
             />
           </div>
           <p id="ticket-privacy" class="field-hint">{{ t('inbox.privacy') }}</p>
@@ -163,6 +177,7 @@
         <p v-if="error" class="field-error" role="alert">{{ error }}</p>
       </section>
     </div>
+    <ConfirmDialog v-bind="leaveDialog" :message="t('opsLabels.leaveDrafts')" />
   </div>
 </template>
 
@@ -178,12 +193,15 @@ import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive, usePageNavigation } from '@/composables/usePageNavigation'
+import { useRecordDrafts } from '@/composables/useRecordDrafts'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { studentSupportMessages } from '@/plugins/studentSupportMessages'
 import type { SupportStatus, SupportTopic } from '@/types/ops'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { openFileDownload } from '@/utils/download'
 import { formatDate, formatDateTime } from '@/utils/format'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { parseRecordId } from '@/utils/recordId'
@@ -203,13 +221,22 @@ const conversation = thread.data
 const topic = ref<SupportTopic>('ACCOUNT')
 const subject = ref('')
 const upload = useTemplateRef<HTMLInputElement>('upload')
-// Drafts are private to this mounted page. Key zero belongs to the new request form.
-const drafts = reactive(new Map<number, string>())
-const body = computed({
-  get: () => drafts.get(selected.value ?? 0) ?? '',
-  set: (value: string) => drafts.set(selected.value ?? 0, value),
-})
+const hasScreenshot = ref(false)
+// Key zero belongs to the new request form.
+const {
+  draft: body,
+  clearDraft,
+  leaveDialog,
+} = useRecordDrafts(
+  'student-support',
+  () => selected.value ?? 0,
+  () => Boolean(subject.value.trim()) || hasScreenshot.value,
+)
 const creation = retryableSubmission()
+function updateScreenshot() {
+  hasScreenshot.value = Boolean(upload.value?.files?.length)
+  creation.reset()
+}
 const closure = retryableSubmission()
 const confirming = ref(false)
 const lastMessageId = computed(() => conversation.value?.messages.at(-1)?.id)
@@ -218,11 +245,20 @@ const canReply = computed(() => readable.value && conversation.value?.request.st
 const canClose = computed(() => readable.value && conversation.value?.request.status !== 'SOLVED')
 const followUps = retryableSubmission()
 const sending = ref(false)
+const opening = reactive(new Set<number>())
+const screenshotError = ref<number | null>(null)
 const busy = computed(() => sending.value || list.pending.value || thread.pending.value)
+onDataChange(['resume'], () => {
+  if (busy.value || confirming.value) return
+  void list.reload()
+  // Keep the version being answered until the learner explicitly refreshes or submits.
+  if (selected.value && !body.value.trim()) void thread.reload()
+})
 const { failure, error } = useRequestFailure((reason, fallback) =>
   isWriteOutcomeUnknown(reason) ? (fallback ?? t('inbox.retry')) : resolveApiError(reason),
 )
 watch(selected, () => {
+  screenshotError.value = null
   confirming.value = false
   failure.value = null
 })
@@ -243,15 +279,36 @@ function refresh() {
   if (selected.value) void thread.reload()
 }
 
+async function openScreenshot(messageId: number) {
+  const target = selected.value
+  if (!target || opening.has(messageId)) return
+  const stale = guardRequest()
+  const cancelled = () => stale() || selected.value !== target
+  opening.add(messageId)
+  screenshotError.value = null
+  try {
+    await openFileDownload(() => supportApi.screenshot(target, messageId), 'screenshot', cancelled)
+  } catch {
+    if (!cancelled()) screenshotError.value = messageId
+  } finally {
+    opening.delete(messageId)
+  }
+}
+
 async function closeRequest() {
   const target = selected.value
   const messageId = lastMessageId.value
-  if (!target || !messageId || !canClose.value || busy.value) return
+  const version = conversation.value?.request.updatedAt
+  if (!target || !messageId || !version || !canClose.value || busy.value) return
   const stale = guardRequest()
   sending.value = true
   failure.value = null
   try {
-    const updated = await closure.send(messageId, (id) => supportApi.solve(target, messageId, id), target)
+    const updated = await closure.send(
+      [messageId, version],
+      (id) => supportApi.solve(target, messageId, id, version),
+      target,
+    )
     if (stale()) return
     if (selected.value === target) thread.replace(updated)
     void list.reload()
@@ -281,10 +338,15 @@ async function submit() {
   try {
     if (target) {
       const messageId = lastMessageId.value
-      if (!messageId) return
-      const updated = await followUps.send(message, (id) => supportApi.followUp(target, message, messageId, id), target)
+      const version = conversation.value?.request.updatedAt
+      if (!messageId || !version) return
+      const updated = await followUps.send(
+        message,
+        (id) => supportApi.followUp(target, message, messageId, id, version),
+        target,
+      )
       if (stale()) return
-      drafts.delete(target)
+      clearDraft(target)
       if (selected.value === target) thread.replace(updated)
       showToast(t('inbox.sent'))
     } else {
@@ -296,9 +358,10 @@ async function submit() {
       }
       const result = await creation.send(payload, (id) => supportApi.create(payload, id))
       if (stale()) return
-      drafts.delete(0)
+      clearDraft(0)
       subject.value = ''
       if (upload.value) upload.value.value = ''
+      hasScreenshot.value = false
       page.value = 0
       showToast(t('inbox.received', { number: result.number }))
       if (active.value && !selected.value) openPage({ name: 'student-support', query: { request: result.number } })
@@ -370,5 +433,8 @@ fieldset {
 .support-messages p {
   white-space: pre-wrap;
   margin: var(--space-2) 0 0;
+}
+.support-messages button {
+  margin-top: var(--space-2);
 }
 </style>

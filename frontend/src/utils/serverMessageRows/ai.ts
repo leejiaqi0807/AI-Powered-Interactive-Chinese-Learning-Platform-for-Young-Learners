@@ -64,6 +64,11 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ['Topic is required.', 'Topik diperlukan.', '请填写主题。'],
   ['Target text is required.', 'Teks sasaran diperlukan.', '请填写目标文本。'],
   ['AI chat session was not found.', 'Sesi sembang AI tidak ditemui.', '找不到该 AI 聊天会话。'],
+  [
+    'Chat history changed. Reopen it before clearing.',
+    'Sejarah sembang berubah. Buka semula sebelum memadamkannya.',
+    '对话记录已更新，请重新打开后再清空。',
+  ],
   ['AI chat message was not found.', 'Mesej sembang AI tidak ditemui.', '找不到该 AI 聊天消息。'],
   [
     'AI response snapshot is required when no server-side AI chat message can be resolved.',

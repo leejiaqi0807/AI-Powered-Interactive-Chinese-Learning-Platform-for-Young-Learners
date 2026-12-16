@@ -1,6 +1,7 @@
 package com.example.aichinese.service.learn;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -73,6 +74,12 @@ public class LearnClock {
     /** First instant of a platform day, including changes to the zone offset. */
     public Instant startOfDayInstant(LocalDate day) {
         return day.atStartOfDay(platformZone).toInstant();
+    }
+
+    /** Time to the next platform day, rounded up so a client timer cannot fire before midnight. */
+    public long millisUntilNextDay(Instant instant) {
+        Duration remaining = Duration.between(instant, startOfDayInstant(dayAt(instant).plusDays(1)));
+        return remaining.plusNanos(999_999).toMillis();
     }
 
     /** Server-local start of a platform day. */

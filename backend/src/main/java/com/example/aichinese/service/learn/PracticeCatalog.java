@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.SplittableRandom;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -253,9 +254,13 @@ public class PracticeCatalog {
 
     private List<Item> readFlashcards(Flashcard entity) {
         return flashcardItems.findByFlashcardIdOrderBySortOrderAscIdAsc(entity.getId()).stream()
-                .map(card -> new Item(String.valueOf(card.getId()), PracticeItemDto.flashcard(card.getHanzi(),
-                        card.getPinyin(), card.getMeaning(), card.getExample(), card.getExampleMeaning()), null))
+                .map(card -> new Item(String.valueOf(card.getId()), cardData(card), null))
                 .toList();
+    }
+
+    private static PracticeItemDto cardData(FlashcardItem card) {
+        return PracticeItemDto.flashcard(card.getHanzi(), card.getPinyin(), card.getMeaning(),
+                card.getExample(), card.getExampleMeaning());
     }
 
     private void writeFlashcards(Flashcard saved, PracticeSetRequest request) {
@@ -263,7 +268,7 @@ public class PracticeCatalog {
         List<FlashcardItem> existing = saved.getId() == null ? List.of()
                 : flashcardItems.findByFlashcardIdOrderBySortOrderAscIdAsc(saved.getId());
         save(PracticeType.FLASHCARDS, saved, request);
-        ChildRows.writeByPosition(existing, request.items(), FlashcardItem::new, flashcardItems,
+        ChildRows.writePractice(existing, request.items(), PracticeCatalog::cardData, FlashcardItem::new, flashcardItems,
                 (card, position, data) -> {
                     card.setFlashcard(saved);
                     card.setSortOrder(position);
@@ -298,20 +303,32 @@ public class PracticeCatalog {
             String explanation = textOf(node, "explanation");
             PracticeItemDto data = PracticeItemDto.listening(
                     prompt, audio, options, LearnAnswers.indexOf(options, answer), explanation);
-            items.add(new Item(String.valueOf(items.size()), data,
+            items.add(new Item(node.path("key").asText(String.valueOf(items.size())), data,
                     () -> new GradableItem(AnswerKind.CHOICE, null, prompt, null, null, null, audio,
                             options, List.of(), answer, explanation)));
         }
         return List.copyOf(items);
     }
 
+    // Historical JSON payloads used their array index as the key. Preserve those keys on the first edit,
+    // and never recycle a removed position for a different question.
+    private static List<String> itemKeys(List<Item> existing, List<PracticeItemDto> items) {
+        if (existing == null) {
+            return java.util.stream.IntStream.range(0, items.size()).mapToObj(String::valueOf).toList();
+        }
+        return ChildRows.alignPractice(new ArrayList<>(existing), items, Item::data).stream()
+                .map(match -> match == null ? UUID.randomUUID().toString() : match.key()).toList();
+    }
+
     private void writeListening(ListeningExercise entity, PracticeSetRequest request) {
         validateListening(request);
+        List<String> keys = itemKeys(entity.getId() == null ? null : readListening(entity), request.items());
         ObjectNode root = JsonNodeFactory.instance.objectNode();
         ArrayNode questions = root.putArray("questions");
         for (PracticeItemDto data : request.items()) {
             List<ChoiceOptionDto> options = data.options();
             ObjectNode question = questions.addObject();
+            question.put("key", keys.get(questions.size() - 1));
             question.put("question", data.prompt());
             question.put("audioText", data.audioText());
             question.set("options", LearnAnswers.optionsNode(options));
@@ -400,11 +417,13 @@ public class PracticeCatalog {
 
     private List<Item> readDragDrop(DragDropActivity entity) {
         return dragDropItems.findInDisplayOrder(entity.getId()).stream()
-                .map(sentence -> new Item(String.valueOf(sentence.getId()),
-                        PracticeItemDto.withDistractors(sentence.getDragText(), sentence.getPinyin(),
-                                sentence.getTargetZone(), sentence.getDistractors()),
-                        () -> sentenceQuestion(sentence)))
+                .map(sentence -> new Item(String.valueOf(sentence.getId()), sentenceData(sentence), () -> sentenceQuestion(sentence)))
                 .toList();
+    }
+
+    private static PracticeItemDto sentenceData(DragDropItem sentence) {
+        return PracticeItemDto.withDistractors(sentence.getDragText(), sentence.getPinyin(),
+                sentence.getTargetZone(), sentence.getDistractors());
     }
 
     private static GradableItem sentenceQuestion(DragDropItem sentence) {
@@ -419,7 +438,8 @@ public class PracticeCatalog {
         validateDragDrop(request);
         List<DragDropItem> existing = saved.getId() == null ? List.of() : dragDropItems.findInDisplayOrder(saved.getId());
         save(PracticeType.DRAG_DROP, saved, request);
-        ChildRows.writeByPosition(existing, request.items(), DragDropItem::new, dragDropItems,
+        ChildRows.writePractice(existing, editableFields(PracticeType.DRAG_DROP, request).items(),
+                PracticeCatalog::sentenceData, DragDropItem::new, dragDropItems,
                 (sentence, position, data) -> {
                     sentence.setDragDropActivity(saved);
                     sentence.setSortOrder(position);
@@ -458,7 +478,7 @@ public class PracticeCatalog {
         List<MatchingGameItem> pairs = matchingItems.findInDisplayOrder(entity.getId());
         return pairs.stream()
                 .map(pair -> {
-                    PracticeItemDto data = PracticeItemDto.word(pair.getLeftText(), pair.getPinyin(), pair.getRightText());
+                    PracticeItemDto data = pairData(pair);
                     return new Item(String.valueOf(pair.getId()), data,
                             () -> meaningQuestion(data, pairs.stream().map(MatchingGameItem::getRightText),
                                     pair.getId(), null));
@@ -466,11 +486,15 @@ public class PracticeCatalog {
                 .toList();
     }
 
+    private static PracticeItemDto pairData(MatchingGameItem pair) {
+        return PracticeItemDto.word(pair.getLeftText(), pair.getPinyin(), pair.getRightText());
+    }
+
     private void writeMatching(MatchingGame saved, PracticeSetRequest request) {
         validateMatching(request);
         List<MatchingGameItem> existing = saved.getId() == null ? List.of() : matchingItems.findInDisplayOrder(saved.getId());
         save(PracticeType.MATCHING, saved, request);
-        ChildRows.writeByPosition(existing, request.items(), MatchingGameItem::new, matchingItems,
+        ChildRows.writePractice(existing, request.items(), PracticeCatalog::pairData, MatchingGameItem::new, matchingItems,
                 (pair, position, data) -> {
                     pair.setMatchingGame(saved);
                     pair.setSortOrder(position);
@@ -505,7 +529,7 @@ public class PracticeCatalog {
             PracticeItemDto data = PracticeItemDto.withDistractors(textOf(node, "hanzi"), textOf(node, "pinyin"),
                     textOf(node, "meaning"), textOf(node, "decoys"));
             long seed = entity.getId() * 31 + items.size();
-            items.add(new Item(String.valueOf(items.size()), data, () -> typingQuestion(data, seed)));
+            items.add(new Item(node.path("key").asText(String.valueOf(items.size())), data, () -> typingQuestion(data, seed)));
         }
         return List.copyOf(items);
     }
@@ -526,6 +550,8 @@ public class PracticeCatalog {
 
     private void writeTyping(TypingExercise entity, PracticeSetRequest request) {
         validateTyping(request);
+        List<String> keys = itemKeys(entity.getId() == null ? null : readTyping(entity),
+                editableFields(PracticeType.TYPING, request).items());
         ObjectNode root = JsonNodeFactory.instance.objectNode();
         ArrayNode words = root.putArray("words");
         for (PracticeItemDto data : request.items()) {
@@ -535,6 +561,7 @@ public class PracticeCatalog {
                         "Every word needs at least 2 look-alike words that are not the answer.");
             }
             ObjectNode word = words.addObject();
+            word.put("key", keys.get(words.size() - 1));
             word.put("meaning", data.meaning());
             word.put("hanzi", data.hanzi());
             word.put("pinyin", data.pinyin());

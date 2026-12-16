@@ -165,8 +165,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
     }
 
     /**
-     * Publishing replaces questions and clears open answers. A concurrent submission waits for the class lock
-     * and sees the new unanswered questions.
+     * A concurrent submission waits for publishing and sees only the edited question as unanswered.
      */
     @Test
     void aSubmitWaitingBehindPublishedQuestionReplacementIsRejectedInsteadOfScoringZero() throws Exception {
@@ -175,6 +174,8 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         String email = uniqueEmail("publish-first-learner");
         String learnerToken = api.registerStudent(email);
         long attemptId = api.answerQuiz(learnerToken, published.quizId(), true, "hǎo");
+        var before = api.startQuiz(learnerToken, published.quizId());
+        String staleVersion = before.required("updatedAt").asText();
         editThirdQuestion(adminToken, published.lessonId(), "Which word means see you later?");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
@@ -186,7 +187,26 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "select count(*) from quiz_attempts where id = ? and submitted = true", Integer.class, attemptId))
                 .isZero();
-        assertThat(answers.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attemptId)).isEmpty();
+        var after = api.startQuiz(learnerToken, published.quizId());
+        assertThat(after.required("attemptId").asLong()).isEqualTo(attemptId);
+        assertThat(after.required("updatedAt").asText()).isNotEqualTo(staleVersion);
+        assertThat(after.required("answers")).hasSize(4);
+        for (int index : new int[]{0, 1, 3, 4}) {
+            assertThat(after.required("questions").get(index)).isEqualTo(before.required("questions").get(index));
+        }
+        var revised = after.required("questions").get(2);
+        assertThat(revised.required("text").asText()).isEqualTo("Which word means see you later?");
+        String path = "/api/v1/students/classes/quiz-attempts/" + attemptId;
+        mockMvc.perform(api.authDelete(path, learnerToken).param("expectedUpdatedAt", staleVersion))
+                .andExpect(status().isConflict());
+        Map<String, Long> answer = Map.of("questionId", revised.required("id").asLong(),
+                "optionId", revised.required("options").get(0).required("id").asLong());
+        mockMvc.perform(api.saveAnswer(learnerToken, attemptId, answer).param("expectedUpdatedAt", staleVersion))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.saveAnswer(learnerToken, attemptId, answer)
+                .param("expectedUpdatedAt", after.required("updatedAt").asText())).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(path + "/submit", learnerToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.correctCount").value(5));
     }
 
     /**

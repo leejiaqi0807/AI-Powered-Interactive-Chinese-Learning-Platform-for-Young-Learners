@@ -136,6 +136,7 @@ import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
@@ -274,6 +275,7 @@ async function complete(): Promise<void> {
     const result = await submission.send([current.type, current.id, current.revision], (id) =>
       studentClassesApi.completeActivity(current.type, current.id, current.revision, id),
     )
+    if (session === getAuthSessionVersion()) notifyOtherTabs('study')
     if (isCurrent()) finished(result)
   } catch (reason) {
     if (!isCurrent()) return

@@ -45,9 +45,9 @@ public class StudentMistakesController {
 
     @GetMapping("/review")
     public ApiResponse<MistakeReviewResponse> review(@AuthenticationPrincipal SecurityUserDetails currentUser,
-            @RequestParam(required = false) String source) {
+            @RequestParam(required = false) String source, @RequestParam(required = false) Long mistakeId) {
         return ApiResponse.success("Review retrieved successfully.",
-                mistakeService.review(currentUser, LearnParams.optionalMistakeSource(source)));
+                mistakeService.review(currentUser, LearnParams.optionalMistakeSource(source), mistakeId));
     }
 
     @PostMapping("/review/check")

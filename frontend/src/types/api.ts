@@ -122,6 +122,8 @@ export interface HealthStatusResponse {
 export interface RewardSummaryResponse {
   totalPoints: number
   currentStreak: number
+  platformDay?: string
+  nextDayInMillis?: number
 }
 
 interface AiGeneratedQuizQuestionResponse {

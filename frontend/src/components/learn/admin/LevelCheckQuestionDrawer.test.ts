@@ -47,6 +47,19 @@ beforeEach(() => {
 })
 
 describe('LevelCheckQuestionDrawer', () => {
+  it('treats only changing the right answer as an edit and recognises a restored answer', async () => {
+    const wrapper = await mountDrawer()
+    const options = wrapper.findAll('input[type="radio"]')
+    await options[0]!.setValue()
+    await buttonNamed(wrapper, 'Cancel').trigger('click')
+    expect(wrapper.emitted('close')).toBeUndefined()
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    await options[1]!.setValue()
+    await buttonNamed(wrapper, 'Cancel').trigger('click')
+    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(api.saveQuestion).not.toHaveBeenCalled()
+  })
+
   it('loads an existing question when it mounts', async () => {
     const wrapper = await mountDrawer()
     expect(api.question).toHaveBeenCalledWith(1)

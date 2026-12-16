@@ -673,6 +673,20 @@ describe('AdminPracticeLibraryPage', () => {
     expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-busy')).toBe('false')
   })
 
+  it('protects an activity draft during navigation or close until the author discards it', async () => {
+    api.practiceSets.mockResolvedValue(pageOf([]))
+    const { wrapper, router } = await mountAtRoute(AdminPracticeLibraryPage, '/admin/content/practice')
+    await nameNewActivity(wrapper, 'Tea and coffee')
+    await router.push({ name: 'admin-learning-path' })
+    expect(router.currentRoute.value.name).toBe('admin-practice-library')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('Tea and coffee')
+    await wrapper.get('[data-testid="set-editor"] button[aria-label="Close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
+    expect(api.savePracticeSet).not.toHaveBeenCalled()
+  })
+
   it('does not release a new save when a closed editor finishes saving', async () => {
     const oldSave = deferred<AdminPracticeSetDetail>()
     const newSave = deferred<AdminPracticeSetDetail>()

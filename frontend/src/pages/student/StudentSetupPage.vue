@@ -317,6 +317,7 @@ import { usePlanOptions } from '@/components/plan/usePlanOptions'
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { usePageActive, usePageRedirect } from '@/composables/usePageNavigation'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -657,6 +658,7 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
     })
     if (action === 'confirm' && version === getAuthSessionVersion()) invalidateHintSettings()
     if (stillHere()) {
+      notifyOtherTabs('study')
       leaving.value = false
       step.value = action === 'confirm' ? 'saved' : 'skipped'
       await openHome()
@@ -706,6 +708,10 @@ function clearExpiredDeadline(goal: GoalDraft, today?: string): GoalDraft {
 }
 
 /** Refreshes `setupOptions.today` on day rollover so passed target dates are cleared and disabled. */
+onDataChange(['day'], () => {
+  if (!actionBusy.value && !leaving.value) void refreshOptions()
+})
+
 async function refreshOptions(): Promise<PlanOptions | null> {
   const fresh = await options.refresh()
   if (!fresh) return null

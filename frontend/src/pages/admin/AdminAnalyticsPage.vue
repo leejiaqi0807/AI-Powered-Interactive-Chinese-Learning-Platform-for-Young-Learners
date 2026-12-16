@@ -117,6 +117,7 @@
             </div>
           </dl>
           <p class="admin-meta">{{ t('adminInsights.activeDefinition') }}</p>
+          <p class="admin-meta">{{ t('adminInsights.needsSupport') }} · {{ t('adminInsights.supportDefinition') }}</p>
         </section>
 
         <section
@@ -320,17 +321,20 @@ function buildCsv() {
     [t('adminInsights.csvTitle')],
     [t('adminInsights.periodLabel'), value.from, value.to],
     [],
-    [t('adminInsights.csvMetric'), t('adminInsights.csvValue')],
+    [t('adminInsights.snapshot'), t('adminInsights.csvValue')],
     [t('adminInsights.csvUsers'), value.numbers.users.total],
     [t('adminInsights.csvStudents'), value.numbers.users.students],
     [t('adminInsights.csvAdmins'), value.numbers.users.admins],
-    [t('adminInsights.csvRegistrations'), value.newRegistrations],
     [t('adminInsights.csvPublished'), value.numbers.publishedContent],
     [t('adminInsights.ai'), value.numbers.aiRequests],
+    [],
+    [t('adminInsights.inPeriod'), t('adminInsights.csvValue')],
+    [t('adminInsights.csvRegistrations'), value.newRegistrations],
     [t('adminInsights.activeStudents'), value.learning.activeStudents],
     [t('adminInsights.lessonsCompleted'), value.learning.lessonsCompleted],
     [t('adminInsights.quizAverage'), value.learning.quizAverage],
     [t('adminInsights.needsSupport'), value.learning.needsSupport],
+    [t('adminInsights.supportDefinition')],
     [],
     [t('adminInsights.csvDate'), t('adminInsights.registrationsChart')],
     ...value.registrations.map((day) => [day.date, day.count]),
