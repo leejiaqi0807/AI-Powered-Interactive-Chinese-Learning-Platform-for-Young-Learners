@@ -353,6 +353,30 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.find('[data-testid="practise-card"]').exists()).toBe(false)
   })
 
+  it('keeps optional reviews available without suggesting that an unpublished main path was finished', async () => {
+    const path = learnPath()
+    const first = path.levels[0]!
+    api.path.mockResolvedValue({
+      ...path,
+      nextLesson: null,
+      levels: [
+        {
+          ...first,
+          optionalReview: true,
+          units: first.units.map((unit) => ({
+            ...unit,
+            lessons: unit.lessons.map((stop) => ({ ...stop, current: false })),
+          })),
+        },
+      ],
+    })
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="next-goal"]').text()).toContain('The path is being prepared')
+    expect(wrapper.get('.learn-path-header').text()).toContain('Optional review')
+    expect(wrapper.get('.learn-path-header').text()).not.toContain('You are here')
+    expect(wrapper.find('[data-testid="guidebook-1"]').exists()).toBe(true)
+  })
+
   it('points to an open checkpoint when no lesson is left before it', async () => {
     const path = learnPath()
     const [level1, ...rest] = path.levels

@@ -9,7 +9,7 @@ import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import com.example.aichinese.entity.LevelCheckOption;
+import com.example.aichinese.dto.learn.LevelCheckNextRequest.Answer;
 import com.example.aichinese.entity.LevelCheckQuestion;
 import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
@@ -47,9 +47,8 @@ class LevelCheckTrajectoryTests {
             LevelCheckQuestion next = LevelCheckService.pick(BANK, grades, start).orElseThrow();
             assertThat(seen.add(next.getSkill())).isTrue();
             boolean correct = (mask & (1 << grades.size())) != 0;
-            var right = new LevelCheckOption();
-            right.setId(1L);
-            grades.add(new LevelCheckService.Graded(next, !correct, correct ? right : null, right));
+            grades.add(new LevelCheckService.Graded(new Answer(next.getId(), correct ? 1L : null),
+                    next.getSkill(), next.getMandarinLevel(), correct));
         }
         var result = LevelCheckService.placement(grades, start);
         assertThat(result.answeredCount()).isBetween(3, 8);

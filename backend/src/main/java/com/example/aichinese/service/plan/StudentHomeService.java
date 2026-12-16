@@ -65,7 +65,8 @@ public class StudentHomeService {
                 firstName(user.getDisplayName()),
                 today,
                 firstTime,
-                !live.units().isEmpty(),
+                live.path().levels().stream().filter(level -> !level.optionalReview())
+                        .flatMap(level -> level.units().stream()).anyMatch(unit -> unit.lessonCount() > 0),
                 aiStatus.canStartConversation(user.getId()),
                 emailConfirmationService.status(user),
                 student.getPlanSetupState(),

@@ -243,6 +243,58 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aRewrittenQuestionOnScreenRequiresRestartBeforeCountingTheAnswer() throws Exception {
+        String token = api.registerStudent(uniqueEmail("check-edit"));
+        JsonNode step = next(token, List.of(), null);
+        long id = step.path("next").path("id").asLong();
+        var question = questionRepository.findById(id).orElseThrow();
+        String update = "update level_check_questions set prompt = ? where id = ?";
+        jdbc.update(update, "Choose the matching phrase instead.", id);
+        try {
+            mockMvc.perform(api.jsonPost(NEXT, token, Map.of("answers", List.of(levelCheckAnswer(id, null)),
+                            "runToken", step.required("runToken").asText())))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Start the level check again."));
+            assertThat(questionRepository.findById(id).orElseThrow().getAnsweredCount())
+                    .isEqualTo(question.getAnsweredCount());
+        } finally {
+            jdbc.update(update, question.getPrompt(), id);
+        }
+    }
+
+    @Test
+    void aShrinkingBankGivesFeedbackButCannotIssueAPartialResult() throws Exception {
+        String token = api.registerStudent(uniqueEmail("check-withdraw"));
+        var step = next(token, List.of(), null);
+        long id = step.path("next").required("id").asLong();
+        var answers = List.of(levelCheckAnswer(id, rightLevelCheckOption(id)));
+        try (var ignored = hidePublishedQuestions(null)) {
+            var last = next(token, answers, step.required("runToken").asText());
+            assertThat(last.required("done").asBoolean()).isTrue();
+            assertThat(last.required("feedback").required("correct").asBoolean()).isTrue();
+            assertThat(last.hasNonNull("result")).isFalse();
+            assertThat(last.hasNonNull("runToken")).isFalse();
+        }
+    }
+
+    @Test
+    void twoSkillsCannotProvideAPlacementEvenWhenThereAreManyQuestions() throws Exception {
+        String token = api.registerStudent(uniqueEmail("check-sparse"));
+        try (var a = hidePublishedQuestions(LevelCheckSkill.CHARACTERS);
+                var b = hidePublishedQuestions(LevelCheckSkill.NUMBERS);
+                var c = hidePublishedQuestions(LevelCheckSkill.PINYIN);
+                var d = hidePublishedQuestions(LevelCheckSkill.GRAMMAR);
+                var e = hidePublishedQuestions(LevelCheckSkill.SENTENCES);
+                var f = hidePublishedQuestions(LevelCheckSkill.IDIOMS)) {
+            JsonNode step = next(token, List.of(), null);
+            assertThat(step.required("done").asBoolean()).isTrue();
+            assertThat(step.hasNonNull("result")).isFalse();
+            assertThat(step.hasNonNull("next")).isFalse();
+            assertThat(step.hasNonNull("runToken")).isFalse();
+        }
+    }
+
+    @Test
     void aRightAnswerCountsInBothStatistics() throws Exception {
         String token = api.registerStudent(uniqueEmail("check-counted"));
         JsonNode first = next(token, List.of(), null);
@@ -387,7 +439,9 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
             }
             List<String> newSkills = new ArrayList<>();
             step2.path("result").path("newSkills").forEach(node -> newSkills.add(node.asText()));
-            assertThat(newSkills).isNotEmpty().doesNotContain(q2Skill.name());
+            // The first, correct answer still covers its original skill. The second was missed.
+            assertThat(newSkills).contains(q2Skill.name()).doesNotContain(originalSkill.name());
+            assertThat(answers).hasSize(8);
         } finally {
             jdbc.update("update level_check_questions set skill = ? where id = ?", originalSkill.name(), q1);
         }

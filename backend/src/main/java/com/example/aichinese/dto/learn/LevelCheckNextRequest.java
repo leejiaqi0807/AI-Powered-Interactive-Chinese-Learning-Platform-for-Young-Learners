@@ -28,8 +28,8 @@ public record LevelCheckNextRequest(
         String runToken) {
 
     public static final int MAX_ANSWERS = 8;
-    /** Base64url transcript with eight pairs of 19-digit ids, learner id, run metadata and HMAC. */
-    public static final int MAX_RUN_TOKEN_LENGTH = 640;
+    /** Base64url transcript with eight pairs of 19-digit ids, signed grades, learner id, question signature and HMAC. */
+    public static final int MAX_RUN_TOKEN_LENGTH = 1024;
 
     public LevelCheckNextRequest {
         answers = immutableListOrEmpty(answers);

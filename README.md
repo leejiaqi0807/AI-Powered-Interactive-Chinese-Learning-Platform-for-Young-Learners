@@ -209,7 +209,8 @@ in its terminal. To restart, start MySQL, rerun the backend command with the dat
    If only the second request fails, check the Vite host and `VITE_API_PROXY_TARGET`.
 2. Wait for the initial seed to finish in the backend log. A health response can precede the last seed transaction.
    Sign in at `/auth` with the admin email and password and open the dashboard. Sign out and register a learner.
-3. Open Learn and Practice. A fresh local installation has 8 Learn units, 52 level-check questions and 31 practice sets.
+3. Open Learn and Practice. A fresh local installation has 12 Learn units (10 published), 100 level-check
+   questions (99 published) and 31 practice sets.
    The [Classes catalogue](http://localhost:5174/classes) should show 7 classes on a new local installation.
    Open *First meetings in Mandarin*, join as a learner, open *Greetings across the day* and press **Play video**.
    Verify that the video plays in the lesson, then try the flashcards, tracing, matching and five-question quiz.
@@ -243,7 +244,16 @@ The check estimates a starting point for this platform. It does not certify HSK 
 to eight skills, covering HSK 1–4. Two correct skills establish a foundation. For each higher band, correct
 answers at or above it count in favour and missed answers at or below it count against. Placement requires
 at least two distinct successful skills and at least 60% positive evidence for that band. The strongest band
-is shown as HSK 4+. When no questions are published, choose a level manually.
+is shown as HSK 4+. The check needs questions for at least three distinct skills. If fewer are available,
+choose a level manually during setup. An incomplete retake leaves the current plan unchanged.
+
+The server signs each mark as the learner answers. Edits to earlier questions cannot change the result
+when the learner saves the plan. If a displayed question or its answer key changes before submission,
+restart the check. Simply withdrawing the question still lets the learner finish answering it.
+Going back and choosing a specific level discards the assessment and its suggested focus.
+
+When only optional reviews are available, Home and Learn indicate that lessons are being prepared.
+Restoring a required unit makes it available again under the usual prerequisite rules.
 
 Use **My learning plan** to take the check later. If the result differs, choose whether to keep the current
 level or apply the result. Applying a change rebuilds the plan and preserves real completions and XP.
@@ -604,6 +614,14 @@ While the receipt is retained, the submitting account can recover the result eve
 Matching submits the whole board as `{ "answers": [...] }` to `POST /api/v1/students/practice/matching/sets/{id}/check-pairs`.
 The server records answers and mistakes in one transaction and returns `correctByItem`, keyed by item ID.
 Use a separate operation ID for `complete` to claim the result and any XP.
+
+For a self-selected level, send the matching `selfLevel`, `skipped: true` and `answers: []` without a
+`runToken`. For `NOT_SURE`, call `POST /api/v1/students/level-check/next` with the start level from
+the setup options. Return all answers in order with the most recent `runToken` on each subsequent call.
+Use the final token and answers with `skipped: false` only after receiving a result. A response with
+`done: true` and no result means there are too few questions. Skip the write and offer manual placement
+or return to the existing plan. Each token is valid for 24 hours from issuance. After upgrading from v1
+to v2 tokens, restart any unfinished check. Saved plans and their learning history are unaffected.
 
 For plan builds, goal edits and level check retakes, send an `operationId` and reuse the exact payload when
 retrying. A retake with an operation ID also needs `basePlanId` from `plan.id` in the overview that started it.

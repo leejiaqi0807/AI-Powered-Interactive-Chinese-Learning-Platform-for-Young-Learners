@@ -129,6 +129,7 @@
         :start-level="setupOptions.checkStarts[selfLevel]"
         :paused="leaving"
         @progress="checkProgress"
+        @unavailable="noPlacement"
         @finished="checkFinished"
       >
         <button type="button" class="btn btn-link" data-testid="change-level" @click="returnToLevel">
@@ -403,6 +404,7 @@ const draft = ref<GoalDraft>(emptyDraft())
 const editDraft = ref<GoalDraft | null>(null)
 const levelChoice = ref<SelfLevelChoice | null>(null)
 const checkUnavailable = ref(false)
+const resumeResultAfterDateFix = ref(false)
 /** The question of the level check on screen, as its `progress` event tells it; null until the first one is in. */
 const checkQuestion = ref<{ answered: number; max: number } | null>(null)
 /** The finished level check; null when it was skipped. */
@@ -575,7 +577,7 @@ const footer = computed<{ primary: FooterAction; secondary?: FooterAction; note?
       return {
         secondary: back('goal'),
         primary: continueTo(
-          check.value ? 'checkDone' : 'level',
+          resumeResultAfterDateFix.value && check.value ? 'checkDone' : 'level',
           options.refreshing.value || !deadlineReady(draft.value),
         ),
       }
@@ -713,6 +715,8 @@ async function refreshOptions(): Promise<PlanOptions | null> {
 }
 
 function returnToPace(): void {
+  // Only a date correction from a failed build should bypass the level picker on the way back.
+  resumeResultAfterDateFix.value = step.value === 'building'
   step.value = 'pace'
   void refreshOptions()
 }
@@ -799,12 +803,12 @@ function checkProgress(answered: number, max: number): void {
   checkQuestion.value = { answered, max }
 }
 
+function noPlacement(): void {
+  checkUnavailable.value = true
+  returnToLevel()
+}
+
 function checkFinished(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null): void {
-  if (!answers.length) {
-    checkUnavailable.value = true
-    returnToLevel()
-    return
-  }
   check.value = { answers, result, runToken }
   step.value = 'checkDone'
 }

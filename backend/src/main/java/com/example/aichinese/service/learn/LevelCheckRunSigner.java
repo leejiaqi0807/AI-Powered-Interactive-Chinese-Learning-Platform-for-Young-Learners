@@ -14,20 +14,25 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.dto.learn.LevelCheckNextRequest.Answer;
+import com.example.aichinese.dto.learn.LevelCheckNextResponse;
+import com.example.aichinese.entity.enums.LevelCheckLevel;
+import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
+import com.example.aichinese.service.learn.LevelCheckService.Graded;
 
 /**
  * Signs the adaptive level-check transcript so each step and the final plan placement can verify that the answers
  * belong to this learner, started from this level, followed a sequence of questions issued by the server for this run,
- * and stay valid within {@link #RUN_TTL}. Each token binds the accumulated answers and next issued question via HMAC.
+ * and stay valid within {@link #RUN_TTL}. Each token binds the server's marks and the next question via HMAC.
+ * A change to the grading rules or transcript format requires a new version.
  * The database stores the highest counted step for statistics.
  */
 @Component
 class LevelCheckRunSigner {
 
     private static final String RESTART_MESSAGE = "Start the level check again.";
-    private static final String KEY_PURPOSE = "MandarinSpark level check run v1";
-    private static final String VERSION = "v1";
+    private static final String KEY_PURPOSE = "MandarinSpark level check run v2";
+    private static final String VERSION = "v2";
     static final Duration RUN_TTL = Duration.ofHours(24);
     /** How far in the future a token's issue time may be (clock skew between servers). */
     private static final long MAX_CLOCK_SKEW_SECONDS = 60;
@@ -42,30 +47,57 @@ class LevelCheckRunSigner {
     }
 
     /** Verified state of an in-progress or completed level check run. */
-    record RunState(
-            String runId,
-            List<Answer> answered,
-            Long nextQuestionId,
-            boolean done) {
+    record RunState(String runId, List<Graded> grades, Long nextQuestionId, String questionSignature) {
+        boolean done() {
+            return nextQuestionId == null;
+        }
+
+        List<Answer> answered() {
+            return grades.stream().map(Graded::answer).toList();
+        }
+    }
+
+    /**
+     * Bind exactly what the learner saw plus its band and answer key. A keyed signature keeps the correct id
+     * private. Withdrawal alone, explanations and the live answer counters do not change the question.
+     */
+    String questionSignature(LevelCheckNextResponse.Question question, LevelCheckLevel level, Long correctId) {
+        var content = new StringBuilder("question|").append(question.id()).append('|').append(level)
+                .append('|').append(question.skill()).append('|').append(correctId);
+        appendText(content, question.prompt());
+        appendText(content, question.hanzi());
+        appendText(content, question.pinyin());
+        appendText(content, question.audioText());
+        for (var option : question.options()) {
+            content.append('|').append(option.id());
+            appendText(content, option.text());
+        }
+        return signer.sign(content.toString());
+    }
+
+    private static void appendText(StringBuilder content, String value) {
+        if (value == null) content.append("|-");
+        else content.append('|').append(value.length()).append(':').append(value);
     }
 
     String sign(
             Long studentId,
             MandarinLevel startLevel,
             String runId,
-            List<Answer> answered,
+            List<Graded> grades,
             Long nextQuestionId,
-            boolean done) {
+            String questionSignature) {
         long issuedAt = clock.now().getEpochSecond();
-        String encodedAnswers = answered.stream()
-                .map(answer -> answer.questionId() + ":" + (answer.optionId() == null ? "-" : answer.optionId()))
+        String encodedAnswers = grades.stream()
+                .map(g -> g.answer().questionId() + ":" + (g.answer().optionId() == null ? "-" : g.answer().optionId())
+                        + ":" + g.skill() + ":" + g.level() + ":" + (g.correct() ? "1" : "0"))
                 .collect(Collectors.joining(","));
         String rawPayload = studentId
                 + "|" + startLevel.name()
                 + "|" + runId
                 + "|" + encodedAnswers
                 + "|" + (nextQuestionId == null ? "-" : nextQuestionId)
-                + "|" + (done ? "1" : "0")
+                + "|" + (questionSignature == null ? "-" : questionSignature)
                 + "|" + issuedAt;
         String payload = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(rawPayload.getBytes(StandardCharsets.UTF_8));
@@ -102,31 +134,33 @@ class LevelCheckRunSigner {
             if (issuedAt > now + MAX_CLOCK_SKEW_SECONDS || now - issuedAt > RUN_TTL.toSeconds()) {
                 throw restart();
             }
-            List<Answer> answered = parseAnswers(fields[3]);
+            List<Graded> grades = parseGrades(fields[3]);
             Long nextQuestionId = "-".equals(fields[4]) ? null : Long.valueOf(fields[4]);
-            if (!"1".equals(fields[5]) && !"0".equals(fields[5])) {
+            String signature = "-".equals(fields[5]) ? null : fields[5];
+            if ((nextQuestionId == null) != (signature == null)) {
                 throw restart();
             }
-            return new RunState(runId, answered, nextQuestionId, "1".equals(fields[5]));
+            return new RunState(runId, grades, nextQuestionId, signature);
         } catch (IllegalArgumentException exception) {
             throw restart();
         }
     }
 
-    private static List<Answer> parseAnswers(String encoded) {
+    private static List<Graded> parseGrades(String encoded) {
         if (encoded.isEmpty()) {
             return List.of();
         }
         String[] entries = encoded.split(",", -1);
-        List<Answer> result = new ArrayList<>(entries.length);
+        List<Graded> result = new ArrayList<>(entries.length);
         for (String entry : entries) {
             String[] pair = entry.split(":", -1);
-            if (pair.length != 2) {
+            if (pair.length != 5 || !("0".equals(pair[4]) || "1".equals(pair[4]))) {
                 throw new IllegalArgumentException("Malformed answer entry");
             }
             Long questionId = Long.valueOf(pair[0]);
             Long optionId = "-".equals(pair[1]) ? null : Long.valueOf(pair[1]);
-            result.add(new Answer(questionId, optionId));
+            result.add(new Graded(new Answer(questionId, optionId), LevelCheckSkill.valueOf(pair[2]),
+                    LevelCheckLevel.valueOf(pair[3]), "1".equals(pair[4])));
         }
         return List.copyOf(result);
     }

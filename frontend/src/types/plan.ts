@@ -274,6 +274,7 @@ export interface HomeView {
   readonly today: TodaySummary
   /** Show the welcome checklist until there is progress, a joined class or a waiting mistake. */
   readonly firstTime: boolean
+  /** At least one published lesson on the learner’s main path, excluding optional review levels. */
   readonly hasPublishedLessons: boolean
   readonly textConversationAvailable: boolean
   readonly email: EmailConfirmation
