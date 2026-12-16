@@ -42,6 +42,7 @@ import { RouterLink } from 'vue-router'
 import { xpApi } from '@/api/learn'
 import DataNotice from '@/components/common/DataNotice.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { progressMessages } from '@/plugins/progressMessages'
 
@@ -52,6 +53,7 @@ import { progressMessages } from '@/plugins/progressMessages'
 const { t } = useLocalMessages({ progress: progressMessages })
 
 const { data, error, reload } = useResource(xpApi.progressAnswers)
+onDataChange(['answers', 'progress', 'day', 'resume'], reload)
 
 const hasWrongAnswers = computed(() => {
   const week = data.value

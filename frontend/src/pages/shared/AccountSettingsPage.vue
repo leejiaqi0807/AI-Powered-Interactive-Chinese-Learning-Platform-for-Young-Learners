@@ -66,7 +66,7 @@
                     class="btn btn-secondary"
                     type="button"
                     data-testid="account-change-email"
-                    :disabled="pendingBusy || settings.emailDeliveryAvailable === false"
+                    :disabled="emailBusy || settings.emailDeliveryAvailable === false"
                     :aria-describedby="settings.emailDeliveryAvailable === false ? 'account-email-paused' : undefined"
                     @click="emailDialogOpen = true"
                   >
@@ -86,7 +86,7 @@
                     ref="resendEmailButton"
                     class="btn btn-link"
                     type="button"
-                    :disabled="pendingBusy || !settings.pendingChangeId || settings.emailDeliveryAvailable === false"
+                    :disabled="emailBusy || !settings.pendingChangeId || settings.emailDeliveryAvailable === false"
                     data-testid="account-email-resend"
                     @click="changePendingEmail('resend')"
                   >
@@ -97,7 +97,7 @@
                     ref="cancelEmailButton"
                     class="btn btn-link"
                     type="button"
-                    :disabled="pendingBusy || !settings.pendingChangeId"
+                    :disabled="emailBusy || !settings.pendingChangeId"
                     data-testid="account-email-cancel"
                     @click="changePendingEmail('cancel')"
                   >
@@ -153,7 +153,7 @@
                   ref="saveProfileButton"
                   class="btn btn-primary"
                   type="submit"
-                  :disabled="savingProfile || !profile.name.trim() || !profileChanged"
+                  :disabled="changingPassword || savingProfile || !profile.name.trim() || !profileChanged"
                   :aria-busy="savingProfile"
                   data-testid="account-save"
                   @mousedown.prevent
@@ -164,7 +164,7 @@
             </form>
           </section>
 
-          <HintSettingsCard v-if="isLearner" @saved="showToast" />
+          <HintSettingsCard v-if="isLearner" ref="hintCard" :disabled="changingPassword" @saved="showToast" />
 
           <section class="panel account-card" aria-labelledby="account-notifications-title">
             <h2 id="account-notifications-title" class="card-title">{{ t('account.notificationsTitle') }}</h2>
@@ -187,7 +187,7 @@
                     type="checkbox"
                     role="switch"
                     :checked="dailySummary"
-                    :disabled="savingSummary"
+                    :disabled="changingPassword || savingSummary"
                     data-testid="account-pref-daily-summary"
                     @change="toggleDailySummary(($event.target as HTMLInputElement).checked)"
                   />
@@ -208,7 +208,13 @@
         </div>
 
         <div class="account-column">
-          <AccountPasswordCard :signing-out="signingOut" @changed="onPasswordChanged" @sign-in="signOut('/auth')" />
+          <AccountPasswordCard
+            ref="passwordCard"
+            :signing-out="signingOut"
+            :disabled="savingProfile || savingSummary || pendingBusy || !!hintCard?.saving"
+            @changed="onPasswordChanged"
+            @sign-in="signOut('/auth')"
+          />
 
           <section class="panel account-card" aria-labelledby="account-device-title">
             <div class="account-device-copy">
@@ -239,7 +245,13 @@
           <h2 id="account-danger-title" class="row-list-title">{{ t('account.dangerZone') }}</h2>
           <p class="row-list-meta">{{ t('account.dangerHint') }}</p>
         </div>
-        <button class="btn btn-danger-soft" type="button" data-testid="account-delete" @click="deleteDialogOpen = true">
+        <button
+          class="btn btn-danger-soft"
+          type="button"
+          data-testid="account-delete"
+          :disabled="changingPassword || signingOut"
+          @click="deleteDialogOpen = true"
+        >
           <IconGlyph name="trash" :size="16" />
           {{ t('account.deleteAccount') }}
         </button>
@@ -459,7 +471,7 @@ async function saveDailyGoal(version: number, requested: number): Promise<void> 
 }
 
 async function saveProfile(): Promise<void> {
-  if (savingProfile.value) return
+  if (changingPassword.value || savingProfile.value) return
   if (!checkName()) {
     await nextTick()
     document.getElementById('account-name')?.focus()
@@ -499,7 +511,7 @@ const { failure: preferencesFailure, error: preferencesError } = useRequestFailu
 )
 
 async function toggleDailySummary(enabled: boolean): Promise<void> {
-  if (savingSummary.value) return
+  if (changingPassword.value || savingSummary.value) return
   const version = getAuthSessionVersion()
   const previous = dailySummary.value
   dailySummary.value = enabled
@@ -529,12 +541,17 @@ async function toggleDailySummary(enabled: boolean): Promise<void> {
 }
 
 // Pending e-mail change & password update hooks
+// A successful password change rotates the session and invalidates other in-flight account writes.
+const passwordCard = ref<InstanceType<typeof AccountPasswordCard> | null>(null)
+const changingPassword = computed(() => passwordCard.value?.changingPassword ?? false)
+const hintCard = ref<InstanceType<typeof HintSettingsCard> | null>(null)
 
 const emailDialogOpen = ref(false)
 const changeEmailButton = ref<HTMLButtonElement | null>(null)
 const resendEmailButton = ref<HTMLButtonElement | null>(null)
 const cancelEmailButton = ref<HTMLButtonElement | null>(null)
 const pendingBusy = ref(false)
+const emailBusy = computed(() => changingPassword.value || pendingBusy.value)
 const pendingFailure = shallowRef<{ reason: unknown; action: 'resend' | 'cancel' } | null>(null)
 const pendingError = computed(() => {
   if (settings.value?.pendingEmail && !settings.value.pendingChangeId) return t('account.emailChangeUnavailable')
@@ -577,8 +594,7 @@ function onPasswordChanged(): void {
 /** A pending change can get a new link or be cancelled; restoring focus when the pending row unmounts or re-enables. */
 async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
   const changeId = settings.value?.pendingChangeId
-  if (pendingBusy.value || !changeId || (action === 'resend' && settings.value?.emailDeliveryAvailable === false))
-    return
+  if (emailBusy.value || !changeId || (action === 'resend' && settings.value?.emailDeliveryAvailable === false)) return
   const version = getAuthSessionVersion()
   pendingBusy.value = true
   if (!toastAction.value) hideToast()

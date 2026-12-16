@@ -111,7 +111,7 @@ class AiLogServiceTests {
 
         AiLogService.UsageFilter all = AiLogService.UsageFilter.parse(null, null, null);
         aiLogService.getUsageLogs(all, 1, 20);
-        var admin = new SecurityUserDetails(userWithRoles(1L, RoleName.ADMIN)).withSession(true, SESSION_ID);
+        var admin = new SecurityUserDetails(userWithRoles(1L, RoleName.ADMIN), true, SESSION_ID);
         aiLogService.exportUsageLogsCsv(admin, all);
 
         ArgumentCaptor<Pageable> pages = ArgumentCaptor.forClass(Pageable.class);

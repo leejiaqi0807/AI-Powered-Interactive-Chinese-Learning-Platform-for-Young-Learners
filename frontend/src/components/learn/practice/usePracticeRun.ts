@@ -2,7 +2,7 @@ import { computed, inject, ref, watch, type InjectionKey, type Ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { practiceApi } from '@/api/learn'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { notifyOtherTabs, notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import type { AnswerCheck, PracticeItemAnswer, PracticeResult, PracticeSet } from '@/types/learn'
@@ -14,6 +14,7 @@ export const practiceInvalidated: InjectionKey<(reason: unknown) => void> = Symb
 
 export interface PracticeNavigation {
   busy: boolean
+  keepRun: boolean
   dirty: boolean
   unconfirmed: boolean
 }
@@ -34,6 +35,8 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
   const isStale = () => isUnmounted() || session !== getAuthSessionVersion()
   const checking = retryableSubmission()
   const finishing = retryableSubmission()
+  // Once the server might have saved the result, retries must keep the same answers and operation ID.
+  const unconfirmedCompletion = ref(false)
   const state = ref<'ready' | 'busy' | 'finished'>('ready')
   const busy = computed(() => state.value === 'busy')
   const locked = computed(() => state.value !== 'ready')
@@ -47,11 +50,13 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
   }
 
   // Badge counts outlive the player, but belong to the account that made the submission.
-  function progressChanged(): void {
-    if (session === getAuthSessionVersion()) notifyProgressChanged()
+  function progressChanged(change: 'answers' | 'progress'): void {
+    if (session !== getAuthSessionVersion()) return
+    if (change === 'answers') notifyOtherTabs('answers')
+    else notifyProgressChanged()
   }
 
-  async function submit<T>(call: () => Promise<T>): Promise<T | null> {
+  async function submit<T>(call: () => Promise<T>, completing = false): Promise<T | null> {
     if (locked.value || isStale()) return null
     state.value = 'busy'
     clearError()
@@ -59,7 +64,10 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
       const value = await call()
       return isStale() ? null : value
     } catch (reason) {
-      if (!isStale()) failure.value = { reason }
+      if (!isStale()) {
+        if (completing && isWriteOutcomeUnknown(reason)) unconfirmedCompletion.value = true
+        failure.value = { reason }
+      }
       return null
     } finally {
       if (busy.value) state.value = 'ready'
@@ -69,7 +77,7 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
   function check(answer: PracticeItemAnswer): Promise<AnswerCheck | null> {
     return submit(async () => {
       const verdict = await checking.send(answer, (id) => practiceApi.check(set.type, set.id, answer, id, set.revision))
-      if (!verdict.correct && !answer.audioFailed) progressChanged()
+      if (!answer.audioFailed) progressChanged(verdict.correct ? 'answers' : 'progress')
       return verdict
     })
   }
@@ -79,7 +87,7 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
       const { correctByItem } = await checking.send(answers, (id) =>
         practiceApi.checkPairs(set.id, answers, id, set.revision),
       )
-      if (Object.values(correctByItem).includes(false)) progressChanged()
+      progressChanged(Object.values(correctByItem).includes(false) ? 'progress' : 'answers')
       return new Map(Object.entries(correctByItem))
     })
   }
@@ -90,18 +98,22 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
         practiceApi.complete(set.type, set.id, answers, strokeCount, id, set.revision),
       )
       state.value = 'finished'
-      progressChanged()
+      unconfirmedCompletion.value = false
+      progressChanged('progress')
       return result
-    })
+    }, true)
   }
 
   function navigation(hasProgress: () => boolean) {
     return {
       busy,
+      keepRun: computed(() => locked.value || unconfirmedCompletion.value),
       dirty: computed(() => state.value === 'ready' && hasProgress()),
-      unconfirmed: computed(() => !!errorReason.value && isWriteOutcomeUnknown(errorReason.value)),
+      unconfirmed: computed(
+        () => unconfirmedCompletion.value || (!!errorReason.value && isWriteOutcomeUnknown(errorReason.value)),
+      ),
     }
   }
 
-  return { busy, locked, error, clearError, check, checkPairs, complete, navigation }
+  return { busy, locked, unconfirmedCompletion, error, clearError, check, checkPairs, complete, navigation }
 }

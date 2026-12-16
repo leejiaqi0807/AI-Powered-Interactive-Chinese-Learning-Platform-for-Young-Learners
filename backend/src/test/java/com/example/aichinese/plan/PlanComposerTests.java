@@ -9,10 +9,6 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-import com.example.aichinese.dto.learn.LearnPathResponse;
-import com.example.aichinese.dto.learn.StopState;
-import com.example.aichinese.dto.learn.UnitState;
-import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanFocus;
@@ -21,6 +17,7 @@ import com.example.aichinese.entity.enums.PlanPace;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanStepKind;
+import com.example.aichinese.repository.CoursePackageRepository.PlanClass;
 import com.example.aichinese.service.plan.PlanAdvisor;
 import com.example.aichinese.service.plan.PlanCatalogue;
 import com.example.aichinese.service.plan.PlanComposer;
@@ -33,21 +30,21 @@ class PlanComposerTests {
     /** A lesson with its practice: the units below take 1 to 3 hours each with practice and review. */
     private static final int LESSON_MINUTES = 20;
 
-    private static final PlanCatalogue.Unit HELLO = unit(11L, 1, 1, "Say hello", "你好", UnitState.ACTIVE,
+    private static final PlanCatalogue.Unit HELLO = unit(11L, 1, 1, "Say hello", "你好",
             List.of("Hello and goodbye", "Introduce yourself", "Numbers 1–10"), 2);
-    private static final PlanCatalogue.Unit FOOD = unit(12L, 2, 1, "Food and drink", "吃喝", UnitState.LOCKED,
+    private static final PlanCatalogue.Unit FOOD = unit(12L, 2, 1, "Food and drink", "吃喝",
             List.of("At the canteen", "Ordering drinks", "Paying"), 0);
-    private static final PlanCatalogue.Unit AROUND = unit(13L, 3, 1, "Getting around", "出行", UnitState.LOCKED,
+    private static final PlanCatalogue.Unit AROUND = unit(13L, 3, 1, "Getting around", "出行",
             List.of("Asking the way", "Taking the LRT"), 0);
-    private static final PlanCatalogue.Unit SHOPPING = unit(15L, 5, 2, "Shopping", "购物", UnitState.LOCKED,
+    private static final PlanCatalogue.Unit SHOPPING = unit(15L, 5, 2, "Shopping", "购物",
             List.of("Clothes and colours", "At the night market"), 0);
     private static final List<PlanCatalogue.Unit> UNITS = List.of(HELLO, FOOD, AROUND, SHOPPING);
 
-    private static final PlanCatalogue.ClassOption JOINED = option(21L, "Mandarin for Beginners",
+    private static final PlanClass JOINED = option(21L, "Mandarin for Beginners",
             "Greetings and numbers for adult beginners", "Speaking", true);
-    private static final PlanCatalogue.ClassOption CHATS = option(22L, "Everyday Conversations",
+    private static final PlanClass CHATS = option(22L, "Everyday Conversations",
             "Real-life Mandarin for food stalls and getting around", "Listening", false);
-    private static final PlanCatalogue.ClassOption UNRELATED = option(23L, "Chinese Characters 101",
+    private static final PlanClass UNRELATED = option(23L, "Chinese Characters 101",
             "Strokes and radicals", "Characters", false);
     private static final PlanCatalogue.Catalogue CATALOGUE = new PlanCatalogue.Catalogue(UNITS,
             List.of(JOINED, CHATS, UNRELATED));
@@ -245,13 +242,13 @@ class PlanComposerTests {
     @Test
     void classAnchorsReserveJoinedSlotsCapAtThreeAndHonorAiUnitAnchoring() {
         PlanCatalogue.Catalogue richCatalogue = new PlanCatalogue.Catalogue(CATALOGUE.units(), List.of(
-                option(101L, "Joined One", "Order food and travel", "Travel", null, true),
-                option(102L, "Joined Two", "Short chats and greetings", "Daily life", null, true),
-                option(103L, "Optional A", "Short chats with classmates and office colleagues", "Daily life", null, false),
-                option(104L, "Optional B", "Short chats and media listening conversations", "Daily life", null, false)));
+                new PlanClass(101L, "Joined One", "Order food and travel", "Travel", null, true),
+                new PlanClass(102L, "Joined Two", "Short chats and greetings", "Daily life", null, true),
+                new PlanClass(103L, "Optional A", "Short chats with classmates and office colleagues", "Daily life", null, false),
+                new PlanClass(104L, "Optional B", "Short chats and media listening conversations", "Daily life", null, false)));
         PlanComposer.Goal goal = goal(List.of(PlanGoal.ORDER_FOOD, PlanGoal.SHORT_CHATS), null, PlanPace.HOURS_1_TO_2, List.of());
         PlanComposer.Candidates candidates = PlanComposer.candidates(goal, BRAND_NEW, richCatalogue);
-        assertThat(candidates.classes()).extracting(PlanCatalogue.ClassOption::id)
+        assertThat(candidates.classes()).extracting(PlanClass::id)
                 .contains(101L, 102L, 103L, 104L);
         PlanComposer.AiDraft draft = PlanAdvisor.parse(Map.of(
                 "summary", "Anchored after Unit 2.",
@@ -306,8 +303,8 @@ class PlanComposerTests {
         // Neither class matches Unit 2 ("Food") by keyword, so only bestAfterUnit=2 anchors 201L after 12L while
         // 202L (bestAfterUnit=99, absent from the plan) falls back after Unit 1 (11L).
         PlanCatalogue.Catalogue authored = new PlanCatalogue.Catalogue(CATALOGUE.units(), List.of(
-                option(201L, "Chat & Work Class", "Short chats and work office conversation", "Work", 2, false),
-                option(202L, "Missing Anchor Class", "Short chats and watch movies media", "Daily life", 99, false)));
+                new PlanClass(201L, "Chat & Work Class", "Short chats and work office conversation", "Work", 2, false),
+                new PlanClass(202L, "Missing Anchor Class", "Short chats and watch movies media", "Daily life", 99, false)));
         PlanComposer.Goal goal = goal(
                 List.of(PlanGoal.ORDER_FOOD, PlanGoal.SHORT_CHATS, PlanGoal.TALK_ABOUT_WORK),
                 null, PlanPace.HOURS_1_TO_2, List.of());
@@ -319,10 +316,27 @@ class PlanComposerTests {
     }
 
     @Test
+    void aCompletedUnitAfterARestoredPrerequisiteAddsNoStudyTime() {
+        var restored = new PlanCatalogue.Unit(11L, 1, 1, "Welcome", "你好",
+                false, 35, "Welcome");
+        var done = unit(12L, 2, 1, "Food", "吃喝", List.of("Ordering food"), 1);
+        var catalogue = new PlanCatalogue.Catalogue(List.of(restored, done), List.of());
+        var goal = goal(List.of(PlanGoal.ORDER_FOOD), TODAY.plusDays(7), PlanPace.UNDER_30_MIN, List.of());
+        var plan = PlanComposer.compose(goal, BRAND_NEW, PlanComposer.candidates(goal, BRAND_NEW, catalogue),
+                Optional.empty(), TODAY);
+
+        // 35 minutes plus two repeats exactly fills one 105-minute week.
+        assertThat(learnIds(plan)).containsExactly(11L, 12L);
+        assertThat(plan.contentWeeks()).isOne();
+        assertThat(plan.steps()).allMatch(step -> step.weekFrom() == 1 && step.weekTo() == 1);
+        assertThat(plan.ambitious()).isFalse();
+    }
+
+    @Test
     void composeHandlesCatalogueWhereEveryLearnUnitIsAlreadyDone() {
         PlanCatalogue.Catalogue allDone = new PlanCatalogue.Catalogue(List.of(
-                unit(11L, 1, 1, "Pinyin", "拼音", UnitState.DONE, List.of("Tones"), 1),
-                unit(12L, 2, 1, "Food", "点菜", UnitState.DONE, List.of("Order"), 1)),
+                unit(11L, 1, 1, "Pinyin", "拼音", List.of("Tones"), 1),
+                unit(12L, 2, 1, "Food", "点菜", List.of("Order"), 1)),
                 CATALOGUE.classes());
         PlanComposer.Goal goal = goal(List.of(PlanGoal.ORDER_FOOD), null, PlanPace.UNDER_30_MIN, List.of());
         PlanComposer.Candidates candidates = PlanComposer.candidates(goal, BRAND_NEW, allDone);
@@ -375,24 +389,12 @@ class PlanComposerTests {
     }
 
     private static PlanCatalogue.Unit unit(
-            Long id, int number, int level, String title, String titleZh, UnitState state, List<String> lessons, int done) {
-        List<LearnPathResponse.Stop> stops = new java.util.ArrayList<>();
-        for (int index = 0; index < lessons.size(); index++) {
-            stops.add(new LearnPathResponse.Stop(id * 100 + index, index + 1, lessons.get(index), LearnLessonKind.LESSON,
-                    LESSON_MINUTES, 10, index < done ? StopState.DONE : StopState.LOCKED, false, null));
-        }
-        String text = (title + " " + titleZh + " " + String.join(" ", lessons)).toLowerCase(java.util.Locale.ROOT);
-        return new PlanCatalogue.Unit(id, number, level, title, titleZh, state,
-                (lessons.size() - done) * LESSON_MINUTES, stops, text);
+            Long id, int number, int level, String title, String titleZh, List<String> lessons, int done) {
+        return new PlanCatalogue.Unit(id, number, level, title, titleZh, lessons.size() == done,
+                (lessons.size() - done) * LESSON_MINUTES, String.join(", ", lessons));
     }
 
-    private static PlanCatalogue.ClassOption option(Long id, String title, String description, String topic, boolean joined) {
-        return option(id, title, description, topic, null, joined);
-    }
-
-    private static PlanCatalogue.ClassOption option(
-            Long id, String title, String description, String topic, Integer bestAfterUnit, boolean joined) {
-        String text = (title + " " + description + " " + topic).toLowerCase(java.util.Locale.ROOT);
-        return new PlanCatalogue.ClassOption(id, title, description, topic, bestAfterUnit, joined, text);
+    private static PlanClass option(Long id, String title, String description, String topic, boolean joined) {
+        return new PlanClass(id, title, description, topic, null, joined);
     }
 }

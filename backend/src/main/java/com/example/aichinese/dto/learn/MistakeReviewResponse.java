@@ -8,7 +8,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * The questions of a Mistakes review (sure wrong first, then oldest, without answers). Each question's id is the mistake
+ * The review queue starts with unseen mistakes, then the least recently reviewed. Within a round, confident errors
+ * come first, oldest errors first within each group. Each question's id is the mistake
  * id; {@code context} holds, in the same order, where it comes from and the last wrong answer (null when it was
  * skipped). Each hint request includes {@code runStartedAt} and {@code runSignature} so hints count toward this
  * review's allowance.

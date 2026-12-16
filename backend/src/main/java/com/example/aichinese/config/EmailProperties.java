@@ -62,7 +62,8 @@ public record EmailProperties(
         if (path.length() > 1 && path.endsWith("/")) {
             base = base.resolve("../");
         }
-        return base.resolve(page).toString();
+        // Router paths start with '/', but an email must keep the deployment prefix as well.
+        return base.resolve(page.startsWith("/") ? page.substring(1) : page).toString();
     }
 
     public URI resolvePasswordResetBaseUri() {

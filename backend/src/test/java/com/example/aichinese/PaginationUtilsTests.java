@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -48,6 +49,23 @@ class PaginationUtilsTests {
         assertThat(PaginationUtils.pageRequest(0, 0).getPageSize()).isEqualTo(1);
         assertThat(PaginationUtils.pageRequest(0, 25).getPageSize()).isEqualTo(25);
         assertThat(PaginationUtils.pageRequest(0, OVERSIZED_REQUEST_SIZE).getPageSize()).isEqualTo(100);
+    }
+
+    @Test
+    void knownTotalsSkipQueriesForEmptyAndUnrepresentableOffsets() {
+        var request = PaginationUtils.pageRequest(2, 10);
+        var queries = new ArrayList<Pageable>();
+        Function<Pageable, List<Integer>> query = page -> {
+            queries.add(page);
+            return List.of(21);
+        };
+        assertThat(PaginationUtils.readPage(request, 20, query).getContent()).isEmpty();
+        var large = PaginationUtils.pageRequest(Integer.MAX_VALUE, 10);
+        var beyond = PaginationUtils.readPage(large, Long.MAX_VALUE, query);
+        assertThat(beyond.getTotalElements()).isEqualTo(Long.MAX_VALUE);
+        assertThat(beyond.getContent()).isEmpty();
+        assertThat(PaginationUtils.readPage(request, 21, query).getContent()).containsExactly(21);
+        assertThat(queries).containsExactly(request);
     }
 
     @Test

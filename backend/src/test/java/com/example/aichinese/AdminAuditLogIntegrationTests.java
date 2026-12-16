@@ -33,6 +33,7 @@ import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.admin.AuditLogQueryService;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.support.ApiIntegrationTest;
@@ -53,6 +54,25 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Test
+    void settingsShowTheLastWriterEvenAfterAClockCorrection() throws Exception {
+        List<Long> ids = new ArrayList<>();
+        try {
+            for (String actor : List.of("earlier@example.com", "later@example.com")) {
+                AuditLog change = new AuditLog();
+                change.setActionType(PlatformSettingsService.SETTINGS_UPDATED_ACTION);
+                change.setActorEmail(actor);
+                change.setCreatedAt(LocalDateTime.now().plusHours(ids.isEmpty() ? 1 : 0));
+                ids.add(auditLogRepository.save(change).getId());
+            }
+            mockMvc.perform(api.authGet("/api/v1/admin/ai/settings", api.adminToken()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.lastChangedBy").value("later@example.com"));
+        } finally {
+            auditLogRepository.deleteAllById(ids);
+        }
+    }
 
     @Test
     void auditLogFindsAnAdminDecisionByKeywordActionActorAndDate() throws Exception {

@@ -28,20 +28,22 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
     boolean existsByPublishStatus(PublishStatus publishStatus);
 
     /**
-     * The adaptive picker breaks ties by lowest id. Load one candidate per skill and tier, plus all questions
-     * already issued to this learner even if later withdrawn. Deduplicate the ids before reading the full rows.
+     * Exclude submitted ids before picking the oldest question per skill and tier. A graded question moved
+     * to another skill must not hide an unused candidate. On the first step Hibernate binds the empty set
+     * as (null), so IS NOT TRUE keeps every candidate. Only the pending answer needs its original row.
      */
     @Query(value = """
             select q.* from level_check_questions q
             join (
                 select min(id) as id from level_check_questions
-                where publish_status = 'PUBLISHED'
+                where publish_status = 'PUBLISHED' and (id in (:answeredIds)) is not true
                 group by publish_status, mandarin_level, difficulty, skill
-                union
-                select id from level_check_questions where id in (:answeredIds)
+                union all
+                select id from level_check_questions where id = :issuedId
             ) picked on picked.id = q.id
             """, nativeQuery = true)
-    List<LevelCheckQuestion> findCandidatesAndAnswered(@Param("answeredIds") Set<Long> answeredIds);
+    List<LevelCheckQuestion> findCandidatesAndIssued(
+            @Param("answeredIds") Set<Long> answeredIds, @Param("issuedId") Long issuedId);
 
     /** Admin list: Beginner 1 before Beginner 2, easy then medium then hard (not alphabetical), then oldest first. */
     @Query(value = """

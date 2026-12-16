@@ -31,13 +31,18 @@ public final class LearnAnswers {
     private static final Pattern SPACE_OUTSIDE_LATIN = Pattern.compile("(?<=\\P{IsLatin}) (?=\\P{IsLatin})");
 
     /** Alternate positions of the time phrase in the translation exercises that use these tiles. */
-    private static final Map<String, String> TRANSLATION_ALTERNATIVES = Map.of(
-            "我昨天很忙", "昨天我很忙",
-            "今天下午我去学校", "我今天下午去学校",
-            "我昨天去了学校", "昨天我去了学校",
-            "下课以后我回家", "我下课以后回家",
-            "上课以前我喝咖啡", "我上课以前喝咖啡",
-            "我刚才吃了饭", "刚才我吃了饭");
+    private static final Map<String, String> TRANSLATION_ALTERNATIVES = Map.ofEntries(
+            Map.entry("我昨天很忙", "昨天我很忙"),
+            Map.entry("今天下午我去学校", "我今天下午去学校"),
+            Map.entry("我昨天去了学校", "昨天我去了学校"),
+            Map.entry("下课以后我回家", "我下课以后回家"),
+            Map.entry("上课以前我喝咖啡", "我上课以前喝咖啡"),
+            Map.entry("我刚才吃了饭", "刚才我吃了饭"),
+            Map.entry("我今天不能去", "今天我不能去"),
+            Map.entry("我九点才到车站", "九点我才到车站"),
+            Map.entry("我八点上课", "八点我上课"),
+            Map.entry("我们七点见", "七点我们见"),
+            Map.entry("你明天有空吗", "明天你有空吗"));
 
     private LearnAnswers() {
     }
@@ -95,19 +100,22 @@ public final class LearnAnswers {
         return SPACE_OUTSIDE_LATIN.matcher(String.join(" ", tiles(spaceSeparated))).replaceAll("");
     }
 
-    /** Stable on reload. Moving only the distractors would leave the answer at the front of the board. */
+    /** Keep the board stable on reload and avoid starting with either accepted translation order. */
     public static List<String> mixedTiles(List<String> answer, List<String> extras, long seed) {
         List<String> tiles = new ArrayList<>(answer.size() + extras.size());
         tiles.addAll(answer);
         tiles.addAll(extras);
         Collections.shuffle(tiles, new Random(seed));
-        if (tiles.subList(0, answer.size()).equals(answer)) {
-            for (int i = 1; i < tiles.size(); i++) {
-                if (!tiles.getFirst().equals(tiles.get(i))) {
-                    Collections.swap(tiles, 0, i);
-                    break;
-                }
+        String expected = String.join(" ", answer);
+        List<String> prefix = tiles.subList(0, answer.size());
+        for (int i = 1; i < tiles.size(); i++) {
+            if (tiles.getFirst().equals(tiles.get(i))) {
+                continue;
             }
+            if (!isCorrect(LearnQuestionType.TRANSLATE_BUILD, expected, String.join(" ", prefix))) {
+                break;
+            }
+            Collections.swap(tiles, 0, i);
         }
         return List.copyOf(tiles);
     }

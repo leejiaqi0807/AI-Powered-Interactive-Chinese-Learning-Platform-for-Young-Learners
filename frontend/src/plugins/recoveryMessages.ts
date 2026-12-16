@@ -51,7 +51,8 @@ export const recoveryMessages = {
     inviteCreating: 'Creating your account…',
     inviteFailed: 'Your admin account was not created. Try again.',
     inviteExpiredTitle: 'This invite link no longer works',
-    inviteExpiredCopy: 'It was already used, or it is more than 7 days old. Ask an admin to send a new invite.',
+    inviteExpiredCopy:
+      'An invite works once for 7 days and can be cancelled or replaced. Ask an admin to send a new invite.',
     confirmTitle: 'Confirm your new email',
     signupConfirmationUncertain:
       'We couldn’t confirm whether your email was verified. Open Home for this account to check its email status.',
@@ -128,7 +129,7 @@ export const recoveryMessages = {
     inviteFailed: 'Akaun pentadbir anda tidak dicipta. Cuba lagi.',
     inviteExpiredTitle: 'Pautan jemputan ini tidak lagi berfungsi',
     inviteExpiredCopy:
-      'Ia telah digunakan, atau berusia lebih daripada 7 hari. Minta pentadbir menghantar jemputan baharu.',
+      'Jemputan boleh digunakan sekali dalam masa 7 hari dan boleh dibatalkan atau diganti. Minta pentadbir menghantar jemputan baharu.',
     confirmTitle: 'Sahkan e-mel baharu anda',
     signupConfirmationUncertain:
       'Kami belum dapat mengesahkan sama ada e-mel anda telah disahkan. Buka Laman Utama akaun ini untuk menyemak status e-mel.',
@@ -202,7 +203,7 @@ export const recoveryMessages = {
     inviteCreating: '正在创建账号…',
     inviteFailed: '管理员账号未创建，请重试。',
     inviteExpiredTitle: '此邀请链接已失效',
-    inviteExpiredCopy: '该链接已被使用，或已超过 7 天。请让管理员重新发送邀请。',
+    inviteExpiredCopy: '邀请链接只能使用一次，有效期 7 天，也可能已被取消或替换。请让管理员重新发送邀请。',
     confirmTitle: '确认你的新邮箱',
     signupConfirmationUncertain: '暂时无法确定邮箱是否验证成功。请前往这个账号的首页查看邮箱状态。',
     emailChangeUncertain: '暂时无法确认邮箱是否已更改。请尝试用新邮箱登录。如果能登录，更改已生效。',

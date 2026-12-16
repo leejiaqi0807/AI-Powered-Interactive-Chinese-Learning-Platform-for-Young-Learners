@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -19,7 +20,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import com.example.aichinese.dto.learn.UnitState;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanFocus;
@@ -28,6 +28,7 @@ import com.example.aichinese.entity.enums.PlanPace;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanStepKind;
+import com.example.aichinese.repository.CoursePackageRepository.PlanClass;
 
 /**
  * The rules that decide a plan; SparkBot never does. From the goal, the level check placement and the catalogue:
@@ -60,8 +61,8 @@ public final class PlanComposer {
     static final int MAX_PLAN_CLASSES = 3;
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
-    private static final Comparator<PlanCatalogue.ClassOption> JOINED_FIRST =
-            Comparator.comparing((PlanCatalogue.ClassOption option) -> !option.joined());
+    private static final Comparator<PlanClass> JOINED_FIRST =
+            Comparator.comparing((PlanClass option) -> !option.joined());
 
     private PlanComposer() {
     }
@@ -131,7 +132,12 @@ public final class PlanComposer {
 
         /** The learner has a starting level above Pre-HSK. */
         public boolean headStart() {
-            return level != null && level != MandarinLevel.NEW_TO_MANDARIN;
+            return level != MandarinLevel.NEW_TO_MANDARIN;
+        }
+
+        /** Self-selected HSK 1 and checks with demonstrated skills start with a quick review. */
+        boolean reviewsUnitOne() {
+            return level == MandarinLevel.BEGINNER_1 && (!checked || !knownSkills.isEmpty());
         }
     }
 
@@ -151,7 +157,7 @@ public final class PlanComposer {
     }
 
     /** The Learn units the plan needs and the classes SparkBot may choose from. */
-    public record Candidates(List<PlanCatalogue.Unit> units, List<PlanCatalogue.ClassOption> classes) {
+    public record Candidates(List<PlanCatalogue.Unit> units, List<PlanClass> classes) {
     }
 
     public record Step(
@@ -187,7 +193,7 @@ public final class PlanComposer {
      * (a learner placed at HSK 1 works towards HSK 2), or to the placed level when the path has nothing after it.
      */
     private static List<PlanCatalogue.Unit> learnUnits(Goal goal, Placement placement, List<PlanCatalogue.Unit> units) {
-        int start = firstIndex(units, unit -> unit.state() != UnitState.DONE);
+        int start = firstIndex(units, unit -> !unit.done());
         if (start < 0) {
             return List.of();
         }
@@ -211,34 +217,35 @@ public final class PlanComposer {
      * Classes by how well they fit: joined classes first (up to two, whatever their score), then the others scoring at
      * least 2: 2 for a goal the Learn units do not cover, 1 for any other goal they match, 1 for the focus.
      */
-    private static List<PlanCatalogue.ClassOption> rankedClasses(
-            Goal goal, List<PlanCatalogue.Unit> units, List<PlanCatalogue.ClassOption> classes) {
+    private static List<PlanClass> rankedClasses(
+            Goal goal, List<PlanCatalogue.Unit> units, List<PlanClass> classes) {
         Set<PlanGoal> covered = coveredGoals(goal, units);
         Map<Long, Integer> scores = new HashMap<>();
-        for (PlanCatalogue.ClassOption option : classes) {
-            int goalScore = goalsOf(goal, option.text()).stream()
+        for (PlanClass option : classes) {
+            String text = classText(option);
+            int goalScore = goalsOf(goal, text).stream()
                     .mapToInt(planGoal -> covered.contains(planGoal) ? 1 : 2)
                     .sum();
-            boolean focus = goal.focus().stream().anyMatch(skill -> startsAWord(skill.keywords(), option.text()));
+            boolean focus = goal.focus().stream().anyMatch(skill -> startsAWord(skill.keywords(), text));
             scores.put(option.id(), goalScore + (focus ? 1 : 0));
         }
-        Comparator<PlanCatalogue.ClassOption> bestFirst = Comparator.comparingInt(option -> -scores.get(option.id()));
-        Stream<PlanCatalogue.ClassOption> joined = classes.stream()
-                .filter(PlanCatalogue.ClassOption::joined)
+        Comparator<PlanClass> bestFirst = Comparator.comparingInt(option -> -scores.get(option.id()));
+        Stream<PlanClass> joined = classes.stream()
+                .filter(PlanClass::joined)
                 .sorted(bestFirst)
                 .limit(MAX_JOINED_CLASSES);
-        Stream<PlanCatalogue.ClassOption> others = classes.stream()
+        Stream<PlanClass> others = classes.stream()
                 .filter(option -> !option.joined() && scores.get(option.id()) >= 2)
                 .sorted(bestFirst);
         return Stream.concat(joined, others).limit(MAX_CLASS_CANDIDATES).toList();
     }
 
     /** The rule-based choice: the joined classes and the best other class (two when Learn leaves two goals open), capped at {@link #MAX_PLAN_CLASSES}. */
-    private static List<PlanCatalogue.ClassOption> ruleClasses(Goal goal, Candidates candidates) {
+    private static List<PlanClass> ruleClasses(Goal goal, Candidates candidates) {
         Set<PlanGoal> covered = coveredGoals(goal, candidates.units());
         long uncovered = goal.effectiveGoals().stream().filter(planGoal -> !covered.contains(planGoal)).count();
         return Stream.concat(
-                        candidates.classes().stream().filter(PlanCatalogue.ClassOption::joined),
+                        candidates.classes().stream().filter(PlanClass::joined),
                         candidates.classes().stream().filter(option -> !option.joined()).limit(uncovered >= 2 ? 2 : 1))
                 .limit(MAX_PLAN_CLASSES)
                 .toList();
@@ -275,18 +282,22 @@ public final class PlanComposer {
         int minutes = 0;
         List<Step> learnSteps = new ArrayList<>();
         for (PlanCatalogue.Unit unit : units) {
-            boolean quickReview = quickReview(placement, unit);
+            boolean quickReview = unit.number() == 1 && placement.reviewsUnitOne();
             int start = minutes;
-            minutes += Math.max(1, unit.remainingMinutes()) * (quickReview ? 1 : STUDY_FACTOR);
-            int weekFrom = start / capacity + 1;
-            int weekTo = Math.max(weekFrom, Math.ceilDiv(minutes, capacity));
+            // A restored prerequisite can put a completed unit back in the plan. Keep its place without
+            // charging more time or opening a new week when the previous unit exactly filled one.
+            if (!unit.done()) {
+                minutes += Math.max(1, unit.remainingMinutes()) * (quickReview ? 1 : STUDY_FACTOR);
+            }
+            int weekTo = Math.max(1, Math.ceilDiv(minutes, capacity));
+            int weekFrom = unit.done() ? weekTo : start / capacity + 1;
             learnSteps.add(new Step(PlanStepKind.LEARN_UNIT, unit.id(), unit.title(),
                     reasons.get(new StepRef(PlanStepKind.LEARN_UNIT, unit.id())), goalsOf(goal, unit.text()), quickReview,
                     Math.min(weekFrom, MAX_WEEKS), Math.min(weekTo, MAX_WEEKS)));
         }
         int contentWeeks = Math.clamp(Math.ceilDiv(minutes, capacity), 1, MAX_WEEKS);
 
-        Map<PlanCatalogue.ClassOption, Long> anchors = classAnchors(goal, candidates, draft, learnSteps);
+        Map<PlanClass, Long> anchors = classAnchors(goal, candidates, draft, learnSteps);
         List<Step> steps = withClasses(goal, learnSteps, anchors, reasons, contentWeeks);
 
         // Weeks and the deadline.
@@ -302,7 +313,7 @@ public final class PlanComposer {
      * the plan (or without any unit) goes with the first unit.
      */
     private static List<Step> withClasses(Goal goal, List<Step> learnSteps,
-            Map<PlanCatalogue.ClassOption, Long> anchors, Map<StepRef, String> reasons, int contentWeeks) {
+            Map<PlanClass, Long> anchors, Map<StepRef, String> reasons, int contentWeeks) {
         List<Step> steps = new ArrayList<>(learnSteps.size() + anchors.size());
         if (learnSteps.isEmpty()) {
             anchors.keySet().stream()
@@ -310,16 +321,16 @@ public final class PlanComposer {
                     .forEach(option -> steps.add(classStep(goal, option, reasons, 1, contentWeeks)));
             return steps;
         }
-        Map<Long, List<PlanCatalogue.ClassOption>> classesByUnit = new LinkedHashMap<>();
+        Map<Long, List<PlanClass>> classesByUnit = new LinkedHashMap<>();
         for (Step learn : learnSteps) {
             classesByUnit.put(learn.refId(), new ArrayList<>());
         }
-        List<PlanCatalogue.ClassOption> firstBucket = classesByUnit.get(learnSteps.getFirst().refId());
+        List<PlanClass> firstBucket = classesByUnit.get(learnSteps.getFirst().refId());
         anchors.forEach((option, anchorId) ->
                 classesByUnit.getOrDefault(anchorId, firstBucket).add(option));
         for (Step learn : learnSteps) {
             steps.add(learn);
-            List<PlanCatalogue.ClassOption> here = classesByUnit.get(learn.refId());
+            List<PlanClass> here = classesByUnit.get(learn.refId());
             here.sort(JOINED_FIRST);
             here.forEach(option -> steps.add(classStep(goal, option, reasons, learn.weekFrom(), contentWeeks)));
         }
@@ -353,17 +364,17 @@ public final class PlanComposer {
      * classes (a class backs up the unit before it in SparkBot's order, none when it comes before every unit), else the
      * rules' ({@link #ruleClasses}, {@link #ruleAnchor}). Joined classes are never dropped even if SparkBot omits them.
      */
-    private static Map<PlanCatalogue.ClassOption, Long> classAnchors(
+    private static Map<PlanClass, Long> classAnchors(
             Goal goal, Candidates candidates, Optional<AiDraft> draft, List<Step> learnSteps) {
-        Map<PlanCatalogue.ClassOption, Long> anchors = new LinkedHashMap<>();
+        Map<PlanClass, Long> anchors = new LinkedHashMap<>();
         if (draft.isEmpty() || draft.get().steps().stream().noneMatch(step -> step.kind() == PlanStepKind.CLASS)) {
             ruleClasses(goal, candidates)
                     .forEach(option -> anchors.put(option, ruleAnchor(goal, candidates.units(), learnSteps, option)));
             return anchors;
         }
-        Map<Long, PlanCatalogue.ClassOption> byId = new HashMap<>();
+        Map<Long, PlanClass> byId = new HashMap<>();
         int joinedCount = 0;
-        for (PlanCatalogue.ClassOption option : candidates.classes()) {
+        for (PlanClass option : candidates.classes()) {
             byId.put(option.id(), option);
             if (option.joined()) {
                 joinedCount++;
@@ -377,7 +388,7 @@ public final class PlanComposer {
                 anchor = step.refId();
                 continue;
             }
-            PlanCatalogue.ClassOption option = byId.get(step.refId());
+            PlanClass option = byId.get(step.refId());
             if (option == null || anchors.containsKey(option) || anchors.size() >= MAX_PLAN_CLASSES) {
                 continue;
             }
@@ -389,7 +400,7 @@ public final class PlanComposer {
             }
         }
         // Keep every joined class even when SparkBot left it out; optionalCap reserved slots for them above.
-        for (PlanCatalogue.ClassOption option : candidates.classes()) {
+        for (PlanClass option : candidates.classes()) {
             if (anchors.size() >= MAX_PLAN_CLASSES) {
                 break;
             }
@@ -401,9 +412,9 @@ public final class PlanComposer {
     }
 
     private static Step classStep(
-            Goal goal, PlanCatalogue.ClassOption option, Map<StepRef, String> reasons, int weekFrom, int contentWeeks) {
+            Goal goal, PlanClass option, Map<StepRef, String> reasons, int weekFrom, int contentWeeks) {
         return new Step(PlanStepKind.CLASS, option.id(), option.title(), reasons.get(new StepRef(PlanStepKind.CLASS, option.id())),
-                goalsOf(goal, option.text()), false, weekFrom, Math.max(weekFrom, contentWeeks));
+                goalsOf(goal, classText(option)), false, weekFrom, Math.max(weekFrom, contentWeeks));
     }
 
     /**
@@ -411,7 +422,7 @@ public final class PlanComposer {
      * shares one of its goals, else the first unit.
      */
     private static Long ruleAnchor(
-            Goal goal, List<PlanCatalogue.Unit> units, List<Step> learnSteps, PlanCatalogue.ClassOption option) {
+            Goal goal, List<PlanCatalogue.Unit> units, List<Step> learnSteps, PlanClass option) {
         if (option.bestAfterUnit() != null) {
             Optional<Long> authored = units.stream()
                     .filter(unit -> unit.number() == option.bestAfterUnit())
@@ -421,7 +432,7 @@ public final class PlanComposer {
                 return authored.get();
             }
         }
-        Set<PlanGoal> classGoals = goalsOf(goal, option.text());
+        Set<PlanGoal> classGoals = goalsOf(goal, classText(option));
         return learnSteps.stream()
                 .filter(step -> step.goals().stream().anyMatch(classGoals::contains))
                 .map(Step::refId)
@@ -435,25 +446,11 @@ public final class PlanComposer {
      */
     private static MandarinLevel targetLevel(
             Placement placement, List<PlanCatalogue.Unit> units, Optional<AiDraft> draft) {
-        MandarinLevel reached = units.isEmpty() ? placement.level() : levelOfPath(units.getLast().level());
+        MandarinLevel reached = units.isEmpty() ? placement.level() : MandarinLevel.forPathLevel(units.getLast().level());
         MandarinLevel ceiling = reached.compareTo(placement.level()) > 0 ? reached : placement.level();
         return draft.map(AiDraft::targetLevel)
                 .filter(suggested -> suggested.compareTo(placement.level()) >= 0 && suggested.compareTo(ceiling) <= 0)
                 .orElse(ceiling);
-    }
-
-    /** Whether a Beginner 1 learner qualifies for Unit 1 quick-review based on already-known check skills. */
-    static boolean hasBeginnerOneQuickReview(MandarinLevel level, List<LevelCheckSkill> knownSkills) {
-        return level == MandarinLevel.BEGINNER_1 && !knownSkills.isEmpty();
-    }
-
-    static boolean hasBeginnerOneQuickReview(Placement placement) {
-        return placement.level() == MandarinLevel.BEGINNER_1
-                && (!placement.checked() || !placement.knownSkills().isEmpty());
-    }
-
-    private static boolean quickReview(Placement placement, PlanCatalogue.Unit unit) {
-        return unit.number() == 1 && hasBeginnerOneQuickReview(placement);
     }
 
     // Matching
@@ -482,8 +479,9 @@ public final class PlanComposer {
         return false;
     }
 
-    static MandarinLevel levelOfPath(int pathLevel) {
-        return MandarinLevel.forPathLevel(pathLevel);
+    private static String classText(PlanClass option) {
+        return Stream.of(option.title(), option.description(), option.topicName())
+                .filter(Objects::nonNull).collect(Collectors.joining(" · "));
     }
 
 

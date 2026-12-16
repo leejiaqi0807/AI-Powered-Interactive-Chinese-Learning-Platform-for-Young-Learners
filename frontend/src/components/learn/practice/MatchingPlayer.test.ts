@@ -6,6 +6,7 @@ import { progressVersion } from '@/composables/useProgressRefresh'
 import { deferred, mountPlayer } from '@/test/helpers'
 import { flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { PracticeSet } from '@/types/learn'
+import { storageKeys } from '@/utils/storage'
 
 const matchingSet: PracticeSet = {
   ...flashcardSet(),
@@ -167,6 +168,7 @@ describe('MatchingPlayer', () => {
   })
 
   it('retries the whole board with the same operation ID after losing the result', async () => {
+    localStorage.removeItem(storageKeys.progressMarker)
     api.checkPairs.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(right)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     await pairWords(wrapper)
@@ -180,6 +182,7 @@ describe('MatchingPlayer', () => {
     expect(api.checkPairs).toHaveBeenCalledTimes(2)
     expect(api.checkPairs.mock.calls[0]![2]).toEqual(expect.any(String))
     expect(api.checkPairs.mock.calls[1]).toEqual(api.checkPairs.mock.calls[0])
+    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^answers:/)
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('2 of 2 pairs right')
     expect(wrapper.get('[data-testid="check-bar"]').text()).not.toContain('XP')
     expect(api.complete).not.toHaveBeenCalled()

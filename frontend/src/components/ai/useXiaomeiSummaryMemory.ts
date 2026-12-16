@@ -39,6 +39,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
 
   /** Forget and Undo reach the server one at a time, under the account that owns these notes. */
   let memoryChanges: Promise<unknown> = Promise.resolve()
+  let latestRead = 0
 
   function reset(): void {
     summary.value = null
@@ -52,10 +53,11 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
   /** Read the latest notes without overwriting a newer summary or a completed Forget/Undo. */
   async function loadMemory(mine: number): Promise<void> {
     if (!ownsSession()) return
+    const read = ++latestRead
     const previous = remembered.value
     try {
       const notes = await aiHelperApi.xiaomeiMemory()
-      if (currentConversation(mine) && remembered.value === previous) remembered.value = notes
+      if (read === latestRead && currentConversation(mine) && remembered.value === previous) remembered.value = notes
     } catch {
       // Nothing is known about the notes: the summary goes on without them.
     }
@@ -63,6 +65,8 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
 
   async function loadSummary(): Promise<void> {
     if (summaryLoading.value || !ownsSession()) return
+    // A fallback from the previous attempt must not look like a concurrent Forget or Undo.
+    latestRead++
     const mine = options.getConversation()
     const previousNotes = remembered.value
     summaryLoading.value = true

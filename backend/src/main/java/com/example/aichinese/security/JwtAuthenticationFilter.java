@@ -8,14 +8,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
-
-import com.example.aichinese.service.RefreshTokenService;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -35,8 +30,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final WebAuthenticationDetailsSource DETAILS_SOURCE = new WebAuthenticationDetailsSource();
 
     private final JwtService jwtService;
-    private final UserDetailsService userDetailsService;
-    private final RefreshTokenService refreshTokenService;
 
     static String extractBearerToken(HttpServletRequest request) {
         String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
@@ -77,23 +70,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             log.debug("Rejecting unparsable bearer token: {}", exception.getClass().getSimpleName());
             return;
         }
-        String email = claims.getSubject();
-        if (!StringUtils.hasText(email)) {
-            return;
-        }
-
-        UserDetails userDetails;
-        try {
-            userDetails = userDetailsService.loadUserByUsername(email);
-        } catch (UsernameNotFoundException notFound) {
-            log.debug("Token references an unknown principal; continuing unauthenticated.");
-            return;
-        }
-        if (!(userDetails instanceof SecurityUserDetails account)) {
-            return;
-        }
-        SecurityUserDetails principal = jwtService.verifiedPrincipal(claims, account);
-        if (principal != null && refreshTokenService.isSessionActive(principal.getUserId(), principal.getSessionId())) {
+        SecurityUserDetails principal = jwtService.verifiedPrincipal(claims);
+        if (principal != null) {
             UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(
                     principal,
                     null,

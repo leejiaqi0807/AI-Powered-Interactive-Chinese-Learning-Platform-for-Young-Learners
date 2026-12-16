@@ -5,7 +5,7 @@
     :title="t('lessonEditor.activities.heading', { number, type: typeName })"
     :busy="busy"
     test-id="activity-drawer"
-    @close="emit('close')"
+    @close="requestClose"
   >
     <form :id="formId" class="form-grid" @submit.prevent="save">
       <!-- The slot decides the type, so it shows as text, not as a choice. -->
@@ -84,7 +84,7 @@
     </form>
     <template #footer>
       <p v-if="error" class="field-error" role="alert">{{ error }}</p>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">
+      <button type="button" class="btn btn-secondary" :disabled="busy" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
       <button type="submit" class="btn btn-primary" :form="formId" :disabled="busy || !title.trim()" :aria-busy="busy">
@@ -106,6 +106,7 @@ import type { ActivityPayload, EditorActivity } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType, type KeyPhrase } from '@/types/classes'
 import { ACTIVITY_ICONS } from '@/utils/classes'
 import { normalizeKeyPhrases } from '@/utils/lessonEditor'
+import { useLessonDrawerClose } from './useLessonPanelGuard'
 
 /**
  * Add or edit one of a lesson's 3 fixed activities with its rows: flashcards' cards, tracing characters or matching
@@ -196,6 +197,10 @@ const columns = computed(() => {
 // Start a new activity with blank rows and preserve the saved choice of key phrases when editing.
 const rows = ref<DraftRow[]>(
   props.activity ? savedRows(props.activity) : Array.from({ length: Math.max(1, rowSet.value.min) }, blankRow),
+)
+const requestClose = useLessonDrawerClose(
+  () => [title.value.trim(), normalizeKeyPhrases(rows.value)],
+  () => emit('close'),
 )
 const addRowButton = ref<HTMLButtonElement | null>(null)
 const rowsBox = ref<HTMLDivElement | null>(null)

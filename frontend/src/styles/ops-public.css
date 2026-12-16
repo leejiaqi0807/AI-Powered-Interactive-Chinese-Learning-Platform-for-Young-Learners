@@ -690,7 +690,6 @@ body:has(.public-nav) .toast-region {
   text-wrap: pretty;
 }
 
-.landing-section-title,
 .auth-title,
 .confirm-email h1 {
   font-size: var(--type-h1-size);
@@ -700,6 +699,7 @@ body:has(.public-nav) .toast-region {
 .landing-section-title {
   color: var(--landing-ink);
   font-size: clamp(1.65rem, 2.45vw, 2.25rem);
+  letter-spacing: var(--letter-spacing-display);
   text-wrap: balance;
 }
 
@@ -1817,7 +1817,6 @@ body:has(.public-nav) .toast-region {
 
 .pub-class-lesson .row-list-title {
   font-weight: var(--font-weight-medium);
-  overflow-wrap: anywhere;
 }
 
 .pub-class-lesson > .icon-glyph {

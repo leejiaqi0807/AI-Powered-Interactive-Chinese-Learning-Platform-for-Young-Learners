@@ -264,6 +264,26 @@ describe('apiChatStream', () => {
     },
   )
 
+  it('does not trigger maintenance in a new session for late API and chat failures', async () => {
+    const dispatchEvent = vi.spyOn(window, 'dispatchEvent')
+    const gate = deferred<void>()
+    http.defaults.adapter = async (config) => {
+      await gate.promise
+      throw axiosHttpError(config, 503, {})
+    }
+    window.fetch = vi.fn(async () => {
+      await gate.promise
+      return new Response(null, { status: 504 })
+    })
+    setAccessToken(STALE_TOKEN)
+    const api = expect(http.get('/users/me')).rejects.toMatchObject({ response: { status: 503 } })
+    const chat = streamErrorExpectation(SERVER_TROUBLE_MESSAGE, 504)
+    setAccessToken(FRESH_TOKEN)
+    gate.resolve()
+    await Promise.all([api, chat])
+    expect(dispatchEvent).not.toHaveBeenCalled()
+  })
+
   it('does not report a stream that fails on its own', async () => {
     const dispatchEvent = vi.spyOn(window, 'dispatchEvent')
     mockFetchResponse(new Response('', { status: 500 }))

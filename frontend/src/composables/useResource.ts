@@ -90,6 +90,36 @@ export function useResource<T>(loader: () => Promise<T>, immediate = true): Reso
   return { data, error, errorStatus, errorReason, loading, pending, reload, clearAndReload, replace }
 }
 
+/** Keep the current snapshot stable during an edit. Coalesce invalidations until the edit or its readback ends. */
+export function useDeferredReload<T>(resource: ResourceState<T>, busy: Readonly<Ref<boolean>>) {
+  let queued = false
+  // An explicit readback or a new record already requests the latest data.
+  watch(
+    resource.pending,
+    (pending) => {
+      if (pending) queued = false
+    },
+    { flush: 'sync' },
+  )
+  watch(
+    busy,
+    (editing) => {
+      if (editing && resource.pending.value && resource.data.value !== null) {
+        resource.replace(resource.data.value)
+        queued = true
+      } else if (!editing && queued) {
+        queued = false
+        void resource.reload()
+      }
+    },
+    { flush: 'sync' },
+  )
+  return () => {
+    if (busy.value) queued = true
+    else void resource.reload()
+  }
+}
+
 /**
  * The record a key/id names, emptied and loaded again whenever the key changes. A null key clears the record before the next render and
  * invalidates any in-flight request for the previous key so stale responses or errors never land.

@@ -254,6 +254,30 @@ test('an admin creates, edits and deletes a draft class with an audit trail', as
       await expect(page.getByRole('main')).toContainText('To publish, add')
     })
 
+    await test.step('keep a flashcard draft on Escape and fit long text in the editor and preview', async () => {
+      const title = 'W'.repeat(200)
+      await page.getByRole('link', { name: /^Activities/ }).click()
+      await page.getByTestId('add-activity-1').click()
+      const drawer = page.getByTestId('activity-drawer')
+      await drawer.getByTestId('activity-title').fill(title)
+      await drawer.getByLabel('Chinese 1').fill('水')
+      await drawer.getByLabel('Pinyin 1').fill('shuǐ')
+      await drawer.getByLabel('Meaning 1').fill('water'.repeat(40))
+      await page.keyboard.press('Escape')
+      await page.getByRole('alertdialog').getByTestId('confirm-dialog-cancel').click()
+      await expect(drawer.getByTestId('activity-title')).toHaveValue(title)
+      await drawer.getByRole('button', { name: 'Save activity' }).click()
+      await expect(drawer).toBeHidden()
+      const slot = page.getByTestId('activity-slot').first()
+      await expect(slot.getByRole('button', { name: `Edit ${title}` })).toBeVisible()
+      expect(await slot.evaluate((row) => row.scrollWidth - row.clientWidth)).toBeLessThanOrEqual(1)
+
+      await page.getByRole('link', { name: 'Preview' }).click()
+      const cards = page.getByTestId('preview-cards')
+      await expect(cards).toContainText('water'.repeat(40))
+      expect(await cards.evaluate((row) => row.scrollWidth - row.clientWidth)).toBeLessThanOrEqual(1)
+    })
+
     await test.step('delete the draft and find its creation and deletion records', async () => {
       await page.goto('/admin/content')
       await page.getByRole('searchbox').fill(classTitle)

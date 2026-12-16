@@ -29,6 +29,7 @@ import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.repository.FlashcardItemRepository;
 import com.example.aichinese.repository.MatchingGameItemRepository;
 import com.example.aichinese.service.ContentSafetyService;
+import com.example.aichinese.service.OrderedRows;
 import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
@@ -162,19 +163,15 @@ class LessonActivityEditor {
      * review the lesson's key phrases.
      */
     private void applyCards(Flashcard flashcards, List<LessonResponses.KeyPhrase> cards, boolean isNew) {
-        if (!isNew) {
-            flashcardItemRepository.deleteByFlashcardId(flashcards.getId());
-        }
-        int order = 1;
-        for (LessonResponses.KeyPhrase card : cards) {
-            FlashcardItem item = new FlashcardItem();
+        List<FlashcardItem> existing = isNew ? List.of()
+                : flashcardItemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(flashcards.getId());
+        OrderedRows.writeByPosition(existing, cards, FlashcardItem::new, flashcardItemRepository, (item, index, card) -> {
             item.setFlashcard(flashcards);
             item.setHanzi(card.chinese());
             item.setPinyin(card.pinyin());
             item.setMeaning(card.meaning());
-            item.setSortOrder(order++);
-            flashcardItemRepository.save(item);
-        }
+            item.setSortOrder(index + 1);
+        });
     }
 
     private List<LessonResponses.KeyPhrase> validatePairs(List<ClassRequests.MatchPair> pairs) {
@@ -220,18 +217,13 @@ class LessonActivityEditor {
 
     /** Replaces the game's matching pairs. */
     private void applyPairs(MatchingGame game, List<LessonResponses.KeyPhrase> pairs, boolean isNew) {
-        if (!isNew) {
-            matchingGameItemRepository.deleteByMatchingGameId(game.getId());
-        }
-        int order = 1;
-        for (LessonResponses.KeyPhrase pair : pairs) {
-            MatchingGameItem item = new MatchingGameItem();
+        List<MatchingGameItem> existing = isNew ? List.of() : content.matchingItems(game.getId());
+        OrderedRows.writeByPosition(existing, pairs, MatchingGameItem::new, matchingGameItemRepository, (item, index, pair) -> {
             item.setMatchingGame(game);
             item.setLeftText(pair.chinese());
             item.setPinyin(pair.pinyin());
             item.setRightText(pair.meaning());
-            item.setSortOrder(order++);
-            matchingGameItemRepository.save(item);
-        }
+            item.setSortOrder(index + 1);
+        });
     }
 }

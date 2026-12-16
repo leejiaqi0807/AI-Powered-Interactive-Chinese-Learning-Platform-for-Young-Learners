@@ -29,6 +29,7 @@ import {
 } from './serverMessageRows/learn'
 import {
   ACCOUNT_CHANGED_MESSAGE,
+  INVALID_INVITE_MESSAGE,
   INVITE_ALREADY_ACCEPTED_MESSAGE,
   NO_PENDING_EMAIL_CHANGE_MESSAGE,
   OPS_MESSAGES,
@@ -54,6 +55,10 @@ export const SERVER_MESSAGE = {
   ACCOUNT_UNAVAILABLE: 'This account is currently unavailable. Please contact the platform administrator.',
   EMAIL_ALREADY_REGISTERED: 'Email is already registered.',
   WRONG_CURRENT_PASSWORD: 'Current password is incorrect.',
+  RESET_EXPIRED: 'Reset token has expired. Please request a new one.',
+  RESET_USED: 'Reset token has already been used.',
+  RESET_INVALID: 'Reset token is invalid or has already been used.',
+  INVITE_INVALID: INVALID_INVITE_MESSAGE,
   NO_PENDING_EMAIL_CHANGE: NO_PENDING_EMAIL_CHANGE_MESSAGE,
   INVITE_ACCEPTED: INVITE_ALREADY_ACCEPTED_MESSAGE,
   ACCOUNT_CHANGED: ACCOUNT_CHANGED_MESSAGE,
@@ -92,16 +97,12 @@ const GENERAL_MESSAGES: readonly MessageRow[] = [
     '新密码必须与当前密码不同。',
   ],
   [
-    'Reset token has expired. Please request a new one.',
+    SERVER_MESSAGE.RESET_EXPIRED,
     'Pautan tetapan semula telah tamat tempoh. Sila minta pautan baharu.',
     '重置链接已过期，请重新申请。',
   ],
-  ['Reset token has already been used.', 'Pautan tetapan semula telah digunakan.', '重置链接已被使用。'],
-  [
-    'Reset token is invalid or has already been used.',
-    'Pautan tetapan semula tidak sah atau telah digunakan.',
-    '重置链接无效或已被使用。',
-  ],
+  [SERVER_MESSAGE.RESET_USED, 'Pautan tetapan semula telah digunakan.', '重置链接已被使用。'],
+  [SERVER_MESSAGE.RESET_INVALID, 'Pautan tetapan semula tidak sah atau telah digunakan.', '重置链接无效或已被使用。'],
   [
     'Your session has expired. Please sign in again to continue.',
     'Sesi anda telah tamat. Sila log masuk semula untuk meneruskan.',

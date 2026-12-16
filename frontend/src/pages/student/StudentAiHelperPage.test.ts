@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({ status: vi.fn(), reports: vi.fn(), getReport: vi
 const publicApi = vi.hoisted(() => ({ platformSettings: vi.fn() }))
 const router = vi.hoisted(() => ({
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
+  replace: vi.fn(),
 }))
 
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
@@ -95,6 +96,8 @@ describe('StudentAiHelperPage', () => {
   beforeEach(() => {
     api.status.mockReset()
     api.reports.mockReset()
+    api.getReport.mockReset()
+    router.replace.mockReset().mockResolvedValue(undefined)
     router.route = { params: { tab: 'talk' }, query: {} }
     api.status.mockResolvedValue(status())
     api.reports.mockResolvedValue(pageOf([]))
@@ -467,6 +470,37 @@ describe('StudentAiHelperPage', () => {
     router.route.query = {}
     await flushPromises()
     expect(api.reports).toHaveBeenCalledWith(0)
+  })
+
+  it('does not fetch reports for hidden tabs or replace a new notification after a report elsewhere', async () => {
+    router.route = reactive({ params: { tab: 'ask' }, query: { report: '17' } })
+    api.getReport.mockImplementation(async (id) => ({
+      id,
+      featureKey: 'CHAT_TUTOR',
+      reasonCategory: 'UNCLEAR_EXPLANATION',
+      status: 'PENDING_REVIEW',
+      createdAt: '2026-09-12T02:00:00Z',
+      promptSnapshot: `Question ${id}`,
+    }))
+    const wrapper = await mountPage()
+    router.route.params.tab = 'talk'
+    router.route.query = {}
+    await flushPromises()
+    wrapper.findComponent({ name: 'AiTalkTab' }).vm.$emit('reported')
+    await flushPromises()
+    router.route.params.tab = 'ask'
+    router.route.query = { report: '18' }
+    await flushPromises()
+    expect.soft(api.reports).not.toHaveBeenCalled()
+    expect.soft(router.replace).not.toHaveBeenCalled()
+    expect(api.getReport.mock.calls).toEqual([[17], [18]])
+    expect(wrapper.get('[data-testid="ai-my-reports"]').text()).toContain('Question 18')
+
+    wrapper.findComponent({ name: 'AiAskTab' }).vm.$emit('reported')
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith({ query: { report: undefined } })
+    router.route.query = {}
+    await flushPromises()
+    expect(api.reports).toHaveBeenCalledExactlyOnceWith(0)
   })
 
   it('has no My reports on the other tabs', async () => {

@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard } from '@/types/classes'
@@ -103,5 +104,31 @@ describe('StudentFindClassesPage', () => {
     expect(wrapper.findAll('.class-catalogue-card')).toHaveLength(3)
     expect(wrapper.find('[data-testid="in-your-plan"]').exists()).toBe(false)
     expect(wrapper.findAll('.route-tab-count').map((badge) => badge.text())).toEqual(['3'])
+
+    api.catalogueMembership.mockResolvedValue({ joinedCount: 1, plannedClassIds: [2] })
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="in-your-plan"]')).toHaveLength(1)
+    expect(api.catalogue).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the selected theme and cards while a failed catalogue refresh is retried', async () => {
+    api.catalogue.mockResolvedValue(pageOf(catalogue))
+    const wrapper = await mountPage()
+    await wrapper.findAll('.filter-chip').at(-1)!.trigger('click')
+    await flushPromises()
+    api.catalogue.mockRejectedValueOnce(new Error('offline'))
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(wrapper.findAll('.class-catalogue-card')).toHaveLength(2)
+    const updated = deferred<ReturnType<typeof pageOf<ClassCard>>>()
+    api.catalogue.mockReturnValueOnce(updated.promise)
+    await wrapper.get('[role="alert"] button').trigger('click')
+    expect(wrapper.findAll('.class-catalogue-card')).toHaveLength(2)
+    updated.resolve(pageOf(catalogue.slice(0, 2)))
+    await flushPromises()
+    expect(wrapper.get('.class-catalogue-card-title').text()).toBe('Shopping and Prices')
+    expect(wrapper.findAll('.class-catalogue-card')).toHaveLength(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 })

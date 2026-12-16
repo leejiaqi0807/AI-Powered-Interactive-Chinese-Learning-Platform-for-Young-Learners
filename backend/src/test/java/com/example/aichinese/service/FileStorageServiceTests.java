@@ -172,7 +172,7 @@ class FileStorageServiceTests {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void theSignatureAndPayloadComeFromTheSameStream(boolean practice) throws IOException {
-        byte[] image = Arrays.copyOf(TestUploadFixtures.minimalPng(), 1024);
+        byte[] image = Arrays.copyOf(TestUploadFixtures.minimalPng(), 32_901);
         image[image.length - 1] = 7;
         var photo = new MockMultipartFile("file", "character.png", "image/png", image) {
             private boolean opened;

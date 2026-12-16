@@ -186,7 +186,12 @@
       @confirm="changeAccess"
     />
 
-    <AdminInviteDialog v-if="inviteOpen && !mailPaused" @close="inviteOpen = false" @sent="onInviteSent" />
+    <AdminInviteDialog
+      v-if="inviteOpen && !mailPaused"
+      @close="inviteOpen = false"
+      @sent="onInviteSent"
+      @conflict="invitesStripRef?.reloadAfterInvite()"
+    />
 
     <AppToast :message="toast" :action="toastAction" />
   </div>
@@ -402,11 +407,16 @@ async function changeAccess(reason?: string): Promise<void> {
     if (isStale()) return
     void users.reload()
     if (selectedId.value !== user.id) return
+    // The same account may have been reopened with newer details while the write was in flight.
+    if (selectedUser.value !== user) {
+      void detail.reload()
+      return
+    }
     detail.replace(updated)
     if (!updated.deleted)
       showToast(t(deactivate ? 'adminUsers.deactivated' : 'adminUsers.reactivated', { name: updated.fullName }))
   } catch (failure) {
-    if (!isStale() && selectedId.value === user.id) {
+    if (!isStale() && selectedUser.value === user) {
       if (hasServerMessage(failure, SERVER_MESSAGE.ACCOUNT_CHANGED)) {
         closeDeactivate()
         void users.reload()

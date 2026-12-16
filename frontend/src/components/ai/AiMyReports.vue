@@ -70,7 +70,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { aiHelperApi } from '@/api/ai'
 import PaginationBar from '@/components/common/PaginationBar.vue'
@@ -99,8 +99,13 @@ const REPORT_STATUS_TONES: Readonly<Record<AiResponseReportStatus, PillTone>> = 
 const props = defineProps<{ revision: number }>()
 const page = ref(0)
 const route = useRoute()
-const router = useRouter()
 const reportId = computed(() => parseRecordId(route.query.report))
+// KeepAlive still runs watchers on hidden tabs. Defer list refreshes until Ask is visible
+// and load only the selected report when returning through a notification.
+const source = computed<number | string>((previous) => {
+  if (route.params.tab !== 'ask' && previous !== undefined) return previous
+  return reportId.value ? `report-${reportId.value}` : props.revision
+})
 const resource = useResource(async () => {
   if (!reportId.value) return aiHelperApi.reports(page.value)
   const report = await aiHelperApi.getReport(reportId.value)
@@ -108,18 +113,10 @@ const resource = useResource(async () => {
 })
 const { loading, error, reload } = resource
 const { items: reports, totalItems, totalPages, displayedPage, goToPage } = useServerPage(resource, page)
-watch(reportId, () => {
-  resource.replace(null)
-  goToPage(0)
+watch(source, () => {
+  page.value = 0
+  void resource.clearAndReload()
 })
-// A report submitted in any AI Helper tab appears at the start of the history.
-watch(
-  () => props.revision,
-  () => {
-    if (reportId.value) void router.replace({ query: { ...route.query, report: undefined } })
-    else goToPage(0)
-  },
-)
 
 const { t } = useLocalMessages({ aiHelper: aiHelperMessages, opsLabels: opsLabelMessages })
 const baseId = useId()

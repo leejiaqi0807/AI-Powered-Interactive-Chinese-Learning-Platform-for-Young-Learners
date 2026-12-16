@@ -988,6 +988,22 @@ describe('AdminUsersPage', () => {
     expect(wrapper.find('[data-testid="admin-users-invite-dialog"]').exists()).toBe(false)
   })
 
+  it('refreshes conflicting invitations and uses a fresh ID only after another explicit submission', async () => {
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    const form = await fillInvite(wrapper)
+    const message = 'This invite has changed. Check the latest invitation before trying again.'
+    usersApi.invite.mockRejectedValueOnce({ response: { status: 409, data: { message } } }).mockResolvedValue({})
+    usersApi.invites.mockResolvedValue([inviteForMei])
+    await form.trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('#admin-users-invite-error').text()).toBe(message)
+    expect(wrapper.get('.admin-users-invite').text()).toContain(inviteForMei.email)
+    expect(usersApi.invite).toHaveBeenCalledOnce()
+    await form.trigger('submit')
+    await flushPromises()
+    expect(itemAt(usersApi.invite.mock.calls, 1)[1]).not.toBe(itemAt(usersApi.invite.mock.calls, 0)[1])
+  })
+
   it('shows why the server refused an invite without blocking a retry, until the address changes', async () => {
     usersApi.invite.mockRejectedValue({
       response: { status: 409, data: { message: 'This email already has an account.' } },
@@ -1071,6 +1087,25 @@ describe('AdminUsersPage', () => {
       expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
     },
   )
+
+  it.each(['success', 'failure'] as const)('keeps a reopened account current after a late %s', async (outcome) => {
+    const change = deferred<AdminUserDetail>()
+    usersApi.reactivate.mockReturnValue(change.promise)
+    const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users?user=9')
+    await submitAccessChange(wrapper, 'reactivate')
+    await router.replace('/admin/users?user=7')
+    await flushPromises()
+    usersApi.get.mockResolvedValue(detailOf(daniel, { updatedAt: 'v3', fullName: 'New display name' }))
+    await router.replace('/admin/users?user=9')
+    await flushPromises()
+    if (outcome === 'success') change.resolve(detailOf({ ...daniel, active: true }, { updatedAt: 'v2' }))
+    else change.reject({ response: { status: 400 } })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-users-detail"]').text()).toContain('New display name')
+    expect(wrapper.get('[data-testid="admin-users-reactivate"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="admin-users-access-error"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
 
   it('does not reload invites when a pending invitation finishes after unmount', async () => {
     const invite = deferred()

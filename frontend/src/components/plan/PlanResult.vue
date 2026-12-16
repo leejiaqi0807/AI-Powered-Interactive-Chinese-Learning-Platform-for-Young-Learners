@@ -109,8 +109,8 @@ import { FOCUS_ICONS, LADDER, LEVEL_KEYS, REASON_ICONS, ladderRung } from './pla
 import PlanReportLink from './PlanReportLink.vue'
 
 /**
- * "Your plan is ready!", two equal cards. Left, where the learner stands: the level ladder and the level, then what
- * they can already do (or how their self-selected level guides the plan) and what they will
+ * "Your plan is ready!", two equal cards. Left, where the learner stands: the level ladder and the level, then the topics
+ * they answered correctly (or how their self-selected level guides the plan) and what they will
  * learn, shown at once. Right, where they are going: the goal and its date, SparkBot's summary to confirm (a date too
  * close for the plan gets a first milestone instead), and their typical week: the daily time, the daily goal (S1.09)
  * and the focus.
@@ -163,14 +163,16 @@ const aiNote = computed(() => {
   return props.plan.milestone?.text ? t('plan.result.milestoneNote') : t('plan.result.summaryNote')
 })
 
-const canAlready = computed(() => props.plan.level.knownSkills.length > 0)
-const knownHeading = computed(() => (canAlready.value ? t('plan.result.canAlready') : t('plan.result.startWith')))
-const knownIcon = computed(() => (canAlready.value ? 'check' : 'learn'))
+const hasCorrectAnswers = computed(() => props.plan.level.knownSkills.length > 0)
+const knownHeading = computed(() =>
+  hasCorrectAnswers.value ? t('plan.result.correctTopics') : t('plan.result.startWith'),
+)
+const knownIcon = computed(() => (hasCorrectAnswers.value ? 'check' : 'learn'))
 
-/** What the check found known, else the first Learn units of the plan. */
+// A correct answer identifies a topic. It cannot establish mastery of a whole skill.
 const known = computed(() => {
-  if (canAlready.value) {
-    return props.plan.level.knownSkills.slice(0, LIST_LENGTH).map((skill) => t(`plan.skillCanDo.${skill}`))
+  if (hasCorrectAnswers.value) {
+    return props.plan.level.knownSkills.slice(0, LIST_LENGTH).map((skill) => t(`plan.skillEyebrow.${skill}`))
   }
   return props.plan.steps
     .filter((step) => step.kind === 'LEARN_UNIT')

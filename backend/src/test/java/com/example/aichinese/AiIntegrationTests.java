@@ -674,6 +674,30 @@ class AiIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void savedReportsUseCurrentRedactionRulesWithoutRewritingTheEvidence() throws Exception {
+        String learner = api.registerStudent(uniqueEmail("older-report"));
+        String admin = api.adminToken();
+        Long id = api.id(mockMvc.perform(api.jsonPost(REPORTS_PATH, learner, Map.of(
+                        "featureKey", "HINT", "reasonCategory", "OTHER", "aiResponseSnapshot", "Hint")))
+                .andExpect(status().isOk()).andReturn());
+        String original = "Call 03.8946.6000";
+        jdbc.update("""
+                update ai_response_reports set description = ?, prompt_snapshot = ?, ai_response_snapshot = ?
+                where id = ?
+                """, "Ask mei@school", "Check 990101.14.5678", original, id);
+        mockMvc.perform(api.authGet(ADMIN_REPORTS_PATH + "/" + id, admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.description").value("Ask [EMAIL]"))
+                .andExpect(jsonPath("$.data.promptSnapshot").value("Check [ID_NUMBER]"))
+                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("Call [PHONE]"));
+        mockMvc.perform(api.authGet(REPORTS_PATH, learner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[0].promptSnapshot").value("Check [ID_NUMBER]"))
+                .andExpect(jsonPath("$.data.items[0].aiResponseSnapshot").value("Call [PHONE]"));
+        assertThat(aiResponseReportRepository.findById(id).orElseThrow().getAiResponseSnapshot()).isEqualTo(original);
+    }
+
+    @Test
     void reportsRedactTheSavedPracticeResultWhenCopyingIt() throws Exception {
         String email = uniqueEmail("report-saved-result");
         String token = api.registerStudent(email);

@@ -96,6 +96,18 @@ describe('usePublicSectionNav', () => {
     expect(cancelSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('rechecks the reading position when translated content reflows under the same section IDs', async () => {
+    const { api, sections } = mountNav()
+    setSectionTops({ a: -120, b: 0, c: 400 })
+    sections.value = [...sections.value]
+    await nextTick()
+    expect(api.activeId.value).toBe('b')
+    api.pinSection('c')
+    sections.value = [...sections.value]
+    await nextTick()
+    expect(api.activeId.value).toBe('c')
+  })
+
   it('tracks reflow without a scroll event and preserves a pinned link during resize', () => {
     const { api } = mountNav()
     setSectionTops({ a: -120, b: 0, c: 400 })

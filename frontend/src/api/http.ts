@@ -304,11 +304,9 @@ http.interceptors.request.use(
  */
 const SERVICE_DOWN_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
 
-/**
- * Ask the UI to check service health after a possible outage on an API request.
- */
-export function reportServiceDown(status: number): void {
-  if (SERVICE_DOWN_STATUSES.has(status)) {
+/** Public requests are unversioned. A former session must not redirect the current user to maintenance. */
+export function reportServiceDown(status: number, version: number | undefined): void {
+  if ((version === undefined || version === authSessionVersion) && SERVICE_DOWN_STATUSES.has(status)) {
     window.dispatchEvent(new CustomEvent(SERVICE_UNAVAILABLE_EVENT))
   }
 }
@@ -326,10 +324,9 @@ http.interceptors.response.use(
     if (status === undefined || !request) throw error
     const path = trustedApiPath(request)
     if (path === null || path === HEALTH_ENDPOINT) throw error
-    reportServiceDown(status)
-    if (status !== 401 || AUTH_SESSION_ENDPOINTS.has(path) || isPublicUnauthenticatedPath(path)) throw error
-
     const version = request._authSessionVersion
+    reportServiceDown(status, version)
+    if (status !== 401 || AUTH_SESSION_ENDPOINTS.has(path) || isPublicUnauthenticatedPath(path)) throw error
     if (version !== authSessionVersion) throw error
 
     const authorization = request.headers.get(AUTHORIZATION_HEADER)?.toString() ?? null

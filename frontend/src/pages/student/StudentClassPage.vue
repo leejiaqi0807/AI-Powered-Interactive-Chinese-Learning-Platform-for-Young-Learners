@@ -225,14 +225,8 @@ const page = resource.data
 onDataChange(['study', 'resume'], () => {
   if (!busy.value && classId.value) void resource.reload()
 })
-// A confirmation must never apply to a replacement enrolment.
-watch(
-  () => page.value?.enrolment?.id,
-  () => {
-    if (leaveOpen.value) setLeaveOpen(false)
-  },
-  { flush: 'sync' },
-)
+// A confirmation must never apply to a replacement enrolment or an archived class.
+watch([() => page.value?.enrolment?.id, () => page.value?.archived], () => setLeaveOpen(false), { flush: 'sync' })
 
 // Another class in this same page (Back or Forward): nothing of the last one stays.
 const guardClass = useRecordGuard(classId, () => {

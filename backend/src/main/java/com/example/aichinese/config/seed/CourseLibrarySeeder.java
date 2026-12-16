@@ -135,33 +135,37 @@ public class CourseLibrarySeeder implements CommandLineRunner {
     private void createQuiz(LessonSeed seed, Section spec) {
         Quiz quiz = seed.quiz();
 
-        // Vary the vocabulary and choice positions but keep a fresh installation reproducible.
-        Random random = new Random(spec.video().id().hashCode());
-        List<Word> words = new ArrayList<>(spec.pairs());
-        Collections.shuffle(words, random);
-        Word meaning = words.get(0);
-        question(seed, quiz, 1, MATCH_WORD_MEANING, "What does “" + meaning.chinese() + "” mean here?",
-                meaning.meaning(), gloss(meaning), words.stream().map(Word::meaning).toList());
-        Word sound = words.get(1);
-        Collections.shuffle(words, random);
-        question(seed, quiz, 2, CHOOSE_PINYIN, "Which pinyin matches “" + sound.chinese() + "”?",
-                sound.pinyin(), gloss(sound), words.stream().map(Word::pinyin).toList());
-
-        List<Word> phrases = new ArrayList<>(spec.phrases());
-        Scenario scenario = spec.scenario();
+        // Learners can revisit earlier questions. Keep the missing characters out of prompts and choices.
         Gap gap = spec.gap();
-        Collections.shuffle(phrases, random);
-        Word translation = phrases.stream().filter(p -> !p.chinese().equals(scenario.answer())
-                && !p.chinese().equals(gap.sentence())).findFirst().orElseThrow();
+        Random random = new Random(spec.video().id().hashCode());
+        List<Word> words = shuffled(spec.pairs(), random).stream()
+                .filter(word -> !word.chinese().contains(gap.answer())).toList();
+        Word meaning = words.getFirst();
+        question(seed, quiz, 1, MATCH_WORD_MEANING, "What does “" + meaning.chinese() + "” mean here?",
+                meaning.meaning(), gloss(meaning), shuffled(spec.pairs(), random).stream().map(Word::meaning).toList());
+        Word sound = words.get(1);
+        question(seed, quiz, 2, CHOOSE_PINYIN, "Which pinyin matches “" + sound.chinese() + "”?",
+                sound.pinyin(), gloss(sound), shuffled(spec.pairs(), random).stream().map(Word::pinyin).toList());
+
+        List<Word> phrases = spec.phrases().stream().filter(p -> !p.chinese().contains(gap.answer())).toList();
+        Scenario scenario = spec.scenario();
+        Word translation = shuffled(phrases, random).stream()
+                .filter(p -> !p.chinese().equals(scenario.answer())).findFirst().orElseThrow();
         question(seed, quiz, 3, MULTIPLE_CHOICE, "What does “" + translation.chinese() + "” mean?",
-                translation.meaning(), gloss(translation), phrases.stream().map(Word::meaning).toList());
-        Collections.shuffle(phrases, random);
+                translation.meaning(), gloss(translation), shuffled(phrases, random).stream().map(Word::meaning).toList());
         question(seed, quiz, 4, MULTIPLE_CHOICE, scenario.prompt(), scenario.answer(), scenario.explanation(),
-                phrases.stream().map(Word::chinese).toList());
-        Word sentence = phrases.stream().filter(p -> p.chinese().equals(gap.sentence())).findFirst().orElseThrow();
+                shuffled(phrases, random).stream().map(Word::chinese).toList());
+        Word sentence = spec.phrases().stream().filter(p -> p.chinese().equals(gap.sentence())).findFirst().orElseThrow();
         question(seed, quiz, 5, FILL_BLANK, "Type the missing Chinese characters. "
                 + sentence.chinese().replace(gap.answer(), "___") + " (" + sentence.meaning() + ")",
                 gap.answer(), gloss(sentence), List.of());
+    }
+
+    /** Draw prompts and order choices independently, with a reproducible sequence per lesson. */
+    private static List<Word> shuffled(List<Word> words, Random random) {
+        var copy = new ArrayList<>(words);
+        Collections.shuffle(copy, random);
+        return copy;
     }
 
     private static String gloss(Word word) {

@@ -87,7 +87,7 @@ describe('LevelCheckRunner', () => {
       await flushPromises()
 
       // The server got "I don't know yet" for this question and answered with the feedback first.
-      expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: number, optionId: null }], null)
+      expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: number, optionId: null }], 'signed-step')
       // The feedback stays on the same question.
       expect(wrapper.get('.page-eyebrow').text()).toBe(`Question ${number} of 8 · Vocabulary · 词语`)
       const bar = wrapper.get('[data-testid="check-bar"]')
@@ -134,7 +134,11 @@ describe('LevelCheckRunner', () => {
       await wrapper.get(skip ? '[data-testid="skip"]' : '[data-testid="check"]').trigger('click')
       await flushPromises()
 
-      expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 1, optionId: skip ? null : 11 }], null)
+      expect(api.next).toHaveBeenLastCalledWith(
+        'BEGINNER_1',
+        [{ questionId: 1, optionId: skip ? null : 11 }],
+        'signed-step',
+      )
       expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-correct')
       expect(wrapper.findAll('.learn-option.is-correct')).toHaveLength(1)
       expect(wrapper.get('[data-testid="option-0"]').classes().includes('is-wrong')).toBe(!skip)
@@ -174,7 +178,7 @@ describe('LevelCheckRunner', () => {
     expect(wrapper.get('[data-testid="option-1"]').attributes('aria-pressed')).toBe('true')
     key('Enter')
     await flushPromises()
-    expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 1, optionId: 12 }], null)
+    expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 1, optionId: 12 }], 'signed-step')
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Nice!')
 
     // The answers count only once they are in: a key after the check picks nothing.
@@ -197,6 +201,26 @@ describe('LevelCheckRunner', () => {
     expect(wrapper.get('[data-testid="option-1"]').attributes('aria-pressed')).toBe('false')
   })
 
+  it.each([
+    ['feedback', checkDone({ feedback: null })],
+    ['signature', checkDone({ runToken: ' ' })],
+    ['next question', checkStep({ next: null, feedback: WRONG })],
+  ] as const)('lets the same answer retry after a response missing its %s', async (_, incomplete) => {
+    api.next
+      .mockResolvedValueOnce(question(1, 0))
+      .mockResolvedValueOnce(incomplete)
+      .mockResolvedValueOnce(checkDone({ runToken: 'signed' }))
+    const wrapper = await mountRunner()
+    await checkChoice(wrapper, 1)
+    expect(wrapper.find('.callout.is-danger').exists()).toBe(true)
+    expect(wrapper.emitted('finished')).toBeUndefined()
+    await wrapper.get('[data-testid="check"]').trigger('click')
+    await flushPromises()
+    expect(api.next.mock.calls[2]).toEqual(api.next.mock.calls[1])
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    expect(wrapper.emitted('finished')?.[0]?.[2]).toBe('signed')
+  })
+
   it('hands the answers and the result to the page when the check is done', async () => {
     api.next.mockResolvedValueOnce(question(1, 0)).mockResolvedValueOnce(checkDone())
     const wrapper = await mountRunner()
@@ -205,10 +229,10 @@ describe('LevelCheckRunner', () => {
     await wrapper.get('[data-testid="continue"]').trigger('click')
     await flushPromises()
 
-    const [answers, result, runToken] = wrapper.emitted('finished')![0] as [unknown, LevelCheckResult, string | null]
+    const [answers, result, runToken] = wrapper.emitted('finished')![0] as [unknown, LevelCheckResult, string]
     expect(answers).toEqual([{ questionId: 1, optionId: 12 }])
     expect(result).toMatchObject({ level: 'BEGINNER_1' })
-    expect(runToken).toBeNull()
+    expect(runToken).toBe('signed-result')
   })
 
   it('forwards the server-signed runToken across steps and into finished', async () => {

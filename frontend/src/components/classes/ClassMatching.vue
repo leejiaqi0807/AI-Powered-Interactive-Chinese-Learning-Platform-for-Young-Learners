@@ -134,6 +134,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
+import { getAuthSessionVersion } from '@/api/http'
 import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
@@ -141,9 +142,10 @@ import CjkText from '@/components/learning/CjkText.vue'
 import HintPanel from '@/components/learning/HintPanel.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
-import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { ActivityOutcome, MatchWord } from '@/types/classes'
@@ -181,6 +183,9 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ classPlayer: classPlayerMessages })
 const { toast, showToast } = useToast()
+const session = getAuthSessionVersion()
+const isUnmounted = useIsUnmounted()
+const isStale = () => isUnmounted() || session !== getAuthSessionVersion()
 
 const board = ref<HTMLDivElement | null>(null)
 const submission = retryableSubmission()
@@ -205,7 +210,9 @@ watch(checkError, (message) => {
 const hintWordId = computed(() => selectedWord.value ?? props.words.find((word) => !pairs.value[word.id])?.id)
 const hintRequest = useResource(async () => {
   const wordId = hintWordId.value
-  return wordId === undefined ? null : studentClassesApi.matchingHint(props.activityId, wordId, props.revision)
+  if (wordId === undefined || isStale()) return null
+  const answer = await studentClassesApi.matchingHint(props.activityId, wordId, props.revision)
+  return isStale() ? null : answer
 }, false)
 watch(hintRequest.errorReason, (reason) => {
   if (hasServerMessage(reason, SERVER_MESSAGE.ACTIVITY_CHANGED)) emit('stale', reason)
@@ -214,8 +221,6 @@ const { data: hint, loading: hintLoading } = hintRequest
 const hintError = computed(() =>
   hintRequest.error.value ? resolveApiError(hintRequest.errorReason.value, t('classPlayer.hint.error')) : null,
 )
-const { guardRequest } = useStaleGuard()
-const isStale = guardRequest()
 const wordButtons = new Map<number, HTMLButtonElement>()
 function setWordButton(wordId: number, element: HTMLButtonElement | null): void {
   if (element) wordButtons.set(wordId, element)
@@ -346,7 +351,9 @@ async function check(): Promise<void> {
     const outcome = await submission.send(answers, (id) =>
       studentClassesApi.checkMatching(props.activityId, answers, props.revision, id),
     )
-    if (isStale()) return
+    if (session !== getAuthSessionVersion()) return
+    if (outcome.done) notifyOtherTabs('study')
+    if (isUnmounted()) return
     results.value = Object.fromEntries(outcome.pairs.map((pair) => [pair.wordId, pair.correct]))
     if (outcome.done) emit('outcome', outcome)
   } catch (reason) {

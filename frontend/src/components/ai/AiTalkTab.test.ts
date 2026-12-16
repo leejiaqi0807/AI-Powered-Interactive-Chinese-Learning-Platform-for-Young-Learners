@@ -1095,6 +1095,21 @@ describe('AiTalkTab voice replies', () => {
       delete (navigator as { permissions?: unknown }).permissions
     })
 
+    it('cancels a delayed permission check before opening a scenario switch dialog', async () => {
+      const permission = deferred<{ state: PermissionState }>()
+      stubMicPermission('prompt')
+      vi.mocked(navigator.permissions.query).mockReturnValueOnce(permission.promise as Promise<PermissionStatus>)
+      const wrapper = await mountTypedAfterLiveError()
+      await typeAndSend(wrapper, '你好')
+      await wrapper.setProps({ tavusDeploymentId: '' })
+      await buttonNamed(wrapper, 'Try the microphone again').trigger('click')
+      await buttonNamed(wrapper, 'Order at a café').trigger('click')
+      permission.resolve({ state: 'granted' })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Start a new conversation?')
+      expect(FakeRecognition.last).toBeNull()
+    })
+
     it('asks in its own dialog before the browser does, then listens', async () => {
       stubMicPermission('prompt')
       const wrapper = mountTalk()

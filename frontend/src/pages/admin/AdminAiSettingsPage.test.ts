@@ -122,8 +122,10 @@ describe('AdminAiSettingsPage', () => {
 
   it('keeps the draft after a conflict until the admin chooses to load the saved values', async () => {
     api.updateSettings.mockRejectedValue({ response: { status: 409 } })
+    const loading = deferred<AdminAiSettings>()
     api.settings
       .mockResolvedValueOnce(SETTINGS)
+      .mockReturnValueOnce(loading.promise)
       .mockResolvedValueOnce({ ...SETTINGS, revision: 'new', aiNoticeText: 'Saved elsewhere.' })
     const wrapper = await mountPage()
     const field = wrapper.get<HTMLTextAreaElement>('textarea')
@@ -132,6 +134,11 @@ describe('AdminAiSettingsPage', () => {
     await flushPromises()
     expect(field.element.value).toBe('My draft.')
     expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
+    await wrapper.get('[role="alert"] button').trigger('click')
+    expect(field.element.disabled).toBe(true)
+    loading.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('My draft.')
     await wrapper.get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(field.element.value).toBe('Saved elsewhere.')

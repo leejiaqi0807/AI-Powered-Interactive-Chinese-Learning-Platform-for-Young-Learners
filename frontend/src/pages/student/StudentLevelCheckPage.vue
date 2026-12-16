@@ -183,12 +183,12 @@ const overview = useResource(planApi.overview)
 type RetakePhase =
   | { kind: 'unavailable' }
   | { kind: 'checking' }
-  | { kind: 'review'; answers: LevelCheckAnswer[]; result: LevelCheckResult; runToken: string | null }
+  | { kind: 'review'; answers: LevelCheckAnswer[]; result: LevelCheckResult; runToken: string }
   | { kind: 'saving' }
   | {
       kind: 'error'
       answers: LevelCheckAnswer[]
-      runToken: string | null
+      runToken: string
       reason: unknown
       restart: 'check' | 'plan' | null
       unconfirmed: boolean
@@ -282,7 +282,7 @@ function restartCheck(): void {
 }
 
 /** A new entry level changes the required path. Confirm that change before saving. */
-function finishCheck(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string | null): void {
+function finishCheck(answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string): void {
   const plan = planSummary.value
   if (plan && plan.level !== result.level) {
     phase.value = { kind: 'review', answers, result, runToken }
@@ -291,15 +291,15 @@ function finishCheck(answers: LevelCheckAnswer[], result: LevelCheckResult, runT
   void save(answers, runToken)
 }
 
-async function save(sent: LevelCheckAnswer[], token: string | null): Promise<void> {
-  if (phase.value.kind === 'saving') return
+async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
+  const base = planSummary.value?.id
+  if (base === undefined || phase.value.kind === 'saving') return
   const version = getAuthSessionVersion()
   const stillCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
   leaving.value = false
   const previouslyUnconfirmed = phase.value.kind === 'error' && phase.value.unconfirmed
   phase.value = { kind: 'saving' }
   try {
-    const base = planSummary.value?.id
     const saved = await retake.send([base, sent, token], locale.value, (language, id) =>
       planApi.retake(sent, language, token, base, id),
     )

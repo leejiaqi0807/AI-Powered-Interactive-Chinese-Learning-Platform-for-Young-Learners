@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { safeGetItem, safeRemoveItem, safeSetItem, sessionOwner } from './storage'
+import { safeGetItem, safeSetItem, sessionOwner } from './storage'
 
 describe('safe storage helpers', () => {
   it('parses sessionOwner only for positive safe integer ids or explicit null sign-out', () => {
@@ -17,7 +17,6 @@ describe('safe storage helpers', () => {
   it('no-ops safely when browser storage is unavailable', () => {
     expect(safeGetItem('missing', null)).toBeNull()
     expect(() => safeSetItem('missing', 'value', null)).not.toThrow()
-    expect(() => safeRemoveItem('missing', null)).not.toThrow()
   })
 
   it('swallows storage implementations that throw', () => {
@@ -28,13 +27,9 @@ describe('safe storage helpers', () => {
       setItem() {
         throw new Error('blocked')
       },
-      removeItem() {
-        throw new Error('blocked')
-      },
     } as unknown as Storage
 
     expect(safeGetItem('key', throwingStorage)).toBeNull()
     expect(() => safeSetItem('key', 'value', throwingStorage)).not.toThrow()
-    expect(() => safeRemoveItem('key', throwingStorage)).not.toThrow()
   })
 })

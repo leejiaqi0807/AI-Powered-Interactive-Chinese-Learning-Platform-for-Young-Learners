@@ -362,6 +362,29 @@ describe('AdminClassesPage', () => {
     expect(api.list).toHaveBeenCalledOnce()
   })
 
+  it.each(['aborted', 'rejected'])(
+    'opens a created class after %s navigation without creating another',
+    async (mode) => {
+      const pending = deferred<AdminClassPage>()
+      api.create.mockReturnValueOnce(pending.promise)
+      const { wrapper, router } = await submitClass()
+      const unblock = router.beforeResolve(() => {
+        if (mode === 'aborted') return false
+        throw new Error('could not load editor')
+      })
+      router.onError(() => undefined)
+      pending.resolve(created(12, 'Campus'))
+      await flushPromises()
+      expect(wrapper.find('[data-testid="new-class-dialog"]').exists()).toBe(false)
+      expect(wrapper.get('.data-notice').text()).toContain('“Campus” created.')
+      unblock()
+      await wrapper.get('.data-notice button').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/admin/content/classes/12')
+      expect(api.create).toHaveBeenCalledOnce()
+    },
+  )
+
   it('translates a class creation failure without losing the title or sending again', async () => {
     api.create.mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = await submitClass()

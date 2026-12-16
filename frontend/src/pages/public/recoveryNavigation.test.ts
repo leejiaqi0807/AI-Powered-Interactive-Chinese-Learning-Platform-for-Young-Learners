@@ -1,0 +1,57 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+
+import AuthPage from './AuthPage.vue'
+import ForgotPasswordPage from './ForgotPasswordPage.vue'
+
+vi.mock('@/api/services', () => ({
+  publicApi: { platformSettings: async () => ({ emailDeliveryAvailable: true }) },
+}))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({}) }))
+
+async function startSignIn() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/auth', name: 'auth', component: AuthPage },
+      { path: '/forgot-password', name: 'forgot-password', component: ForgotPasswordPage },
+      { path: '/', component: { template: '<p>Home</p>' } },
+    ],
+  })
+  await router.push('/auth')
+  const wrapper = mount(RouterView, { global: { plugins: [router], stubs: { LanguageSwitcher: true } } })
+  await wrapper.get('#login-email').setValue(' Mei@Example.com ')
+  const address = () => wrapper.get<HTMLInputElement>('#forgot-email').element.value
+  return { router, wrapper, address }
+}
+
+describe('Password recovery navigation', () => {
+  it('passes the address once without putting it in the URL or browser storage', async () => {
+    const { router, wrapper, address } = await startSignIn()
+    const persist = vi.spyOn(Storage.prototype, 'setItem')
+    await wrapper.get('a.auth-text-link').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/forgot-password')
+    expect(address()).toBe('mei@example.com')
+    expect(persist).not.toHaveBeenCalledWith(expect.any(String), 'mei@example.com')
+    await router.push('/')
+    await router.push('/forgot-password')
+    await flushPromises()
+    expect(address()).toBe('')
+  })
+
+  it('leaves no email behind when recovery navigation is cancelled', async () => {
+    const { router, wrapper, address } = await startSignIn()
+    const removeGuard = router.beforeEach(() => false)
+    await wrapper.get('a.auth-text-link').trigger('click')
+    await flushPromises()
+    removeGuard()
+    expect(router.currentRoute.value.name).toBe('auth')
+    expect(window.sessionStorage.getItem('mandarin-spark.recovery-email')).toBeNull()
+    await router.push('/')
+    await router.push('/forgot-password')
+    await flushPromises()
+    expect(address()).toBe('')
+  })
+})

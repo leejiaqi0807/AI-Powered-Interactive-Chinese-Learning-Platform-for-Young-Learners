@@ -321,11 +321,9 @@ function openEditor(existing: AdminPracticeSetDetail | null): void {
   closeDetails()
 }
 
-function inspectSavedVersion(): void {
-  const set = editor.value?.existing
-  if (!set) return
+function inspectSavedVersion(set: AdminPracticeSetDetail): void {
   editor.value = null
-  openDetails(set)
+  openDetails(set, set)
 }
 
 /** A committed save refreshes the library even if its editor was closed while the request was pending. */

@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import ClassMatching from '@/components/classes/ClassMatching.vue'
 import ClassTracing from '@/components/classes/ClassTracing.vue'
 import { i18n } from '@/plugins/i18n'
@@ -139,6 +140,17 @@ describe('StudentClassActivityPage', () => {
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/student/classes/1/lessons/1')
+  })
+
+  it('does not mark cards reviewed for a different login', async () => {
+    const { wrapper } = await mountActivity()
+    setAccessToken('other-session')
+    try {
+      await reviewEveryCard(wrapper)
+      expect(api.completeActivity).not.toHaveBeenCalled()
+    } finally {
+      setAccessToken(null)
+    }
   })
 
   it('never takes the progress bar back when practising again', async () => {

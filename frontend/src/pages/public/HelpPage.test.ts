@@ -58,7 +58,11 @@ function questions(wrapper: VueWrapper): string[] {
 beforeEach(() => {
   mocks.roles = []
   mocks.sendHelpMessage.mockReset()
-  mocks.platformSettings.mockReset().mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
+  mocks.platformSettings.mockReset().mockResolvedValue({
+    aiProviders: ['openai'],
+    liveVideoDeploymentId: null,
+    emailDeliveryAvailable: true,
+  })
   router.route = reactive({ query: {}, hash: '' })
 })
 
@@ -70,6 +74,18 @@ describe('HelpPage (FRSUP01)', () => {
     const wrapper = mountPage()
     await flushPromises()
     expect(wrapper.findAll('a[href="/student/support"]')).toHaveLength(1)
+  })
+
+  it('confirms the ticket without promising delivery when the mail status is unknown', async () => {
+    mocks.platformSettings.mockRejectedValue(NETWORK_FAILURE)
+    mocks.sendHelpMessage.mockResolvedValue({ number: 1001, email: 'mei@example.com' })
+    const wrapper = mountPage()
+    await fillForm(wrapper)
+    await sendForm(wrapper)
+    expect(wrapper.get(TOAST).text()).toBe('Message sent')
+    expect(wrapper.get('[data-testid="help-sent"]').text()).toContain('mei@example.com')
+    expect(wrapper.text()).not.toContain('within 2 working days')
+    expect(wrapper.text()).not.toContain('Email replies are paused')
   })
 
   it('keeps visitor requests open without promising a delivery time when mail is paused', async () => {

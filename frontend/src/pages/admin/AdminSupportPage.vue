@@ -547,8 +547,10 @@ async function changeRequest(action: SupportAction, targetId: number, undoVersio
     if (authSession !== getAuthSessionVersion()) return
     notifyProgressChanged()
     if (isUnmounted()) return
-    // Update the open pane and deliver feedback whenever the modified request is currently displayed (including after switching back).
-    if (selectedId.value === updated.request.id) {
+    // A reopened thread may already include messages sent after this receipt.
+    if (selectedId.value === targetId && version !== selectionVersion) {
+      void detail.reload()
+    } else if (selectedId.value === updated.request.id) {
       detail.replace(updated)
       const { number } = updated.request
       if (action === 'solve' && acknowledged && updated.request.closedBy === 'SUPPORT') {
@@ -569,14 +571,14 @@ async function changeRequest(action: SupportAction, targetId: number, undoVersio
     if (authSession !== getAuthSessionVersion()) return
     if (stateDrift) notifyProgressChanged()
     if (isUnmounted()) return
-    if (selectedId.value === targetId || (action === 'reopen' && version === selectionVersion)) {
+    if (version === selectionVersion && (selectedId.value === targetId || action === 'reopen')) {
       actionFailure.value = { reason: failure, fallback: () => t(`adminSupport.${action}Failed`) }
     }
     if (stateDrift) reconcileStateDrift(targetId, httpStatus)
   } finally {
     pendingActions.delete(targetId)
   }
-  if (!isUnmounted() && hadDetailFocus && selectedId.value === targetId) {
+  if (!isUnmounted() && hadDetailFocus && selectedId.value === targetId && version === selectionVersion) {
     await restoreFocusIfDropped(
       () =>
         (trigger?.isConnected && !trigger.hasAttribute('disabled') ? trigger : null) ??
@@ -584,7 +586,7 @@ async function changeRequest(action: SupportAction, targetId: number, undoVersio
           '[data-testid="admin-support-reopen"]:not(:disabled), #admin-support-reply:not(:disabled)',
         ) ??
         detailRef.value,
-      () => !isUnmounted() && selectedId.value === targetId,
+      () => !isUnmounted() && selectedId.value === targetId && version === selectionVersion,
       { preventScroll: true },
     )
   }
@@ -599,6 +601,7 @@ async function updateStatus(id: number, action: 'solve' | 'reopen', session: num
     return { updated, acknowledged: true }
   } catch (failure) {
     if (!isWriteOutcomeUnknown(failure) || session !== getAuthSessionVersion()) throw failure
+    const version = selectionVersion
     const latest = await adminSupportApi.get(id).catch(() => null)
     if (!latest || session !== getAuthSessionVersion()) throw failure
     const request = latest.request
@@ -612,7 +615,8 @@ async function updateStatus(id: number, action: 'solve' | 'reopen', session: num
         selectedId.value === id &&
         (previous?.status !== request.status || previous.updatedAt !== request.updatedAt)
       ) {
-        detail.replace(latest)
+        if (version === selectionVersion) detail.replace(latest)
+        else void detail.reload()
         void queue.reload()
         notifyProgressChanged()
       }

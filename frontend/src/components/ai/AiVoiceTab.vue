@@ -128,6 +128,7 @@
               @play="onPlayback"
               @pause="onPlayback"
               @ended="onPlayback"
+              @error="onPlayback"
             />
             <div class="btn-group is-sm">
               <button class="btn btn-ghost btn-sm" type="button" :disabled="checking" @click="togglePreview">
@@ -324,15 +325,16 @@ const recordButton = ref<HTMLButtonElement | null>(null)
 const chosenFile = shallowRef<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const { failure, error } = useRequestFailure()
+const checking = ref(false)
 const {
   playing: previewPlaying,
   play: playPreview,
   pause: pausePreview,
   onPlayback,
 } = useRecordingPreview(() => {
+  if (checking.value || failure.value) return
   failure.value = { reason: null, fallback: () => t('aiHelper.previewFailed') }
 })
-const checking = ref(false)
 const result = shallowRef<{ check: PracticeCheck; fileName: string | null; photo: File | null } | null>(null)
 const reportingCheckId = ref<number | null>(null)
 const reportedIds = reactive(new Set<number>())
@@ -359,9 +361,8 @@ const phraseChips = computed(() => {
   }
 })
 const upload = computed(() => chosenFile.value ?? (type.value === 'RECORDING' ? recorder.recording.value : null))
-const submission = retryableSubmission()
-// A new File represents a fresh take even if its filename, size and modification time match.
-watch(upload, () => submission.reset(), { flush: 'sync' })
+// A take keeps its retry ID while an invalid selection temporarily hides it. Never retain discarded files.
+const submissions = new WeakMap<File, ReturnType<typeof retryableSubmission>>()
 const maxBytes = computed(() =>
   type.value === 'RECORDING' ? props.status?.audioUploadMaxBytes : props.status?.imageUploadMaxBytes,
 )
@@ -491,6 +492,8 @@ async function submit(): Promise<void> {
       lessonId: lessonId.value,
       languagePreference: appLocale.value,
     }
+    const submission = submissions.get(chosen) ?? retryableSubmission()
+    submissions.set(chosen, submission)
     const outcome = await submission.send(fields, (operationId) =>
       aiHelperApi.checkPractice({ ...fields, file: chosen, operationId }),
     )

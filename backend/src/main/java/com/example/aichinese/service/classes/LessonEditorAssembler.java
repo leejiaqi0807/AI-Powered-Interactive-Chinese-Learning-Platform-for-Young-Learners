@@ -223,7 +223,8 @@ class LessonEditorAssembler {
 
     private static boolean readyQuestion(AdminClassResponses.Question question) {
         QuizQuestionType type = question.type();
-        if ((type.needsAudio() && !notBlank(question.audioUrl())) || (type.needsImage() && !notBlank(question.imageUrl()))) {
+        if ((type.needsAudio() && !LessonQuizEditor.isWebLink(question.audioUrl()))
+                || (type.needsImage() && !LessonQuizEditor.isWebLink(question.imageUrl()))) {
             return false;
         }
         if (!type.isOptionBased()) {

@@ -257,6 +257,24 @@ describe('StudentPlanPage', () => {
     expect(api.plan).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps the saved plan visible and offers a retry when a background refresh fails', async () => {
+    const { wrapper } = await mountPage()
+    api.plan.mockRejectedValueOnce(new Error('offline'))
+    receiveProgressChange('study:1')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('18%')
+    const retry = wrapper.get('[role="alert"] button')
+    const refreshed = deferred<ReturnType<typeof learningPlan>>()
+    api.plan.mockReturnValueOnce(refreshed.promise)
+    await retry.trigger('click')
+    expect(wrapper.find('[data-testid="plan-stats"]').exists()).toBe(true)
+    refreshed.resolve(learningPlan({ progress: { percent: 31, status: 'ON_TRACK', daysThisWeek: 3 } }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('31%')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(api.plan).toHaveBeenCalledTimes(3)
+  })
+
   it('rejects an older background read while a class pick is saving and refreshes after the receipt', async () => {
     const original = planWithClassChoice()
     const selected = { ...original, pickedClassId: 23 }
@@ -658,11 +676,15 @@ describe('StudentPlanPage', () => {
     await flushPromises()
     expect(api.updateGoal.mock.calls[1]).toEqual(api.updateGoal.mock.calls[0])
     expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('无法确认')
+    const reads = api.plan.mock.calls.length
+    receiveProgressChange('study:2')
+    await flushPromises()
     await buttonNamed(wrapper, '取消').trigger('click')
     expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('无法确认')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="plan-stats"]').exists()).toBe(false)
+    expect(api.plan).toHaveBeenCalledTimes(reads + 1)
     expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
     expect(api.updateGoal).toHaveBeenCalledTimes(2)
   })

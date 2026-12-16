@@ -164,6 +164,7 @@ const { failure, error: saveError } = useRequestFailure((reason) =>
 const actionError = computed(() => matchingError.value ?? saveError.value)
 const stale = computed(() => hasServerMessage(failure.value?.reason, SERVER_MESSAGE.ACTIVITY_CHANGED))
 const submission = retryableSubmission()
+const session = getAuthSessionVersion()
 
 const routeClassId = computed(() => parseRecordId(route.params.classId))
 const routeLessonId = computed(() => parseRecordId(route.params.lessonId))
@@ -263,9 +264,8 @@ function finished({ lessonCompletedNow }: ActivityOutcome): void {
 
 async function complete(): Promise<void> {
   const current = play.value
-  if (!current || saving.value || done.value) return
+  if (!current || saving.value || done.value || session !== getAuthSessionVersion()) return
   const version = run.value
-  const session = getAuthSessionVersion()
   const isCurrent = () => version === run.value && session === getAuthSessionVersion()
   saving.value = true
   failure.value = null

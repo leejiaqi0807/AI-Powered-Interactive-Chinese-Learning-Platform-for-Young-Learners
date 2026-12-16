@@ -68,7 +68,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
-import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
@@ -76,7 +76,7 @@ import { retryableSubmission } from '@/utils/retryableSubmission'
  * Invite admin (A2.07): the e-mail address to invite, checked when the field is left and when the invite is sent;
  * `sent` names the address the invite went to. The page mounts it for one opening, so each opening starts empty.
  */
-const emit = defineEmits<{ close: []; sent: [email: string] }>()
+const emit = defineEmits<{ close: []; sent: [email: string]; conflict: [] }>()
 
 /** The field's placeholder, and the shape its error asks for ("@" cannot be written in a message). */
 const EMAIL_EXAMPLE = 'name@example.com'
@@ -122,6 +122,10 @@ async function sendInvite(): Promise<void> {
     emit('sent', email)
   } catch (failure) {
     if (isStale()) return
+    if (apiErrorStatus(failure) === 409) {
+      submission.reset()
+      emit('conflict')
+    }
     inviteFailure.value = { reason: failure }
   } finally {
     if (!isUnmounted()) inviting.value = false

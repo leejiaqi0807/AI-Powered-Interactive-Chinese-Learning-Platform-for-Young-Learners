@@ -32,7 +32,6 @@ import com.example.aichinese.entity.LearningMistake;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.MistakeSource;
 import com.example.aichinese.repository.LearningMistakeRepository;
-import com.example.aichinese.repository.LearningMistakeRepository.SourceCount;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
@@ -178,26 +177,15 @@ public class MistakeService {
     }
 
     /** A page of waiting mistakes. The counts cover all pages, including the other source. */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MistakeListResponse list(SecurityUserDetails currentUser, MistakeSource source, int page, int size) {
         StudentProfile student = accessService.requireStudent(currentUser);
         PageRequest pageable = PaginationUtils.pageRequest(page, size).withSort(LIST_ORDER);
-        Map<MistakeSource, Long> counts = waitingCounts(student);
-        long learn = counts.getOrDefault(MistakeSource.LEARN, 0L);
-        long practice = counts.getOrDefault(MistakeSource.PRACTICE, 0L);
-        long all = learn + practice;
-        long total = source == null ? all : counts.getOrDefault(source, 0L);
-        List<LearningMistake> rows = pageable.getOffset() >= total || pageable.getOffset() > Integer.MAX_VALUE
-                ? List.of() : mistakeRepository.findWaiting(student.getId(), source, pageable);
-        return new MistakeListResponse(
-                new PageResponse<>(rows.stream().map(MistakeService::toRow).toList(), pageable.getPageNumber(),
-                        pageable.getPageSize(), total),
-                all, learn, practice);
-    }
-
-    private Map<MistakeSource, Long> waitingCounts(StudentProfile student) {
-        return mistakeRepository.countWaitingBySource(student.getId()).stream()
-                .collect(Collectors.toMap(SourceCount::getSource, SourceCount::getTotal));
+        var counts = mistakeRepository.countWaitingBySource(student.getId());
+        var rows = PaginationUtils.readPage(pageable, counts.forSource(source),
+                request -> mistakeRepository.findWaiting(student.getId(), source, request));
+        return new MistakeListResponse(PageResponse.from(rows, MistakeService::toRow),
+                counts.all(), counts.learn(), counts.practice());
     }
 
     @Transactional(readOnly = true)
@@ -235,12 +223,9 @@ public class MistakeService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintDto.Step hint(SecurityUserDetails currentUser, HintDto.QuestionRequest request) {
-        StudentProfile student = accessService.requireStudent(currentUser);
-        hintPolicyService.requireHintsOn(student);
-        LearningMistake mistake = waitingMistake(student, request.questionId(), request.expectedWrongCount());
-        return hintPolicyService.hintInRun(student, REVIEW_HINT_REF, REVIEW_HINT_REF + mistake.getId(),
-                new HintPolicyService.Run(request.runStartedAt(), request.runSignature()),
-                HintBuilder.ladder(gradable(mistake)));
+        StudentProfile locked = hintPolicyService.lockForHint(currentUser);
+        LearningMistake mistake = waitingMistake(locked, request.questionId(), request.expectedWrongCount());
+        return hintPolicyService.questionHint(locked, REVIEW_HINT_REF, request, gradable(mistake));
     }
 
     /**
@@ -291,10 +276,9 @@ public class MistakeService {
             session.award(XpService.SOURCE_MISTAKES_REVIEW, session.sessionDay().toEpochDay(),
                     RewardRules.MISTAKES_REVIEW_XP, "Mistakes review");
         }
-        var counts = waitingCounts(session.student());
-        long learn = counts.getOrDefault(MistakeSource.LEARN, 0L);
-        long practice = counts.getOrDefault(MistakeSource.PRACTICE, 0L);
-        return new MistakeReviewCompleteResponse(cleared, learn + practice, learn, practice, changedCount, session.finish());
+        var counts = mistakeRepository.countWaitingBySource(session.student().getId());
+        return new MistakeReviewCompleteResponse(cleared, counts.all(), counts.learn(), counts.practice(),
+                changedCount, session.finish());
     }
 
     private LearningMistake waitingMistake(StudentProfile student, Long mistakeId, Integer expectedWrongCount) {

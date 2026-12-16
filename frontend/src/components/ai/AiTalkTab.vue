@@ -649,9 +649,9 @@ restart(scenario.value)
 
 function chooseScenario(key: XiaomeiScenario): void {
   if (key === scenario.value) return
-  speech.cancelListening()
-  if (dialogue.value.replies || draft.value.trim()) pendingScenario.value = key
-  else restart(key)
+  if (!dialogue.value.replies && !draft.value.trim()) return restart(key)
+  mic.cancel()
+  pendingScenario.value = key
 }
 
 function keepDraft(message: string): void {
@@ -725,6 +725,7 @@ function toggleVoice(): void {
 }
 
 function reportLine(): void {
+  mic.cancel()
   reportTarget.value = buildLineReportTarget(entries.value, currentEntry.value, t('aiHelper.you'))
 }
 

@@ -60,6 +60,53 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     private UploadProperties uploadProperties;
 
     @Test
+    void editingDraftMaterialKeepsUnchangedRowsAndOnlyGrowsOrShrinksTheTail() throws Exception {
+        String admin = api.adminToken();
+        long course = api.draftClass(admin, "Draft rows " + uniqueSuffix());
+        long id = api.draftLesson(admin, api.unit(admin, course, "First unit"), "Draft");
+        String path = ADMIN + "/lessons/" + id;
+        JsonNode editor = api.readyLesson(admin, id);
+        long game = editor.requiredAt("/activities/2/id").asLong();
+        String pairs = "select id from matching_game_items where matching_game_id = ? order by sort_order";
+        var original = jdbc.queryForList(pairs, Long.class, game);
+        assertThat(original).hasSize(2);
+        var material = List.of(Map.of("chinese", "你好", "pinyin", "nǐ hǎo", "meaning", "hello"),
+                Map.of("chinese", "再见", "pinyin", "zàijiàn", "meaning", "bye"),
+                Map.of("chinese", "谢谢", "pinyin", "xièxie", "meaning", "thanks"));
+        String cardRows = "select id from flashcard_items where flashcard_id = ? order by sort_order";
+        long cards = editor.requiredAt("/activities/0/id").asLong();
+        String phrases = "select id from lesson_key_phrases where lesson_id = ? order by sort_order";
+        long firstPhrase = jdbc.queryForObject(phrases, Long.class, id);
+        List<Long> savedCards = List.of();
+        for (int size : List.of(3, 2)) {
+            var items = material.subList(0, size);
+            mockMvc.perform(api.jsonPut(path + "/activities/MATCHING/" + game, admin,
+                            Map.of("type", "MATCHING", "title", "Greetings", "pairs", items)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.activities[2].pairs[1].meaning").value("bye"));
+            assertThat(jdbc.queryForList(pairs, Long.class, game)).hasSize(size).startsWith(original.toArray(Long[]::new));
+            mockMvc.perform(api.jsonPut(path + "/content", admin, Map.of("title", "Draft", "keyPhrases", items)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.keyPhrases[1].meaning").value("bye"));
+            assertThat(jdbc.queryForList(phrases, Long.class, id)).hasSize(size).startsWith(firstPhrase);
+            mockMvc.perform(api.jsonPut(path + "/activities/FLASHCARDS/" + cards, admin,
+                            Map.of("type", "FLASHCARDS", "title", "Cards", "cards", items)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.activities[0].cards.length()").value(size));
+            var current = jdbc.queryForList(cardRows, Long.class, cards);
+            if (!savedCards.isEmpty()) {
+                assertThat(current).isEqualTo(savedCards.subList(0, size));
+            }
+            savedCards = current;
+        }
+
+        var question = editor.requiredAt("/quiz/questions/0");
+        var edit = new HashMap<String, Object>(LearningApiTestClient.quizQuestions().getFirst());
+        edit.put("questionText", "Which option is a greeting?");
+        mockMvc.perform(api.jsonPut(path + "/questions/" + question.required("id").asLong(), admin, edit))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.quiz.questions[0].options[0].id")
+                        .value(question.requiredAt("/options/0/id").asLong()));
+    }
+
+    @Test
     void unchangedSavesKeepDraftAndWorkingCopyVersionsAndOptionIds() throws Exception {
         String admin = api.adminToken();
         long classId = api.draftClass(admin, "Stable editor " + uniqueSuffix());
@@ -495,12 +542,14 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         long questionId = editor.required("quiz").path("questions").get(0).path("id").asLong();
 
         for (String type : List.of("LISTEN_CHOOSE", "MATCH_WORD_IMAGE")) {
-            jdbc.update("update quiz_questions set question_type = ?, audio_url = null, image_url = null where id = ?",
-                    type, questionId);
-            mockMvc.perform(api.authGet(lesson, admin))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.checklist.missing").value(contains("QUIZ")));
-            mockMvc.perform(api.authPost(lesson + "/publish", admin)).andExpect(status().isBadRequest());
+            for (String link : new String[]{null, "broken link", "https://user:password@example.test/file"}) {
+                jdbc.update("update quiz_questions set question_type = ?, audio_url = ?, image_url = ? where id = ?",
+                        type, link, link, questionId);
+                mockMvc.perform(api.authGet(lesson, admin))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.checklist.missing").value(contains("QUIZ")));
+                mockMvc.perform(api.authPost(lesson + "/publish", admin)).andExpect(status().isBadRequest());
+            }
         }
 
         Map<String, Object> corrected = new HashMap<>(LearningApiTestClient.quizQuestions().getFirst());

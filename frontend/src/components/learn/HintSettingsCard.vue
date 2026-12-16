@@ -9,7 +9,7 @@
         :model-value="settings.mode"
         :label="t('account.hintsModeLabel')"
         :options="modes"
-        :disabled="saving"
+        :disabled="disabled || saving"
         :aria-busy="saving || undefined"
         @update:model-value="change"
       />
@@ -56,10 +56,12 @@ import { restoreFocusIfDropped } from '@/utils/focus'
  * The learner's AI hints on the Account page: Automatic (after being stuck a while), Only when I ask, or Off, with what
  * the rule of their level means. A change saves straight away and says what hints do now, with Undo (S14.14, S14.15).
  */
+const props = defineProps<{ disabled?: boolean }>()
 const emit = defineEmits<{ saved: ToastEvent }>()
 
 const { t } = useLocalMessages({ account: accountMessages })
 const { settings, failed: loadFailed, saving, saveMode, reload } = useHintSettings()
+defineExpose({ saving })
 
 const chipsRef = ref<FilterChipsHandle | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
@@ -106,7 +108,7 @@ const ruleText = computed(() => {
 /** Saves `mode`; the toast offers to go back to the mode before it, except when it is itself an Undo. */
 async function change(mode: HintMode, undoable = true): Promise<void> {
   const before = settings.value?.mode
-  if (saving.value || before === undefined || (before === mode && !saveError.value)) return
+  if (props.disabled || saving.value || before === undefined || (before === mode && !saveError.value)) return
   const hadChipFocus = Boolean(chipsRef.value?.$el?.contains(document.activeElement))
   const version = getAuthSessionVersion()
   const isCurrent = () => !isUnmounted() && version === getAuthSessionVersion()

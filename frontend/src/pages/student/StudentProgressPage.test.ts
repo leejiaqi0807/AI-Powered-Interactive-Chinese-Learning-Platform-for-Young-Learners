@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
 import { mountAtRoute } from '@/test/routes'
 import { deferred } from '@/test/helpers'
 import { progressOverview } from '@/test/learnFixtures'
@@ -47,6 +48,29 @@ describe('StudentProgressPage', () => {
       nextPractice: 'LISTENING',
     })
     api.overview.mockResolvedValue({ plan: planSummary() })
+  })
+
+  it('refreshes recent answers independently, then rolls the whole week forward with the platform day', async () => {
+    const wrapper = await mountPage()
+    api.answers.mockResolvedValue({
+      sureAndRight: 1,
+      luckyGuesses: 0,
+      sureButWrong: 0,
+      wrongGuesses: 0,
+      hintsUsed: 0,
+      mostHintsIn: null,
+    })
+    receiveProgressChange('answers:updated')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Sure and right 1')
+    expect(api.progress).toHaveBeenCalledOnce()
+    expect(api.skills).toHaveBeenCalledOnce()
+    receiveProgressChange()
+    await flushPromises()
+    refreshPlatformDay()
+    await flushPromises()
+    expect(api.answers).toHaveBeenCalledTimes(4)
+    expect(api.progress).toHaveBeenCalledTimes(3)
   })
 
   it('answers “Am I improving?”: skills first, with the weakest to practise', async () => {
@@ -180,9 +204,26 @@ describe('StudentProgressPage', () => {
     expect(labels.filter((label) => label?.endsWith('daily goal reached'))).toHaveLength(7)
     expect(labels.some((label) => label?.includes('today'))).toBe(true)
     expect(labels.filter((label) => label?.endsWith('missed')).length).toBeGreaterThan(0)
-    // Every reached goal is filled; today has a ring until it is.
     expect(wrapper.findAll('.progress-calendar-grid .progress-day.is-learned')).toHaveLength(7)
-    expect(wrapper.findAll('.progress-calendar-grid .progress-day.is-today')).toHaveLength(1)
+    expect(wrapper.get('.progress-day[aria-current="date"]').classes()).toContain('is-today')
+  })
+
+  it.each([
+    [false, 'partial', 'goal not reached'],
+    [true, 'learned', 'daily goal reached'],
+  ] as const)('marks today separately from its XP status when goal reached is %s', async (reached, state, label) => {
+    const { calendar: base } = progressOverview()
+    const calendar = {
+      ...base,
+      goalDays: reached ? [...base.goalDays, base.today] : base.goalDays,
+      xpByDay: { [base.today]: { PRACTICE: 8 } },
+    }
+    api.progress.mockResolvedValueOnce(progressOverview({ calendar }))
+    const wrapper = await mountPage()
+    const today = wrapper.get('button.progress-day[aria-current="date"]')
+    expect(today.classes()).toContain(`is-${state}`)
+    expect(today.attributes('aria-label')).toContain(`today: ${label} · 8 XP`)
+    expect(wrapper.find('.progress-legend-dot.is-partial').exists()).toBe(!reached)
   })
 
   it('distinguishes partial credit from goal days and closes the breakdown on month change', async () => {

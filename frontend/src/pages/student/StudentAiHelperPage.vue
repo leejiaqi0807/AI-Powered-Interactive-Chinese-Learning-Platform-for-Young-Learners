@@ -91,6 +91,7 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useQuerySync } from '@/composables/usePageNavigation'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useResource } from '@/composables/useResource'
 import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
@@ -110,6 +111,7 @@ import { firstQueryText } from '@/utils/routeQuery'
  */
 const { t, locale } = useLocalMessages({ aiHelper: aiHelperMessages })
 const route = useRoute()
+const syncQuery = useQuerySync()
 const { toast, toastAction, showToast } = useToast()
 
 /** The five modes in tab order. */
@@ -212,6 +214,7 @@ const tabListeners = {
   },
   reported: () => {
     reportRevision.value++
+    if (tab.value === 'ask' && route.query.report) syncQuery({ query: { ...route.query, report: undefined } })
     showToast(tab.value === 'ask' ? t('aiHelper.reportSentHere') : t('aiSafety.reportSent'))
   },
   toast: showToast,

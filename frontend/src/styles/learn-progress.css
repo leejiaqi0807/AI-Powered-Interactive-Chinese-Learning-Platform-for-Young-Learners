@@ -230,7 +230,8 @@ button.progress-day {
   cursor: pointer;
 }
 
-button.progress-day:hover {
+button.progress-day:hover,
+button.progress-day:focus-visible {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
@@ -259,15 +260,14 @@ button.progress-day:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.progress-day.is-learned,
-.progress-day.is-learned-today {
+.progress-day.is-learned {
   border-color: var(--color-primary-500);
   background: var(--color-primary-500);
   color: var(--text-on-primary);
   font-weight: var(--font-weight-strong);
 }
 
-.progress-day.is-learned-today {
+.progress-day[aria-current='date']:not(.is-today) {
   box-shadow:
     0 0 0 2px var(--surface-card),
     0 0 0 4px var(--color-primary-300);
@@ -451,7 +451,6 @@ button.progress-day:hover {
   }
 
   .progress-day.is-learned,
-  .progress-day.is-learned-today,
   .progress-legend-dot.is-learned,
   .is-earned > .progress-badge-icon {
     border: 1px solid Highlight;
@@ -466,7 +465,13 @@ button.progress-day:hover {
     border: var(--border-width-thick) solid Highlight;
   }
 
-  .progress-day.is-learned-today {
+  .progress-day.is-partial,
+  .progress-legend-dot.is-partial {
+    border: var(--border-width-thick) dashed CanvasText;
+  }
+
+  .progress-day[aria-current='date']:not(.is-today) {
+    box-shadow: none;
     outline: var(--border-width-thick) solid Highlight;
     outline-offset: 2px;
   }

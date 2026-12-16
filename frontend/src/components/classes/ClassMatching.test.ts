@@ -2,12 +2,13 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
-import { useHintSettings } from '@/composables/useHintSettings'
+import { reloadHintSettings } from '@/composables/useHintSettings'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 import type { HintMode } from '@/types/learn'
 import type { ActivityOutcome } from '@/types/classes'
+import { storageKeys } from '@/utils/storage'
 
 const api = vi.hoisted(() => ({ checkMatching: vi.fn(), matchingHint: vi.fn() }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
@@ -34,8 +35,9 @@ const BOTH_WRONG: ActivityOutcome = {
 }
 
 /** The learner's hint setting, as the Account page would have saved it. */
-function useMode(mode: HintMode): void {
-  useHintSettings().remember(hintSettings({ mode, delaySeconds: 4 }))
+function useMode(mode: HintMode): Promise<void> {
+  hintApi.settings.mockResolvedValue(hintSettings({ mode, delaySeconds: 4 }))
+  return reloadHintSettings()
 }
 
 function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum']) {
@@ -60,12 +62,12 @@ async function pair(wrapper: ReturnType<typeof mountMatching>, wordId: number, m
 }
 
 describe('ClassMatching', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     api.checkMatching.mockReset()
     api.matchingHint.mockReset()
     aiHelperApi.report.mockReset()
-    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF', delaySeconds: 4 }))
-    useMode('OFF')
+    setAccessToken(null)
+    await useMode('OFF')
   })
 
   it('checks a full board on the server at once, marks the wrong pairs and finishes when every pair is right', async () => {
@@ -93,6 +95,7 @@ describe('ClassMatching', () => {
     expect(wrapper.text()).toContain('2 of 2 pairs are wrong')
     expect(wrapper.text()).toContain('Click a marked pair to fix it.')
     expect(wrapper.emitted('outcome')).toBeUndefined()
+    expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
 
     // Try again takes the wrong pairs apart. The same button then reads Reset, off with nothing paired: the focus stays.
     const footerStart = buttonNamed(wrapper, 'Try again')
@@ -118,6 +121,7 @@ describe('ClassMatching', () => {
     expect(api.checkMatching).toHaveBeenCalledTimes(2)
     expect(api.checkMatching.mock.calls[1]?.[3]).not.toBe(api.checkMatching.mock.calls[0]?.[3])
     expect(wrapper.emitted('outcome')?.[0]).toEqual([outcome])
+    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
     expect(wrapper.get('[data-testid="match-word-1"]').classes()).toContain('is-right')
   })
 
@@ -149,7 +153,7 @@ describe('ClassMatching', () => {
 
   it('offers a SparkBot hint to a stuck learner after their delay, and a pair made starts the wait again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    useMode('AUTOMATIC')
+    await useMode('AUTOMATIC')
     const wrapper = mountMatching()
     expect(wrapper.find('[data-testid="class-hint-offer"]').exists()).toBe(false)
 
@@ -163,7 +167,7 @@ describe('ClassMatching', () => {
   })
 
   it('shows the hint for the first word not paired yet, with the AI note, and lets the learner report it', async () => {
-    useMode('ON_REQUEST')
+    await useMode('ON_REQUEST')
     api.matchingHint.mockResolvedValue({ wordId: 1, meaning: 'mum' })
     aiHelperApi.report.mockResolvedValue(undefined)
     const wrapper = mountMatching()
@@ -205,15 +209,15 @@ describe('ClassMatching', () => {
   })
 
   it('offers no hint when the lesson does not allow hints or the learner turned them off', async () => {
-    useMode('ON_REQUEST')
+    await useMode('ON_REQUEST')
     expect(mountMatching(false).find('[data-testid="class-hint-offer"]').exists()).toBe(false)
 
-    useMode('OFF')
+    await useMode('OFF')
     expect(mountMatching(true).find('[data-testid="class-hint-offer"]').exists()).toBe(false)
   })
 
   it('keeps the hint tied to the selected word when requests finish out of order', async () => {
-    useMode('ON_REQUEST')
+    await useMode('ON_REQUEST')
     const first = deferred<{ wordId: number; meaning: string }>()
     api.matchingHint.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ wordId: 2, meaning: 'dad' })
     const wrapper = mountMatching()
@@ -231,7 +235,7 @@ describe('ClassMatching', () => {
   })
 
   it('keeps the hint offer available when the requested word was paired before its hint arrived', async () => {
-    useMode('ON_REQUEST')
+    await useMode('ON_REQUEST')
     const pending = deferred<{ wordId: number; meaning: string }>()
     api.matchingHint.mockReturnValueOnce(pending.promise)
     const wrapper = mountMatching()
@@ -252,7 +256,7 @@ describe('ClassMatching', () => {
   })
 
   it('says when a check fails, and clears it when the next check starts; a failed hint says so in place', async () => {
-    useMode('ON_REQUEST')
+    await useMode('ON_REQUEST')
     api.checkMatching.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(BOTH_WRONG)
     api.matchingHint.mockRejectedValueOnce(new Error('offline'))
     const wrapper = mountMatching()
@@ -278,7 +282,7 @@ describe('ClassMatching', () => {
 
   it('drops a failed hint’s message once a pair is made, as the offer then waits again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    useMode('AUTOMATIC')
+    await useMode('AUTOMATIC')
     api.matchingHint.mockRejectedValueOnce(new Error('offline'))
     const wrapper = mountMatching()
     await vi.advanceTimersByTimeAsync(4000)
@@ -291,6 +295,28 @@ describe('ClassMatching', () => {
     expect(wrapper.text()).not.toContain('The hint could not be loaded.')
   })
 
+  it('refreshes other tabs even if the learner left before the correct board was confirmed', async () => {
+    const pending = deferred<ActivityOutcome>()
+    api.checkMatching.mockReturnValueOnce(pending.promise)
+    const wrapper = mountMatching()
+    await pair(wrapper, 1, 'mum')
+    await pair(wrapper, 2, 'dad')
+    wrapper.unmount()
+    pending.resolve({ done: true, pairs: [], lessonCompletedNow: true })
+    await flushPromises()
+    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
+    expect(wrapper.emitted('outcome')).toBeUndefined()
+  })
+
+  it('does not request a hint for a board from another session', async () => {
+    await useMode('ON_REQUEST')
+    api.matchingHint.mockResolvedValue({ wordId: 1, meaning: 'mum' })
+    const wrapper = mountMatching()
+    setAccessToken('other-session')
+    await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
+    expect(api.matchingHint).not.toHaveBeenCalled()
+  })
+
   it('ignores a matching result returned after the learner signed out', async () => {
     setAccessToken('first-learner')
     const checked = deferred<ActivityOutcome>()
@@ -301,6 +327,7 @@ describe('ClassMatching', () => {
     setAccessToken(null)
     checked.resolve({ done: true, pairs: [], lessonCompletedNow: true })
     await flushPromises()
+    expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
     expect(wrapper.emitted('outcome')).toBeUndefined()
     expect(wrapper.emitted('busy')?.at(-1)).toEqual([false])
   })
@@ -337,7 +364,7 @@ describe('ClassMatching', () => {
   })
 
   it('keeps Reported hint state across a wrong-check cycle and keeps the confirmation toast after completion', async () => {
-    useMode('ON_REQUEST')
+    await useMode('ON_REQUEST')
     api.matchingHint.mockResolvedValue({ wordId: 1, meaning: 'mum' })
     aiHelperApi.report.mockResolvedValue({ id: 9 })
     api.checkMatching.mockResolvedValueOnce(BOTH_WRONG)

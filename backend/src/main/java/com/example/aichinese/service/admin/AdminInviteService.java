@@ -7,6 +7,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -102,13 +103,20 @@ public class AdminInviteService {
             Instant expectedSentAt) {
         User admin = currentAccount.lock(currentUser);
         String email = TextUtils.normalizeEmail(rawEmail);
-        Long id = receipts.run(operationId, admin.getId(), List.of("admin.invite", email), Long.class,
-                () -> sendInvite(admin, email, expectedSentAt));
-        return inviteRepository.findSummary(id)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND));
+        return receipts.runWithReference(operationId, admin.getId(),
+                Arrays.asList("admin.invite", email, expectedSentAt), SentInvite.class,
+                () -> sendInvite(admin, email, expectedSentAt),
+                sent -> new SentInvite(sent.id(), sent.sentAt()),
+                saved -> inviteRepository.findPendingById(saved.id(), LocalDateTime.now())
+                        .filter(current -> current.sentAt().equals(saved.sentAt()))
+                        .orElseThrow(() -> new ResponseStatusException(CONFLICT, INVITE_CHANGED)));
     }
 
-    private Long sendInvite(User admin, String email, Instant expectedSentAt) {
+    /** Resends reuse the row. Keep the exact sending in the receipt without storing an email or link. */
+    private record SentInvite(Long id, LocalDateTime sentAt) {
+    }
+
+    private AdminInviteResponse sendInvite(User admin, String email, Instant expectedSentAt) {
         emailProperties.requireLinkDelivery();
 
         AdminInvite invite = inviteRepository.findLockedByEmailAndAcceptedAtIsNull(email)
@@ -133,7 +141,7 @@ public class AdminInviteService {
         emailDispatcher.enqueueAdminInvite(email, admin, emailProperties.passwordPageLink("invite", rawToken));
         auditLogService.record(admin, "ADMIN_INVITE_SENT", new AuditTarget(TARGET_TYPE, invite.getId(), email), null,
                 "Admin requested an invitation email.");
-        return invite.getId();
+        return new AdminInviteResponse(invite.getId(), email, invite.getUpdatedAt());
     }
 
     /** Keeps the token so an admin can undo the cancellation before it expires. */

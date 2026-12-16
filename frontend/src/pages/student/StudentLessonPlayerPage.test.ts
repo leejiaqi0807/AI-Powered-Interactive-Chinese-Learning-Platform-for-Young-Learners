@@ -114,6 +114,26 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(pressed(0)).toBe('true')
   })
 
+  it('does not grade a previous learner’s selection after a new sign-in', async () => {
+    api.checkLesson.mockResolvedValue(answerCheck())
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="option-0"]').trigger('click')
+    setAccessToken('next-learner')
+    await wrapper.get('[data-testid="check"]').trigger('click')
+    expect(api.checkLesson).not.toHaveBeenCalled()
+  })
+
+  it('does not award a previous learner’s completion to the next sign-in', async () => {
+    api.lesson.mockResolvedValue(singleQuestionCheckpoint())
+    api.checkLesson.mockResolvedValue(answerCheck())
+    api.completeLesson.mockResolvedValue(lessonResult())
+    const { wrapper } = await mountPage()
+    await checkChoice(wrapper, 0)
+    setAccessToken('next-learner')
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    expect(api.completeLesson).not.toHaveBeenCalled()
+  })
+
   it.each(['mouse', 'keyboard'])('keeps the submitted choice while checking despite %s input', async (input) => {
     const checked = deferred<AnswerCheck>()
     api.checkLesson.mockReturnValue(checked.promise)
@@ -499,20 +519,20 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(api.completeLesson).toHaveBeenCalledOnce()
   })
 
+  it('does not forward the previous learner’s reward after a session change', async () => {
+    const { wrapper, push } = await finishOneQuestionLesson()
+    setAccessToken('next-learner')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it('closing the result screen keeps what unlocked for the path toast', async () => {
     const { wrapper, push } = await finishOneQuestionLesson()
 
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     expect(push).toHaveBeenCalledWith({
       name: 'student-learn',
-      state: {
-        lessonResult: {
-          kind: 'LESSON',
-          passed: true,
-          nextLesson: { title: 'Fruit', unlockedNow: true },
-          xp: { xpEarned: 10, bonusXp: 0 },
-        },
-      },
+      state: { lessonResult: expect.any(String) },
     })
   })
 

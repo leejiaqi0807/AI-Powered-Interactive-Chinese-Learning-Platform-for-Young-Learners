@@ -82,11 +82,11 @@ public class ClassContentSupport {
     }
 
     /** The class's units in order. */
-    public List<LearningModule> units(CoursePackage coursePackage) {
+    List<LearningModule> units(CoursePackage coursePackage) {
         return unitsByClass(List.of(coursePackage)).getOrDefault(coursePackage.getId(), List.of());
     }
 
-    public Map<Long, List<LearningModule>> unitsByClass(Collection<CoursePackage> classes) {
+    Map<Long, List<LearningModule>> unitsByClass(Collection<CoursePackage> classes) {
         if (classes.isEmpty()) {
             return Map.of();
         }
@@ -96,7 +96,7 @@ public class ClassContentSupport {
     }
 
     /** The lessons of the units (never revision copies), grouped by unit and in unit order. */
-    public Map<Long, List<Lesson>> lessonsByUnit(Collection<LearningModule> units) {
+    Map<Long, List<Lesson>> lessonsByUnit(Collection<LearningModule> units) {
         if (units.isEmpty()) {
             return Map.of();
         }
@@ -124,12 +124,12 @@ public class ClassContentSupport {
     }
 
     /** The working copy of a published lesson, while it has unpublished changes. */
-    public Optional<Lesson> revisionOf(Lesson lesson) {
+    Optional<Lesson> revisionOf(Lesson lesson) {
         return lessonRepository.findByRevisionOfId(lesson.getId());
     }
 
     /** The lesson's key phrases as the learner and the admin see them. */
-    public List<LessonResponses.KeyPhrase> keyPhraseViews(Long lessonId) {
+    List<LessonResponses.KeyPhrase> keyPhraseViews(Long lessonId) {
         return keyPhraseRepository.findByLessonIdInOrderBySortOrderAscIdAsc(List.of(lessonId)).stream()
                 .map(ClassContentSupport::keyPhraseView).toList();
     }
@@ -154,7 +154,7 @@ public class ClassContentSupport {
         return videoRepository.findByLessonIdAndActiveTrue(lessonId);
     }
 
-    public Map<Long, RecordedLessonVideo> videoByLesson(Collection<Long> lessonIds) {
+    Map<Long, RecordedLessonVideo> videoByLesson(Collection<Long> lessonIds) {
         if (lessonIds.isEmpty()) {
             return Map.of();
         }
@@ -163,7 +163,7 @@ public class ClassContentSupport {
     }
 
     /** Every activity of the lesson, in lesson order. */
-    public List<LessonActivity> activities(Long lessonId) {
+    List<LessonActivity> activities(Long lessonId) {
         return activitiesByLesson(List.of(lessonId)).getOrDefault(lessonId, List.of());
     }
 
@@ -176,7 +176,7 @@ public class ClassContentSupport {
         });
     }
 
-    public Map<Long, List<LessonActivity>> activitiesByLesson(Collection<Long> lessonIds) {
+    Map<Long, List<LessonActivity>> activitiesByLesson(Collection<Long> lessonIds) {
         if (lessonIds.isEmpty()) {
             return Map.of();
         }
@@ -188,7 +188,7 @@ public class ClassContentSupport {
         return all.stream().collect(Collectors.groupingBy(activity -> activity.getLesson().getId()));
     }
 
-    public Optional<? extends LessonActivity> findActivity(ClassActivityType type, Long id) {
+    Optional<? extends LessonActivity> findActivity(ClassActivityType type, Long id) {
         return switch (type) {
             case FLASHCARDS -> flashcardRepository.findById(id);
             case TRACING -> tracingExerciseRepository.findById(id);
@@ -196,18 +196,14 @@ public class ClassContentSupport {
         };
     }
 
-    public List<MatchingGameItem> matchingItems(Long gameId) {
+    List<MatchingGameItem> matchingItems(Long gameId) {
         return matchingGameItemRepository.findInDisplayOrder(gameId);
     }
 
-    /** The cards of a lesson's Flashcards activity, in order. */
-    public List<FlashcardItem> flashcardItems(Long flashcardId) {
-        return flashcardItemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(flashcardId);
-    }
-
     /** The cards of a Flashcards activity as the editor, the preview and the learner see them (and a revision compares). */
-    public List<LessonResponses.KeyPhrase> cardViews(Long flashcardId) {
-        return flashcardItems(flashcardId).stream().map(ClassContentSupport::cardView).toList();
+    List<LessonResponses.KeyPhrase> cardViews(Long flashcardId) {
+        return flashcardItemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(flashcardId).stream()
+                .map(ClassContentSupport::cardView).toList();
     }
 
     /** Batch-loads card views for multiple Flashcards activities in display order. */
@@ -257,7 +253,7 @@ public class ClassContentSupport {
                 .collect(Collectors.toMap(quiz -> quiz.getLesson().getId(), quiz -> quiz));
     }
 
-    public List<QuizQuestion> questions(Long quizId) {
+    List<QuizQuestion> questions(Long quizId) {
         return quizQuestionRepository.findInDisplayOrder(List.of(quizId));
     }
 
@@ -275,7 +271,7 @@ public class ClassContentSupport {
     }
 
     /** Activities in different tables can have the same numeric ID. */
-    public record ActivityKey(ClassActivityType type, Long id) {
+    record ActivityKey(ClassActivityType type, Long id) {
         static ActivityKey of(LessonActivity activity) {
             return new ActivityKey(typeOf(activity), activity.getId());
         }
@@ -299,13 +295,13 @@ public class ClassContentSupport {
         };
     }
 
-    /** Activities and quizzes learners see: published, inside a published lesson. */
-    public static boolean isLive(PublishableContent activityOrQuiz) {
+    /** Publication of this part only. Callers check lesson access separately. */
+    static boolean isLive(PublishableContent activityOrQuiz) {
         return activityOrQuiz.getContentStatus() == ContentStatus.PUBLISHED;
     }
 
     /** A lesson learners may open: published and not a working copy. */
-    public static boolean isLessonLive(Lesson lesson) {
+    static boolean isLessonLive(Lesson lesson) {
         return lesson.getContentStatus() == ContentStatus.PUBLISHED && lesson.getRevisionOf() == null;
     }
 }

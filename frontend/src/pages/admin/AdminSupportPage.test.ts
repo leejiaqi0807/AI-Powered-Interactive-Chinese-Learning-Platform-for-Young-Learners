@@ -129,6 +129,24 @@ describe('AdminSupportPage', () => {
     expect(wrapper.find('.data-notice[role="alert"]').exists()).toBe(false)
   })
 
+  it('keeps newer messages when an older solve arrives after reopening the same request', async () => {
+    const saved = deferred<SupportRequestDetail>()
+    supportApi.solve.mockReturnValueOnce(saved.promise)
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
+    await router.replace({ query: { request: '42' } })
+    const latest = detailOf(summary())
+    latest.messages.push({ ...latest.messages[0]!, id: 2, body: 'A newer reply' })
+    supportApi.get.mockResolvedValue(latest)
+    await router.replace({ query: { request: '41' } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('A newer reply')
+    saved.resolve(solved(summary()))
+    await flushPromises()
+    expect(wrapper.text()).toContain('A newer reply')
+    expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
+  })
+
   it('still refreshes the sidebar counts when the admin leaves before the change is saved', async () => {
     const change = deferred<SupportRequestDetail>()
     supportApi.solve.mockReturnValue(change.promise)

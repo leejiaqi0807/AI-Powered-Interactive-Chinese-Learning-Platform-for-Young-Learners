@@ -1,7 +1,9 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import type { learnApi, xpApi } from '@/api/learn'
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
 import { mountAtRoute } from '@/test/routes'
 import { learnPath, lessonResult, pathStop, today } from '@/test/learnFixtures'
@@ -28,6 +30,7 @@ function withUnit1(change: (unit: PathUnit) => PathUnit): LearnPath {
 
 const lockedStop = pathStop(14, 4, 'Numbers', { unlockAfter: 'Your name' })
 
+import { finishedLessonState } from './finishedLesson'
 import StudentLearnPage from './StudentLearnPage.vue'
 
 async function mountPage() {
@@ -377,19 +380,23 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.find('[data-testid="guidebook-1"]').exists()).toBe(true)
   })
 
-  it('points to an open checkpoint when no lesson is left before it', async () => {
+  it.each([false, true])('points to an open checkpoint even with later completions (%s)', async (laterDone) => {
     const path = learnPath()
-    const [level1, ...rest] = path.levels
-    const units = level1!.units.map((unit) => ({
+    const [level1, second] = path.levels
+    const done = (unit: PathUnit): PathUnit => ({
       ...unit,
-      state: 'DONE' as const,
+      state: 'DONE',
       completedCount: unit.lessonCount,
-      lessons: unit.lessons.map((stop) => ({ ...stop, state: 'DONE' as const, current: false })),
-    }))
+      lessons: unit.lessons.map((stop) => ({ ...stop, state: 'DONE', current: false })),
+    })
+    const units = level1!.units.map(done)
     api.path.mockResolvedValue({
       ...path,
       nextLesson: null,
-      levels: [{ ...level1!, units, checkpoint: { ...level1!.checkpoint!, state: 'AVAILABLE' as const } }, ...rest],
+      levels: [
+        { ...level1!, units, checkpoint: { ...level1!.checkpoint!, state: 'AVAILABLE' } },
+        laterDone ? { ...second!, locked: false, units: second!.units.map(done) } : second!,
+      ],
     })
     const wrapper = await mountPage()
 
@@ -400,6 +407,8 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.get('[data-testid="checkpoint-start"]').text()).toBe('Start · +50 XP')
     expect(wrapper.get('[data-testid="daily-goal"] .learn-goal-hint').text()).toBe('10 XP to go today.')
     expect(wrapper.get('[data-testid="checkpoint"]').classes()).toContain('is-available')
+    expect(wrapper.get('.learn-path-header h2').text()).toBe('HSK 1 (Basic)')
+    expect(wrapper.get('.learn-path-header').text()).toContain('Unit 2')
   })
 
   it('shows the remaining XP when future lesson rewards cannot be inferred from the next lesson', async () => {
@@ -478,24 +487,32 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(loading.findAll('button')).toHaveLength(0)
   })
 
+  it('discards a completion from another session while preserving router state', async () => {
+    window.history.replaceState({ ...finishedLessonState(lessonResult()), position: 7 }, '')
+    setAccessToken('another-student')
+    const wrapper = await mountPage()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    expect(window.history.state.position).toBe(7)
+  })
+
   it('says in a toast what the lesson just finished earned and unlocked, once, and pops the new level in', async () => {
     window.history.replaceState(
-      { lessonResult: lessonResult({ nextLesson: { title: 'Your name', unlockedNow: true } }) },
+      finishedLessonState(lessonResult({ nextLesson: { title: 'Your name', unlockedNow: true } })),
       '',
     )
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Lesson complete: +10 XP. “Your name” is unlocked.')
     expect(wrapper.get('[data-testid="level-13"]').element.closest('.learn-level')!.classList).toContain('is-new')
-    expect((window.history.state as { lessonResult?: unknown }).lessonResult).toBeUndefined()
+    expect((await mountPage()).find('[data-testid="toast"]').exists()).toBe(false)
     // A toast, not a banner above the map: the map keeps its height.
     expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
 
   it('does not call a checkpoint that was not passed done', async () => {
     window.history.replaceState(
-      {
-        lessonResult: lessonResult({
+      finishedLessonState(
+        lessonResult({
           kind: 'CHECKPOINT',
           passed: false,
           passPercent: 70,
@@ -503,29 +520,40 @@ describe('StudentLearnPage (Learn level map)', () => {
           nextLesson: null,
           xp: { ...lessonResult().xp, xpEarned: 0, newBadges: [] },
         }),
-      },
+      ),
       '',
     )
     const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
-    expect((window.history.state as { lessonResult?: unknown }).lessonResult).toBeUndefined()
   })
 
   it('announces a passed checkpoint as passed', async () => {
     window.history.replaceState(
-      {
-        lessonResult: lessonResult({
+      finishedLessonState(
+        lessonResult({
           kind: 'CHECKPOINT',
           passPercent: 70,
           nextLesson: null,
         }),
-      },
+      ),
       '',
     )
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Checkpoint passed: +10 XP.')
+  })
+
+  it('keeps today visible with a retry when a progress refresh fails', async () => {
+    const wrapper = await mountPage()
+    api.today.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(today({ todayXp: 28 }))
+    receiveProgressChange('progress:changed')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="daily-goal"]').text()).toContain('20 / 30 XP')
+    await wrapper.get('[data-testid="today-error"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="today-error"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="daily-goal"]').text()).toContain('28 / 30 XP')
   })
 
   it('shows a retryable error in the rail when today summary fails to load', async () => {

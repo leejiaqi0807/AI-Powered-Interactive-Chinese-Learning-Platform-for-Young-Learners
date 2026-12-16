@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 
 import { setAccessToken } from '@/api/http'
+import { refreshPlatformDay } from '@/composables/useProgressRefresh'
 import { setLocale } from '@/plugins/i18n'
 import { testRouter, mountAtRoute } from '@/test/routes'
 import { itemAt } from '@/test/itemAt'
@@ -171,6 +172,7 @@ describe('StudentSetupPage', () => {
     expect(payload.levelCheck).toEqual({
       selfLevel: 'NOT_SURE',
       skipped: false,
+      runToken: 'signed-result',
       answers: [{ questionId: 1, optionId: 12 }],
     })
 
@@ -178,7 +180,7 @@ describe('StudentSetupPage', () => {
     const result = wrapper.get('[data-testid="plan-result"]')
     expect(result.text()).toContain('Travel to Shanghai')
     expect(result.text()).toContain('AI-assisted summary. AI can make mistakes. Is this right?')
-    expect(result.text()).toContain('You can already')
+    expect(result.text()).toContain('Topics with correct answers')
     expect(result.text()).toContain('1–2 hours a day')
     await primary(wrapper)
     expect(wrapper.get('[data-testid="plan-path"]').text()).toContain('Learn · Unit 1 · Say hello')
@@ -1026,6 +1028,26 @@ describe('StudentSetupPage', () => {
     expect(api.build.mock.calls[1]![0].goal.deadline).toBeNull()
     expect(api.build.mock.calls[1]![0].levelCheck.skipped).toBe(false)
     expect(api.build.mock.calls[1]![0].levelCheck.answers).toEqual([{ questionId: 1, optionId: 12 }])
+  })
+
+  it('asks for a new date if it expires during the check and preserves the signed placement', async () => {
+    api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone({ runToken: 'signed' }))
+    const { wrapper } = await mountPage()
+    await completeLevelCheck(wrapper)
+    api.options.mockResolvedValue({ ...planOptions(), today: '2026-07-18' })
+    refreshPlatformDay()
+    await flushPromises()
+    await primary(wrapper)
+    await primary(wrapper)
+    expect(api.build).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="date-field"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="date-none"]').trigger('click')
+    await primary(wrapper)
+    await primary(wrapper)
+    await primary(wrapper)
+    expect(api.next).toHaveBeenCalledTimes(2)
+    expect(api.build.mock.calls[0]![0].levelCheck.runToken).toBe('signed')
   })
 
   it('opens the date picker instead of submitting an expired date when Build it again detects day rollover', async () => {

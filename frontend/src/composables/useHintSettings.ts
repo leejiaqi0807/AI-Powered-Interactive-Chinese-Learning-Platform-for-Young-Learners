@@ -59,15 +59,11 @@ export function reloadHintSettings(): Promise<void> {
   return fetchSettings(current)
 }
 
-function rememberSettings(changed: HintSettings, expectedSession: number): boolean {
-  const currentSession = getAuthSessionVersion()
-  if (currentSession !== expectedSession) return false
+function rememberSettings(changed: HintSettings): void {
   // A saved setting supersedes an earlier GET even if its response is still in flight.
   pending = null
   failed.value = false
-  loadedForSession = currentSession
   settings.value = changed
-  return true
 }
 
 // Account can unmount and reopen during a write. Keep both the lock and reconciliation with the shared settings.
@@ -79,12 +75,14 @@ async function saveMode(mode: HintMode): Promise<HintSettings | null> {
   const current = () => activeSave.value === request && session === getAuthSessionVersion()
   try {
     const saved = await hintApi.setMode(mode)
-    return current() && rememberSettings(saved, session) ? saved : null
+    if (!current()) return null
+    rememberSettings(saved)
+    return saved
   } catch (reason) {
     if (!current()) return null
     const confirmed = await hintApi.settings().catch(() => null)
     if (!current()) return null
-    if (confirmed) rememberSettings(confirmed, session)
+    if (confirmed) rememberSettings(confirmed)
     if (confirmed?.mode === mode && isWriteOutcomeUnknown(reason)) return confirmed
     throw reason
   } finally {
@@ -108,7 +106,6 @@ export function useHintSettings() {
     failed: readonlyFailed,
     saving,
     saveMode,
-    remember: (changed: HintSettings, expectedSession = session) => rememberSettings(changed, expectedSession),
     reload: reloadHintSettings,
   }
 }

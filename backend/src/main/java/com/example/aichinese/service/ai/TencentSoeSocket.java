@@ -15,8 +15,10 @@ import java.util.concurrent.TimeoutException;
 import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 
 import jakarta.annotation.PreDestroy;
 
@@ -40,10 +42,12 @@ class TencentSoeSocket implements AutoCloseable {
 
     private HttpClient client;
     private boolean closed;
-    private final ObjectMapper mapper;
+    private final ObjectReader frameReader;
 
     TencentSoeSocket(ObjectMapper mapper) {
-        this.mapper = mapper;
+        // Both the frame and a string-encoded result must describe one unambiguous assessment.
+        frameReader = mapper.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
+                DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     }
 
     private synchronized HttpClient httpClient() {
@@ -235,7 +239,7 @@ class TencentSoeSocket implements AutoCloseable {
 
         private void readMessage() {
             try {
-                JsonNode frame = mapper.readTree(message.toString());
+                JsonNode frame = frameReader.readTree(message.toString());
                 JsonNode codeNode = frame == null ? null : frame.get("code");
                 if (codeNode == null) {
                     failed(new ProtocolFailure("missing_code"));
@@ -254,7 +258,7 @@ class TencentSoeSocket implements AutoCloseable {
                 boolean finished = "1".equals(frame.path("final").asText());
                 JsonNode latest = frame.path("result");
                 if (latest.isTextual()) {
-                    latest = mapper.readTree(latest.textValue());
+                    latest = frameReader.readTree(latest.textValue());
                 }
                 if (latest != null && latest.isObject() && !latest.isEmpty()
                         && (finished || !latest.hasNonNull("SentenceId") || "-1".equals(latest.path("SentenceId").asText()))) {

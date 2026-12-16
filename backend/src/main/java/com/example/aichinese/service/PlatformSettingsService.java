@@ -102,7 +102,7 @@ public class PlatformSettingsService {
     }
 
     private AuditLog lastSettingsChange() {
-        return auditLogRepository.findFirstByActionTypeOrderByCreatedAtDescIdDesc(SETTINGS_UPDATED_ACTION).orElse(null);
+        return auditLogRepository.findFirstByActionTypeOrderByIdDesc(SETTINGS_UPDATED_ACTION).orElse(null);
     }
 
     private AdminAiSettingsResponse aiSettingsResponse(EditableSettings settings, AuditLog lastChange) {

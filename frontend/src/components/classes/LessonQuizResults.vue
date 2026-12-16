@@ -45,7 +45,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
@@ -69,6 +69,15 @@ const { items, displayedPage, totalPages, totalItems, goToPage } = useServerPage
 })
 const label = computed(() =>
   t('studentClasses.lesson.history', { count: history.data.value?.totalItems ?? props.quiz.attemptCount }),
+)
+
+watch(
+  () => props.quiz.attemptCount,
+  (count) => {
+    history.replace(null)
+    if (count < 2) expanded.value = false
+    if (expanded.value) goToPage(0)
+  },
 )
 
 function toggle(): void {

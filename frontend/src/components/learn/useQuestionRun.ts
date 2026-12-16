@@ -32,6 +32,9 @@ interface QuestionRunOptions<TResult> {
  * and the keys on the document (1–9 pick an answer, Enter checks it or goes on).
  */
 export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
+  // Answers belong to the session that opened the player, even if the user changes before Check.
+  const session = getAuthSessionVersion()
+  const sameSession = () => session === getAuthSessionVersion()
   const index = ref(0)
   const answer = ref<string | null>(null)
   const check = shallowRef<AnswerCheck | null>(null)
@@ -56,16 +59,15 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   /** The batch itself identifies a run. Reset and unmount detach all of its pending replies. */
   async function send(action: QuestionAnswer | 'result'): Promise<void> {
     const current = question.value
-    if (!current || busy.value || result.value !== null) return
+    if (!current || busy.value || result.value !== null || !sameSession()) return
     const batch = answers
-    const session = getAuthSessionVersion()
-    const isCurrent = () => answers === batch && session === getAuthSessionVersion()
+    const isCurrent = () => answers === batch && sameSession()
     pending.value = action === 'result' ? 'result' : 'answer'
     failure.value = null
     try {
       if (action === 'result') {
         const saved = await completion.send(batch, (key) => options.saveResult(batch, key))
-        if (saved === null || session !== getAuthSessionVersion()) return
+        if (saved === null || !sameSession()) return
         notifyProgressChanged()
         if (batch === answers) {
           resultUnconfirmed.value = false
@@ -160,6 +162,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     resultUnconfirmed,
     actionError,
     actionErrorStatus,
+    sameSession,
     hasProgress: () => index.value > 0 || check.value !== null || answer.value !== null || busy.value,
     question,
     isLast,

@@ -228,6 +228,7 @@ const {
   savingResult,
   resultUnconfirmed,
   actionError,
+  sameSession,
   hasProgress,
   question,
   isLast,
@@ -311,6 +312,7 @@ function finish(): void {
 }
 
 function goToPath(): void {
+  if (!sameSession()) return
   rankingUp.value = false
   openPage({ name: 'student-learn', state: finishedLessonState(result.value) })
 }

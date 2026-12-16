@@ -196,10 +196,10 @@ import { usePageActive, usePageNavigation } from '@/composables/usePageNavigatio
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
-import { useStaleGuard } from '@/composables/useStaleGuard'
+import { useRecordGuard, useStaleGuard } from '@/composables/useStaleGuard'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { studentSupportMessages } from '@/plugins/studentSupportMessages'
-import type { SupportStatus, SupportTopic } from '@/types/ops'
+import type { LearnerConversation, SupportStatus, SupportTopic } from '@/types/ops'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { openFileDownload } from '@/utils/download'
 import { formatDate, formatDateTime } from '@/utils/format'
@@ -257,7 +257,7 @@ onDataChange(['resume'], () => {
 const { failure, error } = useRequestFailure((reason, fallback) =>
   isWriteOutcomeUnknown(reason) ? (fallback ?? t('inbox.retry')) : resolveApiError(reason),
 )
-watch(selected, () => {
+const guardSelection = useRecordGuard(selected, () => {
   screenshotError.value = null
   confirming.value = false
   failure.value = null
@@ -282,17 +282,26 @@ function refresh() {
 async function openScreenshot(messageId: number) {
   const target = selected.value
   if (!target || opening.has(messageId)) return
-  const stale = guardRequest()
-  const cancelled = () => stale() || selected.value !== target
+  const current = guardSelection()
   opening.add(messageId)
   screenshotError.value = null
   try {
-    await openFileDownload(() => supportApi.screenshot(target, messageId), 'screenshot', cancelled)
+    await openFileDownload(
+      () => supportApi.screenshot(target, messageId),
+      'screenshot',
+      () => !current(),
+    )
   } catch {
-    if (!cancelled()) screenshotError.value = messageId
+    if (current()) screenshotError.value = messageId
   } finally {
     opening.delete(messageId)
   }
+}
+
+function applyReceipt(updated: LearnerConversation, current: () => boolean) {
+  if (selected.value !== updated.request.number) return
+  if (current()) thread.replace(updated)
+  else void thread.reload()
 }
 
 async function closeRequest() {
@@ -301,6 +310,7 @@ async function closeRequest() {
   const version = conversation.value?.request.updatedAt
   if (!target || !messageId || !version || !canClose.value || busy.value) return
   const stale = guardRequest()
+  const current = guardSelection()
   sending.value = true
   failure.value = null
   try {
@@ -310,14 +320,14 @@ async function closeRequest() {
       target,
     )
     if (stale()) return
-    if (selected.value === target) thread.replace(updated)
+    applyReceipt(updated, current)
     void list.reload()
   } catch (reason) {
     if (stale() || selected.value !== target) return
     if (apiErrorStatus(reason) === 409 || isWriteOutcomeUnknown(reason)) {
       void list.reload()
       await thread.reload()
-      if (stale() || selected.value !== target || conversation.value?.request.status === 'SOLVED') return
+      if (!current() || conversation.value?.request.status === 'SOLVED') return
     }
     failure.value = { reason, fallback: () => t('inbox.closeError') }
   } finally {
@@ -333,6 +343,7 @@ async function submit() {
   const message = body.value.trim()
   if (sending.value || !message || (target ? !canReply.value : !subject.value.trim())) return
   const stale = guardRequest()
+  const current = guardSelection()
   sending.value = true
   failure.value = null
   try {
@@ -347,7 +358,7 @@ async function submit() {
       )
       if (stale()) return
       clearDraft(target)
-      if (selected.value === target) thread.replace(updated)
+      applyReceipt(updated, current)
       showToast(t('inbox.sent'))
     } else {
       const payload = {
@@ -364,7 +375,7 @@ async function submit() {
       hasScreenshot.value = false
       page.value = 0
       showToast(t('inbox.received', { number: result.number }))
-      if (active.value && !selected.value) openPage({ name: 'student-support', query: { request: result.number } })
+      if (active.value && current()) openPage({ name: 'student-support', query: { request: result.number } })
     }
     void list.reload()
   } catch (reason) {

@@ -2,7 +2,6 @@ package com.example.aichinese.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -52,6 +51,7 @@ class SchemaResetTests {
 
     @Test
     void emptiesTheDatabaseItIsFor() throws Exception {
+        database.jdbc().execute("CREATE TABLE `legacy``data` (id bigint PRIMARY KEY)");
         new SchemaResetConfig.SchemaReset(database.dataSource(), database.name()).emptyDatabase();
 
         assertThat(tables()).isEmpty();
@@ -66,12 +66,26 @@ class SchemaResetTests {
                 Statement statement = spy(connection.createStatement())) {
             doReturn(connection).when(source).getConnection();
             doReturn(statement).when(connection).createStatement();
-            doThrow(new SQLException("drop denied")).when(statement).execute("DROP TABLE `users`");
+            doThrow(new SQLException("drop denied")).when(statement)
+                    .execute("DROP TABLE `" + database.name() + "`.`users`");
 
             assertThatThrownBy(() -> new SchemaResetConfig.SchemaReset(source, database.name()).emptyDatabase())
                     .isInstanceOf(SQLException.class)
                     .hasMessage("drop denied");
             assertThat(database.jdbc().queryForObject("select @@foreign_key_checks", Integer.class)).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void refusesToDropTablesAfterTheSessionSwitchesDatabase() {
+        try (MySqlSchema other = MySqlSchema.recreate("_schema_check")) {
+            other.jdbc().execute("CREATE TABLE users (id bigint PRIMARY KEY)");
+            database.jdbc().execute("USE `" + other.name() + "`");
+
+            assertThatThrownBy(() -> new SchemaResetConfig.SchemaReset(database.dataSource(), database.name()).emptyDatabase())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining(other.name());
+            assertThat(tables()).containsExactly("users");
         }
     }
 

@@ -2,16 +2,21 @@
   <div class="page-stack">
     <h1 class="sr-only">{{ t('adminAi.settingsTitle') }}</h1>
     <AdminAiTabs />
-    <DataNotice :error="conflict ? t('adminAi.editConflict') : actionError">
+    <DataNotice :error="conflict ? (settingsResource.error.value ?? t('adminAi.editConflict')) : actionError">
       <template v-if="conflict" #actions>
-        <button type="button" class="btn btn-secondary btn-sm" @click="settingsResource.reload">
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          :disabled="settingsResource.pending.value"
+          @click="settingsResource.reload"
+        >
           {{ t('adminAi.loadSaved') }}
         </button>
       </template>
     </DataNotice>
 
     <ResourcePanel
-      v-if="settingsResource.loading.value || settingsResource.error.value"
+      v-if="!settings"
       heading-tag="h2"
       :resource="settingsResource"
       :loading-title="t('adminAi.settingsLoading')"
@@ -38,7 +43,7 @@
           v-model="form.aiNoticeText"
           class="textarea"
           rows="3"
-          :disabled="saving"
+          :disabled="saving || settingsResource.pending.value"
           required
           :maxlength="MAX_NOTICE"
           :aria-invalid="noticeError ? 'true' : undefined"
@@ -71,7 +76,7 @@
                   class="switch"
                   type="checkbox"
                   role="switch"
-                  :disabled="saving"
+                  :disabled="saving || settingsResource.pending.value"
                 />
               </span>
             </li>

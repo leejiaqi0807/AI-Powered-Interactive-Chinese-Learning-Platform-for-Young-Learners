@@ -18,7 +18,7 @@
     </PageHeaderBlock>
 
     <ResourcePanel
-      v-if="resource.loading.value || (resource.error.value && !data)"
+      v-if="!data && (resource.loading.value || resource.error.value)"
       heading-tag="h2"
       :resource="resource"
       :loading-title="t('plan.page.loading')"
@@ -40,6 +40,7 @@
     </StatePanel>
 
     <template v-else>
+      <DataNotice :error="resource.error.value" @retry="refreshPlan" />
       <section class="panel plan-stats" :aria-label="t('plan.page.statsLabel')" data-testid="plan-stats">
         <div class="plan-stat">
           <p class="page-eyebrow">{{ t('plan.page.mandarinLevel') }}</p>
@@ -216,6 +217,7 @@ import { planApi } from '@/api/plan'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
@@ -252,7 +254,7 @@ import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
-import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useDeferredReload, useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { planPathBundle } from '@/plugins/planPathMessages'
@@ -305,28 +307,11 @@ const { isUnmounted, guardRequest } = useStaleGuard()
 
 // A background read must not replace the edit base or reset an optimistic class pick.
 const editing = computed(() => updating.value || rebuilding.value || picking.value)
-let refreshPending = false
-function refreshPlan() {
-  if (editing.value) refreshPending = true
-  else void resource.reload()
-}
+const refreshPlan = useDeferredReload(resource, editing)
 onDataChange(['progress', 'study', 'ai', 'day', 'resume'], refreshPlan)
 onDataChange(['day'], () => {
   if (updating.value && !rebuilding.value) void options.refresh()
 })
-watch(
-  editing,
-  (busy) => {
-    if (busy && resource.pending.value && data.value) {
-      resource.replace(data.value)
-      refreshPending = true
-    } else if (!busy && refreshPending) {
-      refreshPending = false
-      void resource.reload()
-    }
-  },
-  { flush: 'sync' },
-)
 
 /** The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it (S12.11). */
 const baselineDraft = computed(() =>
@@ -458,10 +443,13 @@ function closeUpdate(): void {
 async function discardChanges(): Promise<void> {
   discarding.value = false
   await nextTick()
-  updating.value = false
-  if (unconfirmed.value && !isUnmounted()) {
-    await resource.clearAndReload()
+  if (isUnmounted()) return
+  if (unconfirmed.value) {
+    // Drop the uncertain version and share the single refresh queued for the end of editing.
+    resource.replace(null)
+    refreshPlan()
   }
+  updating.value = false
 }
 
 function rebuild(): void {

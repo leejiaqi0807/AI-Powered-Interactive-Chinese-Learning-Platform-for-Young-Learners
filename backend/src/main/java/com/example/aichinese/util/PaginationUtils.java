@@ -54,4 +54,11 @@ public final class PaginationUtils {
         long total = query.apply(PageRequest.of(0, 1)).getTotalElements();
         return new PageImpl<>(List.of(), requested, total);
     }
+
+    /** Tab counts already supplied the total. Skip out-of-range offsets and avoid a second count query. */
+    public static <T> Page<T> readPage(Pageable requested, long total, Function<Pageable, List<T>> query) {
+        long offset = requested.getOffset();
+        List<T> items = offset < total && offset <= Integer.MAX_VALUE ? query.apply(requested) : List.of();
+        return new PageImpl<>(items, requested, total);
+    }
 }

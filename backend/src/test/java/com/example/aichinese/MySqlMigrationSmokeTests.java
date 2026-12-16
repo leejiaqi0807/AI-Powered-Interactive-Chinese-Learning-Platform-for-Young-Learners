@@ -186,6 +186,12 @@ class MySqlMigrationSmokeTests {
         // Composite covering index column orders.
         assertThat(indexColumns("level_check_questions", "idx_level_check_questions_pick"))
                 .containsExactly("publish_status", "mandarin_level", "difficulty", "skill", "id");
+        assertThat(jdbcTemplate.queryForList("""
+                select concat(column_name, ':', collation) from information_schema.statistics
+                where table_schema = database() and table_name = 'learning_mistakes' and index_name = 'idx_mistake_rotation'
+                order by seq_in_index
+                """, String.class)).containsExactly(
+                        "student_id:A", "cleared_at:A", "last_reviewed_at:A", "sure_wrong:D", "last_wrong_at:A", "id:A");
         assertThat(indexColumns("ai_chat_messages", "idx_ai_chat_messages_session_id"))
                 .containsExactly("session_id", "id");
         assertThat(indexColumns("support_messages", "idx_support_messages_request_id"))
@@ -252,6 +258,13 @@ class MySqlMigrationSmokeTests {
                 values (1, 0, ?, ?, 1, 20, 'AUTOMATIC', 'COMPLETED', 0)
                 """, at, at);
         jdbc.update("""
+                insert into learning_mistakes (student_id, mistake_source, item_ref, source_title, answer_kind,
+                    question_kind, meaning, choices, answer, your_answer, wrong_count, last_wrong_at, sure_wrong,
+                    still_learning, created_at, updated_at)
+                values (1, 'LEARN', 'LEARN#2', 'Greetings', 'CHOICE', 'HANZI', 'Hello',
+                    '[{"text":"你好"},{"text":"再见"}]', '你好', '再见', 3, ?, true, false, ?, ?)
+                """, at, at, at);
+        jdbc.update("""
                 insert into xiaomei_memory_notes (student_user_id, plan_reason, forgotten_at, created_at, updated_at)
                 values (1, 'TRAVEL', ?, ?, ?)
                 """, at, at, at);
@@ -282,6 +295,11 @@ class MySqlMigrationSmokeTests {
     }
 
     private static void assertUpgradedRecords(JdbcTemplate jdbc, LocalDateTime at) {
+        assertThat(jdbc.queryForObject("""
+                select count(*) from learning_mistakes
+                where student_id = 1 and item_ref = 'LEARN#2' and answer = '你好' and your_answer = '再见'
+                  and wrong_count = 3 and sure_wrong and last_wrong_at = ? and last_reviewed_at is null
+                """, Long.class, at)).isOne();
         assertThat(jdbc.queryForObject("""
                 select count(*) from xiaomei_memory_notes
                 where student_user_id = 1 and plan_reason = 'TRAVEL' and forgotten_at = ?

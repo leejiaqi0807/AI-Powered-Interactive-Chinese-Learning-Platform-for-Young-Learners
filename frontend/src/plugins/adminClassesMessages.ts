@@ -33,6 +33,7 @@ export const adminClassesMessages = {
       title: 'New class',
       subtitle: 'It starts as a draft.',
       create: 'Create class',
+      created: '“{title}” created.',
       error: 'The class could not be created.',
     },
     form: {
@@ -177,6 +178,7 @@ export const adminClassesMessages = {
       title: 'Kelas baharu',
       subtitle: 'Ia bermula sebagai draf.',
       create: 'Cipta kelas',
+      created: '“{title}” telah dicipta.',
       error: 'Kelas tidak dapat dicipta.',
     },
     form: {
@@ -319,6 +321,7 @@ export const adminClassesMessages = {
       title: '新建课堂',
       subtitle: '课堂先保存为草稿。',
       create: '创建课堂',
+      created: '课堂“{title}”已创建。',
       error: '无法创建课堂。',
     },
     form: {

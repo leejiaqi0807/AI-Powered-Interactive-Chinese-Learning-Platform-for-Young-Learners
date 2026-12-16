@@ -389,14 +389,14 @@ public class ClassQuizService {
                             ? null
                             : answer.getSelectedOption().getFeedback()));
         }
-        // The best of the quiz's submitted attempts, this one on a tie, and its right answers out of its questions (every
-        // question had an answer when it was submitted).
+        // Equal percentages can come from different numbers of correct answers on a weighted quiz.
+        // Follow the same newest-on-tie attempt as the lesson card.
         int percent = ClassProgressService.attemptPercent(attempt);
         var history = progress.quizHistory(attempt.getStudent(), state.quiz());
         int bestPercent = percent;
         int bestCorrect = correctCount;
         int bestTotal = contents.questions().size();
-        if (history.bestPercent() != null && history.bestPercent() > percent) {
+        if (history.bestAttemptId() != null && !history.bestAttemptId().equals(attempt.getId())) {
             bestPercent = history.bestPercent();
             var counts = answerRepository.countAnswers(history.bestAttemptId());
             bestCorrect = counts.getCorrect();

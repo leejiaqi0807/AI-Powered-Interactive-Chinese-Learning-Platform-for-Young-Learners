@@ -1,6 +1,7 @@
 package com.example.aichinese.security;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.UUID;
 
@@ -11,6 +12,8 @@ import org.springframework.util.StringUtils;
 
 import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.repository.UserRepository;
+import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.util.TextUtils;
 
 import io.jsonwebtoken.Claims;
@@ -32,11 +35,13 @@ public class JwtService {
     private static final String CLAIM_SESSION_ID = "sid";
 
     private final SecurityProperties securityProperties;
+    private final UserRepository users;
     private final SecretKey signingKey;
     private final JwtParser parser;
 
-    public JwtService(SecurityProperties securityProperties) {
+    public JwtService(SecurityProperties securityProperties, UserRepository users) {
         this.securityProperties = securityProperties;
+        this.users = users;
         byte[] keyBytes = securityProperties.secret().getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < MINIMUM_SECRET_BYTES) {
             throw new IllegalStateException("JWT secret is too short. Use a secret with at least 32 characters/bytes.");
@@ -67,25 +72,35 @@ public class JwtService {
     }
 
     /** Attach a verified token's session only to the current, enabled account it was issued to. */
-    SecurityUserDetails verifiedPrincipal(Claims claims, SecurityUserDetails account) {
+    SecurityUserDetails verifiedPrincipal(Claims claims) {
+        String email;
+        String userId;
+        Long version;
+        Boolean persistent;
+        String sessionId;
+        Date expiration;
         try {
-            Date expiration = claims.getExpiration();
-            // Older access tokens still have to match the live session of this user in the JWT filter.
-            String userId = claims.get(CLAIM_USER_ID, String.class);
-            Long version = claims.get(CLAIM_SESSION_VERSION, Long.class);
-            Boolean persistent = claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class);
-            String sessionId = claims.get(CLAIM_SESSION_ID, String.class);
-            if (account.isEnabled() && expiration != null && expiration.after(new Date())
-                    && TextUtils.sameEmail(account.getUsername(), claims.getSubject())
-                    && (userId == null || userId.equals(account.getUserId().toString()))
-                    && version != null && version == account.getSessionVersion()
-                    && persistent != null && StringUtils.hasText(sessionId)) {
-                return account.withSession(persistent, sessionId);
-            }
+            email = TextUtils.normalizeEmail(claims.getSubject());
+            expiration = claims.getExpiration();
+            userId = claims.get(CLAIM_USER_ID, String.class);
+            version = claims.get(CLAIM_SESSION_VERSION, Long.class);
+            persistent = claims.get(CLAIM_PERSISTENT_SESSION, Boolean.class);
+            sessionId = claims.get(CLAIM_SESSION_ID, String.class);
         } catch (JwtException | IllegalArgumentException invalidClaim) {
-            // A missing or wrongly typed session claim cannot authenticate a request.
+            return null;
         }
-        return null;
+        if (!StringUtils.hasText(email) || !StringUtils.hasText(sessionId)
+                || version == null || persistent == null || expiration == null) {
+            return null;
+        }
+        // Older tokens without uid still have to match a live session belonging to this account.
+        User user = users.findSessionAccount(email, sessionId, LocalDateTime.now()).orElse(null);
+        if (user == null || !AccountGuards.isAvailable(user) || !expiration.after(new Date())
+                || version != user.getSessionVersion() || !TextUtils.sameEmail(email, user.getEmail())
+                || (userId != null && !userId.equals(user.getId().toString()))) {
+            return null;
+        }
+        return new SecurityUserDetails(user, persistent, sessionId);
     }
 
     /** Parses and verifies the signed token; throws {@link JwtException} or {@link IllegalArgumentException} if it is invalid. */

@@ -43,13 +43,21 @@
               class="progress-day"
               :class="`is-${cell.state}`"
               aria-haspopup="dialog"
+              :aria-current="cell.today ? 'date' : undefined"
               :title="cell.label"
               :aria-label="cell.label"
               @click="selectedDay = cell.key"
             >
               {{ cell.day }}
             </button>
-            <span v-else-if="cell" class="progress-day" :class="`is-${cell.state}`" role="img" :aria-label="cell.label">
+            <span
+              v-else-if="cell"
+              class="progress-day"
+              :class="`is-${cell.state}`"
+              role="img"
+              :aria-current="cell.today ? 'date' : undefined"
+              :aria-label="cell.label"
+            >
               <span aria-hidden="true">{{ cell.day }}</span>
             </span>
           </td>
@@ -93,21 +101,17 @@ import type { ProgressOverview } from '@/types/learn'
 import { calendarWeekdays, calendarWeeks, createDateFormatter, formatDate, parseDate } from '@/utils/format'
 
 /**
- * A month of the streak: every day the daily goal was reached is filled, today has a ring until it is, days still to
- * come are faded and missed days plain. Each day says its state in words, not only in colour. The default slot holds
- * the streak figure, on the row of the month.
+ * The ring marks today independently of XP earned and the daily goal. The default slot holds the streak figure.
  */
 const props = defineProps<{ calendar: ProgressOverview['calendar'] }>()
 const emit = defineEmits<{ month: [month: string] }>()
 
 const { t, locale } = useLocalMessages({ progress: progressMessages })
 
-type DayState = 'learned' | 'today' | 'learned-today' | 'partial' | 'missed' | 'future' | 'before'
+type DayState = 'learned' | 'today' | 'partial' | 'missed' | 'future' | 'before'
 
 const LABEL_KEYS: Partial<Record<DayState, string>> = {
   learned: 'progress.dayLearned',
-  'learned-today': 'progress.dayLearnedToday',
-  today: 'progress.dayToday',
   missed: 'progress.dayMissed',
   partial: 'progress.dayPartial',
 }
@@ -141,22 +145,24 @@ const weeks = computed(() => {
   return calendarWeeks(start, (date, day) => {
     const key = `${props.calendar.month}-${String(day).padStart(2, '0')}`
     const learned = goalDays.has(key)
+    const today = key === props.calendar.today
     const awards = props.calendar.xpByDay?.[key]
     let state: DayState
-    if (key === props.calendar.today) state = learned ? 'learned-today' : 'today'
-    else if (learned) state = 'learned'
+    if (learned) state = 'learned'
     else if (key > props.calendar.today) state = 'future'
     else if (key < props.calendar.joinedOn) state = 'before'
     else if (awards) state = 'partial'
-    else state = 'missed'
+    else state = today ? 'today' : 'missed'
     const dateLabel = formatDay(date)
+    const dayLabel = today ? t('progress.dayToday', { date: dateLabel }) : dateLabel
     const labelKey = LABEL_KEYS[state]
-    const status = labelKey ? t(labelKey, { date: dateLabel }) : dateLabel
+    const status = labelKey ? t(labelKey, { date: dayLabel }) : dayLabel
     const xp = awards ? Object.values(awards).reduce((sum, value) => sum + value, 0) : 0
     const title = t('progress.dayXp', { date: dateLabel, xp })
     return {
       key,
       day,
+      today,
       state,
       goalLabel: t(learned ? 'progress.legendLearned' : 'progress.legendPartial'),
       awards,
@@ -168,5 +174,5 @@ const weeks = computed(() => {
 const days = computed(() => weeks.value.flat())
 const hasXp = computed(() => days.value.some((cell) => cell?.awards))
 const hasPartial = computed(() => days.value.some((cell) => cell?.state === 'partial'))
-const selected = computed(() => days.value.find((cell) => cell?.key === selectedDay.value))
+const selected = computed(() => days.value.find((cell) => cell?.awards && cell.key === selectedDay.value))
 </script>

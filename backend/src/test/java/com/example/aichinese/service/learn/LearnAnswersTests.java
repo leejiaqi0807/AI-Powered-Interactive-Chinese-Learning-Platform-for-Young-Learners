@@ -43,7 +43,9 @@ class LearnAnswersTests {
     @ParameterizedTest
     @CsvSource({"我 昨天 很 忙, 昨天 我 很 忙", "今天 下午 我 去 学校, 我 今天 下午 去 学校",
             "我 昨天 去 了 学校, 昨天 我 去 了 学校", "下课 以后 我 回家, 我 下课 以后 回家",
-            "上课 以前 我 喝 咖啡, 我 上课 以前 喝 咖啡", "我 刚才 吃 了 饭, 刚才 我 吃 了 饭"})
+            "上课 以前 我 喝 咖啡, 我 上课 以前 喝 咖啡", "我 刚才 吃 了 饭, 刚才 我 吃 了 饭",
+            "我 八 点 上课, 八 点 我 上课", "我们 七 点 见, 七 点 我们 见", "你 明天 有空 吗, 明天 你 有空 吗",
+            "我 今天 不 能 去, 今天 我 不 能 去", "我 九点 才 到 车站, 九点 我 才 到 车站"})
     void translationAcceptsTheTimePhraseBeforeOrAfterTheSubjectWhileListeningRequiresTheSpokenOrder(
             String reference, String alternative) {
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, reference, alternative)).isTrue();
@@ -51,6 +53,18 @@ class LearnAnswersTests {
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.LISTEN_BUILD, alternative, reference)).isFalse();
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.LISTEN_BUILD, reference, alternative)).isFalse();
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, reference, "我 很 昨天 忙")).isFalse();
+    }
+
+    @Test
+    void mixingTilesNeverPresentsAnAcceptedAlternativeAsTheStartingOrder() {
+        List<String> answer = List.of("我", "昨天", "很", "忙");
+        // The shuffle can produce either the reference order (259) or its valid alternative (263).
+        for (long seed : List.of(259, 263)) {
+            var mixed = LearnAnswers.mixedTiles(answer, List.of(), seed);
+            assertThat(mixed).containsExactlyInAnyOrderElementsOf(answer);
+            assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, "我昨天很忙", String.join("", mixed)))
+                    .as("seed %d produced %s", seed, mixed).isFalse();
+        }
     }
 
     @Test

@@ -21,6 +21,12 @@ describe('CSV text', () => {
     )
   })
 
+  it('protects full-width operators and invisible prefixes without changing ordinary text or numbers', () => {
+    expect(toCsv([['＝1', '＋2', '－3', '＠name', '\u200b =4', '\u0085+5', ' 你好', -6]])).toBe(
+      "'＝1,'＋2,'－3,'＠name,'\u200b =4,'\u0085+5, 你好,-6\r\n",
+    )
+  })
+
   it('joins rows with CRLF and returns empty string for an empty dataset', () => {
     expect(toCsv([])).toBe('')
     expect(toCsv([['Metric', 'Value'], ['Users', 15], []])).toBe('Metric,Value\r\nUsers,15\r\n\r\n')

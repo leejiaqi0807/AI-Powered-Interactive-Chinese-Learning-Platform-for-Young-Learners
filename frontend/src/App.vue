@@ -2,9 +2,13 @@
   <p v-if="auth.unconfirmedLanguage" class="callout is-warning" role="alert">
     {{ t('chrome.languageSaveUnconfirmed') }}
   </p>
-  <main v-if="initialRouteFailed" id="main-content" class="initial-route-error">
+  <main v-if="initialRouteFailed || workspaceClosed" id="main-content" class="route-fallback">
     <h1 class="sr-only">MandarinSpark</h1>
+    <a v-if="workspaceClosed" class="btn btn-primary" :href="router.resolve({ name: 'auth' }).href">
+      {{ t('common.signIn') }}
+    </a>
     <StatePanel
+      v-else
       heading-tag="h2"
       tone="error"
       spacious
@@ -13,11 +17,11 @@
       @retry="reloadPage"
     />
   </main>
-  <RouterView v-else />
+  <RouterView v-else :key="route.meta.roles?.length ? auth.currentUser?.id : undefined" />
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 
@@ -29,6 +33,12 @@ const { t, locale } = useI18n({ useScope: 'global' })
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+
+// Drop private views and their cached drafts even if the next route is still loading or fails to open.
+const workspaceClosed = computed(() => {
+  const roles = route.meta.roles
+  return roles?.length && !roles.some((role) => auth.roles.includes(role))
+})
 
 // A failed initial lazy import leaves no layout to display an error. A later navigation can still use the current page.
 const initialRouteFailed = ref(false)
@@ -64,7 +74,7 @@ onBeforeUnmount(
 </script>
 
 <style scoped>
-.initial-route-error {
+.route-fallback {
   display: grid;
   min-height: 100dvh;
   place-items: center;

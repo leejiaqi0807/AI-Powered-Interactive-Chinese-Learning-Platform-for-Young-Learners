@@ -39,6 +39,33 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
     private QuizAttemptAnswerRepository answerRepository;
 
     @Test
+    void aWeightedTieUsesTheSameBestAttemptInTheLessonAndEveryReview() throws Exception {
+        var course = api.publishedClass(api.adminToken(), "Weighted retakes " + uniqueSuffix());
+        String token = api.registerStudent(uniqueEmail("weighted-tie"));
+        // Missing the ten-point first question costs as much as missing two five-point questions.
+        jdbc.update("update quiz_questions set points = 10 where quiz_id = ? and sort_order = 1", course.quizId());
+        var first = api.submitQuiz(token, course.quizId(), false, "hǎo");
+        assertThat(first.required("correctCount").asInt()).isEqualTo(4);
+        assertThat(first.required("percent").asInt()).isEqualTo(66);
+
+        long second = api.answerQuiz(token, course.quizId(), true, "other");
+        var thirdQuestion = api.startQuiz(token, course.quizId()).required("questions").get(2);
+        mockMvc.perform(api.saveAnswer(token, second, option(thirdQuestion, 1))).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(STUDENT + "/quiz-attempts/" + second + "/submit", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.correctCount").value(3))
+                .andExpect(jsonPath("$.data.percent").value(66));
+        mockMvc.perform(api.authGet(STUDENT + "/lessons/" + course.lessonId(), token))
+                .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(second));
+        mockMvc.perform(api.authGet(STUDENT + "/quiz-attempts/" + first.required("attemptId").asLong(), token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.correctCount").value(4))
+                .andExpect(jsonPath("$.data.bestPercent").value(66))
+                .andExpect(jsonPath("$.data.bestCorrect").value(3))
+                .andExpect(jsonPath("$.data.bestTotal").value(5));
+    }
+
+    @Test
     void lessonAndHistoryAgreeWhenScalingTheScoreWouldOverflowABigint() throws Exception {
         PublishedClass published = api.publishedClass(api.adminToken(), "Large scores " + uniqueSuffix());
         String token = api.registerStudent(uniqueEmail("wide-score"));

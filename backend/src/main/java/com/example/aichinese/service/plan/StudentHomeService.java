@@ -57,7 +57,7 @@ public class StudentHomeService {
         Optional<LearningPlan> plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(student.getId());
         PlanViewAssembler.Live live = assembler.live(student, plan.orElse(null));
         PlanResponses.Summary summary = plan.map(found -> assembler.summary(student, found, live)).orElse(null);
-        TodayResponse today = xpService.dailyProgress(student, live.today());
+        TodayResponse today = xpService.dailyProgress(student, live.goalWeek());
         HomeResponse.ClassLesson nextClass = enrolments.nextClassLesson(student.getId()).orElse(null);
         boolean firstTime = student.getTotalPoints() == 0 && live.path().completedLessons() == 0
                 && today.mistakesWaiting() == 0 && nextClass == null && enrolments.countVisibleClasses(student.getId()) == 0;
@@ -112,7 +112,9 @@ public class StudentHomeService {
                 phrase,
                 stops,
                 planned.map(LearningPlanStep::isQuickReview).orElse(false),
-                PlanCatalogue.remainingMinutes(unit),
+                unit.lessons().stream()
+                        .filter(stop -> stop.state() != StopState.DONE && stop.kind().countsAsLesson())
+                        .mapToInt(LearnPathResponse.Stop::minutes).sum(),
                 planned.isPresent());
     }
 

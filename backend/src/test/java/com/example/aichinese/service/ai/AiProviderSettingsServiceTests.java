@@ -57,8 +57,7 @@ class AiProviderSettingsServiceTests {
     private final AiProviderClient providerClient = mock(AiProviderClient.class);
     private final AuditLogService auditLogService = mock(AuditLogService.class);
     private final PublicAuthRequestLimiter limiter = mock(PublicAuthRequestLimiter.class);
-    private final SecurityUserDetails admin = new SecurityUserDetails(userWithRoles(1L, RoleName.ADMIN))
-            .withSession(true, "session-1");
+    private final SecurityUserDetails admin = new SecurityUserDetails(userWithRoles(1L, RoleName.ADMIN), true, "session-1");
 
     @Test
     void endedSessionsCannotSaveOrCopySettings() {
@@ -77,7 +76,8 @@ class AiProviderSettingsServiceTests {
         AiProviderSettingsService service = service(List.of(), true);
         when(configs.findLocked(any())).thenReturn(Optional.empty());
 
-        for (String url : List.of("https://loopback.example.test/v1", "https://10.0.0.5/v1", "http://localhost:11434")) {
+        for (String url : List.of("https://loopback.example.test/v1", "https://10.0.0.5/v1",
+                "http://localhost:11434", "https://missing.example.test/v1")) {
             assertThatThrownBy(() -> service.update(admin, AiFeature.CHAT_TUTOR, customOpenAi(url), 0L))
                     .as(url)
                     .isInstanceOfSatisfying(FieldValidationException.class, refused -> assertThat(

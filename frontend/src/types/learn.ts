@@ -355,7 +355,7 @@ export interface PracticeResult {
 
 // Progress
 
-export type XpSource = 'LEARN' | 'PRACTICE' | 'LESSON_REVIEW' | 'MISTAKES' | 'DAILY_GOAL' | 'OTHER'
+type XpSource = 'LEARN' | 'PRACTICE' | 'LESSON_REVIEW' | 'MISTAKES' | 'DAILY_GOAL' | 'OTHER'
 
 export interface ProgressOverview {
   readonly totalXp: number
@@ -529,7 +529,7 @@ export interface AdminPracticeSetDetail extends AdminPracticeSetRow {
 export interface PracticeSetPayload {
   title: string
   stage: LearningStage | null
-  hskLevel: number
+  hskLevel: number | null
   items: PracticeItemData[]
   strokeCount: number | null
   /** Tracing: one number per character, adding up to `strokeCount`; empty when not given. */

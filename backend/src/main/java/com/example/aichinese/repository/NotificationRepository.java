@@ -5,7 +5,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -13,6 +12,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.example.aichinese.dto.communication.NotificationPageResponse;
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.enums.NotificationStatus;
 import com.example.aichinese.entity.enums.NotificationType;
@@ -28,17 +28,26 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             where notification.user.id = :userId
               and (:status is null or notification.notificationStatus = :status)
             """)
-    Page<Notification> findByUserIdAndStatus(
+    List<Notification> findByUserIdAndStatus(
             @Param("userId") Long userId,
             @Param("status") NotificationStatus status,
             Pageable pageable);
 
-    long countByUserIdAndNotificationStatus(Long userId, NotificationStatus notificationStatus);
+    @Query("""
+            select count(n.id) filter (where n.notificationStatus = READ),
+                   count(n.id) filter (where n.notificationStatus = UNREAD)
+            from Notification n where n.user.id = :userId
+            """)
+    NotificationPageResponse.Counts countByStatus(@Param("userId") Long userId);
+
+    @Query("select count(n.id) from Notification n where n.user.id = :userId and n.notificationStatus = UNREAD")
+    long countUnread(@Param("userId") Long userId);
 
     boolean existsByUserIdAndNotificationType(Long userId, NotificationType notificationType);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Notification> findLockedByIdAndUserId(Long id, Long userId);
+    @Query("select n from Notification n where n.id = :id and n.user.id = :userId")
+    Optional<Notification> findLockedByIdAndUserId(@Param("id") Long id, @Param("userId") Long userId);
 
     /** Bounded ascending slice of the user's notification ids for deterministic primary-key locking. */
     @Query("""

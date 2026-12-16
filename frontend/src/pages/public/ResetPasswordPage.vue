@@ -205,10 +205,11 @@ import { authMessages } from '@/plugins/authMessages'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { useAuthStore } from '@/stores/auth'
 import { appLocale } from '@/plugins/i18n'
-import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { meetsPasswordMinimum, passwordEncodingIssue } from '@/utils/password'
 import { firstQueryText } from '@/utils/routeQuery'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 const route = useRoute()
 const router = useRouter()
@@ -256,6 +257,9 @@ const isUnmounted = useIsUnmounted()
 /** Why the link no longer works (state `invalid`). */
 const invalidMessage = computed(() => {
   if (!token) return t('recovery.missingLink')
+  if (isInvite && hasServerMessage(checkFailure.value, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) {
+    return resolveApiError(checkFailure.value)
+  }
   // The server's refusal of a used or old link names its token; say it in the learner's words.
   return isInvite ? t('recovery.inviteExpiredCopy') : t('recovery.expiredHint')
 })
@@ -317,11 +321,12 @@ async function checkLink(): Promise<void> {
     state.value = 'ready'
   } catch (reason) {
     if (isUnmounted()) return
+    checkFailure.value = reason
     if (apiErrorStatus(reason) === 400) {
+      password.value = confirmPassword.value = ''
       state.value = 'invalid'
     } else {
       state.value = 'unchecked'
-      checkFailure.value = reason
     }
   }
   if (!isUnmounted() && hadRetryFocus) {
@@ -330,6 +335,15 @@ async function checkLink(): Promise<void> {
 }
 
 onMounted(checkLink)
+
+// A link can expire or be replaced after the initial check. Other form errors are still editable.
+function linkRefused(reason: unknown): boolean {
+  if (apiErrorStatus(reason) !== 400) return false
+  const messages = isInvite
+    ? [SERVER_MESSAGE.INVITE_INVALID, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED]
+    : [SERVER_MESSAGE.RESET_INVALID, SERVER_MESSAGE.RESET_USED, SERVER_MESSAGE.RESET_EXPIRED]
+  return messages.some((message) => hasServerMessage(reason, message))
+}
 
 async function submit(): Promise<void> {
   if (submitting.value || state.value === 'checking') return
@@ -377,7 +391,12 @@ async function submit(): Promise<void> {
     if (isUnmounted()) return
     const awaitingConfirmation = state.value === 'ready'
     if (awaitingConfirmation && sessionVersion !== getAuthSessionVersion()) return
-    if (awaitingConfirmation && isWriteOutcomeUnknown(reason)) {
+    if (awaitingConfirmation && linkRefused(reason)) {
+      checkFailure.value = reason
+      password.value = confirmPassword.value = ''
+      linkEmail.value = ''
+      state.value = 'invalid'
+    } else if (awaitingConfirmation && isWriteOutcomeUnknown(reason)) {
       state.value = 'unconfirmed'
     } else {
       submitFailure.value = { reason }
@@ -386,7 +405,7 @@ async function submit(): Promise<void> {
     if (!isUnmounted()) {
       submitting.value = false
       await restoreFocusIfDropped(
-        () => submitButton.value,
+        () => (state.value === 'invalid' ? focusTargetAfterCheck() : submitButton.value),
         () => !isUnmounted(),
       )
     }

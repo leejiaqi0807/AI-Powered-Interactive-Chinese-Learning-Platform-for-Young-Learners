@@ -63,7 +63,7 @@
         <button
           class="btn btn-primary"
           type="button"
-          :disabled="!ready || locked"
+          :disabled="!ready || run.locked.value"
           :aria-busy="run.busy.value"
           data-testid="tracing-done"
           @click="finish"
@@ -82,6 +82,7 @@ import { practiceApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import TracingPad from '@/components/learning/TracingPad.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSet } from '@/types/learn'
 import { tracingGlyphs, type StrokePoint } from '@/utils/tracing'
@@ -112,7 +113,7 @@ const characters = glyphs.join('')
 const required = props.set.strokeCount!
 const strokes = shallowRef<StrokePoint[][]>([])
 defineExpose(run.navigation(() => strokes.value.length > 0))
-const { locked } = run
+const locked = computed(() => run.locked.value || run.unconfirmedCompletion.value)
 
 // Leave long phrases scrollable instead of shrinking each writing cell.
 const scrollable = glyphs.length > 2
@@ -159,6 +160,10 @@ const hint = useStuckHint({
 
 // A stroke is progress: the student is not stuck.
 watch(() => strokes.value.length, hint.poke)
+// Tracing is the only activity whose hints count before a graded answer.
+watch(hint.used, (used) => {
+  if (used) notifyOtherTabs('answers')
+})
 
 // With no stroke to take back, Undo and Clear stay focusable (aria-disabled) and do nothing.
 function undo(): void {
@@ -173,7 +178,7 @@ function clear(): void {
 const showModel = computed(() => props.set.stage !== 'INDEPENDENT' || hint.used.value)
 
 async function finish(): Promise<void> {
-  if (!ready.value || locked.value) return
+  if (!ready.value || run.locked.value) return
   const result = await run.complete([], strokes.value.length)
   if (!result) return
   const recap = [item.pinyin, item.meaning].filter(Boolean).join(' · ')

@@ -99,6 +99,13 @@ function paramSlots(parts: MessageParts): number[] {
   return [...new Set(parts.flatMap((part) => ('param' in part ? [part.param] : [])))]
 }
 
+/** The call index points to the simple class name even when the source spells out its package. */
+function isConstructorCall(tokens: JavaToken[], index: number): boolean {
+  let previous = index - 1
+  while (isMark(tokens[previous], '.') && tokens[previous - 1]?.kind === 'word') previous -= 2
+  return isWord(tokens[previous], 'new')
+}
+
 function isAllLiterals(parts: MessageParts): parts is Array<{ lit: string }> {
   return parts.every((part) => 'lit' in part)
 }
@@ -476,11 +483,7 @@ export class BackendMessageExtractor {
   ): boolean {
     const t = file.tokens
     const prev = t[k - 1]
-    if (sink.kind === 'new') {
-      let q = k - 1
-      while (isMark(t[q], '.') && t[q - 1]?.kind === 'word') q -= 2
-      return isWord(t[q], 'new')
-    }
+    if (sink.kind === 'new') return isConstructorCall(t, k)
     if (prev?.kind === 'mark' && ['>', ']', '::'].includes(prev.value)) return false
     const qualifier = isMark(prev, '.') ? t[k - 2] : null
     if (qualifier) {
@@ -630,17 +633,15 @@ export class BackendMessageExtractor {
       sinks: new ForwardingQueue<MessageSink>(),
     }
 
-    for (const file of this.files) {
-      const t = file.tokens
-      for (let k = 0; k < t.length - 2; k++) {
-        if (!isWord(t[k], 'new') || !isMark(t[k + 2], '(')) continue
-        const exceptionType = t[k + 1]?.value
-        if (exceptionType !== 'ResponseStatusException' && exceptionType !== 'RetryLaterException') continue
-        const args = splitTopLevel(t, k + 3, matchClose(t, k + 2), ',')
-        const isRetryLater = exceptionType === 'RetryLaterException'
+    for (const exceptionType of ['ResponseStatusException', 'RetryLaterException']) {
+      const isRetryLater = exceptionType === 'RetryLaterException'
+      for (const { file, index } of this.calls.get(exceptionType) ?? []) {
+        const t = file.tokens
+        if (!isConstructorCall(t, index)) continue
+        const args = splitTopLevel(t, index + 2, matchClose(t, index + 1), ',')
         const messageArg = isRetryLater ? args[0] : args[1]
         if (!messageArg) continue
-        const method = enclosingMethod(file.methods, k)
+        const method = enclosingMethod(file.methods, index)
         const status: StatusExpression = isRetryLater
           ? { code: 429 }
           : this.evaluateStatus(file, ...itemAt(args, 0), method)
@@ -720,16 +721,15 @@ export class BackendMessageExtractor {
       })
     }
 
-    for (const file of this.files) {
-      const t = file.tokens
-      for (let k = 0; k < t.length - 3; k++) {
-        const receiver = t[k]
-        if (receiver?.kind !== 'word' || !isMark(t[k + 1], '.') || !isMark(t[k + 3], '(')) continue
-        const field = NOTIFICATION_SETTERS.get(itemAt(t, k + 2).value)
-        if (!field) continue
-        const method = enclosingMethod(file.methods, k)
-        if (declaredType(file, method, receiver.value, k) !== 'Notification') continue
-        for (const alt of this.evaluate(file, k + 4, matchClose(t, k + 3), method)) resolve(file, method, field, alt)
+    for (const [setter, field] of NOTIFICATION_SETTERS) {
+      for (const { file, index } of this.calls.get(setter) ?? []) {
+        const t = file.tokens
+        const receiver = t[index - 2]
+        if (receiver?.kind !== 'word' || !isMark(t[index - 1], '.')) continue
+        const method = enclosingMethod(file.methods, index)
+        if (declaredType(file, method, receiver.value, index - 2) !== 'Notification') continue
+        const end = matchClose(t, index + 1)
+        for (const alt of this.evaluate(file, index + 2, end, method)) resolve(file, method, field, alt)
       }
     }
 

@@ -177,6 +177,12 @@ function lockedMessage(stop: PathStop): string {
 
 // Only the open card needs a focus target.
 const open = shallowRef<{ id: number; button: HTMLElement } | null>(null)
+watch(
+  () => props.unit.lessons,
+  (lessons) => {
+    if (open.value && !lessons.some((stop) => stop.id === open.value?.id)) open.value = null
+  },
+)
 
 function toggle(id: number, event: MouseEvent): void {
   open.value = open.value?.id === id ? null : { id, button: event.currentTarget as HTMLElement }

@@ -229,7 +229,12 @@ public class AiResponseReportService {
         return sanitizeAndRedact(value, MAX_REPORT_SNAPSHOT_LENGTH);
     }
 
-    /** The description and snapshots were redacted when the report was saved. */
+    // Older reports may predate today's redaction rules. Keep the original evidence intact.
+    private static String displayAnswer(AiResponseReport report) {
+        String answer = snapshot(report.getAiResponseSnapshot());
+        return answer == null ? "-" : answer;
+    }
+
     private static AdminAiResponseReportResponse toAdminResponse(AiResponseReport report) {
         User student = report.getStudentUser();
         User reviewer = report.getReviewerUser();
@@ -239,9 +244,9 @@ public class AiResponseReportService {
                 student.getEmail(),
                 report.getFeatureKey(),
                 report.getReasonCategory(),
-                report.getDescription(),
-                report.getPromptSnapshot(),
-                report.getAiResponseSnapshot(),
+                sanitizeAndRedact(report.getDescription(), MAX_REPORT_DESCRIPTION_LENGTH),
+                snapshot(report.getPromptSnapshot()),
+                displayAnswer(report),
                 report.getStatus(),
                 reviewer != null ? reviewer.getDisplayName() : null,
                 report.getReviewerNote(),
@@ -254,8 +259,8 @@ public class AiResponseReportService {
                 report.getId(),
                 report.getFeatureKey(),
                 report.getReasonCategory(),
-                report.getPromptSnapshot(),
-                report.getAiResponseSnapshot(),
+                snapshot(report.getPromptSnapshot()),
+                displayAnswer(report),
                 report.getStatus(),
                 report.getReviewerNote(),
                 report.getReviewedAt(),

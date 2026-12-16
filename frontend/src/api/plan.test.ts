@@ -65,14 +65,14 @@ describe('learning plan API wrappers', () => {
     await planApi.build({
       goal: GOAL,
       levelCheck: {
-        selfLevel: 'NEW_TO_MANDARIN',
+        selfLevel: 'NOT_SURE',
+        runToken: 'signed-result',
         skipped: false,
         answers: [{ questionId: 1, optionId: 10 }],
       },
       language: 'en',
     })
     await planApi.updateGoal(GOAL, 'ms', { basePlanId: 17, draftOnly: true, operationId: 'edit-key' })
-    await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN')
     await planApi.retake([{ questionId: 2, optionId: 20 }], 'zh-CN', 'signed-retake-token', 17, 'retake-key')
 
     expect(calls).toMatchObject([
@@ -82,7 +82,8 @@ describe('learning plan API wrappers', () => {
         data: {
           goal: GOAL,
           levelCheck: {
-            selfLevel: 'NEW_TO_MANDARIN',
+            selfLevel: 'NOT_SURE',
+            runToken: 'signed-result',
             skipped: false,
             answers: [{ questionId: 1, optionId: 10 }],
           },
@@ -99,12 +100,6 @@ describe('learning plan API wrappers', () => {
       {
         method: 'POST',
         url: '/students/plan/level-check',
-        data: { answers: [{ questionId: 2, optionId: 20 }], language: 'zh-CN' },
-        timeout: 60_000,
-      },
-      {
-        method: 'POST',
-        url: '/students/plan/level-check',
         data: {
           answers: [{ questionId: 2, optionId: 20 }],
           language: 'zh-CN',
@@ -115,6 +110,5 @@ describe('learning plan API wrappers', () => {
         timeout: 60_000,
       },
     ])
-    expect(calls[2]?.data).not.toHaveProperty('runToken')
   })
 })

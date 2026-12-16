@@ -84,7 +84,7 @@
         <input v-model="form.keepSignedIn" type="checkbox" data-testid="keep-signed-in" />
         <span>{{ t('auth.keepSignedIn') }}</span>
       </label>
-      <RouterLink class="btn btn-link auth-text-link" to="/forgot-password" @click="rememberRecoveryEmail">
+      <RouterLink class="btn btn-link auth-text-link" to="/forgot-password">
         {{ t('auth.forgotPassword') }}
       </RouterLink>
     </div>
@@ -122,9 +122,9 @@ import { signedInDestination } from '@/utils/appRoute'
 import { EMAIL_MAX_LENGTH, isPlausibleAccountEmail, normalizeEmail } from '@/utils/email'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { isBlankPassword, passwordEncodingIssue } from '@/utils/password'
-import { getSessionStorage, safeSetItem, storageKeys } from '@/utils/storage'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
+import { setRecoveryEmail } from './recoveryEmail'
 import { useAuthForm } from './useAuthForm'
 
 /** The sign-in lockout lasts 15 minutes; the server's Retry-After header says how much of it is left. */
@@ -213,10 +213,14 @@ watch(
   },
   { immediate: true },
 )
-/** "Forgot password?" takes the address typed here along (session storage, read once). */
-function rememberRecoveryEmail(): void {
-  if (addressValid.value) safeSetItem(storageKeys.recoveryEmail, address.value, getSessionStorage())
-}
+// Only a confirmed route change hands over the address, before the next form mounts.
+watch(
+  () => route.name,
+  (name) => {
+    if (name === 'forgot-password' && isShown() && addressValid.value) setRecoveryEmail(address.value)
+  },
+  { flush: 'sync' },
+)
 
 function retryAfterSeconds(reason: unknown): number {
   const header = (reason as { response?: { headers?: Record<string, unknown> } })?.response?.headers?.['retry-after']

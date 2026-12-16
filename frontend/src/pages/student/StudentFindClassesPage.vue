@@ -4,6 +4,7 @@
     <ClassCatalogueList :load="studentClassesApi.catalogue" :count-all="false">
       <template #header="{ catalogueCount }">
         <StudentClassesTabs :joined-count="joinedCount" :catalogue-count="catalogueCount" />
+        <DataNotice v-if="catalogueCount" :error="membershipError" @retry="reloadMembership" />
       </template>
       <template #card="{ card, query }">
         <ClassCatalogueCard
@@ -74,6 +75,7 @@ import { studentClassesApi } from '@/api/classes'
 import ClassCatalogueCard from '@/components/classes/ClassCatalogueCard.vue'
 import ClassCatalogueList from '@/components/classes/ClassCatalogueList.vue'
 import StudentClassesTabs from '@/components/classes/StudentClassesTabs.vue'
+import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'

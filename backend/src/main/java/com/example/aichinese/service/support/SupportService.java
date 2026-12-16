@@ -231,16 +231,11 @@ public class SupportService {
         return transactions.readOnly(() -> {
             PageRequest pageRequest = PaginationUtils.pageRequest(page, size);
             Map<SupportRequestStatus, Long> counts = counts();
-            long total = counts.getOrDefault(status, 0L);
-            List<SupportRequest> requests = List.of();
-            if (pageRequest.getOffset() < total && pageRequest.getOffset() <= Integer.MAX_VALUE) {
-                requests = status == SupportRequestStatus.SOLVED
-                        ? requestRepository.findByStatusOrderBySolvedAtDescIdDesc(status, pageRequest)
-                        : requestRepository.findByStatusOrderByUpdatedAtAscIdAsc(status, pageRequest);
-            }
-            return new SupportQueueResponse(counts, new PageResponse<>(
-                    requests.stream().map(SupportService::toSummary).toList(), pageRequest.getPageNumber(),
-                    pageRequest.getPageSize(), total));
+            var requests = PaginationUtils.readPage(pageRequest, counts.get(status),
+                    request -> status == SupportRequestStatus.SOLVED
+                            ? requestRepository.findByStatusOrderBySolvedAtDescIdDesc(status, request)
+                            : requestRepository.findByStatusOrderByUpdatedAtAscIdAsc(status, request));
+            return new SupportQueueResponse(counts, PageResponse.from(requests, SupportService::toSummary));
         });
     }
 

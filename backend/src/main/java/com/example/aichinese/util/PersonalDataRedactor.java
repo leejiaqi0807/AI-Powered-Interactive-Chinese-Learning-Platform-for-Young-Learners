@@ -47,13 +47,14 @@ public final class PersonalDataRedactor {
                     + "(?:" + ADDRESS_LITERAL + "|" + DOTTED_DOMAIN + "|" + LOCAL_DOMAIN + ")");
 
     // Pasted number groups can have several spaces around a dash, but must not span lines.
-    private static final String SEP = "(?:[\\p{Zs}\\t]*+\\p{Pd}[\\p{Zs}\\t]*+|[\\p{Zs}\\t]++)";
+    private static final String SEP = "(?:[\\p{Zs}\\t]*+\\p{Pd}[\\p{Zs}\\t]*+|[\\p{Zs}\\t]++|[.．])";
 
     private static final Pattern NRIC = Pattern.compile(
             "(?<![\\d+＋\\p{Pd}])(?:\\d{6}" + SEP + "\\d{2}" + SEP + "\\d{4}|\\d{12})(?![\\d\\p{Pd}])",
             Pattern.UNICODE_CHARACTER_CLASS);
 
-    private static final String PHONE_GROUPS = "(?:" + SEP + "?\\d{3,4}){2}";
+    // A dotted final group needs four digits to distinguish a phone number from part of an IPv4 address.
+    private static final String PHONE_GROUPS = SEP + "?\\d{3,4}" + SEP + "?(?:\\d{4}|(?<![.．])\\d{3})";
     private static final String INTERNATIONAL = "[+＋]\\d{1,3}" + SEP + "?(?:[(（][0０][)）]" + SEP + "?)?"
             + "(?:(?:[(（]\\d{1,4}[)）]|\\d{1,4})" + PHONE_GROUPS + "|\\d{4}" + SEP + "?\\d{4})";
     private static final Pattern PHONE = Pattern.compile(
@@ -62,7 +63,7 @@ public final class PersonalDataRedactor {
                     + "|(?:[(（]\\d{2,4}[)）]|\\d{2,4})" + PHONE_GROUPS
                     // Local 4+4 grouping. Restrict the prefix to avoid matching pairs of years.
                     + "|[689６８９]\\d{3}" + SEP + "\\d{4}"
-                    + ")(?![A-Za-z\\d])",
+                    + ")(?:[xX]\\d{1,6})?(?![A-Za-z\\d])",
             Pattern.UNICODE_CHARACTER_CLASS);
 
     private PersonalDataRedactor() {

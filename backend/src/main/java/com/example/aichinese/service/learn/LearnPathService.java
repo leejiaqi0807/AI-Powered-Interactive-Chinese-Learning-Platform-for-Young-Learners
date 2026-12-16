@@ -38,7 +38,6 @@ import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.MistakeSource;
-import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
@@ -48,6 +47,7 @@ import com.example.aichinese.repository.LearnLessonRepository.PathEntry;
 import com.example.aichinese.repository.LearnQuestionRepository;
 import com.example.aichinese.repository.LearnUnitPhraseRepository;
 import com.example.aichinese.repository.LearnUnitRepository;
+import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
@@ -173,16 +173,12 @@ public class LearnPathService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintDto.Step hint(SecurityUserDetails currentUser, Long lessonId, HintDto.QuestionRequest request) {
-        StudentProfile student = accessService.requireStudent(currentUser);
-        hintPolicyService.requireHintsOn(student);
-        if (openLesson(student, lessonId).kind() == LearnLessonKind.CHECKPOINT) {
+        StudentProfile locked = hintPolicyService.lockForHint(currentUser);
+        if (openLesson(locked, lessonId).kind() == LearnLessonKind.CHECKPOINT) {
             throw new ResponseStatusException(BAD_REQUEST, "Checkpoints have no hints.");
         }
         LearnQuestion question = lessonQuestion(lessonId, request.questionId());
-        String scope = hintScope(lessonId);
-        return hintPolicyService.hintInRun(student, scope, scope + question.getId(),
-                new HintPolicyService.Run(request.runStartedAt(), request.runSignature()),
-                HintBuilder.ladder(gradable(question)));
+        return hintPolicyService.questionHint(locked, hintScope(lessonId), request, gradable(question));
     }
 
     /** What a run of the lesson is signed for, and its questions' served hints start with ({@code LESSON#12#}). */

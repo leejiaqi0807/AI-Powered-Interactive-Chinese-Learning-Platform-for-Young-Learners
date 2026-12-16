@@ -25,6 +25,20 @@ public interface LearnLessonRepository extends JpaRepository<LearnLesson, Long> 
     record PathEntry(LearnUnit unit, LearnLesson lesson, Long completionId) {
     }
 
+    /** Data for planning a new path, independent of the learner's previous placement and unlock state. */
+    @Query("""
+            select u.id, u.position, u.pathLevel, u.title, u.titleZh, l.title, l.minutes, c.id
+            from LearnLesson l join l.unit u
+            left join LearnLessonCompletion c on c.lesson = l and c.student.id = :studentId
+            where u.publishStatus = PUBLISHED and l.lessonKind in :kinds
+            order by u.position, l.position
+            """)
+    List<PlanLesson> findPlanLessons(Long studentId, List<LearnLessonKind> kinds);
+
+    record PlanLesson(Long unitId, int number, int level, String unitTitle, String unitTitleZh,
+            String title, int minutes, Long completionId) {
+    }
+
     /** Same prerequisite rule as LearnPathModel, without loading the whole path for each answer or hint. */
     @Query("""
             select l.title, l.lessonKind, case when done.id is null and exists (

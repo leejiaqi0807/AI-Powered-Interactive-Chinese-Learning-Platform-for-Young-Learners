@@ -66,7 +66,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
     @Test
     @Transactional
-    void theBankOnlyLoadsTheFirstPublishedQuestionAtEachSkillAndTierPlusPreviousAnswers() {
+    void theBankOnlyLoadsTheFirstUnusedQuestionAtEachSkillAndTierPlusThePendingQuestion() {
         List<Long> earliest = jdbc.queryForList("""
                 select min(id) from level_check_questions where publish_status = 'PUBLISHED'
                 group by skill, difficulty, mandarin_level
@@ -75,11 +75,16 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
                 select max(id) from level_check_questions where publish_status = 'PUBLISHED'
                 group by skill, difficulty, mandarin_level having count(*) > 1 limit 1
                 """, Long.class);
-        assertThat(questionRepository.findCandidatesAndAnswered(Set.of()))
+        assertThat(questionRepository.findCandidatesAndIssued(Set.of(), null))
                 .extracting(LevelCheckQuestion::getId).containsExactlyInAnyOrderElementsOf(earliest);
-        earliest.add(duplicate);
-        assertThat(questionRepository.findCandidatesAndAnswered(Set.of(duplicate, earliest.getFirst())))
-                .extracting(LevelCheckQuestion::getId).containsExactlyInAnyOrderElementsOf(earliest);
+        Long graded = earliest.getFirst();
+        var remaining = jdbc.queryForList("""
+                select min(id) from level_check_questions where publish_status = 'PUBLISHED' and id not in (?, ?)
+                group by skill, difficulty, mandarin_level
+                """, Long.class, graded, duplicate);
+        remaining.add(duplicate);
+        assertThat(questionRepository.findCandidatesAndIssued(Set.of(duplicate, graded), duplicate))
+                .extracting(LevelCheckQuestion::getId).containsExactlyInAnyOrderElementsOf(remaining);
     }
 
     @Test
@@ -224,6 +229,34 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
     @Test
     @Transactional
+    void reclassifyingAnAnsweredQuestionDoesNotHideTheNextCandidateInItsNewTier() throws Exception {
+        String token = api.registerStudent(uniqueEmail("check-reclassified-candidate"));
+        jdbc.update("""
+                update level_check_questions set publish_status = 'DRAFT'
+                where skill = 'VOCABULARY' and difficulty <> 'EASY'
+                """);
+        JsonNode first = next(token, List.of(), null);
+        long vocabulary = first.required("next").required("id").asLong();
+        var answers = new ArrayList<Map<String, Object>>();
+        answers.add(levelCheckAnswer(vocabulary, null));
+        JsonNode second = next(token, answers, first.required("runToken").asText());
+        long listening = second.required("next").required("id").asLong();
+
+        // Move the oldest question into the only tier left for the third skill.
+        jdbc.update("""
+                update level_check_questions set publish_status = 'DRAFT'
+                where skill = 'CHARACTERS' and (mandarin_level <> 'BEGINNER_1' or difficulty <> 'EASY')
+                """);
+        jdbc.update("update level_check_questions set skill = 'CHARACTERS' where id = ?", vocabulary);
+        answers.add(levelCheckAnswer(listening, null));
+        JsonNode third = next(token, answers, second.required("runToken").asText());
+        assertThat(third.required("next").required("skill").asText()).isEqualTo("CHARACTERS");
+        assertThat(third.required("next").required("id").asLong()).isNotEqualTo(vocabulary);
+        assertThat(third.required("maxQuestions").asInt()).isEqualTo(8);
+    }
+
+    @Test
+    @Transactional
     void anOptionOfAnotherQuestionIsGradedWrongEvenWithTheRightLabel() throws Exception {
         String token = api.registerStudent(uniqueEmail("check-foreign-option"));
         JsonNode first = next(token, List.of(), null);
@@ -231,7 +264,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckOption right = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(questionId).stream()
                 .filter(LevelCheckOption::isCorrect).findFirst().orElseThrow();
 
-        long otherId = questionRepository.findCandidatesAndAnswered(Set.of()).stream()
+        long otherId = questionRepository.findCandidatesAndIssued(Set.of(), null).stream()
                 .map(LevelCheckQuestion::getId).filter(id -> id != questionId).findFirst().orElseThrow();
         LevelCheckOption foreign = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(otherId).getFirst();
         foreign.setOptionText(right.getOptionText());
@@ -303,7 +336,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckQuestion before = questionRepository.findById(questionId).orElseThrow();
 
         Map<String, Object> right = levelCheckAnswer(questionId, rightLevelCheckOption(questionId));
-        LevelCheckQuestion sameSkill = questionRepository.findCandidatesAndAnswered(Set.of()).stream()
+        LevelCheckQuestion sameSkill = questionRepository.findCandidatesAndIssued(Set.of(), null).stream()
                 .filter(question -> question.getSkill() == before.getSkill() && !question.getId().equals(questionId))
                 .findFirst().orElseThrow();
         mockMvc.perform(api.jsonPost(NEXT, token, Map.of("answers", List.of(right, right), "runToken", runToken)))

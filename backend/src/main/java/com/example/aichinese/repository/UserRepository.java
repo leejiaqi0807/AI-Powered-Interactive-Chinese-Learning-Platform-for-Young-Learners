@@ -32,6 +32,17 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select distinct u from User u left join fetch u.roles where u.email = lower(:email)")
     Optional<User> findByEmailWithRoles(@Param("email") String email);
 
+    /** Read the account, roles and live browser session in a single database snapshot. */
+    @Query("""
+            select u from User u left join fetch u.roles
+            where u.email = :email and exists (
+                select 1 from RefreshToken t
+                where t.user = u and t.familyId = :sessionId and t.revokedAt is null and t.expiresAt > :now
+            )
+            """)
+    Optional<User> findSessionAccount(@Param("email") String email, @Param("sessionId") String sessionId,
+            @Param("now") LocalDateTime now);
+
     @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<User> findWithReadLockById(Long id);
 

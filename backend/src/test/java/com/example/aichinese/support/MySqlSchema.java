@@ -82,7 +82,11 @@ public final class MySqlSchema implements AutoCloseable {
                 + "?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone="
                 + config("DB_CONNECTION_TIME_ZONE", "%2B08:00")
                 + "&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=utf8";
-        var source = new SingleConnectionDataSource(url, config("DB_USERNAME", "root"), config("DB_PASSWORD", ""), true);
+        String username = config("DB_USERNAME", "");
+        if (username.isBlank()) {
+            throw new IllegalStateException("Set DB_USERNAME to the MySQL account for disposable test databases.");
+        }
+        var source = new SingleConnectionDataSource(url, username, config("DB_PASSWORD", ""), true);
         source.setAutoCommit(true);
         return source;
     }

@@ -70,8 +70,8 @@ public class AiAvailabilityService {
     /**
      * Whether a saved (CUSTOM) base URL may receive the feature's key. Always outside the prod profile; under it only
      * HTTPS to a public host whose name resolves to public addresses only, so an admin cannot point a key (or "Test
-     * connection") at an internal service through a DNS name. The JVM's DNS cache keeps the lookup cheap. A name that
-     * does not resolve is left to the request, which then cannot connect either.
+     * connection") at an internal service through a DNS name. An unresolved name stays unavailable until a
+     * later lookup succeeds.
      */
     public boolean customUrlAllowed(String baseUrl) {
         if (!production) {
@@ -86,14 +86,15 @@ public class AiAvailabilityService {
             return true;
         }
         try {
-            for (InetAddress address : hostResolver.resolve(host)) {
+            InetAddress[] addresses = hostResolver.resolve(host);
+            for (InetAddress address : addresses) {
                 if (NetworkAddresses.isNonPublicAddress(address)) {
                     return false;
                 }
             }
-            return true;
+            return addresses.length > 0;
         } catch (UnknownHostException unresolved) {
-            return true;
+            return false;
         }
     }
 
@@ -143,15 +144,23 @@ public class AiAvailabilityService {
     /** {@code saved} is the feature's row, or null when it was never saved. */
     AiRoute route(AiFeature feature, AiFeatureConfig saved, Lazy<AiTextTarget> defaults) {
         AiFeatureSource source = saved == null ? AiFeatureSource.DEFAULT : saved.getSource();
-        AiRoute route = switch (source) {
-            case OFF -> AiRoute.unavailable(feature, AiFeatureProblem.OFF, null, null);
-            case DEFAULT -> serverRoute(feature, defaults);
-            case CUSTOM -> customRoute(feature, saved);
-        };
-        if (!masterSwitchOn()) {
-            return AiRoute.unavailable(feature, AiFeatureProblem.MASTER_SWITCH_OFF, route.provider(), route.model());
+        if (source == AiFeatureSource.OFF) {
+            return AiRoute.unavailable(feature, masterSwitchOn() ? AiFeatureProblem.OFF : AiFeatureProblem.MASTER_SWITCH_OFF,
+                    null, null);
         }
-        return route;
+        boolean custom = source == AiFeatureSource.CUSTOM;
+        if (!masterSwitchOn()) {
+            // Only the provider and model are needed for the usage log. Avoid secrets and DNS altogether.
+            var off = AiFeatureProblem.MASTER_SWITCH_OFF;
+            return switch (feature.kind()) {
+                case TEXT, IMAGE -> AiRoute.unavailable(feature, off,
+                        custom ? saved.getProvider() : aiProperties.getProvider(),
+                        custom ? customModel(saved) : aiProperties.getModelName());
+                case SPEECH -> AiRoute.unavailable(feature, off, TencentPronunciationClient.PROVIDER, null);
+                case VIDEO -> AiRoute.unavailable(feature, off, VIDEO_PROVIDER, null);
+            };
+        }
+        return custom ? customRoute(feature, saved) : serverRoute(feature, defaults);
     }
 
     /** Resolve the server URL and key file at most once per lookup, including misses. */
@@ -193,11 +202,10 @@ public class AiAvailabilityService {
         return switch (feature.kind()) {
             case TEXT, IMAGE -> {
                 String provider = saved.getProvider();
-                String model = saved.getModelName() != null ? saved.getModelName() : AiProperties.defaultModel(provider);
                 String url = AiProperties.normalizeApiBaseUrl(customBaseUrl(provider, saved.getApiBaseUrl()));
                 String effort = AiProperties.ANTHROPIC.equals(provider) ? saved.getEffort() : null;
                 yield textRoute(feature, AiFeatureSource.CUSTOM,
-                        new AiTextTarget(provider, url, secret, model, effort), unreadable);
+                        new AiTextTarget(provider, url, secret, customModel(saved), effort), unreadable);
             }
             case SPEECH -> {
                 String provider = TencentPronunciationClient.PROVIDER;
@@ -216,6 +224,10 @@ public class AiAvailabilityService {
             }
             case VIDEO -> videoRoute(feature, saved.getDeploymentId(), AiFeatureProblem.MISSING_CREDENTIALS);
         };
+    }
+
+    private static String customModel(AiFeatureConfig saved) {
+        return saved.getModelName() != null ? saved.getModelName() : AiProperties.defaultModel(saved.getProvider());
     }
 
     /** A saved base URL, otherwise the provider's own (an OpenAI-compatible host has none of its own). */

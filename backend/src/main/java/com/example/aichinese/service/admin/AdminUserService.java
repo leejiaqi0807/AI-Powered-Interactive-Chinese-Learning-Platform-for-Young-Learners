@@ -142,7 +142,7 @@ public class AdminUserService {
         boolean self = user.getId().equals(currentUser.getUserId());
         AdminUserDetailResponse.StatusChange deactivation = (user.isActive() || user.getDeletedAt() != null) ? null
                 : auditLogRepository
-                .findFirstByTargetTypeAndTargetIdAndActionTypeOrderByCreatedAtDescIdDesc(
+                .findFirstByTargetTypeAndTargetIdAndActionTypeOrderByIdDesc(
                         AuditLogService.TARGET_USER, user.getId(), ACTION_DEACTIVATE)
                 .map(AdminUserService::toStatusChange)
                 .orElse(null);

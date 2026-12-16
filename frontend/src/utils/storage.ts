@@ -1,6 +1,4 @@
 export const storageKeys = {
-  /** Session storage, read once: the address typed on the sign-in page, handed to Forgot password. */
-  recoveryEmail: 'mandarin-spark.recovery-email',
   language: 'mandarin-spark.language',
   /** Written when a tab starts an access-token refresh, so the other tabs learn the refresh cookie may rotate. */
   refreshMarker: 'mandarin-spark.refresh-started',
@@ -11,21 +9,15 @@ export const storageKeys = {
 } as const
 
 /** The browser's storage, or null where reading it throws (e.g. blocked site data). */
-function browserStorage(name: 'localStorage' | 'sessionStorage'): Storage | null {
+function browserStorage(): Storage | null {
   try {
-    return window[name]
+    return window.localStorage
   } catch {
     return null
   }
 }
 
-export function getSessionStorage(): Storage | null {
-  return browserStorage('sessionStorage')
-}
-
-/* The helpers below use localStorage unless given another storage, and never throw (blocked or full storage). */
-
-export function safeGetItem(key: string, storage = browserStorage('localStorage')): string | null {
+export function safeGetItem(key: string, storage = browserStorage()): string | null {
   try {
     return storage?.getItem(key) ?? null
   } catch {
@@ -33,19 +25,11 @@ export function safeGetItem(key: string, storage = browserStorage('localStorage'
   }
 }
 
-export function safeSetItem(key: string, value: string, storage = browserStorage('localStorage')): void {
+export function safeSetItem(key: string, value: string, storage = browserStorage()): void {
   try {
     storage?.setItem(key, value)
   } catch {
     // Storage may be blocked or full; callers treat persistence as best-effort.
-  }
-}
-
-export function safeRemoveItem(key: string, storage = browserStorage('localStorage')): void {
-  try {
-    storage?.removeItem(key)
-  } catch {
-    // Storage may be blocked; ignore cleanup errors.
   }
 }
 

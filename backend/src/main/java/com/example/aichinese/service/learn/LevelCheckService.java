@@ -77,8 +77,7 @@ public class LevelCheckService {
         MandarinLevel startLevel = normalizedStartLevel(request.startLevel());
         List<LevelCheckNextRequest.Answer> answers = request.answers();
         RunState state = startOrVerify(studentId, startLevel, request);
-        Set<Long> ids = answeredIds(answers);
-        List<LevelCheckQuestion> bank = questionRepository.findCandidatesAndAnswered(ids);
+        var bank = questionRepository.findCandidatesAndIssued(answeredIds(answers), state.nextQuestionId());
         List<Graded> grades = new ArrayList<>(state.grades());
         LevelCheckNextResponse.Feedback feedback = null;
         if (!answers.isEmpty()) {
@@ -98,17 +97,15 @@ public class LevelCheckService {
         }
 
         // Already graded questions retain their original skill, even after an edit or withdrawal.
-        var remaining = bank.stream().filter(q -> q.getPublishStatus() == PublishStatus.PUBLISHED
-                && !ids.contains(q.getId())).toList();
         var available = EnumSet.noneOf(LevelCheckSkill.class);
         grades.forEach(g -> available.add(g.skill()));
-        remaining.forEach(q -> available.add(q.getSkill()));
+        bank.forEach(q -> available.add(q.getSkill()));
         int maxQuestions = available.size();
         if (maxQuestions < EARLY_STOP_AFTER) {
             return new LevelCheckNextResponse(feedback, null, true, null, grades.size(), maxQuestions, null);
         }
         boolean done = grades.size() >= maxQuestions || levelIsClear(grades);
-        Issued next = done ? null : issue(pick(remaining, grades, startLevel).orElseThrow());
+        Issued next = done ? null : issue(pick(bank, grades, startLevel).orElseThrow());
         String token = runSigner.sign(studentId, startLevel, state.runId(), grades,
                 done ? null : next.view().id(), done ? null : next.signature());
         return new LevelCheckNextResponse(feedback, done ? null : next.view(), done,

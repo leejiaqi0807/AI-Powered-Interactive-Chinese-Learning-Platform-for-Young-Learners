@@ -3,7 +3,15 @@ import { onBeforeUnmount, onMounted, readonly, ref, watch } from 'vue'
 import { safeSetItem, storageKeys } from '@/utils/storage'
 
 const version = ref(0)
-const changes = { progress: ref(0), study: ref(0), ai: ref(0), notifications: ref(0), day: ref(0), resume: ref(0) }
+const changes = {
+  progress: ref(0),
+  answers: ref(0),
+  study: ref(0),
+  ai: ref(0),
+  notifications: ref(0),
+  day: ref(0),
+  resume: ref(0),
+}
 type Change = keyof typeof changes
 export const progressVersion = readonly(version)
 
@@ -24,7 +32,7 @@ export function notifyOtherTabs(change: Exclude<Change, 'day' | 'resume'>): void
 // Receiving a change must never send it back. No answers, scores or account details cross tabs.
 export function receiveProgressChange(marker = ''): void {
   const kind = marker.split(':', 1)[0]
-  const change = kind === 'study' || kind === 'ai' || kind === 'notifications' ? kind : 'progress'
+  const change = kind === 'study' || kind === 'answers' || kind === 'ai' || kind === 'notifications' ? kind : 'progress'
   changes[change].value += 1
   if (change === 'progress') version.value += 1
 }

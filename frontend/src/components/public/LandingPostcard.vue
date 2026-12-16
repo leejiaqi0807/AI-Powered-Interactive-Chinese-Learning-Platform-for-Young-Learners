@@ -122,7 +122,8 @@ function updateVisibility(): void {
   visible.value = !document.hidden
 }
 function updateMotion(event: MediaQueryListEvent): void {
-  paused.value = event.matches
+  // A change in system settings can pause rotation. Only the visitor can restart it.
+  if (event.matches) paused.value = true
 }
 let motion: MediaQueryList | undefined
 onMounted(() => {

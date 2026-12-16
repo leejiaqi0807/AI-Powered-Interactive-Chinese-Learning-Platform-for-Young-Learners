@@ -66,6 +66,6 @@ class NavCountServiceTests {
         user.setEmail("someone@example.com");
         user.setPasswordHash("hash");
         user.setDisplayName("Someone");
-        return new SecurityUserDetails(user).withSession(true, "session-1");
+        return new SecurityUserDetails(user, true, "session-1");
     }
 }

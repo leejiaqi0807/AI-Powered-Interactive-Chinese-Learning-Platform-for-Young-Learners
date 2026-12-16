@@ -5,6 +5,7 @@
     <!-- Holds its line while today's numbers load, so the stage does not jump. -->
     <div class="practice-goal-line">
       <DailyGoalMeter v-if="today.data.value" strip :today="today.data.value" />
+      <DataNotice :error="today.error.value" @retry="today.reload" />
     </div>
     <PracticeMistakesPanel v-if="view === 'mistakes'" @total="listedMistakes = $event" />
     <PracticeTypeView v-else :key="view" :type="view" />
@@ -16,6 +17,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { xpApi } from '@/api/learn'
+import DataNotice from '@/components/common/DataNotice.vue'
 import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
 import DailyGoalMeter from '@/components/learn/DailyGoalMeter.vue'
 import PracticeMistakesPanel from '@/components/learn/practice/PracticeMistakesPanel.vue'

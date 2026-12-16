@@ -1,6 +1,26 @@
-import { onBeforeUnmount, toValue, watch, type WatchSource } from 'vue'
+import { inject, onBeforeUnmount, toValue, watch, type InjectionKey, type Ref, type WatchSource } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
+
+/** Only one drawer is open. Its draft shares the page's navigation guard and confirmation dialog. */
+export const lessonDrawerKey: InjectionKey<{ dirty: Ref<boolean>; askToLeave: (close: () => void) => void }> =
+  Symbol('lessonDrawer')
+
+export function useLessonDrawerClose(snapshot: () => unknown, close: () => void) {
+  const guard = inject(lessonDrawerKey, null)
+  if (!guard) return close
+
+  const initial = JSON.stringify(snapshot())
+  watch(
+    () => JSON.stringify(snapshot()) !== initial,
+    (dirty) => (guard.dirty.value = dirty),
+    { flush: 'sync' },
+  )
+  onBeforeUnmount(() => {
+    guard.dirty.value = false
+  })
+  return () => (guard.dirty.value ? guard.askToLeave(close) : close())
+}
 
 interface LessonPanelGuardOptions {
   lessonId: () => number

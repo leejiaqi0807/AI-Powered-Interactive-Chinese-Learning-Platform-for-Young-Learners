@@ -223,7 +223,7 @@ export async function apiChatStream(payload: AiChatPayload, handlers: AiStreamHa
       }
     }
     if (!response.ok) {
-      reportServiceDown(response.status)
+      reportServiceDown(response.status, version)
       throw await sseHttpError(response)
     }
     return await readSseStream(response, signal, version, handlers.onDelta)

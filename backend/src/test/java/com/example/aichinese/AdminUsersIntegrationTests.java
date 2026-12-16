@@ -122,10 +122,13 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     @Test
     void filteringByEitherRoleStillShowsThePrimaryRoleOnce() throws Exception {
         String email = uniqueEmail("both-roles");
-        api.registerStudentAccount(email);
+        String token = api.registerStudent(email);
         Long id = user(email).getId();
-        String token = api.adminToken();
         try (var ignored = temporaryAdminRole(id)) {
+            mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.mistakes").isNumber())
+                    .andExpect(jsonPath("$.data.supportOpen").isNumber());
             for (String role : List.of("", "ADMIN", "STUDENT")) {
                 mockMvc.perform(api.authGet(USERS, token).param("keyword", email).param("role", role))
                         .andExpect(status().isOk())
@@ -133,6 +136,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                         .andExpect(jsonPath("$.data.items[0].role").value("ADMIN"));
             }
         }
+        mockMvc.perform(api.authGet(USERS, token)).andExpect(status().isForbidden());
     }
 
     @Test
@@ -183,6 +187,29 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                         && "Spoke with the learner.".equals(entry.getReason()));
         assertThat(notificationsOf(email))
                 .anyMatch(notification -> "Your account is active again".equals(notification.getTitle()));
+    }
+
+    @Test
+    void theLatestDeactivationSuppliesTheReasonEvenAfterAClockCorrection() throws Exception {
+        String email = uniqueEmail("access-order");
+        api.registerStudentAccount(email);
+        long userId = user(email).getId();
+        String path = USERS + "/" + userId;
+        String admin = api.adminToken();
+        mockMvc.perform(api.jsonPost(path + "/deactivate", admin, REASON)).andExpect(status().isOk());
+        jdbc.update("""
+                update audit_logs set created_at = created_at + interval 1 hour
+                where target_type = 'User' and target_id = ? and action_type = 'ADMIN_USER_DEACTIVATE'
+                """, userId);
+        mockMvc.perform(api.authPost(path + "/reactivate", admin)).andExpect(status().isOk());
+        String reason = "A separate decision after reactivation.";
+        mockMvc.perform(api.jsonPost(path + "/deactivate", admin, Map.of("reason", reason)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deactivation.reason").value(reason));
+        mockMvc.perform(api.authGet(path, admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deactivation.reason").value(reason))
+                .andExpect(jsonPath("$.data.recentAudit[0].reason").value(reason));
     }
 
     @Test
@@ -382,6 +409,8 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         // A retry after losing the response can recover the replacement with the original precondition.
         mockMvc.perform(api.jsonPost(resend, admin, Map.of("email", email)).param("expectedSentAt", oldTime))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.sentAt").value(currentTime));
+        mockMvc.perform(api.jsonPost(resend, admin, Map.of("email", email)).param("expectedSentAt", currentTime))
+                .andExpect(status().isConflict());
         mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email)).param("expectedSentAt", oldTime))
                 .andExpect(status().isConflict());
         mockMvc.perform(api.authDelete(path, admin).param("expectedSentAt", oldTime)).andExpect(status().isConflict());
@@ -396,6 +425,32 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         assertThat(auditEntriesAbout("AdminInvite", id)).extracting(AuditLog::getActionType)
                 .containsExactlyInAnyOrder("ADMIN_INVITE_SENT", "ADMIN_INVITE_SENT", "ADMIN_INVITE_CANCELLED",
                         "ADMIN_INVITE_RESTORED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "cancel", "replace", "expire", "accept", "legacy receipt" })
+    void retryingAnInviteCanOnlyConfirmTheOriginalPendingLink(String change) throws Exception {
+        String admin = api.adminToken();
+        String email = uniqueEmail("invite-retry");
+        String key = UUID.randomUUID().toString();
+        String path = INVITES + "?operationId=" + key;
+        var body = Map.of("email", email);
+        long id = api.data(mockMvc.perform(api.jsonPost(path, admin, body))
+                .andExpect(status().isOk()).andReturn()).required("id").asLong();
+        switch (change) {
+            case "cancel" -> mockMvc.perform(api.authDelete(INVITES + "/" + id, admin)).andExpect(status().isOk());
+            case "replace" -> sendInvite(admin, email);
+            case "expire" -> jdbc.update("update admin_invites set expires_at = now() where id = ?", id);
+            case "accept" -> adminInviteService.accept(acceptance(knownInviteToken(id)));
+            case "legacy receipt" -> jdbc.update(
+                    "update operation_receipts set request_hash = ?, result_json = ? where operation_id = ?",
+                    SecureTokens.sha256Hex("[\"admin.invite\",\"" + email + "\"]"), Long.toString(id), key);
+            default -> throw new AssertionError(change);
+        }
+        mockMvc.perform(api.jsonPost(path, admin, body)).andExpect(status().isConflict());
+        assertThat(auditEntriesAbout("AdminInvite", id))
+                .filteredOn(entry -> "ADMIN_INVITE_SENT".equals(entry.getActionType()))
+                .hasSize(change.equals("replace") ? 2 : 1);
     }
 
     /** A cancelled invite sent again is pending again, with a new link. */

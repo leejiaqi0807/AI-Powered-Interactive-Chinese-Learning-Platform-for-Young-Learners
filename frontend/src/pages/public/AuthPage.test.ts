@@ -7,7 +7,6 @@ import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
-import { storageKeys } from '@/utils/storage'
 import type { UserRole } from '@/types/api'
 
 const { router, registerStudent } = vi.hoisted(() => ({
@@ -519,15 +518,6 @@ describe('AuthPage sign in (FRAUTH03)', () => {
       expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe('')
     },
   )
-
-  it('hands the typed address to Forgot password', async () => {
-    const wrapper = mountPage()
-    await wrapper.get('#login-email').setValue(' Mei@Example.com ')
-
-    await wrapper.get('a.auth-text-link').trigger('click')
-
-    expect(window.sessionStorage.getItem(storageKeys.recoveryEmail)).toBe('mei@example.com')
-  })
 
   it('drops the session notice, but not the way back, when the visitor moves to Create account', async () => {
     route.query = { redirect: '/student/ai', reason: 'expired' }

@@ -93,11 +93,12 @@ export function usePublicSectionNav(
     markSectionInView()
   }
 
-  // Re-evaluate when the section list itself changes (e.g. conditional sections mount/unmount).
+  // Translations and loaded settings can move a section without changing its ID.
   watch(
     () => sections().map((entry) => entry.id),
     (ids) => {
-      if (!activeId.value || !ids.includes(activeId.value)) sync()
+      if (!activeId.value || !ids.includes(activeId.value)) unpin()
+      markSectionInView()
     },
     { flush: 'post' },
   )

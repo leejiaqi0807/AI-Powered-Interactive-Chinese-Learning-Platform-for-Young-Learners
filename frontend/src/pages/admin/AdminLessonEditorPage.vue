@@ -261,7 +261,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { lessonEditorApi } from '@/api/adminClasses'
@@ -271,6 +271,7 @@ import LessonActivitiesPanel from '@/components/classes/LessonActivitiesPanel.vu
 import LessonContentPanel from '@/components/classes/LessonContentPanel.vue'
 import LessonPreviewPanel from '@/components/classes/LessonPreviewPanel.vue'
 import LessonQuizPanel from '@/components/classes/LessonQuizPanel.vue'
+import { lessonDrawerKey } from '@/components/classes/useLessonPanelGuard'
 import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
@@ -520,13 +521,16 @@ function isCurrentLessonRoute(target: { name?: unknown; params: Record<string, u
 const removeTabGuard = router.beforeEach(
   (to) => !panelSaving.value || !isCurrentLessonRoute(to) || normalizedTab(to.params.tab) === tab.value,
 )
+const drawerDirty = ref(false)
+const tabHasDraft = computed(() => drawerDirty.value || pendingQuizDraft.value)
 const hasPendingLeaveRisk = computed(
-  () => dirty.value || pendingQuizDraft.value || panelSaving.value || pendingAction.value === 'publish',
+  () => dirty.value || tabHasDraft.value || panelSaving.value || pendingAction.value === 'publish',
 )
-const { leaveDialog, trackSave } = useEditorLeaveGuard(
-  (target) => isCurrentLessonRoute(target) && (!pendingQuizDraft.value || normalizedTab(target.params.tab) === 'quiz'),
+const { leaveDialog, trackSave, askToLeave } = useEditorLeaveGuard(
+  (target) => isCurrentLessonRoute(target) && (!tabHasDraft.value || normalizedTab(target.params.tab) === tab.value),
   hasPendingLeaveRisk,
 )
+provide(lessonDrawerKey, { dirty: drawerDirty, askToLeave })
 
 async function runPageAction(
   action: NonNullable<typeof pendingAction.value>,

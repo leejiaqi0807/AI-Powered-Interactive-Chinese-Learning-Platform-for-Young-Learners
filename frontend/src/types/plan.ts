@@ -80,7 +80,9 @@ export interface GoalInput {
 export interface BuildPlanPayload {
   operationId?: string
   goal: GoalInput
-  levelCheck: { selfLevel: PlanSelfLevel; skipped: boolean; answers: LevelCheckAnswer[]; runToken?: string | null }
+  levelCheck:
+    | { selfLevel: Exclude<PlanSelfLevel, 'NOT_SURE'>; skipped: true; answers: []; runToken?: never }
+    | { selfLevel: 'NOT_SURE'; skipped: false; answers: LevelCheckAnswer[]; runToken: string }
   language: AppLanguage
 }
 

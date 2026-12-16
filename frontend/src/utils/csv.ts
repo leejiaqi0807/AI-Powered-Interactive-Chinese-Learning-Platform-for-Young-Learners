@@ -1,7 +1,7 @@
 type CsvCell = string | number | null
 
-/** Cells a spreadsheet would read as a formula start with one of these (even after leading spaces); prefix `'`. */
-const FORMULA_START = /^\s*[=+\-@\t\r\n]/
+/** Match the server's CsvWriter, including full-width operators after invisible prefixes. */
+const FORMULA_START = /^[\p{Z}\p{Cc}\p{Cf}]*[=+\-@＝＋－＠\t\r\n]/u
 
 /** One CSV cell (RFC 4180): quoted when it holds a comma, a quote or a line break; formulas are neutralised. */
 function csvCell(value: CsvCell): string {
