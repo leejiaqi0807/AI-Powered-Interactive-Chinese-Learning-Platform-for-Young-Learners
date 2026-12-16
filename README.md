@@ -21,9 +21,20 @@ The frontend calls the REST API under `/api/v1`; in development Vite proxies `/a
 
 ## Prerequisites
 
-- JDK 21 (the build enforces `[21, 22)`); Maven comes with the wrapper (`backend/mvnw`, `backend/mvnw.cmd`). On Unix, install `unzip` for the first run so the wrapper downloads the ZIP matching its pinned checksum.
-- Node.js 22.18 or newer within 22.x (`frontend/package.json` requires `>=22.18 <23`).
-- MySQL 8 with `utf8mb4`. Every profile connects to `DB_HOST` (default `localhost`) and `DB_PORT` (default **3307**).
+- Git and a desktop browser. The first build downloads Maven, Java dependencies, npm packages and, for browser tests, Chromium. Allow access to GitHub, Maven Central, the npm registry and the Playwright download servers.
+- JDK 21 with `java` and `javac` on `PATH`. If set, `JAVA_HOME` must point to the JDK directory. Use the included Maven wrapper. On Unix, install `unzip` and either `sha256sum` or `shasum` to verify the pinned Maven ZIP. On Windows, `mvnw.cmd` calls Windows PowerShell.
+- Node.js 22.18 or newer **within 22.x** with npm and npx. Run `java -version`, `javac -version`, `node -v` and `npm -v` to check. In PowerShell you can use `npm.cmd` and `npx.cmd` throughout.
+- MySQL 8 with `utf8mb4`, enforced CHECK constraints and a MySQL client. The steps below were tested on MySQL 8.4. Use a local instance where you can create a database and users. The [database setup](#1-prepare-mysql) includes a Windows option for starting an isolated instance.
+- The core app works without paid services. [AI providers](#ai-providers), [pronunciation](#pronunciation-and-handwriting) (including FFmpeg), [live calls](#live-video-with-xiaomei) and outgoing email require additional configuration. See [Tests and checks](#tests-and-checks) for the optional audio tests.
+
+Clone the default branch and open the project directory. Start each new terminal in this directory.
+
+```sh
+git clone https://github.com/leejiaqi0807/AI-Powered-Interactive-Chinese-Learning-Platform-for-Young-Learners.git MandarinSpark
+cd MandarinSpark
+```
+
+For persistent development use [Running locally](#running-locally). For a catalogue with sample classes and learner accounts use [Demo data](#demo-data). Both use the same frontend.
 
 ## Backend profiles
 
@@ -59,41 +70,121 @@ MySQL system databases and production profiles.
 
 ## Running locally
 
-The following SQL creates a database and a user matching the local defaults.
+### 1. Prepare MySQL
 
-```sql
-CREATE DATABASE ai_chinese_learning CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-CREATE USER 'aichinese_app'@'localhost' IDENTIFIED BY 'a-strong-password';
-GRANT ALL PRIVILEGES ON ai_chinese_learning.* TO 'aichinese_app'@'localhost';
-```
+Use a running local MySQL server. The backend defaults to `DB_HOST=localhost` and **`DB_PORT=3307`**.
+If your server listens on 3306, substitute 3306 in the client command and in every backend, demo and test terminal.
+Keep MySQL running while you use the app.
 
-Backend (port 8080; Flyway creates the tables on first start):
+<details>
+<summary>Optional Windows setup with a fresh MySQL 8.4 ZIP distribution</summary>
 
-```bash
-cd backend
-DB_PASSWORD=a-strong-password DEFAULT_ADMIN_EMAIL=admin@example.com DEFAULT_ADMIN_PASSWORD='Choose-A-Strong-1' ./mvnw spring-boot:run
-```
-
-On Windows, the packaged application also runs from directories with Chinese characters or spaces. From
-`backend`, with your database credentials set in the environment, run these PowerShell commands:
+Extract MySQL and put its `bin` directory on `PATH`. In PowerShell choose an unused directory and a free port.
+Run the following initialization **once**. Store the temporary root password printed by MySQL privately.
 
 ```powershell
+$data = Join-Path $env:LOCALAPPDATA 'MandarinSpark\mysql'
+if (Test-Path -LiteralPath $data) { throw 'Choose an unused data directory.' }
+New-Item -ItemType Directory -Path $data -ErrorAction Stop
+mysqld.exe --no-defaults "--datadir=$data" --initialize --console
+```
+
+Start the server in this terminal. Repeat only this block on subsequent starts.
+
+```powershell
+$data = Join-Path $env:LOCALAPPDATA 'MandarinSpark\mysql'
+mysqld.exe --no-defaults "--datadir=$data" --bind-address=127.0.0.1 --port=3307 --mysqlx=OFF --performance-schema=ON --console
+```
+
+Wait for `ready for connections`. Open the client below in another terminal using the temporary password.
+As your first SQL statement set a new, unique root password with
+`ALTER USER 'root'@'localhost' IDENTIFIED BY 'REPLACE_ROOT_PASSWORD';`.
+To stop this dedicated server after stopping the app, use `mysqladmin --protocol=TCP -h 127.0.0.1 -P 3307 -u root -p shutdown`.
+
+</details>
+
+Connect as the database administrator over TCP. Enter the password at the prompt.
+
+```sh
+mysql --protocol=TCP -h 127.0.0.1 -P 3307 -u root -p
+```
+
+Check the instance and create the empty database and local application user once. Replace the password markers
+in these instructions with different, private values. Use the same `REPLACE_DB_PASSWORD` value in SQL and the backend.
+The grants here and below escape literal underscores for MySQL's default `partial_revokes=OFF`.
+If `@@partial_revokes` is 1, use plain underscores in the grants.
+
+```sql
+SELECT @@port, @@datadir, @@partial_revokes;
+SHOW DATABASES;
+CREATE DATABASE ai_chinese_learning CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'aichinese_app'@'localhost' IDENTIFIED BY 'REPLACE_DB_PASSWORD';
+GRANT ALL PRIVILEGES ON `ai\_chinese\_learning`.* TO 'aichinese_app'@'localhost';
+```
+
+If the database or user already exists, check ownership before proceeding. For a fresh install use unused names
+and match `DB_NAME` and `DB_USERNAME` to them. Exit the client with `exit`. Flyway creates the tables on first start.
+
+### 2. Start the backend
+
+Use one of the following blocks. Environment variables apply to the current terminal. Spring reads them from the
+process environment. A repository-root `.env` file is not loaded automatically. Keep credentials out of Git.
+
+**Windows PowerShell** (the packaged jar supports paths with spaces or Chinese characters)
+
+```powershell
+cd backend
+$env:DB_PORT = '3307'
+$env:DB_USERNAME = 'aichinese_app'
+$env:DB_PASSWORD = 'REPLACE_DB_PASSWORD'
+$env:DEFAULT_ADMIN_EMAIL = 'admin@example.com'
+$env:DEFAULT_ADMIN_PASSWORD = 'REPLACE_ADMIN_PASSWORD'
 .\mvnw.cmd -DskipTests package
+if ($LASTEXITCODE -ne 0) { throw 'Backend build failed.' }
 java -jar target/mandarinspark.jar --spring.profiles.active=local
 ```
 
-Rebuild the jar after editing backend code. Use `--spring.profiles.active=demo` for the demo database.
-
-Frontend (port 5174):
+**macOS or Linux**
 
 ```bash
+cd backend
+export DB_PORT=3307 DB_USERNAME=aichinese_app DB_PASSWORD='REPLACE_DB_PASSWORD'
+export DEFAULT_ADMIN_EMAIL=admin@example.com DEFAULT_ADMIN_PASSWORD='REPLACE_ADMIN_PASSWORD'
+./mvnw spring-boot:run
+```
+
+Keep this terminal open. Rebuild the jar after editing backend code. The first start creates the admin only
+when both admin values are set and the email address is unused. Providing just one value fails startup.
+After creation you can omit both. Changing the variables leaves the existing password and roles intact.
+
+### 3. Start the frontend
+
+In another terminal from the project root, install the locked dependencies and start Vite.
+
+```sh
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open http://localhost:5174. The default admin is created on start-up only when `DEFAULT_ADMIN_EMAIL` and
-`DEFAULT_ADMIN_PASSWORD` are both set and no account with that e-mail exists yet.
+Open http://localhost:5174 using the exact host Vite prints. On some systems `localhost` binds to `::1` only.
+For IPv4 use `npm run dev -- --host 127.0.0.1` and open http://127.0.0.1:5174 consistently, including in any
+`FRONTEND_BASE_URL` and live-call settings. Keep ports 5174 and 8080 free. To stop either server press Ctrl+C
+in its terminal. To restart, start MySQL, rerun the backend command with the database variables, then run
+`npm run dev` from `frontend`. Repeat `npm ci` when the lockfile changes.
+
+### 4. Verify the first start
+
+1. Visit http://127.0.0.1:8080/api/v1/health directly and http://localhost:5174/api/v1/health through Vite.
+   Both should return `data.status` of `UP`. With no provider configured, `data.ai` is `UNAVAILABLE`.
+   If only the second request fails, check the Vite host and `VITE_API_PROXY_TARGET`.
+2. Wait for the initial seed to finish in the backend log. A health response can precede the last seed transaction.
+   Sign in at `/auth` with the admin email and password and open the dashboard. Sign out and register a learner.
+3. Open Learn and Practice. A fresh local installation has 8 Learn units, 52 level-check questions and 31 practice sets.
+   The **Classes** catalogue starts empty until an admin publishes a class. For prefilled classes use [Demo data](#demo-data).
+4. Change the learner's display name and restart the local backend. Sign back in to verify persistence.
+   In MySQL, `SELECT version, success FROM ai_chinese_learning.flyway_schema_history ORDER BY installed_rank;`
+   should show every migration through V7 with `success=1`.
 
 ### AI providers
 
@@ -150,7 +241,7 @@ app.ai.api-key-file=/path/to/anthropic-api-key.txt
 
 In [Tavus PAL Maker](https://maker.tavus.io/), create a PAL with a stock face and set its language to Chinese (`zh`).
 Publish an [Embed deployment](https://docs.tavus.io/sections/deployments/embed) and add the exact origin used to open
-the app, such as `http://127.0.0.1:5174`, to its allowed origins. Then enter the public deployment ID in
+the app, such as `http://localhost:5174`, to its allowed origins. Then enter the public deployment ID in
 **Admin › AI › Providers › Live call with Xiaomei** (Custom), or set it as the server default with the backend
 environment variable `TAVUS_DEPLOYMENT_ID` (restart the backend). No frontend rebuild is needed: the frontend reads the
 deployment from the public platform settings. With the ID set, the microphone in **Talk with Xiaomei** starts a Tavus
@@ -183,13 +274,61 @@ example file does with `enable-real-provider: ${AI_ENABLE_REAL_PROVIDER:true}`. 
 The endpoint `POST /api/v1/ai/practice-checks` takes the target and one file. Recent checks store the result without
 keeping the audio or photo.
 
+### Disposable database setup
+
+For the demo or automated tests, use a separate MySQL account on a dedicated local instance. The application
+account above has access only to the persistent database. Check `SHOW DATABASES;` first. **All five names
+below must be reserved for disposable data**. Startup or testing can remove their contents.
+Run these grants once as the database administrator, using the same underscore convention as in
+[Prepare MySQL](#1-prepare-mysql). Use a different password from the local application account.
+
+```sql
+CREATE USER 'aichinese_check'@'localhost' IDENTIFIED BY 'REPLACE_CHECK_PASSWORD';
+GRANT ALL PRIVILEGES ON `ai\_chinese\_learning\_demo`.* TO 'aichinese_check'@'localhost';
+GRANT ALL PRIVILEGES ON `ai\_chinese\_learning\_e2e`.* TO 'aichinese_check'@'localhost';
+GRANT ALL PRIVILEGES ON `ai\_chinese\_learning\_test`.* TO 'aichinese_check'@'localhost';
+GRANT ALL PRIVILEGES ON `ai\_chinese\_learning\_test\_reset\_check`.* TO 'aichinese_check'@'localhost';
+GRANT ALL PRIVILEGES ON `ai\_chinese\_learning\_test\_schema\_check`.* TO 'aichinese_check'@'localhost';
+GRANT SELECT ON performance_schema.data_locks TO 'aichinese_check'@'localhost';
+```
+
+Set these values **in each demo, Maven test or Playwright terminal** from the project root.
+Use a separate terminal for each so your persistent backend keeps its own credentials.
+
+```powershell
+$env:DB_PORT = '3307'
+$env:DB_USERNAME = 'aichinese_check'
+$env:DB_PASSWORD = 'REPLACE_CHECK_PASSWORD'
+```
+
+```bash
+export DB_PORT=3307 DB_USERNAME=aichinese_check DB_PASSWORD='REPLACE_CHECK_PASSWORD'
+```
+
 ### Demo data
+
+Stop the local backend on 8080. Keep the frontend running or start it as in [Start the frontend](#3-start-the-frontend).
+Follow [Disposable database setup](#disposable-database-setup) first. Use the same terminal for the database
+variables and one of the following blocks. Each demo start rebuilds `ai_chinese_learning_demo`.
+
+```powershell
+cd backend
+$env:DEFAULT_ADMIN_EMAIL = 'admin@fyp.local'
+$env:DEFAULT_ADMIN_PASSWORD = 'REPLACE_DEMO_ADMIN_PASSWORD'
+$env:DEMO_STUDENT_PASSWORD = 'REPLACE_STUDENT_PASSWORD'
+.\mvnw.cmd -DskipTests package
+if ($LASTEXITCODE -ne 0) { throw 'Backend build failed.' }
+java -jar target/mandarinspark.jar --spring.profiles.active=demo
+```
 
 ```bash
 cd backend
-DB_USERNAME=root DB_PASSWORD=... DEFAULT_ADMIN_EMAIL=admin@fyp.local DEFAULT_ADMIN_PASSWORD=... \
-DEMO_STUDENT_PASSWORD=... ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
+export DEFAULT_ADMIN_EMAIL=admin@fyp.local DEFAULT_ADMIN_PASSWORD='REPLACE_DEMO_ADMIN_PASSWORD'
+export DEMO_STUDENT_PASSWORD='REPLACE_STUDENT_PASSWORD'
+./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 ```
+
+Wait for the [public catalogue](http://localhost:5174/api/v1/public/classes?page=0&size=1) to show `data.totalItems` of 8.
 
 Four learners share `DEMO_STUDENT_PASSWORD` — `student@fyp.local` (Amira Hassan),
 `chen.hao@fyp.local`, `zhang.yi@fyp.local` and `nur.aisyah@fyp.local`. The deactivated learner
@@ -215,8 +354,9 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | `DB_USERNAME`, `DB_PASSWORD` | empty (`local`: `aichinese_app` / placeholder) | database credentials |
 | `DB_SSL_MODE`, `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | `DISABLED` (`prod`: `REQUIRED`), `true` (`prod`: `false`) | MySQL transport encryption and key retrieval (`prod` refuses anything weaker than `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY`) |
 | `DB_MAX_POOL_SIZE`, `DB_MIN_IDLE` | `30`, `2` | connection pool |
-| `DEMO_DB_NAME` | `ai_chinese_learning_demo` | database of the `demo` profile |
-| `JWT_SECRET` | none (`local`/`demo` have development values) | HMAC key for access tokens, the run ID and start time used by per-set hint limits, and signed adaptive level-check answers; also the source of the key that encrypts the AI keys saved in Admin › AI › Providers. Changing it signs everyone out, makes open lessons/sets ask to be reopened before the next hint, requires restarting any in-progress level check, and makes saved AI keys unreadable until an admin enters them again |
+| `DEMO_DB_NAME` | `ai_chinese_learning_demo` | disposable database for `demo` (Playwright sets its own) |
+| `TEST_DB_NAME` | `ai_chinese_learning_test` | disposable Maven test database and prefix of the two scratch databases |
+| `JWT_SECRET` | none (`local`/`demo` have development values) | At least 32 UTF-8 bytes. HMAC key for access tokens, the run ID and start time used by per-set hint limits, and signed adaptive level-check answers; also the source of the key that encrypts the AI keys saved in Admin › AI › Providers. Changing it signs everyone out, makes open lessons/sets ask to be reopened before the next hint, requires restarting any in-progress level check, and makes saved AI keys unreadable until an admin enters them again |
 | `JWT_EXPIRATION`, `JWT_REFRESH_EXPIRATION` | `900000` (15 min), `604800000` (7 days) | token lifetimes in ms, from 1 second to 3650 days |
 | `JWT_REFRESH_COOKIE_NAME`, `JWT_REFRESH_COOKIE_SECURE`, `JWT_REFRESH_COOKIE_SAME_SITE` | `mandarin_spark_refresh`, `false`, `Strict` | refresh-token cookie |
 | `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:5174,http://127.0.0.1:5174` outside production | comma-separated exact origins allowed to call the API with credentials |
@@ -246,7 +386,7 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 With the `prod` (or `production`) profile the backend refuses to start unless:
 
 - `DB_SSL_MODE` is `REQUIRED`, `VERIFY_CA` or `VERIFY_IDENTITY` (`allowPublicKeyRetrieval` and `spring.flyway.baseline-on-migrate` are locked to `false`; any HikariCP override via `spring.datasource.hikari.jdbc-url`, `spring.datasource.hikari.data-source-properties.sslMode`, or `spring.datasource.hikari.data-source-class-name` must enforce one of these encrypted modes too);
-- `JWT_SECRET` is a deployment-specific key. The production guard rejects documented placeholders and both bundled development keys. Set `JWT_REFRESH_COOKIE_SECURE=true`.
+- `JWT_SECRET` is a deployment-specific random key of at least 32 UTF-8 bytes. The production guard rejects documented placeholders and both bundled development keys. Set `JWT_REFRESH_COOKIE_SECURE=true`.
 - `APP_CORS_ALLOWED_ORIGINS` lists explicit public `https` origins;
 - the AI server default is valid when given: a supported `AI_PROVIDER` and a public `https` `AI_API_BASE_URL` (or the
   provider's own endpoint; `openai-compatible` with an `AI_API_KEY` needs `AI_API_BASE_URL`) without query or fragment,
@@ -270,52 +410,80 @@ destination. Localhost names, private IP literals, link-local addresses and mult
 Configure a publicly reachable DNS name for each service. Startup does not resolve DNS names (only the base URLs saved in
 Admin › AI › Providers are resolved, as described above).
 
-Build the frontend with `npm run build` and serve `frontend/dist` so that `/api/v1` reaches the backend (or build with
-`VITE_API_BASE_URL` pointing at it and add that origin to `APP_CORS_ALLOWED_ORIGINS`).
+Build the jar from `backend` with `./mvnw -DskipTests package` (Windows `.\mvnw.cmd -DskipTests package`)
+and run `java -jar target/mandarinspark.jar --spring.profiles.active=prod` with the production environment.
+Set `DB_USERNAME`, `DB_PASSWORD` and the database connection variables explicitly. For the first administrator,
+use both bootstrap values and a unique password of at least 8 characters and at most 72 UTF-8 bytes.
+Keep uploaded files on persistent storage.
+
+Run `npm ci` and `npm run build` from `frontend`. Serve `frontend/dist` at the site root over HTTPS.
+Route `/api/v1` to Spring with the prefix intact. Fall back to `index.html` for client routes such as `/auth`
+so a refresh or an email link works. For a separate API origin, set `VITE_API_BASE_URL` to the complete API base
+including `/api/v1` **before** building. Allow the **frontend** origin in `APP_CORS_ALLOWED_ORIGINS` and check
+that the refresh cookie's SameSite policy permits the deployment.
 
 ## Tests and checks
 
-The backend tests require MySQL. Use a dedicated `TEST_DB_NAME` for each concurrent run.
-The test user needs access to that database and permission to create and drop the two scratch databases
-`<TEST_DB_NAME>_reset_check` and `<TEST_DB_NAME>_schema_check`. With defaults, their names are
-`ai_chinese_learning_test_reset_check` and `ai_chinese_learning_test_schema_check`.
+### Backend
+
+Use [Disposable database setup](#disposable-database-setup) and keep MySQL running. Enable Performance Schema
+(`SELECT @@performance_schema;` should return 1). The concurrency tests observe row locks via `performance_schema.data_locks`.
+The suite creates and drops `<TEST_DB_NAME>_reset_check` and `<TEST_DB_NAME>_schema_check`.
+For simultaneous Maven runs give each its own `TEST_DB_NAME` and matching grants on all three databases.
+
+Run from the repository root in the terminal where you set the test credentials.
+Set `AI_FFMPEG_PATH` to include the synthetic audio decoder tests. Omit that line to skip those tests without FFmpeg.
+
+```powershell
+cd backend
+$env:AI_FFMPEG_PATH = (Get-Command ffmpeg.exe).Source
+.\mvnw.cmd test
+```
 
 ```bash
 cd backend
-DB_USERNAME=root DB_PASSWORD=... ./mvnw test
+export AI_FFMPEG_PATH="$(command -v ffmpeg)"
+./mvnw test
 ```
 
-The startup, scheduled job, hint, support and quiz concurrency tests observe row locks. Enable MySQL Performance
-Schema and give the test user read access to `performance_schema.data_locks`.
-
-The regular suite includes `SchemaResetTests` and `MySqlMigrationSmokeTests`. These check reset safeguards,
+The suite includes `SchemaResetTests` and `MySqlMigrationSmokeTests`. These check reset safeguards,
 JPA mappings and MySQL enforcement of case-sensitive enums, generated unique keys, foreign keys, CHECK constraints,
-64-bit quiz score bounds, JSON columns and composite index order. To run just these database checks, use
-`./mvnw test -Dtest=SchemaResetTests,MySqlMigrationSmokeTests` with the same credentials.
+64-bit quiz score bounds, JSON columns and composite index order. To run only those tests from `backend`,
+use `./mvnw test -Dtest=SchemaResetTests,MySqlMigrationSmokeTests` or
+`.\mvnw.cmd test "-Dtest=SchemaResetTests,MySqlMigrationSmokeTests"` in PowerShell.
 
-Set `AI_FFMPEG_PATH` to an installed FFmpeg executable to include the audio decoder tests, which use synthetic audio.
+### Frontend
 
-Frontend:
+From the project root, run `npm ci` in `frontend` once per fresh clone before running any frontend checks.
 
-```bash
+```sh
 cd frontend
 npm run lint
 npm run format:check
 npm run test:unit
-npm run build  # includes vue-tsc type checking
+npm run build
 ```
 
-Playwright builds the executable jar in `backend/target-e2e` so browser tests can run alongside Maven tests.
-It starts the `demo` backend on port 8185 with its own MySQL database `ai_chinese_learning_e2e`.
-Vite builds a fresh copy of the production frontend in `frontend/test-results/site` and serves it on port 5185.
-The usual `frontend/dist` build stays intact.
-Set `DB_USERNAME` and `DB_PASSWORD` for MySQL before running the suite.
+The build runs `vue-tsc` and writes `frontend/dist`.
 
-```bash
+### End-to-end
+
+Open a new terminal at the project root with the [disposable credentials](#disposable-database-setup).
+Keep 8185 and 5185 free. Run only one Playwright suite at a time on the same MySQL instance.
+Playwright builds the executable jar in `backend/target-e2e` and starts the `demo` backend on port 8185.
+It overrides `DEMO_DB_NAME` with **`ai_chinese_learning_e2e`** and rebuilds that database.
+Vite builds a fresh production frontend in `frontend/test-results/site` and serves it on port 5185.
+The usual `frontend/dist` build stays intact. No manually started app is needed.
+
+```sh
 cd frontend
 npx playwright install chromium
 npm run test:e2e
 ```
+
+On Linux hosts missing browser system libraries, use `npx playwright install --with-deps chromium` with
+permission to install the OS packages. The suite uses a real MySQL database and browser with external providers
+and email disabled. Live delivery, video and provider responses require separate credentials and checks.
 
 ## Notes
 
