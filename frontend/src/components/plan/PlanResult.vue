@@ -28,7 +28,7 @@
       <div v-if="plan.level.selfSelected" class="plan-result-list" data-testid="plan-result-skipped">
         <h4 class="plan-result-sub">{{ t('plan.result.skippedTitle') }}</h4>
         <ul class="plan-icon-list">
-          <li><IconGlyph name="learn" :size="16" />{{ t(startMessage) }}</li>
+          <li v-if="startMessage"><IconGlyph name="learn" :size="16" />{{ startMessage }}</li>
           <li><IconGlyph name="target" :size="16" />{{ t('plan.result.skippedLater') }}</li>
         </ul>
       </div>
@@ -124,9 +124,16 @@ const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const LIST_LENGTH = 3
 
 const startMessage = computed(() => {
-  const level = props.plan.level.placed
-  if (level === 'NEW_TO_MANDARIN') return 'plan.result.skippedStart'
-  return level === 'BEGINNER_1' ? 'plan.result.soundReview' : 'plan.result.selectedStart'
+  // A learner can finish lessons before building a plan. The next required stop can even be a checkpoint.
+  const { level, steps, progress } = props.plan
+  const current = steps.find((step) => step.kind === 'LEARN_UNIT' && step.nextLesson)
+  if (!current?.nextLesson) return progress.status === 'NO_LESSONS' ? t('plan.status.NO_LESSONS') : null
+  if (current.completedCount === 0 && current.nextLesson.kind !== 'CHECKPOINT') {
+    if (current.unitNumber === 1 && level.placed === 'NEW_TO_MANDARIN') return t('plan.result.skippedStart')
+    if (current.unitNumber === 1 && current.quickReview) return t('plan.result.soundReview')
+    if (level.placed !== 'NEW_TO_MANDARIN' && level.placed !== 'BEGINNER_1') return t('plan.result.selectedStart')
+  }
+  return t('plan.result.nextOnPath', { title: current.nextLesson.title })
 })
 const placedIndex = computed(() => ladderRung(props.plan.level.placed))
 

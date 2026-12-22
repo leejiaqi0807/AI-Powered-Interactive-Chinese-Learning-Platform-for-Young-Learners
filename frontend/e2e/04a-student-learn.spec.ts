@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
+import { useSyntheticRecording } from './localSpeech'
 import { AMIRA, GOAL_BONUS_XP, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
 import {
   CONFLICT,
@@ -18,9 +19,9 @@ const NEXT_LESSON = 'Initials 1 · b p m f and more'
 const LOCKED_LESSON = 'Initials 2 · zh ch sh and more'
 const UNIT_1 = 'Pinyin and tones · 拼音'
 
-/** Home's "Today’s plan", with today's XP against the daily goal ("20 / 30 XP"). */
-function todaysPlan(page: Page): Locator {
-  return page.getByRole('region', { name: 'Today’s plan' })
+/** Home's daily goal card shows today's XP against the target ("20 / 30 XP"). */
+function dailyGoalCard(page: Page): Locator {
+  return page.getByRole('region', { name: 'Daily goal' })
 }
 
 /** Id of a lesson of Amira's Learn path (GET /students/learn/path). */
@@ -75,7 +76,7 @@ function mapLevel(scope: Page | Locator, number: number, title: string, state: s
 test.describe('Home and Learn', () => {
   test.describe.configure({ mode: 'serial' })
 
-  test('Home greets Amira with her goal, her next lesson and today’s plan', async ({ page }) => {
+  test('Home greets Amira with her plan goal, next lesson and daily goal', async ({ page }) => {
     await signInAmira(page)
     await expect(page.getByRole('heading', { name: 'Welcome back, Amira', level: 1 })).toBeAttached()
 
@@ -99,11 +100,11 @@ test.describe('Home and Learn', () => {
     await expect(next.getByRole('figure')).toContainText('You’ll learn: “dad”')
     await expect(next.getByRole('link', { name: 'Start lesson' })).toBeVisible()
 
-    const today = todaysPlan(page)
+    const today = dailyGoalCard(page)
     await expect(today).toContainText('20 / 30 XP')
     await expect(today.getByRole('progressbar', { name: 'Today’s XP' })).toHaveAttribute('aria-valuenow', '67')
-    const items = today.getByRole('list', { name: 'Today’s plan' }).getByRole('listitem')
-    await expect(items.filter({ hasText: 'Fix 6 mistakes' }).getByRole('link', { name: 'Start review' })).toBeVisible()
+    const items = today.getByRole('list', { name: 'Daily goal' }).getByRole('listitem')
+    await expect(items.filter({ hasText: 'Review 6 items' }).getByRole('link', { name: 'Start review' })).toBeVisible()
     await expect(today.getByRole('link', { name: 'Start talking' })).toHaveCount(0)
     const nextClass = today.getByRole('link', { name: 'Open lesson' })
     await expect(nextClass).toHaveAttribute('href', /^\/student\/classes\/\d+\/lessons\/\d+$/)
@@ -128,7 +129,7 @@ test.describe('Home and Learn', () => {
     await page.getByRole('button', { name: 'Leave the lesson' }).click()
     let dialog = await expectLeaveStep(page, 'Leave this lesson?', 'Leave')
     await expect(dialog).toContainText(
-      'You’ll start this lesson from the beginning next time. Saved mistakes stay on your list.',
+      'You’ll start this lesson from the beginning next time. Saved questions stay on your Revision list.',
     )
     await dialog.getByRole('button', { name: 'Keep going' }).click()
     await expect(dialog).toBeHidden()
@@ -175,8 +176,11 @@ test.describe('Home and Learn', () => {
     await expect(rail).toContainText('20 / 30 XP')
     await expect(rail.getByRole('progressbar', { name: 'Daily goal' })).toHaveAttribute('aria-valuenow', '67')
     await expect(rail).toContainText('One more lesson reaches today’s goal.')
-    await expect(rail).toContainText('6 mistakes waiting.')
-    await expect(rail.getByRole('link', { name: 'See mistakes' })).toHaveAttribute('href', '/student/practice/mistakes')
+    await expect(rail).toContainText('6 items to review.')
+    await expect(rail.getByRole('link', { name: 'Open Revision' })).toHaveAttribute(
+      'href',
+      '/student/practice/revision',
+    )
 
     // A locked level says what to finish first and offers no Start link.
     const lockedLevel = mapLevel(levels, 4, LOCKED_LESSON, 'locked')
@@ -246,13 +250,14 @@ test.describe('Home and Learn', () => {
   })
 
   test('Amira finishes her next lesson, and her XP and today’s goal go up', async ({ page }) => {
+    await useSyntheticRecording(page)
     await signInAmira(page)
     const statusBadge = sidebarStatus(page)
     await expect(statusBadge).toContainText(/\d+-day streak/)
     const status = await statusBadge.innerText()
     const xpBefore = await numberIn(status, /(\d+) XP/)
     const streakBefore = await numberIn(status, /(\d+)-day streak/)
-    const todayBefore = await numberIn(todaysPlan(page).innerText(), /(\d+) \/ 30 XP/)
+    const todayBefore = await numberIn(dailyGoalCard(page).innerText(), /(\d+) \/ 30 XP/)
 
     await page.getByRole('region', { name: NEXT_LESSON }).getByRole('link', { name: 'Start lesson' }).click()
     await expect(page.getByRole('heading', { name: NEXT_LESSON, level: 1 })).toBeVisible()
@@ -269,6 +274,18 @@ test.describe('Home and Learn', () => {
     await expect(say).toContainText('喝')
     await expect(say).toContainText('hē · to drink')
     await expect(say).toContainText('Not graded.')
+    await page.getByTestId('say-record').click()
+    await page.getByTestId('mic-not-now').click()
+    await expect(page.getByTestId('say-play')).toHaveCount(0)
+    await page.getByTestId('say-record').click()
+    await page.getByTestId('mic-allow').click()
+    await expect(say.locator('.learn-say-note')).toContainText(/0:0[1-9]/)
+    await page.getByTestId('say-stop').click()
+    const play = page.getByTestId('say-play')
+    await play.click()
+    await expect(play).toHaveAttribute('aria-pressed', 'true')
+    await play.click()
+    await expect(play).toHaveAttribute('aria-pressed', 'false')
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
 
     const lessonXp = 10
@@ -298,8 +315,8 @@ test.describe('Home and Learn', () => {
     await expect(sidebarStatus(page)).toContainText(`${xpBefore + earned} XP · ${expectedStreak}-day streak`)
 
     await sidebar(page).getByRole('link', { name: 'Home' }).click()
-    await expect(todaysPlan(page)).toContainText(`${todayBefore + earned} / 30 XP`)
-    await expect(todaysPlan(page).getByRole('progressbar', { name: 'Today’s XP' })).toHaveAttribute(
+    await expect(dailyGoalCard(page)).toContainText(`${todayBefore + earned} / 30 XP`)
+    await expect(dailyGoalCard(page).getByRole('progressbar', { name: 'Today’s XP' })).toHaveAttribute(
       'aria-valuenow',
       '100',
     )

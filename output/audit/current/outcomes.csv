@@ -1,0 +1,78 @@
+﻿Group,SQL group,Outcome,Observed,Expected
+release4,main,Withdrawn set restored as a draft and edited,1,1
+release4,main,Cleared practice items for Revision Learner,1,1
+release4,main,Revision reward transactions for Revision Learner,1,1
+release4,main,Returning Learner active with original profile after session changes,1,1
+release4,main,Typing ticket closed by learner after three messages,1,1
+release4,main,Published lesson contains final revision,1,1
+release4,main,Distinct completed activity types on lesson 1,3,3
+release4,main,Historical attempt 8 still scores 6 of 10,1,1
+release4,main,Learner daily goal persisted,1,1
+release4,main,Published WebM is active and marked watched,1,1
+release4,main,Published lessons visible in the newly joined class,4,4
+release4,main,Discarded attempts remaining in the new class,0,0
+release4,links,Visitor retry stored one request,1,1
+release4,links,Visitor retry stored one message,1,1
+release4,handoffs,Published water tracing from filtered list,1,1
+release4,handoffs,Published listening exercise,1,1
+release4,handoffs,Published typing exercise,1,1
+release4,handoffs,Published drag and drop exercise,1,1
+release4,handoffs,Published matching exercise,1,1
+release4,handoffs,Placement with nonempty audio and correct level,1,1
+release4,handoffs,Two published quizzes with all ten distinct formats,10,10
+release4,handoffs,Two full scores after learner submission,2,2
+release4,handoffs,Single video report despite losing a receipt,1,1
+release4,handoffs,One video response delivered,1,1
+release4,handoffs,Diagnostic query marker omitted,0,0
+release4,handoffs,Reactivated learner retained original ticket,1,1
+release4,handoffs,All available flashcards completed from empty revision,6,6
+release4,handoffs,Rebuilt custom goal confirmed once with no deadline,1,1
+release4,handoffs,Original match and repeated lesson counted once each despite lost receipt,2,2
+release4,handoffs,Account with lost deletion receipt no longer active,0,0
+release4,handoffs,Class restored after merging concurrent edits,1,1
+release4,handoffs,Concurrent edit keeps the newer unpublished tracing activity,1,1
+release4,handoffs,Rejected activity title never saved,0,0
+release4,handoffs,Cancelled class hint report and submitted lesson hint report leave one review,1,1
+release4,handoffs,Reassessment confirmed at HSK 4 after restarting setup,1,1
+connect8,integrations,Deleted mail test learner,1,1
+connect8,integrations,Invitation accepted once,1,1
+connect8,integrations,Visitor response accepted by local SMTP receiver,1,1
+connect8,integrations,"Report retains prompt, response and decision after chat clear",1,1
+connect8,integrations,Saved messages after history clear,0,0
+connect8,integrations,Xiaomei note restored once after Forget and Undo,1,1
+connect8,integrations,Workspace test user retains learner role only,1,1
+connect8,integrations,Restored synthetic handwriting score stored once,1,1
+connect8,integrations,Lost chat report receipt results in one dismissed report,1,1
+connect8,integrations,Learner handwriting score report awaits review,1,1
+connect8,integrations,Restored lesson handwriting score stored once,1,1
+connect8,integrations,Discard after a lost receipt keeps one saved question for review,1,1
+connect8,integrations,Kept AI question in a private lesson,1,1
+connect8,integrations,Four completed turns for the thread reader,4,4
+connect8,integrations,Clearing the conversation removes the thread reader messages,0,0
+connect8,email-owners,Three address changes confirmed in another account session,3,3
+connect8,email-owners,Previous emails retained by active accounts,0,0
+connect8,email-owners,Existing learner still owns the same email,1,1
+connect8,email-owners,One spent password reset after a lost receipt,1,1
+connect8,email-owners,One enrolment after the interrupted lesson download,1,1
+connect8,email-owners,"Signed out despite stalled navigation, no usable refresh token",1,1
+path7,curriculum,Published stops completed once each,58,58
+path7,curriculum,All normal and review lessons,51,51
+path7,curriculum,Optional bonus stops,5,5
+path7,curriculum,"Passed checkpoint attempts, excluding failures",2,2
+path7,curriculum,Draft stops completed,0,0
+path7,curriculum,Questions in finished stops,403,403
+path7,curriculum,Attempts including replay,59,59
+path7,curriculum,Stored XP after replay,740,740
+path7,curriculum,XP transaction sum after replay,740,740
+path7,curriculum,Enrolment in Everyday Conversations,1,1
+path7,curriculum,Four distinct completed class lessons,4,4
+path7,curriculum,Three activities per class lesson completed exactly once,12,12
+path7,curriculum,Distinct class quizzes with full marks,4,4
+path7,curriculum,New class published exactly once after cancellation,1,1
+path7,curriculum,Units with new published lessons,2,2
+path7,curriculum,Lessons published by author,4,4
+path7,curriculum,Questions attached to published class quizzes,20,20
+path7,curriculum,First enrolment in newly published class,1,1
+path7,curriculum,Reopened ticket closed by staff,1,1
+path7,curriculum,Ticket reopened once,1,1
+path7,curriculum,"Original request, staff reply and learner follow-up",3,3

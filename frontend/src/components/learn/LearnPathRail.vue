@@ -39,10 +39,10 @@
     <section v-if="today && today.mistakesWaiting > 0" class="learn-rail-section" data-testid="practise-card">
       <h2 class="learn-rail-heading">{{ t('learn.practiseWhatYouLearned') }}</h2>
       <p class="learn-rail-note">
-        {{ t('learn.mistakesWaiting', { count: today.mistakesWaiting }, today.mistakesWaiting) }}
+        {{ t('learn.revisionItemsWaiting', { count: today.mistakesWaiting }, today.mistakesWaiting) }}
       </p>
-      <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-practice', params: { type: 'mistakes' } }">
-        {{ t('learn.seeMistakesShort') }}
+      <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-practice', params: { type: 'revision' } }">
+        {{ t('common.openRevision') }}
       </RouterLink>
     </section>
   </aside>
@@ -61,7 +61,7 @@ import DailyGoalMeter from './DailyGoalMeter.vue'
 import DailyReviewLink from './DailyReviewLink.vue'
 
 /**
- * The Learn page's fixed side column: what the next lessons unlock, today's goal and the mistakes to practise (only
+ * The Learn page's fixed side column: what the next lessons unlock, today's goal and items on the Revision list (only
  * when some are waiting). Every number comes from the path and today's summary.
  */
 interface Props {

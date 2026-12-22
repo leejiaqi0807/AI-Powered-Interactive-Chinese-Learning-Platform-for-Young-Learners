@@ -361,6 +361,9 @@ describe('StudentPlanPage', () => {
     const { wrapper } = await mountPage()
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('No lessons currently in this plan')
     expect(wrapper.get('[data-testid="no-plan-lessons"] a').attributes('href')).toBe('/student/practice')
+    await wrapper.get('[data-testid="no-plan-lessons"] a').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/practice/flashcards')
   })
 
   it('moves on to the next unit when a Learn unit of the plan was unpublished', async () => {

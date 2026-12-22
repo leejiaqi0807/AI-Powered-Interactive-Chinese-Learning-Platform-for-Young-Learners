@@ -1,0 +1,81 @@
+package com.example.aichinese;
+
+import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+
+import java.util.EnumSet;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+
+import com.example.aichinese.support.ApiIntegrationTest;
+
+/** Verify the role boundary before MVC binding, independently of the implementation's filter matchers. */
+class WorkspaceAccessIntegrationTests extends ApiIntegrationTest {
+
+    private enum Access { PUBLIC, SIGNED_IN, STUDENT, ADMIN }
+
+    private static final Set<String> PUBLIC_AUTH_ACTIONS = Set.of(
+            "register/student", "login", "refresh", "forgot-password", "reset-password/check",
+            "reset-password", "confirm-email", "confirm-signup-email", "admin-invite/check", "admin-invite/accept");
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping handlers;
+
+    @Test
+    void protectedOperationsRequireASessionAndWorkspaceOperationsRejectTheOtherRole() throws Exception {
+        String learner = api.registerStudent(uniqueEmail("role-matrix"));
+        String admin = api.adminToken();
+        var scopes = EnumSet.noneOf(Access.class);
+        for (var mapping : handlers.getHandlerMethods().keySet()) {
+            for (var route : mapping.getPatternValues()) {
+                if (!route.startsWith("/api/v1/")) continue;
+                String template = route.replaceAll(":[^}]+(?=})", "");
+                String fixture = template.replace("{type}", "flashcards").replace("{feature}", "CHAT_TUTOR")
+                        .replaceAll("\\{[^}]+}", "1");
+                assertThat(mapping.getMethodsCondition().getMethods()).as(template).isNotEmpty();
+                for (var operation : mapping.getMethodsCondition().getMethods()) {
+                    HttpMethod method = operation.asHttpMethod();
+                    Access scope = access(method, template.substring("/api/v1/".length()));
+                    scopes.add(scope);
+                    if (scope != Access.PUBLIC) {
+                        var anonymous = mockMvc.perform(request(method, fixture)).andReturn();
+                        assertThat(anonymous.getResponse().getStatus()).as("Guest %s %s", method, template).isEqualTo(401);
+                        assertThat(anonymous.getHandler()).as(template).isNull();
+                    }
+                    if (scope == Access.STUDENT || scope == Access.ADMIN) {
+                        String other = scope == Access.ADMIN ? learner : admin;
+                        var denied = mockMvc.perform(request(method, fixture)
+                                .header(HttpHeaders.AUTHORIZATION, "Bearer " + other)).andReturn();
+                        assertThat(denied.getResponse().getStatus())
+                                .as("Wrong workspace %s %s", method, template).isEqualTo(403);
+                        assertThat(denied.getHandler()).as(template).isNull();
+                    }
+                    if (Boolean.getBoolean("audit.routes")) {
+                        System.out.printf("ROLE_AUDIT %s %s %s%n", method, template, scope);
+                    }
+                }
+            }
+        }
+        assertThat(scopes).containsExactlyInAnyOrder(Access.values());
+    }
+
+    private static Access access(HttpMethod method, String path) {
+        if (method == HttpMethod.GET && (path.equals("health") || path.startsWith("public/"))) return Access.PUBLIC;
+        if (method == HttpMethod.POST && (path.equals("public/support")
+                || (path.startsWith("auth/") && PUBLIC_AUTH_ACTIONS.contains(path.substring(5))))) return Access.PUBLIC;
+        if (path.startsWith("admin/")) return Access.ADMIN;
+        if (path.startsWith("ai/") || path.startsWith("students/") || path.startsWith("users/me/support"))
+            return Access.STUDENT;
+        if (path.startsWith("users/me/") || path.startsWith("notifications") || path.equals("auth/logout")
+                || path.equals("auth/me")) return Access.SIGNED_IN;
+        throw new AssertionError("Classify the workspace for " + method + " " + path);
+    }
+}

@@ -7,7 +7,7 @@ import {
   type Page,
 } from '@playwright/test'
 
-import { E2E_BACKEND_PORT, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
+import { E2E_BACKEND_PORT, E2E_FRONTEND_PORT, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
 
 export { expect }
 
@@ -22,6 +22,53 @@ export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
     )
   },
   context: async ({ context, expectedConsoleErrors }, use) => {
+    if (process.env.E2E_CONTROL_AUDIT === '1') {
+      // Only source locations and event types from this test context. No form values, hrefs or query strings.
+      const controls = new Set<string>()
+      context.on('console', (message) => {
+        if (message.type() !== 'debug') return
+        const line = message.text()
+        if (/^CONTROL_AUDIT [\w/.-]+\.vue:\d+:\d+ \w+$/.test(line) && !controls.has(line)) {
+          controls.add(line)
+          process.stdout.write(line + '\n')
+        }
+      })
+      await context.addInitScript({
+        content: `
+        if (location.origin === 'http://127.0.0.1:${E2E_FRONTEND_PORT}') {
+          const seen = new Set()
+          function record(element, type) {
+            const key = element.getAttribute('data-audit-at') + ' ' + type
+            if (seen.has(key)) return
+            seen.add(key)
+            console.debug('CONTROL_AUDIT ' + key)
+          }
+          for (const type of ['click','input','change','submit','dragstart','drop','pointerdown']) {
+            document.addEventListener(type, event => {
+              const target = event.target.closest?.('[data-audit-at]')
+              if (target && (type === 'submit' || target.tagName !== 'FORM') &&
+                  (type !== 'pointerdown' || target.tagName === 'CANVAS')) record(target,type)
+            }, true)
+          }
+          new MutationObserver(mutations => {
+            for (const mutation of mutations) for (const node of mutation.addedNodes) {
+              if (node.nodeType !== 1) continue
+              if (node.hasAttribute('data-audit-at')) record(node, 'mounted')
+              for (const element of node.querySelectorAll('[data-audit-at]')) record(element,'mounted')
+            }
+          }).observe(document, { childList:true, subtree:true })
+        }`,
+      })
+    }
+    // Optional coverage evidence. Omitting the query keeps one-time links out of the log.
+    if (process.env.E2E_AUDIT === '1') {
+      context.on('page', (page) => {
+        page.on('framenavigated', (frame) => {
+          if (frame !== page.mainFrame() || !frame.url().startsWith('http://127.0.0.1:')) return
+          process.stdout.write('UI_AUDIT ' + new URL(frame.url()).pathname + '\n')
+        })
+      })
+    }
     const failures: string[] = []
     context.on('weberror', (event) => {
       const error = event.error()
@@ -39,6 +86,15 @@ export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
 
 /** The backend API, called directly (not through the Vite proxy) by the authorisation checks. */
 export const API_BASE_URL = `http://127.0.0.1:${E2E_BACKEND_PORT}/api/v1`
+
+/** Require a successful real HTTP response before checking the business result. Keep request bodies out of logs. */
+export async function resultOf(pending: Promise<APIResponse>) {
+  const response = await pending
+  const json = await response.json()
+  expect(response.status(), new URL(response.url()).pathname + ' ' + json.message).toBe(200)
+  expect(json.success).toBe(true)
+  return json.data
+}
 
 /** The first number a pattern captures in a text on the page. */
 export async function numberIn(text: string | Promise<string | null>, pattern: RegExp): Promise<number> {
@@ -155,4 +211,21 @@ export async function bestEffortApi(
     // Best-effort teardown: log visibly without masking the primary test failure.
     console.warn('bestEffortApi teardown failed:', error)
   }
+}
+
+/** Even a valid native submission must not pick a decision or start an export. */
+export async function expectNativeSubmitBlocked(form: Locator): Promise<void> {
+  const blocked = await form.evaluate((element) => {
+    let submitted: { defaultPrevented: boolean } | undefined
+    element.addEventListener(
+      'submit',
+      (event: { defaultPrevented: boolean }) => {
+        submitted = event
+      },
+      { once: true },
+    )
+    element.requestSubmit()
+    return submitted?.defaultPrevented
+  })
+  expect(blocked).toBe(true)
 }

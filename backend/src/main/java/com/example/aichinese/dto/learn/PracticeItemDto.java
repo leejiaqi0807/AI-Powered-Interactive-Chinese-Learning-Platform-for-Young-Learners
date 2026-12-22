@@ -59,7 +59,7 @@ public record PracticeItemDto(
 
     private static final int MAX_HANZI_LENGTH = 100;
     private static final int MAX_DISTRACTORS_LENGTH = 255;
-    /** Both Practice and Mistakes allow selecting every tile, with one space between tiles. */
+    /** Both Practice and Revision allow selecting every tile, with one space between tiles. */
     static final int MAX_ATTEMPT_LENGTH = MAX_HANZI_LENGTH + 1 + MAX_DISTRACTORS_LENGTH;
 
     public PracticeItemDto {

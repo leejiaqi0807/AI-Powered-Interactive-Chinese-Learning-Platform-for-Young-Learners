@@ -1,13 +1,13 @@
 <template>
   <section class="panel practice-stage" :aria-labelledby="counts.all > 0 ? titleId : undefined">
     <ResourcePanel
-      v-if="(mistakes.loading.value || mistakes.error.value) && !counts.all"
+      v-if="(revisionList.loading.value || revisionList.error.value) && !counts.all"
       class="practice-stage-state"
       heading-tag="h2"
-      :resource="mistakes"
-      :loading-title="t('practice.mistakesLoading')"
-      :loading-message="t('practice.mistakesLoadingHint')"
-      :error-title="t('practice.mistakesError')"
+      :resource="revisionList"
+      :loading-title="t('practice.revisionLoading')"
+      :loading-message="t('practice.revisionLoadingHint')"
+      :error-title="t('practice.revisionError')"
     />
 
     <template v-else-if="counts.all === 0">
@@ -16,8 +16,8 @@
         heading-tag="h2"
         tone="empty"
         icon="correct"
-        :title="t('practice.noMistakesYet')"
-        :message="t('practice.noMistakesHint')"
+        :title="t('practice.emptyRevisionTitle')"
+        :message="t('practice.emptyRevisionHint')"
       />
       <div class="practice-footer">
         <div class="practice-footer-end">
@@ -30,16 +30,16 @@
 
     <template v-else>
       <!-- The chips carry the counts; the heading names the stage for assistive technology. -->
-      <h2 :id="titleId" class="sr-only">{{ t('practice.mistakesToFix', { count: counts.all }, counts.all) }}</h2>
+      <h2 :id="titleId" class="sr-only">{{ t('practice.revisionItemCount', { count: counts.all }, counts.all) }}</h2>
       <div class="practice-review-actions">
         <FilterChips
           :model-value="source"
-          :label="t('practice.mistakeFilter')"
+          :label="t('practice.revisionFilter')"
           :options="filters"
           @update:model-value="setSource"
         />
-        <div v-if="reviewTotal && !changingSource && !mistakes.error.value" class="practice-footer-end">
-          <p class="practice-mistakes-call">{{ reviewLine }}</p>
+        <div v-if="reviewTotal && !changingSource && !revisionList.error.value" class="practice-footer-end">
+          <p class="practice-revision-call">{{ reviewLine }}</p>
           <RouterLink class="btn btn-primary" :to="reviewRoute()" data-testid="start-review">
             <IconGlyph name="retry" :size="16" />{{ t('practice.startReview') }}
           </RouterLink>
@@ -47,26 +47,26 @@
       </div>
 
       <StatePanel
-        v-if="mistakes.error.value"
+        v-if="revisionList.error.value"
         class="practice-stage-state"
         tone="error"
-        :title="t('practice.mistakesError')"
-        :message="mistakes.error.value"
-        @retry="mistakes.reload"
+        :title="t('practice.revisionError')"
+        :message="revisionList.error.value"
+        @retry="revisionList.reload"
       />
-      <p v-else-if="mistakes.loading.value || changingSource" class="type-caption" role="status">
-        {{ t('practice.mistakesLoading') }}
+      <p v-else-if="revisionList.loading.value || changingSource" class="type-caption" role="status">
+        {{ t('practice.revisionLoading') }}
       </p>
       <template v-else>
-        <ul v-if="rows.length" class="practice-mistake-list">
-          <li v-for="row in rows" :key="row.id" class="practice-mistake" data-testid="mistake-row">
-            <div class="practice-mistake-copy">
-              <p :id="`${titleId}-question-${row.id}`" class="practice-mistake-question">
+        <ul v-if="rows.length" class="practice-revision-list">
+          <li v-for="row in rows" :key="row.id" class="practice-revision-item" data-testid="revision-row">
+            <div class="practice-revision-item-copy">
+              <p :id="`${titleId}-question-${row.id}`" class="practice-revision-item-question">
                 <CjkText :text="questionOf(row)" />
               </p>
-              <p class="practice-mistake-answers"><CjkText :text="detailOf(row)" /></p>
+              <p class="practice-revision-item-answers"><CjkText :text="detailOf(row)" /></p>
             </div>
-            <span class="practice-mistake-tags">
+            <span class="practice-revision-item-tags">
               <span v-if="row.sureWrong" class="tag is-strong">{{ t('practice.youWereSure') }}</span>
               <span class="tag is-outline">
                 {{ row.source === 'LEARN' ? t('nav.learn') : t('nav.practice') }}
@@ -91,7 +91,7 @@
           :message="t('practice.noneFromSourceHint')"
         />
         <PaginationBar
-          :label="t('practice.mistakesTitle')"
+          :label="t('practice.revisionTitle')"
           :page="displayedPage"
           :total-pages="totalPages"
           @update:page="goToPage"
@@ -105,7 +105,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
-import { mistakesApi } from '@/api/learn'
+import { revisionApi } from '@/api/learn'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
@@ -116,13 +116,13 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useResource, useServerPage } from '@/composables/useResource'
 import { onDataChange } from '@/composables/useProgressRefresh'
-import { MISTAKES_REVIEW_SIZE, mistakeSource, mistakesReview } from '@/config/practiceActivities'
+import { REVISION_SESSION_SIZE, revisionSource, revisionSessionInfo } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
-import type { MistakeRow, MistakeSource } from '@/types/learn'
+import type { RevisionItem, RevisionSource } from '@/types/learn'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 
 /**
- * The Mistakes tab: the waiting mistakes filtered by where they came from (All · Learn · Practice, each with its
+ * The Revision tab: saved items filtered by where they came from (All · Learn · Practice, each with its
  * count), each with what was asked and either what was answered and the right answer, or the flashcard marked "Still
  * learning" (reviewed as a multiple-choice question). A review covers the selected source across pages.
  */
@@ -134,23 +134,23 @@ const emit = defineEmits<{ total: [count: number] }>()
 
 const route = useRoute()
 const sync = useQuerySync()
-const source = ref(mistakeSource(route.query.source))
+const source = ref(revisionSource(route.query.source) ?? null)
 const page = ref(pageFromQuery(route.query.page))
-const mistakes = useResource(async () => {
+const revisionList = useResource(async () => {
   const requestedSource = source.value
-  return { ...(await mistakesApi.list(requestedSource, VISIBLE_ROWS, page.value)), source: requestedSource }
+  return { ...(await revisionApi.list(requestedSource, VISIBLE_ROWS, page.value)), source: requestedSource }
 })
 function syncAddress() {
   sync({ query: { source: source.value ?? undefined, page: pageQuery(page.value) } })
 }
-onDataChange(['progress', 'resume'], mistakes.reload)
+onDataChange(['progress', 'resume'], revisionList.reload)
 const {
   items: rows,
   displayedPage,
   totalItems: reviewTotal,
   totalPages,
   goToPage,
-} = useServerPage({ data: computed(() => mistakes.data.value?.page ?? null), reload: mistakes.reload }, page, {
+} = useServerPage({ data: computed(() => revisionList.data.value?.page ?? null), reload: revisionList.reload }, page, {
   stepBackFromEmpty: true,
   onPageChange: syncAddress,
 })
@@ -158,37 +158,37 @@ const {
 watch(
   () => route.query,
   (query) => {
-    if (route.name !== 'student-practice' || route.params.type !== 'mistakes') return
-    const next = mistakeSource(query.source)
+    if (route.name !== 'student-practice' || route.params.type !== 'revision') return
+    const next = revisionSource(query.source) ?? null
     const index = pageFromQuery(query.page)
     if (source.value === next && page.value === index) return
     source.value = next
     page.value = index
-    void mistakes.reload()
+    void revisionList.reload()
   },
 )
 
-watch(mistakes.data, (list) => {
+watch(revisionList.data, (list) => {
   if (list) emit('total', list.all)
 })
 
-const changingSource = computed(() => mistakes.data.value?.source !== source.value)
+const changingSource = computed(() => revisionList.data.value?.source !== source.value)
 
 function reviewRoute(id?: number) {
   return {
     name: 'student-practice-review',
-    query: { source: source.value ?? undefined, page: pageQuery(displayedPage.value), mistakeId: id },
+    query: { source: source.value ?? undefined, page: pageQuery(displayedPage.value), revisionItemId: id },
   }
 }
 
-const counts = computed(() => mistakes.data.value ?? { all: 0, learn: 0, practice: 0 })
+const counts = computed(() => revisionList.data.value ?? { all: 0, learn: 0, practice: 0 })
 
 /** The next review covers the selected source or its first batch. */
 const reviewLine = computed(() => {
   const total = reviewTotal.value
-  const review = mistakesReview(total)
-  const values = { ...review, total, reward: t('common.mistakeReward', { xp: review.xp }) }
-  return total <= MISTAKES_REVIEW_SIZE
+  const review = revisionSessionInfo(total)
+  const values = { ...review, total, reward: t('common.revisionReward', { xp: review.xp }) }
+  return total <= REVISION_SESSION_SIZE
     ? t('practice.reviewAll', values, review.count)
     : t('practice.reviewSome', values)
 })
@@ -204,15 +204,15 @@ const filters = computed(() => [
   },
 ])
 
-function setSource(value: MistakeSource | null): void {
+function setSource(value: RevisionSource | null): void {
   if (value === source.value) return
   source.value = value
   page.value = 0
   syncAddress()
-  void mistakes.reload()
+  void revisionList.reload()
 }
 
-function questionOf(row: MistakeRow): string {
+function questionOf(row: RevisionItem): string {
   switch (row.type) {
     case 'MEANING':
       return t('practice.askMeaning', { hanzi: row.hanzi ?? '' })
@@ -232,7 +232,7 @@ function questionOf(row: MistakeRow): string {
 }
 
 /** "You answered 晚上好 · correct: 早上好", or for a flashcard: "Flashcards · marked “Still learning” · 你好 = Hello". */
-function detailOf(row: MistakeRow): string {
+function detailOf(row: RevisionItem): string {
   if (row.stillLearning) {
     return t('practice.stillLearningRow', { hanzi: row.hanzi ?? '', meaning: row.correctAnswer })
   }

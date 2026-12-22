@@ -71,6 +71,20 @@ describe('AdminAiReportsPage', () => {
     expect(detail.get('.field-hint').text()).toBe('Amira sees it in My reports.')
   })
 
+  it('localises legacy Revision hint references without rewriting a student’s note', async () => {
+    const promptSnapshot = 'MISTAKE #42 · /student/practice/review'
+    api.reports.mockResolvedValue(
+      pageOf([{ ...OPEN_REPORT, featureKey: 'HINT', promptSnapshot, description: promptSnapshot }]),
+    )
+    const wrapper = await mountPage()
+    const detail = wrapper.get('[data-testid="admin-ai-report-detail"]')
+    expect(detail.get('.admin-ai-said p').text()).toBe('Revision #42 · /student/practice/review')
+    expect(detail.text()).toContain(promptSnapshot)
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(detail.get('.admin-ai-said p').text()).toBe('复习 #42 · /student/practice/review')
+  })
+
   it('needs a note for the student before a decision, with an example of one (A5)', async () => {
     const wrapper = await mountPage()
     const error = () => wrapper.find('[data-testid="admin-ai-report-detail"] .field-error')
@@ -233,6 +247,10 @@ describe('AdminAiReportsPage', () => {
     api.reviewReport.mockRejectedValue({ request: {} })
     const wrapper = await mountPage('/admin/ai?report=7')
     await wrapper.get('textarea').setValue('My decision')
+    const submit = new Event('submit', { bubbles: true, cancelable: true })
+    wrapper.get('[data-testid="admin-ai-report-detail"] form').element.dispatchEvent(submit)
+    expect(submit.defaultPrevented).toBe(true)
+    expect(api.reviewReport).not.toHaveBeenCalled()
     await decisionButtons(wrapper)[1]!.trigger('click')
     await flushPromises()
     expect(api.report.mock.calls).toEqual([[7], [7]])

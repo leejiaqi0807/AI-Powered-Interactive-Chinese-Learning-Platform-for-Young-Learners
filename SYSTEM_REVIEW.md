@@ -1,5 +1,7 @@
 # MandarinSpark 系统审查与验收记录
 
+2026 年 12 月 22 日至 23 日的[最新复审与可核查记录](output/audit/current/README.md)和[第一阶段修复与复测](output/audit/README.md)单独保存。下文保留 12 月 17 日审查时的结果。
+
 2026-12-17 · 桌面浏览器 · 访客、学员、管理员
 
 ## 审查结论
@@ -13,7 +15,7 @@
 | 连接实际使用的库与配置不一致，或从旧表结构升级 | 拒绝重置错误的库。升级后保留旧错题及其关联记录，核对复合索引的列顺序 | `SchemaResetTests`、`MySqlMigrationSmokeTests` |
 | 管理员重新发送或撤销邀请后，旧请求重试 | 仅当编号、发送时间及待使用状态都匹配时确认原操作。旧回执缺少发送时间时要求刷新 | `AdminUsersIntegrationTests`、`AdminUsersPage.test.ts` |
 | 分级题被移到新级别，或已完成的单元前重新开放先修内容 | 已答题不会挤掉新级别的待答题，已完成单元不额外占用计划周数 | `LevelCheckIntegrationTests`、`PlanComposerTests` |
-| 一边清除错题，一边请求提示，或练习保存后响应丢失 | 先清除的错题不再消耗提示。重试保存沿用原作答和操作编号 | `HintLimitConcurrencyTests`、`04b-student-practice.spec.ts` |
+| 一边从复习列表清除题目，一边请求提示，或练习保存后响应丢失 | 先清除的题目不再消耗提示。重试保存沿用原作答和操作编号 | `HintLimitConcurrencyTests`、`04b-student-practice.spec.ts` |
 | 登录失效，或在学员切换账号后收到旧页面的响应 | 卸载受保护视图。旧播放器不能用新账号提交答案或显示旧奖励 | `App.test.ts`、`StudentLessonPlayerPage.test.ts` |
 | 关闭课时的活动或测验题编辑器，或两人先后修改同一分级题 | 放弃本地修改前需确认，取消后保留输入。分级题冲突后若重新加载失败，仍保留草稿 | `AdminLessonEditorPage.test.ts`、`LevelCheckQuestionDrawer.test.ts`、`03-admin.spec.ts` |
 | 今天已获得经验值，仍未达到每日目标 | 日期标记和未达标说明同时出现，可打开经验值明细 | `StudentProgressPage.test.ts` |
@@ -38,12 +40,12 @@
 
 | 实际操作 | 修复后的结果 | 回归用例 |
 | --- | --- | --- |
-| 错题超过 20 道，首批全部跳过，随后再次开始复习 | 未复习的第 21 道会排到前面。只有完成复习才调整队列。跳过保留原答案与错误次数，也不会获得清题奖励 | `MistakesAndXpIntegrationTests`、`MySqlMigrationSmokeTests` |
-| 从错题列表第二页点进指定题，再回到列表 | 保留来源和页码。单题已清除、来源不匹配或属于其他账号时，不显示题目或转入另一组。完成后可继续复习同一来源 | `StudentMistakesReviewPage.test.ts`、`04b-student-practice.spec.ts` |
-| 复习中，另一个标签页先清除了末题 | 保留已答题目，跳过失效题。中间题失效后，后续答案仍匹配各自的版本。最后一次提交响应丢失时使用相同的操作标识重试 | `StudentMistakesReviewPage.test.ts`、`04b-student-practice.spec.ts` |
+| 待复习题目超过 20 道，首批全部跳过，随后再次开始复习 | 未复习的第 21 道会排到前面。只有完成复习才调整队列。跳过保留原答案与错误次数，也不会获得清题奖励 | `MistakesAndXpIntegrationTests`、`MySqlMigrationSmokeTests` |
+| 从复习列表第二页点进指定题，再回到列表 | 保留来源和页码。单题已清除、来源不匹配或属于其他账号时，不显示题目或转入另一组。完成后可继续复习同一来源 | `StudentRevisionSessionPage.test.ts`、`04b-student-practice.spec.ts` |
+| 复习中，另一个标签页先清除了末题 | 保留已答题目，跳过失效题。中间题失效后，后续答案仍匹配各自的版本。最后一次提交响应丢失时使用相同的操作标识重试 | `StudentRevisionSessionPage.test.ts`、`04b-student-practice.spec.ts` |
 | 学习、复习或六类练习中后退、换组或刷新 | 开始作答后离开需确认，取消后可原地继续。网页刷新由浏览器提示。已提交的练习不再询问，未完成的练习离开后需从头开始 | `StudentLessonPlayerPage.test.ts`、`StudentPracticePage.test.ts`、`04b-student-practice.spec.ts`、`07-practice-activities.spec.ts` |
 | 测验输入后立即离开、稍后恢复，或重考时主动丢弃本次作答 | 保存并离开会等待最后一次写入。写入失败时保留当前输入，仍可重试或明确放弃未保存的文本。丢弃当前作答不会删除历史成绩 | `StudentQuizPage.test.ts`、`04c-student-classes.spec.ts` |
-| 同时打开两个相同练习和进度页 | 一个页面完成后，其他页面从服务器刷新经验值、进度或错题列表，正在作答的题组不因推荐顺序变化而切换。重复完成不重复奖励 | `StudentPracticePage.test.ts`、`04b-student-practice.spec.ts` |
+| 同时打开两个相同练习和进度页 | 一个页面完成后，其他页面从服务器刷新经验值、进度或复习列表，正在作答的题组不因推荐顺序变化而切换。重复完成不重复奖励 | `StudentPracticePage.test.ts`、`04b-student-practice.spec.ts` |
 | 管理员在录题后切换练习类型，或只修改分级题正确选项后关闭 | 切换类型先确认，取消保留输入，确认后保留标题和等级。退出未保存的编辑需要确认，恢复原内容后不再提示 | `PracticeSetEditor.test.ts`、`LevelCheckQuestionDrawer.test.ts`、`AdminPracticeLibraryPage.test.ts`、`03-admin.spec.ts` |
 
 ## 第一轮发现与修复
@@ -68,7 +70,7 @@
 | 注册、找回密码、改邮箱与邀请 | 邮件暂停时提前提示。已有待确认操作仍可取消，恢复检查本身不发送邮件。找回密码的反馈不暴露地址是否注册 | `EmailDeliveryDisabledTests`、`EmailConfirmationIntegrationTests`、`ForgotPasswordPage.test.ts`、`AccountSettingsPage.test.ts` |
 | 账号与会话 | 停用后原会话失效，不能停用自己的管理员账号。经历停用再启用后，旧详情页也必须重新核对，避免覆盖新决定 | `AdminUsersIntegrationTests`、`UserConcurrentUpdateTests`、`RefreshTokenRotationConcurrencyTests`、`AdminUsersPage.test.ts` |
 | 分级、目标、计划和首页 | 草稿替换后旧页面不能确认它。已加入课程可从本周任务返回下一课，退出、归档或完成后不再推荐该入口。已完成和无可计入课时两种状态都没有落后天数 | `LearningPlanIntegrationTests`、`LearningPlanConcurrencyTests`、`StudentPlanPage.test.ts`、`05-student-setup.spec.ts` |
-| 学习路径、练习、错题和奖励 | 检查点按先修条件解锁。过期作答不清除较新的错题。分来源复习可接续到另一来源，每日复习奖励仍由两组共享 | `LearnPathIntegrationTests`、`PracticeIntegrationTests`、`MistakesAndXpIntegrationTests`、`LearningRewardsConcurrencyTests` |
+| 学习路径、练习、复习和奖励 | 检查点按先修条件解锁。过期作答不清除较新的错题。分来源复习可接续到另一来源，每日复习奖励仍由两组共享 | `LearnPathIntegrationTests`、`PracticeIntegrationTests`、`MistakesAndXpIntegrationTests`、`LearningRewardsConcurrencyTests` |
 | 课程发布、加入、退出和撤销 | 未发布的内容不对学员开放。旧加入请求不能在退出后恢复成员关系。再次主动加入保留进度，旧撤销操作不能删除新成员关系 | `AdminClassAuthoringIntegrationTests`、`StudentClassJourneyIntegrationTests`、`ClassProgressConcurrencyTests` |
 | 课内活动、测验和回看 | 活动内容变更后须重新加载。重复确认同一次完成只计一次。测验旧页面不能覆盖、清空或丢弃新答案。重新读取原作答可直接打开已交卷结果，历史记录排除未交卷和他人数据 | `ClassQuizConcurrencyTests`、`StudentClassJourneyIntegrationTests`、`StudentQuizPage.test.ts`、`04c-student-classes.spec.ts` |
 | 学员支持、访客留言和工单队列 | 邮件暂停时学员仍能收到站内回复，访客回复保留在编辑器。切换工单时草稿互相隔离。解决后撤销只适用于本次确认返回的工单版本 | `SupportIntegrationTests`、`SupportConcurrencyTests`、`AdminSupportPage.test.ts`、`03-admin.spec.ts`、`06-support.spec.ts` |
@@ -77,7 +79,7 @@
 
 ## 产品取舍
 
-- 错题列表用于查找具体题目，复习队列负责轮换。新错题和再次做错的练习优先，已复习的按上次复习时间从早到晚排列。同一优先级下先复习有把握却答错的题，再按出错时间从早到晚排列。V11 迁移只增加可空时间列和索引，旧记录从未轮换状态开始。
+- 复习列表用于查找具体题目，复习队列负责轮换。新加入和再次答错的题目优先，已复习的按上次复习时间从早到晚排列。同一优先级下先复习有把握却答错的题，再按出错时间从早到晚排列。V11 迁移只增加可空时间列和索引，旧记录从未轮换状态开始。
 - 跨标签页只传变动标记，刷新时用当前账号向服务器读取。浏览器禁用站点存储时需重新进入页面获取更新。浏览器是否弹出刷新或关页提示取决于浏览器和交互状态，未提交的学习进度不会持久保存到本机。
 
 - 技能百分比描述已发布学习内容的完成比例。它不能诊断学员能力，界面以“完成率最低”说明推荐依据。
@@ -98,7 +100,7 @@
 
 四轮均使用独立 MySQL 实例运行后端测试和演示环境。第二轮另按 V1 和 V5 的原表结构导入 6 条演示错题，执行 V11 后逐列比较，原记录全部保留，新字段均为空。独立数据库的 Flyway 历史和复合索引顺序均已核对。
 
-端到端测试使用 Spring Boot、生产构建的前端和 Playwright 桌面 Chromium。部分网络故障和第三方返回由测试模拟。第一轮使用本地模拟服务验证了问答入库、读取、举报、清空及角色隔离。桌面视觉检查使用 1280 × 720，第一轮检查了进度日历、经验值明细、历史回答和管理员统计页，第二轮检查了中文、英文、马来文的错题列表与测验退出对话框。题库中由作者提供的外语题干和释义保留原文。
+端到端测试使用 Spring Boot、生产构建的前端和 Playwright 桌面 Chromium。部分网络故障和第三方返回由测试模拟。第一轮使用本地模拟服务验证了问答入库、读取、举报、清空及角色隔离。桌面视觉检查使用 1280 × 720，第一轮检查了进度日历、经验值明细、历史回答和管理员统计页，第二轮检查了中文、英文、马来文的复习列表与测验退出对话框。题库中由作者提供的外语题干和释义保留原文。
 
 第三轮在同一桌面尺寸下核对了中、英、马来文离开确认框的文字、按钮和取消后的输入。浏览器跨年测试使用模拟时间和日目标响应，另由后端测试覆盖平台时区、夏令时切换的 23 小时与 25 小时日期及跨年边界。
 

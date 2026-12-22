@@ -10,7 +10,7 @@ import {
 import type { LevelCheckQuestionPayload, PracticeSetPayload } from '@/types/learn'
 
 import { setAccessToken } from './http'
-import { adminLearningApi, hintApi, learnApi, levelCheckApi, mistakesApi, practiceApi, xpApi } from './learn'
+import { adminLearningApi, hintApi, learnApi, levelCheckApi, revisionApi, practiceApi, xpApi } from './learn'
 
 restoreAxiosAdapterAfterEach()
 
@@ -71,7 +71,7 @@ describe('Learn API', () => {
     expect(calls.map((call) => call.method)).toEqual(['PUT'])
   })
 
-  it('maps the Learn path, Practice, hint, Mistakes, XP and level check endpoints', async () => {
+  it('maps the Learn path, Practice, hint, Revision, XP and level check endpoints', async () => {
     await expectRequests([
       [() => learnApi.path(), 'GET /students/learn/path'],
       [() => learnApi.guidebook(2), 'GET /students/learn/units/2/guidebook'],
@@ -90,11 +90,11 @@ describe('Learn API', () => {
       [() => practiceApi.candidates(3, 'w1', 'nihao'), 'POST /students/practice/typing/sets/3/candidates'],
       [() => hintApi.settings(), 'GET /students/hint-settings'],
       [() => hintApi.setMode('OFF'), 'PUT /students/hint-settings'],
-      [() => mistakesApi.list(null, 20), 'GET /students/mistakes'],
-      [() => mistakesApi.review(), 'GET /students/mistakes/review'],
-      [() => mistakesApi.check({ questionId: 4, answer: null }), 'POST /students/mistakes/review/check'],
-      [() => mistakesApi.complete([]), 'POST /students/mistakes/review/complete'],
-      [() => mistakesApi.hint(4, null), 'POST /students/mistakes/review/hint'],
+      [() => revisionApi.list(null, 20), 'GET /students/mistakes'],
+      [() => revisionApi.review(), 'GET /students/mistakes/review'],
+      [() => revisionApi.check({ questionId: 4, answer: null }), 'POST /students/mistakes/review/check'],
+      [() => revisionApi.complete([]), 'POST /students/mistakes/review/complete'],
+      [() => revisionApi.hint(4, null), 'POST /students/mistakes/review/hint'],
       [() => xpApi.rewards(), 'GET /students/rewards'],
       [() => xpApi.today(), 'GET /students/today'],
       [() => xpApi.dailyGoal(), 'GET /students/daily-goal'],
@@ -110,8 +110,8 @@ describe('Learn API', () => {
     const calls = installAxiosCapture()
 
     await learnApi.hint(5, 11, RUN)
-    await mistakesApi.hint(4, null)
-    await mistakesApi.hint(5, RUN, 3)
+    await revisionApi.hint(4, null)
+    await revisionApi.hint(5, RUN, 3)
     await practiceApi.hint('TYPING', 3, 'w1', RUN)
 
     expect(calls.map((call) => call.data)).toEqual([
@@ -125,41 +125,28 @@ describe('Learn API', () => {
   it('pins every interaction to the practice revision that the learner saw', async () => {
     const calls = installAxiosCapture()
     await practiceApi.check('LISTENING', 3, { itemKey: '0', answer: 'red' }, 'answer', 'set-v1')
-    await practiceApi.checkPairs(
-      2,
-      [
-        { itemKey: '3', answer: 'red' },
-        { itemKey: '4', answer: 'blue' },
-      ],
-      'board',
-      'set-v2',
-    )
+    await practiceApi.check('MATCHING', 2, { itemKey: '3', answer: 'red' }, 'pair', 'set-v2')
     await practiceApi.complete('TRACING', 3, [], 12, 'finish', 'set-v1')
     await practiceApi.hint('TYPING', 3, '0', { ...RUN, revision: 'set-v1' })
     await practiceApi.candidates(3, '0', 'nihao', 'set-v1')
-    expect(calls[1]?.url).toBe('/students/practice/matching/sets/2/check-pairs')
-    expect(calls[1]?.data).toEqual({
-      answers: [
-        { itemKey: '3', answer: 'red' },
-        { itemKey: '4', answer: 'blue' },
-      ],
-    })
+    expect(calls[1]?.url).toBe('/students/practice/matching/sets/2/check')
+    expect(calls[1]?.data).toEqual({ itemKey: '3', answer: 'red' })
     expect(calls.map((call) => call.params)).toEqual([
       { operationId: 'answer', expectedRevision: 'set-v1' },
-      { operationId: 'board', expectedRevision: 'set-v2' },
+      { operationId: 'pair', expectedRevision: 'set-v2' },
       { operationId: 'finish', expectedRevision: 'set-v1' },
       { expectedRevision: 'set-v1' },
       { expectedRevision: 'set-v1' },
     ])
   })
 
-  it('names every Mistakes source and only a chosen Progress month in the query', async () => {
+  it('names every Revision source and only a chosen Progress month in the query', async () => {
     const calls = installAxiosCapture()
 
-    await mistakesApi.list(null, 20)
-    await mistakesApi.list('PRACTICE', 5, 2)
-    await mistakesApi.review('LEARN')
-    await mistakesApi.review('PRACTICE', 51)
+    await revisionApi.list(null, 20)
+    await revisionApi.list('PRACTICE', 5, 2)
+    await revisionApi.review('LEARN')
+    await revisionApi.review('PRACTICE', 51)
     await xpApi.progress()
     await xpApi.progress('2026-10')
 

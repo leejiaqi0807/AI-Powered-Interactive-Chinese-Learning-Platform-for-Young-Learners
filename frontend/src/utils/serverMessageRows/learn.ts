@@ -10,7 +10,12 @@ export const RIGHT_ANSWER_REQUIRED_MESSAGE = 'Tick exactly one right answer.'
 export const LEARN_MESSAGES: readonly MessageRow[] = [
   // Request parameters (LearnParams)
   ['Unknown practice type.', 'Jenis latihan tidak dikenali.', '未知的练习类型。'],
-  ['Unknown mistake source.', 'Sumber kesilapan tidak dikenali.', '未知的错题来源。'],
+  ['Unknown Revision source.', 'Sumber ulang kaji tidak dikenali.', '未知的复习来源。'],
+  [
+    'Choose one item from your Revision list.',
+    'Pilih satu item daripada senarai ulang kaji anda.',
+    '请从复习列表中选择一道题。',
+  ],
   ['Unknown status.', 'Status tidak dikenali.', '无法识别的状态。'],
   ['Month must look like 2026-05.', 'Bulan mesti dalam bentuk 2026-05.', '月份格式应为 2026-05。'],
 
@@ -29,16 +34,16 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
   ],
   ['This question is not part of the lesson.', 'Soalan ini bukan sebahagian daripada pelajaran.', '这道题不属于本课。'],
 
-  // Mistakes review (MistakeService)
+  // Revision (MistakeService)
   [
-    'This mistake changed. Reload your mistakes to continue.',
-    'Kesilapan ini telah berubah. Muat semula kesilapan anda untuk meneruskan.',
-    '这道错题已更新，请重新加载错题后继续。',
+    'This item changed. Reload Revision to continue.',
+    'Item ini telah berubah. Muat semula senarai ulang kaji untuk meneruskan.',
+    '这道题已更新，请重新加载复习列表后继续。',
   ],
   [
-    'This mistake is not on your list any more.',
-    'Kesilapan ini sudah tiada dalam senarai anda.',
-    '这道错题已不在你的列表中。',
+    'This item is no longer on your Revision list.',
+    'Item ini sudah tiada dalam senarai ulang kaji anda.',
+    '这道题已不在你的复习列表中。',
   ],
 
   // Daily goal (XpService)
@@ -82,6 +87,11 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     'Add at least 2 cards with different meanings.',
     'Tambah sekurang-kurangnya 2 kad dengan maksud yang berbeza.',
     '请至少添加 2 张意思不同的卡片。',
+  ],
+  [
+    'Add a different word and meaning so each card has a wrong option for Revision.',
+    'Tambah perkataan lain dengan maksud berbeza supaya setiap kad ada pilihan salah semasa ulang kaji.',
+    '请添加一个词形和释义都不同的词，让每张闪卡在复习时都有可用的干扰项。',
   ],
   [
     'Every question needs at least 2 answers with the right one ticked.',

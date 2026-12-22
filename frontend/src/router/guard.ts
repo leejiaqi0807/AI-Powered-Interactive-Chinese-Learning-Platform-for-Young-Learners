@@ -17,7 +17,7 @@ export interface GuardAuthState {
  */
 const SIGNED_OUT_ROUTE_NAMES: ReadonlySet<string> = new Set(['auth', 'forgot-password'])
 
-type GuardRoute = Pick<RouteLocationNormalized, 'path' | 'fullPath' | 'name' | 'meta' | 'query' | 'params'>
+type GuardRoute = Pick<RouteLocationNormalized, 'path' | 'fullPath' | 'name' | 'meta' | 'query' | 'params' | 'hash'>
 
 /**
  * Role-based access (FRAUTH11): signed-in users are sent from the sign-in pages on to where they were going (a safe
@@ -29,6 +29,12 @@ export async function resolveNavigation(to: GuardRoute, auth: GuardAuthState): P
   // and the page components use the exact slug to select a tab. Keep query values and anchors intact.
   if (to.name !== 'not-found' && /[A-Z]/.test(to.path)) {
     return to.path.toLowerCase() + to.fullPath.slice(to.path.length)
+  }
+  // Keep a bookmarked single item selected, even if the old ID was blank or malformed.
+  if (to.name === 'student-practice-review' && to.query.mistakeId !== undefined) {
+    const { mistakeId, ...query } = to.query
+    if (query.revisionItemId === undefined) query.revisionItemId = mistakeId
+    return { name: to.name, query, hash: to.hash }
   }
   // Maintenance opens immediately even when the API is unreachable (no refresh call blocking the status page).
   if (to.name === 'maintenance') return true

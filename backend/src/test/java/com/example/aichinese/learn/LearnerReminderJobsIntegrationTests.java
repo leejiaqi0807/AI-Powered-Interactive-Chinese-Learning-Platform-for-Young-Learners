@@ -118,10 +118,10 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
         assertThat(jobs.remindMistakesIfDue(at(monday, LocalTime.of(10, 30)))).isPositive();
 
         assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).singleElement().satisfies(reminder -> {
-            assertThat(reminder.getTitle()).isEqualTo("Mistakes to review");
+            assertThat(reminder.getTitle()).isEqualTo("Revision reminder");
             assertThat(reminder.getMessage())
-                    .isEqualTo("You have 5 mistakes saved. Fixing them takes about 3 minutes.");
-            assertThat(reminder.getTargetPath()).isEqualTo("/student/practice/mistakes");
+                    .isEqualTo("You have 5 items to review. Allow about 3 minutes.");
+            assertThat(reminder.getTargetPath()).isEqualTo("/student/practice/revision");
         });
         assertThat(of(fewEmail, NotificationType.MISTAKES_TO_REVIEW)).isEmpty();
         // Once a week: later the same week nothing more, the next Monday again.

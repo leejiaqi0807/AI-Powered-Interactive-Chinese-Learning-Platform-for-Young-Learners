@@ -2,7 +2,7 @@
 
 A desktop web app for beginners learning Mandarin. There are two roles: **learners** and **admins** (the MandarinSpark
 team). Learners get a learning path with XP, ranks, streaks and badges, a level check and a personal learning plan, a
-practice library (flashcards, listening, tracing, drag & drop, matching, typing and a mistakes review), an AI helper
+practice library (flashcards, listening, tracing, drag & drop, matching, typing and Revision), an AI helper
 (talk partner, Ask SparkBot, quick quiz and story generators, pronunciation and handwriting checks), themed
 classes made by the MandarinSpark team, and notifications. Admins create and publish the classes and lessons, run the
 learning path and practice library, answer support requests from Help, the learner inbox and class lessons, review
@@ -71,8 +71,8 @@ V8 adds distinct HSK 3 and HSK 4+ choices to learning plans. Existing placements
 V9 adds two bands to the question bank. The startup seeder adds Units 9–12 and the advanced questions once.
 It preserves edited content, skips occupied higher bands and leaves a custom advanced path intact if it would
 conflict with the new units. V10 stores the required starting level per plan. Older plans keep their original
-sequence until a new plan version is built. V11 adds a nullable last-review time and a queue index for mistakes.
-Existing mistakes start with no review time. Their answers, counts and XP history stay intact.
+sequence until a new plan version is built. V11 adds a nullable last-review time and a queue index for Revision items.
+Existing Revision items start with no review time. Their answers, counts and XP history stay intact.
 Hibernate validates the mappings after migration. For a new installation, point `DB_NAME` at an empty database. Persistent profiles preserve
 the data on restart. If Flyway reports a conflicting schema or checksum, keep that database intact and choose a
 separate empty database for this installation.
@@ -197,22 +197,23 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5174 using the exact host Vite prints. On some systems `localhost` binds to `::1` only.
-For IPv4 use `npm run dev -- --host 127.0.0.1` and open http://127.0.0.1:5174 consistently, including in any
-`FRONTEND_BASE_URL` and live-call settings. Keep ports 5174 and 8080 free. To stop either server press Ctrl+C
+Open http://localhost:5175 using the exact host Vite prints. On some systems `localhost` binds to `::1` only.
+For IPv4 use `npm run dev -- --host 127.0.0.1` and open http://127.0.0.1:5175 consistently, including in any
+`FRONTEND_BASE_URL` and live-call settings. The frontend requires port 5175 and exits if it is in use. The local and demo backends listen on 8081 by default.
+To stop either server press Ctrl+C
 in its terminal. To restart, start MySQL, rerun the backend command with the database variables, then run
 `npm run dev` from `frontend`. Repeat `npm ci` when the lockfile changes.
 
 ### 4. Verify the first start
 
-1. Visit http://127.0.0.1:8080/api/v1/health directly and http://localhost:5174/api/v1/health through Vite.
+1. Visit http://127.0.0.1:8081/api/v1/health directly and http://localhost:5175/api/v1/health through Vite.
    Both should return `data.status` of `UP`. With no provider configured, `data.ai` is `UNAVAILABLE`.
    If only the second request fails, check the Vite host and `VITE_API_PROXY_TARGET`.
 2. Wait for the initial seed to finish in the backend log. A health response can precede the last seed transaction.
    Sign in at `/auth` with the admin email and password and open the dashboard. Sign out and register a learner.
 3. Open Learn and Practice. A fresh local installation has 12 Learn units (10 published), 100 level-check
    questions (99 published) and 31 practice sets.
-   The [Classes catalogue](http://localhost:5174/classes) should show 7 classes on a new local installation.
+   The [Classes catalogue](http://localhost:5175/classes) should show 7 classes on a new local installation.
    Open *First meetings in Mandarin*, join as a learner, open *Greetings across the day* and press **Play video**.
    Verify that the video plays in the lesson, then try the flashcards, tracing, matching and five-question quiz.
 4. Change the learner's display name and restart the local backend. Sign back in to verify persistence.
@@ -267,7 +268,7 @@ with the end-to-end prerequisites below.
 The `local` profile installs [seven Mandarin classes](backend/src/main/resources/courses/mandarin.json) across the five
 catalogue topics. Each has two units of two lessons. The library includes 140 phrases with pinyin and English glosses,
 84 activities and 140 quiz questions. It adds no accounts, attempts or progress. For a fresh installation the
-[public catalogue API](http://localhost:5174/api/v1/public/classes?page=0&size=10) returns `data.totalItems` of 7.
+[public catalogue API](http://localhost:5175/api/v1/public/classes?page=0&size=10) returns `data.totalItems` of 7.
 
 | Class | Recommended after Learn unit | Approximate study time |
 | --- | ---: | ---: |
@@ -351,7 +352,7 @@ app.ai.api-key-file=/path/to/anthropic-api-key.txt
 
 In [Tavus PAL Maker](https://maker.tavus.io/), create a PAL with a stock face and set its language to Chinese (`zh`).
 Publish an [Embed deployment](https://docs.tavus.io/sections/deployments/embed) and add the exact origin used to open
-the app, such as `http://localhost:5174`, to its allowed origins. Then enter the public deployment ID in
+the app, such as `http://localhost:5175`, to its allowed origins. Then enter the public deployment ID in
 **Admin › AI › Providers › Live call with Xiaomei** (Custom), or set it as the server default with the backend
 environment variable `TAVUS_DEPLOYMENT_ID` (restart the backend). No frontend rebuild is needed: the frontend reads the
 deployment from the public platform settings. With the ID set, the microphone in **Talk with Xiaomei** starts a Tavus
@@ -417,7 +418,7 @@ export DB_PORT=3307 DB_USERNAME=aichinese_check DB_PASSWORD='REPLACE_CHECK_PASSW
 
 ### Demo data
 
-Stop the local backend on 8080. Keep the frontend running or start it as in [Start the frontend](#3-start-the-frontend).
+Stop the local backend on 8081. Keep the frontend running or start it as in [Start the frontend](#3-start-the-frontend).
 Follow [Disposable database setup](#disposable-database-setup) first. Use the same terminal for the database
 variables and one of the following blocks. Each demo start rebuilds `ai_chinese_learning_demo`.
 
@@ -438,7 +439,7 @@ export DEMO_STUDENT_PASSWORD='REPLACE_STUDENT_PASSWORD'
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 ```
 
-Wait for the [public catalogue](http://localhost:5174/api/v1/public/classes?page=0&size=1) to show `data.totalItems` of 8.
+Wait for the [public catalogue](http://localhost:5175/api/v1/public/classes?page=0&size=1) to show `data.totalItems` of 8.
 
 Four learners share `DEMO_STUDENT_PASSWORD` — `student@fyp.local` (Amira Hassan),
 `chen.hao@fyp.local`, `zhang.yi@fyp.local` and `nur.aisyah@fyp.local`. The deactivated learner
@@ -459,6 +460,7 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `SERVER_PORT` | `8081` for local and demo | backend HTTP port. Update `VITE_API_PROXY_TARGET` if you override it. |
 | `DB_HOST`, `DB_PORT`, `DB_NAME` | `localhost`, `3307`, `ai_chinese_learning` | MySQL server and database |
 | `DB_CONNECTION_TIME_ZONE` | `%2B08:00` | URL-encoded fixed offset for MySQL `DATETIME(6)` storage and session timezone (`forceConnectionTimeZoneToSession=true`), decoupled from `APP_DEFAULT_TIME_ZONE`; changing it on an existing database requires migrating stored timestamps |
 | `DB_USERNAME`, `DB_PASSWORD` | empty (`local`: `aichinese_app` / placeholder) | database credentials |
@@ -469,11 +471,11 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | `JWT_SECRET` | none (`local`/`demo` have development values) | At least 32 UTF-8 bytes. HMAC key for access tokens, the run ID and start time used by per-set hint limits, and signed adaptive level-check answers; also the source of the key that encrypts the AI keys saved in Admin › AI › Providers. Changing it signs everyone out, makes open lessons/sets ask to be reopened before the next hint, requires restarting any in-progress level check, and makes saved AI keys unreadable until an admin enters them again |
 | `JWT_EXPIRATION`, `JWT_REFRESH_EXPIRATION` | `900000` (15 min), `604800000` (7 days) | token lifetimes in ms, from 1 second to 3650 days |
 | `JWT_REFRESH_COOKIE_NAME`, `JWT_REFRESH_COOKIE_SECURE`, `JWT_REFRESH_COOKIE_SAME_SITE` | `mandarin_spark_refresh`, `false`, `Strict` | refresh-token cookie |
-| `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:5174,http://127.0.0.1:5174` outside production | comma-separated exact origins allowed to call the API with credentials |
+| `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:5175,http://127.0.0.1:5175` outside production | comma-separated exact origins allowed to call the API with credentials |
 | `APP_SECURITY_FORWARDED_TRUSTED_PROXIES` | empty | proxy IPs/CIDRs whose `X-Forwarded-For` is trusted (loopback always is); the resulting client address feeds the per-IP rate limits |
 | `REGISTER_REQUESTS_PER_WINDOW`, `FORGOT_PASSWORD_REQUESTS_PER_WINDOW` | `100`, `10` | requests per 15-minute window: sign-ups per client IP; forgot-password requests per IP and per e-mail address. The first limit also caps sign-up confirmation links per IP, and sign-in attempts and session refreshes per IP at three times its value (every page load and every renewal of the 15-minute access token counts, so raise it when many learners share one address). The second limit also caps reset-password link checks and submissions (per IP), e-mail change links (per IP and new address) and their confirmations (per IP), admin invite links (per IP), Help page messages (per IP and address), learners' support requests (per account), learners' AI response reports (per account) and admins' AI provider connection tests (per account) |
 | `APP_DEFAULT_TIME_ZONE` | `Asia/Singapore` | zone of the platform day (streaks, daily goals, plan weeks, the scheduled jobs below) |
-| `APP_SCHEDULING_ENABLED` | `true` | background jobs: the admins' daily summary e-mail (from 8:00 platform time, once a day, when AI reports or support requests are waiting), the learners' daily-goal reminder (from 19:00, once a day) and the weekly mistakes reminder (Mondays from 10:00, at least 5 waiting); the tests switch them off |
+| `APP_SCHEDULING_ENABLED` | `true` | background jobs: the admins' daily summary e-mail (from 8:00 platform time, once a day, when AI reports or support requests are waiting), the learners' daily-goal reminder (from 19:00, once a day) and the weekly Revision reminder (Mondays from 10:00, at least 5 items waiting); the tests switch them off |
 | `COURSE_LIBRARY_ENABLED` | `true` (local only) | Install the [local course library](#local-course-library) once on an empty class catalogue |
 | `DEFAULT_ADMIN_EMAIL`, `DEFAULT_ADMIN_PASSWORD` | empty | first admin account (see above) |
 | `DEMO_STUDENT_PASSWORD` | `DemoStudent123!` | non-blank password for demo learners, up to 72 UTF-8 bytes (`demo` profile) |
@@ -488,9 +490,9 @@ also be set directly. Vite reads the `VITE_` variables when the dev server start
 | `AI_TIMEOUT_SECONDS` | `30` (allowed 1–40) | provider response deadline in seconds. Pronunciation clips streamed at playback speed get their duration plus five seconds in addition to this deadline. Audio decoding has a separate 15-second timeout |
 | `AI_MAX_OUTPUT_TOKENS`, `AI_REQUESTS_PER_MINUTE`, `AI_REQUESTS_PER_DAY` | `1200` (allowed 1–4000), `10`, `100` (at least 1) | AI output size and limits per user; values out of range stop start-up |
 | `SMTP_ENABLED`, `SMTP_PROTOCOL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | `false`, `smtp`, empty, `587`, empty, empty, empty | outgoing e-mail (`smtp` with required STARTTLS, or `smtps` with implicit TLS) |
-| `FRONTEND_BASE_URL` / `PASSWORD_RESET_BASE_URL` | `http://localhost:5174` / `${FRONTEND_BASE_URL}/reset-password` | links for password resets, email confirmation, invites, support replies and admin summaries |
+| `FRONTEND_BASE_URL` / `PASSWORD_RESET_BASE_URL` | `http://localhost:5175` / `${FRONTEND_BASE_URL}/reset-password` | links for password resets, email confirmation, invites, support replies and admin summaries |
 | `VITE_API_BASE_URL` (frontend build) | `/api/v1` | API base URL of the built frontend |
-| `VITE_API_PROXY_TARGET` (frontend dev) | `http://127.0.0.1:8080` | where the Vite dev server proxies `/api/v1` |
+| `VITE_API_PROXY_TARGET` (frontend dev) | `http://127.0.0.1:8081` | where the Vite dev server proxies `/api/v1` |
 
 ### Production checklist
 
@@ -590,6 +592,9 @@ Open a new terminal at the project root with the [disposable credentials](#dispo
 Keep 8185 and 5185 free. Run only one Playwright suite at a time on the same MySQL instance.
 Playwright builds the executable jar in `backend/target-e2e` and starts the `demo` backend on port 8185.
 It overrides `DEMO_DB_NAME` with **`ai_chinese_learning_e2e`** and rebuilds that database.
+The Playwright server uses `REGISTER_REQUESTS_PER_WINDOW=200` because all browser contexts
+share a single loopback IP. This provides a test budget of 600 refreshes per 15 minutes.
+The application's default remains 100 registrations and 300 refreshes per IP in that window.
 Vite builds a fresh production frontend in `frontend/test-results/site` and serves it on port 5185.
 The usual `frontend/dist` build stays intact. No manually started app is needed.
 
@@ -601,12 +606,68 @@ npm run test:e2e
 
 After a full run, select `ai_chinese_learning_e2e` in a MySQL client and run
 [desktop-regression.sql](backend/src/test/resources/desktop-regression.sql). These read-only checks cover
-the demo data and the actions in this suite. Expect six practice types and zero mismatches on all 25 checks.
+the demo data and the actions in this suite. Expect six practice types and zero mismatches on all 36 checks.
 They include the XP ledger, quiz scoring, plan steps, course membership, notifications, AI reports and support.
+
+#### Local mail, AI and dual-role workflows
+
+Run these checks separately after recording the SQL results. Each Playwright invocation rebuilds
+`ai_chinese_learning_e2e`. The PowerShell commands below start a loopback SMTP receiver on port 25285
+and a local Responses API fixture on port 25816 for their respective specs. Both run in memory and use test credentials.
+The mail tests exercise links generated by Spring and wait through the real one-minute resend limit.
+The provider checks cover a failed turn, saved history, report review, notifications, typed conversations,
+quiz and story generation, a synthetic handwriting response and review of a draft quiz question.
+The dual-role spec uses the `mysql` client on PATH and loopback MySQL. It temporarily adds the second role
+to its newly registered test account in the disposable database and removes it in a cleanup step.
+Each flag selects one spec. Set all three to run them together.
+
+```powershell
+# From frontend, in a fresh test terminal with the disposable MySQL credentials.
+$env:E2E_LOCAL_MAIL = '1'
+$env:E2E_LOCAL_AI = '1'
+$env:E2E_LOCAL_ROLES = '1'
+try {
+    npm.cmd run test:e2e
+} finally {
+    Remove-Item Env:E2E_LOCAL_MAIL, Env:E2E_LOCAL_AI, Env:E2E_LOCAL_ROLES
+}
+```
+
+#### Published curriculum
+
+Use a separate run with the other local flags unset and `mysql` on PATH. This check reads the published
+answer key from the loopback demo database, then registers a new learner and uses the browser to complete
+the lessons, reviews, bonuses and checkpoints. It checks the saved totals against MySQL after each stop.
+Another learner joins Everyday Conversations, completes the four lessons and checks that progress
+survives leaving, rejoining and an administrator archiving and restoring the class.
+The same run builds a new class in the browser, publishes it, checks catalogue visibility and joins it.
+It also checks a learner follow-up after staff reopen a closed support request.
+
+```powershell
+# From frontend, using only the disposable Playwright database.
+$env:E2E_LOCAL_CURRICULUM = '1'
+try {
+    npm.cmd run test:e2e -- --reporter=list
+} finally {
+    Remove-Item Env:E2E_LOCAL_CURRICULUM
+}
+```
+
+Run the [curriculum checks](output/audit/curriculum-postconditions.sql) on `ai_chinese_learning_e2e`
+before starting another suite. The expected counts correspond to the published demo units.
+
+For repeatable coverage checks use `E2E_AUDIT=1` with the Playwright list reporter for route paths and
+desktop widths. Query strings are omitted. For Vue mounts set `VITE_AUDIT_COMPONENTS=1` before
+`npm run test:unit -- --disableConsoleIntercept --reporter=verbose`. With `E2E_CONTROL_AUDIT=1` set
+for Playwright or Vitest, the test build records control locations and event types. Leave this
+flag unset for ordinary builds. From `backend`, run `./mvnw test -Daudit.routes=true` to log matched
+MockMvc routes, methods, response statuses and the workspace access checks.
+The [audit report](output/audit/current/README.md) distinguishes these measurements from workflow assertions.
 
 On Linux hosts missing browser system libraries, use `npx playwright install --with-deps chromium` with
 permission to install the OS packages. The suite uses a real MySQL database and browser with external providers
-and email disabled. Live delivery, video and provider responses require separate credentials and checks.
+and email disabled by default. Actual mailbox delivery, live video calls and real model responses require
+separate credentials and checks.
 
 ## Notes
 
@@ -680,9 +741,11 @@ Practice set details include `revision`. Pass it as the `expectedRevision` query
 `hint` and typing `candidates`. On HTTP 409 for a changed set, fetch the latest version and start a new run.
 After a lost response, retry the same Learn or Practice submission with its original `operationId` and payload.
 While the receipt is retained, the submitting account can recover the result even if the content was withdrawn.
-Matching submits the whole board as `{ "answers": [...] }` to `POST /api/v1/students/practice/matching/sets/{id}/check-pairs`.
-The server records answers and mistakes in one transaction and returns `correctByItem`, keyed by item ID.
-Use a separate operation ID for `complete` to claim the result and any XP.
+Matching sends each pair to `POST /api/v1/students/practice/matching/sets/{id}/check` as soon as the learner
+chooses a meaning. Each word gets three attempts per run. Every miss goes to Revision immediately, even if the
+learner later matches the word. After three misses the board reveals and locks the correct pair. Correct answers
+also lock their pairs. Once all pairs match, `complete` scores the first answer for each word using a separate
+operation ID. The whole-board `check-pairs` endpoint remains available to older clients.
 
 A first flashcard review earns the set's XP even if some cards need more work. The set counts towards skill
 completion only after a fully correct run. Other practice types also require a fully correct run to award XP.
@@ -698,23 +761,32 @@ matching practice set, link to Learn. These percentages measure completion, not 
 source for the displayed month. A day can have XP without meeting the target. Use `goalDays` for the streak,
 including days when the learner raised the goal after reaching it.
 
+The Revision tab at `/student/practice/revision` lists missed questions and flashcards marked “Still learning”.
+Old bookmarks and reminders using `/student/practice/mistakes` redirect to Revision with their filters and page intact.
+Single-item links use `/student/practice/review?revisionItemId=…`. Older links with `mistakeId` open the same item.
 `GET /api/v1/students/mistakes` accepts zero-based `page`, `size` and optional `source` (`LEARN` or `PRACTICE`).
-The page total follows the filter. Source counts cover all waiting mistakes. Pass the same `source` to
-`GET /api/v1/students/mistakes/review` to review that group. Add `mistakeId` to request one specific waiting
-mistake. A cleared, inaccessible or out-of-filter item returns an empty review. A batch contains up to 20 items.
+The page total follows the filter. Source counts cover the entire Revision list. Pass the same `source` to
+`GET /api/v1/students/mistakes/review` to review that group. Add `mistakeId` to request one specific item.
+Only omit the ID when requesting a batch. A supplied ID must be a single positive integer. Blank, repeated,
+malformed and out-of-range values return HTTP 400. Source names are case-insensitive.
+
+A cleared, inaccessible or out-of-filter item returns an empty review. A batch contains up to 20 items.
 New and newly missed items come first, then the least recently reviewed. Ties favour confident wrong answers,
 then the oldest error. Finishing a batch rotates skipped items without changing the original answer or error count.
-Leaving an unfinished batch does not rotate it. The first daily reward for clearing a mistake is shared across sources.
+Leaving an unfinished batch does not rotate it. The first daily reward for clearing an item is shared across sources.
 Send the corresponding `context[].wrongCount` as `expectedWrongCount` with each check, hint and answer in
-the final batch. If the same mistake has changed in another tab, checks and hints return HTTP 409.
-Completion leaves the newer mistake untouched and grades the remaining answers. The response reports the number
+the final batch. If the same item has changed in another tab, checks and hints return HTTP 409.
+Completion leaves the newer item untouched and grades the remaining answers. The response reports the number
 of outdated answers skipped in `changed`, with `learnLeft` and `practiceLeft` adding up to the overall `left`.
 The review page offers the next batch for the selected source, then a link to the other source when applicable.
 If a later question disappears or changes while the learner is answering it, they can omit it and finish the
 remaining questions. Each submitted answer keeps its own original version.
 
-Lessons, mistake reviews and the six practice activities ask before leaving unfinished work. An unfinished
-practice set starts over on the next visit. Mistakes already recorded by the server remain. When browser
+For flashcards, Revision excludes other meanings of the same word and pinyin from the wrong answers.
+A set needs at least one distinct wrong answer for each prompt. The editor checks this when saving.
+
+Lessons, Revision and the six practice activities ask before leaving unfinished work. An unfinished
+practice set starts over on the next visit. Items already saved to Revision stay on the list. When browser
 storage is available, tabs sharing the signed-in account receive a change marker and reload the relevant data
 from the API. This covers progress, class activity and membership, plan changes, AI usage and notification
 reads or undo. The marker contains no answers, account details, messages or scores. An open plan editor keeps
@@ -749,6 +821,7 @@ mail resumes, and Account retains the saved preference.
 
 Learners can read their own requests at `/student/support`, including those sent from a lesson. The public Help
 form always creates a visitor request, even when the email matches an account. Visitors receive replies by email.
+Keep the request number on the confirmation screen for enquiries, including while delivery is paused.
 With mail enabled, SMTP acceptance publishes a learner reply to the inbox. Unconfirmed email attempts remain
 open for staff attention. With mail disabled, learners receive replies in the inbox and visitor replies wait.
 
@@ -793,7 +866,7 @@ activity's type after entering items requires confirmation and retains the title
 
 Treat each practice `itemKey` as an opaque string. When an admin reorders or replaces questions, the server
 matches unchanged questions first, then matches the same characters and meaning or the same listening audio
-text and correct option. Each old key can be used only once. New items get new keys, keeping old mistakes and
+text and correct option. Each old key can be used only once. New items get new keys, keeping old Revision items and
 hints separate. Listening and typing read legacy JSON without a key by using its original zero-based position.
 The next edit persists the matched keys. Records already overwritten by a past edit cannot be reconstructed
 from their positions alone.
@@ -851,7 +924,8 @@ any target that would change cancels the whole copy with HTTP 409. Older clients
 ### Account and notification behaviour
 
 Accounts can have the learner role (`STUDENT`), the admin role or both. An account with both roles opens
-the admin dashboard by default. A direct link can open either workspace with its own navigation.
+the admin dashboard by default. On Account, the link under This device opens the other workspace.
+A direct link can open either workspace with its own navigation.
 Admin accounts cannot delete themselves.
 
 Signing out ends the session in that browser. Changing the password ends all other sessions while issuing a fresh

@@ -58,6 +58,7 @@ export const helpMessages = {
     personal: 'Learners can send and track requests in Support.',
     paused: 'Email replies are paused. We can save your message, but can only email you once delivery resumes.',
     sentTitle: 'Message sent',
+    requestNumber: 'Request #{number}',
     sentCopy: 'We’ll reply to {email} within 2 working days.',
     sentToast: 'Message sent. We’ll reply by email within 2 working days.',
     sendAnother: 'Send another message',
@@ -122,6 +123,7 @@ export const helpMessages = {
     paused:
       'Balasan e-mel dijeda. Kami boleh menyimpan mesej anda dan membalas melalui e-mel apabila penghantaran disambung semula.',
     sentTitle: 'Mesej dihantar',
+    requestNumber: 'Permintaan #{number}',
     sentCopy: 'Kami akan membalas ke {email} dalam masa 2 hari bekerja.',
     sentToast: 'Mesej dihantar. Kami akan membalas melalui e-mel dalam masa 2 hari bekerja.',
     sendAnother: 'Hantar mesej lain',
@@ -180,6 +182,7 @@ export const helpMessages = {
     personal: '学习者可以在“支持”中提交请求并查看回复。',
     paused: '邮件回复已暂停。留言可以正常提交，邮件服务恢复后才能通过邮箱回复。',
     sentTitle: '留言已发送',
+    requestNumber: '工单编号 #{number}',
     sentCopy: '我们会在 2 个工作日内回复到 {email}。',
     sentToast: '留言已发送。我们会在 2 个工作日内通过邮件回复。',
     sendAnother: '再发送一条留言',

@@ -15,7 +15,7 @@ import com.example.aichinese.support.ApiIntegrationTest;
 
 class SecurityHeadersIntegrationTests extends ApiIntegrationTest {
 
-    private static final String WEB_APP_ORIGIN = "http://localhost:5174";
+    private static final String WEB_APP_ORIGIN = "http://localhost:5175";
 
     @Test
     void publicHealthResponseCarriesBrowserSecurityHeaders() throws Exception {

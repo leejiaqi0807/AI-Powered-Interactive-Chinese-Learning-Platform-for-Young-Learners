@@ -234,9 +234,12 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(done.get('.learn-done-streak').text()).toBe('10 XP more reaches today’s goal')
     expect(done.findAll('.learn-done-week > span')).toHaveLength(7)
     expect(done.findAll('.learn-done-week > .is-reached')).toHaveLength(6)
-    // One wrong answer: Review mistakes on the left, Continue on the right.
-    expect(wrapper.get('.focus-footer-start a').text()).toBe('Review mistakes')
+    // One wrong answer: Open Revision on the left, Continue on the right.
+    expect(wrapper.get('.focus-footer-start a').text()).toBe('Open Revision')
     expect(wrapper.get('.focus-footer-end [data-testid="lesson-continue"]').classes()).toContain('btn-primary')
+    await wrapper.get('.focus-footer-start a').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/practice/revision')
   })
 
   it('pauses the Say step during leave confirmation and while the lesson result is pending', async () => {

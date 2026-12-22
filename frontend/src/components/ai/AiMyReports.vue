@@ -85,6 +85,7 @@ import type { StudentAiResponseReportResponse } from '@/types/ai'
 import type { AiResponseReportStatus } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
+import { reportPrompt } from '@/utils/reportPrompt'
 import { truncateText } from '@/utils/truncateText'
 
 /** The longest quote a report row shows, its ellipsis included. */
@@ -123,7 +124,7 @@ const baseId = useId()
 
 /** The last line of what was asked (a conversation's newest turn), else of the answer: the quote that names a report. */
 function quotedLine(report: StudentAiResponseReportResponse): string {
-  const source = report.promptSnapshot?.trim() || report.aiResponseSnapshot?.trim() || ''
+  const source = reportPrompt(report)?.trim() || report.aiResponseSnapshot?.trim() || ''
   const text = source.slice(source.lastIndexOf('\n') + 1).trim()
   return text.length > QUOTE_MAX_LENGTH ? `${truncateText(text, QUOTE_MAX_LENGTH - 1)}…` : text
 }

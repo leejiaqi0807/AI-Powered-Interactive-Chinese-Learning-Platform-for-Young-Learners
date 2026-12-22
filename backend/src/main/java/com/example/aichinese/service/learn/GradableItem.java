@@ -97,8 +97,8 @@ public record GradableItem(
     }
 
     /**
-     * An answer to this item (the right one or one given) as the student reads it, in the lesson verdict, the Mistakes
-     * tab and the Mistakes review alike. A built sentence shows as written when its tiles make the hanzi ("你叫什么名字？",
+     * An answer to this item (the right one or one given) as the student reads it, in the lesson verdict, the Revision
+     * tab and Revision alike. A built sentence shows as written when its tiles make the hanzi ("你叫什么名字？",
      * a sound drill's spaced syllables), other tiles as {@link LearnAnswers#joinTiles} reads them.
      */
     public String shown(String text) {

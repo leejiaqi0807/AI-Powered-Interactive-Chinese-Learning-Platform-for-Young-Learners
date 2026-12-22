@@ -212,6 +212,30 @@ describe('NotificationsPage', () => {
     expect(row(wrapper, 0).get('time').text()).toBe('18 May, 3:30 PM')
   })
 
+  it('renames a stored Revision reminder in its text and button labels and opens the original selection', async () => {
+    stored = [
+      notification(1, {
+        type: 'MISTAKES_TO_REVIEW',
+        title: 'Mistakes to review',
+        message: 'You have 17 mistakes saved. Fixing them takes about 9 minutes.',
+        targetPath: '/student/practice/mistakes?source=LEARN&page=2',
+      }),
+    ]
+    const wrapper = await mountPage()
+    const reminder = row(wrapper, 0)
+    expect(reminder.text()).toContain('Revision reminder')
+    expect(reminder.text()).toContain('You have 17 items to review. Allow about 9 minutes.')
+    expect(reminder.text()).not.toMatch(/mistakes/i)
+    expect(reminder.get('[data-testid="notification-mark-read"]').attributes('aria-label')).toBe(
+      'Mark as read: Revision reminder',
+    )
+    const open = reminder.get('[data-testid="notification-open"]')
+    expect(open.attributes('aria-label')).toBe('Open: Revision reminder')
+    await open.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/student/practice/revision?source=LEARN&page=2')
+  })
+
   it('counts All · Unread · Read and filters on the server by status', async () => {
     const wrapper = await mountPage()
     expect(notificationsApi.page).toHaveBeenLastCalledWith({ page: 0, size: 20 })
@@ -696,6 +720,9 @@ describe('NotificationsPage', () => {
     expect(home.classes()).toEqual(['btn', 'btn-secondary'])
     // The filters stay, so the learner can switch back.
     expect(wrapper.find('[data-testid="notifications-filter-all"]').exists()).toBe(true)
+    await home.trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/home')
   })
 
   it('shows one empty card with the way home when nothing has arrived yet', async () => {

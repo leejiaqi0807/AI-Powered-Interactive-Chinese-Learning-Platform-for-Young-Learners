@@ -27,7 +27,7 @@ interface QuestionRunOptions<TResult> {
 }
 
 /**
- * The server-graded questions of a Learn lesson and the mistakes review: the question on screen and its answer, the
+ * The server-graded questions of a Learn lesson and Revision: the question on screen and its answer, the
  * verdict after Check or Skip, the answers sent so far and the result saved at the end, the current question's hint,
  * and the keys on the document (1–9 pick an answer, Enter checks it or goes on).
  */

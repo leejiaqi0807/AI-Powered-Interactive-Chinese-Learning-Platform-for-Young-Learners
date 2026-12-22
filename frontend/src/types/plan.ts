@@ -281,7 +281,7 @@ export interface HomeView {
   readonly firstName: string
   /** Today's XP against the daily goal; its last `week` day is the platform's today. */
   readonly today: TodaySummary
-  /** Show the welcome checklist until there is progress, a joined class or a waiting mistake. */
+  /** Show the welcome checklist until there is progress, a joined class or a pending Revision item. */
   readonly firstTime: boolean
   /** At least one published lesson on the learner’s main path, excluding optional review levels. */
   readonly hasPublishedLessons: boolean

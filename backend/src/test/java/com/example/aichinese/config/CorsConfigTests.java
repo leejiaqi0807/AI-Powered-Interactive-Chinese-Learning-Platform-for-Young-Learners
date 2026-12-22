@@ -24,7 +24,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  */
 class CorsConfigTests {
 
-    private static final String LOCALHOST_VITE_ORIGIN = "http://localhost:5174";
+    private static final String LOCALHOST_VITE_ORIGIN = "http://localhost:5175";
     private static final String EXAMPLE_ORIGIN = "https://example.test";
 
     private final CorsConfig config = new CorsConfig(environment());
@@ -58,7 +58,7 @@ class CorsConfigTests {
     void fallsBackToLocalDevOriginsWhenAllOriginsAreBlankOrWildcard() {
         CorsConfiguration api = apiCorsConfiguration("  ,  *  ,");
 
-        assertThat(api.getAllowedOrigins()).containsExactlyElementsOf(CorsConfig.DEFAULT_LOCAL_DEV_ORIGINS);
+        assertThat(api.getAllowedOrigins()).containsExactly(LOCALHOST_VITE_ORIGIN, "http://127.0.0.1:5175");
     }
 
     @Test

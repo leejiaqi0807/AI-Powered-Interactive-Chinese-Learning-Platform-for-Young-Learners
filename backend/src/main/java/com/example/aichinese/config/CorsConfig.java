@@ -29,10 +29,10 @@ public class CorsConfig {
     private static final String ORIGIN_LABEL = "CORS allowed origin";
     private static final Duration PREFLIGHT_CACHE_MAX_AGE = Duration.ofHours(1);
 
-    /** The Vite dev server (strict port 5174); used outside production when no origin is configured. */
+    /** The Vite dev server (strict port 5175); used outside production when no origin is configured. */
     static final List<String> DEFAULT_LOCAL_DEV_ORIGINS = List.of(
-            "http://localhost:5174",
-            "http://127.0.0.1:5174");
+            "http://localhost:5175",
+            "http://127.0.0.1:5175");
     private static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
     private static final List<String> ALLOWED_HEADERS = List.of("Authorization", "Content-Type", "Accept");
     /**

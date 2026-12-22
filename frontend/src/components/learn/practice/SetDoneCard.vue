@@ -68,7 +68,7 @@ import type { PracticeCompletion } from './practiceTypes'
  * item was right, an open one otherwise, how it went and the XP it earned or why none), then Practise again and the next
  * set the server offers (the next one not done yet; with all done, the one after this), or the next activity when it
  * offers none (every set done and this the last). Today's goal is in the strip above the stage. A run of answered items
- * (Listening, Drag & Drop, Typing) counts the items answered and, when nothing went to Mistakes, the items correct.
+ * (Listening, Drag & Drop, Typing) counts the items answered and, when nothing went to Revision, the items correct.
  */
 const props = defineProps<
   PracticeCompletion & {
@@ -92,12 +92,14 @@ onMounted(() => {
   if (focusStayedOrDropped(null)) heading.value?.focus({ preventScroll: true })
 })
 
-/** Every item right; a reviewed flashcard set is complete whatever the ratings (cards still learned go to Mistakes). */
+/** Every item right; a reviewed flashcard set is complete whatever the ratings (cards still learned go to Revision). */
 const complete = computed(() => props.result.allCorrect || props.result.type === 'FLASHCARDS')
 const earned = computed(() => props.result.xp.xpEarned + props.result.xp.bonusXp)
 const nextType = computed(() => nextPracticeType(props.result.type))
-/** What the run put on the Mistakes list: the player's count, else every item not right. */
-const mistakesAdded = computed(() => props.tally?.mistakes ?? props.result.itemCount - props.result.correctCount)
+/** What the run put on the Revision list: the player's count, else every item not right. */
+const revisionItemsAdded = computed(
+  () => props.tally?.revisionItems ?? props.result.itemCount - props.result.correctCount,
+)
 
 /** "6 of 6 cards", "8 of 8 strokes", "4 of 4 paired", "5 of 5 answered": the counter of the stage, now complete. */
 const counterLabel = computed(() => {
@@ -131,10 +133,10 @@ const title = computed(() => {
   if (result.type === 'MATCHING') {
     return result.allCorrect
       ? t('practice.doneMatching', { total: result.itemCount })
-      : t('practice.rightOf', { right: result.correctCount, total: result.itemCount })
+      : t('practice.firstTryPairs', { right: result.correctCount, total: result.itemCount })
   }
-  // Answered sets show how many first answers were right (never "All correct" when a retry added a mistake).
-  return mistakesAdded.value === 0 || result.allCorrect
+  // Answered sets show how many first answers were right (never "All correct" when a retry added a Revision item).
+  return revisionItemsAdded.value === 0 || result.allCorrect
     ? correctLine(result)
     : t('practice.rightOf', { right: result.correctCount, total: result.itemCount })
 })
@@ -142,16 +144,16 @@ const title = computed(() => {
 const subtitle = computed(() => {
   const result = props.result
   if (result.type === 'FLASHCARDS') {
-    // "5 got it · 1 added to Mistakes": the cards rated Still learning wait there.
+    // "5 got it · 1 added to Revision": the cards rated Still learning wait there.
     const again = result.itemCount - result.correctCount
     const known = t('practice.cardsKnown', { count: result.correctCount })
-    return again > 0 ? `${known} · ${t('practice.cardsAddedToMistakes', { count: again })}` : known
+    return again > 0 ? `${known} · ${t('practice.cardsAddedToRevision', { count: again })}` : known
   }
   if (result.type === 'TRACING') return result.allCorrect ? (props.recap ?? '') : ''
   if (result.type === 'MATCHING' && result.allCorrect) return props.recap ?? ''
-  return mistakesAdded.value === 0
-    ? t('practice.noNewMistakes')
-    : t('practice.mistakesSaved', { count: mistakesAdded.value }, mistakesAdded.value)
+  return revisionItemsAdded.value === 0
+    ? t('practice.noNewRevisionItems')
+    : t('practice.revisionItemsSaved', { count: revisionItemsAdded.value }, revisionItemsAdded.value)
 })
 
 /** Why the run earned nothing: the set's XP was earned before, or comes with every item right (once only). */

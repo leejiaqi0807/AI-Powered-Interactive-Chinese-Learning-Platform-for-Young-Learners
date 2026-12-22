@@ -6,19 +6,19 @@ import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
 import { checkChoice, deferred } from '@/test/helpers'
 import { answerCheck, hintSettings, hintStep, lessonPlay, xpResult } from '@/test/learnFixtures'
-import type { MistakeReview, MistakeReviewResult } from '@/types/learn'
+import type { RevisionSession, RevisionResult } from '@/types/learn'
 
 const api = vi.hoisted(() => ({ review: vi.fn(), check: vi.fn(), complete: vi.fn(), hint: vi.fn() }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
 
-vi.mock('@/api/learn', () => ({ mistakesApi: api, hintApi }))
+vi.mock('@/api/learn', () => ({ revisionApi: api, hintApi }))
 
-import StudentMistakesReviewPage from './StudentMistakesReviewPage.vue'
+import StudentRevisionSessionPage from './StudentRevisionSessionPage.vue'
 
 const RUN = '2026-05-18T03:00:00.000001'
 const SIGNATURE = 'c2lnbmVkLWJ5LXRoZS1zZXJ2ZXI'
 
-function review(context: Partial<MistakeReview['context'][number]> = {}): MistakeReview {
+function review(context: Partial<RevisionSession['context'][number]> = {}): RevisionSession {
   const [first] = lessonPlay().questions
   return {
     questions: [{ ...first!, id: 7 }],
@@ -38,10 +38,10 @@ function review(context: Partial<MistakeReview['context'][number]> = {}): Mistak
 }
 
 async function mountPage() {
-  return (await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review')).wrapper
+  return (await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review')).wrapper
 }
 
-describe('StudentMistakesReviewPage (focus mode review)', () => {
+describe('StudentRevisionSessionPage (focus mode review)', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     hintApi.settings.mockReset()
@@ -49,6 +49,17 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     // A new sign-in, so the shared hint settings are read again: hints are off unless a test turns them on.
     setAccessToken(null)
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF' }))
+  })
+
+  it('only advertises single digit shortcuts even when a typing review offers more choices', async () => {
+    const run = review()
+    const options = Array.from('一二三四五六七八九十', (text) => ({ text, pinyin: null }))
+    api.review.mockResolvedValue({ ...run, questions: [{ ...run.questions[0], options }] })
+    const wrapper = await mountPage()
+    expect(wrapper.get('.focus-footer-middle').text()).toContain('Press 1–9 to choose')
+    expect(wrapper.findAll('.option-keycap')).toHaveLength(9)
+    await wrapper.get('[data-testid="option-9"]').trigger('click')
+    expect(wrapper.get('[data-testid="option-9"]').attributes('aria-pressed')).toBe('true')
   })
 
   it('keeps the submitted choice pending and allows a new answer after a failed check', async () => {
@@ -72,11 +83,11 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
 
   it('asks each waiting mistake again with where it came from and clears it when answered right', async () => {
     api.check.mockResolvedValue(answerCheck({ explanation: '名字 (míngzi) means “name”.' }))
-    const saving = deferred<MistakeReviewResult>()
+    const saving = deferred<RevisionResult>()
     api.complete.mockReturnValueOnce(saving.promise)
     const wrapper = await mountPage()
 
-    expect(wrapper.text()).toContain('Mistakes review · 1 of 1')
+    expect(wrapper.text()).toContain('Revision · 1 of 1')
     // Where it came from follows the word's pinyin.
     expect(wrapper.get('.learn-question-pinyin').text()).toBe(
       'míngzi · Learn · Polite phrases · you answered “teacher” last time',
@@ -113,7 +124,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(done.findAll('dt').map((term) => term.text())).toEqual(['XP earned', 'cleared', 'left for later'])
     expect(done.findAll('dd').map((value) => value.text())).toEqual(['+10', '1', '5'])
     expect(done.get('.practice-review-streak').text()).toBe('2-day streak · 10 / 20 XP today')
-    expect(wrapper.get('[data-testid="review-done"]').attributes('href')).toBe('/student/practice/mistakes')
+    expect(wrapper.get('[data-testid="review-done"]').attributes('href')).toBe('/student/practice/revision')
     expect(wrapper.get('.focus-topbar [role="progressbar"]').attributes('aria-valuenow')).toBe('100')
   })
 
@@ -164,7 +175,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     const bar = wrapper.get('[data-testid="check-bar"]')
     expect(bar.get('.learn-checkbar-title').text()).toBe('Skipped')
     expect(bar.get('.learn-checkbar-explanation').text()).toBe(
-      '名字 (míngzi) means “name”. It stays on your Mistakes list.',
+      '名字 (míngzi) means “name”. It stays on your Revision list.',
     )
     // No pick of the learner's is marked: only the right answer, in place, so the band does not write it again.
     expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
@@ -172,7 +183,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(bar.find('.learn-checkbar-answer').exists()).toBe(false)
   })
 
-  it('says a wrong answer stays on the Mistakes list too', async () => {
+  it('says a wrong answer stays on the Revision list too', async () => {
     api.check.mockResolvedValue(answerCheck({ correct: false, correctAnswer: 'name', explanation: null }))
     const wrapper = await mountPage()
 
@@ -180,7 +191,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(api.check).toHaveBeenCalledWith({ questionId: 7, expectedWrongCount: 1, answer: 'teacher' })
     const bar = wrapper.get('[data-testid="check-bar"]')
     expect(bar.get('.learn-checkbar-title').text()).toBe('Not quite.')
-    expect(bar.get('.learn-checkbar-explanation').text()).toBe('It stays on your Mistakes list.')
+    expect(bar.get('.learn-checkbar-explanation').text()).toBe('It stays on your Revision list.')
   })
 
   it('picks with the number keys and checks with Enter, as a lesson does', async () => {
@@ -204,7 +215,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
   it('asks before leaving once something was answered, and not before', async () => {
     api.check.mockResolvedValue(answerCheck())
     const { wrapper: fresh, router: freshRouter } = await mountAtRoute(
-      StudentMistakesReviewPage,
+      StudentRevisionSessionPage,
       '/student/practice/review',
     )
 
@@ -212,16 +223,16 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     await flushPromises()
     expect(fresh.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(freshRouter.currentRoute.value.name).toBe('student-practice')
-    expect(freshRouter.currentRoute.value.params.type).toBe('mistakes')
+    expect(freshRouter.currentRoute.value.params.type).toBe('revision')
     fresh.unmount()
 
-    const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review')
+    const { wrapper, router } = await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review')
     await checkChoice(wrapper, 0)
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     const dialog = wrapper.get('[data-testid="confirm-dialog"]')
     expect(dialog.text()).toContain('Leave the review?')
     expect(dialog.text()).toContain(
-      'If you leave now, your progress in this review isn’t saved. The mistakes stay on your list.',
+      'If you leave now, your progress in this review isn’t saved. Your items stay on the Revision list.',
     )
     expect(wrapper.get('[data-testid="confirm-dialog-cancel"]').text()).toBe('Keep going')
     expect(wrapper.get('[data-testid="confirm-dialog-confirm"]').text()).toBe('Leave')
@@ -234,11 +245,11 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-practice')
-    expect(router.currentRoute.value.params.type).toBe('mistakes')
+    expect(router.currentRoute.value.params.type).toBe('revision')
   })
 
   it('checks before history replaces the current answers with another group', async () => {
-    const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review?source=LEARN')
+    const { wrapper, router } = await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review?source=LEARN')
     await wrapper.get('[data-testid="option-0"]').trigger('click')
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(true)
@@ -253,19 +264,19 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
   })
 
-  it('reviews one selected mistake, then offers the remaining batch and remembers the list page', async () => {
+  it('reviews one selected item, then offers the remaining batch and remembers the list page', async () => {
     api.check.mockResolvedValue(answerCheck())
     api.complete.mockResolvedValue({ cleared: 1, left: 8, learnLeft: 8, practiceLeft: 0, xp: xpResult() })
     const { wrapper } = await mountAtRoute(
-      StudentMistakesReviewPage,
-      '/student/practice/review?source=LEARN&page=2&mistakeId=7',
+      StudentRevisionSessionPage,
+      '/student/practice/review?source=learn&page=2&revisionItemId=7',
     )
     expect(api.review).toHaveBeenCalledWith('LEARN', 7)
     await checkChoice(wrapper, 0)
     await wrapper.get('[data-testid="continue"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="review-done"]').attributes('href')).toBe(
-      '/student/practice/mistakes?source=LEARN&page=2',
+      '/student/practice/revision?source=LEARN&page=2',
     )
     await wrapper.get('[data-testid="review-more"]').trigger('click')
     await flushPromises()
@@ -273,15 +284,30 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(wrapper.find('[data-testid="review-complete"]').exists()).toBe(false)
   })
 
-  it('never falls back to an unrelated batch for a malformed selection or a cleared row', async () => {
-    const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review?mistakeId=bad')
+  it.each(['other', 'LEARN&source=PRACTICE'])('requires a new selection for an invalid source %s', async (source) => {
+    const { wrapper, router } = await mountAtRoute(
+      StudentRevisionSessionPage,
+      '/student/practice/review?source=' + source,
+    )
     expect(api.review).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('This mistake is no longer available')
+    expect(wrapper.get('a').attributes('href')).toBe('/student/practice/revision')
+    await router.replace({ query: { source: 'all' } })
+    await flushPromises()
+    expect(api.review).toHaveBeenCalledWith(null)
+  })
+
+  it('never falls back to an unrelated batch for a malformed selection or a cleared row', async () => {
+    const { wrapper, router } = await mountAtRoute(
+      StudentRevisionSessionPage,
+      '/student/practice/review?revisionItemId=bad',
+    )
+    expect(api.review).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('This item is no longer available')
     api.review.mockResolvedValueOnce({ ...review(), questions: [], context: [] })
-    await router.replace({ query: { mistakeId: 8 } })
+    await router.replace({ query: { revisionItemId: 8 } })
     await flushPromises()
     expect(api.review).toHaveBeenCalledWith(null, 8)
-    expect(wrapper.text()).toContain('This mistake is no longer available')
+    expect(wrapper.text()).toContain('This item is no longer available')
   })
 
   it('moves from a cleared group to the other source and starts a fresh batch on repeat', async () => {
@@ -289,7 +315,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     api.complete
       .mockResolvedValueOnce({ cleared: 1, left: 2, learnLeft: 0, practiceLeft: 2, changed: 0, xp: xpResult() })
       .mockResolvedValueOnce({ cleared: 0, left: 2, learnLeft: 0, practiceLeft: 2, changed: 1, xp: xpResult() })
-    const { wrapper, router } = await mountAtRoute(StudentMistakesReviewPage, '/student/practice/review?source=LEARN')
+    const { wrapper, router } = await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review?source=LEARN')
     async function finish() {
       await checkChoice(wrapper, 0)
       await wrapper.get('[data-testid="continue"]').trigger('click')
@@ -297,7 +323,7 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     }
     await finish()
     const more = '[data-testid="review-more"]'
-    expect(wrapper.get(more).text()).toBe('Review Practice mistakes (2)')
+    expect(wrapper.get(more).text()).toBe('Review items from Practice (2)')
     await wrapper.get(more).trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.source).toBe('PRACTICE')
@@ -321,6 +347,9 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="review-complete"] h2').text()).toBe('All fixed!')
     expect(wrapper.find('[data-testid="review-more"]').exists()).toBe(false)
+    await wrapper.get('.focus-footer a[href="/student/learn"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/learn')
   })
 
   it('opens the rank-up dialog a moment after a review that passed a rank', async () => {
@@ -406,12 +435,12 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
   it('offers to reload a changed mistake immediately when asking for a hint', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
     api.hint.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'This mistake changed. Reload your mistakes to continue.' } },
+      response: { status: 409, data: { message: 'This item changed. Reload Revision to continue.' } },
     })
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="hint-show"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('[data-testid="review-reload"]').text()).toBe('Reload mistakes')
+    expect(wrapper.get('[data-testid="review-reload"]').text()).toBe('Reload Revision')
     expect(wrapper.find('[data-testid="hint-offer"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="skip"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="option-0"]').attributes('disabled')).toBeDefined()
@@ -422,6 +451,8 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Nothing to review')
+    expect(wrapper.get('a').text()).toBe('Open Revision')
+    expect(wrapper.get('a').attributes('href')).toBe('/student/practice/revision')
     expect(wrapper.find('[data-testid="check-bar"]').exists()).toBe(false)
     expect(wrapper.find('.focus-topbar [role="progressbar"]').exists()).toBe(false)
   })
@@ -483,13 +514,15 @@ describe('StudentMistakesReviewPage (focus mode review)', () => {
     expect(api.review).toHaveBeenCalledOnce()
   })
 
-  it.each([404, 409])('offers Reload mistakes when a concurrent change returns %i', async (status) => {
-    api.check.mockRejectedValueOnce({ response: { status, data: { message: 'Mistake was not found.' } } })
+  it.each([404, 409])('offers Reload Revision when a concurrent change returns %i', async (status) => {
+    api.check.mockRejectedValueOnce({
+      response: { status, data: { message: 'This item is no longer on your Revision list.' } },
+    })
     const wrapper = await mountPage()
     await checkChoice(wrapper, 0)
 
     const reload = wrapper.get('[data-testid="review-reload"]')
-    expect(reload.text()).toBe('Reload mistakes')
+    expect(reload.text()).toBe('Reload Revision')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
     await flushPromises()
     expect(api.check).toHaveBeenCalledOnce()

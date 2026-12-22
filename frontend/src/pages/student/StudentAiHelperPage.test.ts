@@ -412,6 +412,31 @@ describe('StudentAiHelperPage', () => {
     expect(wrapper.get('[data-testid="ask-tab"]').text()).toContain(`怎么说 thank you?|${NOTICE}`)
   })
 
+  it('uses Revision for old and new hint reports while preserving chat quotes', async () => {
+    router.route = { params: { tab: 'ask' }, query: {} }
+    const hint = {
+      featureKey: 'HINT',
+      reasonCategory: 'UNCLEAR_EXPLANATION',
+      status: 'PENDING_REVIEW',
+      createdAt: '2026-10-25T12:10:00Z',
+    }
+    api.reports.mockResolvedValue(
+      pageOf([
+        { ...hint, id: 3, promptSnapshot: 'MISTAKE #12 · /student/practice/review' },
+        { ...hint, id: 2, promptSnapshot: 'REVISION #14 · /student/practice/review' },
+        { ...hint, id: 1, featureKey: 'CHAT_TUTOR', promptSnapshot: 'MISTAKE #15 · /student/practice/review' },
+      ]),
+    )
+    const wrapper = await mountPage()
+    const reports = wrapper.get('[data-testid="ai-my-reports"]')
+    expect(reports.text()).toContain('Revision #12 · /student/practice/review')
+    expect(reports.text()).toContain('Revision #14 · /student/practice/review')
+    expect(reports.text()).toContain('MISTAKE #15 · /student/practice/review')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(reports.text()).toContain('Ulang kaji #12 · /student/practice/review')
+  })
+
   it('shows My reports as the rail of Ask, with the admin’s note on an answered report', async () => {
     router.route = { params: { tab: 'ask' }, query: {} }
     api.reports.mockResolvedValue(

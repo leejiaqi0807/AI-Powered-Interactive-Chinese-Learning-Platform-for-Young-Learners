@@ -233,6 +233,9 @@ describe('StudentClassLessonPage', () => {
     const oldest = wrapper.get('[data-testid="quiz-history-list"] a')
     expect(oldest.text()).toContain('Attempt 1')
     expect(oldest.attributes('href')).toBe('/student/quiz/9/attempts/1')
+    await wrapper.get('.state-panel a.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/classes/1')
   })
 
   it('shows the state, the next step, the content, the activities and the quiz with its best result', async () => {

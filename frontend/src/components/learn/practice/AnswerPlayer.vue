@@ -143,7 +143,7 @@ import { hintReportContext, useStuckHint } from './useStuckHint'
 /**
  * Listening, sentence building and pinyin typing share grading, hints and the retry queue. A Listening item whose audio
  * did not play can be skipped without counting: the server only shows its answer. The finished run goes out with its
- * tally (no recap: the done card says instead whether anything went to Mistakes).
+ * tally (no recap: the done card says instead whether anything went to Revision).
  */
 const props = defineProps<{ set: PracticeSet }>()
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
@@ -163,7 +163,7 @@ const isLast = computed(() => position.value >= queue.length - 1)
 const isAgain = computed(() => item.value !== null && position.value >= firstRetry)
 
 const answers: PracticeItemAnswer[] = []
-const tally = { answered: 0, mistakes: 0 }
+const tally = { answered: 0, revisionItems: 0 }
 const answer = ref<string | null>(null)
 const typed = ref('')
 const check = shallowRef<(AnswerCheck & { audioFailed: boolean }) | null>(null)
@@ -235,7 +235,7 @@ async function submit(value: string | null, confidence: AnswerConfidence | null)
   answer.value = value
   // Retrying playback after a skip cannot change the verdict.
   check.value = { ...verdict, audioFailed: skipAudio }
-  if (!verdict.correct && !skipAudio) tally.mistakes += 1
+  if (!verdict.correct && !skipAudio) tally.revisionItems += 1
   if (!isAgain.value) {
     answers.push({ itemKey: current.key, answer: value })
     if (value !== null) tally.answered += 1

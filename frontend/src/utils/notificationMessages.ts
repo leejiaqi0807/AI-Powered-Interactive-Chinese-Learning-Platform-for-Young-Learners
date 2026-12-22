@@ -101,5 +101,14 @@ export function createNotificationMessageLocalizer(rows: readonly MessageRow[]):
   }
 }
 
-/** Localises a stored English notification title or body into the interface language; unknown text stays unchanged. */
-export const localizeNotificationMessage: MessageLocalizer = createNotificationMessageLocalizer(NOTIFICATION_MESSAGES)
+const translate = createNotificationMessageLocalizer(NOTIFICATION_MESSAGES)
+
+/** Older reminders store their original English copy. Update those two formats before choosing the display language. */
+export const localizeNotificationMessage: MessageLocalizer = (message, locale) => {
+  if (message === 'Mistakes to review') return translate('Revision reminder', locale)
+  const current = message.replace(
+    /^You have (\d+) mistakes saved\. Fixing them takes about (\d+) minutes\.$/,
+    'You have $1 items to review. Allow about $2 minutes.',
+  )
+  return translate(current, locale)
+}

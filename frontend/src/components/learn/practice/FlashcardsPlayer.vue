@@ -128,7 +128,7 @@ import { usePracticeRun } from './usePracticeRun'
  * Flashcards: the word and its pinyin; Show meaning (or a click on the card) turns it to the meaning and an example,
  * with Listen on both sides. The back asks the learner to rate themselves, Still learning or Got it, and moves on to
  * the next card; Previous goes back to look again (a new rating replaces the old one). Rating the last card finishes
- * the set: the ratings are sent with it, and the cards still being learned wait in Mistakes as multiple-choice
+ * the set: the ratings are sent with it, and the cards still being learned wait in Revision as multiple-choice
  * questions.
  */
 const props = defineProps<{ set: PracticeSet }>()

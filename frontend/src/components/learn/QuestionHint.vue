@@ -8,7 +8,7 @@
     @reported="emit('reported')"
   >
     <p v-if="question.answerKind === 'CHOICE'" class="focus-footer-note">
-      {{ t('common.choiceKeysHint', { count: question.options.length }) }}
+      {{ t('common.choiceKeysHint', { count: Math.min(question.options.length, 9) }) }}
     </p>
   </PracticeHint>
 </template>

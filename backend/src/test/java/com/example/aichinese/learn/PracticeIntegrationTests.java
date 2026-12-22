@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
@@ -400,6 +402,63 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(pairsPath + "/complete", token, Map.of("answers", matches)))
                 .andExpect(jsonPath("$.data.allCorrect").value(true))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(15));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3})
+    void matchingKeepsEachMissOnceEvenAfterRetryCorrectionAndCompletion(int misses) throws Exception {
+        String email = uniqueEmail("matching-attempts");
+        String token = api.registerStudent(email);
+        var set = practiceSet(PracticeType.MATCHING, "Numbers Match");
+        var items = practiceCatalog.content(set).items();
+        var word = items.getFirst();
+        String path = "/api/v1/students/practice/matching/sets/" + set.getId();
+        JsonNode board = api.data(mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk()).andReturn());
+        String revision = board.required("revision").asText();
+        String review = "/api/v1/students/mistakes/review?source=PRACTICE";
+        for (int attempt = 1; attempt <= misses; attempt++) {
+            String operation = UUID.randomUUID().toString();
+            String meaning = items.get(attempt).data().meaning();
+            // The server committed the check, but the browser had to resend it to recover the response.
+            for (int delivery = 0; delivery < 2; delivery++) {
+                mockMvc.perform(api.jsonPost(path + "/check", token, Map.of("itemKey", word.key(), "answer", meaning))
+                                .param("expectedRevision", revision).param("operationId", operation))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.correct").value(false))
+                        .andExpect(jsonPath("$.data.correctAnswer").value(word.data().meaning()));
+            }
+            mockMvc.perform(api.authGet(review, token))
+                    .andExpect(jsonPath("$.data.context.length()").value(1))
+                    .andExpect(jsonPath("$.data.context[0].wrongCount").value(attempt))
+                    .andExpect(jsonPath("$.data.context[0].yourAnswer").value(meaning));
+        }
+        if (misses < 3) {
+            mockMvc.perform(api.jsonPost(path + "/check", token,
+                            Map.of("itemKey", word.key(), "answer", word.data().meaning()))
+                            .param("expectedRevision", revision).param("operationId", UUID.randomUUID().toString()))
+                    .andExpect(jsonPath("$.data.correct").value(true));
+        }
+        // The first guess may use a meaning that the learner later assigns correctly to a different word.
+        var firstAnswers = new ArrayList<>(items.stream()
+                .map(item -> Map.of("itemKey", item.key(), "answer", item.data().meaning())).toList());
+        firstAnswers.set(0, Map.of("itemKey", word.key(), "answer", items.get(1).data().meaning()));
+        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", firstAnswers))
+                        .param("expectedRevision", revision).param("operationId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.correctCount").value(items.size() - 1))
+                .andExpect(jsonPath("$.data.xp.xpEarned").value(0))
+                .andExpect(jsonPath("$.data.xp.bonusXp").value(0));
+        mockMvc.perform(api.authGet(review, token))
+                .andExpect(jsonPath("$.data.context.length()").value(1))
+                .andExpect(jsonPath("$.data.context[0].wrongCount").value(misses));
+        // Only actual guesses go into Progress. Replayed receipts, revealed pairs and completion add none.
+        var attempts = jdbc.queryForList("select correct from practice_answers where student_id = ? order by id",
+                Boolean.class, studentProfile(email).getId());
+        assertThat(attempts).hasSize(misses < 3 ? misses + 1 : misses);
+        assertThat(attempts.subList(0, misses)).containsOnly(false);
+        if (misses < 3) {
+            assertThat(attempts.getLast()).isTrue();
+        }
     }
 
     @Test

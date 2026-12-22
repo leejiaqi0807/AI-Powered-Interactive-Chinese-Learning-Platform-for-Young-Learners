@@ -1,0 +1,109 @@
+﻿Group,Check,Mismatches
+verified,Learners missing profiles,0
+verified,Multiple current confirmed plans,0
+verified,Reversed plan step weeks,0
+verified,Picked classes missing from their plan,0
+verified,Streaks inconsistent with learning dates,0
+verified,XP totals vs ledger,0
+verified,Duplicate XP keys,0
+verified,Invalid practice counts,0
+verified,Invalid error counts,0
+verified,Duplicate exercise keys,0
+verified,Unusable exercise keys,0
+verified,Duplicate class memberships,0
+verified,Class activity completions,0
+verified,Lesson completion timestamps,0
+verified,Quiz completion or score bounds,0
+verified,Question or option belongs to another record,0
+verified,Submitted scores vs answers,0
+verified,Quiz maximum vs question points,0
+verified,Duplicate open attempts,0
+verified,Notification read timestamps,0
+verified,AI report review timestamps,0
+verified,AI report decisions vs reviewer and note,0
+verified,Support requests missing messages,0
+verified,Support resolution timestamps,0
+verified,Support closure and follow-up state,0
+verified,Deleted accounts still active,0
+verified,Inactive accounts with live refresh tokens,0
+verified,Multiple pending email changes,0
+verified,Accepted invitations also cancelled,0
+verified,Setup status vs confirmed plan,0
+verified,Revision clears before latest miss,0
+verified,Class archive dates,0
+verified,Multiple open lesson revisions,0
+verified,Unpaired saved chat turns,0
+verified,Support requests with duplicate numbers,0
+verified,Committed operation receipts without a result,0
+local,Learners missing profiles,0
+local,Multiple current confirmed plans,0
+local,Reversed plan step weeks,0
+local,Picked classes missing from their plan,0
+local,Streaks inconsistent with learning dates,0
+local,XP totals vs ledger,0
+local,Duplicate XP keys,0
+local,Invalid practice counts,0
+local,Invalid error counts,0
+local,Duplicate exercise keys,0
+local,Unusable exercise keys,0
+local,Duplicate class memberships,0
+local,Class activity completions,0
+local,Lesson completion timestamps,0
+local,Quiz completion or score bounds,0
+local,Question or option belongs to another record,0
+local,Submitted scores vs answers,0
+local,Quiz maximum vs question points,0
+local,Duplicate open attempts,0
+local,Notification read timestamps,0
+local,AI report review timestamps,0
+local,AI report decisions vs reviewer and note,0
+local,Support requests missing messages,0
+local,Support resolution timestamps,0
+local,Support closure and follow-up state,0
+local,Deleted accounts still active,0
+local,Inactive accounts with live refresh tokens,0
+local,Multiple pending email changes,0
+local,Accepted invitations also cancelled,0
+local,Setup status vs confirmed plan,0
+local,Revision clears before latest miss,0
+local,Class archive dates,0
+local,Multiple open lesson revisions,0
+local,Unpaired saved chat turns,0
+local,Support requests with duplicate numbers,0
+local,Committed operation receipts without a result,0
+links,Learners missing profiles,0
+links,Multiple current confirmed plans,0
+links,Reversed plan step weeks,0
+links,Picked classes missing from their plan,0
+links,Streaks inconsistent with learning dates,0
+links,XP totals vs ledger,0
+links,Duplicate XP keys,0
+links,Invalid practice counts,0
+links,Invalid error counts,0
+links,Duplicate exercise keys,0
+links,Unusable exercise keys,0
+links,Duplicate class memberships,0
+links,Class activity completions,0
+links,Lesson completion timestamps,0
+links,Quiz completion or score bounds,0
+links,Question or option belongs to another record,0
+links,Submitted scores vs answers,0
+links,Quiz maximum vs question points,0
+links,Duplicate open attempts,0
+links,Notification read timestamps,0
+links,AI report review timestamps,0
+links,AI report decisions vs reviewer and note,0
+links,Support requests missing messages,0
+links,Support resolution timestamps,0
+links,Support closure and follow-up state,0
+links,Deleted accounts still active,0
+links,Inactive accounts with live refresh tokens,0
+links,Multiple pending email changes,0
+links,Accepted invitations also cancelled,0
+links,Setup status vs confirmed plan,0
+links,Revision clears before latest miss,0
+links,Class archive dates,0
+links,Multiple open lesson revisions,0
+links,Unpaired saved chat turns,0
+links,Support requests with duplicate numbers,0
+links,Committed operation receipts without a result,0

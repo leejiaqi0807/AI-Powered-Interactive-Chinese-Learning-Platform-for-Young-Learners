@@ -128,7 +128,7 @@ app:
   email:
     enabled: ${SMTP_ENABLED:false}
     from: ${SMTP_FROM:}
-    password-reset-base-url: ${PASSWORD_RESET_BASE_URL:${FRONTEND_BASE_URL:http://localhost:5174}/reset-password}
+    password-reset-base-url: ${PASSWORD_RESET_BASE_URL:${FRONTEND_BASE_URL:http://localhost:5175}/reset-password}
 
 ---
 # Production overrides: require encrypted MySQL transport and disable API docs. DatasourceGuard also refuses

@@ -3,8 +3,15 @@ import { createI18n } from 'vue-i18n'
 
 import { APP_LANGUAGES, type AppLanguage } from '@/types/api'
 
+import { adminAnalyticsMessages } from './adminAnalyticsMessages'
 import { classPlayerMessages } from './classPlayerMessages'
 import { i18n } from './i18n'
+import { learnMessages } from './learnMessages'
+import { pageTitleMessages } from './pageTitleMessages'
+import { practiceAnswerMessages } from './practiceAnswerMessages'
+import { practiceMessages } from './practiceMessages'
+import { progressMessages } from './progressMessages'
+import { studentHomeMessages } from './studentHomeMessages'
 
 type LocaleBundle = Partial<Record<AppLanguage, unknown>>
 
@@ -48,6 +55,34 @@ const bundles = [
 ]
 
 describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
+  it.each([
+    ['en', 'Revision'],
+    ['ms', 'Ulang kaji'],
+    ['zh-CN', '复习'],
+  ] as const)('keeps the Revision tab, player, browser title and XP source consistent in %s', (locale, title) => {
+    expect(practiceMessages[locale].revisionTitle).toBe(title)
+    expect(learnMessages[locale].reviewTitle).toBe(title)
+    expect(pageTitleMessages[locale]['student-practice-review']).toBe(title)
+    expect(progressMessages[locale].xpSources.MISTAKES).toBe(title)
+  })
+
+  it.each(APP_LANGUAGES)('keeps older Revision labels out of learning messages in %s', (locale) => {
+    // Inspect translated values. The XP source key still matches the server, and AI disclaimers are separate.
+    const messages = flatten({
+      common: i18n.global.messages.value[locale].common,
+      home: studentHomeMessages[locale],
+      learn: learnMessages[locale],
+      practice: practiceMessages[locale],
+      feedback: practiceAnswerMessages[locale],
+      progress: progressMessages[locale],
+      titles: pageTitleMessages[locale],
+      analytics: adminAnalyticsMessages[locale],
+    })
+    for (const [key, message] of Object.entries(messages)) {
+      expect(message, `${locale}.${key}`).not.toMatch(/\b(?:mistakes?|kesilapan)\b|错题/i)
+    }
+  })
+
   it('finds a message bundle in every message module', () => {
     expect(Object.keys(modules).length).toBeGreaterThan(0)
     for (const [path, exports] of Object.entries(modules)) {

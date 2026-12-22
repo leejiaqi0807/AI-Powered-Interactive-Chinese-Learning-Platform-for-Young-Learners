@@ -12,7 +12,7 @@ import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
 
-/** How tiles read once joined: one rule for the verdict, the Mistakes tab and review, and the Learn path seed. */
+/** How tiles read once joined: one rule for the verdict, the Revision tab and review, and the Learn path seed. */
 class LearnAnswersTests {
 
     /** A space stays only next to a Latin letter. */

@@ -272,7 +272,7 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
   await expect(unit1).toContainText('First in your plan · Learn · Unit 1')
   await expect(unit1.getByRole('link', { name: 'Start Unit 1' })).toBeVisible()
   // A new learner's daily goal is 20 XP.
-  const today = page.getByRole('region', { name: 'Today’s plan' })
+  const today = page.getByRole('region', { name: 'Daily goal' })
   await expect(today).toContainText('0 / 20 XP')
   await expect(today.getByRole('link', { name: 'Start talking' })).toHaveCount(0)
   await expect(today.getByRole('link').first()).toBeVisible()
@@ -437,22 +437,7 @@ test('a learner who is unsure can reach the advanced band and open the recommend
   await page.locator('[data-value="NOT_SURE"]').click()
   await next.click()
 
-  // A complete run with the same answers that a learner can select in the published question bank.
-  for (const answer of [
-    'How much is it?',
-    '你叫什么名字？',
-    '买',
-    '350',
-    'rènzhēn',
-    '懂',
-    'Continue despite a limited budget.',
-    'Fix a fence after losing a sheep to prevent more losses.',
-  ]) {
-    await page.getByRole('list', { name: 'Answers' }).getByRole('button', { name: answer, exact: true }).click()
-    await page.getByRole('button', { name: 'Check', exact: true }).click()
-    await expect(page.getByTestId('check-bar')).toContainText('Nice!')
-    await page.getByTestId('continue').click()
-  }
+  await completeAdvancedCheck(page)
   await expect(page.getByTestId('level-check-done')).toContainText('HSK 4+')
   await next.click()
   await expect(page.getByRole('heading', { name: 'What do you want to get better at?' })).toBeVisible()
@@ -513,6 +498,16 @@ for (const [choice, label] of [
 
     if (choice === 'ELEMENTARY' || choice === 'INTERMEDIATE') {
       await page.getByRole('link', { name: 'Take level check' }).click()
+      const skipCheck = page.getByRole('button', { name: 'Skip level check', exact: true })
+      await expect(skipCheck).toHaveText('Skip level check')
+      if (choice === 'ELEMENTARY') {
+        await skipCheck.click()
+        const dialog = await expectLeaveStep(page, 'Leave the level check?', 'Leave')
+        await dialog.getByRole('button', { name: 'Leave', exact: true }).click()
+        await expect(page.getByTestId('plan-stats')).toContainText('Self-selected level')
+        await expect(page.locator('.plan-stat-value').first()).toContainText(label)
+        await page.getByRole('link', { name: 'Take level check' }).click()
+      }
       const review = page.getByTestId('placement-result')
       const unknown = page.getByTestId('skip')
       for (let asked = 0; ; asked++) {
@@ -529,17 +524,88 @@ for (const [choice, label] of [
         await page.goto('/student/learn')
         await expect(page.locator('.learn-path-header')).toContainText(first)
       } else {
+        const learn = await page.context().newPage()
+        await learn.goto('/student/learn')
+        await expect(learn.locator('.learn-path-header')).toContainText(first)
         await page.getByTestId('apply-placement').click()
         await page.getByTestId('back-to-plan').click()
         await expect(page.getByTestId('plan-stats')).toContainText('Pre-HSK')
         await expect(page.getByTestId('plan-stats')).not.toContainText('Self-selected level')
-        await page.goto('/student/learn')
-        await expect(page.locator('.learn-path-header')).toContainText('Pinyin and tones')
-        await expect(page.getByTestId('optional-review')).toHaveCount(0)
+        await expect(learn.locator('.learn-path-header')).toContainText('Pinyin and tones')
+        await expect(learn.getByTestId('optional-review')).toHaveCount(0)
       }
     }
   })
 }
+
+test('a new learner can still leave setup when the choices fail to load', async ({ page, expectedConsoleErrors }) => {
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route('**/api/v1/students/plan/options', (route) => route.abort('connectionreset'))
+  await registerStudent(page, 'Nina Tan', 'later-offline')
+  await expect(page.getByRole('heading', { name: 'Your plan could not load' })).toBeVisible()
+  await page.getByRole('button', { name: 'Skip plan setup' }).click()
+  const dialog = await expectLeaveStep(page, 'Set up your plan later?', 'Set up later')
+  await dialog.getByRole('button', { name: 'Set up later' }).click()
+  await expect(page.getByTestId('home-build')).toBeVisible()
+  await page.reload()
+  await expect(page.getByTestId('home-next')).toContainText('Start here · Learn · Unit 1')
+})
+
+test('skipping midway leaves the standard path available and a later plan keeps completed lessons', async ({
+  page,
+}) => {
+  await registerStudent(page, 'Eva Tan', 'defer-midway')
+  const next = await reachLevelPicker(page)
+  await page.locator('[data-value="NOT_SURE"]').click()
+  await next.click()
+  const skipSetup = page.getByRole('button', { name: 'Skip plan setup', exact: true })
+  await expect(skipSetup).toHaveText('Skip plan setup')
+  await page.getByTestId('skip').click()
+  await page.getByTestId('continue').click()
+  const question = page.getByText(/^Question 2 of /)
+  await expect(question).toBeVisible()
+  await skipSetup.click()
+  let dialog = await expectLeaveStep(page, 'Set up your plan later?', 'Set up later')
+  await dialog.getByRole('button', { name: 'Keep going' }).click()
+  await expect(question).toBeVisible()
+  await skipSetup.click()
+  dialog = await expectLeaveStep(page, 'Set up your plan later?', 'Set up later')
+  await dialog.getByRole('button', { name: 'Set up later' }).click()
+
+  const home = page.getByTestId('home-next')
+  await expect(home).toContainText('Start here · Learn · Unit 1')
+  await home.getByRole('link', { name: 'Start Unit 1' }).click()
+  await expect(page.getByRole('heading', { name: 'The four tones · 声调', level: 1 })).toBeAttached()
+  const say = page.getByTestId('say-done')
+  const skipQuestion = page.getByTestId('skip')
+  for (let count = 0; ; count++) {
+    await expect(skipQuestion.or(say)).toBeVisible()
+    if (await say.isVisible()) break
+    expect(count).toBeLessThan(10)
+    await skipQuestion.click()
+    await page.getByTestId('continue').click()
+  }
+  await say.click()
+  await expect(page.getByTestId('lesson-continue')).toBeVisible()
+  await page.locator('a[href="/student/practice/revision"]').click()
+  await expect(page).toHaveURL('/student/practice/revision')
+  await expect(page.getByTestId('revision-row').first()).toBeVisible()
+  await page.goto('/student/home')
+  const second = 'Simple finals · a o e i u ü'
+  await expect(home).toContainText(second)
+  await page.getByRole('link', { name: 'Build my plan' }).click()
+  await reachLevelPicker(page)
+  await page.locator('[data-value="NEW"]').click()
+  await next.click()
+  await next.click()
+  await expect(page.getByTestId('plan-result-skipped')).toContainText(second)
+  await next.click()
+  await startMyPath(page)
+  await expect(home).toContainText(second)
+  await page.goto('/student/learn')
+  await expect(page.getByRole('button', { name: 'Level 1, The four tones · 声调, done' })).toBeVisible()
+  await expect(page.getByRole('button', { name: `Level 2, ${second}, current` })).toBeVisible()
+})
 
 test('a new learner can set the plan up later and gets Home without a plan', async ({ page }) => {
   const email = await registerStudent(page, 'Farid Ismail', 'later')
@@ -578,4 +644,70 @@ test('a new learner can set the plan up later and gets Home without a plan', asy
   await page.reload()
   await expect(page).toHaveURL(/\/student\/home$/)
   await expect(page.getByRole('region', { name: 'Build your learning plan' })).toBeVisible()
+})
+
+async function completeAdvancedCheck(page: Page) {
+  // A complete run with the same answers that a learner can select in the published question bank.
+  for (const answer of [
+    'How much is it?',
+    '你叫什么名字？',
+    '买',
+    '350',
+    'rènzhēn',
+    '懂',
+    'Continue despite a limited budget.',
+    'Fix a fence after losing a sheep to prevent more losses.',
+  ]) {
+    await page.getByRole('list', { name: 'Answers' }).getByRole('button', { name: answer, exact: true }).click()
+    await page.getByRole('button', { name: 'Check', exact: true }).click()
+    await expect(page.getByTestId('check-bar')).toContainText('Nice!')
+    await page.getByTestId('continue').click()
+  }
+}
+
+test('a rejected placement can restart from plan creation and a higher reassessment opens a new goal', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+  await registerStudent(page, 'Recheck Learner', 'recheck-learner')
+  const next = await reachLevelPicker(page)
+  await page.locator('[data-value="NOT_SURE"]').click()
+  await next.click()
+  for (let i = 0; i < 3; i++) {
+    await page.getByTestId('skip').click()
+    await page.getByTestId('continue').click()
+  }
+  await expect(page.getByTestId('level-check-done')).toContainText('Pre-HSK')
+  await next.click()
+  await page.route(
+    '**/api/v1/students/plan',
+    (route) =>
+      route.fulfill({
+        status: 400,
+        json: { success: false, message: 'Finish the level check first.', fieldErrors: {} },
+      }),
+    { times: 1 },
+  )
+  await next.click()
+  await page.getByTestId('setup-restart-check').click()
+  await expect(page.getByTestId('skip')).toBeEnabled()
+  await page.getByTestId('change-level').click()
+  await page.locator('[data-value="BEGINNER_1"]').click()
+  await next.click()
+  await next.click()
+  await expect(page.locator('.plan-result-level')).toContainText('HSK 1')
+  await next.click()
+  await startMyPath(page)
+  await page.goto('/student/progress/plan/level-check')
+  await completeAdvancedCheck(page)
+  await page.getByTestId('apply-placement').click()
+  await expect(page.getByTestId('level-check-done')).toContainText('HSK 4+')
+  await page.getByTestId('retake-new-goal').click()
+  const drawer = page.getByTestId('update-goal-drawer')
+  await expect(drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+  await page.reload()
+  await expect(page.locator('.plan-stat-value').first()).toContainText('HSK 4+')
 })

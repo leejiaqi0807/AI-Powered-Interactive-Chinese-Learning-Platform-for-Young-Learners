@@ -61,11 +61,11 @@ class EmailConfigurationTests {
     private static final String PROD_PASSWORD_RESET_URL_REQUIRED_MESSAGE =
             "app.email.password-reset-base-url must use HTTPS when app.email.enabled=true and the prod profile is active.";
     private static final String LOCAL_PASSWORD_RESET_BASE_URL =
-            "app.email.password-reset-base-url=http://localhost:5174/reset-password";
+            "app.email.password-reset-base-url=http://localhost:5175/reset-password";
     private static final String PUBLIC_PASSWORD_RESET_BASE_URL =
             "app.email.password-reset-base-url=https://app.example.com/reset-password";
     private static final String PASSWORD_RESET_BASE_URL_WITHOUT_SCHEME =
-            "app.email.password-reset-base-url=localhost:5174/reset-password";
+            "app.email.password-reset-base-url=localhost:5175/reset-password";
     private static final String ABSOLUTE_PASSWORD_RESET_URL_REQUIRED_MESSAGE =
             "Password reset base URL must be an absolute HTTP(S) URL.";
     private static final String PROD_TLS_REQUIRED_MESSAGE =

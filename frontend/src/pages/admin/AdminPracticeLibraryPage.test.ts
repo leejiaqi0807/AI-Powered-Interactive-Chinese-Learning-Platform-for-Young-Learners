@@ -250,6 +250,14 @@ describe('AdminPracticeLibraryPage', () => {
     expect(wrapper.find('[data-testid="library-row"]').exists()).toBe(true)
   })
 
+  it('offers the first activity editor in a library with no data and no filters', async () => {
+    api.practiceSets.mockResolvedValue(pageOf([]))
+    const wrapper = await mountPage()
+    await wrapper.get('.state-panel.is-empty button.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('')
+    expect(wrapper.find('[data-testid="library-clear"]').exists()).toBe(false)
+  })
   it('says no activity matched the filters when there is no search', async () => {
     const wrapper = await mountPage()
     api.practiceSets.mockResolvedValue(pageOf([]))
@@ -600,6 +608,23 @@ describe('AdminPracticeLibraryPage', () => {
     expect(toast(wrapper).text()).toBe('Activity saved.')
     expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('Ordering food 2')
     expect(wrapper.get('[data-testid="set-details"]').text()).toContain('Created as a draft')
+  })
+
+  it('allows publishing the new draft directly from a filtered list without losing the filter', async () => {
+    const title = 'Afternoon greetings'
+    api.savePracticeSet.mockResolvedValue(draft({ id: 89, type: 'FLASHCARDS', title }))
+    const wrapper = await mountPage()
+    await wrapper.get('#library-status').setValue('PUBLISHED')
+    await flushPromises()
+    await nameNewActivity(wrapper, title)
+    await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe(title)
+    expect(wrapper.get('[data-testid="set-publish"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get<HTMLSelectElement>('#library-status').element.value).toBe('PUBLISHED')
+    expect(api.practiceSet).not.toHaveBeenCalled()
   })
 
   it('creates a flashcard set from the editor as a draft', async () => {

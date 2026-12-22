@@ -6,7 +6,7 @@ import type { XpResult } from '@/types/learn'
 const RANK_UP_DELAY_MS = 600
 
 /**
- * The rank-up dialog of Practice (a finished set or the mistakes review): it opens a moment after a result that took
+ * The rank-up dialog of Practice (a finished set or Revision): it opens a moment after a result that took
  * the learner past a rank appears, once for that result, and closes with it (Practise again, another set).
  */
 export function useRankUpLater(xp: () => XpResult | null) {

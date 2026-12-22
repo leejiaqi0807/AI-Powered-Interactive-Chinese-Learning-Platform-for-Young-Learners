@@ -142,6 +142,14 @@ describe('AdminLearningPathPage', () => {
     api.unit.mockResolvedValue(unitDetail('PUBLISHED'))
   })
 
+  it('opens a blank question from the empty placement bank', async () => {
+    api.questions.mockResolvedValue(pageOf([], 0, 0, 8))
+    const wrapper = await mountPage()
+    await wrapper.get('.state-panel [data-testid="new-question"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="question-drawer"] input.input').element.value).toBe('')
+    expect(api.question).not.toHaveBeenCalled()
+  })
   it('lists the units under their HSK level, with their status, and the level check questions', async () => {
     const wrapper = await mountPage()
 
@@ -321,6 +329,11 @@ describe('AdminLearningPathPage', () => {
     expect(wrapper.find('[data-testid="question-drawer"]').exists()).toBe(false)
     expect(toast(wrapper).text()).toBe('Question added as a draft. Publish it to use it in level checks.')
     expect(api.questions).toHaveBeenCalledTimes(questionLoads + 1)
+    api.question.mockResolvedValue({ ...storedDraft, id: 9 })
+    await wrapper.get('[data-testid="open-saved-question"]').trigger('click')
+    await flushPromises()
+    expect(api.question).toHaveBeenCalledWith(9)
+    expect(wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]').element.value).toBe(storedDraft.prompt)
   })
 
   it('says a new question published from its drawer is published', async () => {

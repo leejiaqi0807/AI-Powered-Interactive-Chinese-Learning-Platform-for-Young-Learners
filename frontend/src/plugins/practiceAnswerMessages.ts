@@ -15,8 +15,8 @@ export const practiceAnswerMessages = {
     wrongGuess: 'Not quite.',
     skipped: 'Skipped.',
     itWas: 'It was',
-    topOfMistakes: 'It goes to the top of your Mistakes list.',
-    onMistakes: 'It’s on your Mistakes list.',
+    topOfRevisionList: 'It goes to the top of your Revision list.',
+    onRevisionList: 'It’s on your Revision list.',
     audioNotCounted: 'The audio didn’t play, so it isn’t counted.',
     onceMore: 'Once more, to make sure',
 
@@ -62,8 +62,8 @@ export const practiceAnswerMessages = {
     wrongGuess: 'Belum tepat.',
     skipped: 'Dilangkau.',
     itWas: 'Jawapannya',
-    topOfMistakes: 'Ia diletakkan di atas senarai Kesilapan anda.',
-    onMistakes: 'Ia ada dalam senarai Kesilapan anda.',
+    topOfRevisionList: 'Ia diletakkan di atas senarai ulang kaji anda.',
+    onRevisionList: 'Ia ada dalam senarai ulang kaji anda.',
     audioNotCounted: 'Audio tidak dimainkan, jadi ia tidak dikira.',
     onceMore: 'Sekali lagi, untuk memastikan',
 
@@ -109,8 +109,8 @@ export const practiceAnswerMessages = {
     wrongGuess: '不太对。',
     skipped: '已跳过。',
     itWas: '正确答案是',
-    topOfMistakes: '它会排在错题列表最前面。',
-    onMistakes: '它已加入错题列表。',
+    topOfRevisionList: '它会排在复习列表最前面。',
+    onRevisionList: '它已加入复习列表。',
     audioNotCounted: '音频没有播放，所以这题不计入。',
     onceMore: '再来一次，确认一下',
 

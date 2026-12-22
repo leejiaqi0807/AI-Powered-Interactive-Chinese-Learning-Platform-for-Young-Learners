@@ -265,10 +265,10 @@ public class DemoLearnSeeder implements CommandLineRunner {
             }
         }
 
-        /** A Mistakes review that cleared at least one mistake: +10 XP, once that day. */
+        /** Revision earns 10 XP once per day for clearing at least one item. */
         void review(int daysAgo) {
             xp(XpService.SOURCE_MISTAKES_REVIEW, clock.today().minusDays(daysAgo).toEpochDay(),
-                    RewardRules.MISTAKES_REVIEW_XP, "Mistakes review", daysAgo);
+                    RewardRules.MISTAKES_REVIEW_XP, "Revision", daysAgo);
         }
 
         void xp(String source, Long sourceId, int xp, String title, int daysAgo) {

@@ -7,7 +7,7 @@ import com.example.aichinese.entity.enums.PracticeType;
 
 /**
  * Pure XP, level and streak rules, kept side-effect free so they can be unit tested. Learn lessons, Practice sets,
- * the Mistakes review and the daily goal earn XP; classes and the AI Helper never do.
+ * Revision and the daily goal earn XP; classes and the AI Helper never do.
  */
 public final class RewardRules {
 

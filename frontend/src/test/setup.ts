@@ -13,6 +13,22 @@ Element.prototype.scrollIntoView = () => undefined
 
 // Every mounted component gets the app's i18n plugin (as in main.ts).
 config.global.plugins = [i18n]
+// Optional inventory of SFCs actually mounted by each suite, including nested components.
+if (import.meta.env.VITE_AUDIT_COMPONENTS === '1') {
+  const mounted = new Set<string>()
+  config.global.mixins = [
+    {
+      mounted() {
+        const file = (this.$.type as { __file?: string }).__file?.replaceAll('\\', '/').split('/src/').pop()
+        if (file?.endsWith('.vue') && !mounted.has(file)) {
+          mounted.add(file)
+          // eslint-disable-next-line no-console -- Requested test inventory, separate from application warnings.
+          console.info('COMPONENT_AUDIT ' + file)
+        }
+      },
+    },
+  ]
+}
 enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.useRealTimers()

@@ -224,6 +224,14 @@
             <!-- POST /auth/logout ends this browser's session only; a password change signs out the others. -->
             <p class="field-hint">{{ t('account.signOutHint') }}</p>
             <div class="form-actions">
+              <RouterLink
+                v-if="isAdmin && isLearner && !signingOut && !changingPassword"
+                class="btn btn-secondary"
+                data-testid="account-switch-workspace"
+                :to="defaultRouteForRole(otherWorkspace)"
+              >
+                {{ t(otherWorkspace === 'ADMIN' ? 'account.openAdmin' : 'account.openLearner') }}
+              </RouterLink>
               <button
                 class="btn btn-secondary"
                 type="button"
@@ -301,6 +309,7 @@ import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
+import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { accountMessages } from '@/plugins/accountMessages'
 import { appLocale } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -309,6 +318,7 @@ import type { AccountSettingsResponse, EmailChangeResponse } from '@/types/ops'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
+import { defaultRouteForRole } from '@/utils/role'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { dailyGoalChoices } from '@/utils/xpLevel'
 import '@/styles/ops-account.css'
@@ -346,6 +356,8 @@ function canUpdatePage(version: number): boolean {
 const grantedRoles = computed<readonly UserRole[]>((previous) => (auth.roles.length ? auth.roles : (previous ?? [])))
 const isLearner = computed(() => grantedRoles.value.includes('STUDENT'))
 const isAdmin = computed(() => grantedRoles.value.includes('ADMIN'))
+const workspace = useWorkspaceRole()
+const otherWorkspace = computed(() => (workspace.value === 'ADMIN' ? 'STUDENT' : 'ADMIN'))
 
 const { data: settings, loading, error, reload } = useResource(accountOpsApi.settings)
 // The learn module serves the daily goal (learners only). Its control waits, disabled, for the goal; when the goal

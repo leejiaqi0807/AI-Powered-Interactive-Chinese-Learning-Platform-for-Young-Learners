@@ -86,7 +86,7 @@ describe('StudentHomePage', () => {
     expect(wrapper.get('[data-testid="home-today"]').text()).toContain('Talk with Xiaomei')
   })
 
-  it('shows the goal as a strip, the next lesson as the one big action, and today’s plan beside it', async () => {
+  it('shows the plan goal as a strip, the next lesson as the main action and the daily goal beside it', async () => {
     const { wrapper } = await mountPage()
 
     // The h1 is for screen readers: the header bar names the page.
@@ -116,11 +116,11 @@ describe('StudentHomePage', () => {
     expect(next.get('.home-steps li.is-current .home-step').text()).toBe('3')
 
     const todayPlan = wrapper.get('[data-testid="home-today"]')
-    expect(todayPlan.get('h2').text()).toBe('Today’s plan')
+    expect(todayPlan.get('h2').text()).toBe('Daily goal')
     expect(todayPlan.text()).toContain('20 / 30 XP')
-    expect(todayPlan.text()).toContain('Fix 6 mistakes')
+    expect(todayPlan.text()).toContain('Review 6 items')
     // S3.01: where the review is, about half a minute a mistake, and what it pays.
-    expect(todayPlan.text()).toContain('Practice · 3 min · First mistake cleared each day: +10 XP')
+    expect(todayPlan.text()).toContain('Practice · 3 min · First item cleared each day earns +10 XP')
     expect(todayPlan.text()).toContain('Talk with Xiaomei')
     expect(todayPlan.text()).not.toContain('Live')
     // The next lesson is the big card; the rail does not repeat it, and every row has one small action.
@@ -155,7 +155,7 @@ describe('StudentHomePage', () => {
     api.home.mockResolvedValue(homeView({ today: today({ mistakesWaiting: 26 }) }))
     const { wrapper } = await mountPage()
     const review = wrapper.get('[data-testid="home-today"] .home-timeline-item')
-    expect(review.text()).toContain('Fix 20 mistakes')
+    expect(review.text()).toContain('Review 20 items')
     expect(review.text()).toContain('10 min')
     expect(review.get('a').attributes('href')).toBe('/student/practice/review')
   })
@@ -199,6 +199,9 @@ describe('StudentHomePage', () => {
     const action = wrapper.get('[data-testid="home-goal-action"]')
     expect(action.text()).toBe('Adjust plan')
     expect(action.attributes('href')).toBe('/student/progress/plan?edit=goal')
+    await action.trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/progress/plan?edit=goal')
   })
 
   it.each([
@@ -286,7 +289,7 @@ describe('StudentHomePage', () => {
     expect(next.get('[data-testid="home-continue"]').text()).toBe('Start Unit 1')
 
     const todayPlan = wrapper.get('[data-testid="home-today"]')
-    expect(todayPlan.get('h2').text()).toBe('Today’s plan')
+    expect(todayPlan.get('h2').text()).toBe('Daily goal')
     expect(todayPlan.text()).toContain('0 / 20 XP')
     expect(todayPlan.findAll('.home-timeline-when').map((when) => when.text())).toEqual(['Then', 'Anytime', 'Optional'])
     expect(todayPlan.text()).toContain('Listening set: At the Café')

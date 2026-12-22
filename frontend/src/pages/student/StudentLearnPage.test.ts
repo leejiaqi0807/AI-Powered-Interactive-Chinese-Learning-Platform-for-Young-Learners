@@ -260,11 +260,15 @@ describe('StudentLearnPage (Learn level map)', () => {
 
   it('links to the daily review and shows the reward and daily limit supplied by the server', async () => {
     api.today.mockResolvedValue(today({ dailyReview: { lessonId: 12, title: 'Tones', xp: 10, dailyLimit: 3 } }))
-    const card = (await mountPage()).get('[data-testid="daily-review"]')
+    const wrapper = await mountPage()
+    const card = wrapper.get('[data-testid="daily-review"]')
     expect(card.text()).toContain('Daily review · Tones')
     expect(card.text()).toContain('+10 XP')
     expect(card.text()).toContain('3 different lessons')
     expect(card.get('a').attributes('href')).toBe('/student/learn/lessons/12')
+    await card.get('a').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/learn/lessons/12')
   })
 
   it('shows the next goal, the daily goal and the waiting mistakes in the side column', async () => {
@@ -280,9 +284,9 @@ describe('StudentLearnPage (Learn level map)', () => {
     // The streak is shown once, in the sidebar's status card.
     expect(daily.text()).not.toContain('streak')
     const practise = wrapper.get('[data-testid="practise-card"]')
-    expect(practise.text()).toContain('6 mistakes waiting.')
-    expect(practise.get('a').text()).toBe('See mistakes')
-    expect(practise.get('a').attributes('href')).toBe('/student/practice/mistakes')
+    expect(practise.text()).toContain('6 items to review.')
+    expect(practise.get('a').text()).toBe('Open Revision')
+    expect(practise.get('a').attributes('href')).toBe('/student/practice/revision')
     expect(wrapper.findAll('.learn-rail-section')).toHaveLength(3)
   })
 

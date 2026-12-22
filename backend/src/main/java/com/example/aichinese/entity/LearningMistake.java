@@ -20,7 +20,7 @@ import com.example.aichinese.entity.enums.LearnQuestionType;
 import com.example.aichinese.entity.enums.MistakeSource;
 
 /**
- * A question a student got wrong in Learn or Practice, waiting for the Mistakes review until it is answered right
+ * A question a student got wrong in Learn or Practice, waiting for Revision until it is answered right
  * there ({@code clearedAt}). The question is kept as a snapshot (prompt, choices, answer) so the review still works
  * after the lesson or set changes. {@code itemRef} names the source item, so a repeated mistake reopens the same row.
  */

@@ -1,4 +1,4 @@
-/* Practice: the tabs and one stage per tab (a set's players, result, and Mistakes list).
+/* Practice: the tabs and one stage per tab (a set's players, result, and Revision list).
    Shared DailyGoalMeter, ListenButtons, QuestionStage, tile, RankUpDialog and learn-rise primitives live in learn-shared.css. */
 
 /* The section fills the content column to the bottom of the window; the stage takes what the tabs and the goal leave. */
@@ -48,7 +48,7 @@
 .practice-set-empty-text,
 .practice-typing-nomatch,
 .practice-typing-help,
-.practice-mistake-answers {
+.practice-revision-item-answers {
   color: var(--text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--line-height-normal);
@@ -56,7 +56,7 @@
 
 /* Where the learner is, once and as text ("Card 1 of 6"), at the top left of the stage. */
 .practice-counter,
-.practice-mistakes-call {
+.practice-revision-call {
   margin: 0;
   color: var(--text-secondary);
   font-size: var(--type-caption-size);
@@ -710,6 +710,13 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2) var(--space-6);
+  /* Scroll long sets between the counter and verdict. Leave space around the tiles for focus rings. */
+  max-height: max(13rem, calc(var(--page-content-height) - var(--practice-header) - 2 * var(--card-padding) - 8rem));
+  margin: calc(-1 * var(--space-1-5));
+  padding: var(--space-1-5);
+  overflow-y: auto;
+  scroll-padding-block: var(--space-1-5);
+  scrollbar-width: thin;
 }
 
 /* Equal rows keep both lists aligned in browsers without subgrid. */
@@ -789,6 +796,12 @@
   color: var(--color-success-text);
 }
 
+.practice-match-tile.is-revealed {
+  background: var(--color-warning-soft);
+  box-shadow: inset 0 0 0 var(--border-width-thick) currentColor;
+  color: var(--color-warning-text);
+}
+
 .practice-candidate.is-wrong,
 .practice-match-tile.is-wrong {
   background: var(--color-danger-soft);
@@ -812,7 +825,7 @@
   visibility: hidden;
 }
 
-.practice-match-tile:is(.is-correct, .is-wrong) .practice-match-index {
+.practice-match-tile:is(.is-correct, .is-revealed, .is-wrong) .practice-match-index {
   box-shadow: inset 0 0 0 1px currentColor;
   color: inherit;
 }
@@ -836,7 +849,7 @@
   line-height: var(--line-height-normal);
 }
 
-.practice-match-tile:is(.is-paired, .is-correct, .is-wrong) .practice-match-pinyin {
+.practice-match-tile:is(.is-paired, .is-correct, .is-revealed, .is-wrong) .practice-match-pinyin {
   color: inherit;
 }
 
@@ -896,7 +909,7 @@
   font-size: var(--type-body-size);
 }
 
-/* Mistakes: the source filters with their counts, rows on a sunken fill, and the review's one line by its button */
+/* Revision: the source filters with their counts, rows on a sunken fill, and the review's one line by its button */
 .practice-review-actions {
   display: flex;
   flex-wrap: wrap;
@@ -909,7 +922,7 @@
   flex: 1 1 20rem;
 }
 
-.practice-mistake-list {
+.practice-revision-list {
   display: grid;
   gap: var(--space-3);
   margin: 0;
@@ -917,7 +930,7 @@
   list-style: none;
 }
 
-.practice-mistake {
+.practice-revision-item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -928,24 +941,24 @@
   background: var(--surface-sunken);
 }
 
-.practice-mistake-copy {
+.practice-revision-item-copy {
   display: grid;
   flex: 1 1 12rem;
   gap: var(--space-1);
   min-width: 0;
 }
 
-.practice-mistake-copy p {
+.practice-revision-item-copy p {
   margin: 0;
 }
 
-.practice-mistake-question {
+.practice-revision-item-question {
   font-size: var(--type-body-size);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-normal);
 }
 
-.practice-mistake-tags {
+.practice-revision-item-tags {
   display: flex;
   flex: 0 0 auto;
   flex-wrap: wrap;
@@ -954,7 +967,7 @@
   max-width: 100%;
 }
 
-.practice-mistake .tag {
+.practice-revision-item .tag {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -1077,7 +1090,7 @@
 
 @media (forced-colors: active) {
   .practice-done,
-  .practice-mistake {
+  .practice-revision-item {
     border: 1px solid CanvasText;
   }
 
@@ -1146,7 +1159,11 @@
     border: var(--border-width-thick) dashed Highlight;
   }
 
-  .practice-match-tile.is-wrong .practice-match-index {
+  .practice-match-tile.is-revealed {
+    border: var(--border-width-thick) solid CanvasText;
+  }
+
+  .practice-match-tile:is(.is-revealed, .is-wrong) .practice-match-index {
     border: 1px solid CanvasText;
     box-shadow: none;
   }

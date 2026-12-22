@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import { defineConfig, devices } from '@playwright/test'
 
-import { E2E_ACCOUNTS, E2E_BACKEND_PORT, E2E_FRONTEND_PORT } from './e2e/accounts'
+import { E2E_ACCOUNTS, E2E_BACKEND_PORT, E2E_FRONTEND_PORT, E2E_PROVIDER_PORT, E2E_SMTP_PORT } from './e2e/accounts'
 
 /**
  * End-to-end tests run against the real stack: the Spring Boot backend in its `demo` profile (the demo personas and
@@ -14,12 +14,27 @@ const isWindows = process.platform === 'win32'
 const backendUrl = `http://127.0.0.1:${E2E_BACKEND_PORT}`
 const frontendUrl = `http://127.0.0.1:${E2E_FRONTEND_PORT}`
 const backendBuildDir = 'target-e2e'
+const localMail = process.env.E2E_LOCAL_MAIL === '1'
+const localAi = process.env.E2E_LOCAL_AI === '1'
+const mailTests = '**/mail.spec.ts'
+const aiTests = '**/provider.spec.ts'
+const roleTests = '**/workspaces.spec.ts'
+const curriculumTests = ['**/curriculum.spec.ts', '**/publication.spec.ts']
+const localTests = [
+  ...(localMail ? [mailTests] : []),
+  ...(localAi ? [aiTests] : []),
+  ...(process.env.E2E_LOCAL_ROLES === '1' ? [roleTests] : []),
+  ...(process.env.E2E_LOCAL_CURRICULUM === '1' ? curriculumTests : []),
+]
 const javaBin = process.env.JAVA_HOME
   ? `"${path.join(process.env.JAVA_HOME, 'bin', isWindows ? 'java.exe' : 'java')}"`
   : 'java'
 
 export default defineConfig({
   testDir: './e2e',
+  ...(localTests.length
+    ? { testMatch: localTests }
+    : { testIgnore: [mailTests, aiTests, roleTests, ...curriculumTests] }),
   expect: { timeout: 15_000 },
   timeout: 90_000,
   // The tests share one seeded backend and some of them change its data, so they run one at a time, in file order.
@@ -44,16 +59,38 @@ export default defineConfig({
         DEFAULT_ADMIN_PASSWORD: E2E_ACCOUNTS.admin.password,
         DEMO_STUDENT_PASSWORD: E2E_ACCOUNTS.student.password,
         DEMO_DB_NAME: 'ai_chinese_learning_e2e',
+        // All isolated browser contexts share one loopback address. The suite exceeds 300
+        // session bootstrap requests in 15 minutes. Keep a finite budget on this test server.
+        REGISTER_REQUESTS_PER_WINDOW: '200',
         UPLOAD_DIR: `${backendBuildDir}/uploads`,
         RECORDED_VIDEO_UPLOAD_DIR: `${backendBuildDir}/uploads/recorded-videos`,
         APP_CORS_ALLOWED_ORIGINS: frontendUrl,
         // Never leak real external AI/SMTP calls if the host shell has credentials or flags exported.
-        AI_ENABLE_REAL_PROVIDER: 'false',
-        APP_AI_ENABLE_REAL_PROVIDER: 'false',
+        AI_ENABLE_REAL_PROVIDER: String(localAi),
+        APP_AI_ENABLE_REAL_PROVIDER: String(localAi),
+        APP_AI_PROVIDER: 'openai',
+        APP_AI_API_BASE_URL: `http://127.0.0.1:${E2E_PROVIDER_PORT}/v1`,
+        APP_AI_API_KEY: localAi ? 'local-test-only' : '',
+        APP_AI_MODEL_NAME: 'local-test-model',
+        APP_AI_PRONUNCIATION_SECRET_ID: '',
+        APP_AI_PRONUNCIATION_SECRET_KEY: '',
+        APP_AI_PRONUNCIATION_SOE_APP_ID: '',
+        APP_AI_LIVE_VIDEO_DEPLOYMENT_ID: '',
         // The tests expect the AI Helper without the live video call, whatever a developer's shell names.
         TAVUS_DEPLOYMENT_ID: '',
-        SMTP_ENABLED: 'false',
-        APP_EMAIL_ENABLED: 'false',
+        SMTP_ENABLED: String(localMail),
+        APP_EMAIL_ENABLED: String(localMail),
+        // Mail tests receive messages in memory on loopback. Never inherit a developer's transport or credentials.
+        SPRING_MAIL_HOST: '127.0.0.1',
+        SPRING_MAIL_PORT: String(E2E_SMTP_PORT),
+        SPRING_MAIL_PROTOCOL: 'smtp',
+        SPRING_MAIL_USERNAME: '',
+        SPRING_MAIL_PASSWORD: '',
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: 'false',
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: 'false',
+        SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: 'false',
+        APP_EMAIL_FROM: 'test@example.test',
+        APP_EMAIL_PASSWORD_RESET_BASE_URL: frontendUrl + '/reset-password',
         // No scheduled jobs (the admins' daily summary e-mail, learner reminders) in the middle of a run.
         APP_SCHEDULING_ENABLED: 'false',
       },

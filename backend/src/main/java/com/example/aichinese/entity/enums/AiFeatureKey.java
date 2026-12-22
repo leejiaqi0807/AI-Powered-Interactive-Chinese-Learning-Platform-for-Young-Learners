@@ -23,7 +23,7 @@ public enum AiFeatureKey {
     LEARNING_PLAN,
 
     /**
-     * A SparkBot hint in a lesson, a Practice set, the Mistakes review or a class quiz. Hints are built by rules and
+     * A SparkBot hint in a lesson, a Practice set, Revision or a class quiz. Hints are built by rules and
      * never call the AI provider: the key only names what a learner reports from the hint card.
      */
     HINT

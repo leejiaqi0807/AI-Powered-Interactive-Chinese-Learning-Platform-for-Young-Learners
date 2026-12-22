@@ -114,4 +114,46 @@ WHERE (request_status = 'SOLVED') <> (solved_at IS NOT NULL)
 UNION ALL
 SELECT 'Support closure and follow-up state', COUNT(*) FROM support_requests
 WHERE (request_status = 'SOLVED') <> (closed_by IS NOT NULL)
-   OR (request_status = 'ANSWERED') <> (closes_at IS NOT NULL);
+   OR (request_status = 'ANSWERED') <> (closes_at IS NOT NULL)
+UNION ALL
+SELECT 'Deleted accounts still active', COUNT(*) FROM users WHERE deleted_at IS NOT NULL AND active
+UNION ALL
+SELECT 'Inactive accounts with live refresh tokens', COUNT(*)
+FROM refresh_tokens t JOIN users u ON u.id = t.user_id
+WHERE NOT u.active AND t.revoked_at IS NULL AND t.rotated_at IS NULL AND t.expires_at > NOW()
+UNION ALL
+SELECT 'Multiple pending email changes', COUNT(*) FROM (
+    SELECT user_id FROM email_change_tokens WHERE used_at IS NULL AND expires_at > NOW()
+    GROUP BY user_id HAVING COUNT(*) > 1
+) pending
+UNION ALL
+SELECT 'Accepted invitations also cancelled', COUNT(*) FROM admin_invites
+WHERE accepted_at IS NOT NULL AND cancelled_at IS NOT NULL
+UNION ALL
+SELECT 'Setup status vs confirmed plan', COUNT(*) FROM student_profiles s
+WHERE (s.plan_setup_state = 'COMPLETED') <> EXISTS (
+    SELECT 1 FROM learning_plans p WHERE p.student_id = s.id AND p.active AND p.confirmed
+)
+UNION ALL
+SELECT 'Revision clears before latest miss', COUNT(*) FROM learning_mistakes
+WHERE cleared_at < last_wrong_at
+UNION ALL
+SELECT 'Class archive dates', COUNT(*) FROM course_packages
+WHERE (content_status = 'ARCHIVED') <> (archived_at IS NOT NULL)
+UNION ALL
+SELECT 'Multiple open lesson revisions', COUNT(*) FROM (
+    SELECT revision_of_lesson_id FROM lessons WHERE revision_of_lesson_id IS NOT NULL
+    GROUP BY revision_of_lesson_id HAVING COUNT(*) > 1
+) revisions
+UNION ALL
+SELECT 'Unpaired saved chat turns', COUNT(*) FROM (
+    SELECT session_id FROM ai_chat_messages GROUP BY session_id
+    HAVING SUM(sender_role = 'USER') <> SUM(sender_role = 'ASSISTANT')
+) sessions
+UNION ALL
+SELECT 'Support requests with duplicate numbers', COUNT(*) FROM (
+    SELECT request_number FROM support_requests GROUP BY request_number HAVING COUNT(*) > 1
+) requests
+UNION ALL
+SELECT 'Committed operation receipts without a result', COUNT(*) FROM operation_receipts
+WHERE result_json IS NULL;

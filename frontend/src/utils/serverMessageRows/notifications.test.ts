@@ -52,9 +52,9 @@ const TRANSLATION_CASES = [
     'zh-CN': '“Mandarin Foundations”中的“Greetings”已更新，加入了新内容。',
   },
   {
-    en: 'You have 6 mistakes saved. Fixing them takes about 3 minutes.',
-    ms: 'Anda ada 6 kesilapan yang disimpan. Membetulkannya mengambil masa kira-kira 3 minit.',
-    'zh-CN': '你有 6 道错题待复习，改正它们大约需要 3 分钟。',
+    en: 'You have 6 items to review. Allow about 3 minutes.',
+    ms: 'Anda ada 6 item untuk diulang kaji. Luangkan kira-kira 3 minit.',
+    'zh-CN': '你有 6 题待复习，预计需要 3 分钟。',
   },
   { en: 'Something new happened.', ms: 'Something new happened.', 'zh-CN': 'Something new happened.' },
 ] as const
@@ -92,6 +92,15 @@ describe('the notification catalogue', () => {
         expect(localizeNotificationMessage(example.en, locale), `${locale}: ${example.en}`).toBe(example[locale])
       }
     }
+  })
+
+  it.each(['en', 'ms', 'zh-CN'] as const)('shows stored reminders as Revision in %s', (locale) => {
+    expect(localizeNotificationMessage('Mistakes to review', locale)).toBe(
+      localizeNotificationMessage('Revision reminder', locale),
+    )
+    expect(localizeNotificationMessage('You have 17 mistakes saved. Fixing them takes about 9 minutes.', locale)).toBe(
+      localizeNotificationMessage('You have 17 items to review. Allow about 9 minutes.', locale),
+    )
   })
 
   it('keeps custom template matcher precedence and value fidelity', () => {

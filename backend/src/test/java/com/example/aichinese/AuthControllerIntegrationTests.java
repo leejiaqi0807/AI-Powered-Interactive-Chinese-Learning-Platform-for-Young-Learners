@@ -267,7 +267,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"Sec-Fetch-Site, same-origin", "Origin, http://localhost:5174", "Referer, http://localhost:5174/sign-in"})
+    @CsvSource({"Sec-Fetch-Site, same-origin", "Origin, http://localhost:5175", "Referer, http://localhost:5175/sign-in"})
     void shouldAllowBrowserRefreshFromSameOriginOrConfiguredFrontend(String headerName, String headerValue)
             throws Exception {
         mockMvc.perform(refresh(signedInRefreshToken("refresh-allowed")).header(headerName, headerValue))

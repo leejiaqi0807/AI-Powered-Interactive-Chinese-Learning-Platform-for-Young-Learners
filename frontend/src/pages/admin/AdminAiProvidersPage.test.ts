@@ -1021,10 +1021,11 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
       'Extra high',
       'Maximum',
     ])
+    await effort.setValue('high')
     await inputLabelled(wrapper, 'CHAT_TUTOR', 'API key').setValue('sk-ant-test')
     await card(wrapper, 'CHAT_TUTOR').trigger('submit')
     await flushPromises()
-    expect(api.saveProvider).toHaveBeenCalledWith('CHAT_TUTOR', expect.objectContaining({ effort: 'low' }), 0)
+    expect(api.saveProvider).toHaveBeenCalledWith('CHAT_TUTOR', expect.objectContaining({ effort: 'high' }), 0)
 
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
