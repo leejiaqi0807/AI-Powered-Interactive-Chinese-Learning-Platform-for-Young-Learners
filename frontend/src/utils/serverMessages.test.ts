@@ -12,6 +12,7 @@ import {
 
 import { resolveApiError } from './apiError'
 import { localizeNotificationMessage, placeholderNames } from './notificationMessages'
+import { LEARN_MESSAGES } from './serverMessageRows/learn'
 import { NOTIFICATION_MESSAGES } from './serverMessageRows/notifications'
 import {
   cleanServerMessage,
@@ -51,6 +52,12 @@ describe('cleanServerMessage', () => {
 })
 
 describe('localised backend error messages (FRLANG02)', () => {
+  it('uses the current feature name in learning errors and notification templates', () => {
+    for (const row of [...LEARN_MESSAGES, ...NOTIFICATION_MESSAGES]) {
+      for (const text of row) expect(text, row[0]).not.toMatch(/\b(?:mistakes?|kesilapan)\b|错题/i)
+    }
+  })
+
   it('keeps English and unknown messages unchanged (backend text is the fallback)', () => {
     expect(localizeServerMessage('Invalid email or password.', 'en')).toBe('Invalid email or password.')
     expect(localizeServerMessage('Lesson 12 has no quiz yet.', 'ms')).toBe('Lesson 12 has no quiz yet.')

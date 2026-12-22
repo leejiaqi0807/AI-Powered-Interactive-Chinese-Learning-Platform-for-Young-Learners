@@ -44,7 +44,7 @@ public class StudentProfile extends BaseEntity {
     @Column(name = "plan_skip_revision", nullable = false)
     private long planSkipRevision;
 
-    /** When hints are offered in Learn lessons, Practice sets, the Mistakes review and Class lessons (Account page). */
+    /** When hints are offered in Learn lessons, Practice sets, Revision and Class lessons (Account page). */
     @Enumerated(EnumType.STRING)
     @Column(name = "hint_mode", nullable = false, length = 20)
     private HintMode hintMode = HintMode.AUTOMATIC;

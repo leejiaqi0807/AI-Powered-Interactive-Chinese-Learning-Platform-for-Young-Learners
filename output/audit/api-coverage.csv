@@ -1,0 +1,203 @@
+﻿Method,API path,Controller,Operation,MockMvc 2xx,MockMvc status=count,HTTP 2xx,HTTP status=count,verified HTTP 2xx,local HTTP 2xx,links HTTP 2xx
+GET,/api/v1/admin/admin-invites,admin-users-controller,pendingInvites,8,200=8,11,200=11,5,6,0
+POST,/api/v1/admin/admin-invites,admin-users-controller,invite,23,200=23 | 400=2 | 409=9,2,200=2,0,2,0
+DELETE,/api/v1/admin/admin-invites/{id},admin-users-controller,cancelInvite,6,200=6 | 404=1 | 409=2,1,200=1,0,1,0
+GET,/api/v1/admin/admin-invites/{id},admin-users-controller,inviteStatus,4,200=4,2,200=2,0,2,0
+POST,/api/v1/admin/admin-invites/{id}/restore,admin-users-controller,restoreInvite,4,200=4 | 404=1 | 409=3,1,200=1,0,1,0
+GET,/api/v1/admin/ai/hints,admin-ai-controller,hintPolicy,24,200=24,4,200=4,4,0,0
+PUT,/api/v1/admin/ai/hints,admin-ai-controller,updateHintPolicy,18,200=18 | 400=2 | 409=2,1,200=1,1,0,0
+GET,/api/v1/admin/ai/providers,admin-ai-controller,providers,3,200=3,4,200=4,4,0,0
+POST,/api/v1/admin/ai/providers/apply-to-all,admin-ai-controller,applyProviderToAll,4,200=4 | 400=2 | 409=3,1,200=1,1,0,0
+PUT,/api/v1/admin/ai/providers/{feature},admin-ai-controller,updateProvider,23,200=23 | 400=13 | 404=1 | 409=2,3,200=3,3,0,0
+POST,/api/v1/admin/ai/providers/{feature}/test,admin-ai-controller,testProvider,15,200=15 | 400=1 | 429=1,1,200=1,0,1,0
+POST,/api/v1/admin/ai/quiz-draft,admin-ai-controller,quizDraft,2,200=2 | 400=1,1,200=1,0,1,0
+GET,/api/v1/admin/ai/quiz-draft/availability,admin-ai-controller,quizDraftAvailability,2,200=2,1,200=1,0,1,0
+GET,/api/v1/admin/ai/reports,admin-ai-controller,listReports,3,200=3,6,200=6,3,3,0
+GET,/api/v1/admin/ai/reports/{id},admin-ai-controller,report,6,200=6 | 404=2,1,200=1,0,1,0
+POST,/api/v1/admin/ai/reports/{id}/review,admin-ai-controller,reviewReport,5,200=5 | 400=3,1,200=1,0,1,0
+GET,/api/v1/admin/ai/settings,admin-ai-controller,settings,4,200=4,5,200=5,5,0,0
+PUT,/api/v1/admin/ai/settings,admin-ai-controller,updateSettings,3,200=3 | 400=1 | 409=2,1,200=1,1,0,0
+GET,/api/v1/admin/ai/usage-logs,admin-ai-controller,listUsageLogs,6,200=6 | 400=1,3,200=3,3,0,0
+GET,/api/v1/admin/ai/usage-logs/export,admin-ai-controller,exportUsageLogs,3,200=3,1,200=1,1,0,0
+GET,/api/v1/admin/ai/usage/summary,admin-ai-controller,usageSummary,1,200=1,3,200=3,3,0,0
+GET,/api/v1/admin/analytics,admin-overview-controller,analytics,21,200=21,4,200=4,4,0,0
+GET,/api/v1/admin/audit-logs,admin-audit-controller,search,12,200=12 | 400=2,12,200=12,11,1,0
+GET,/api/v1/admin/audit-logs/actions,admin-audit-controller,actionTypes,2,200=2,7,200=7,7,0,0
+GET,/api/v1/admin/audit-logs/export,admin-audit-controller,export,4,200=4,1,200=1,1,0,0
+GET,/api/v1/admin/audit-logs/{id},admin-audit-controller,get_1,1,200=1,1,200=1,0,1,0
+GET,/api/v1/admin/classes,admin-class-controller,list_1,7,200=7 | 400=2,21,200=21 | 401=1 | 403=1,21,0,0
+POST,/api/v1/admin/classes,admin-class-controller,createClass,87,200=87 | 409=1,3,200=3,2,1,0
+DELETE,/api/v1/admin/classes/{classId},admin-class-controller,deleteClass,2,200=2 | 409=3,1,200=1,1,0,0
+GET,/api/v1/admin/classes/{classId},admin-class-controller,getClass,13,200=13 | 404=1,8,200=8,8,0,0
+PUT,/api/v1/admin/classes/{classId},admin-class-controller,saveDetails,5,200=5 | 400=1 | 409=3,2,200=2,2,0,0
+POST,/api/v1/admin/classes/{classId}/archive,admin-class-controller,archive_2,7,200=7 | 400=1 | 409=1,1,200=1,1,0,0
+POST,/api/v1/admin/classes/{classId}/publish,admin-class-controller,publish_2,58,200=58 | 400=1 | 409=1,1,200=1 | 400=1,1,0,0
+POST,/api/v1/admin/classes/{classId}/restore,admin-class-controller,restore_3,3,200=3 | 400=1,1,200=1,1,0,0
+POST,/api/v1/admin/classes/{classId}/units,admin-class-controller,addUnit,137,200=137 | 409=3,4,200=4,3,1,0
+GET,/api/v1/admin/dashboard,admin-overview-controller,dashboard,3,200=3,17,200=17,11,4,2
+GET,/api/v1/admin/learning-path,admin-learning-path-controller,overview_1,1,200=1,22,200=22,22,0,0
+GET,/api/v1/admin/learning-path/level-check-questions,admin-learning-path-controller,questions,2,200=2,13,200=13,13,0,0
+POST,/api/v1/admin/learning-path/level-check-questions,admin-learning-path-controller,createQuestion,8,200=8 | 400=2,1,200=1,1,0,0
+GET,/api/v1/admin/learning-path/level-check-questions/{questionId},admin-learning-path-controller,question,4,200=4,8,200=8,8,0,0
+PUT,/api/v1/admin/learning-path/level-check-questions/{questionId},admin-learning-path-controller,updateQuestion_1,10,200=10 | 400=5 | 409=1,4,200=4 | 409=1,4,0,0
+POST,/api/v1/admin/learning-path/level-check-questions/{questionId}/publish,admin-learning-path-controller,publishQuestion,3,200=3 | 400=3 | 409=2,1,200=1,1,0,0
+POST,/api/v1/admin/learning-path/level-check-questions/{questionId}/unpublish,admin-learning-path-controller,unpublishQuestion,3,200=3 | 404=1 | 409=1,1,200=1,1,0,0
+GET,/api/v1/admin/learning-path/units/{unitId},admin-learning-path-controller,unit,2,200=2,2,200=2,2,0,0
+POST,/api/v1/admin/learning-path/units/{unitId}/publish,admin-learning-path-controller,publishUnit,11,200=11 | 409=1,1,200=1,1,0,0
+POST,/api/v1/admin/learning-path/units/{unitId}/unpublish,admin-learning-path-controller,unpublishUnit,11,200=11 | 400=1,1,200=1,1,0,0
+GET,/api/v1/admin/lessons/{lessonId},admin-lesson-controller,lesson_2,32,200=32 | 404=1,10,200=10,9,1,0
+POST,/api/v1/admin/lessons/{lessonId}/activities,admin-lesson-controller,addActivity,736,200=736 | 400=2 | 409=1,13,200=13,13,0,0
+PUT,/api/v1/admin/lessons/{lessonId}/activities/{type}/{activityId},admin-lesson-controller,updateActivity,8,200=8,1,200=1,1,0,0
+POST,/api/v1/admin/lessons/{lessonId}/archive,admin-lesson-controller,archive_1,3,200=3 | 400=1 | 409=2,1,200=1,1,0,0
+PUT,/api/v1/admin/lessons/{lessonId}/content,admin-lesson-controller,saveContent,256,200=256 | 400=1 | 409=3,6,200=6,6,0,0
+POST,/api/v1/admin/lessons/{lessonId}/publish,admin-lesson-controller,publish_1,243,200=243 | 400=9 | 409=1,6,200=6 | 400=1,6,0,0
+DELETE,/api/v1/admin/lessons/{lessonId}/questions/{questionId},admin-lesson-controller,deleteQuestion,4,200=4 | 400=1 | 409=1,1,200=1,1,0,0
+PUT,/api/v1/admin/lessons/{lessonId}/questions/{questionId},admin-lesson-controller,updateQuestion,10,200=10 | 400=3,1,200=1,1,0,0
+POST,/api/v1/admin/lessons/{lessonId}/questions/{questionId}/keep,admin-lesson-controller,keepQuestion,3,200=3,1,200=1,0,1,0
+POST,/api/v1/admin/lessons/{lessonId}/quizzes,admin-lesson-controller,addQuiz,247,200=247 | 409=1,5,200=5,4,1,0
+PUT,/api/v1/admin/lessons/{lessonId}/quizzes/{quizId},admin-lesson-controller,updateQuiz,4,200=4,1,200=1,1,0,0
+POST,/api/v1/admin/lessons/{lessonId}/quizzes/{quizId}/questions,admin-lesson-controller,addQuestion,1224,200=1224 | 400=1 | 409=1,22,200=22,21,1,0
+POST,/api/v1/admin/lessons/{lessonId}/restore,admin-lesson-controller,restore_2,2,200=2 | 400=1,1,200=1,1,0,0
+DELETE,/api/v1/admin/lessons/{lessonId}/revision,admin-lesson-controller,discardRevision,2,200=2 | 400=1 | 409=1,2,200=2,2,0,0
+DELETE,/api/v1/admin/lessons/{lessonId}/video,admin-lesson-controller,removeVideo,2,200=2 | 409=1,1,200=1,1,0,0
+POST,/api/v1/admin/lessons/{lessonId}/video,admin-lesson-controller,saveVideo,246,200=246,5,200=5,5,0,0
+GET,/api/v1/admin/practice-sets,admin-practice-library-controller,list_3,9,200=9 | 400=2,28,200=28,28,0,0
+POST,/api/v1/admin/practice-sets/{type},admin-practice-library-controller,create_1,23,200=23 | 400=12 | 409=1,1,200=1 | 400=1,1,0,0
+GET,/api/v1/admin/practice-sets/{type}/{setId},admin-practice-library-controller,detail,4,200=4 | 404=3,5,200=5,5,0,0
+PUT,/api/v1/admin/practice-sets/{type}/{setId},admin-practice-library-controller,update,28,200=28 | 409=1,1,200=1,1,0,0
+POST,/api/v1/admin/practice-sets/{type}/{setId}/archive,admin-practice-library-controller,archive,6,200=6 | 400=2 | 409=2,2,200=2,2,0,0
+POST,/api/v1/admin/practice-sets/{type}/{setId}/publish,admin-practice-library-controller,publish,16,200=16 | 400=1 | 409=4,2,200=2,2,0,0
+POST,/api/v1/admin/practice-sets/{type}/{setId}/restore,admin-practice-library-controller,restore_1,2,200=2 | 409=1,1,200=1,1,0,0
+POST,/api/v1/admin/practice-sets/{type}/{setId}/unarchive,admin-practice-library-controller,unarchive,3,200=3 | 400=2 | 409=1,1,200=1,1,0,0
+POST,/api/v1/admin/practice-sets/{type}/{setId}/unpublish,admin-practice-library-controller,unpublish,3,200=3 | 409=1,1,200=1,1,0,0
+GET,/api/v1/admin/support,admin-support-controller,queue,1,200=1,15,200=15,10,4,1
+GET,/api/v1/admin/support/attachments/{messageId},admin-support-controller,attachment,3,200=2 | 206=1 | 416=1 | 500=2,1,200=1,1,0,0
+GET,/api/v1/admin/support/{id},admin-support-controller,get,13,200=13 | 404=1,10,200=10,8,2,0
+POST,/api/v1/admin/support/{id}/reopen,admin-support-controller,reopen,5,200=5 | 409=2,1,200=1,1,0,0
+POST,/api/v1/admin/support/{id}/replies,admin-support-controller,reply,20,200=20 | 400=1 | 409=4,2,200=2,1,1,0
+POST,/api/v1/admin/support/{id}/solve,admin-support-controller,solve_1,10,200=10 | 409=2,1,200=1,1,0,0
+PUT,/api/v1/admin/units/{unitId},admin-class-controller,renameUnit,2,200=2 | 409=1,1,200=1,1,0,0
+POST,/api/v1/admin/units/{unitId}/lessons,admin-class-controller,addLesson,256,200=256 | 409=1,6,200=6,5,1,0
+GET,/api/v1/admin/users,admin-users-controller,listUsers,11,200=11 | 400=2,11,200=11 | 401=1 | 403=1,10,1,0
+GET,/api/v1/admin/users/{id},admin-users-controller,getUser,6,200=6,9,200=9,8,1,0
+POST,/api/v1/admin/users/{id}/deactivate,admin-users-controller,deactivate,11,200=11 | 400=4 | 404=1 | 409=1,1,200=1,1,0,0
+POST,/api/v1/admin/users/{id}/reactivate,admin-users-controller,reactivate,5,200=5 | 400=1,1,200=1,1,0,0
+DELETE,/api/v1/ai/chat/history,ai-controller,clearChats,2,200=2 | 409=1,1,200=1,0,1,0
+GET,/api/v1/ai/chat/history,ai-controller,chatHistory,5,200=5,3,200=3,1,2,0
+POST,/api/v1/ai/chat/stream,ai-controller,chatStream,9,200=9 | 400=1 | 404=2,3,200=3,1,2,0
+GET,/api/v1/ai/conversation/memory,xiaomei-memory-controller,notes,11,200=11,2,200=2,2,0,0
+DELETE,/api/v1/ai/conversation/memory/{noteId},xiaomei-memory-controller,forget,5,200=5 | 404=1,1,200=1,1,0,0
+POST,/api/v1/ai/conversation/memory/{noteId}/restore,xiaomei-memory-controller,restore,3,200=3 | 404=2,1,200=1,1,0,0
+POST,/api/v1/ai/conversation/reply,ai-controller,conversationReply,6,200=6 | 400=2,3,200=3,1,2,0
+POST,/api/v1/ai/conversation/summary,ai-controller,conversationSummary,4,200=4 | 400=1,2,200=2,1,1,0
+GET,/api/v1/ai/practice-checks,ai-controller,listPracticeChecks,8,200=8,8,200=8,5,3,0
+POST,/api/v1/ai/practice-checks,ai-controller,createPracticeCheck,7,200=7 | 400=4 | 404=3 | 409=2 | 413=1,2,200=2,0,2,0
+GET,/api/v1/ai/practice-checks/lessons,ai-controller,practiceCheckLessons,3,200=3,3,200=3,3,0,0
+DELETE,/api/v1/ai/practice-checks/{id},ai-controller,deletePracticeCheck,3,200=3 | 404=2,1,200=1,0,1,0
+POST,/api/v1/ai/practice-checks/{id}/restore,ai-controller,restorePracticeCheck,1,200=1 | 404=2,1,200=1,0,1,0
+POST,/api/v1/ai/quiz-generator,ai-controller,quizGenerator,3,200=3,2,200=2,1,1,0
+GET,/api/v1/ai/reports,ai-controller,getMyAiResponseReports,4,200=4,8,200=8,4,4,0
+POST,/api/v1/ai/reports,ai-controller,reportAiResponse,24,200=24 | 400=2 | 404=6 | 409=1,1,200=1,0,1,0
+GET,/api/v1/ai/reports/{id},ai-controller,getMyAiResponseReport,1,200=1 | 404=2,2,200=2,1,1,0
+GET,/api/v1/ai/status,ai-controller,status,8,200=8,31,200=31 | 401=1 | 403=1,17,13,1
+POST,/api/v1/ai/story-generator,ai-controller,storyGenerator,4,200=4,2,200=2,1,1,0
+POST,/api/v1/auth/admin-invite/accept,account-link-controller,acceptAdminInvite,4,200=4 | 400=2,1,200=1,0,1,0
+POST,/api/v1/auth/admin-invite/check,account-link-controller,checkAdminInvite,3,200=3 | 400=3,1,200=1 | 400=2,0,1,0
+POST,/api/v1/auth/confirm-email,account-link-controller,confirmEmail,2,200=2 | 400=4,1,200=1 | 400=2,0,1,0
+POST,/api/v1/auth/confirm-signup-email,account-link-controller,confirmSignupEmail,2,200=2 | 400=4,1,200=1 | 400=1,0,1,0
+POST,/api/v1/auth/forgot-password,auth-controller,forgotPassword,39,200=39 | 400=1 | 409=2 | 429=2,1,200=1,0,1,0
+POST,/api/v1/auth/login,auth-controller,login,588,200=588 | 400=2 | 401=21 | 403=1 | 429=3,153,200=153 | 401=1,134,16,3
+POST,/api/v1/auth/logout,auth-controller,logout,6,200=6,23,200=23,17,5,1
+GET,/api/v1/auth/me,auth-controller,getCurrentUser,11,200=11,301,200=301 | 401=3,267,27,7
+POST,/api/v1/auth/refresh,auth-controller,refresh,12,200=12 | 401=7,170,200=170 | 401=148,150,15,5
+POST,/api/v1/auth/register/student,auth-controller,registerStudent,560,200=560 | 400=3,21,200=21,19,2,0
+POST,/api/v1/auth/reset-password,auth-controller,resetPassword,2,200=2 | 400=16 | 429=1,1,200=1,0,1,0
+POST,/api/v1/auth/reset-password/check,account-link-controller,checkResetLink,2,200=2 | 400=2,1,200=1,0,1,0
+GET,/api/v1/health,health-controller,getHealth,29,200=29,120,200=120,100,17,3
+GET,/api/v1/notifications,notification-controller,getNotifications,18,200=18 | 400=1,20,200=20,18,2,0
+PATCH,/api/v1/notifications/read-all,notification-controller,markAllAsRead,3,200=3,1,200=1,1,0,0
+PATCH,/api/v1/notifications/unread,notification-controller,markUnread,4,200=4 | 400=1,2,200=2,2,0,0
+GET,/api/v1/notifications/unread-count,notification-controller,getUnreadCount,4,200=4,423,200=423,381,34,8
+PATCH,/api/v1/notifications/{id}/read,notification-controller,markAsRead,4,200=4 | 404=1,8,200=8,6,2,0
+GET,/api/v1/public/categories,public-controller,getPublicCategories,1,200=1,19,200=19,19,0,0
+GET,/api/v1/public/classes,public-controller,listClasses,4,200=4,10,200=10,8,1,1
+GET,/api/v1/public/classes/{classId},public-controller,previewClass,3,200=3 | 404=2,5,200=5,5,0,0
+GET,/api/v1/public/platform-settings,public-controller,getPublicPlatformSettings,7,200=7,111,200=111,90,17,4
+POST,/api/v1/public/support,public-controller,sendSupportMessage,10,200=10 | 400=4 | 409=1,3,200=3,0,1,2
+GET,/api/v1/students/classes,student-class-controller,myClasses,4,200=4,14,200=14 | 401=1 | 403=1,14,0,0
+POST,/api/v1/students/classes/activities/matching/{activityId}/check,student-class-controller,checkMatching,4,200=4 | 400=1 | 409=1,2,200=2,2,0,0
+POST,/api/v1/students/classes/activities/matching/{activityId}/hint,student-class-controller,matchingHint,1,200=1 | 400=1 | 409=1,1,200=1,1,0,0
+GET,/api/v1/students/classes/activities/{type}/{activityId},student-class-controller,activity,13,200=13,7,200=7,7,0,0
+POST,/api/v1/students/classes/activities/{type}/{activityId}/complete,student-class-controller,completeActivity,9,200=9 | 400=1 | 409=2,2,200=2,2,0,0
+GET,/api/v1/students/classes/catalogue,student-class-controller,findClasses,4,200=4,7,200=7,7,0,0
+GET,/api/v1/students/classes/catalogue/membership,student-class-controller,catalogueMembership,3,200=3,7,200=7,7,0,0
+GET,/api/v1/students/classes/lessons/{lessonId},student-class-controller,lesson_1,35,200=35 | 400=1 | 404=1 | 409=2,26,200=26,26,0,0
+POST,/api/v1/students/classes/lessons/{lessonId}/video/watched,student-class-controller,markVideoWatched,2,200=2 | 400=1 | 409=2,1,200=1,1,0,0
+GET,/api/v1/students/classes/lessons/{lessonId}/video/{videoId}/stream,student-class-controller,streamVideo,1,200=1,1,200=1,1,0,0
+DELETE,/api/v1/students/classes/quiz-attempts/{attemptId},student-class-controller,discardQuizAttempt,4,200=4 | 409=4,5,200=5,5,0,0
+GET,/api/v1/students/classes/quiz-attempts/{attemptId},student-class-controller,quizResult,6,200=6 | 409=2,5,200=5,5,0,0
+PUT,/api/v1/students/classes/quiz-attempts/{attemptId}/answers,student-class-controller,saveAnswer,168,200=168 | 404=1 | 409=3,13,200=13,13,0,0
+DELETE,/api/v1/students/classes/quiz-attempts/{attemptId}/answers/{questionId},student-class-controller,clearAnswer,3,200=3 | 409=2,1,200=1 | 409=1,1,0,0
+POST,/api/v1/students/classes/quiz-attempts/{attemptId}/hint,student-class-controller,hint_3,1,200=1 | 400=1,1,200=1,1,0,0
+GET,/api/v1/students/classes/quiz-attempts/{attemptId}/state,student-class-controller,attemptState,2,200=2 | 404=2,1,200=1,1,0,0
+POST,/api/v1/students/classes/quiz-attempts/{attemptId}/submit,student-class-controller,submitQuiz,22,200=22 | 400=1 | 409=3,1,200=1 | 409=1,1,0,0
+GET,/api/v1/students/classes/quizzes/{quizId}/attempts,student-class-controller,quizHistory,4,200=4 | 409=2,1,200=1,1,0,0
+POST,/api/v1/students/classes/quizzes/{quizId}/attempts,student-class-controller,startQuiz,51,200=51 | 409=2,9,200=9,9,0,0
+GET,/api/v1/students/classes/{classId},student-class-controller,classPage,14,200=14 | 404=1,12,200=12,12,0,0
+POST,/api/v1/students/classes/{classId}/join,student-class-controller,join,83,200=83 | 404=1 | 409=1,3,200=3,3,0,0
+POST,/api/v1/students/classes/{classId}/leave,student-class-controller,leave,7,200=7 | 409=2,2,200=2,2,0,0
+GET,/api/v1/students/daily-goal,student-xp-controller,dailyGoal,3,200=3,39,200=39,31,7,1
+PUT,/api/v1/students/daily-goal,student-xp-controller,changeDailyGoal,6,200=6 | 400=1,1,200=1,1,0,0
+GET,/api/v1/students/hint-settings,student-xp-controller,hintSettings,7,200=7,81,200=81,72,8,1
+PUT,/api/v1/students/hint-settings,student-xp-controller,changeHintSettings,1,200=1,3,200=3,3,0,0
+GET,/api/v1/students/home,student-plan-controller,home,41,200=41,49,200=49,42,5,2
+GET,/api/v1/students/learn/lessons/{lessonId},student-learn-controller,lesson,17,200=17 | 409=7,8,200=8 | 409=1,8,0,0
+POST,/api/v1/students/learn/lessons/{lessonId}/check,student-learn-controller,check_2,23,200=23 | 409=1,19,200=19,19,0,0
+POST,/api/v1/students/learn/lessons/{lessonId}/complete,student-learn-controller,complete_2,57,200=57 | 400=1 | 404=1 | 409=3,3,200=3,3,0,0
+POST,/api/v1/students/learn/lessons/{lessonId}/hint,student-learn-controller,hint_2,4,200=4 | 400=6,1,200=1,1,0,0
+GET,/api/v1/students/learn/path,student-learn-controller,path,30,200=30,25,200=25,25,0,0
+GET,/api/v1/students/learn/units/{unitId}/guidebook,student-learn-controller,guidebook,1,200=1,1,200=1,1,0,0
+POST,/api/v1/students/level-check/next,student-plan-controller,levelCheckNext,152,200=152 | 400=8,41,200=41 | 400=1,41,0,0
+GET,/api/v1/students/mistakes,student-mistakes-controller,list_2,21,200=21,34,200=34,33,0,1
+GET,/api/v1/students/mistakes/review,student-mistakes-controller,review,35,200=35 | 400=7,16,200=16 | 400=4,16,0,0
+POST,/api/v1/students/mistakes/review/check,student-mistakes-controller,check_1,3,200=3 | 404=1 | 409=1,15,200=15 | 404=1,15,0,0
+POST,/api/v1/students/mistakes/review/complete,student-mistakes-controller,complete_1,17,200=17,7,200=7,7,0,0
+POST,/api/v1/students/mistakes/review/hint,student-mistakes-controller,hint_1,4,200=4 | 400=2 | 404=1 | 409=1,1,200=1,1,0,0
+GET,/api/v1/students/plan,student-plan-controller,plan,45,200=45,20,200=20,20,0,0
+POST,/api/v1/students/plan,student-plan-controller,build,59,200=59 | 400=10 | 409=1,14,200=14,14,0,0
+PUT,/api/v1/students/plan/class-pick,student-plan-controller,pickClass,3,200=3 | 400=2 | 409=4,2,200=2,2,0,0
+POST,/api/v1/students/plan/confirm,student-plan-controller,confirm,53,200=53 | 409=4,11,200=11 | 409=1,11,0,0
+PUT,/api/v1/students/plan/goal,student-plan-controller,updateGoal,11,200=11 | 400=1 | 409=3,1,200=1,1,0,0
+POST,/api/v1/students/plan/level-check,student-plan-controller,retake,11,200=11 | 400=1 | 409=2,2,200=2,2,0,0
+GET,/api/v1/students/plan/options,student-plan-controller,options,1,200=1,28,200=28,25,3,0
+GET,/api/v1/students/plan/overview,student-plan-controller,overview,16,200=16,39,200=39,36,3,0
+POST,/api/v1/students/plan/skip,student-plan-controller,skip,5,200=5 | 409=1,7,200=7 | 409=1,5,2,0
+GET,/api/v1/students/practice/{type}/sets,student-practice-controller,sets,18,200=18 | 404=1,51,200=51,50,0,1
+GET,/api/v1/students/practice/{type}/sets/{setId},student-practice-controller,set,47,200=47 | 404=9,43,200=43,42,0,1
+POST,/api/v1/students/practice/{type}/sets/{setId}/candidates,student-practice-controller,candidates,3,200=3 | 400=1 | 404=1,7,200=7,7,0,0
+POST,/api/v1/students/practice/{type}/sets/{setId}/check,student-practice-controller,check,54,200=54 | 400=2 | 404=1 | 409=2,58,200=58,58,0,0
+POST,/api/v1/students/practice/{type}/sets/{setId}/check-pairs,student-practice-controller,checkPairs,3,200=3 | 400=2 | 409=2,2,200=2,2,0,0
+POST,/api/v1/students/practice/{type}/sets/{setId}/complete,student-practice-controller,complete,33,200=33 | 400=3 | 404=1 | 409=2,16,200=16,16,0,0
+POST,/api/v1/students/practice/{type}/sets/{setId}/hint,student-practice-controller,hint,16,200=16 | 400=7 | 403=1,1,200=1,1,0,0
+GET,/api/v1/students/progress/answers,student-xp-controller,progressAnswers,12,200=12,16,200=16,16,0,0
+GET,/api/v1/students/progress/overview,student-xp-controller,progressOverview,8,200=8 | 400=1,8,200=8,8,0,0
+GET,/api/v1/students/progress/skills,student-xp-controller,progressSkills,6,200=6,9,200=9,9,0,0
+GET,/api/v1/students/rewards,student-xp-controller,rewards,7,200=7,340,200=340,313,21,6
+GET,/api/v1/students/today,student-xp-controller,today,7,200=7,125,200=125,123,0,2
+GET,/api/v1/users/me/account,user-account-controller,getAccount,8,200=8,41,200=41,30,10,1
+POST,/api/v1/users/me/delete,user-account-controller,deleteAccount,16,200=16 | 400=2,1,200=1,0,1,0
+DELETE,/api/v1/users/me/email-change,user-account-controller,cancelEmailChange,3,200=3 | 409=1,1,200=1,0,1,0
+POST,/api/v1/users/me/email-change,user-account-controller,requestEmailChange,18,200=18 | 400=18 | 409=1 | 429=3,2,200=2,0,2,0
+POST,/api/v1/users/me/email-change/resend,user-account-controller,resendEmailChangeLink,2,200=2 | 400=1 | 409=2,1,200=1,0,1,0
+POST,/api/v1/users/me/email-confirmation,user-account-controller,resendEmailConfirmation,8,200=8 | 400=1 | 429=3,1,200=1 | 429=1,0,1,0
+GET,/api/v1/users/me/nav-counts,user-account-controller,navCounts,8,200=8,429,200=429,387,34,8
+PUT,/api/v1/users/me/notification-preferences,user-account-controller,updateNotificationPreferences,5,200=5,1,200=1,1,0,0
+POST,/api/v1/users/me/password,user-account-controller,changePassword,6,200=6 | 400=8 | 429=1,1,200=1,1,0,0
+PUT,/api/v1/users/me/profile,user-account-controller,updateProfile,19,200=19 | 400=4,5,200=5,5,0,0
+GET,/api/v1/users/me/session,user-account-controller,session,1,200=1,42,200=42,31,10,1
+GET,/api/v1/users/me/support,support-controller,list,2,200=2,9,200=9,9,0,0
+POST,/api/v1/users/me/support,support-controller,create,28,200=28 | 400=2 | 409=2,1,200=1,1,0,0
+GET,/api/v1/users/me/support/{number},support-controller,conversation,10,200=10 | 404=2,4,200=4,4,0,0
+GET,/api/v1/users/me/support/{number}/attachments/{messageId},support-controller,screenshot,1,200=1 | 404=2,1,200=1,1,0,0
+POST,/api/v1/users/me/support/{number}/replies,support-controller,followUp,6,200=6 | 404=1 | 409=4,1,200=1,1,0,0
+POST,/api/v1/users/me/support/{number}/solve,support-controller,solve,4,200=4 | 400=1 | 404=2 | 409=2,1,200=1,1,0,0

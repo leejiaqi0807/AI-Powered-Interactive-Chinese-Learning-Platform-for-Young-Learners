@@ -1233,7 +1233,7 @@ describe('StudentQuizPage', () => {
     expect(submit.element.disabled).toBe(false)
   })
 
-  it('renders a discarded recovery state instead of a load error when leaving navigation rejects', async () => {
+  it('uses a fresh document to reopen the lesson when navigation after discard fails', async () => {
     const { wrapper, router } = await mountQuiz()
     vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('navigation blocked'))
 
@@ -1245,5 +1245,15 @@ describe('StudentQuizPage', () => {
     expect(discarded.text()).toContain('Attempt discarded')
     expect(discarded.get('a').attributes('href')).toBe('/student/classes/7/lessons/11')
     expect(wrapper.text()).not.toContain('This quiz could not be loaded')
+    const link = discarded.get('a')
+    let intercepted: boolean | undefined
+    link.element.addEventListener('click', (event) => {
+      intercepted = event.defaultPrevented
+      event.preventDefault() // jsdom cannot perform the document navigation.
+    })
+    await link.trigger('click')
+    expect(intercepted).toBe(false)
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(api.discardAttempt).toHaveBeenCalledTimes(1)
   })
 })

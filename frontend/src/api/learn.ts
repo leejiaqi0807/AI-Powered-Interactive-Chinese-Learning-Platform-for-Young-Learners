@@ -1,5 +1,5 @@
 /**
- * The Learn module's endpoints: the Learn path and lesson player, Practice, Mistakes, XP and the daily goal, the
+ * The Learn module's endpoints: the Learn path and lesson player, Practice, Revision, XP and the daily goal, the
  * Progress page, the level check and the admin Learning path and Practice library.
  */
 import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
@@ -26,11 +26,6 @@ import type {
   LevelCheckQuestionRow,
   LevelCheckStep,
   MandarinLevel,
-  MistakeAnswer,
-  MistakeList,
-  MistakeReview,
-  MistakeReviewResult,
-  MistakeSource,
   PracticeItemAnswer,
   PracticeResult,
   PracticeSet,
@@ -40,6 +35,11 @@ import type {
   PracticeType,
   ProgressOverview,
   QuestionAnswer,
+  RevisionAnswer,
+  RevisionList,
+  RevisionResult,
+  RevisionSession,
+  RevisionSource,
   SkillProgress,
   TodaySummary,
 } from '@/types/learn'
@@ -103,13 +103,6 @@ export const practiceApi = {
     })
   },
 
-  checkPairs(id: number, answers: readonly PracticeItemAnswer[], operationId: string, expectedRevision: string) {
-    return apiPost<{ correctByItem: Record<string, boolean> }>(
-      `${practicePath('MATCHING', id)}/check-pairs`,
-      { answers },
-      { params: { operationId, expectedRevision } },
-    )
-  },
   /** Flashcards send one rating per card. Tracing sends the number of strokes drawn. */
   complete(
     type: PracticeType,
@@ -151,20 +144,23 @@ export const hintApi = {
   },
 }
 
-export const mistakesApi = {
-  list(source: MistakeSource | null, size: number, page = 0) {
-    return apiGet<MistakeList>('/students/mistakes', { params: { source: source ?? 'all', size, page } })
+/** Revision uses the existing API paths and item IDs so saved lists remain accessible. */
+export const revisionApi = {
+  list(source: RevisionSource | null, size: number, page = 0) {
+    return apiGet<RevisionList>('/students/mistakes', { params: { source: source ?? 'all', size, page } })
   },
-  review(source: MistakeSource | null = null, mistakeId?: number) {
-    return apiGet<MistakeReview>('/students/mistakes/review', { params: { source: source ?? 'all', mistakeId } })
+  review(source: RevisionSource | null = null, revisionItemId?: number) {
+    return apiGet<RevisionSession>('/students/mistakes/review', {
+      params: { source: source ?? 'all', mistakeId: revisionItemId },
+    })
   },
-  check(answer: MistakeAnswer) {
+  check(answer: RevisionAnswer) {
     return apiPost<AnswerCheck>('/students/mistakes/review/check', answer)
   },
-  complete(answers: readonly MistakeAnswer[], operationId?: string) {
-    return apiPost<MistakeReviewResult>('/students/mistakes/review/complete', { answers }, withOperationId(operationId))
+  complete(answers: readonly RevisionAnswer[], operationId?: string) {
+    return apiPost<RevisionResult>('/students/mistakes/review/complete', { answers }, withOperationId(operationId))
   },
-  /** A waiting mistake's one hint. `run` is the review's own (`MistakeReview`): its hints count against the level's limit. */
+  /** Each Revision item has one hint. The session's hints count towards the level's limit. */
   hint(questionId: number, run: HintRun | null, expectedWrongCount?: number) {
     return apiPost<HintStep>('/students/mistakes/review/hint', { questionId, expectedWrongCount, ...runOf(run) })
   },

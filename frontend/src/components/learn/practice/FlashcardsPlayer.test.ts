@@ -90,7 +90,7 @@ describe('FlashcardsPlayer', () => {
 
     await rateFlashcard(wrapper, 'known')
     expect(wrapper.text()).toContain('Card 3 of 3')
-    // A card still being learned does not come back in this run: it waits in Mistakes.
+    // A card still being learned does not come back in this run: it waits in Revision.
     await rateFlashcard(wrapper, 'known')
     expect(api.complete).toHaveBeenCalledExactlyOnceWith(
       'FLASHCARDS',

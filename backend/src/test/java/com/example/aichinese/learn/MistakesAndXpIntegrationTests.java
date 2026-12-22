@@ -35,7 +35,7 @@ import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** The Mistakes review, the daily goal, the streak and the Progress page. */
+/** Revision, the daily goal, the streak and the Progress page. */
 class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
 
     private static final String FIRST_LESSON = "The four tones · 声调";
@@ -72,6 +72,11 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(path + "/review?source=PRACTICE", token))
                 .andExpect(jsonPath("$.data.questions").isEmpty());
         mockMvc.perform(api.authGet(path + "/review?source=other", token)).andExpect(status().isBadRequest());
+        for (String invalid : List.of("", "0", "-1", "1.5", "9223372036854775808", "1&mistakeId=2")) {
+            mockMvc.perform(api.authGet(path + "/review?mistakeId=" + invalid, token))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(api.authGet(path + "/review", token)).andExpect(jsonPath("$.data.questions.length()").value(3));
     }
 
     @Test
@@ -298,7 +303,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(10));
     }
 
-    /** A built answer reads the same in the Mistakes tab and the review as in the lesson's verdict. */
+    /** A built answer reads the same in the Revision tab and the review as in the lesson's verdict. */
     @Test
     void builtAnswersReadInTheMistakesTabAndTheReviewAsTheLessonShowsThem() throws Exception {
         String token = api.registerStudent(uniqueEmail("mistakes-built"));

@@ -3,6 +3,7 @@
     <FocusTopBar
       :label="topLabel"
       :close-label="t('plan.setup.closeLabel')"
+      :close-text="showSkipLabel ? t('plan.setup.skipSetup') : undefined"
       :close-disabled="actionBusy || hasPlanAlready"
       :progress="topProgress"
       :progress-label="t('plan.setup.progressLabel')"
@@ -45,8 +46,13 @@
       </button>
     </div>
 
+    <section v-if="finished" class="plan-center" aria-labelledby="plan-finished-title">
+      <h2 id="plan-finished-title" class="focus-headline" tabindex="-1">
+        {{ t(step === 'saved' ? 'plan.setup.pathSaved' : 'plan.setup.setupSkipped') }}
+      </h2>
+    </section>
     <StatePanel
-      v-if="redirectFailed"
+      v-else-if="redirectFailed"
       heading-tag="h2"
       tone="error"
       :title="t('common.errorTitle')"
@@ -206,12 +212,6 @@
         @pick="togglePick"
         @reported="reported"
       />
-
-      <section v-else-if="finished" class="plan-center" aria-labelledby="plan-finished-title">
-        <h2 id="plan-finished-title" class="focus-headline" tabindex="-1">
-          {{ t(step === 'saved' ? 'plan.setup.pathSaved' : 'plan.setup.setupSkipped') }}
-        </h2>
-      </section>
 
       <AppOverlay :open="editing" :title="t('plan.setup.editTitle')" test-id="edit-goal-dialog" @close="cancelEdit">
         <template v-if="editDraft">
@@ -500,6 +500,7 @@ const loading = computed(() => options.loading.value || existing.loading.value |
 const loadError = computed(() => options.error.value ?? existing.error.value)
 /** The setup's choices once the setup can be used: they are in, and the learner has no plan yet (or built it here). */
 const setupOptions = computed(() => (loading.value || loadError.value !== null ? null : options.data.value))
+const showSkipLabel = computed(() => step.value === 'check' || (!finished.value && !loading.value && !!loadError.value))
 
 const pageActive = usePageActive()
 const { redirectFailed, retryRedirect } = usePageRedirect(
@@ -552,9 +553,9 @@ const whyReady = computed(
   () => draft.value.reason !== null && (draft.value.reason !== 'OTHER' || draft.value.reasonText.trim() !== ''),
 )
 
-/** The step's actions, only once the page knows the setup is for this learner. */
+/** Home stays available after a confirmed skip even if the setup choices never loaded. */
 const footer = computed<{ primary: FooterAction; secondary?: FooterAction; note?: string } | null>(() => {
-  if (!setupOptions.value) return null
+  if (!finished.value && !setupOptions.value) return null
   const back = (to: Step): FooterAction => ({ label: t('plan.common.back'), run: () => (step.value = to) })
   const continueTo = (to: Step, disabled = false): FooterAction => ({
     label: t('plan.common.continue'),
@@ -620,10 +621,10 @@ const footer = computed<{ primary: FooterAction; secondary?: FooterAction; note?
   }
 })
 
-/** Close leaves directly while loading, on load error, or once setup is done; otherwise asks before discarding. */
+/** Home sends NOT_STARTED learners back here, so even a failed load needs a confirmed deferral before leaving. */
 function requestClose(): void {
   if (actionBusy.value || hasPlanAlready.value) return
-  if (finished.value || !setupOptions.value) void openHome()
+  if (finished.value) void openHome()
   else leaving.value = true
 }
 

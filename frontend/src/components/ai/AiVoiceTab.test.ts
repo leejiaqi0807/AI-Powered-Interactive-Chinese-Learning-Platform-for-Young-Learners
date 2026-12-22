@@ -1,9 +1,10 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, ref } from 'vue'
 
 import { i18n } from '@/plugins/i18n'
 import { FakeMediaRecorder } from '@/test/fakeMediaRecorder'
+import { stubSpeech } from '@/test/fakeSpeech'
 import { buttonNamed, byTestId, chooseFile, deferred, fileWithSize, lastActionToast, pageOf } from '@/test/helpers'
 import type { AiHelperStatus, PracticeCheck } from '@/types/ai'
 import { formatDateTime } from '@/utils/format'
@@ -432,6 +433,15 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(result.get('h2').text().replace(/\s+/g, ' ')).toBe('Your score · Audio file · 谢谢')
     expect.soft(result.text()).toContain(`xiexie.mp3 · checked ${checkedAt}`)
     expect(wrapper.get('.ai-check-item .row-list-meta').text()).toBe(checkedAt)
+    api.report.mockResolvedValue({ id: 17 })
+    await result.get('.form-actions button.btn-secondary').trigger('click')
+    await new DOMWrapper(document.body).get('[data-testid="ai-report-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.report).toHaveBeenCalledWith(
+      expect.objectContaining({ featureKey: 'PRACTICE_CHECK', practiceCheckId: recording.id }),
+      expect.any(String),
+    )
+    expect(result.get('.ai-reported').text()).toContain('Reported')
   })
 
   it.each(['service', 'request'])('translates the %s failure without submitting the file again', async (source) => {
@@ -577,6 +587,10 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
 
     await wrapper.get('.ai-file-row > button').trigger('click')
     expect(submit().element.disabled).toBe(false)
+    await buttonNamed(wrapper.get('.ai-recording'), 'Remove').trigger('click')
+    expect(wrapper.find('.ai-recording').exists()).toBe(false)
+    expect(submit().element.disabled).toBe(true)
+    expect(api.checkPractice).not.toHaveBeenCalled()
   })
 
   it('reuses the recording’s submission ID after removing an invalid file selection', async () => {
@@ -747,6 +761,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
       pronunciation: { accuracy: 85, fluency: null, completeness: 100, issues: [], toneComparisons: [] },
     }
     api.practiceChecks.mockResolvedValue(pageOf([recording], 0, 1, 5))
+    const speech = stubSpeech([{ lang: 'zh-CN' }])
     const wrapper = await mountVoice()
     await wrapper.get('.ai-check-item button').trigger('click')
     const detail = wrapper.get('.ai-check-score')
@@ -763,6 +778,11 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     ])
     expect(detail.text()).toContain('Tencent Cloud checks your audio against the target text.')
     expect(detail.find('.ai-tone-diagram').exists()).toBe(false)
+    await detail.get('button').trigger('click')
+    expect(speech.utterance().text).toBe(recording.targetText)
+    await wrapper.get('.overlay-footer button.btn-secondary').trigger('click')
+    expect(wrapper.find('.ai-check-score').exists()).toBe(false)
+    expect(wrapper.findAll('.ai-check-item')).toHaveLength(1)
   })
 
   it('shows no recording measurements for a handwriting check', async () => {

@@ -531,6 +531,40 @@ describe('StudentSetupPage', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Daily goal set to 30 XP.')
   })
 
+  it('requires a written reason for Other and keeps it when returning from the goals', async () => {
+    const { wrapper } = await mountPage()
+    await primary(wrapper)
+    await pick(wrapper, 'reason-choices', 'OTHER')
+    const reason = () => wrapper.get<HTMLInputElement>('input[id$="-reason-text"]')
+    await reason().setValue('   ')
+    expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeDefined()
+    await reason().setValue('Speak with my grandparents')
+    await primary(wrapper)
+    expect(wrapper.find('[data-testid="goal-choices"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    expect(reason().element.value).toBe('Speak with my grandparents')
+  })
+
+  it('abandons pending dates and unsaved goal changes without rebuilding the draft', async () => {
+    const { wrapper } = await mountPage()
+    await buildTravelPlan(wrapper)
+    const edit = () => wrapper.get('[data-testid="edit-goal-dialog"]')
+    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    await edit().get('[data-testid="date-field"]').trigger('click')
+    const calendar = () => wrapper.get('[data-testid="goal-date-picker"]')
+    await flushPromises()
+    await calendar().get('[data-day="2026-07-19"]').trigger('click')
+    expect(calendar().get('[data-day="2026-07-19"]').attributes('aria-pressed')).toBe('true')
+    await calendar().get('.overlay-footer button.btn-secondary').trigger('click')
+    expect(wrapper.find('[data-testid="goal-date-picker"]').exists()).toBe(false)
+    expect(edit().get('[data-testid="date-field"]').text()).toBe('Sat 18 Jul 2026')
+    await edit().get('[data-testid="date-none"]').trigger('click')
+    await edit().get('.overlay-footer button.btn-secondary').trigger('click')
+    expect(wrapper.find('[data-testid="edit-goal-dialog"]').exists()).toBe(false)
+    expect(api.updateGoal).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+    expect(edit().get('[data-testid="date-field"]').text()).toBe('Sat 18 Jul 2026')
+  })
   it('rebuilds the plan with an edited goal and date, and keeps the level', async () => {
     api.updateGoal.mockResolvedValue(learningPlan({ goal: { ...learningPlan().goal, title: 'Eat well in Shanghai' } }))
     const { wrapper } = await mountPage()
@@ -679,6 +713,25 @@ describe('StudentSetupPage', () => {
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(router.currentRoute.value.name).toBe('student-setup')
+  })
+
+  it('makes it clear that leaving the level check skips the whole setup', async () => {
+    api.next.mockResolvedValueOnce(checkStep())
+    const { wrapper, router } = await mountPage()
+    await answerTheGoal(wrapper)
+    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
+    await primary(wrapper)
+
+    const close = wrapper.get('[data-testid="focus-close"]')
+    expect(close.text()).toBe('Skip plan setup')
+    await close.trigger('click')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Your answers so far aren’t saved.')
+    expect(api.skip).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.skip).toHaveBeenCalledOnce()
+    expect(api.build).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.name).toBe('student-home')
   })
 
   it.each(['result', 'path'])('asks before leaving once the plan is built, on the %s', async (screen) => {
@@ -988,17 +1041,38 @@ describe('StudentSetupPage', () => {
     expect(wrapper.get('[data-day="2026-06-15"]').attributes('disabled')).toBeDefined()
   })
 
-  it('leaves directly to Home without calling skip when × is clicked after an initial load failure', async () => {
+  it('can defer setup after a load failure so Home does not send a new learner straight back', async () => {
     api.options.mockRejectedValueOnce(new Error('offline'))
     const { wrapper, router } = await mountPage()
 
     expect(wrapper.text()).toContain('Your plan could not load')
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(api.skip).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
-    expect(api.skip).not.toHaveBeenCalled()
+    expect(api.skip).toHaveBeenCalledExactlyOnceWith(undefined)
     expect(router.currentRoute.value.name).toBe('student-home')
+  })
+
+  it('keeps a confirmed skip when the setup choices arrive late and Home navigation was interrupted', async () => {
+    const pending = deferred<ReturnType<typeof planOptions>>()
+    api.options.mockReturnValueOnce(pending.promise)
+    const { wrapper, router } = await mountPage()
+    const unblock = router.beforeEach((to) => to.name !== 'student-home')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#plan-finished-title').text()).toBe('You can set up your plan later')
+    pending.resolve(planOptions())
+    await flushPromises()
+    expect(wrapper.find('#plan-welcome-title').exists()).toBe(false)
+    unblock()
+    await buttonNamed(wrapper, 'Home').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-home')
+    expect(api.skip).toHaveBeenCalledOnce()
   })
 
   it('lets a learner who completed the level check step back past checkDone to edit pace and recover from a 400 build error', async () => {

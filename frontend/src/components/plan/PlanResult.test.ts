@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
-import { learningPlan } from '@/test/planFixtures'
+import { learningPlan, planStep } from '@/test/planFixtures'
 import type { LearningPlan } from '@/types/plan'
 
 const xp = vi.hoisted(() => ({ dailyGoal: vi.fn(), setDailyGoal: vi.fn() }))
@@ -173,7 +173,12 @@ describe('PlanResult', () => {
   })
 
   it('says a learner who skipped the level check starts from the first lesson and can take it later (S1.25)', () => {
-    const wrapper = mountResult({ ...learningPlan(), level: { ...NEW_LEVEL, selfSelected: true } })
+    const wrapper = mountResult(
+      learningPlan({
+        level: { ...NEW_LEVEL, selfSelected: true },
+        steps: [planStep({ completedCount: 0, percent: 0, status: 'NEXT', quickReview: false })],
+      }),
+    )
 
     expect(wrapper.get('.plan-result-level').text()).toBe('Pre-HSK (New)')
     expect(wrapper.find('[data-testid="plan-result-known"]').exists()).toBe(false)
@@ -184,6 +189,47 @@ describe('PlanResult', () => {
       'Take the level check any time from My learning plan.',
     ])
     expect(wrapper.find('[data-testid="plan-result-learn"]').exists()).toBe(true)
+  })
+
+  it('shows the real next lesson when a learner starts a plan after learning without one', () => {
+    const wrapper = mountResult(
+      learningPlan({
+        level: { ...NEW_LEVEL, selfSelected: true },
+        steps: [planStep({ quickReview: false, nextLesson: { id: 2, title: 'Simple finals', kind: 'LESSON' } })],
+      }),
+    )
+    const start = wrapper.get('[data-testid="plan-result-skipped"]')
+    expect(start.text()).toContain('Simple finals')
+    expect(start.text()).not.toContain('first lesson')
+  })
+
+  it('shows the next checkpoint instead of promising a review of an already finished Unit 1', () => {
+    const plan = learningPlan()
+    const wrapper = mountResult({
+      ...plan,
+      level: { ...plan.level, selfSelected: true },
+      steps: [
+        planStep({
+          unitNumber: 5,
+          quickReview: false,
+          completedCount: 0,
+          status: 'NEXT',
+          nextLesson: { id: 42, title: 'HSK 1 checkpoint', kind: 'CHECKPOINT' },
+        }),
+      ],
+    })
+    expect(wrapper.get('[data-testid="plan-result-skipped"]').text()).toContain('HSK 1 checkpoint')
+  })
+
+  it('does not promise a starting lesson when the plan has no available lessons', () => {
+    const wrapper = mountResult(
+      learningPlan({
+        level: { ...NEW_LEVEL, selfSelected: true },
+        progress: { ...learningPlan().progress, status: 'NO_LESSONS', percent: 0 },
+        steps: [],
+      }),
+    )
+    expect(wrapper.get('[data-testid="plan-result-skipped"]').text()).toContain('No lessons currently in this plan')
   })
 
   it('sets the daily goal in place in the typical week, with what it means in lessons (S1.09)', async () => {

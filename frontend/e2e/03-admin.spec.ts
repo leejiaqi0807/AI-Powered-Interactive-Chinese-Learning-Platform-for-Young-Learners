@@ -7,6 +7,7 @@ import {
   apiAuthHeaders,
   bestEffortApi,
   expect,
+  expectNativeSubmitBlocked,
   numberIn,
   sidebar,
   signIn,
@@ -392,6 +393,13 @@ test('AI shows open and resolved reports, validates the review note, and opens U
   await expect(detail).toContainText('How do I introduce myself in Mandarin?')
   await expect(detail).toContainText('The answer mixes 我是 and 我叫.')
 
+  // A native form submission has no authority to choose Resolve or Dismiss.
+  const note = detail.getByRole('textbox')
+  await note.fill('Not ready to decide yet.')
+  await expectNativeSubmitBlocked(detail.locator('form'))
+  await expect(note).toHaveValue('Not ready to decide yet.')
+  await note.clear()
+
   // Both Resolve and Dismiss require a note to the learner before submitting.
   await detail.getByRole('button', { name: 'Resolve', exact: true }).click()
   await expect(detail.getByRole('alert')).toContainText('Write a note to the learner before you resolve or dismiss.')
@@ -436,7 +444,12 @@ test('AI providers switch Ask SparkBot to a custom provider with a masked key, t
     await expect(chat.getByLabel(/^Provider/)).toBeFocused()
     await expect(chat.getByText('Enter the API key.')).toBeVisible()
 
+    await chat.getByLabel(/^Provider/).selectOption('anthropic')
+    const effort = chat.locator('select[id$="-effort"]')
+    await effort.selectOption({ index: 1 })
+    await expect(effort).not.toHaveValue('')
     await chat.getByLabel(/^Provider/).selectOption('deepseek')
+    await expect(effort).toHaveCount(0)
     await chat.getByLabel(/^Model/).fill('deepseek-chat')
     await chat.getByLabel(/^API key/).fill('sk-e2e-fake-key-1234')
     await chat.getByRole('button', { name: 'Save' }).click()
@@ -446,6 +459,9 @@ test('AI providers switch Ask SparkBot to a custom provider with a masked key, t
     await expect(status).toHaveText('AI off on the server')
     await expect(chat.getByRole('button', { name: 'Save' })).toBeDisabled()
 
+    await chat.getByTestId('ai-provider-apply-all').click()
+    await page.getByTestId('confirm-dialog-cancel').click()
+    await expect(chat.getByLabel(/^Model/)).toHaveValue('deepseek-chat')
     // The key never comes back from the server: only its last four characters.
     const response = await request.get(`${API_BASE_URL}/admin/ai/providers`, {
       headers: await apiAuthHeaders(request, E2E_ACCOUNTS.admin),

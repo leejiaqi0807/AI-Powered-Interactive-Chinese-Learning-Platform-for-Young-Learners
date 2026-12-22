@@ -48,7 +48,25 @@ final class LearnParams {
             return null;
         }
         return EnumLookups.tryFrom(MistakeSource.class, value)
-                .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Unknown mistake source."));
+                .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Unknown Revision source."));
+    }
+
+    /** Only omission requests a batch. Spring binds an empty Long to null and repeated Longs to the first ID. */
+    static Long optionalMistakeId(String value) {
+        if (value == null) {
+            return null;
+        }
+        if (value.matches("[0-9]+")) {
+            try {
+                long id = Long.parseLong(value);
+                if (id > 0) {
+                    return id;
+                }
+            } catch (NumberFormatException ignored) {
+                // Outside the database ID range.
+            }
+        }
+        throw new ResponseStatusException(BAD_REQUEST, "Choose one item from your Revision list.");
     }
 
     static YearMonth optionalMonth(String value) {

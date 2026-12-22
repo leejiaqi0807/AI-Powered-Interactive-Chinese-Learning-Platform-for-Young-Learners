@@ -25,7 +25,7 @@ import com.example.aichinese.service.learn.MistakeService;
 
 import lombok.RequiredArgsConstructor;
 
-/** Mistakes from Learn and Practice, and the Mistakes review that clears them. */
+/** Revision lists saved questions and flashcards from Learn and Practice. */
 @RestController
 @RequestMapping("/api/v1/students/mistakes")
 @RequiredArgsConstructor
@@ -39,15 +39,16 @@ public class StudentMistakesController {
             @RequestParam(value = "source", required = false) String source,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        return ApiResponse.success("Mistakes retrieved successfully.",
+        return ApiResponse.success("Revision list retrieved successfully.",
                 mistakeService.list(currentUser, LearnParams.optionalMistakeSource(source), page, size));
     }
 
     @GetMapping("/review")
     public ApiResponse<MistakeReviewResponse> review(@AuthenticationPrincipal SecurityUserDetails currentUser,
-            @RequestParam(required = false) String source, @RequestParam(required = false) Long mistakeId) {
+            @RequestParam(required = false) String source, @RequestParam(required = false) String mistakeId) {
         return ApiResponse.success("Review retrieved successfully.",
-                mistakeService.review(currentUser, LearnParams.optionalMistakeSource(source), mistakeId));
+                mistakeService.review(currentUser, LearnParams.optionalMistakeSource(source),
+                        LearnParams.optionalMistakeId(mistakeId)));
     }
 
     @PostMapping("/review/check")

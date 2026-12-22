@@ -32,7 +32,7 @@ import type { RankUp } from '@/types/learn'
 import { xpLevelTitleKey } from '@/utils/xpLevel'
 
 /**
- * "You reached Rank 4 · Committed": a finished lesson (Learn), set or mistakes review (Practice) took the learner past
+ * "You reached Rank 4 · Committed": a finished lesson (Learn), set or Revision session (Practice) took the learner past
  * a rank threshold. It names the rank, the XP passed and when the next rank opens, with the streak to keep when there
  * is one; Keep going closes it.
  */
@@ -40,7 +40,7 @@ const props = defineProps<{
   rankUp: RankUp
   /** The learner's streak after the result: 0 leaves the streak out. */
   streak: number
-  /** What earned it: today's lesson, or today's practice (a set or the mistakes review). */
+  /** What earned it: today's lesson, or today's practice (a set or Revision). */
   source: 'lesson' | 'practice'
 }>()
 

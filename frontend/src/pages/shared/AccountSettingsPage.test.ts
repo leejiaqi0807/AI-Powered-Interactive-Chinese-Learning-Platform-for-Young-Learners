@@ -28,7 +28,7 @@ const currentRoute = vi.hoisted(() => ({ value: { meta: {} as { roles?: UserRole
 vi.mock('@/api/ops', () => ({ accountOpsApi }))
 vi.mock('@/api/learn', () => ({ xpApi, hintApi }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ ...router, currentRoute }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ ...router, currentRoute }), useRoute: () => currentRoute.value }))
 
 const authMocks = {
   applySavedName: vi.fn(),
@@ -62,7 +62,10 @@ function settings(overrides: Partial<AccountSettingsResponse> = {}): AccountSett
 }
 
 async function mountPage(attachTo?: HTMLElement) {
-  const wrapper = mount(AccountSettingsPage, { attachTo, global: { stubs: { teleport: true, IconGlyph: true } } })
+  const wrapper = mount(AccountSettingsPage, {
+    attachTo,
+    global: { stubs: { teleport: true, IconGlyph: true, RouterLink: true } },
+  })
   await flushPromises()
   return wrapper
 }
@@ -109,6 +112,7 @@ describe('AccountSettingsPage', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Profile and daily goal')
+    expect(wrapper.find('[data-testid="account-switch-workspace"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="account-goal-20"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="account-hints"] h2').text()).toBe('AI hints')
     // Learners have no optional subscriptions.
@@ -319,6 +323,7 @@ describe('AccountSettingsPage', () => {
     expect(accountOpsApi.cancelEmailChange).toHaveBeenCalledWith(11)
     expect(wrapper.find('[data-testid="account-email-pending"]').exists()).toBe(false)
     expect(document.activeElement).toBe(wrapper.get('#account-email').element)
+    expect(wrapper.get<HTMLInputElement>('#account-email').element.readOnly).toBe(true)
   })
 
   it('sends the link of a waiting email change again, or cancels the change', async () => {
@@ -564,6 +569,7 @@ describe('AccountSettingsPage', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Profile details')
+    expect(wrapper.find('[data-testid="account-switch-workspace"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="account-goal-20"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="account-hints"]').exists()).toBe(false)
     expect(xpApi.dailyGoal).not.toHaveBeenCalled()
@@ -623,6 +629,20 @@ describe('AccountSettingsPage', () => {
     expect(name.element.value).toBe('Unsaved name')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
+
+  it.each([
+    ['ADMIN', '/student/home'],
+    ['STUDENT', '/admin/dashboard'],
+  ] as const)(
+    'links dual-role accounts from %s to their other workspace without enabling deletion',
+    async (role, path) => {
+      currentRoute.value = { meta: { roles: [role] } }
+      auth.roles = ['ADMIN', 'STUDENT']
+      const wrapper = await mountPage()
+      expect(wrapper.get('[data-testid="account-switch-workspace"]').attributes('to')).toBe(path)
+      expect(wrapper.find('[data-testid="account-delete"]').exists()).toBe(false)
+    },
+  )
 
   it('keeps learner settings and admin preferences available together with admin deletion rules', async () => {
     auth.roles = ['ADMIN', 'STUDENT']

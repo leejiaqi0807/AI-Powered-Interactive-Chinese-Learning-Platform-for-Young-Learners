@@ -74,8 +74,31 @@ describe('StudentFindClassesPage', () => {
     const tab = wrapper.findAll('.route-tab').find((link) => link.text().includes('My classes'))!
     expect(tab.get('.route-tab-count').text()).toBe('2')
     expect(api.catalogueMembership).toHaveBeenCalledTimes(1)
+    await wrapper.get('.state-panel a.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/classes')
   })
 
+  it('rechecks membership before declaring the empty catalogue complete', async () => {
+    api.catalogueMembership
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ joinedCount: 2, plannedClassIds: [] })
+    const wrapper = await mountPage()
+    expect(wrapper.text()).not.toContain('No classes yet')
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('You have joined every class')
+    expect(api.catalogueMembership).toHaveBeenCalledTimes(2)
+  })
+
+  it('can return to My classes even when membership is offline and no cards are available', async () => {
+    api.catalogueMembership.mockRejectedValue(new Error('offline'))
+    const wrapper = await mountPage()
+    expect(wrapper.text()).not.toContain('No classes yet')
+    await wrapper.get('.state-panel a.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/classes')
+  })
   it('says there are no classes yet when the catalogue is empty and nothing was joined', async () => {
     const wrapper = await mountPage()
 

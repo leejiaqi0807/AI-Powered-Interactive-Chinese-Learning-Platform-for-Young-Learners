@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 
+import { useLocalSpeech, useSyntheticRecording } from './localSpeech'
 import { AMIRA, MY_CLASS, rankName, sidebarStatus, signInAmira } from './studentSupport'
 import { API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, numberIn, sidebar, test, toast } from './support'
 
@@ -152,6 +153,14 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       await expect(unreadChip).toHaveText('Unread · 0')
       await expect(unreadRows).toHaveCount(0)
       await expect(otherUnread).toHaveText('Unread · 0')
+      const opened = second.context().waitForEvent('page')
+      await second
+        .getByTestId('notifications-filter-empty')
+        .getByRole('link')
+        .click({ modifiers: ['ControlOrMeta'] })
+      const start = await opened
+      await expect(start).toHaveURL('/student/home')
+      await start.close()
       await expect(second.getByTestId('notification-mark-read')).toHaveCount(0)
       await expect(bell).toHaveAccessibleName('Notifications')
       await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0)
@@ -337,6 +346,9 @@ test.describe('Notifications, AI Helper, and Progress', () => {
   test('pronunciation and handwriting handle successful and unreadable practice checks in the browser', async ({
     page,
   }) => {
+    const spoken = await useLocalSpeech(page)
+    await useSyntheticRecording(page)
+    page.setDefaultTimeout(9000)
     await overrideData(page, '**/api/v1/ai/status', {
       features: { ...AI_OFF, HANDWRITING_CHECK: true, PRONUNCIATION_CHECK: true },
     })
@@ -402,11 +414,25 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await expect(modes.getByRole('button')).toHaveText(['Recording', 'Handwriting'])
     await panel.getByRole('textbox', { name: 'Target text' }).fill('山')
     const input = panel.locator('input[type="file"]')
+    await page.getByTestId('ai-record').click()
+    await page.getByTestId('confirm-dialog-confirm').click()
+    await expect(page.getByTestId('ai-recorder-status')).toContainText(/0:0[1-9]/)
+    await page.getByTestId('ai-record-stop').click()
+    const recording = page.locator('.ai-recording')
+    await recording.getByRole('button').first().click()
+    await expect(recording.getByRole('button').first()).toContainText('Pause')
+    await recording.getByRole('button').first().click()
+    await recording.getByRole('button').last().click()
+    await expect(recording).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: 'Check pronunciation' })).toBeDisabled()
     await input.setInputFiles({ name: 'voice.webm', mimeType: 'audio/webm', buffer: Buffer.from('audio fixture') })
     await panel.getByRole('button', { name: 'Check pronunciation' }).click()
 
     const result = page.getByTestId('ai-check-result')
     await expect(result).toContainText('Completeness')
+    await result.getByRole('button', { name: 'Listen', exact: true }).click()
+    await expect.poll(() => spoken.at(-1)).toBe('山')
+    await result.getByRole('button', { name: 'Stop', exact: true }).click()
     await expect(result).toContainText('Aim for tone 1. This sounded like tone 4.')
     await result.getByRole('button', { name: 'Try again' }).click()
     await modes.getByRole('button', { name: 'Handwriting' }).click()

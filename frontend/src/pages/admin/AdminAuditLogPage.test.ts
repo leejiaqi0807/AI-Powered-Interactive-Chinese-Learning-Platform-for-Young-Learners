@@ -502,6 +502,10 @@ describe('AdminAuditLogPage', () => {
     const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?action=ACCOUNT_CREATED')
     await wrapper.get('[data-testid="admin-audit-search"]').setValue(' Account created ')
     await wrapper.get('#admin-audit-actor').setValue(' admin@example.com ')
+    const submit = new Event('submit', { bubbles: true, cancelable: true })
+    wrapper.get('form[role="search"]').element.dispatchEvent(submit)
+    expect(submit.defaultPrevented).toBe(true)
+    expect(overview.exportAuditLog).not.toHaveBeenCalled()
     await wrapper.get('[data-testid="admin-audit-export"]').trigger('click')
     await flushPromises()
 

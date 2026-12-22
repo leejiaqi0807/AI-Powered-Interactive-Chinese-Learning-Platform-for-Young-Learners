@@ -101,6 +101,20 @@ describe('AdminSupportPage', () => {
     supportApi.get.mockImplementation(async (id: number) => detailOf(id === visitor.id ? visitor : summary()))
   })
 
+  it('refreshes a pending delivery without sending the same reply again', async () => {
+    const request = detailOf(visitor)
+    const reply = { ...request.messages[0]!, id: 2, fromSupport: true, body: 'Your account is ready.' }
+    supportApi.get
+      .mockResolvedValueOnce({ ...request, messages: [...request.messages, { ...reply, deliveryStatus: 'PENDING' }] })
+      .mockResolvedValue({ ...request, messages: [...request.messages, { ...reply, deliveryStatus: 'ACCEPTED' }] })
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
+    expect(wrapper.text()).toContain('Waiting for email confirmation.')
+    await buttonNamed(wrapper, 'Refresh delivery status').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Email accepted by the mail server.')
+    expect(wrapper.text()).not.toContain('Waiting for email confirmation.')
+    expect(supportApi.reply).not.toHaveBeenCalled()
+  })
   it.each([
     ['reply', 'success'],
     ['reply', 'failure'],
@@ -515,6 +529,7 @@ describe('AdminSupportPage', () => {
 
   it('shows a requester closure discovered after a lost response without offering to undo it', async () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('Not sent to the requester')
     supportApi.solve.mockRejectedValue({ request: {} })
     supportApi.get.mockResolvedValue(detailOf(summary({ status: 'SOLVED', solvedAt: now, closedBy: 'REQUESTER' })))
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
@@ -522,6 +537,14 @@ describe('AdminSupportPage', () => {
     expect(supportApi.solve).toHaveBeenCalledOnce()
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('Marked as solved by the requester')
     expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
+    const unsent = wrapper.get<HTMLTextAreaElement>('#admin-support-draft')
+    expect(unsent.element.value).toBe('Not sent to the requester')
+    expect(unsent.element.readOnly).toBe(true)
+    expect(supportApi.reply).not.toHaveBeenCalled()
+    supportApi.reopen.mockResolvedValueOnce(detailOf(summary()))
+    await wrapper.get('[data-testid="admin-support-reopen"]').trigger('click')
+    await flushPromises()
+    expect(replyInput(wrapper).element.value).toBe('Not sent to the requester')
   })
 
   it('shows new messages on an open request read back after losing the solve response', async () => {

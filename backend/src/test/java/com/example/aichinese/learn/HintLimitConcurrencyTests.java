@@ -95,7 +95,7 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
 
         assertHttpError(() -> withRowLock(jdbc, "student_profiles", ConcurrentTransactions.readCommitted(transactionManager),
                 () -> assertThat(mistakeService.completeReview(principal, finish, null).cleared()).isOne(),
-                () -> mistakeService.hint(principal, hint)), 404, "This mistake is not on your list any more.");
+                () -> mistakeService.hint(principal, hint)), 404, "This item is no longer on your Revision list.");
         assertThat(hintedItems("MISTAKES#%")).isZero();
         assertThat(mistakeService.hint(principal,
                 new HintDto.QuestionRequest(second, run.runStartedAt(), run.runSignature(), 1))).isNotNull();

@@ -194,7 +194,7 @@ import { useRequestFailure, useResource } from '@/composables/useResource'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
-import { mistakesReview, practiceSetRoute } from '@/config/practiceActivities'
+import { revisionSessionInfo, practiceSetRoute } from '@/config/practiceActivities'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -205,7 +205,7 @@ import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /**
  * The learner Home: the goal of the learning plan as a strip across the top (its week and whether it is on track), the
- * next lesson as the one big action, and today's plan in a rail beside it (mistakes to fix, Xiaomei). A plan that is
+ * next lesson as the one big action, and the daily goal in a rail beside it (Revision, Xiaomei). A plan that is
  * behind, or whose date has passed, says so in one line with the way to adjust it. The first day shows the goal and
  * today's first steps in the rail, or the offer to build a plan. A new learner who has not seen the setup yet is sent to
  * it. Every state comes from the Home request: the plan's status, dates and weeks, and today's XP.
@@ -326,8 +326,7 @@ const planNotice = computed(() => {
   return moved ? t('studentHome.behindPlanDate', { date: moved }) : t('studentHome.behindPlanNoDate')
 })
 
-/** "Today's plan" while a plan runs; plain "Today" without one or after its date. */
-const todayTitle = computed(() => (planRunning.value ? t('studentHome.todaysPlan') : t('studentHome.today')))
+const todayTitle = computed(() => (planRunning.value ? t('common.dailyGoal') : t('studentHome.today')))
 
 function xiaomeiItem(first: boolean): TimelineItem {
   return {
@@ -341,7 +340,7 @@ function xiaomeiItem(first: boolean): TimelineItem {
 
 /**
  * The first day with a plan: Then · a practice set of the focus, Anytime · Xiaomei, Optional · the plan's class.
- * Any other day: Then · mistakes to fix, Anytime · Xiaomei. The next lesson is the big card.
+ * Any other day: Then · Revision, Anytime · Xiaomei. The next lesson is the big card.
  */
 const todayItems = computed<TimelineItem[]>(() => {
   const value = home.value
@@ -375,17 +374,17 @@ const todayItems = computed<TimelineItem[]>(() => {
       })
     }
   } else {
-    const mistakes = value.today.mistakesWaiting
-    if (mistakes > 0) {
-      const review = mistakesReview(mistakes)
+    const waiting = value.today.mistakesWaiting
+    if (waiting > 0) {
+      const review = revisionSessionInfo(waiting)
       items.push({
-        key: 'mistakes',
+        key: 'revision',
         when: t('studentHome.then'),
-        title: t('studentHome.fixMistakes', { count: review.count }, review.count),
-        // S3.01: where the review is, what it takes and pays, as the Practice tab's Mistakes footer says it.
+        title: t('studentHome.reviewItems', { count: review.count }, review.count),
+        // S3.01: where the review is, what it takes and pays, as the Practice tab's Revision footer says it.
         meta: t('studentHome.fixMeta', {
           minutes: review.minutes,
-          reward: t('common.mistakeReward', { xp: review.xp }),
+          reward: t('common.revisionReward', { xp: review.xp }),
         }),
         action: { label: t('studentHome.startReview'), to: { name: 'student-practice-review' } },
       })

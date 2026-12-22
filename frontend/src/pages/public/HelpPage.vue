@@ -89,13 +89,14 @@
           </RouterLink>
           <p v-if="mailPaused" class="callout" role="status">{{ t('help.paused') }}</p>
           <!-- The toast announces the send; the card keeps the confirmation where the form was. -->
-          <template v-if="sentEmail !== null">
+          <template v-if="receipt">
             <div class="help-sent" data-testid="help-sent">
               <span class="seal help-sent-seal" aria-hidden="true"><IconGlyph name="check" :size="20" /></span>
               <div class="row-list-copy">
                 <h3 class="card-title">{{ t('help.sentTitle') }}</h3>
-                <p v-if="mailAvailable">{{ t('help.sentCopy', { email: sentEmail }) }}</p>
-                <p v-else>{{ sentEmail }}</p>
+                <span class="type-caption">{{ t('help.requestNumber', { number: receipt.number }) }}</span>
+                <p v-if="mailAvailable">{{ t('help.sentCopy', { email: receipt.email }) }}</p>
+                <p v-else>{{ receipt.email }}</p>
               </div>
             </div>
             <div class="form-actions">
@@ -219,7 +220,7 @@ import { helpMessages } from '@/plugins/helpMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { appLocale } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
-import type { SupportTopic, VisitorSupportMessage } from '@/types/ops'
+import type { SupportRequestCreated, SupportTopic, VisitorSupportMessage } from '@/types/ops'
 import { isNetworkError, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
@@ -367,10 +368,10 @@ const sendFailure = shallowRef<{ reason: unknown; payload: VisitorSupportMessage
   null,
 )
 const sendFailureAttempt = ref(0)
-const sentEmail = ref<string | null>(null)
+const receipt = ref<SupportRequestCreated | null>(null)
 const { leaveDialog } = useEditorLeaveGuard(
   (route) => route.name === 'help',
-  computed(() => sentEmail.value === null && Boolean(form.message.trim())),
+  computed(() => receipt.value === null && Boolean(form.message.trim())),
 )
 const sendButton = useTemplateRef<HTMLButtonElement>('sendButton')
 const sendAnotherButton = useTemplateRef<HTMLButtonElement>('sendAnotherButton')
@@ -423,7 +424,7 @@ async function submit(): Promise<void> {
   try {
     const answer = await submission.send(payload, (id) => publicApi.sendHelpMessage(payload, id))
     sendFailure.value = null
-    sentEmail.value = answer.email
+    receipt.value = answer
     // Said where the visitor is looking, whatever part of the page is in view (a search may have shortened it).
     showToast(t(mailAvailable.value ? 'help.sentToast' : 'help.sentTitle'))
   } catch (reason) {
@@ -436,7 +437,7 @@ async function submit(): Promise<void> {
   } finally {
     sending.value = false
   }
-  if (sentEmail.value !== null) {
+  if (receipt.value !== null) {
     // The form made way for the confirmation in the same card; move focus to the next step only if focus was inside
     // the contact card or dropped to body (never steal focus if the visitor moved elsewhere while sending).
     await nextTick()
@@ -454,7 +455,7 @@ async function submit(): Promise<void> {
 /** Back to the form, in the same place: the address and topic stay, the message starts empty. */
 async function sendAnother(): Promise<void> {
   hideToast()
-  sentEmail.value = null
+  receipt.value = null
   form.message = ''
   await nextTick()
   messageInput.value?.focus()

@@ -63,7 +63,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PracticeCatalog {
 
-    /** Max distractor meanings included alongside the right meaning in Mistakes review choice questions. */
+    /** Max distractor meanings included alongside the right meaning in Revision choice questions. */
     private static final int CHOICE_DECOYS = 3;
 
     private final EntityManager entityManager;
@@ -108,12 +108,28 @@ public class PracticeCatalog {
     }
 
     /**
-     * A flashcard as the Mistakes review asks it once the learner marked it "Still learning": what the word means,
+     * How Revision presents a flashcard once the learner marked it "Still learning": what the word means,
      * among up to 3 other meanings of its set (in a stable mixed order), with its Chinese read aloud.
      */
     public static GradableItem flashcardQuestion(SetContent content, Item card) {
-        return meaningQuestion(card.data(), content.items().stream().map(other -> other.data().meaning()),
+        return meaningQuestion(card.data(), flashcardDistractors(card.data(), content.items().stream().map(Item::data).toList()),
                 card.key().hashCode(), card.data().hanzi());
+    }
+
+    // Revision shows only the word and its pinyin. An example on the back cannot disambiguate two senses
+    // of the same prompt. Also exclude those senses when they reappear on a different card as a synonym.
+    private static Stream<String> flashcardDistractors(PracticeItemDto prompt, List<PracticeItemDto> cards) {
+        String word = LearnAnswers.normalize(prompt.hanzi());
+        String pinyin = LearnAnswers.normalize(prompt.pinyin());
+        Set<String> accepted = new HashSet<>();
+        for (PracticeItemDto other : cards) {
+            if (word.equals(LearnAnswers.normalize(other.hanzi()))
+                    && pinyin.equals(LearnAnswers.normalize(other.pinyin()))) {
+                accepted.add(LearnAnswers.normalize(other.meaning()));
+            }
+        }
+        return cards.stream().map(PracticeItemDto::meaning)
+                .filter(meaning -> !accepted.contains(LearnAnswers.normalize(meaning)));
     }
 
     /** Flashcards and matching use the first three distinct distractors, shuffled with the right answer. */
@@ -242,13 +258,17 @@ public class PracticeCatalog {
         Set<String> meanings = new HashSet<>();
         for (PracticeItemDto card : request.items()) {
             String meaning = LearnAnswers.normalize(card.meaning());
-            if (card.hanzi() == null || meaning.isEmpty()) {
+            if (LearnAnswers.normalize(card.hanzi()).isEmpty() || meaning.isEmpty()) {
                 throw new ResponseStatusException(BAD_REQUEST, "Every card needs Chinese and a meaning.");
             }
             meanings.add(meaning);
         }
         if (meanings.size() < 2) {
             throw new ResponseStatusException(BAD_REQUEST, "Add at least 2 cards with different meanings.");
+        }
+        if (request.items().stream().anyMatch(card -> flashcardDistractors(card, request.items()).findAny().isEmpty())) {
+            throw new ResponseStatusException(BAD_REQUEST,
+                    "Add a different word and meaning so each card has a wrong option for Revision.");
         }
     }
 
@@ -539,7 +559,7 @@ public class PracticeCatalog {
         words.add(data.hanzi());
         distinctTiles(data.distractors()).stream()
                 .filter(decoy -> !LearnAnswers.matches(decoy, data.hanzi())).forEach(words::add);
-        // Only the answer has pinyin, so showing it on the choices would give away the answer in Mistakes.
+        // Only the answer has pinyin, so showing it on the choices would give away the answer in Revision.
         return new GradableItem(AnswerKind.CHOICE, LearnQuestionType.HANZI, null, data.hanzi(), data.pinyin(),
                 data.meaning(), null, shuffledChoices(words, seed), List.of(), data.hanzi(), null);
     }

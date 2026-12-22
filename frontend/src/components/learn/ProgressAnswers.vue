@@ -13,9 +13,9 @@
         <RouterLink
           v-if="hasWrongAnswers"
           class="btn btn-secondary btn-sm"
-          :to="{ name: 'student-practice', params: { type: 'mistakes' } }"
+          :to="{ name: 'student-practice', params: { type: 'revision' } }"
         >
-          {{ t('common.reviewMistakes') }}
+          {{ t('common.openRevision') }}
         </RouterLink>
       </dd>
     </div>

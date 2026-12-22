@@ -70,4 +70,4 @@ app:
       deployment-id: ""
   email:
     enabled: false
-    password-reset-base-url: http://localhost:5174/reset-password
+    password-reset-base-url: http://localhost:5175/reset-password

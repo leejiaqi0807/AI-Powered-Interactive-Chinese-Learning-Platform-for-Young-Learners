@@ -205,7 +205,7 @@ describe('AnswerPlayer', () => {
   })
 
   describe('Listening', () => {
-    it('checks only once the student says how sure they are; wrong and sure leads the Mistakes list', async () => {
+    it('checks only once the student says how sure they are; wrong and sure leads the Revision list', async () => {
       api.check.mockResolvedValue(
         answerCheck({
           correct: false,
@@ -237,7 +237,7 @@ describe('AnswerPlayer', () => {
       expect(bar.classes()).toContain('is-wrong')
       expect(bar.text()).toContain('Not quite, and you were sure.')
       expect(bar.text()).toContain('一杯茶')
-      expect(bar.text()).toContain('It goes to the top of your Mistakes list.')
+      expect(bar.text()).toContain('It goes to the top of your Revision list.')
       expect(bar.text()).toContain('Chá is tea.')
       expect(bar.text()).not.toContain('XP')
     })
@@ -310,11 +310,11 @@ describe('AnswerPlayer', () => {
         expect.any(String),
         'set-v1',
       )
-      // Both answered, and nothing went to Mistakes: the done card says so.
-      expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 2, mistakes: 0 } })
+      // Both answered, and nothing went to Revision: the done card says so.
+      expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 2, revisionItems: 0 } })
     })
 
-    it('counts every check that went to Mistakes, and the first answers given, for the done card', async () => {
+    it('counts every check that went to Revision, and the first answers given, for the done card', async () => {
       api.check
         .mockResolvedValueOnce(answerCheck({ correct: false, correctAnswer: 'Menu' }))
         .mockResolvedValueOnce(answerCheck({ correct: false, correctAnswer: 'Menu' }))
@@ -325,7 +325,7 @@ describe('AnswerPlayer', () => {
       await wrapper.get('[data-testid="answer-guess"]').trigger('click')
       await flushPromises()
       expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('It was Menu')
-      expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('It’s on your Mistakes list.')
+      expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('It’s on your Revision list.')
       await wrapper.get('[data-testid="continue"]').trigger('click')
       // A skip whose audio played (here: there is none to play) is a mistake too.
       await wrapper.get('[data-testid="option-0"]').trigger('click')
@@ -344,7 +344,7 @@ describe('AnswerPlayer', () => {
       await wrapper.get('[data-testid="continue"]').trigger('click')
       await flushPromises()
 
-      expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 1, mistakes: 2 } })
+      expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 1, revisionItems: 2 } })
     })
 
     it('honors server effectiveConfidence when an earlier abandoned-run hint downgrades Sure to Guess', async () => {
@@ -410,7 +410,7 @@ describe('AnswerPlayer', () => {
         expect(bar.get('.practice-feedback-title').text()).toBe('Skipped.')
         expect(bar.text()).toContain('It was 一杯茶 · yì bēi chá · a cup of tea')
         expect(bar.get('.practice-feedback-note').text()).toBe('The audio didn’t play, so it isn’t counted.')
-        expect(bar.text()).not.toContain('Mistakes')
+        expect(bar.text()).not.toContain('Revision')
 
         await wrapper.get('[data-testid="continue"]').trigger('click')
         await flushPromises()
@@ -422,7 +422,7 @@ describe('AnswerPlayer', () => {
           expect.any(String),
           'set-v1',
         )
-        expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 0, mistakes: 0 } })
+        expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 0, revisionItems: 0 } })
       })
 
       it('says so with Retry when the speech fails before it starts; a skip counts again once Retry plays', async () => {
@@ -460,7 +460,7 @@ describe('AnswerPlayer', () => {
           expect.any(String),
           'set-v1',
         )
-        expect(wrapper.get('.practice-feedback-note').text()).toBe('It’s on your Mistakes list.')
+        expect(wrapper.get('.practice-feedback-note').text()).toBe('It’s on your Revision list.')
       })
 
       it('does not take a line cut off by the next one for audio that failed', async () => {
@@ -615,6 +615,16 @@ describe('AnswerPlayer', () => {
       await enterSpelling(wrapper, 'xiexi')
       expect(wrapper.text()).toContain('“xiexi” has no match for this prompt. Try the pinyin for the given meaning.')
       expect(wrapper.find('[data-testid="candidates"]').exists()).toBe(false)
+    })
+
+    it('keeps additional candidates clickable without advertising a two-digit shortcut', async () => {
+      api.candidates.mockResolvedValue(Array.from('一二三四五六七八九十'))
+      const wrapper = await mountPlayer(AnswerPlayer, typingSet)
+      await enterSpelling(wrapper, 'shi')
+      expect(wrapper.findAll('.practice-candidate-key')).toHaveLength(9)
+      const tenth = wrapper.get('[data-testid="candidate-9"]')
+      await tenth.trigger('click')
+      expect(tenth.attributes('aria-pressed')).toBe('true')
     })
 
     it('looks up authored pinyin up to the full 200-character limit', async () => {

@@ -101,7 +101,7 @@
           <section class="admin-ai-exchange" :aria-label="t('adminAi.exchangeLabel')">
             <div class="admin-ai-said admin-ruled">
               <h3 class="admin-meta">{{ t(snapshotLabels.prompt) }}</h3>
-              <p class="is-strong">{{ selected.promptSnapshot || t('adminAi.notAttached') }}</p>
+              <p class="is-strong">{{ reportPrompt(selected) || t('adminAi.notAttached') }}</p>
             </div>
             <div class="admin-ai-said admin-ruled">
               <h3 class="admin-meta">{{ t(snapshotLabels.answer) }}</h3>
@@ -225,6 +225,7 @@ import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
+import { reportPrompt } from '@/utils/reportPrompt'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 

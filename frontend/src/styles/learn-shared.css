@@ -1,4 +1,4 @@
-/* Shared Learn exercise primitives used across Learn, Lesson player, Practice, Mistakes review, Level check,
+/* Shared Learn exercise primitives used across Learn, Lesson player, Practice, Revision, Level check,
    and Setup: DailyGoalMeter, ListenButtons, RankUpDialog, QuestionStage, sentence tiles, CheckBar, and finished stats. */
 
 /* Daily goal meter: rail block (Learn) and inline strip (Practice). */
@@ -163,7 +163,7 @@
   fill: var(--color-accent-500);
 }
 
-/* Question stage (lesson player, mistakes review, Practice listening and sentences, level check). */
+/* Question stage (lesson player, Revision, Practice listening and sentences, level check). */
 .learn-question {
   display: grid;
   gap: var(--space-6);
@@ -428,7 +428,7 @@
   line-height: var(--line-height-normal);
 }
 
-/* The figures of a finished lesson, and of a finished mistakes review: each label under its figure, side by side. */
+/* The figures of a finished lesson, and of a finished Revision session: each label under its figure, side by side. */
 .learn-done-stats {
   display: flex;
   justify-content: center;

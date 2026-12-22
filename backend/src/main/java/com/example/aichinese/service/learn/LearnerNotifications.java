@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * The learners' in-app notifications (S3.09): a rank reached, a new Practice set, an updated class lesson, the evening
- * daily-goal reminder and the weekly mistakes reminder ({@link LearnerReminderJobs} sends the last two). Each is written
+ * daily-goal reminder and the weekly Revision reminder ({@link LearnerReminderJobs} sends the last two). Each is written
  * after the caller's transaction commits and never fails it ({@link NotificationService#safeCreateNotification}); the
  * texts are stored in English and translated by the notifications catalogue (serverMessageRows/notifications.ts).
  */
@@ -27,13 +27,13 @@ public class LearnerNotifications {
 
     /** "New in Practice" goes to the learners who earned XP in this many days, today included. */
     private static final int ACTIVE_DAYS = 30;
-    /** The mistakes reminder's time estimate: a waiting mistake takes about half a minute to fix. */
+    /** Allow half a minute for each item on the Revision list. */
     private static final int MISTAKES_PER_MINUTE = 2;
     private static final String RANK_TARGET = "RANK";
     private static final String LESSON_TARGET = "LESSON";
     private static final String PROGRESS_PATH = "/student/progress";
     private static final String HOME_PATH = "/student/home";
-    private static final String MISTAKES_PATH = "/student/practice/mistakes";
+    private static final String REVISION_PATH = "/student/practice/revision";
 
     private final NotificationService notificationService;
     private final PointsTransactionRepository pointsTransactionRepository;
@@ -73,9 +73,9 @@ public class LearnerNotifications {
     public static Notification mistakesToReviewDraft(long waiting) {
         long minutes = Math.ceilDiv(waiting, MISTAKES_PER_MINUTE);
         return NotificationService.draft(NotificationType.MISTAKES_TO_REVIEW,
-                "Mistakes to review",
-                "You have " + waiting + " mistakes saved. Fixing them takes about " + minutes + " minutes.",
-                null, null, MISTAKES_PATH);
+                "Revision reminder",
+                "You have " + waiting + " items to review. Allow about " + minutes + " minutes.",
+                null, null, REVISION_PATH);
     }
 
     /** "You reached Rank 3": the learner's XP passed the threshold of {@code rank}. Opens Progress. */

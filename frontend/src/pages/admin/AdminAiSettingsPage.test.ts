@@ -145,6 +145,18 @@ describe('AdminAiSettingsPage', () => {
     expect(api.updateSettings).toHaveBeenCalledTimes(1)
   })
 
+  it('retries the last-change lookup without replacing a local settings draft', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('textarea').setValue('Still editing.')
+    api.settings.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...SETTINGS, lastChangedBy: 'Mira' })
+    wrapper.getComponent({ name: 'AdminHintRules' }).vm.$emit('saved', 'Hint rules saved.')
+    await flushPromises()
+    await wrapper.get('.admin-ai-settings-foot .admin-meta button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.admin-ai-settings-foot').text()).toContain('Mira')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Still editing.')
+    expect(api.updateSettings).not.toHaveBeenCalled()
+  })
   it('updates the shared change history after a hint save without replacing the open settings draft or its revision', async () => {
     const wrapper = await mountPage()
     await wrapper.get('textarea').setValue('My draft.')

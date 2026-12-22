@@ -29,7 +29,7 @@ import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
 
 import jakarta.persistence.EntityManager;
 
-/** Authoring validation and Mistakes-review question generation rules of {@link PracticeCatalog}. */
+/** Authoring validation and Revision-review question generation rules of {@link PracticeCatalog}. */
 class PracticeCatalogTests {
 
     private final DragDropItemRepository dragItems = mock(DragDropItemRepository.class);
@@ -77,6 +77,23 @@ class PracticeCatalogTests {
             List<String> repeatedTexts = repeated.get(index).gradable().options().stream().map(ChoiceOptionDto::text).toList();
             assertThat(texts).hasSize(4).contains(item.data().meaning()).doesNotHaveDuplicates().isEqualTo(repeatedTexts);
         }
+    }
+
+    @Test
+    void revisionNeverUsesAnotherMeaningOfTheSameFlashcardPromptAsADistractor() {
+        Item flower = new Item("1", PracticeItemDto.word("花", "huā", "flower"), null);
+        Item spend = new Item("2", PracticeItemDto.word("花", "Huā", "to spend"), null);
+        Item synonym = new Item("3", PracticeItemDto.word("花费", "huāfèi", "To spend!"), null);
+        Item water = new Item("4", PracticeItemDto.word("水", "shuǐ", "water"), null);
+        SetContent content = new SetContent(List.of(flower, spend, synonym, water), null, null);
+        assertThat(PracticeCatalog.flashcardQuestion(content, flower).options())
+                .extracting(ChoiceOptionDto::text).containsExactlyInAnyOrder("flower", "water");
+        assertThat(PracticeCatalog.flashcardQuestion(content, spend).options())
+                .extracting(ChoiceOptionDto::text).containsExactlyInAnyOrder("to spend", "water");
+        var ambiguous = new PracticeSetRequest("Flowers", LearningStage.GUIDED, 1,
+                List.of(flower.data(), spend.data(), synonym.data()), null, List.of());
+        assertHttpError(() -> catalog.update(new Flashcard(), ambiguous),
+                400, "Add a different word and meaning so each card has a wrong option for Revision.");
     }
 
     @Test

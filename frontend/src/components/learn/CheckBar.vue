@@ -77,7 +77,7 @@ import { hasHan } from '@/utils/cjkText'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 
 /**
- * The footer under a question of a lesson, the mistakes review and the level check: [Skip] left and [Check] right while
+ * The footer under a question of a lesson, Revision and the level check: [Skip] left and [Check] right while
  * answering, then a band with the verdict and why on the left and [Continue] on the right. The right option is marked
  * in place on the question, so the band does not repeat it; only an answer that cannot be marked there (a sentence
  * built from tiles, `answerLine`) is written under the title. The verdict is announced; Continue takes the focus unless the learner moved it, so
@@ -90,7 +90,7 @@ interface Props {
   /** A short line between the buttons while answering, without a `middle` slot: the keys, or a checkpoint's rule. */
   hint?: string
   continueLabel?: string
-  /** The verdict line of a right answer ("Correct!" in the Mistakes review); by default "Nice!". */
+  /** The verdict line of a right answer ("Correct!" in Revision); by default "Nice!". */
   correctTitle?: string
   /** The verdict line of a wrong answer ("Almost!" in the level check); by default "Not quite.". */
   wrongTitle?: string
@@ -100,7 +100,7 @@ interface Props {
   skipped?: boolean
   /** Writes the right answer under the title ("Correct answer: …"): for an answer the question cannot mark in place. */
   answerLine?: boolean
-  /** A line after the explanation: what happens to the question now ("It stays on your Mistakes list."). */
+  /** A line after the explanation: what happens to the question now ("It stays on your Revision list."). */
   note?: string
 }
 

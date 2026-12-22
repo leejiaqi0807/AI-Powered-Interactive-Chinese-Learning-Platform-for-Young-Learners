@@ -1,13 +1,13 @@
 <template>
   <div class="page-stack practice-page">
-    <h1 class="sr-only">{{ t('nav.practice') }}</h1>
+    <h1 class="sr-only">{{ view === 'revision' ? t('practice.revisionTitle') : t('nav.practice') }}</h1>
     <RouteTabs :tabs="tabs" :label="t('practice.tabsLabel')" />
     <!-- Holds its line while today's numbers load, so the stage does not jump. -->
     <div class="practice-goal-line">
       <DailyGoalMeter v-if="today.data.value" strip :today="today.data.value" />
       <DataNotice :error="today.error.value" @retry="today.reload" />
     </div>
-    <PracticeMistakesPanel v-if="view === 'mistakes'" @total="listedMistakes = $event" />
+    <PracticeRevisionPanel v-if="view === 'revision'" @total="revisionCount = $event" />
     <PracticeTypeView v-else :key="view" :type="view" />
   </div>
 </template>
@@ -20,7 +20,7 @@ import { xpApi } from '@/api/learn'
 import DataNotice from '@/components/common/DataNotice.vue'
 import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
 import DailyGoalMeter from '@/components/learn/DailyGoalMeter.vue'
-import PracticeMistakesPanel from '@/components/learn/practice/PracticeMistakesPanel.vue'
+import PracticeRevisionPanel from '@/components/learn/practice/PracticeRevisionPanel.vue'
 import PracticeTypeView from '@/components/learn/practice/PracticeTypeView.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { progressVersion } from '@/composables/useProgressRefresh'
@@ -32,7 +32,7 @@ import '@/styles/learn-shared.css'
 import '@/styles/learn-practice.css'
 
 /**
- * Practice: the seven tabs (six activities and Mistakes), today's goal ("X / Y XP", then "Goal reached"), and one
+ * Practice: the seven tabs (six activities and Revision), today's goal ("X / Y XP", then "Goal reached"), and one
  * stage for the open tab. There is no hub: `/student/practice` opens the first tab.
  */
 const FIRST_TAB = PRACTICE_TYPES[0]!
@@ -42,11 +42,11 @@ const { t } = useLocalMessages({ practice: practiceMessages })
 
 const today = useResource(xpApi.today)
 // The filtered list includes its own account-wide total. A slower goal response may predate it.
-const listedMistakes = ref<number>()
+const revisionCount = ref<number>()
 
-const view = computed<'mistakes' | PracticeType>(() => {
+const view = computed<'revision' | PracticeType>(() => {
   const slug = route.params.type
-  if (slug === 'mistakes') return slug
+  if (slug === 'revision') return slug
   return PRACTICE_TYPES.find((type) => PRACTICE_ACTIVITIES[type].slug === slug) ?? FIRST_TAB
 })
 
@@ -61,19 +61,19 @@ const tabs = computed<RouteTab[]>(() => [
     }
   }),
   {
-    label: t('practice.mistakesTitle'),
-    to: { name: 'student-practice', params: { type: 'mistakes' } },
+    label: t('practice.revisionTitle'),
+    to: { name: 'student-practice', params: { type: 'revision' } },
     icon: 'retry',
-    count: listedMistakes.value ?? today.data.value?.mistakesWaiting,
+    count: revisionCount.value ?? today.data.value?.mistakesWaiting,
   },
 ])
 
-// Practice here (a finished set or a recorded mistake) changes today's goal, the streak and the mistakes waiting.
+// Practice here (a finished set or a recorded mistake) changes today's goal, the streak and the Revision count.
 watch(progressVersion, () => {
-  listedMistakes.value = undefined
+  revisionCount.value = undefined
   void today.reload()
 })
 watch(view, (next) => {
-  if (next === 'mistakes' || today.error.value !== null) void today.reload()
+  if (next === 'revision' || today.error.value !== null) void today.reload()
 })
 </script>

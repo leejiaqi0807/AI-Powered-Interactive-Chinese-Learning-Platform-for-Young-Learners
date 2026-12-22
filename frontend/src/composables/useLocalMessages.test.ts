@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { config, mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
@@ -15,6 +15,15 @@ function translationProbe(bundles: Parameters<typeof useLocalMessages>[0], keys:
 }
 
 describe('useLocalMessages', () => {
+  beforeEach(() => {
+    // These probes install their own translator with a deliberately small set of global messages.
+    const plugins = config.global.plugins
+    config.global.plugins = []
+    return () => {
+      config.global.plugins = plugins
+    }
+  })
+
   it('merges split namespaces in order without changing earlier translations', () => {
     const first = { nested: { title: 'Title', save: 'Save' }, action: 'Old' }
     const next = { nested: { save: 'Apply' }, action: { done: 'Done' } }

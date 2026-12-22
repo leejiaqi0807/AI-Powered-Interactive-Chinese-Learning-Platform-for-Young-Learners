@@ -56,9 +56,9 @@
         <RouterLink
           v-if="result.accuracy < 100"
           class="btn btn-secondary btn-lg"
-          :to="{ name: 'student-practice', params: { type: 'mistakes' } }"
+          :to="{ name: 'student-practice', params: { type: 'revision' } }"
         >
-          {{ t('common.reviewMistakes') }}
+          {{ t('common.openRevision') }}
         </RouterLink>
       </template>
       <template #end>

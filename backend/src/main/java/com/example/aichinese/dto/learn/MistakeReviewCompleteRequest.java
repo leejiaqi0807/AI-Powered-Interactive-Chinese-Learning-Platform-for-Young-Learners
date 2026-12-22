@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Size;
 
 /** The answers of a finished review; {@code questionId} is the mistake id. */
 public record MistakeReviewCompleteRequest(
-        @NotEmpty(message = "Answer at least one mistake before you finish the review.")
+        @NotEmpty(message = "Answer at least one question before you finish the review.")
         @Size(max = 50, message = "Too many answers.")
         List<@NotNull(message = "Question is required.") @Valid QuestionAnswerRequest> answers) {
 

@@ -64,7 +64,7 @@
         />
 
         <StatePanel
-          v-if="users.loading.value"
+          v-if="searchPending || users.loading.value"
           tone="loading"
           :title="t('adminUsers.loadingTitle')"
           :message="t('adminUsers.loadingHint')"
@@ -166,7 +166,7 @@
         ref="detailPanelRef"
         :selected-id="selectedId"
         :user="selectedUser"
-        :loading="detail.loading.value"
+        :loading="searchPending || detail.loading.value"
         :error="detail.error.value"
         :saving="saving"
         :access-error="deactivateOpen ? null : accessError"
@@ -254,6 +254,8 @@ const {
   clear: clearSearch,
   restore: restoreSearch,
 } = useDebouncedSearch(firstQueryText(route.query.q))
+// A pending search replaces the selected account. Do not offer status changes on the previous selection.
+const searchPending = computed(() => searchTerm.value.trim() !== keyword.value)
 const role = ref<UserRole | ''>(queryOption(route.query.role, USER_ROLES) ?? '')
 const account = ref<AccountFilter | ''>(queryOption(route.query.account, ACCOUNT_OPTIONS) ?? '')
 const page = ref(pageFromQuery(route.query.page))

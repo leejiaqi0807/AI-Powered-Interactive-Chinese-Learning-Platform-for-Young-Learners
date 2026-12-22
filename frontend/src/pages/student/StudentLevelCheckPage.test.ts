@@ -9,10 +9,12 @@ import type { RetakeResult } from '@/types/plan'
 
 const api = vi.hoisted(() => ({ overview: vi.fn(), retake: vi.fn(), next: vi.fn() }))
 const invalidateHintSettings = vi.hoisted(() => vi.fn())
+const notifyOtherTabs = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/plan', () => ({ planApi: { overview: api.overview, retake: api.retake } }))
 vi.mock('@/api/learn', () => ({ levelCheckApi: { next: api.next } }))
 vi.mock('@/composables/useHintSettings', () => ({ invalidateHintSettings }))
+vi.mock('@/composables/useProgressRefresh', () => ({ notifyOtherTabs }))
 
 import StudentLevelCheckPage from './StudentLevelCheckPage.vue'
 
@@ -35,6 +37,7 @@ describe('StudentLevelCheckPage', () => {
     api.retake.mockReset()
     api.next.mockReset()
     invalidateHintSettings.mockReset()
+    notifyOtherTabs.mockReset()
     api.overview.mockResolvedValue({ plan: planSummary() })
     // A test that leaves in the middle of the check uses only the first answer: the second must not reach the next test.
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(
@@ -67,6 +70,8 @@ describe('StudentLevelCheckPage', () => {
     const done = wrapper.get('[data-testid="level-check-done"]')
     expect(done.get('h2').text()).toBe('You’re still at HSK 1 (Basic)')
     expect(done.get('[data-testid="level-check-lead"]').text()).toBe('Your plan stays the same.')
+    expect(notifyOtherTabs).toHaveBeenCalledExactlyOnceWith('study')
+    expect(invalidateHintSettings).not.toHaveBeenCalled()
     // No scoring rules, and no way to a new goal: the plan is the same.
     expect(done.text()).not.toMatch(/\d of \d/)
     expect(wrapper.find('[data-testid="retake-new-goal"]').exists()).toBe(false)
@@ -105,6 +110,9 @@ describe('StudentLevelCheckPage', () => {
     const back = wrapper.get('[data-testid="back-to-plan"]')
     expect(back.classes()).toContain('btn-primary')
     expect(back.attributes('href')).toBe('/student/progress/plan?updated=level')
+    await newGoal.trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/progress/plan?edit=goal')
   })
 
   it('says the plan was rebuilt when the level went up but not yet to the target', async () => {
@@ -141,6 +149,9 @@ describe('StudentLevelCheckPage', () => {
 
     expect(api.retake).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="check-unavailable"]').text()).toContain('Your plan is unchanged')
+    await wrapper.get('[data-testid="check-unavailable"] a').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/progress/plan')
   })
 
   it('keeps the plan when too few questions remain after a submitted answer', async () => {
@@ -164,7 +175,9 @@ describe('StudentLevelCheckPage', () => {
   it('asks before leaving in the middle of the check: the level stays and the answers are not saved', async () => {
     const { wrapper, router } = await mountPage()
 
-    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    const close = wrapper.get('[data-testid="focus-close"]')
+    expect(close.text()).toBe('Skip level check')
+    await close.trigger('click')
     const dialog = wrapper.get('[data-testid="confirm-dialog"]')
     expect(dialog.text()).toContain('Leave the level check?')
     expect(dialog.text()).toContain('Your level stays HSK 1 (Basic). Answers from this try aren’t saved.')
@@ -173,6 +186,7 @@ describe('StudentLevelCheckPage', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-plan')
     expect(api.retake).not.toHaveBeenCalled()
+    expect(notifyOtherTabs).not.toHaveBeenCalled()
   })
 
   it('keeps checking after “Keep going”', async () => {
@@ -192,7 +206,10 @@ describe('StudentLevelCheckPage', () => {
     const { wrapper, router } = await mountPage()
     await answerOnce(wrapper)
 
-    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    const close = wrapper.get('[data-testid="focus-close"]')
+    expect(close.text()).toBe('')
+    expect(close.attributes('aria-label')).toBe('Leave the level check')
+    await close.trigger('click')
     await flushPromises()
 
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
@@ -263,12 +280,14 @@ describe('StudentLevelCheckPage', () => {
       expect.any(String),
     )
     expect(wrapper.text()).toContain('We couldn’t confirm whether your result was saved')
+    expect(notifyOtherTabs).not.toHaveBeenCalled()
     await wrapper.get('.state-panel button').trigger('click')
     await flushPromises()
 
     expect(api.retake).toHaveBeenCalledTimes(2)
     expect(api.retake.mock.calls[1]).toEqual(api.retake.mock.calls[0])
     expect(invalidateHintSettings).toHaveBeenCalledOnce()
+    expect(notifyOtherTabs).toHaveBeenCalledExactlyOnceWith('study')
     expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 2 (Survival)')
   })
 
@@ -297,7 +316,7 @@ describe('StudentLevelCheckPage', () => {
     await wrapper.get('.state-panel button').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('We couldn’t confirm whether your result was saved')
-    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="retake-check-plan"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(router.currentRoute.value.name).toBe('student-plan')
@@ -328,6 +347,7 @@ describe('StudentLevelCheckPage', () => {
     await flushPromises()
 
     expect(invalidateHintSettings).not.toHaveBeenCalled()
+    expect(notifyOtherTabs).not.toHaveBeenCalled()
   })
 
   it.each([400, 409] as const)(

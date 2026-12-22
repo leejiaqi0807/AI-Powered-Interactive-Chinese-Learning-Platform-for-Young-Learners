@@ -93,7 +93,7 @@ export const routes: readonly RouteRecordRaw[] = [
       {
         path: 'practice/review',
         name: 'student-practice-review',
-        component: () => import('@/pages/student/StudentMistakesReviewPage.vue'),
+        component: () => import('@/pages/student/StudentRevisionSessionPage.vue'),
         meta: { focus: true },
       },
       {
@@ -106,7 +106,12 @@ export const routes: readonly RouteRecordRaw[] = [
         }),
       },
       {
-        path: `practice/:type(${practiceSlugPattern}|mistakes)`,
+        // Old bookmarks and stored notifications still point to this path.
+        path: 'practice/mistakes',
+        redirect: { name: 'student-practice', params: { type: 'revision' } },
+      },
+      {
+        path: `practice/:type(${practiceSlugPattern}|revision)`,
         name: 'student-practice',
         component: () => import('@/pages/student/StudentPracticePage.vue'),
       },

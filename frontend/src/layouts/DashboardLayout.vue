@@ -71,7 +71,7 @@ const needsDay = () =>
   role.value === 'STUDENT' && auth.isAuthenticated && (!route.meta.focus || route.name === 'student-setup')
 usePlatformDay(rewardSummary, needsDay)
 useDashboardResume(() => auth.isAuthenticated && !route.meta.focus)
-// Sidebar badges (mistakes waiting, open AI reports and support requests) follow the same rhythm.
+// Sidebar badges (Revision items, open AI reports and support requests) follow the same rhythm.
 const navCountsResource = useResource(shellApi.navCounts, false)
 const latestNavCounts = computed(() =>
   navCountsResource.error.value || navCountsResource.loading.value ? null : navCountsResource.data.value,

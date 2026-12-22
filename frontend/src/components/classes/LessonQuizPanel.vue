@@ -121,7 +121,10 @@
 
     <div class="lesson-rail">
       <section v-if="pendingDraft && draftError" class="panel authoring-card">
-        <p role="alert">{{ draftError }} {{ t('lessonEditor.quiz.pendingDraft', { count: pendingDraft.length }) }}</p>
+        <p role="alert">
+          {{ discardReadFailed ? t('lessonEditor.quiz.discardReadFailed') : draftError }}
+          {{ t('lessonEditor.quiz.pendingDraft', { count: pendingDraft.length }) }}
+        </p>
         <div class="row-list-actions">
           <button
             ref="retryDraftButton"
@@ -130,9 +133,15 @@
             :disabled="working || !canEdit"
             @click="saveDraftQuestions"
           >
-            {{ t('common.retry') }}
+            {{ t(discardReadFailed ? 'lessonEditor.quiz.retrySave' : 'common.retry') }}
           </button>
-          <button type="button" class="btn btn-ghost btn-sm" :disabled="working" @click="discardDraft">
+          <button
+            ref="discardButton"
+            type="button"
+            class="btn btn-ghost btn-sm"
+            :disabled="working"
+            @click="discardDraft"
+          >
             {{ t('lessonEditor.quiz.discardRemaining') }}
           </button>
         </div>
@@ -253,6 +262,8 @@ const pendingDraft = ref<QuestionPayload[] | null>(null)
 const questionError = (reason: unknown) => resolveApiError(reason, t('lessonEditor.question.error'))
 const { failure: draftFailure, error: draftError } = useRequestFailure(questionError)
 const retryDraftButton = ref<HTMLButtonElement | null>(null)
+const discardButton = ref<HTMLButtonElement | null>(null)
+const discardReadFailed = ref(false)
 watch(
   () => pendingDraft.value !== null,
   (pending) => emit('draftPending', pending),
@@ -261,15 +272,37 @@ watch(
 
 function resetDraft(): void {
   pendingDraft.value = null
+  discardReadFailed.value = false
   draftFailure.value = null
   draftQuestion.reset()
 }
 
 async function discardDraft(): Promise<void> {
-  resetDraft()
-  await nextTick()
-  const target = draftPanel.value?.focusTarget() ?? (full.value ? hintsSwitch.value : addQuestionButton.value)
-  target?.focus()
+  if (!pendingDraft.value || working.value || !draftFailure.value) return
+  const reason = draftFailure.value.reason
+  await runBusyAction(
+    async (isCurrent) => {
+      // A missing receipt can hide a committed question or even the newly created quiz.
+      // Keep the retry key and the unsaved batch until the editor can show what was saved.
+      if (isWriteOutcomeUnknown(reason) || apiErrorStatus(reason) === 409) {
+        const fresh = await lessonEditorApi.get(props.editor.lessonId).catch(() => null)
+        if (!isCurrent()) return
+        if (!fresh) {
+          discardReadFailed.value = true
+          return
+        }
+        emit('updated', fresh)
+      }
+      resetDraft()
+      emit('notice', t('lessonEditor.quiz.draftDiscarded'))
+    },
+    {
+      focus: () =>
+        discardButton.value ??
+        draftPanel.value?.focusTarget() ??
+        (full.value ? hintsSwitch.value : addQuestionButton.value),
+    },
+  )
 }
 
 const busy = ref(false)
@@ -498,6 +531,7 @@ async function addDraftQuestions(draft: AiQuizGeneratorResponse): Promise<void> 
 async function saveDraftQuestions(): Promise<void> {
   const batch = pendingDraft.value
   if (!batch || busy.value || !canEdit.value) return
+  discardReadFailed.value = false
   const current = props.editor
   const firstAddedNumber = questions.value.length + 1
   await runBusyAction(

@@ -361,13 +361,13 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
   }
 }
 
-/** "Activity saved.", for a new set or an edit (draft or published); an edited set's details open again. */
+/** Keep the current list position. A new draft can be outside the current filters or page. */
 function onSaved(set: AdminPracticeSetDetail): void {
   const wasEditing = editor.value?.existing
   editor.value = null
   actionFailure.value = null
   showToast(t('adminLearning.activitySaved'))
-  if (wasEditing) openDetails(set, set)
+  if (wasEditing || hasFilters.value || displayedPage.value > 0) openDetails(set, set)
 }
 
 // Status changes run at once per set, without a question: each is easy to take back with the Undo in its toast.

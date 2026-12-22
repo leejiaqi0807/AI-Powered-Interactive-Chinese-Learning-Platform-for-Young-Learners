@@ -61,7 +61,8 @@
         data-testid="quiz-discarded"
       >
         <template #actions>
-          <RouterLink class="btn btn-primary" :to="discardedTarget">{{ t('common.openLesson') }}</RouterLink>
+          <!-- A fresh document can retry a failed lesson import cached by the current page. -->
+          <a class="btn btn-primary" :href="router.resolve(discardedTarget).href">{{ t('common.openLesson') }}</a>
         </template>
       </StatePanel>
       <ClassLoadError
@@ -97,7 +98,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'

@@ -193,6 +193,7 @@ describe('My requests', () => {
     expect(api.followUp).toHaveBeenCalledWith(101, 'More information', 102, expect.any(String), createdAt)
     expect(wrapper.get('form').isVisible()).toBe(false)
     expect(wrapper.get<HTMLTextAreaElement>('#ticket-draft').element.value).toBe('More information')
+    expect(wrapper.get<HTMLTextAreaElement>('#ticket-draft').element.readOnly).toBe(true)
     expect(wrapper.text()).toContain('This request is closed.')
   })
 

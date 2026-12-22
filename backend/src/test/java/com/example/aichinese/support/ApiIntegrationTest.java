@@ -11,13 +11,18 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.servlet.HandlerMapping;
 
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.AuditLog;
@@ -55,8 +60,29 @@ import com.fasterxml.jackson.databind.ObjectMapper;
         "DEFAULT_ADMIN_PASSWORD=" + LearningApiTestClient.ADMIN_PASSWORD
 })
 @AutoConfigureMockMvc
+@Import(ApiIntegrationTest.ApiEvidence.class)
 @ActiveProfiles("test")
 public abstract class ApiIntegrationTest {
+
+    /** Optional audit output. Log route templates only, never link tokens, credentials, payloads or query strings. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ApiEvidence {
+        @Bean
+        MockMvcBuilderCustomizer recordMatchedRoutes() {
+            return builder -> {
+                if (Boolean.getBoolean("audit.routes")) {
+                    builder.alwaysDo(result -> {
+                        var request = result.getRequest();
+                        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+                        if (pattern != null && pattern.toString().startsWith("/api/v1/") && !request.isAsyncStarted()) {
+                            System.out.printf("API_AUDIT %s %s %d%n", request.getMethod(), pattern,
+                                    result.getResponse().getStatus());
+                        }
+                    });
+                }
+            };
+        }
+    }
 
     @Autowired
     protected MockMvc mockMvc;

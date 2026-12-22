@@ -536,7 +536,7 @@ a.sidebar-status:hover {
   z-index: var(--z-sticky);
   display: grid;
   /* The label column is fixed per flow (a task sets --focus-label-width), capped so narrow viewports keep bar room. */
-  grid-template-columns: var(--control-height-md) minmax(0, 1fr) min(var(--focus-label-width, 96px), 45vw);
+  grid-template-columns: max-content minmax(0, 1fr) min(var(--focus-label-width, 96px), 45vw);
   align-items: center;
   gap: var(--space-4);
   max-width: var(--focus-bar-width);

@@ -38,19 +38,22 @@ export function nextPracticeType(type: PracticeType): PracticeType {
   return PRACTICE_TYPES[(index + 1) % PRACTICE_TYPES.length]!
 }
 
-export function mistakeSource(value: unknown) {
-  return queryOption(value, ['LEARN', 'PRACTICE'] as const) ?? null
+export function revisionSource(value: unknown) {
+  const source = typeof value === 'string' ? value.trim().toUpperCase() : value
+  // Null means all. An invalid or repeated source must not start a different review.
+  if (source == null || source === '' || source === 'ALL') return null
+  return queryOption(source, ['LEARN', 'PRACTICE'] as const)
 }
 
-/** The server's limit of one Mistakes review (MistakeService): a longer list reaches the review over several rounds. */
-export const MISTAKES_REVIEW_SIZE = 20
-/** XP for a review that clears at least one mistake, once a day (RewardRules.MISTAKES_REVIEW_XP). */
-const MISTAKES_REVIEW_XP = 10
-/** About half a minute a mistake, as the weekly mistakes reminder counts it (LearnerNotifications.mistakesToReviewDraft). */
-const MISTAKES_PER_MINUTE = 2
+/** The server's limit of one Revision session (MistakeService): a longer list reaches the review over several rounds. */
+export const REVISION_SESSION_SIZE = 20
+/** XP for a Revision session that clears at least one item, once a day (RewardRules.MISTAKES_REVIEW_XP). */
+const REVISION_XP = 10
+/** About half a minute per item, as in the weekly Revision reminder (LearnerNotifications.mistakesToReviewDraft). */
+const REVISION_ITEMS_PER_MINUTE = 2
 
-/** Size and estimated duration of the next review, and the reward for the first mistake cleared that day. */
-export function mistakesReview(waiting: number): { count: number; minutes: number; xp: number } {
-  const count = Math.min(waiting, MISTAKES_REVIEW_SIZE)
-  return { count, minutes: Math.ceil(count / MISTAKES_PER_MINUTE), xp: MISTAKES_REVIEW_XP }
+/** Size and estimated duration of the next review, and the reward for the first item cleared that day. */
+export function revisionSessionInfo(waiting: number): { count: number; minutes: number; xp: number } {
+  const count = Math.min(waiting, REVISION_SESSION_SIZE)
+  return { count, minutes: Math.ceil(count / REVISION_ITEMS_PER_MINUTE), xp: REVISION_XP }
 }

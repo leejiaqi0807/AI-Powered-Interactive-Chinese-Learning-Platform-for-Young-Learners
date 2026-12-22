@@ -18,7 +18,7 @@ import PracticeFeedback from './PracticeFeedback.vue'
 
 /**
  * The verdict on one answer, by how sure the student was: right and sure; right but guessed (it comes back once more
- * in this run); wrong though sure (it leads the Mistakes list); wrong while guessing; skipped; skipped because the audio
+ * in this run); wrong though sure (it leads the Revision list); wrong while guessing; skipped; skipped because the audio
  * did not play (not counted). The answer follows the title ("It was …" when it was not given); the note says what
  * happens next, then the explanation.
  */
@@ -50,7 +50,7 @@ const note = computed(() => {
   } else if (props.audioFailed) {
     parts.push(t('answer.audioNotCounted'))
   } else {
-    parts.push(props.check.effectiveConfidence === 'SURE' ? t('answer.topOfMistakes') : t('answer.onMistakes'))
+    parts.push(props.check.effectiveConfidence === 'SURE' ? t('answer.topOfRevisionList') : t('answer.onRevisionList'))
   }
   if (props.check.explanation) parts.push(props.check.explanation)
   return parts.join(' ')

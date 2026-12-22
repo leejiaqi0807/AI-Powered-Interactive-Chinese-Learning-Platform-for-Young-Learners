@@ -10,6 +10,7 @@ server:
   # Local profile is intentionally loopback-only so the built-in development
   # JWT fallback cannot be reached from other machines on the network.
   address: 127.0.0.1
+  port: 8081
 
 app:
   course-library:

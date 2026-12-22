@@ -17,7 +17,7 @@ public record EmailProperties(
         String passwordResetBaseUrl) {
 
     private static final String DEFAULT_FROM = "no-reply@example.com";
-    private static final String DEFAULT_RESET_URL = "http://localhost:5174/reset-password";
+    private static final String DEFAULT_RESET_URL = "http://localhost:5175/reset-password";
 
     private static final int MAX_FROM_LENGTH = 256;
     private static final int MAX_URL_LENGTH = 2048;

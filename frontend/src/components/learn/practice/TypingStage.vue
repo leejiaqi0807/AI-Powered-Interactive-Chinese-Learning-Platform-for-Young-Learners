@@ -41,7 +41,7 @@
         :data-testid="`candidate-${index}`"
         @click="choose(word)"
       >
-        <span class="practice-candidate-key" aria-hidden="true">{{ index + 1 }}</span>
+        <span v-if="index < 9" class="practice-candidate-key" aria-hidden="true">{{ index + 1 }}</span>
         <span class="hanzi">{{ word }}</span>
       </button>
     </div>

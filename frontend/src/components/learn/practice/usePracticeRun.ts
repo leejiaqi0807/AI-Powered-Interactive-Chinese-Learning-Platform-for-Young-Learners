@@ -82,16 +82,6 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
     })
   }
 
-  function checkPairs(answers: readonly PracticeItemAnswer[]): Promise<Map<string, boolean> | null> {
-    return submit(async () => {
-      const { correctByItem } = await checking.send(answers, (id) =>
-        practiceApi.checkPairs(set.id, answers, id, set.revision),
-      )
-      progressChanged(Object.values(correctByItem).includes(false) ? 'progress' : 'answers')
-      return new Map(Object.entries(correctByItem))
-    })
-  }
-
   function complete(answers: readonly PracticeItemAnswer[], strokeCount?: number): Promise<PracticeResult | null> {
     return submit(async () => {
       const result = await finishing.send([answers, strokeCount], (id) =>
@@ -115,5 +105,5 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
     }
   }
 
-  return { busy, locked, unconfirmedCompletion, error, clearError, check, checkPairs, complete, navigation }
+  return { busy, locked, unconfirmedCompletion, error, clearError, check, complete, navigation }
 }

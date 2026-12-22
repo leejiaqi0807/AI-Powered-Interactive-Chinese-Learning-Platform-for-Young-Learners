@@ -106,11 +106,11 @@ export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
     'Anda hanya {xp} XP lagi daripada matlamat hari ini.',
     '离今天的目标还差 {xp} XP。',
   ],
-  ['Mistakes to review', 'Kesilapan untuk diulang kaji', '待复习的错题'],
+  ['Revision reminder', 'Peringatan ulang kaji', '复习提醒'],
   [
-    'You have {count} mistakes saved. Fixing them takes about {minutes} minutes.',
-    'Anda ada {count} kesilapan yang disimpan. Membetulkannya mengambil masa kira-kira {minutes} minit.',
-    '你有 {count} 道错题待复习，改正它们大约需要 {minutes} 分钟。',
+    'You have {count} items to review. Allow about {minutes} minutes.',
+    'Anda ada {count} item untuk diulang kaji. Luangkan kira-kira {minutes} minit.',
+    '你有 {count} 题待复习，预计需要 {minutes} 分钟。',
   ],
 
   // Accounts (AdminUserService)

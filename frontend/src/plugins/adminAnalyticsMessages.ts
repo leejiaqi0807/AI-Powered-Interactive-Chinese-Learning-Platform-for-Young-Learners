@@ -112,7 +112,7 @@ export const adminAnalyticsMessages = {
     dayCount: '{day} · {count}',
     learning: '学习活动',
     activeStudents: '活跃学习者',
-    activeDefinition: '所选时段内，参与课时、测验、练习、获得 XP 的错题复习或成功使用 AI 辅导的学习者，每人只计一次。',
+    activeDefinition: '所选时段内，参与课时、测验、练习、获得 XP 的复习或成功使用 AI 辅导的学习者，每人只计一次。',
     activeOf: '{active} / {total}',
     lessonsCompleted: '完成的课时',
     quizAverage: '测验平均分',

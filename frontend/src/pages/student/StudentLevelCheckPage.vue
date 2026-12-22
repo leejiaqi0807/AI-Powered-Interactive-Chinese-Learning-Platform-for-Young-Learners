@@ -4,6 +4,7 @@
     <FocusTopBar
       :label="t('plan.check.label')"
       :close-label="t('plan.retake.leaveLabel')"
+      :close-text="phase.kind === 'checking' && planSummary ? t('plan.retake.skipCheck') : undefined"
       :close-disabled="phase.kind === 'saving'"
       :progress="progress"
       :progress-label="t('plan.retake.title')"
@@ -160,6 +161,7 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
+import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { planSetupBundle } from '@/plugins/planSetupMessages'
 import type { AppLanguage } from '@/types/api'
@@ -303,7 +305,11 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
     const saved = await retake.send([base, sent, token], locale.value, (language, id) =>
       planApi.retake(sent, language, token, base, id),
     )
-    if (saved.changed && version === getAuthSessionVersion()) invalidateHintSettings()
+    if (version === getAuthSessionVersion()) {
+      if (saved.changed) invalidateHintSettings()
+      // Even a same-level check replaces self-selection with assessed skills on the plan.
+      notifyOtherTabs('study')
+    }
     if (!stillCurrent()) return
     phase.value = { kind: 'done', result: saved }
   } catch (reason) {

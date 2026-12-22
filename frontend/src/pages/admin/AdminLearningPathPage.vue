@@ -69,17 +69,28 @@
             {{ t('common.questionCount', { count: formatNumber(questionTotal) }, questionTotal) }}
           </span>
         </h2>
-        <button
-          v-if="questions.loading.value || questions.error.value || questionRows.length"
-          class="btn btn-primary"
-          type="button"
-          :disabled="publishingId !== null"
-          data-testid="new-question"
-          @click="openQuestion(null)"
-        >
-          <IconGlyph name="plus" :size="16" />
-          <span>{{ t('adminLearning.newQuestion') }}</span>
-        </button>
+        <div v-if="questions.loading.value || questions.error.value || questionRows.length" class="btn-group">
+          <button
+            v-if="lastSavedId !== null && !questionRows.some((row) => row.id === lastSavedId)"
+            class="btn btn-secondary"
+            type="button"
+            :disabled="publishingId !== null"
+            data-testid="open-saved-question"
+            @click="openQuestion(lastSavedId)"
+          >
+            {{ t('adminLearning.openLastSaved') }}
+          </button>
+          <button
+            class="btn btn-primary"
+            type="button"
+            :disabled="publishingId !== null"
+            data-testid="new-question"
+            @click="openQuestion(null)"
+          >
+            <IconGlyph name="plus" :size="16" />
+            <span>{{ t('adminLearning.newQuestion') }}</span>
+          </button>
+        </div>
       </div>
       <DataNotice :error="questionActionError" />
 
@@ -273,6 +284,8 @@ function onUnitChanged(message: string): void {
 // One level check question, in a drawer (a null id is a new question)
 
 const questionId = ref<number | null>()
+// Questions are ordered by level and difficulty. Reopen an off-page save by ID with fresh server data.
+const lastSavedId = ref<number | null>(null)
 const questionsTableRef = ref<HTMLElement | null>(null)
 /** Why the last Publish of a row, or its Undo, failed (the page's notice: no drawer is open then). */
 const { failure: questionActionFailure, error: questionActionError } = useRequestFailure()
@@ -297,6 +310,7 @@ function openQuestion(id: number | null): void {
 // The list may predate another editor's change. Only undo a publication made by this save.
 function onQuestionSaved(question: LevelCheckQuestionDetail, previousStatus: PublishStatus | null): void {
   const published = question.status === 'PUBLISHED'
+  lastSavedId.value = question.id
   questionId.value = undefined
   questionActionFailure.value = null
   if (previousStatus !== 'PUBLISHED' && published) showPublished(question)

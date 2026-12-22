@@ -72,6 +72,7 @@ describe('normalizeAppRoute', () => {
     '/student/classes/7/lessons/9',
     '/student/classes/7/lessons/9/activities/flashcards/3',
     '/student/learn/lessons/12',
+    '/student/practice/revision',
     '/student/practice/mistakes',
     '/student/ai/voice',
     '/admin/content/classes/4',

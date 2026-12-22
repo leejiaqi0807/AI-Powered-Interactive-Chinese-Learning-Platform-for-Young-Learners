@@ -42,8 +42,8 @@ import com.example.aichinese.util.TextUtils;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Mistakes from Learn and Practice: recorded when a check finds a wrong answer, listed on the Mistakes tab and cleared
- * by the Mistakes review. A review clears the mistakes answered right and earns +10 XP once a day.
+ * Questions missed in Learn and Practice are saved to the Revision tab as soon as they are checked and cleared
+ * in Revision. A review clears the items answered right and earns +10 XP once a day.
  */
 @Service
 @RequiredArgsConstructor
@@ -274,7 +274,7 @@ public class MistakeService {
         }
         if (cleared > 0) {
             session.award(XpService.SOURCE_MISTAKES_REVIEW, session.sessionDay().toEpochDay(),
-                    RewardRules.MISTAKES_REVIEW_XP, "Mistakes review");
+                    RewardRules.MISTAKES_REVIEW_XP, "Revision");
         }
         var counts = mistakeRepository.countWaitingBySource(session.student().getId());
         return new MistakeReviewCompleteResponse(cleared, counts.all(), counts.learn(), counts.practice(),
@@ -283,9 +283,9 @@ public class MistakeService {
 
     private LearningMistake waitingMistake(StudentProfile student, Long mistakeId, Integer expectedWrongCount) {
         LearningMistake mistake = mistakeRepository.findByIdAndStudentIdAndClearedAtIsNull(mistakeId, student.getId())
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This mistake is not on your list any more."));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This item is no longer on your Revision list."));
         if (changed(mistake, expectedWrongCount)) {
-            throw new ResponseStatusException(CONFLICT, "This mistake changed. Reload your mistakes to continue.");
+            throw new ResponseStatusException(CONFLICT, "This item changed. Reload Revision to continue.");
         }
         return mistake;
     }

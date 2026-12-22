@@ -263,7 +263,7 @@ public class PracticeService {
     /**
      * Grades a finished run and records it; XP only the first time every item is right. A flashcard set is a review:
      * each card's answer is the learner's rating, "Got it" counts as right, a card still being learned becomes a
-     * mistake (asked in the Mistakes review as what the word means), and the first finished review pays the set's XP
+     * mistake (asked in Revision as what the word means), and the first finished review pays the set's XP
      * whatever the ratings.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)

@@ -6,7 +6,7 @@ import { testRouter } from '@/test/routes'
 import { type GuardAuthState, resolveNavigation } from './guard'
 
 function route(name: string, fullPath: string, meta: RouteMeta = {}, query: LocationQuery = {}) {
-  return { name, path: fullPath.split(/[?#]/, 1)[0]!, fullPath, meta, query, params: {} }
+  return { name, path: fullPath.split(/[?#]/, 1)[0]!, fullPath, meta, query, params: {}, hash: '' }
 }
 
 function authState(overrides: Partial<GuardAuthState> = {}): GuardAuthState {
@@ -24,16 +24,32 @@ const adminClass = route('admin-class', '/admin/content/classes/4', { roles: ['A
 
 describe('router role guard (FRAUTH11)', () => {
   it.each([
-    ['/Student/Practice/Mistakes', '/student/practice/mistakes', 'STUDENT'],
+    ['/Student/Practice/Revision', '/student/practice/revision', 'STUDENT'],
+    ['/Student/Practice/Mistakes', '/student/practice/revision', 'STUDENT'],
     ['/student/AI/Story', '/student/ai/story', 'STUDENT'],
     ['/admin/Content/classes/4/lessons/7/Quiz', '/admin/content/classes/4/lessons/7/quiz', 'ADMIN'],
   ] as const)('opens the intended tab for %s and preserves query and fragment case', async (input, path, role) => {
     const router = await testRouter('/')
     const auth = authState({ isAuthenticated: true, roles: [role] })
     router.beforeEach((to) => resolveNavigation(to, auth))
-    const suffix = '?source=LEARN#Review'
+    const suffix = '?source=LEARN&page=2#Review'
     await router.push(input + suffix)
     expect(router.currentRoute.value.fullPath).toBe(path + suffix)
+    expect(auth.bootstrap).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['mistakeId=7', 'revisionItemId=7'],
+    ['mistakeId', 'revisionItemId'],
+    ['mistakeId=bad', 'revisionItemId=bad'],
+    ['mistakeId=7&mistakeId=8', 'revisionItemId=7&revisionItemId=8'],
+    ['mistakeId=7&revisionItemId=8', 'revisionItemId=8'],
+  ])('normalises a single Revision bookmark with %s and preserves its list context', async (legacy, current) => {
+    const router = await testRouter('/')
+    const auth = authState({ isAuthenticated: true, roles: ['STUDENT'] })
+    router.beforeEach((to) => resolveNavigation(to, auth))
+    await router.push(`/student/practice/review?source=LEARN&page=2&${legacy}#Review`)
+    expect(router.currentRoute.value.fullPath).toBe(`/student/practice/review?source=LEARN&page=2&${current}#Review`)
     expect(auth.bootstrap).toHaveBeenCalledOnce()
   })
 

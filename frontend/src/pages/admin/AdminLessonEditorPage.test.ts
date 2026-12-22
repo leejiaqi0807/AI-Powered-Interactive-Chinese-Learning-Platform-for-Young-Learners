@@ -982,6 +982,9 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.find('[data-testid="open-publish"]').exists()).toBe(false)
     expect(wrapper.get<HTMLInputElement>('#lesson-title').element.disabled).toBe(true)
     expect(wrapper.get('.lesson-footer a').attributes('href')).toBe('/admin/content/classes/5')
+    await wrapper.get('.lesson-footer a').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/admin/content/classes/5')
   })
 
   it('says once that the lesson was just created, and takes that out of the address', async () => {

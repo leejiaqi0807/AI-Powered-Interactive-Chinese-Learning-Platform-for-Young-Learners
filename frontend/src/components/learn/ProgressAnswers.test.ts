@@ -62,19 +62,23 @@ describe('ProgressAnswers (Progress: answers and hints over the last seven days)
       'Lucky guesses 2',
       'Sure but wrong 1',
     ])
-    expect(answers.get('a').attributes('href')).toBe('/student/practice/mistakes')
+    expect(answers.get('a').text()).toBe('Open Revision')
+    expect(answers.get('a').attributes('href')).toBe('/student/practice/revision')
     expect(wrapper.text()).toContain('3 used')
     expect(wrapper.text()).toContain('Most in Listening')
+    await answers.get('a').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/practice/revision')
   })
 
   it('shows the first rated answer and its review link when it was a wrong guess', async () => {
     const wrapper = await mountAnswers(insights({ wrongGuesses: 1 }))
     const answers = wrapper.get('[data-testid="answers-this-week"]')
     expect(answers.text()).toContain('Guessed wrong 1')
-    expect(answers.get('a').attributes('href')).toBe('/student/practice/mistakes')
+    expect(answers.get('a').attributes('href')).toBe('/student/practice/revision')
   })
 
-  it('shows the answers row without a Review mistakes link when only lucky guesses were recorded', async () => {
+  it('shows the answers row without a Revision link when only lucky guesses were recorded', async () => {
     const wrapper = await mountAnswers(insights({ luckyGuesses: 2 }))
     const answers = wrapper.get('[data-testid="answers-this-week"]')
     expect(answers.text()).toContain('Lucky guesses 2')

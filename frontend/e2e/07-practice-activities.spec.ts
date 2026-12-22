@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { signInAmira } from './studentSupport'
-import { expect, expectLeaveStep, test } from './support'
+import { CONNECTION_RESET, expect, expectLeaveStep, test } from './support'
 
 async function openSet(page: Page, slug: string, title: string) {
   await signInAmira(page, '/student/practice/' + slug)
@@ -104,6 +104,11 @@ test('Drag and drop supports dragging, removing and replacing tiles before gradi
       await page.getByRole('button', { name: '学校', exact: true }).dragTo(answer)
       await cancelSwitch(page)
       await expect(answer).toContainText('学校')
+      await answer
+        .getByRole('button')
+        .dragTo(page.getByRole('group', { name: 'Word tiles' }), { targetPosition: { x: 1, y: 1 } })
+      await expect(answer.getByRole('button')).toHaveCount(0)
+      await page.getByRole('button', { name: '学校', exact: true }).click()
       await answer.getByRole('button').click()
     }
     for (const word of sentence.split(' ')) await page.getByRole('button', { name: word, exact: true }).click()
@@ -112,7 +117,10 @@ test('Drag and drop supports dragging, removing and replacing tiles before gradi
   await expect(page.getByTestId('set-done')).toContainText('4 of 4 sentences correct')
 })
 
-test('Tracing keeps the first character and requires the second one before completion', async ({ page }) => {
+test('Tracing keeps the first character and requires the second one before completion', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
   await openSet(page, 'tracing', 'Write 中文')
   const canvas = page.locator('canvas.tracing-pad-canvas')
   const done = page.getByTestId('tracing-done')
@@ -156,7 +164,10 @@ test('Tracing keeps the first character and requires the second one before compl
       [555, 251],
     ],
   ]
-  for (const [index, stroke] of strokes.entries()) {
+  const tools = page.locator('.practice-trace')
+  const undo = tools.getByRole('button', { name: 'Undo', exact: true })
+  const clear = tools.getByRole('button', { name: 'Clear', exact: true })
+  for (const [index, stroke] of [strokes[0]!, strokes[0]!, ...strokes].entries()) {
     await canvas.scrollIntoViewIfNeeded()
     const box = (await canvas.boundingBox())!
     for (const [point, [x, y]] of stroke.entries()) {
@@ -164,12 +175,26 @@ test('Tracing keeps the first character and requires the second one before compl
       if (!point) await page.mouse.down()
     }
     await page.mouse.up()
-    if (index === 3) {
+    if (index < 2) {
+      await expect(undo).toHaveAttribute('aria-disabled', 'false')
+      await (index === 0 ? undo : clear).click()
+      await expect(clear).toHaveAttribute('aria-disabled', 'true')
+      await expect(done).toBeDisabled()
+    }
+    if (index === 5) {
       await cancelSwitch(page)
       await expect(page.getByTestId('stroke-count')).toContainText('Character 2 of 2')
       await expect(done).toBeDisabled()
     }
   }
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route('**/api/v1/students/practice/tracing/sets', (route) => route.abort('connectionreset'), { times: 1 })
   await done.click()
-  await expect(page.getByTestId('set-done')).toContainText('中文 complete')
+  const result = page.getByTestId('set-done')
+  await expect(result).toContainText('中文 complete')
+  await page.getByRole('navigation', { name: 'Practice sets' }).getByRole('button', { name: 'Try again' }).click()
+  await expect(result).toContainText('中文 complete')
+  await page.getByTestId('practise-again').click()
+  await expect(page.getByTestId('stroke-count')).toContainText('Character 1 of 2')
+  await expect(done).toBeDisabled()
 })

@@ -45,7 +45,7 @@
           :data-testid="`option-${index}`"
           @click="answer = option.text"
         >
-          <span class="option-keycap" aria-hidden="true">{{ index + 1 }}</span>
+          <span v-if="index < 9" class="option-keycap" aria-hidden="true">{{ index + 1 }}</span>
           <span class="learn-option-text">
             <span v-if="option.mark === 'correct'" class="sr-only">{{ t('learn.correctAnswer') }} </span>
             <span v-else-if="option.mark === 'incorrect'" class="sr-only">{{ t('learn.notQuite') }} </span>
@@ -137,7 +137,7 @@ import ListenButtons from './ListenButtons.vue'
 import { isListeningQuestion } from './listeningQuestion'
 
 /**
- * One question of a lesson, the mistakes review, the level check or a Practice set: its instruction (written from the
+ * One question of a lesson, Revision, the level check or a Practice set: its instruction (written from the
  * question type, or the question's own wording), what it asks about (the word with its speaker and pinyin, the audio,
  * or the sentence to translate), and either answer rows with keycaps or word tiles to put in order. The answer is the
  * chosen option text, or the placed tiles separated by spaces. Only Chinese is marked `lang="zh-CN"`: an option or a

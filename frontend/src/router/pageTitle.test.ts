@@ -33,6 +33,20 @@ describe('localised browser tab titles (FRLANG02)', () => {
     expect(titleIn('zh-CN', 'landing')).toBe('MandarinSpark')
   })
 
+  it.each([
+    ['en', 'Revision', 'Practice'],
+    ['ms', 'Ulang kaji', 'Latihan'],
+    ['zh-CN', '复习', '练习'],
+  ] as const)('names both the Revision list and its player in %s', (language, revision, practice) => {
+    i18n.global.locale.value = language
+    applyDocumentTitle({ name: 'student-practice', params: { type: 'revision' } })
+    expect(document.title).toBe(`${revision} | MandarinSpark`)
+    applyDocumentTitle({ name: 'student-practice-review' })
+    expect(document.title).toBe(`${revision} | MandarinSpark`)
+    applyDocumentTitle({ name: 'student-practice', params: { type: 'matching' } })
+    expect(document.title).toBe(`${practice} | MandarinSpark`)
+  })
+
   it('names the selected account tab in the active language', () => {
     const registration = { name: 'auth', query: { tab: 'register' } }
     i18n.global.locale.value = 'en'

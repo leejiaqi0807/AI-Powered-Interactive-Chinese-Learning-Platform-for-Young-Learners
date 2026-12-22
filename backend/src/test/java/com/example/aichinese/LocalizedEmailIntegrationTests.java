@@ -117,7 +117,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         assertThat(reply.getText())
                 .startsWith("Try another browser.")
                 .contains("请登录查看或跟进工单 #" + number + "。")
-                .endsWith("http://localhost:5174/student/support?request=" + number);
+                .endsWith("http://localhost:5175/student/support?request=" + number);
         assertThat(notificationsOf(studentEmail)).singleElement().satisfies(note ->
                 assertThat(note.getTargetPath()).isEqualTo("/student/support?request=" + number));
     }
@@ -143,10 +143,10 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         assertThat(chineseReply.getText())
                 .startsWith("Please reset your password again.")
                 .contains("如需跟进请求 #" + chinese.getNumber() + "，请通过 MandarinSpark 联系表单留言。")
-                .endsWith("http://localhost:5174/help#contact");
+                .endsWith("http://localhost:5175/help#contact");
         assertThat(supportReplies(mailSender, unknownVisitor).getFirst().getText())
                 .contains("For more help with request #" + unknown.getNumber() + ", use the MandarinSpark contact form.")
-                .endsWith("http://localhost:5174/help#contact");
+                .endsWith("http://localhost:5175/help#contact");
     }
 
     /**

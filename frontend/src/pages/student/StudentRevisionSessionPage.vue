@@ -27,12 +27,20 @@
         heading-tag="h2"
         tone="empty"
         icon="correct"
-        :title="t(single ? 'learn.mistakeUnavailable' : 'learn.nothingToReview')"
-        :message="t(single || source ? 'learn.chooseMistake' : 'learn.nothingToReviewHint')"
+        :title="
+          t(
+            source === undefined
+              ? 'learn.reviewError'
+              : single
+                ? 'learn.revisionItemUnavailable'
+                : 'learn.nothingToReview',
+          )
+        "
+        :message="t(single || source !== null ? 'learn.chooseRevisionItem' : 'learn.nothingToReviewHint')"
         spacious
       >
         <template #actions>
-          <RouterLink class="btn btn-primary" :to="listRoute">{{ t('common.goToPractice') }}</RouterLink>
+          <RouterLink class="btn btn-primary" :to="listRoute">{{ t('common.openRevision') }}</RouterLink>
         </template>
       </StatePanel>
 
@@ -82,7 +90,7 @@
           :data-testid="index === 0 ? 'review-reload' : 'review-omit'"
           @click="recoverReview"
         >
-          {{ t(index === 0 ? 'learn.reloadMistakes' : isLast ? 'learn.finishReview' : 'learn.skipUnavailable') }}
+          {{ t(index === 0 ? 'learn.reloadRevision' : isLast ? 'learn.finishReview' : 'learn.skipUnavailable') }}
         </button>
       </div>
     </div>
@@ -135,7 +143,7 @@
         <QuestionHint
           :question="question"
           :hint="hint"
-          :report-context="`MISTAKE #${question.id}`"
+          :report-context="`REVISION #${question.id}`"
           @reported="showToast(t('aiSafety.reportSent'))"
         />
       </template>
@@ -166,7 +174,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
-import { mistakesApi } from '@/api/learn'
+import { revisionApi } from '@/api/learn'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -184,9 +192,9 @@ import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
-import { mistakeSource } from '@/config/practiceActivities'
+import { revisionSource } from '@/config/practiceActivities'
 import { learnBundle } from '@/plugins/learnMessages'
-import type { MistakeAnswer, QuestionAnswer } from '@/types/learn'
+import type { RevisionAnswer, QuestionAnswer } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
@@ -194,32 +202,33 @@ import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import '@/styles/learn-shared.css'
 
 /**
- * The mistakes review in focus mode: one waiting mistake at a time with where it came from (the lesson or set and the
+ * Revision in focus mode shows one item at a time with where it came from (the lesson or set and the
  * answer given, or a flashcard marked "Still learning"), the verdict after Check or Skip, SparkBot's hint once the
- * learner is stuck; leaving asks first once something is answered. The done screen leads with the XP, the mistakes
+ * learner is stuck; leaving asks first once something is answered. The done screen leads with the XP, the items
  * cleared and those left for later; a review that passes a rank opens the rank-up dialog.
  */
 const { t } = useLocalMessages({ learn: learnBundle })
 const { toast, showToast, openPage } = usePageNavigation()
 
 const route = useRoute()
-const source = computed(() => mistakeSource(route.query.source))
-const single = computed(() => route.query.mistakeId !== undefined)
-const mistakeId = computed(() => parseRecordId(route.query.mistakeId))
+const source = computed(() => revisionSource(route.query.source))
+const single = computed(() => route.query.revisionItemId !== undefined)
+const revisionItemId = computed(() => parseRecordId(route.query.revisionItemId))
 const listQuery = computed(() => ({
   source: source.value ?? undefined,
   page: pageQuery(pageFromQuery(route.query.page)),
 }))
 const listRoute = computed(() => ({
   name: 'student-practice',
-  params: { type: 'mistakes' },
+  params: { type: 'revision' },
   query: listQuery.value,
 }))
 const review = useResource(async () => {
-  if (!single.value) return mistakesApi.review(source.value)
-  return mistakeId.value ? mistakesApi.review(source.value, mistakeId.value) : null
+  if (source.value === undefined) return null
+  if (!single.value) return revisionApi.review(source.value)
+  return revisionItemId.value ? revisionApi.review(source.value, revisionItemId.value) : null
 })
-watch([source, single, mistakeId], () => {
+watch([source, single, revisionItemId], () => {
   if (route.name === 'student-practice-review') reloadBatch()
 })
 const reloadButton = ref<HTMLButtonElement | null>(null)
@@ -227,7 +236,7 @@ const doneHeading = ref<HTMLElement | null>(null)
 
 const questions = computed(() => review.data.value?.questions ?? [])
 // An outdated item can be omitted mid-run. Keep each answer paired with its original version.
-function withVersion(answer: QuestionAnswer): MistakeAnswer {
+function withVersion(answer: QuestionAnswer): RevisionAnswer {
   const position = questions.value.findIndex((item) => item.id === answer.questionId)
   return { ...answer, expectedWrongCount: review.data.value?.context[position]?.wrongCount }
 }
@@ -253,18 +262,18 @@ const {
   reset,
 } = useQuestionRun({
   questions,
-  grade: (answer) => mistakesApi.check(withVersion(answer)),
-  saveResult: (answers, key) => mistakesApi.complete(answers.map(withVersion), key),
+  grade: (answer) => revisionApi.check(withVersion(answer)),
+  saveResult: (answers, key) => revisionApi.complete(answers.map(withVersion), key),
   t,
   keysBlocked: (): boolean => leaveDialog.value.open || reviewOutdated.value,
-  loadHint: (id, position) => mistakesApi.hint(id, review.data.value, review.data.value?.context[position]?.wrongCount),
+  loadHint: (id, position) => revisionApi.hint(id, review.data.value, review.data.value?.context[position]?.wrongCount),
 })
 const { leaveDialog, askToLeave } = useEditorLeaveGuard(
   (target) =>
     target.name === 'student-practice-review' &&
-    mistakeSource(target.query.source) === source.value &&
-    (target.query.mistakeId !== undefined) === single.value &&
-    parseRecordId(target.query.mistakeId) === mistakeId.value,
+    revisionSource(target.query.source) === source.value &&
+    (target.query.revisionItemId !== undefined) === single.value &&
+    parseRecordId(target.query.revisionItemId) === revisionItemId.value,
   computed(() => !result.value && hasProgress()),
   savingResult,
 )
@@ -329,13 +338,13 @@ const doneTitle = computed(() => {
   return done && done.left === 0 && done.cleared > 0 ? t('learn.allFixed') : t('learn.reviewComplete')
 })
 
-/** Where the mistake came from: a flashcard still being learned, or the lesson or set and the answer given. */
+/** Where the item came from: a flashcard still being learned, or the lesson or set and the answer given. */
 const contextLine = computed(() => {
   const context = review.data.value?.context[index.value]
   if (!context) return ''
   if (context.stillLearning) return t('learn.markedStillLearning')
   const source = t(context.fromLearn ? 'learn.fromLearn' : 'learn.fromPractice', { title: context.sourceTitle })
-  // The server sends the last answer as the lesson and the Mistakes tab show it (Chinese tiles closed up).
+  // The server sends the last answer as the lesson and the Revision tab show it (Chinese tiles closed up).
   return context.yourAnswer
     ? `${source} · ${t('learn.youAnsweredLastTime', { answer: context.yourAnswer })}`
     : `${source} · ${t('learn.youSkippedLastTime')}`

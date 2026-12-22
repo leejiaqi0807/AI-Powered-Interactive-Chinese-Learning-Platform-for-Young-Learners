@@ -1,5 +1,5 @@
 /**
- * Types of the Learn module: the Learn path and lesson player, Practice, Mistakes, XP / daily goal / streak, the
+ * Types of the Learn module: the Learn path and lesson player, Practice, Revision, XP / daily goal / streak, the
  * Progress page, the level check and the admin Learning path and Practice library. They hold the fields of the backend
  * DTOs in `dto/learn` that the frontend reads.
  */
@@ -15,13 +15,13 @@ type UnitState = 'LOCKED' | 'ACTIVE' | 'DONE'
 export type LessonKind = 'LESSON' | 'BONUS' | 'REVIEW' | 'CHECKPOINT'
 type QuestionType = 'MEANING' | 'PINYIN' | 'HANZI' | 'LISTEN_CHOOSE' | 'LISTEN_BUILD' | 'TRANSLATE_BUILD'
 type AnswerKind = 'CHOICE' | 'BUILD'
-export type MistakeSource = 'LEARN' | 'PRACTICE'
+export type RevisionSource = 'LEARN' | 'PRACTICE'
 export type { PracticeType } from '@/config/practiceActivities'
 /** How sure the learner was when submitting an answer (Practice asks for Listening, Drag & Drop and Typing). */
 export type AnswerConfidence = 'GUESS' | 'SURE'
 /**
  * How a learner rated a flashcard, sent as the card's answer when the set is finished: a card still being learned
- * becomes a mistake, reviewed later as a multiple-choice question.
+ * goes to Revision as a multiple-choice question.
  */
 export type FlashcardRating = 'GOT_IT' | 'STILL_LEARNING'
 /** When hints are offered: after being stuck, only on request, or never (Account page). */
@@ -168,7 +168,7 @@ export interface Guidebook {
 }
 
 /**
- * Identifies a single play of a lesson, practice set or mistakes review. The player sends both fields with each
+ * Identifies a single play of a lesson, practice set or Revision session. The player sends both fields with each
  * hint request so the server can verify the run and count hints toward its allowance.
  */
 export interface HintRun {
@@ -199,11 +199,11 @@ export interface LessonResult {
   readonly xp: XpResult
 }
 
-// Mistakes
+// Revision
 
-export interface MistakeRow {
+export interface RevisionItem {
   readonly id: number
-  readonly source: MistakeSource
+  readonly source: RevisionSource
   readonly type: QuestionType | null
   readonly prompt: string | null
   readonly hanzi: string | null
@@ -216,19 +216,19 @@ export interface MistakeRow {
   readonly stillLearning: boolean
 }
 
-export interface MistakeList {
-  readonly page: PageResponse<MistakeRow>
+export interface RevisionList {
+  readonly page: PageResponse<RevisionItem>
   readonly all: number
   readonly learn: number
   readonly practice: number
 }
 
-export interface MistakeReview extends HintRun {
+export interface RevisionSession extends HintRun {
   readonly questions: readonly QuestionView[]
   readonly context: readonly {
     readonly sourceTitle: string
     readonly fromLearn: boolean
-    /** A new wrong answer reuses the same mistake ID and increments this count. */
+    /** A new wrong answer reuses the same Revision item ID and increments this count. */
     readonly wrongCount: number
     readonly yourAnswer: string | null
     /** A flashcard marked "Still learning" in Flashcards. */
@@ -236,11 +236,11 @@ export interface MistakeReview extends HintRun {
   }[]
 }
 
-export interface MistakeAnswer extends QuestionAnswer {
+export interface RevisionAnswer extends QuestionAnswer {
   readonly expectedWrongCount?: number
 }
 
-export interface MistakeReviewResult {
+export interface RevisionResult {
   readonly cleared: number
   readonly left: number
   /** Older saved operation receipts only contain the total. */

@@ -21,7 +21,7 @@ import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 /**
- * Answers given with how sure the student is (and what that does to Mistakes and the week's counts), hints by level
+ * Answers given with how sure the student is (and what that does to Revision and the week's counts), hints by level
  * and by the student's setting, and pinyin typing that only offers words for a complete spelling.
  */
 class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {

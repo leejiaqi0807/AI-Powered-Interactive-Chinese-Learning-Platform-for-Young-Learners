@@ -602,6 +602,9 @@ describe('AdminUsersPage', () => {
     expect(router.currentRoute.value.query.user).toBe('7')
 
     await wrapper.get('[data-testid="admin-users-search"]').setValue('Daniel')
+    expect(wrapper.find('[data-testid="admin-users-row"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-users-deactivate"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-users-detail"]').exists()).toBe(false)
     vi.advanceTimersByTime(300)
     await flushPromises()
     expect(router.currentRoute.value.query.user).toBeUndefined()

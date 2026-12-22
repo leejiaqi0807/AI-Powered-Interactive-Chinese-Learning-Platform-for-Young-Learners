@@ -104,6 +104,9 @@ describe('StudentProgressPage', () => {
     expect(wrapper.get('.progress-skills-foot a').attributes('href')).toBe(href)
     expect(wrapper.get('.progress-skill:last-child').text()).toContain('No activities')
     expect(wrapper.get('.progress-skill:last-child').text()).not.toContain('0%')
+    await wrapper.get('.progress-skills-foot a').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe(href)
   })
 
   it('does not send learners to an empty catalogue', async () => {
@@ -131,6 +134,9 @@ describe('StudentProgressPage', () => {
     expect(skills.text()).toContain('You’ve completed all available skill activities.')
     expect(skills.text()).not.toContain('Lowest completion rate')
     expect(skills.get('.progress-skills-foot a').attributes('href')).toBe('/student/practice')
+    await skills.get('.progress-skills-foot a').trigger('click')
+    await flushPromises()
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/practice/flashcards')
   })
 
   it('offers the first lesson when skills are empty without implying that practice does not count', async () => {

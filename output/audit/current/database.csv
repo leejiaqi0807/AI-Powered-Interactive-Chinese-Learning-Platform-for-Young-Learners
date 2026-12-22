@@ -1,0 +1,109 @@
+﻿Group,Check,Mismatches
+release4,Learners missing profiles,0
+release4,Multiple current confirmed plans,0
+release4,Reversed plan step weeks,0
+release4,Picked classes missing from their plan,0
+release4,Streaks inconsistent with learning dates,0
+release4,XP totals vs ledger,0
+release4,Duplicate XP keys,0
+release4,Invalid practice counts,0
+release4,Invalid error counts,0
+release4,Duplicate exercise keys,0
+release4,Unusable exercise keys,0
+release4,Duplicate class memberships,0
+release4,Class activity completions,0
+release4,Lesson completion timestamps,0
+release4,Quiz completion or score bounds,0
+release4,Question or option belongs to another record,0
+release4,Submitted scores vs answers,0
+release4,Quiz maximum vs question points,0
+release4,Duplicate open attempts,0
+release4,Notification read timestamps,0
+release4,AI report review timestamps,0
+release4,AI report decisions vs reviewer and note,0
+release4,Support requests missing messages,0
+release4,Support resolution timestamps,0
+release4,Support closure and follow-up state,0
+release4,Deleted accounts still active,0
+release4,Inactive accounts with live refresh tokens,0
+release4,Multiple pending email changes,0
+release4,Accepted invitations also cancelled,0
+release4,Setup status vs confirmed plan,0
+release4,Revision clears before latest miss,0
+release4,Class archive dates,0
+release4,Multiple open lesson revisions,0
+release4,Unpaired saved chat turns,0
+release4,Support requests with duplicate numbers,0
+release4,Committed operation receipts without a result,0
+connect8,Learners missing profiles,0
+connect8,Multiple current confirmed plans,0
+connect8,Reversed plan step weeks,0
+connect8,Picked classes missing from their plan,0
+connect8,Streaks inconsistent with learning dates,0
+connect8,XP totals vs ledger,0
+connect8,Duplicate XP keys,0
+connect8,Invalid practice counts,0
+connect8,Invalid error counts,0
+connect8,Duplicate exercise keys,0
+connect8,Unusable exercise keys,0
+connect8,Duplicate class memberships,0
+connect8,Class activity completions,0
+connect8,Lesson completion timestamps,0
+connect8,Quiz completion or score bounds,0
+connect8,Question or option belongs to another record,0
+connect8,Submitted scores vs answers,0
+connect8,Quiz maximum vs question points,0
+connect8,Duplicate open attempts,0
+connect8,Notification read timestamps,0
+connect8,AI report review timestamps,0
+connect8,AI report decisions vs reviewer and note,0
+connect8,Support requests missing messages,0
+connect8,Support resolution timestamps,0
+connect8,Support closure and follow-up state,0
+connect8,Deleted accounts still active,0
+connect8,Inactive accounts with live refresh tokens,0
+connect8,Multiple pending email changes,0
+connect8,Accepted invitations also cancelled,0
+connect8,Setup status vs confirmed plan,0
+connect8,Revision clears before latest miss,0
+connect8,Class archive dates,0
+connect8,Multiple open lesson revisions,0
+connect8,Unpaired saved chat turns,0
+connect8,Support requests with duplicate numbers,0
+connect8,Committed operation receipts without a result,0
+path7,Learners missing profiles,0
+path7,Multiple current confirmed plans,0
+path7,Reversed plan step weeks,0
+path7,Picked classes missing from their plan,0
+path7,Streaks inconsistent with learning dates,0
+path7,XP totals vs ledger,0
+path7,Duplicate XP keys,0
+path7,Invalid practice counts,0
+path7,Invalid error counts,0
+path7,Duplicate exercise keys,0
+path7,Unusable exercise keys,0
+path7,Duplicate class memberships,0
+path7,Class activity completions,0
+path7,Lesson completion timestamps,0
+path7,Quiz completion or score bounds,0
+path7,Question or option belongs to another record,0
+path7,Submitted scores vs answers,0
+path7,Quiz maximum vs question points,0
+path7,Duplicate open attempts,0
+path7,Notification read timestamps,0
+path7,AI report review timestamps,0
+path7,AI report decisions vs reviewer and note,0
+path7,Support requests missing messages,0
+path7,Support resolution timestamps,0
+path7,Support closure and follow-up state,0
+path7,Deleted accounts still active,0
+path7,Inactive accounts with live refresh tokens,0
+path7,Multiple pending email changes,0
+path7,Accepted invitations also cancelled,0
+path7,Setup status vs confirmed plan,0
+path7,Revision clears before latest miss,0
+path7,Class archive dates,0
+path7,Multiple open lesson revisions,0
+path7,Unpaired saved chat turns,0
+path7,Support requests with duplicate numbers,0
+path7,Committed operation receipts without a result,0

@@ -45,6 +45,12 @@ test('a learner and support exchange messages in the same ticket with email turn
   await notification.first().getByTestId('notification-open').click()
   const detail = page.getByTestId('admin-support-detail')
   await expect(detail).toContainText(subject)
+  const attachment = page.waitForEvent('popup')
+  await detail.getByRole('button', { name: /typing\.png/ }).click()
+  const image = await attachment
+  await expect(image.locator('img')).toBeVisible()
+  await expect.poll(() => image.locator('img').evaluate((element) => element.naturalWidth)).toBeGreaterThan(0)
+  await image.close()
   await detail.getByTestId('admin-support-reply').fill('Use the tone marks above the keyboard.')
   await sidebar(page).getByRole('link', { name: 'Audit log' }).click()
   const warning = await expectLeaveStep(page, 'Leave without saving?', 'Leave without saving', 'Keep editing')
