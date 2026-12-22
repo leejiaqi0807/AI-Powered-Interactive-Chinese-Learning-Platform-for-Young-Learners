@@ -13,7 +13,7 @@ test('visitors and learners can leave denied routes, an unavailable AI feature a
   await page.getByTestId('system-sign-in').click()
   await expect(page.getByTestId('login-submit')).toBeVisible()
   await page.goto('/reset-password')
-  await page.locator('.auth-switch a[href="/auth"]').click()
+  await page.locator('.auth-panel-top a[href="/auth"]').click()
   await expect(page.getByTestId('login-submit')).toBeVisible()
   await signInAmira(page)
   await page.goto('/admin/dashboard')

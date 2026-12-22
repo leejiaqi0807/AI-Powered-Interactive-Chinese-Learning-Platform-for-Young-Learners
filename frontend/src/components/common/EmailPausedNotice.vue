@@ -1,5 +1,5 @@
 <template>
-  <div class="callout" role="status">
+  <div class="callout is-warning" role="status">
     <IconGlyph name="mail" :size="16" />
     <span>{{ message || t('common.emailLinksPaused') }}</span>
     <button type="button" class="btn btn-link" :disabled="checking" :aria-busy="checking" @click="emit('check')">

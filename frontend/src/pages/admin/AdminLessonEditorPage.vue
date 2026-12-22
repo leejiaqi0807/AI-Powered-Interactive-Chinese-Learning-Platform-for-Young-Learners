@@ -13,6 +13,10 @@
             ]"
           />
         </template>
+        <!-- The other states are explained in the status line under the header, with their badge. -->
+        <template v-if="!statusText" #badge>
+          <StatusPill :label="t(`adminClasses.statuses.${editor.status}`)" :tone="contentStatusTone(editor.status)" />
+        </template>
         <template v-if="editor.classStatus !== 'ARCHIVED'" #actions>
           <button
             v-if="editor.status === 'ARCHIVED'"

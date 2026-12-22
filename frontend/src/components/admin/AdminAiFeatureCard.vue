@@ -135,7 +135,7 @@
     </p>
 
     <footer class="card-footer admin-ai-provider-foot">
-      <p class="admin-meta">{{ lastSaved }}</p>
+      <p v-if="lastSaved" class="admin-meta">{{ lastSaved }}</p>
       <template v-if="textLike">
         <button
           ref="testButton"
@@ -162,7 +162,7 @@
       </template>
       <button
         ref="saveButton"
-        class="btn btn-primary admin-ai-save"
+        class="btn btn-primary btn-sm admin-ai-save"
         type="submit"
         :disabled="!dirty || locked || conflict"
         :aria-busy="saving || undefined"

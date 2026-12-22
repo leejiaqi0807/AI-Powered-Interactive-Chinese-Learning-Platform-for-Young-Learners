@@ -152,25 +152,17 @@
             {{ t(mode.chooseLabelKey) }}
           </span>
           <div class="ai-file-row">
-            <label class="ai-file" :class="{ 'is-invalid': chosenFileError }">
-              <input
-                :id="`${baseId}-file`"
-                ref="fileInput"
-                class="sr-only"
-                type="file"
-                :accept="uploadAccept(mode.uploadKind)"
-                :disabled="locked"
-                :aria-labelledby="`${baseId}-file-label`"
-                :aria-invalid="Boolean(chosenFileError) || undefined"
-                :aria-describedby="chosenFileError ? `${baseId}-file-error` : `${baseId}-file-hint`"
-                @change="chooseFile"
-              />
-              <span class="btn btn-sm" aria-hidden="true">
-                <IconGlyph name="upload" :size="16" />
-                {{ t('aiHelper.chooseFile') }}
-              </span>
-              <span class="ai-file-name">{{ fileLabel ?? t('aiHelper.noFileChosen') }}</span>
-            </label>
+            <FileField
+              :id="`${baseId}-file`"
+              ref="fileField"
+              :labelled-by="`${baseId}-file-label`"
+              :file-label="fileLabel"
+              :invalid="Boolean(chosenFileError)"
+              :accept="uploadAccept(mode.uploadKind)"
+              :disabled="locked"
+              :aria-describedby="chosenFileError ? `${baseId}-file-error` : `${baseId}-file-hint`"
+              @change="chooseFile"
+            />
             <button
               v-if="fileLabel"
               class="btn btn-ghost btn-icon btn-sm"
@@ -192,9 +184,13 @@
         </div>
 
         <p v-if="status && !blocked && !typeAvailable" class="callout is-compact is-warning">
-          {{ t(mode.unavailableKey) }}
+          <IconGlyph name="alert" :size="16" />
+          <span>{{ t(mode.unavailableKey) }}</span>
         </p>
-        <p v-if="error" class="callout is-compact is-danger" role="alert">{{ error }}</p>
+        <p v-if="error" class="callout is-compact is-danger" role="alert">
+          <IconGlyph name="alert" :size="16" />
+          <span>{{ error }}</span>
+        </p>
 
         <p v-if="type === 'RECORDING' && typeAvailable" class="field-hint">{{ t('aiHelper.recordingDataNotice') }}</p>
 
@@ -243,6 +239,7 @@ import { computed, nextTick, onDeactivated, reactive, ref, shallowRef, useId, wa
 
 import { aiHelperApi } from '@/api/ai'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import FileField from '@/components/common/FileField.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/common/SegmentedControl.vue'
@@ -323,7 +320,7 @@ const target = ref('')
 const targetInput = ref<HTMLInputElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
 const chosenFile = shallowRef<File | null>(null)
-const fileInput = ref<HTMLInputElement | null>(null)
+const fileField = ref<{ input: HTMLInputElement | null } | null>(null)
 const { failure, error } = useRequestFailure()
 const checking = ref(false)
 const {
@@ -435,13 +432,13 @@ function setType(next: PracticeCheckType): void {
 
 function clearFile(): void {
   chosenFile.value = null
-  if (fileInput.value) fileInput.value.value = ''
+  if (fileField.value?.input) fileField.value.input.value = ''
   failure.value = null
 }
 
 function clearChosenFile(): void {
   clearFile()
-  void nextTick(() => fileInput.value?.focus({ preventScroll: true }))
+  void nextTick(() => fileField.value?.input?.focus({ preventScroll: true }))
 }
 
 function removeRecording(): void {

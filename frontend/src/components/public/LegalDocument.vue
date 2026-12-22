@@ -30,13 +30,15 @@
 
       <div class="panel legal-body">
         <section
-          v-for="section in sections"
+          v-for="(section, index) in sections"
           :id="section.id"
           :key="section.id"
           class="legal-section"
           :aria-labelledby="`${section.id}-title`"
         >
-          <h2 :id="`${section.id}-title`">{{ section.title }}</h2>
+          <h2 :id="`${section.id}-title`">
+            <span class="legal-number" aria-hidden="true">{{ index + 1 }}.</span>{{ section.title }}
+          </h2>
           <p v-if="section.note" class="callout legal-note">
             <IconGlyph name="shield" :size="18" />
             <span>

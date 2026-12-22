@@ -1,6 +1,6 @@
 <template>
   <Teleport v-if="shown" to="body">
-    <div class="overlay" :class="`overlay--${variant}`" @mousedown.self="requestClose">
+    <div ref="overlay" class="overlay" :class="`overlay--${variant}`" @mousedown.self="requestClose">
       <section
         ref="panel"
         tabindex="-1"
@@ -54,6 +54,7 @@ import { computed, onActivated, onDeactivated, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import { useOverlayExit } from '@/composables/useOverlayExit'
 import { useOverlayFocus } from '@/composables/useOverlayFocus'
 import { focusStayedOrDropped } from '@/utils/focus'
 
@@ -99,6 +100,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 
+const overlay = ref<HTMLElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
 const body = ref<HTMLElement | null>(null)
@@ -177,6 +179,7 @@ watch(
   { flush: 'post' },
 )
 
+useOverlayExit(shown, overlay)
 useOverlayFocus({
   active: shown,
   container: panel,

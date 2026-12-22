@@ -207,8 +207,9 @@
   min-width: 0;
 }
 
+/* The figures start on the same line as the cards under them. */
 .admin-figure {
-  padding: var(--space-4);
+  padding: var(--space-4) var(--card-padding);
 }
 
 .admin-figure dt,
@@ -481,6 +482,12 @@
   grid-template-columns: minmax(0, 7fr) minmax(240px, 3fr);
 }
 
+/* The log's title shares its line with Export; the title beside it takes the same height. */
+.admin-ai-usage.has-summary > .admin-list > :first-child {
+  align-content: center;
+  min-height: var(--control-height-md);
+}
+
 .admin-ai-log {
   min-width: 0;
 }
@@ -510,6 +517,11 @@
   gap: var(--space-1);
 }
 
+/* The button that explains a result does not make its row taller than the others. */
+.admin-ai-result-cell > .btn {
+  margin-block: calc(-1 * var(--space-1));
+}
+
 .admin-table.admin-ai-log tbody tr.admin-ai-log-detail td,
 .admin-table.admin-ai-log tbody tr.admin-ai-log-detail:is(:hover, :focus-within) td {
   padding-top: var(--space-2);
@@ -528,7 +540,7 @@
 /* Hints for learners: one row per level, each rule a compact select. */
 .admin-hint-table th[scope='row'] {
   color: var(--text-primary);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
   white-space: nowrap;
 }
 
@@ -582,11 +594,25 @@
   gap: var(--grid-gap);
 }
 
+/* The name and its status share a line; the hint has the card's whole width under them, so it seldom wraps and the two
+   cards of a row keep one height. */
 .admin-ai-provider-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.admin-ai-provider-head > .admin-detail-heading {
+  display: contents;
+}
+
+.admin-ai-provider-head > .status-pill {
+  grid-area: 1 / 2;
+}
+
+.admin-ai-provider-head .admin-meta {
+  grid-column: 1 / -1;
 }
 
 .admin-ai-provider-body {
@@ -681,9 +707,13 @@
 
 .mini-chart {
   width: 100%;
-  height: 220px;
+  height: 200px;
   overflow: visible;
   color: var(--color-primary-500);
+}
+
+.mini-chart-area {
+  opacity: 0.08;
 }
 
 /* Each label is placed under its point (left set per label); the end labels align to the chart's edges. */

@@ -6,11 +6,18 @@
       <section class="panel support-panel" aria-labelledby="requests-heading">
         <div class="support-heading">
           <h2 id="requests-heading" class="card-title">{{ t('inbox.history') }}</h2>
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="busy" @click="refresh">
+          <button class="btn btn-ghost btn-sm support-refresh" type="button" :disabled="busy" @click="refresh">
             {{ t('inbox.refresh') }}
           </button>
         </div>
-        <RouterLink class="btn btn-primary" :to="{ name: 'student-support' }" data-testid="new-ticket">
+        <!-- While the form is open, Send is the page's main action. -->
+        <RouterLink
+          class="btn"
+          :class="selected ? 'btn-primary' : 'btn-secondary'"
+          :to="{ name: 'student-support' }"
+          data-testid="new-ticket"
+        >
+          <IconGlyph name="plus" :size="16" />
           {{ t('inbox.newRequest') }}
         </RouterLink>
         <ResourcePanel
@@ -127,12 +134,12 @@
             />
           </div>
           <div v-show="!selected" class="field">
-            <label for="ticket-file" class="field-label">{{ t('inbox.screenshot') }}</label>
-            <input
+            <label id="ticket-file-label" for="ticket-file" class="field-label">{{ t('inbox.screenshot') }}</label>
+            <FileField
               id="ticket-file"
               ref="upload"
-              class="input"
-              type="file"
+              labelled-by="ticket-file-label"
+              :file-label="screenshotName"
               accept="image/png,image/jpeg"
               :disabled="sending || !!selected"
               @change="updateScreenshot"
@@ -140,6 +147,16 @@
           </div>
           <p id="ticket-privacy" class="field-hint">{{ t('inbox.privacy') }}</p>
           <div class="form-actions">
+            <button
+              v-if="canClose && canReply"
+              type="button"
+              class="btn btn-secondary"
+              data-testid="ticket-close"
+              :disabled="busy"
+              @click="confirming = true"
+            >
+              {{ t('inbox.close') }}
+            </button>
             <button
               type="submit"
               class="btn btn-primary"
@@ -154,10 +171,10 @@
           <label class="field-label" for="ticket-draft">{{ t('inbox.savedDraft') }}</label>
           <textarea id="ticket-draft" rows="4" class="textarea" :value="body" readonly />
         </div>
-        <div v-if="canClose" class="form-actions">
+        <div v-if="canClose && !canReply" class="form-actions">
           <button
             type="button"
-            class="btn btn-secondary btn-sm"
+            class="btn btn-secondary"
             data-testid="ticket-close"
             :disabled="busy"
             @click="confirming = true"
@@ -188,6 +205,8 @@ import { RouterLink, useRoute } from 'vue-router'
 import { supportApi } from '@/api/ops'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import FileField from '@/components/common/FileField.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
@@ -220,8 +239,8 @@ const thread = useRecordById(selected, supportApi.get)
 const conversation = thread.data
 const topic = ref<SupportTopic>('ACCOUNT')
 const subject = ref('')
-const upload = useTemplateRef<HTMLInputElement>('upload')
-const hasScreenshot = ref(false)
+const upload = useTemplateRef<InstanceType<typeof FileField>>('upload')
+const screenshotName = ref('')
 // Key zero belongs to the new request form.
 const {
   draft: body,
@@ -230,11 +249,11 @@ const {
 } = useRecordDrafts(
   'student-support',
   () => selected.value ?? 0,
-  () => Boolean(subject.value.trim()) || hasScreenshot.value,
+  () => Boolean(subject.value.trim()) || Boolean(screenshotName.value),
 )
 const creation = retryableSubmission()
 function updateScreenshot() {
-  hasScreenshot.value = Boolean(upload.value?.files?.length)
+  screenshotName.value = upload.value?.input?.files?.[0]?.name ?? ''
   creation.reset()
 }
 const closure = retryableSubmission()
@@ -365,14 +384,14 @@ async function submit() {
         topic: topic.value,
         subject: subject.value.trim(),
         message,
-        screenshot: upload.value?.files?.[0] ?? null,
+        screenshot: upload.value?.input?.files?.[0] ?? null,
       }
       const result = await creation.send(payload, (id) => supportApi.create(payload, id))
       if (stale()) return
       clearDraft(0)
       subject.value = ''
-      if (upload.value) upload.value.value = ''
-      hasScreenshot.value = false
+      if (upload.value?.input) upload.value.input.value = ''
+      screenshotName.value = ''
       page.value = 0
       showToast(t('inbox.received', { number: result.number }))
       if (active.value && current()) openPage({ name: 'student-support', query: { request: result.number } })
@@ -391,8 +410,8 @@ async function submit() {
 <style scoped>
 .support-layout {
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
-  gap: var(--space-5);
+  grid-template-columns: var(--list-column) minmax(0, 1fr);
+  gap: var(--grid-gap);
   align-items: start;
 }
 .support-panel,
@@ -404,12 +423,25 @@ async function submit() {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* As high as the head with Refresh beside it, so the two titles share a line. */
+.support-heading,
+.support-panel > .card-title {
+  min-height: var(--control-height-sm);
+}
+.support-panel > .card-title {
+  align-content: center;
+}
 .support-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
+}
+/* A quiet action: its words, not its hover fill, end on the card's padding. */
+.support-refresh {
+  max-width: none;
+  margin-inline-end: calc(-1 * var(--space-2) - 1px);
 }
 .support-tickets,
 .support-messages,
@@ -420,26 +452,40 @@ fieldset {
   border: 0;
   min-width: 0;
 }
-.support-tickets,
+.support-tickets {
+  gap: var(--space-3);
+}
+/* The queue items of the admin's Support (.select-card): the open request has a 2px ring that does not move its text. */
 .support-link {
-  gap: var(--space-2);
-}
-.support-link,
-.support-messages li {
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  color: inherit;
-  text-decoration: none;
+  gap: var(--space-1-5);
   justify-items: start;
+  padding: var(--space-3);
+  border-radius: var(--radius-btn-lg);
+  background: var(--surface-card);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  transition:
+    background var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
-.support-link:hover,
-.support-messages .from-support {
-  background: var(--surface-sunken);
+.support-link:hover {
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .support-link[aria-current] {
-  background: var(--surface-hover);
-  border-color: var(--color-primary-500);
+  background: var(--color-primary-50);
+  box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-primary-500);
+}
+.support-messages {
+  gap: var(--space-3);
+}
+.support-messages li {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+}
+.support-messages .from-support {
+  background: var(--surface-sunken);
+  box-shadow: none;
 }
 .support-messages p {
   white-space: pre-wrap;
@@ -447,5 +493,19 @@ fieldset {
 }
 .support-messages button {
   margin-top: var(--space-2);
+}
+@media (max-width: 75rem) {
+  .support-layout {
+    --list-column: 280px;
+  }
+}
+@media (forced-colors: active) {
+  .support-link,
+  .support-messages li {
+    border: 1px solid CanvasText;
+  }
+  .support-link[aria-current] {
+    border: var(--border-width-thick) solid Highlight;
+  }
 }
 </style>

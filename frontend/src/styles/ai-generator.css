@@ -6,6 +6,18 @@
   gap: var(--space-4);
 }
 
+/* The suggestions wrap in a column of their own, level with their label. */
+.ai-maker > .ai-topics {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
+}
+
+.ai-maker > .ai-topics > .ai-topics-label {
+  line-height: var(--chip-height-sm);
+}
+
 /* Topic, optional Questions and the button on one row, filling the card. */
 .ai-maker-form {
   display: grid;
@@ -34,6 +46,11 @@
   padding: var(--space-4);
   border-radius: var(--radius-md);
   background: var(--surface-sunken);
+}
+
+/* On the sunken fill the icon's square is a white sheet, as in a practice stage. */
+.ai-panel .state-icon {
+  background: var(--surface-card);
 }
 
 .ai-panel-head {

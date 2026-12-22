@@ -5,7 +5,6 @@
 export const recoveryMessages = {
   en: {
     backToSignIn: 'Back to sign in',
-    rememberPassword: 'Remember your password?',
     email: 'Email address',
     emailPlaceholder: 'Enter your email address',
     forgotTitle: 'Forgot password?',
@@ -80,7 +79,6 @@ export const recoveryMessages = {
   },
   ms: {
     backToSignIn: 'Kembali ke log masuk',
-    rememberPassword: 'Ingat kata laluan anda?',
     email: 'Alamat e-mel',
     emailPlaceholder: 'Masukkan alamat e-mel anda',
     forgotTitle: 'Lupa kata laluan?',
@@ -159,7 +157,6 @@ export const recoveryMessages = {
   },
   'zh-CN': {
     backToSignIn: '返回登录',
-    rememberPassword: '想起密码了？',
     email: '邮箱地址',
     emailPlaceholder: '输入你的邮箱地址',
     forgotTitle: '忘记密码？',

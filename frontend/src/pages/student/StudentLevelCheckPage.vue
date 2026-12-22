@@ -49,6 +49,7 @@
       <RouterLink class="btn btn-primary" :to="planRoute">{{ t('plan.common.continue') }}</RouterLink>
     </section>
     <section v-else-if="phase.kind === 'review'" class="plan-center" data-testid="placement-result">
+      <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="target" :size="28" /></span>
       <h2 ref="doneHeading" class="focus-headline" tabindex="-1">
         {{ t('plan.retake.reviewTitle', { result: t(LEVEL_KEYS[phase.result.level]) }) }}
       </h2>
@@ -89,6 +90,7 @@
       </template>
     </StatePanel>
     <section v-else-if="outcome" class="plan-center" data-testid="level-check-done">
+      <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="target" :size="28" /></span>
       <h2 ref="doneHeading" class="focus-headline" tabindex="-1">{{ outcome.title }}</h2>
       <p v-if="outcome.lead" class="plan-center-lead" data-testid="level-check-lead">{{ outcome.lead }}</p>
     </section>
@@ -151,6 +153,7 @@ import { planApi } from '@/api/plan'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'

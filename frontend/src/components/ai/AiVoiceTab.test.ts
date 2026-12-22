@@ -121,13 +121,13 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     await chooseFile(wrapper.get('input[type="file"]'), new File(['gif'], 'hao.gif', { type: 'image/gif' }))
 
     expect(wrapper.get('.field-error').text()).toBe('Choose a JPG or PNG photo.')
-    expect(wrapper.get('.ai-file-name').text()).toContain('hao.gif')
+    expect(wrapper.get('.file-field-name').text()).toContain('hao.gif')
     expect(wrapper.get<HTMLButtonElement>('.card-footer button').element.disabled).toBe(true)
     expect(api.checkPractice).not.toHaveBeenCalled()
 
     await wrapper.get('.ai-file-row > button').trigger('click')
     expect(wrapper.find('.field-error').exists()).toBe(false)
-    expect(wrapper.get('.ai-file-name').text()).toBe('No file chosen')
+    expect(wrapper.get('.file-field-name').text()).toBe('No file chosen')
   })
 
   it('offers recording and handwriting and keeps lesson targets available in both modes', async () => {
@@ -324,18 +324,18 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     const submit = () => wrapper.get<HTMLButtonElement>('.card-footer button')
 
     await chooseFile(wrapper.get('input[type="file"]'), fileWithSize('xiexie.wav', 'audio/wav', 14 * MB))
-    expect(wrapper.get('.ai-file-name').text()).toBe('xiexie.wav · 14 MB')
+    expect(wrapper.get('.file-field-name').text()).toBe('xiexie.wav · 14 MB')
     expect(wrapper.get('.field-error').text()).toBe('This file is 14 MB. Use a file up to 10 MB.')
     expect(submit().element.disabled).toBe(true)
 
     await chooseFile(wrapper.get('input[type="file"]'), fileWithSize('xiexie.mp3', 'audio/mpeg', 2 * MB))
-    expect(wrapper.get('.ai-file-name').text()).toBe('xiexie.mp3 · 2 MB')
+    expect(wrapper.get('.file-field-name').text()).toBe('xiexie.mp3 · 2 MB')
     expect(wrapper.find('.field-error').exists()).toBe(false)
     expect(submit().element.disabled).toBe(false)
 
     // × puts the file away again: nothing to check (S9.20).
     await wrapper.get('.ai-file-row > button').trigger('click')
-    expect(wrapper.get('.ai-file-name').text()).toBe('No file chosen')
+    expect(wrapper.get('.file-field-name').text()).toBe('No file chosen')
     expect(submit().element.disabled).toBe(true)
   })
 
@@ -531,7 +531,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     await wrapper.get('[data-testid="ai-record"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="ai-recorder-status"]').text()).toContain('Microphone blocked')
-    expect(wrapper.get('.ai-file-name').text()).toContain('original.webm')
+    expect(wrapper.get('.file-field-name').text()).toContain('original.webm')
     api.checkPractice.mockResolvedValue({ status: 'FAILED', check: null })
     await wrapper.get('form').trigger('submit')
     expect(api.checkPractice).toHaveBeenCalledWith(expect.objectContaining({ file }))
@@ -540,7 +540,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     await flushPromises()
     await wrapper.get('[data-testid="ai-record-stop"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('.ai-file-name').text()).toBe('No file chosen')
+    expect(wrapper.get('.file-field-name').text()).toBe('No file chosen')
     await wrapper.get('form').trigger('submit')
     expect(api.checkPractice.mock.lastCall?.[0].file.name).toMatch(/^pronunciation-.*\.webm$/)
   })

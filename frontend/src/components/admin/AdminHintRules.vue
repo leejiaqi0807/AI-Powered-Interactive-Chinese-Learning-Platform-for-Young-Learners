@@ -13,8 +13,14 @@
     />
 
     <form v-else class="admin-detail" novalidate @submit.prevent="save" @change="!conflict && (saveFailure = null)">
-      <div ref="tableRegionRef" class="data-table-wrap" role="region" :aria-labelledby="`${baseId}-title`" tabindex="0">
-        <table class="data-table admin-hint-table">
+      <div
+        ref="tableRegionRef"
+        class="data-table-wrap admin-table-wrap"
+        role="region"
+        :aria-labelledby="`${baseId}-title`"
+        tabindex="0"
+      >
+        <table class="data-table admin-table admin-table-static admin-hint-table">
           <thead>
             <tr>
               <th scope="col">{{ t('adminAi.hintsColLevel') }}</th>

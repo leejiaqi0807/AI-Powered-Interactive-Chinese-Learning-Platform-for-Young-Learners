@@ -14,7 +14,7 @@
         :data-testid="tab.testId"
       >
         <IconGlyph v-if="tab.icon" :name="tab.icon" :size="16" />
-        <span>{{ tab.label }}</span>
+        <span class="route-tab-label" :data-label="tab.label">{{ tab.label }}</span>
         <span v-if="tab.count" class="route-tab-count" :class="{ 'is-attention': tab.attention }">{{ tab.count }}</span>
       </component>
     </nav>

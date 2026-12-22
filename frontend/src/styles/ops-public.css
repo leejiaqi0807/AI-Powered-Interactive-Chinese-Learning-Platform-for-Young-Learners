@@ -84,13 +84,24 @@
   white-space: nowrap;
 }
 
+.public-nav-link,
+.public-sign-in {
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 6px;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    text-decoration-color var(--duration-fast) var(--ease-standard);
+}
+
 .public-nav-link:hover,
-.public-sign-in:hover,
+.public-sign-in:hover {
+  color: var(--text-primary);
+  text-decoration-color: var(--border-strong);
+}
+
 .public-nav-link[aria-current] {
   color: var(--text-brand);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
+  text-decoration-color: currentColor;
 }
 
 .public-nav-actions,
@@ -98,40 +109,21 @@
   gap: var(--space-4);
 }
 
-.public-languages.pill-switch {
-  padding: 0 var(--space-4) 0 0;
-  border-inline-end: 1px solid var(--border-default);
-  border-radius: 0;
-  background: transparent;
-}
-
-.public-languages button {
-  min-width: var(--space-8);
-  padding-inline: var(--space-1-5);
-  border-radius: var(--radius-xs);
-}
-
-.public-languages button:hover {
-  background: var(--surface-sunken);
-}
-
-.public-languages.pill-switch button[aria-pressed='true'] {
-  color: var(--color-primary-700);
-  background: var(--color-primary-100);
-  box-shadow: none;
-  font-weight: var(--font-weight-heading);
-}
-
 .btn.public-nav-cta {
   min-height: var(--topbar-control-size);
   padding-inline: var(--space-4) var(--space-3);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   color: var(--text-on-dark);
   background: var(--surface-inverse);
+  box-shadow: var(--shadow-xs);
 }
 
-.public-nav-cta:hover {
+.btn.public-nav-cta:hover {
   background: var(--color-primary-700);
+}
+
+.btn.public-nav-cta:active {
+  background: var(--color-primary-900);
 }
 
 /* Toasts and hash links clear both rows when a narrow window wraps the masthead. */
@@ -143,28 +135,6 @@ body:has(.public-nav) .toast-region {
 .public-shell--landing {
   --landing-ink: #29253e;
   background: var(--surface-page);
-}
-
-.public-shell--landing .public-nav-cta {
-  border-radius: var(--radius-pill);
-}
-
-.public-shell--landing .public-languages {
-  gap: 0;
-  padding: 2px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
-  background: var(--surface-page);
-}
-
-.public-shell--landing .public-languages button {
-  min-height: var(--control-height-sm);
-  border-radius: var(--radius-pill);
-}
-
-.public-shell--landing .public-languages button[aria-pressed='true'] {
-  background: var(--surface-card);
-  box-shadow: var(--shadow-xs);
 }
 
 .landing {
@@ -434,9 +404,9 @@ body:has(.public-nav) .toast-region {
 }
 
 .postcard-origin span {
-  font-size: 0.65rem;
+  font-size: var(--font-size-2xs);
   font-weight: 700;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.13em;
   line-height: 1.3;
   text-transform: uppercase;
 }
@@ -674,8 +644,10 @@ body:has(.public-nav) .toast-region {
   min-width: 0;
 }
 
+/* The sentence starts over the third card. */
 #how-it-works .landing-section-head {
-  grid-template-columns: 1fr minmax(0, 50ch);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(var(--space-3), 1.5vw, var(--space-6));
   align-items: end;
   padding-bottom: var(--space-4);
   border-bottom: 1px solid var(--border-default);
@@ -690,7 +662,6 @@ body:has(.public-nav) .toast-region {
   text-wrap: pretty;
 }
 
-.auth-title,
 .confirm-email h1 {
   font-size: var(--type-h1-size);
   letter-spacing: var(--letter-spacing-display);
@@ -1171,6 +1142,7 @@ body:has(.public-nav) .toast-region {
 
 /* An entry takes one line or two; the number or icon stays on the first. */
 .public-rail-link {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -1194,20 +1166,43 @@ body:has(.public-nav) .toast-region {
 }
 
 .public-rail-link.is-active {
-  background: var(--surface-hover);
-  box-shadow: inset 3px 0 var(--color-primary-500);
-  color: var(--text-link);
+  background: var(--color-primary-50);
+  color: var(--color-primary-700);
   font-weight: var(--font-weight-strong);
+}
+
+/* The mark of the current section, as in the signed-in sidebar; it stays on the first line of a long title. */
+.public-rail-link.is-active::before {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 0;
+  width: 3px;
+  height: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: currentColor;
+  content: '';
+}
+
+.public-rail-link.is-active .icon-glyph {
+  color: var(--color-primary-500);
 }
 
 .public-rail-number {
   flex: 0 0 var(--space-5);
 }
 
+/* The rail's number again at the head of its section, in the margin's quiet grey. */
+.legal-number {
+  margin-inline-end: var(--space-2);
+  color: var(--color-ink-500);
+  font-weight: var(--font-weight-medium);
+}
+
 /* Help: the search above the topics in the rail; a card per topic with open question rows, the contact form last */
 .help-topics {
   display: grid;
   gap: var(--space-3);
+  padding-top: var(--space-2);
 }
 
 .help-main {
@@ -1283,6 +1278,15 @@ body:has(.public-nav) .toast-region {
   gap: var(--space-4);
 }
 
+/* Where a learner follows their requests, under a rule at the foot of the form. */
+.btn.help-personal {
+  justify-self: start;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  white-space: normal;
+  text-align: start;
+}
+
 .help-sent {
   display: flex;
   align-items: center;
@@ -1355,15 +1359,15 @@ body:has(.public-nav) .toast-region {
   padding: clamp(var(--space-4), 50vh - 18rem, var(--space-10)) var(--space-10);
 }
 
-/* Every short page keeps one card height, so moving between them does not move the card's edges. */
+/* Every page keeps one card, so moving between them does not move its edges. */
 .auth-card {
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  width: min(100%, 64rem);
-  min-height: 32rem;
+  width: min(100%, 66rem);
+  min-height: 36rem;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-2xl);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
   background: var(--surface-card);
   box-shadow: var(--shadow-md);
 }
@@ -1429,121 +1433,50 @@ body:has(.public-nav) .toast-region {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: var(--space-4);
-  min-width: 0;
-  padding: var(--space-8) clamp(var(--space-5), 3.5vw, var(--space-12));
-}
-
-.auth-panel-top {
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* Sign-in / create-account tab tray: full-width equal columns built on the shared .segmented primitive. */
-.segmented.auth-tabs {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  width: 100%;
-}
-
-.segmented.auth-tabs .segmented-option {
-  min-width: 0;
-  padding: var(--space-1-5) var(--space-4);
-  font-weight: var(--font-weight-medium);
-  white-space: normal;
-}
-
-.segmented.auth-tabs .segmented-option[aria-selected='true'] {
-  font-weight: var(--font-weight-strong);
-}
-
-/* Sign-in and registration share a form panel beside the character practice tiles. */
-.auth-entry {
-  background: var(--surface-page);
-}
-
-.auth-entry .auth-card {
-  width: min(100%, 66rem);
-  min-height: 36rem;
-  border-color: var(--border-default);
-  border-radius: var(--radius-xl);
-  box-shadow:
-    0 16px 48px -26px #33235755,
-    0 2px 8px #33235709;
-}
-
-.auth-entry .auth-panel {
   gap: var(--space-6);
+  min-width: 0;
   padding: clamp(26px, 3vw, 46px);
 }
 
-.auth-entry .auth-panel-top {
+/* The page's title, or the way back to signing in; the language switch keeps the right end either way. */
+.auth-panel-top {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.auth-entry-title {
-  color: #29253e;
+.auth-panel-top > .pill-switch {
+  margin-inline-start: auto;
+}
+
+.auth-title {
   font-size: clamp(1.7rem, 2.35vw, 2.2rem);
   line-height: 1.18;
   letter-spacing: var(--letter-spacing-display);
 }
 
-.auth-entry .pill-switch {
-  padding: 2px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-page);
-}
-
-.auth-entry .auth-tabs {
-  gap: var(--space-4);
-  padding: 0;
+/* Sign in / Create account: the tabs of the app (RouteTabs), sharing the form's width. */
+.auth-tabs {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   border-bottom: 1px solid var(--border-default);
-  border-radius: 0;
+}
+
+.auth-tabs > .route-tab {
+  justify-content: center;
+  min-width: 0;
+  padding-inline: var(--space-3);
+  border-top: 0;
+  border-inline: 0;
   background: transparent;
+  white-space: normal;
 }
 
-.auth-entry .auth-tabs .segmented-option {
-  min-height: var(--control-height-md);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.auth-entry .auth-tabs .segmented-option:hover {
-  background: var(--color-primary-50);
-}
-
-.auth-entry .auth-tabs .segmented-option[aria-selected='true'] {
-  border-bottom-color: var(--color-primary-600);
-  color: var(--color-primary-700);
-}
-
-.auth-entry .auth-form .input {
+.auth-form .input {
   min-height: 44px;
-}
-
-.auth-entry .input[aria-invalid='true'] {
-  background-color: var(--color-danger-soft);
-}
-
-.auth-entry .auth-hint {
-  align-items: center;
-  gap: var(--space-1-5);
-}
-
-.auth-entry .auth-consent-field {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border-subtle);
-}
-
-.auth-entry .auth-form .btn[type='submit'] {
-  border-radius: var(--radius-pill);
 }
 
 .auth-recovery .auth-panel {
@@ -1556,8 +1489,11 @@ body:has(.public-nav) .toast-region {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.auth-recovery .auth-form {
+.auth-recovery :is(.auth-form, .auth-checking) {
   align-self: center;
+}
+
+.auth-recovery .auth-form {
   gap: var(--space-5);
 }
 
@@ -1615,10 +1551,14 @@ body:has(.public-nav) .toast-region {
   min-height: var(--space-6);
 }
 
+.auth-form-row > .auth-text-link {
+  font-size: var(--type-label-size);
+}
+
 .auth-hint {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
+  align-items: center;
+  gap: var(--space-1-5);
 }
 
 .auth-passwords {
@@ -1637,6 +1577,8 @@ body:has(.public-nav) .toast-region {
 .auth-consent-field {
   display: grid;
   gap: var(--space-1);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
 }
 
 /* Reset password: the two checks on a sunken strip, under the fields they judge. */
@@ -1683,19 +1625,6 @@ body:has(.public-nav) .toast-region {
   color: var(--text-on-primary);
 }
 
-/* "Remember your password? Back to sign in", under a rule. */
-.auth-switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  margin: 0;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  font-size: var(--type-body-size);
-}
-
 .auth-checking {
   display: grid;
   justify-items: center;
@@ -1717,6 +1646,10 @@ body:has(.public-nav) .toast-region {
   margin: var(--space-12) auto 0;
   padding: var(--space-12);
   border-radius: var(--radius-2xl);
+}
+
+.confirm-email > :is(.btn, .btn-group) {
+  margin-top: var(--space-2);
 }
 
 .confirm-email p {
@@ -1766,6 +1699,13 @@ body:has(.public-nav) .toast-region {
     var(--tint-bg);
 }
 
+/* The class's initials on a white tile, as on its catalogue card. */
+.pub-class-cover > .class-avatar {
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-sm);
+}
+
 .pub-class-hero-copy > p {
   margin: 0;
 }
@@ -1802,6 +1742,10 @@ body:has(.public-nav) .toast-region {
 .pub-class-unit + .pub-class-unit {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border-subtle);
+}
+
+.pub-class-unit:last-child .row-list > li:last-child {
+  padding-bottom: 0;
 }
 
 .pub-class-unit > h3 {
@@ -1884,7 +1828,7 @@ body:has(.public-nav) .toast-region {
 }
 
 @media (min-width: 64rem) and (max-height: 44rem) {
-  .auth-entry .auth-panel {
+  .auth-panel {
     gap: var(--space-4);
     padding-block: var(--space-6);
   }
@@ -2012,11 +1956,6 @@ body:has(.public-nav) .toast-region {
     justify-content: space-between;
     gap: var(--space-1) var(--space-3);
   }
-
-  .public-languages.pill-switch {
-    padding-inline-end: 0;
-    border-inline-end: 0;
-  }
 }
 
 @media (max-width: 29rem) {
@@ -2077,9 +2016,14 @@ body:has(.public-nav) .toast-region {
 }
 
 @media (forced-colors: active) {
-  .public-rail-link.is-active {
-    padding-inline-start: calc(var(--space-3) - 3px);
-    border-inline-start: 3px solid Highlight;
+  .public-nav-link:not([aria-current], :hover),
+  .public-sign-in:not(:hover) {
+    text-decoration: none;
+  }
+
+  .public-rail-link.is-active::before {
+    background: Highlight;
+    forced-color-adjust: none;
   }
 
   .btn.public-nav-cta {

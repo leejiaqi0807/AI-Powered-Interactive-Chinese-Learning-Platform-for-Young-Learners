@@ -126,24 +126,55 @@
 
 .progress-skills-foot p {
   margin: 0;
-  font-size: var(--type-body-size);
+  font-size: var(--type-label-size);
+  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-normal);
 }
 
 /* A large number (level, streak days). */
 .progress-stat-figure {
-  font-variant-numeric: tabular-nums;
   font-size: var(--type-stat-size);
   font-weight: var(--font-weight-heading);
   line-height: 1;
   letter-spacing: var(--letter-spacing-display);
 }
 
-/* The rank: its number and title, the bar to the next rank and what it still takes. */
+/* The rank: its number on the night surface of a medal with its title and total, then the way to the next rank at the
+   foot of the card, so the card is full beside the taller Skills. */
 .progress-level {
   display: grid;
-  align-content: start;
-  gap: var(--space-3);
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-4);
+}
+
+/* The same medal as the rank-up dialog's (.learn-rank-medal). */
+.progress-level-medal {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  margin: 6px;
+  border-radius: var(--radius-round);
+  background:
+    var(--pattern-grid-night) 0 0 / var(--pattern-grid-size),
+    var(--surface-brand);
+  box-shadow:
+    0 0 0 6px var(--color-primary-100),
+    var(--shadow-sm);
+  color: var(--text-on-primary);
+  font-size: var(--font-size-5xl);
+  font-weight: var(--font-weight-heading);
+  line-height: 1;
+}
+
+.progress-level-head p {
+  margin: 0;
+}
+
+.progress-level-foot {
+  display: grid;
+  gap: var(--space-2-5);
 }
 
 .progress-level-head,
@@ -154,15 +185,22 @@
   min-width: 0;
 }
 
+/* Centred like a badge, so the card reads well at any height. */
+.progress-level-head {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
 .progress-level-title {
-  margin: 0;
-  font-size: var(--type-card-title-size);
+  font-size: var(--font-size-xl);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-snug);
 }
 
 .progress-level-next {
   margin: 0;
+  text-align: center;
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-normal);
@@ -177,7 +215,9 @@
   gap: var(--space-4);
 }
 
+/* The arrow, not its hover fill, ends on the card's padding. */
 .progress-calendar-month {
+  margin-inline-end: calc(-1 * var(--space-2));
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -257,7 +297,6 @@ button.progress-day:focus-visible {
 .progress-xp-sources dd {
   margin: 0;
   font-weight: var(--font-weight-strong);
-  font-variant-numeric: tabular-nums;
 }
 
 .progress-day.is-learned {
@@ -288,6 +327,19 @@ button.progress-day:focus-visible {
 .progress-day.is-future {
   color: var(--color-ink-500);
   font-weight: var(--font-weight-regular);
+}
+
+/* The key to the days on the left, what a press does on the right. */
+.progress-calendar-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+}
+
+.progress-calendar-foot > p {
+  margin: 0;
 }
 
 .progress-calendar-legend {
@@ -452,6 +504,7 @@ button.progress-day:focus-visible {
 
   .progress-day.is-learned,
   .progress-legend-dot.is-learned,
+  .progress-level-medal,
   .is-earned > .progress-badge-icon {
     border: 1px solid Highlight;
     background: Highlight;

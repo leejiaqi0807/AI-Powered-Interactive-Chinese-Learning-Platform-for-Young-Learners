@@ -177,7 +177,7 @@ describe('StudentProgressPage', () => {
 
     expect(api.progress).toHaveBeenCalledWith(null)
     const level = wrapper.get('[data-testid="xp-level"]')
-    expect(level.get('.progress-stat-figure').text()).toBe('3')
+    expect(level.get('.progress-level-medal').text()).toBe('3')
     expect(level.get('.progress-level-title').text()).toBe('Rank 3 · Regular')
     expect(level.get('[role="progressbar"]').attributes('aria-valuenow')).toBe('40')
     expect(level.get('.progress-level-next').text()).toBe('60 XP to Rank 4 · Committed')

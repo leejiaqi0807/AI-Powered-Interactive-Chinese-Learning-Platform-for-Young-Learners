@@ -41,7 +41,8 @@
         <time v-if="blocked === 'limit' && quotaReset" :datetime="status?.dailyQuotaResetsAt">
           {{ ' ' }}{{ t('aiHelper.limitReset', { time: formatDateTime(quotaReset, locale) }) }}
         </time>
-        {{ ' ' }}
+      </div>
+      <div class="callout-actions">
         <button
           ref="availabilityButton"
           type="button"
@@ -53,11 +54,11 @@
         >
           {{ t('aiHelper.checkAvailability') }}
         </button>
+        <RouterLink class="btn btn-secondary btn-sm" to="/student/practice">
+          <IconGlyph name="practice" :size="16" />
+          {{ t('common.goToPractice') }}
+        </RouterLink>
       </div>
-      <RouterLink class="btn btn-secondary btn-sm" to="/student/practice">
-        <IconGlyph name="practice" :size="16" />
-        {{ t('common.goToPractice') }}
-      </RouterLink>
     </div>
     <DataNotice :error="statusResource.error.value" :on-retry="blocked ? undefined : checkAvailability" />
 

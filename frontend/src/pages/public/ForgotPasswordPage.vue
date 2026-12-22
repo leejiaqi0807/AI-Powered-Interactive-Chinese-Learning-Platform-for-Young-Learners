@@ -1,5 +1,5 @@
 <template>
-  <AuthShell class="auth-entry auth-recovery">
+  <AuthShell class="auth-recovery">
     <template #heading>
       <RouterLink class="btn btn-link auth-text-link" to="/auth">
         <IconGlyph name="chevronLeft" :size="16" />
@@ -8,11 +8,9 @@
     </template>
 
     <form class="auth-form" novalidate @submit.prevent="submit">
-      <header class="recovery-intro">
-        <span class="recovery-lock" aria-hidden="true"><IconGlyph name="lock" :size="24" /></span>
-        <h1 class="auth-entry-title">{{ t('recovery.forgotTitle') }}</h1>
+      <RecoveryHeading :title="t('recovery.forgotTitle')">
         <p v-if="!sent && !mailPaused">{{ t('recovery.forgotIntro') }}</p>
-      </header>
+      </RecoveryHeading>
 
       <EmailPausedNotice v-if="mailPaused" id="forgot-paused" :checking="checking" @check="reload" />
       <div class="field">
@@ -97,6 +95,7 @@ import EmailPausedNotice from '@/components/common/EmailPausedNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
+import RecoveryHeading from '@/components/public/RecoveryHeading.vue'
 import { takeRecoveryEmail } from '@/components/public/recoveryEmail'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
