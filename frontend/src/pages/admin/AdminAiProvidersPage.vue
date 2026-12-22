@@ -43,7 +43,7 @@
           <p class="admin-meta">{{ t('adminAi.providers.keyNote') }}</p>
           <!-- Both provider actions (a change and "use for all"): the search matches the start of their codes. -->
           <RouterLink
-            class="btn btn-ghost btn-sm admin-ai-save"
+            class="btn btn-ghost btn-sm admin-link-action"
             :to="{ name: 'admin-audit-log', query: { q: 'ADMIN_AI_PROVIDER' } }"
             data-testid="ai-providers-audit-link"
           >

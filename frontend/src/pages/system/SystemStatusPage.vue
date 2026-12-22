@@ -19,17 +19,25 @@
             {{ t('common.exploreClasses') }}
           </RouterLink>
         </template>
-        <button
-          v-else-if="kind === 'maintenance'"
-          class="btn btn-primary btn-lg"
-          type="button"
-          :disabled="busy"
-          :aria-busy="busy"
-          data-testid="system-retry"
-          @click="tryAgain"
-        >
-          {{ busy ? t('system.checking') : t('common.retry') }}
-        </button>
+        <template v-else-if="kind === 'maintenance'">
+          <button
+            class="btn btn-primary btn-lg"
+            type="button"
+            :disabled="busy"
+            :aria-busy="busy"
+            data-testid="system-retry"
+            @click="tryAgain"
+          >
+            {{ busy ? t('system.checking') : t('common.retry') }}
+          </button>
+          <!-- Always in the page, so the answer to "Try again" is announced when its text arrives. -->
+          <p class="system-note" role="status" data-testid="system-still-down">
+            <template v-if="stillDown">
+              <IconGlyph name="info" :size="16" />
+              <span>{{ t('system.stillUnavailable') }}</span>
+            </template>
+          </p>
+        </template>
         <!-- A lesson of a class the learner has not joined (P3.02): back to the class, or join it here and go on to the
              lesson. -->
         <template v-else-if="classRoute">
@@ -85,14 +93,6 @@
       <p v-if="actionError" class="system-note is-error" role="alert" data-testid="system-join-error">
         <IconGlyph name="alert" :size="16" />
         <span>{{ actionError }}</span>
-      </p>
-
-      <!-- Always in the page, so the answer to "Try again" is announced when its text arrives. -->
-      <p v-if="kind === 'maintenance'" class="system-note" role="status" data-testid="system-still-down">
-        <template v-if="stillDown">
-          <IconGlyph name="info" :size="16" />
-          <span>{{ t('system.stillUnavailable') }}</span>
-        </template>
       </p>
     </main>
   </div>
@@ -341,7 +341,6 @@ async function tryAgain(): Promise<void> {
   align-content: start;
   gap: var(--space-4);
   width: min(100%, 640px);
-  min-height: 320px;
   padding: var(--space-12);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-2xl);
@@ -364,8 +363,12 @@ async function tryAgain(): Promise<void> {
   letter-spacing: var(--letter-spacing-display);
 }
 
-/* The sentence under the title, and the note under the actions (the answer to "Try again", or an error); the
-   note's room is kept, so the card does not grow when the answer arrives. */
+.system-card > .btn-group {
+  margin-top: var(--space-2);
+}
+
+/* The sentence under the title, and the answer to an action: beside "Try again", so the card does not grow when it
+   arrives, or an error under the buttons. */
 .system-copy,
 .system-note {
   margin: 0;
@@ -378,7 +381,10 @@ async function tryAgain(): Promise<void> {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  min-height: var(--space-5);
+}
+
+.btn-group > .system-note {
+  flex: 1 1 14rem;
 }
 
 .system-note > .icon-glyph {

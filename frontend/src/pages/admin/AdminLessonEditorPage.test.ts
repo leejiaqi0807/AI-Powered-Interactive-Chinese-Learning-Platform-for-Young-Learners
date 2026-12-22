@@ -173,7 +173,7 @@ describe('AdminLessonEditorPage', () => {
     const { wrapper } = await mountEditor()
 
     expect(wrapper.get('.page-header p').text()).toBe(
-      'Unit 1: First Conversations · Published · learners keep seeing the published version until you publish your edits',
+      'Unit 1: First Conversations · learners keep seeing the published version until you publish your edits',
     )
     expect(statusLine(wrapper).exists()).toBe(false)
     expect(wrapper.find('[data-testid="discard-changes"]').exists()).toBe(false)

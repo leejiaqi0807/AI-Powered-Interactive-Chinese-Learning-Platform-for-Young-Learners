@@ -124,14 +124,14 @@
         </button>
       </div>
       <div v-if="editor.editable" class="field">
-        <label class="field-label" for="lesson-video-file">
+        <label id="lesson-video-file-label" class="field-label" for="lesson-video-file">
           {{ editor.video ? t('lessonEditor.video.replace') : t('lessonEditor.video.add') }}
         </label>
-        <input
+        <FileField
           id="lesson-video-file"
-          ref="videoFileInput"
-          class="input"
-          type="file"
+          ref="videoFileField"
+          labelled-by="lesson-video-file-label"
+          :file-label="pendingVideo?.file.name"
           :accept="uploadAccept('video')"
           :disabled="videoBusy"
           :aria-busy="uploadingVideo"
@@ -171,6 +171,7 @@
 import { computed, ref } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'
+import FileField from '@/components/common/FileField.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
@@ -222,7 +223,7 @@ const phraseColumns = computed(
 const addPhraseButton = ref<HTMLButtonElement | null>(null)
 const phrasesGroup = ref<HTMLDivElement | null>(null)
 const removeVideoButton = ref<HTMLButtonElement | null>(null)
-const videoFileInput = ref<HTMLInputElement | null>(null)
+const videoFileField = ref<{ input: HTMLInputElement | null } | null>(null)
 const confirmVideoButton = ref<HTMLButtonElement | null>(null)
 const videoOperation = ref<'upload' | 'remove' | null>(null)
 const videoBusy = computed(() => props.writePending || videoOperation.value !== null)
@@ -262,7 +263,7 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
   const current = props.editor
   const hadControlFocus =
     document.activeElement === removeVideoButton.value ||
-    document.activeElement === videoFileInput.value ||
+    document.activeElement === videoFileField.value?.input ||
     document.activeElement === confirmVideoButton.value
   videoOperation.value = file ? 'upload' : 'remove'
   failure.value = null
@@ -294,7 +295,7 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
       videoOperation.value = null
       if (hadControlFocus) {
         void restoreFocusIfDropped(
-          () => (!file && props.editor.video ? removeVideoButton.value : videoFileInput.value),
+          () => (!file && props.editor.video ? removeVideoButton.value : videoFileField.value?.input),
           isCurrent,
         )
       }

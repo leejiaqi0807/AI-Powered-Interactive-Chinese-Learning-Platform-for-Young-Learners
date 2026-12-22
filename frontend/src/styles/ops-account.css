@@ -128,7 +128,7 @@
 .account-hints-intro {
   margin: 0;
   color: var(--text-secondary);
-  font-size: var(--font-size-md);
+  font-size: var(--font-size-sm);
 }
 
 .account-hints-loading {
@@ -144,6 +144,8 @@
 
 .account-email-row .input {
   flex: 1 1 12rem;
+  border-color: var(--border-default);
+  box-shadow: none;
   background: var(--surface-subtle);
   color: var(--text-secondary);
 }

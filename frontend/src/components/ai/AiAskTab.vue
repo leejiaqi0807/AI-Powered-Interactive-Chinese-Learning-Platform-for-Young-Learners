@@ -100,7 +100,10 @@
       </div>
 
       <div ref="composer" class="ai-ask-composer">
-        <p v-if="error" class="callout is-compact is-danger" role="alert">{{ error }}</p>
+        <p v-if="error" class="callout is-compact is-danger" role="alert">
+          <IconGlyph name="alert" :size="16" />
+          <span>{{ error }}</span>
+        </p>
         <div class="ai-topics">
           <span :id="`${baseId}-quick-start`" class="ai-topics-label">{{ t('aiHelper.quickStart') }}</span>
           <div class="btn-group is-sm" role="group" :aria-labelledby="`${baseId}-quick-start`">

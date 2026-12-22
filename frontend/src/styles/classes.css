@@ -7,12 +7,6 @@
   min-width: 0;
 }
 
-/* From 20px up, Chinese in page headings uses the serif of learning content. */
-.class-page-header h1 .cjk-text,
-.class-focus-page .focus-title .cjk-text {
-  font-family: var(--font-hanzi);
-}
-
 /* A row or card that is one link: its title is underlined when pointed at. */
 .class-catalogue-card-link:is(:hover, :focus-visible),
 a.student-class-lesson:is(:hover, :focus-visible) .row-list-title,
@@ -97,6 +91,12 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   background: var(--tint-bg);
   color: var(--tint-fg);
   overflow-wrap: anywhere;
+}
+
+/* "In your plan": white, so it reads as a tag on a cover of any tint, the violet one included. */
+.class-catalogue-card-tags > .tag.is-strong {
+  background: var(--surface-card);
+  box-shadow: var(--shadow-xs);
 }
 
 .class-catalogue-card-title,
@@ -294,6 +294,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   min-width: 0;
 }
 
+.class-catalogue-results {
+  gap: var(--space-5);
+}
+
 .class-catalogue-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
@@ -372,6 +376,15 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 .student-class-lessons > li,
 .row-list > li.student-lesson-activity-row {
   padding: 0;
+}
+
+/* The rows carry their own padding for the hover fill; the last one's is taken back from the card's. */
+.panel > :is(.student-class-lessons, .row-list:has(> .student-lesson-activity-row)):last-child {
+  margin-bottom: calc(-1 * var(--space-2));
+}
+
+.student-lesson-block:last-child .row-list > li:last-child {
+  padding-bottom: 0;
 }
 
 .student-class-lesson,
@@ -461,10 +474,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   padding-top: var(--space-2);
 }
 
-.student-lesson-quiz-row > .row-list-meta {
-  margin-right: auto;
-}
-
 .student-lesson-quiz-row > .btn {
   flex: none;
 }
@@ -472,8 +481,8 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 .student-lesson-best {
   display: grid;
   flex: none;
-  justify-items: end;
   gap: var(--space-0-5);
+  margin-right: auto;
 }
 
 .student-lesson-best-figure {
@@ -492,6 +501,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 
 .quiz-results-links {
   flex-wrap: wrap;
+  padding-top: var(--space-2);
 }
 
 .quiz-history-row {
@@ -760,8 +770,14 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   color: var(--color-danger-text);
 }
 
-.class-focus-band-title,
 .quiz-attempt-figures dd {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-heading);
+  line-height: var(--line-height-snug);
+}
+
+.class-focus-band-title {
   margin: 0;
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-heading);
@@ -798,8 +814,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 
 /* A flashcard: the phrase large on its front; flipped, its meaning. The card keeps its height, so nothing jumps. */
 .class-flashcard-stack,
-.class-quiz-options,
-.quiz-attempt-summary {
+.class-quiz-options {
   display: grid;
   gap: var(--space-3);
 }
@@ -1061,6 +1076,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   padding: var(--space-4) 0;
 }
 
+.row-list > li.quiz-review-item:last-child {
+  padding-bottom: 0;
+}
+
 .quiz-review-line {
   margin: 0;
   font-size: var(--font-size-sm);
@@ -1077,24 +1096,29 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   font-size: var(--font-size-sm);
 }
 
-/* An earlier attempt: when it was sent, then its score in a sunken tile. */
-.quiz-attempt-summary > p {
+/* An earlier attempt on one line: its score, the share as a bar, and when it was sent. */
+.quiz-attempt-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-8);
+}
+
+.quiz-attempt-summary > .type-caption {
   margin: 0;
 }
 
+.quiz-attempt-summary > .progress-bar {
+  flex: 1 1 12rem;
+}
+
 .quiz-attempt-figures {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
-  gap: var(--space-3);
   margin: 0;
 }
 
 .quiz-attempt-figures > div {
   display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken);
+  gap: var(--space-0-5);
 }
 
 .quiz-attempt-figures dt {
@@ -1190,7 +1214,6 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   .lesson-video-row,
   .lesson-video-thumb,
   .class-tracing-model,
-  .quiz-attempt-figures > div,
   .class-focus-band-mark {
     border: 1px solid CanvasText;
   }

@@ -424,6 +424,12 @@
   padding-top: var(--space-1);
 }
 
+.plan-daily-goal > span {
+  color: var(--text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--line-height-normal);
+}
+
 .plan-daily-goal .field-error {
   flex-basis: 100%;
   margin: 0;
@@ -982,8 +988,9 @@
   place-items: center;
   width: var(--space-5);
   height: var(--space-5);
-  border: 1.5px solid var(--border-field);
-  border-radius: var(--radius-xs);
+  /* Round, as the steps of a lesson: the work itself ticks it, not a click here. */
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-round);
   background: var(--surface-card);
   color: var(--text-on-primary);
 }
@@ -999,17 +1006,14 @@
 }
 
 .plan-task-title {
+  display: flex;
+  align-items: center;
+  min-height: var(--space-6);
   color: var(--text-primary);
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-normal);
   overflow-wrap: anywhere;
-}
-
-a.plan-task-title {
-  display: flex;
-  align-items: center;
-  min-height: var(--space-6);
 }
 
 a.plan-task-title:is(:hover, :focus-visible) {

@@ -1,5 +1,5 @@
 <template>
-  <div class="page-stack">
+  <div class="page-stack public-doc">
     <template v-if="detail">
       <AppBreadcrumb :items="[{ label: t('nav.classes'), to: catalogue }, { label: detail.summary.title }]" />
 

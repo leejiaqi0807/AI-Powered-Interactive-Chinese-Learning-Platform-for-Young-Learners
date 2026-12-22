@@ -8,7 +8,7 @@
       data-testid="ai-responsible-link"
       @click="guidanceOpen = true"
     >
-      <IconGlyph name="info" :size="14" />{{ t('aiSafety.responsibleAi') }}
+      {{ t('aiSafety.responsibleAi') }}<IconGlyph name="chevronRight" :size="14" />
     </button>
   </p>
   <AiResponsibleAiDrawer v-if="guidanceOpen" :live-video="liveVideo" @close="guidanceOpen = false" />
@@ -49,12 +49,12 @@ const guidanceOpen = ref(false)
   display: inline-flex;
   align-items: center;
   min-height: var(--space-6);
-  gap: var(--space-1);
+  gap: var(--space-0-5);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--text-primary);
+  color: var(--text-link);
   font: inherit;
   font-weight: var(--font-weight-strong);
   white-space: nowrap;

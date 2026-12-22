@@ -1,5 +1,17 @@
 <template>
-  <AuthShell>
+  <AuthShell class="auth-recovery">
+    <template #heading>
+      <RouterLink
+        v-if="state && state !== 'checking' && !showUnconfirmed && !mutationCompleted"
+        ref="signInLink"
+        class="btn btn-link auth-text-link"
+        to="/auth"
+      >
+        <IconGlyph name="chevronLeft" :size="16" />
+        {{ t('recovery.backToSignIn') }}
+      </RouterLink>
+    </template>
+
     <div v-if="!state || state === 'checking'" class="auth-checking" role="status">
       <h1 class="sr-only">{{ formTitle }}</h1>
       <span class="spinner" aria-hidden="true" />
@@ -7,9 +19,10 @@
     </div>
 
     <div v-else-if="mutationCompleted || showUnconfirmed" class="auth-form">
-      <h1 class="auth-title">
-        {{ mutationCompleted ? t(isInvite ? 'auth.noticeInvite' : 'auth.noticeReset') : formTitle }}
-      </h1>
+      <RecoveryHeading
+        :icon="mutationCompleted ? 'check' : headingIcon"
+        :title="mutationCompleted ? t(isInvite ? 'auth.noticeInvite' : 'auth.noticeReset') : formTitle"
+      />
       <p v-if="showUnconfirmed" class="callout is-warning" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{
@@ -51,7 +64,10 @@
     </div>
 
     <div v-else-if="state === 'invalid'" ref="invalidSection" class="auth-form">
-      <h1 class="auth-title">{{ isInvite ? t('recovery.inviteExpiredTitle') : t('recovery.expiredTitle') }}</h1>
+      <RecoveryHeading
+        :icon="headingIcon"
+        :title="isInvite ? t('recovery.inviteExpiredTitle') : t('recovery.expiredTitle')"
+      />
       <p class="callout is-warning" role="alert" data-testid="link-invalid">
         <IconGlyph name="alert" :size="18" />
         <span>{{ invalidMessage }}</span>
@@ -64,7 +80,7 @@
 
     <!-- The check itself failed (offline, busy server): the link may well still work. -->
     <div v-else-if="state === 'unchecked'" class="auth-form">
-      <h1 class="auth-title">{{ t('recovery.checkFailedTitle') }}</h1>
+      <RecoveryHeading :icon="headingIcon" :title="t('recovery.checkFailedTitle')" />
       <p class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
         <span>{{ checkError }}</span>
@@ -81,11 +97,12 @@
     </div>
 
     <form v-else class="auth-form" novalidate @submit.prevent="submit">
-      <h1 class="auth-title">{{ formTitle }}</h1>
-      <p class="field-hint auth-hint" data-testid="link-email">
-        <IconGlyph name="mail" :size="14" />
-        {{ isInvite ? t('recovery.inviteFor', { email: linkEmail }) : t('recovery.resetFor', { email: linkEmail }) }}
-      </p>
+      <RecoveryHeading :icon="headingIcon" :title="formTitle">
+        <p class="auth-hint" data-testid="link-email">
+          <IconGlyph name="mail" :size="16" />
+          {{ isInvite ? t('recovery.inviteFor', { email: linkEmail }) : t('recovery.resetFor', { email: linkEmail }) }}
+        </p>
+      </RecoveryHeading>
 
       <p v-if="submitError" id="reset-submit-error" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
@@ -176,15 +193,6 @@
         <IconGlyph name="chevronRight" :size="18" />
       </button>
     </form>
-
-    <p
-      v-if="state && state !== 'checking' && !showUnconfirmed && !mutationCompleted"
-      ref="switchSection"
-      class="auth-switch"
-    >
-      <span v-if="!isInvite">{{ t('recovery.rememberPassword') }}</span>
-      <RouterLink class="btn btn-link auth-text-link" to="/auth">{{ t('recovery.backToSignIn') }}</RouterLink>
-    </p>
   </AuthShell>
 </template>
 
@@ -196,6 +204,7 @@ import { getAuthSessionVersion } from '@/api/http'
 import { authApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
+import RecoveryHeading from '@/components/public/RecoveryHeading.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
@@ -223,6 +232,7 @@ const isInvite = Boolean(inviteToken)
 
 void clearLinkTokens(router, 'reset-password', route.query)
 
+const headingIcon = isInvite ? 'userPlus' : 'lock'
 /** The heading while the link is checked, on the form and once a write is unconfirmed. */
 const formTitle = computed(() => t(isInvite ? 'recovery.inviteTitle' : 'recovery.resetTitle'))
 const state = ref<'checking' | 'ready' | 'invalid' | 'unchecked' | 'unconfirmed' | 'completed'>()
@@ -251,7 +261,7 @@ const submitButton = ref<HTMLButtonElement | null>(null)
 const fullNameInput = ref<HTMLInputElement | null>(null)
 const passwordInput = ref<{ input: HTMLInputElement | null } | null>(null)
 const invalidSection = ref<HTMLElement | null>(null)
-const switchSection = ref<HTMLElement | null>(null)
+const signInLink = ref<{ $el: HTMLElement } | null>(null)
 const isUnmounted = useIsUnmounted()
 
 /** Why the link no longer works (state `invalid`). */
@@ -296,9 +306,7 @@ function focusTargetAfterCheck(): HTMLElement | null | undefined {
   if (showUnconfirmed.value) return submitButton.value
   if (state.value === 'unchecked') return retryButton.value
   if (state.value === 'ready') return isInvite ? fullNameInput.value : passwordInput.value?.input
-  return (
-    invalidSection.value?.querySelector<HTMLElement>('a.btn') ?? switchSection.value?.querySelector<HTMLElement>('a')
-  )
+  return invalidSection.value?.querySelector<HTMLElement>('a.btn') ?? signInLink.value?.$el
 }
 
 /**

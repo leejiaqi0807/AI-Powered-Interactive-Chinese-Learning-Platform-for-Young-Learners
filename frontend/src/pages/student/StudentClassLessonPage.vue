@@ -94,11 +94,13 @@
           </section>
 
           <section class="panel student-lesson-quiz" aria-labelledby="lesson-quiz-title">
-            <h2 id="lesson-quiz-title" class="card-title">{{ t('classes.lessonQuiz') }}</h2>
+            <div class="row-list-copy">
+              <h2 id="lesson-quiz-title" class="card-title">{{ t('classes.lessonQuiz') }}</h2>
+              <p v-if="quiz" class="card-subtitle">{{ t('common.questionCount', quiz.questionCount) }}</p>
+            </div>
             <p v-if="!quiz" class="type-caption">{{ t('studentClasses.lesson.noQuiz') }}</p>
             <template v-else>
               <div class="student-lesson-quiz-row">
-                <span class="row-list-meta">{{ t('common.questionCount', quiz.questionCount) }}</span>
                 <span v-if="quiz.bestPercent !== null" class="student-lesson-best">
                   <span class="type-caption">{{ t('classes.bestScore') }}</span>
                   <strong class="student-lesson-best-figure">{{ quiz.bestPercent }}%</strong>

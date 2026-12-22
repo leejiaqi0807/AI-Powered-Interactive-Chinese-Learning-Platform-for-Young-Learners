@@ -59,7 +59,7 @@
 
       <div class="admin-ai-settings-grid">
         <section class="admin-section" :aria-labelledby="`${baseId}-safety-title`">
-          <h3 :id="`${baseId}-safety-title`" class="admin-section-title">{{ t('adminAi.safety') }}</h3>
+          <h3 :id="`${baseId}-safety-title`" class="page-eyebrow">{{ t('adminAi.safety') }}</h3>
           <ul class="row-list is-flush">
             <li v-for="option in SAFETY_SWITCHES" :key="option.field">
               <label class="row-list-copy" :for="`${baseId}-${option.field}`">
@@ -84,7 +84,7 @@
         </section>
 
         <section class="admin-section" :aria-labelledby="`${baseId}-limits-title`">
-          <h3 :id="`${baseId}-limits-title`" class="admin-section-title">{{ t('adminAi.limits') }}</h3>
+          <h3 :id="`${baseId}-limits-title`" class="page-eyebrow">{{ t('adminAi.limits') }}</h3>
           <div class="callout">
             <span>
               <strong class="row-list-title">

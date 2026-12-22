@@ -29,11 +29,6 @@
   .ai-helper-page > .callout {
     padding-block: var(--space-2);
   }
-
-  .ai-helper-page > .callout .btn-link {
-    min-height: var(--space-6);
-    font-size: inherit;
-  }
 }
 
 /* Shared two-column rail layout (Ask, Voice, Talk summary) */

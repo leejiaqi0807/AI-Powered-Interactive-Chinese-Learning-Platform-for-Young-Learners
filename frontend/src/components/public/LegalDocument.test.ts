@@ -40,7 +40,9 @@ describe('LegalDocument', () => {
     const rows = wrapper.findAll('.public-rail-link')
     expect(rows.map((row) => row.text())).toEqual(['1.First', '2.Second'])
     expect(rows.map((row) => row.attributes('href'))).toEqual(['#first', '#second'])
-    expect(wrapper.find('#second h2').text()).toBe('Second')
+    // The section repeats its number for the eye only; its name stays the title.
+    expect(wrapper.find('#second h2').text()).toBe('2.Second')
+    expect(wrapper.find('#second h2 .legal-number').attributes('aria-hidden')).toBe('true')
   })
 
   it('marks the first section, then the row that was clicked', async () => {

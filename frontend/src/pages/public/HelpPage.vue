@@ -84,10 +84,14 @@
         >
           <h2 id="help-contact-title" class="card-title">{{ t('shell.footerContact') }}</h2>
 
-          <RouterLink v-if="auth.roles.includes('STUDENT')" class="btn btn-secondary" to="/student/support">
+          <RouterLink v-if="auth.roles.includes('STUDENT')" class="btn btn-link help-personal" to="/student/support">
             {{ t('help.personal') }}
+            <IconGlyph name="chevronRight" :size="16" />
           </RouterLink>
-          <p v-if="mailPaused" class="callout" role="status">{{ t('help.paused') }}</p>
+          <p v-if="mailPaused" class="callout is-warning" role="status">
+            <IconGlyph name="mail" :size="16" />
+            <span>{{ t('help.paused') }}</span>
+          </p>
           <!-- The toast announces the send; the card keeps the confirmation where the form was. -->
           <template v-if="receipt">
             <div class="help-sent" data-testid="help-sent">
@@ -191,7 +195,10 @@
               </button>
             </div>
           </form>
-          <RouterLink v-if="!auth.roles.length" to="/student/support">{{ t('help.personal') }}</RouterLink>
+          <RouterLink v-if="!auth.roles.length" class="btn btn-link help-personal" to="/student/support">
+            {{ t('help.personal') }}
+            <IconGlyph name="chevronRight" :size="16" />
+          </RouterLink>
         </section>
       </div>
     </div>

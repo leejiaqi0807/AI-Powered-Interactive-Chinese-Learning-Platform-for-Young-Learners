@@ -1,28 +1,26 @@
 <template>
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.auditLog') }}</h1>
-    <div class="page-toolbar">
-      <button
-        class="btn btn-secondary"
-        type="button"
-        :disabled="exporting || Boolean(rangeError) || action === undefined"
-        :aria-describedby="totalItems > EXPORT_LIMIT ? 'admin-audit-export-limit' : undefined"
-        :aria-busy="exporting"
-        data-testid="admin-audit-export"
-        @click="exportCsv"
-      >
-        <IconGlyph name="download" :size="16" />
-        <span>{{ t('common.exportCsv') }}</span>
-      </button>
-    </div>
-
-    <DataNotice :error="exportError" />
-    <p v-if="totalItems > EXPORT_LIMIT" id="admin-audit-export-limit" class="admin-meta">
-      {{ t('common.csvLimit', { limit: formatNumber(EXPORT_LIMIT, locale) }) }}
-    </p>
-
     <section class="panel admin-table-card">
-      <h2 id="admin-audit-table-title" class="sr-only">{{ t('adminAudit.tableLabel') }}</h2>
+      <div class="section-header">
+        <h2 id="admin-audit-table-title" class="card-title">{{ t('adminAudit.tableLabel') }}</h2>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          :disabled="exporting || Boolean(rangeError) || action === undefined"
+          :aria-describedby="totalItems > EXPORT_LIMIT ? 'admin-audit-export-limit' : undefined"
+          :aria-busy="exporting"
+          data-testid="admin-audit-export"
+          @click="exportCsv"
+        >
+          <IconGlyph name="download" :size="16" />
+          <span>{{ t('common.exportCsv') }}</span>
+        </button>
+      </div>
+      <DataNotice :error="exportError" />
+      <p v-if="totalItems > EXPORT_LIMIT" id="admin-audit-export-limit" class="admin-meta">
+        {{ t('common.csvLimit', { limit: formatNumber(EXPORT_LIMIT, locale) }) }}
+      </p>
       <form
         class="admin-filters admin-audit-filters"
         role="search"

@@ -75,7 +75,7 @@
   min-width: 0;
   /* Leave room for the voice controls and a transcript entry when a service notice wraps. */
   min-height: 32rem;
-  max-height: max(34rem, calc(var(--page-content-height) - 6rem));
+  max-height: max(34rem, calc(var(--page-content-height) - var(--tab-height) - var(--section-gap)));
 }
 
 .ai-talk-stage,
@@ -586,7 +586,9 @@
   min-height: 0;
 }
 
+/* The 2 around the bubbles is for the focus ring; the bubbles stay on the card's padding. */
 .ai-talk-rail .ai-transcript {
+  margin-inline: -2px;
   padding: 2px;
   overflow-y: auto;
   outline-offset: calc(-1 * var(--border-width-focus));

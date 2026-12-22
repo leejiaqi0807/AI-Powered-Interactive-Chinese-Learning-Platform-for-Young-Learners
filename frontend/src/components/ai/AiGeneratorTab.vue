@@ -40,7 +40,10 @@
       />
     </div>
 
-    <p v-if="error" class="callout is-compact is-danger" role="alert">{{ error }}</p>
+    <p v-if="error" class="callout is-compact is-danger" role="alert">
+      <IconGlyph name="alert" :size="16" />
+      <span>{{ error }}</span>
+    </p>
 
     <div
       v-if="making || generation || !blocked"

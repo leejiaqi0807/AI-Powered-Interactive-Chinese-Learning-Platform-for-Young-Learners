@@ -60,6 +60,7 @@
       <!-- The rank, kept small: progress is about skills first. -->
       <ResourcePanel
         v-if="(overview.loading.value || overview.error.value) && !data"
+        class="panel"
         heading-tag="h2"
         spacious
         :resource="overview"
@@ -73,24 +74,26 @@
         aria-labelledby="progress-level-title"
         data-testid="xp-level"
       >
-        <h2 id="progress-level-title" class="page-eyebrow">{{ t('progress.yourXpLevel') }}</h2>
+        <h2 id="progress-level-title" class="card-title">{{ t('progress.yourXpLevel') }}</h2>
         <div class="progress-level-head">
-          <strong class="progress-stat-figure" aria-hidden="true">{{ data.level }}</strong>
+          <strong class="progress-level-medal" aria-hidden="true">{{ data.level }}</strong>
           <p class="progress-level-title">
             <span class="sr-only">{{ t('progress.levelN', { level: data.level }) }} · </span
             >{{ t(xpLevelTitleKey(data.level)) }}
           </p>
         </div>
-        <ProgressBar :progress="data.xpIntoLevel" :label="t('progress.toNextLevel')" class="is-sm" />
-        <p class="progress-level-next">
-          {{
-            t('progress.xpToLevel', {
-              xp: data.nextLevelXp - data.totalXp,
-              level: data.level + 1,
-              title: t(xpLevelTitleKey(data.level + 1)),
-            })
-          }}
-        </p>
+        <div class="progress-level-foot">
+          <ProgressBar :progress="data.xpIntoLevel" :label="t('progress.toNextLevel')" />
+          <p class="progress-level-next">
+            {{
+              t('progress.xpToLevel', {
+                xp: data.nextLevelXp - data.totalXp,
+                level: data.level + 1,
+                title: t(xpLevelTitleKey(data.level + 1)),
+              })
+            }}
+          </p>
+        </div>
       </section>
     </div>
 

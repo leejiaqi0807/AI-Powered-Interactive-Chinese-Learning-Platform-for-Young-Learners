@@ -18,11 +18,6 @@
       </PageHeaderBlock>
 
       <section class="panel quiz-attempt-summary" data-testid="quiz-result">
-        <p class="type-caption">
-          <time :datetime="result.submittedAt">
-            {{ t('classPlayer.result.submitted', { when: formatFullDateTime(result.submittedAt) }) }}
-          </time>
-        </p>
         <!-- "See best result" opens the best attempt, which says so (S11.16); another attempt shows its plain score. -->
         <dl class="quiz-attempt-figures">
           <div>
@@ -40,6 +35,12 @@
             </dd>
           </div>
         </dl>
+        <ProgressBar :progress="result.percent" :label="t('classPlayer.result.score')" />
+        <p class="type-caption">
+          <time :datetime="result.submittedAt">
+            {{ t('classPlayer.result.submitted', { when: formatFullDateTime(result.submittedAt) }) }}
+          </time>
+        </p>
       </section>
 
       <div class="panel">
@@ -78,6 +79,7 @@ import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import QuizReview from '@/components/classes/QuizReview.vue'
 import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import ProgressBar from '@/components/common/ProgressBar.vue'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'

@@ -34,6 +34,11 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+/* With the gap of the group: as much room over the rule as under it. */
+.admin-learning-words + .admin-learning-words {
+  margin-top: var(--space-2);
+}
+
 .admin-path-level .row-list > li:first-child {
   padding-top: var(--space-2);
 }
@@ -50,8 +55,11 @@
   min-width: 0;
 }
 
+/* One width for "Unit 1" and "Unit 12", so the names under each other start on one line. */
 .admin-path-tag {
   flex: 0 0 auto;
+  justify-content: center;
+  min-width: 4.25rem;
   text-transform: uppercase;
   white-space: nowrap;
 }

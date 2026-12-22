@@ -1,17 +1,18 @@
 <template>
-  <AuthShell class="auth-entry">
+  <AuthShell>
     <template #heading>
-      <h1 class="auth-entry-title">
+      <h1 class="auth-title">
         {{ activeTab === 'register' ? t('shell.createAccount') : t('auth.signInTitle') }}
       </h1>
     </template>
 
-    <div class="segmented auth-tabs" role="tablist" :aria-label="t('auth.views')" @keydown="onTabKeydown">
+    <div class="auth-tabs" role="tablist" :aria-label="t('auth.views')" @keydown="onTabKeydown">
       <button
         v-for="tab in TABS"
         :id="`auth-tab-${tab.id}`"
         :key="tab.id"
-        class="segmented-option"
+        class="route-tab"
+        :class="{ 'is-active': activeTab === tab.id }"
         type="button"
         role="tab"
         :aria-controls="`auth-panel-${tab.id}`"
@@ -20,7 +21,7 @@
         @click="showTab(tab.id)"
       >
         <IconGlyph :name="tab.icon" :size="16" />
-        <span>{{ t(tab.label) }}</span>
+        <span class="route-tab-label" :data-label="t(tab.label)">{{ t(tab.label) }}</span>
       </button>
     </div>
 

@@ -298,7 +298,7 @@ const nextStepText = computed(() => {
 
 function stateTone(lesson: LessonProgressRow): PillTone {
   if (lesson.status === 'IN_PROGRESS') return 'info'
-  return lesson.status === 'NOT_STARTED' ? 'outline' : 'neutral'
+  return lesson.status === 'NOT_STARTED' ? 'outline' : 'success'
 }
 
 function setLeaveOpen(open: boolean): void {

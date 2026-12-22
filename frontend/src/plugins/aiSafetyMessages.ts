@@ -4,7 +4,7 @@ import type { AiResponseReportReason, AiResponseReportStatus } from '@/types/api
 export const aiSafetyMessages = {
   en: {
     disclaimer: 'AI can make mistakes.',
-    responsibleAi: 'Responsible AI guidance ›',
+    responsibleAi: 'Responsible AI guidance',
     report: 'Report',
     reported: 'Reported',
     reportOpen: 'Open',
@@ -28,7 +28,7 @@ export const aiSafetyMessages = {
   },
   ms: {
     disclaimer: 'AI boleh membuat kesilapan.',
-    responsibleAi: 'Panduan AI Bertanggungjawab ›',
+    responsibleAi: 'Panduan AI Bertanggungjawab',
     report: 'Laporkan',
     reported: 'Telah dilaporkan',
     reportOpen: 'Terbuka',
@@ -52,7 +52,7 @@ export const aiSafetyMessages = {
   },
   'zh-CN': {
     disclaimer: 'AI 可能会出错。',
-    responsibleAi: '负责任 AI 指南 ›',
+    responsibleAi: '负责任 AI 指南',
     report: '举报',
     reported: '已举报',
     reportOpen: '待处理',

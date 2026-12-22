@@ -2,10 +2,13 @@
   <div class="plan-page page-stack">
     <PageHeaderBlock :title="t('plan.page.title')" :description="goalLine">
       <template #before>
-        <RouterLink class="btn btn-link" :to="{ name: 'student-progress' }">
-          <IconGlyph name="chevronLeft" :size="16" />
-          {{ t('nav.progress') }}
-        </RouterLink>
+        <!-- One step back, in the breadcrumb's size; the title is not said twice. -->
+        <div class="breadcrumb">
+          <RouterLink :to="{ name: 'student-progress' }">
+            <IconGlyph name="chevronLeft" :size="14" />
+            {{ t('nav.progress') }}
+          </RouterLink>
+        </div>
       </template>
       <template v-if="data" #actions>
         <RouterLink class="btn btn-ghost" :to="{ name: 'student-level-check' }">
@@ -27,6 +30,7 @@
     />
     <StatePanel
       v-else-if="!data"
+      class="panel"
       heading-tag="h2"
       tone="empty"
       icon="route"

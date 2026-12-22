@@ -64,15 +64,17 @@
         </tr>
       </tbody>
     </table>
-    <ul class="progress-calendar-legend">
-      <li><span class="progress-legend-dot is-learned" aria-hidden="true" />{{ t('progress.legendLearned') }}</li>
-      <li v-if="hasPartial">
-        <span class="progress-legend-dot is-partial" aria-hidden="true" />{{ t('progress.legendPartial') }}
-      </li>
-      <li><span class="progress-legend-dot is-today" aria-hidden="true" />{{ t('progress.legendToday') }}</li>
-      <li><span class="progress-legend-dot" aria-hidden="true" />{{ t('progress.legendMissed') }}</li>
-    </ul>
-    <p v-if="hasXp" class="type-caption">{{ t('progress.xpHint') }}</p>
+    <div class="progress-calendar-foot">
+      <ul class="progress-calendar-legend">
+        <li><span class="progress-legend-dot is-learned" aria-hidden="true" />{{ t('progress.legendLearned') }}</li>
+        <li v-if="hasPartial">
+          <span class="progress-legend-dot is-partial" aria-hidden="true" />{{ t('progress.legendPartial') }}
+        </li>
+        <li><span class="progress-legend-dot is-today" aria-hidden="true" />{{ t('progress.legendToday') }}</li>
+        <li><span class="progress-legend-dot" aria-hidden="true" />{{ t('progress.legendMissed') }}</li>
+      </ul>
+      <p v-if="hasXp" class="type-caption">{{ t('progress.xpHint') }}</p>
+    </div>
     <AppOverlay
       v-if="selected"
       :title="selected.title"
