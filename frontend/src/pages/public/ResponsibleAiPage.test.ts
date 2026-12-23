@@ -66,13 +66,13 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
     const wrapper = await mountPage()
 
     const updated = () => wrapper.get('.page-title-copy h1 + p').text()
-    expect(updated()).toBe('Last updated 15 December 2026')
+    expect(updated()).toBe('Last updated 23 December 2026')
     i18n.global.locale.value = 'ms'
     await flushPromises()
-    expect(updated()).toBe('Kemas kini terakhir: 15 Disember 2026')
+    expect(updated()).toBe('Kemas kini terakhir: 23 Disember 2026')
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
-    expect(updated()).toBe('最后更新：2026年12月15日')
+    expect(updated()).toBe('最后更新：2026年12月23日')
   })
 
   it('follows the language switch in every section', async () => {
@@ -125,7 +125,7 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
       aiProviders: [],
     })
     const adminWording = await mountPage()
-    expect(notice(adminWording)).toBe('Shown with every AI answer: Check AI answers with care.')
+    expect(notice(adminWording)).toBe('Shown in the AI Helper: Check AI answers with care.')
 
     // The server stores and sends the platform default in English.
     mocks.platformSettings.mockResolvedValue({
@@ -135,7 +135,7 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
     const defaultWording = await mountPage()
     i18n.global.locale.value = 'ms'
     await flushPromises()
-    expect(notice(defaultWording)).toBe(`Dipaparkan bersama setiap jawapan AI: ${aiSafetyMessages.ms.disclaimer}`)
+    expect(notice(defaultWording)).toBe(`Dipaparkan dalam Pembantu AI: ${aiSafetyMessages.ms.disclaimer}`)
   })
 })
 
@@ -144,7 +144,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
     mocks.platformSettings.mockReset()
   })
 
-  it('says what is sent (with the level and the lesson topic), then the OpenAI handling', async () => {
+  it('says what is sent (with the earlier messages of the chat), then the OpenAI handling', async () => {
     mocks.platformSettings.mockResolvedValue({
       aiDisclaimerText: 'Admin wording.',
       aiProviders: ['openai'],
@@ -154,7 +154,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
     const wrapper = await mountPage()
 
     expect(dataSectionText(wrapper)).toContain(
-      'The request uses the text or handwriting photo you submit, plus relevant context such as your level and the lesson topic.',
+      'The request uses the text or handwriting photo you submit, plus relevant context such as earlier messages in the same chat.',
     )
     expect(dataSectionText(wrapper)).toContain('Requests go from our server to the OpenAI Responses API.')
     expect(dataSectionText(wrapper)).toContain('store=false')
@@ -249,7 +249,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
 
     const text = dataSectionText(wrapper)
     expect(text).toContain(
-      'The request uses the text you submit, plus relevant context such as your level and the lesson topic.',
+      'The request uses the text you submit, plus relevant context such as earlier messages in the same chat.',
     )
     expect(text).toContain(`Requests go from our server to ${target}.`)
     expect(text).toContain('sends the recording and the target text to Tencent Cloud')

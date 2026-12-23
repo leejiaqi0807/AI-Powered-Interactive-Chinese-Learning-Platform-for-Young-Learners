@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -26,23 +27,46 @@ import com.example.aichinese.util.TextUtils;
 public final class LearnAnswers {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Pattern PUNCTUATION = Pattern.compile("\\p{P}+");
+    /** Punctuation, but not the marks inside a number: "3.5" is not "35", "8:30" not "830" and "-5" not "5". */
+    private static final Pattern PUNCTUATION = Pattern.compile(
+            "(?!(?<=\\p{Nd})[.:/]\\p{Nd}|(?<!\\p{L})-\\p{Nd})\\p{P}");
     /** A space with no Latin letter on either side. */
     private static final Pattern SPACE_OUTSIDE_LATIN = Pattern.compile("(?<=\\P{IsLatin}) (?=\\P{IsLatin})");
 
-    /** Alternate positions of the time phrase in the translation exercises that use these tiles. */
-    private static final Map<String, String> TRANSLATION_ALTERNATIVES = Map.ofEntries(
-            Map.entry("我昨天很忙", "昨天我很忙"),
-            Map.entry("今天下午我去学校", "我今天下午去学校"),
-            Map.entry("我昨天去了学校", "昨天我去了学校"),
-            Map.entry("下课以后我回家", "我下课以后回家"),
-            Map.entry("上课以前我喝咖啡", "我上课以前喝咖啡"),
-            Map.entry("我刚才吃了饭", "刚才我吃了饭"),
-            Map.entry("我今天不能去", "今天我不能去"),
-            Map.entry("我九点才到车站", "九点我才到车站"),
-            Map.entry("我八点上课", "八点我上课"),
-            Map.entry("我们七点见", "七点我们见"),
-            Map.entry("你明天有空吗", "明天你有空吗"));
+    /**
+     * The translations that say the same with the tiles of one exercise: the time phrase before or after the subject,
+     * another place for 了, or a word Chinese may leave out without losing any of the English (是 before a date, 在, 就,
+     * a final 呢). A sentence that drops a meaning or stresses another word is not listed.
+     */
+    private static final List<List<String>> EQUAL_TRANSLATIONS = List.of(
+            List.of("我昨天很忙", "昨天我很忙"),
+            List.of("今天下午我去学校", "我今天下午去学校"),
+            List.of("我昨天去了学校", "昨天我去了学校", "我昨天去学校了", "昨天我去学校了"),
+            List.of("下课以后我回家", "我下课以后回家"),
+            List.of("上课以前我喝咖啡", "我上课以前喝咖啡"),
+            List.of("我刚才吃了饭", "刚才我吃了饭", "我刚才吃饭了", "刚才我吃饭了"),
+            List.of("我今天不能去", "今天我不能去"),
+            List.of("我九点才到车站", "九点我才到车站"),
+            List.of("我八点上课", "八点我上课"),
+            List.of("我们七点见", "七点我们见", "七点见"),
+            List.of("你明天有空吗", "明天你有空吗"),
+            List.of("我们一起看电影吧", "一起看电影吧"),
+            List.of("我住在宿舍", "我在宿舍住"),
+            List.of("食堂在哪儿", "哪儿是食堂"),
+            List.of("银行在哪儿", "哪儿是银行"),
+            List.of("明天是十二号", "明天十二号"),
+            List.of("他在看书呢", "他在看书"),
+            List.of("因为下雨所以我不去", "我因为下雨所以不去", "因为下雨我不去", "我因为下雨不去"),
+            List.of("请把护照放在桌上", "请把护照放桌上", "护照请放在桌上"),
+            List.of("空调已经修好了", "空调修好了"),
+            List.of("如果你不方便我们就改天见", "你如果不方便我们就改天见",
+                    "如果你不方便我们改天见", "你如果不方便我们改天见"),
+            List.of("请在周五之前提交报告", "请周五之前提交报告", "周五之前请提交报告", "报告请在周五之前提交"),
+            List.of("由于天气原因会议推迟了", "会议由于天气原因推迟了"),
+            List.of("只有互相合作才能按时完成项目", "只有互相合作项目才能按时完成"));
+    private static final Map<String, List<String>> TRANSLATIONS_BY_SENTENCE = EQUAL_TRANSLATIONS.stream()
+            .flatMap(equal -> equal.stream().map(sentence -> Map.entry(sentence, equal)))
+            .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
 
     private LearnAnswers() {
     }
@@ -62,8 +86,7 @@ public final class LearnAnswers {
             return false;
         }
         return response.equals(key) || (type == LearnQuestionType.TRANSLATE_BUILD
-                && (response.equals(TRANSLATION_ALTERNATIVES.get(key))
-                        || key.equals(TRANSLATION_ALTERNATIVES.get(response))));
+                && TRANSLATIONS_BY_SENTENCE.getOrDefault(key, List.of()).contains(response));
     }
 
     public static String normalize(String value) {
@@ -100,7 +123,7 @@ public final class LearnAnswers {
         return SPACE_OUTSIDE_LATIN.matcher(String.join(" ", tiles(spaceSeparated))).replaceAll("");
     }
 
-    /** Keep the board stable on reload and avoid starting with either accepted translation order. */
+    /** Keep the board stable on reload and avoid starting with an accepted translation. */
     public static List<String> mixedTiles(List<String> answer, List<String> extras, long seed) {
         List<String> tiles = new ArrayList<>(answer.size() + extras.size());
         tiles.addAll(answer);

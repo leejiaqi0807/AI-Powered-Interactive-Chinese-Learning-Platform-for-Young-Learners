@@ -10,7 +10,8 @@ export const studentClassesMessages = {
       COMPLETED: 'Completed',
       NOT_STARTED: 'Not started',
       unavailable: 'No longer available',
-    } satisfies Record<LessonProgressStatus | 'unavailable', string>,
+      resultsOnly: 'No longer available · results',
+    } satisfies Record<LessonProgressStatus | 'unavailable' | 'resultsOnly', string>,
     mine: {
       progressLabel: 'Progress in {title}',
       archivedOn: 'Archived {date} · {done} of 1 lesson done | Archived {date} · {done} of {total} lessons done',
@@ -35,6 +36,7 @@ export const studentClassesMessages = {
       allDone: 'You finished every lesson of this class.',
       unitFacts: '{done} of {total} done',
       openLesson: 'Open {title}',
+      openResults: 'See your results of {title}',
       leave: 'Leave class',
       leaveTitle: 'Leave {title}?',
       leaveMessage:
@@ -120,7 +122,8 @@ export const studentClassesMessages = {
       COMPLETED: 'Selesai',
       NOT_STARTED: 'Belum bermula',
       unavailable: 'Tidak lagi tersedia',
-    } satisfies Record<LessonProgressStatus | 'unavailable', string>,
+      resultsOnly: 'Tidak lagi tersedia · keputusan',
+    } satisfies Record<LessonProgressStatus | 'unavailable' | 'resultsOnly', string>,
     mine: {
       progressLabel: 'Kemajuan dalam {title}',
       archivedOn: 'Diarkibkan {date} · {done} daripada {total} pelajaran selesai',
@@ -146,6 +149,7 @@ export const studentClassesMessages = {
       allDone: 'Anda telah menamatkan semua pelajaran kelas ini.',
       unitFacts: '{done} daripada {total} selesai',
       openLesson: 'Buka {title}',
+      openResults: 'Lihat keputusan anda untuk {title}',
       leave: 'Keluar dari kelas',
       leaveTitle: 'Keluar dari {title}?',
       leaveMessage:
@@ -231,7 +235,8 @@ export const studentClassesMessages = {
       COMPLETED: '已完成',
       NOT_STARTED: '未开始',
       unavailable: '已不可用',
-    } satisfies Record<LessonProgressStatus | 'unavailable', string>,
+      resultsOnly: '已不可用 · 可看成绩',
+    } satisfies Record<LessonProgressStatus | 'unavailable' | 'resultsOnly', string>,
     mine: {
       progressLabel: '{title} 的进度',
       archivedOn: '{date}归档 · 已完成 {done}/{total} 节课时',
@@ -256,6 +261,7 @@ export const studentClassesMessages = {
       allDone: '你已完成这个课堂的所有课时。',
       unitFacts: '已完成 {done}/{total}',
       openLesson: '打开 {title}',
+      openResults: '查看《{title}》的成绩',
       leave: '退出课堂',
       leaveTitle: '退出“{title}”？',
       leaveMessage:

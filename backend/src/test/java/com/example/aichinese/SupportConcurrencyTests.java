@@ -171,7 +171,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
 
         var solved = supportService.solve(admin, manual, null, null).request();
         var reopened = supportService.reopen(admin, manual, null).request();
-        supportService.queue(SupportRequestStatus.SOLVED, 0, 20);
+        supportService.queue(SupportRequestStatus.SOLVED, null, 0, 20);
         assertThat(solved.updatedAt()).isAfter(ahead);
         assertThat(reopened.updatedAt()).isAfter(solved.updatedAt());
         assertThat(supportService.get(automatic).request().updatedAt()).isAfter(ahead);
@@ -304,7 +304,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         jdbc.update("update support_requests set request_status = 'ANSWERED', closes_at = ? where id in (?, ?)",
                 Timestamp.valueOf(deadline), due, extended);
         withPausedOperation(pause -> withAfterMethod(requestRepository, "findExpiredIdsAfter", pause,
-                () -> supportService.queue(SupportRequestStatus.SOLVED, 0, 20)),
+                () -> supportService.queue(SupportRequestStatus.SOLVED, null, 0, 20)),
                 () -> jdbc.update("update support_requests set closes_at = ? where id = ?",
                         Timestamp.valueOf(deadline.plusDays(7)), extended));
         var closed = requestRepository.findById(due).orElseThrow();

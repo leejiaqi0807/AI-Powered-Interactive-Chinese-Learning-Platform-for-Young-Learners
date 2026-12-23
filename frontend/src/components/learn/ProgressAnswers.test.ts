@@ -47,7 +47,7 @@ describe('ProgressAnswers (Progress: answers and hints over the last seven days)
     expect(wrapper.find('[data-testid="answers-this-week"]').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('Answers in the last 7 days')
     expect(wrapper.text()).toContain('Hints in the last 7 days')
-    expect(wrapper.text()).toContain('None used')
+    expect(wrapper.text()).toContain('None used in Learn, Practice or Revision')
   })
 
   it('shows how sure the week’s answers were, with the way to the mistakes and the most hinted activity', async () => {

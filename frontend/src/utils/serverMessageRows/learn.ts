@@ -173,11 +173,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     'Hanya set yang diterbitkan boleh dinyahterbit.',
     '只有已发布的练习组才能取消发布。',
   ],
-  [
-    'Only a published set can be archived.',
-    'Hanya set yang diterbitkan boleh diarkibkan.',
-    '只有已发布的练习组才能归档。',
-  ],
+  ['This set is already archived.', 'Set ini sudah diarkibkan.', '这个练习组已归档。'],
   [
     'Only an archived set can be restored.',
     'Hanya set yang diarkibkan boleh dipulihkan.',

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -67,6 +68,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     @Test
     @Transactional
     void theBankOnlyLoadsTheFirstUnusedQuestionAtEachSkillAndTierPlusThePendingQuestion() {
+        jdbc.update("update level_check_questions set answered_count = 0, correct_count = 0");
         List<Long> earliest = jdbc.queryForList("""
                 select min(id) from level_check_questions where publish_status = 'PUBLISHED'
                 group by skill, difficulty, mandarin_level
@@ -85,6 +87,55 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         remaining.add(duplicate);
         assertThat(questionRepository.findCandidatesAndIssued(Set.of(duplicate, graded), duplicate))
                 .extracting(LevelCheckQuestion::getId).containsExactlyInAnyOrderElementsOf(remaining);
+
+        // Once the older questions have been answered, the newer one of the same skill and tier gets its turn.
+        jdbc.update("update level_check_questions set answered_count = 1 where id <> ?", duplicate);
+        assertThat(questionRepository.findCandidatesAndIssued(Set.of(), null))
+                .hasSameSizeAs(earliest).extracting(LevelCheckQuestion::getId).contains(duplicate);
+    }
+
+    /** "Audio didn't load": passing over the question is no evidence, while "I don't know yet" is. */
+    @Test
+    void aListeningQuestionWhoseAudioDidNotPlayIsNotCounted() throws Exception {
+        String token = api.registerStudent(uniqueEmail("check-unheard"));
+        List<Map<String, Object>> answers = new ArrayList<>();
+        JsonNode step = next(token, answers, null);
+        Long unheard = null;
+        while (!step.required("done").asBoolean()) {
+            JsonNode question = step.path("next");
+            long id = question.path("id").asLong();
+            Map<String, Object> answer = levelCheckAnswer(id, null);
+            if ("LISTENING".equals(question.path("skill").asText())) {
+                unheard = id;
+                answer.put("audioFailed", true);
+                int before = answeredCount(id);
+                answers.add(answer);
+                step = next(token, answers, step.path("runToken").asText());
+                assertThat(step.path("feedback").path("skipped").asBoolean()).isTrue();
+                assertThat(answeredCount(id)).as("left out of the question's statistics").isEqualTo(before);
+                continue;
+            }
+            if (answers.isEmpty()) {
+                // The flag belongs to a question asked by ear only.
+                var claimed = new HashMap<>(answer);
+                claimed.put("audioFailed", true);
+                mockMvc.perform(api.jsonPost("/api/v1/students/level-check/next", token, Map.of(
+                                "startLevel", "BEGINNER_1", "answers", List.of(claimed),
+                                "runToken", step.path("runToken").asText())))
+                        .andExpect(status().isBadRequest());
+            }
+            answer.put("optionId", rightLevelCheckOption(id));
+            answers.add(answer);
+            step = next(token, answers, step.path("runToken").asText());
+        }
+        assertThat(unheard).isNotNull();
+        // Listening is neither known nor new, and the level is the one of a run without a miss.
+        assertThat(step.path("result").path("level").asText()).isEqualTo("INTERMEDIATE");
+        assertThat(step.path("result").path("newSkills").size()).isZero();
+    }
+
+    private int answeredCount(long questionId) {
+        return jdbc.queryForObject("select answered_count from level_check_questions where id = ?", Integer.class, questionId);
     }
 
     @Test

@@ -448,7 +448,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
 
     expect(wrapper.get('h1').text()).toBe('This reset link no longer works')
     expect(wrapper.get('[data-testid="link-invalid"]').text()).toBe(
-      'The link was already used or is more than 60 minutes old.',
+      'The link was already used, replaced by a newer one, or is more than 60 minutes old.',
     )
     expect(wrapper.find('form').exists()).toBe(false)
     expect(wrapper.text()).toContain('Request a new link')
@@ -463,7 +463,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="link-invalid"]').text()).toBe(
-      'Pautan ini telah digunakan atau berusia lebih daripada 60 minit.',
+      'Pautan ini telah digunakan, digantikan dengan pautan baharu, atau berusia lebih daripada 60 minit.',
     )
   })
 
@@ -597,7 +597,8 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
       response: { status: 400, data: { message: 'Email is already registered.' } },
     })
     const wrapper = await mountPage()
-    expect(wrapper.get('[data-testid="link-invalid"]').text()).toBe('Email is already registered.')
+    // No new invite can be sent to this address, so the page names the ways out instead of "ask for a new invite".
+    expect(wrapper.get('[data-testid="link-invalid"]').text()).toContain('Ask the admin to invite another address')
     expect(wrapper.find('form').exists()).toBe(false)
   })
 

@@ -313,7 +313,7 @@ describe('AdminPracticeLibraryPage', () => {
     // Nobody has played a draft: it has no "Played by".
     expect(drawer.text()).not.toContain('Played by')
     expect(drawer.text()).toContain('Created as a draft')
-    expect(footerButtons(wrapper)).toEqual(['Edit', 'Publish'])
+    expect(footerButtons(wrapper)).toEqual(['Archive', 'Edit', 'Publish'])
     expect(wrapper.get('[data-testid="set-edit"]').classes()).toContain('btn-secondary')
     expect(wrapper.get('[data-testid="set-publish"]').classes()).toContain('btn-primary')
 

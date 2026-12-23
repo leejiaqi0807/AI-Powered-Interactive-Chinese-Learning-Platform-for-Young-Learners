@@ -962,7 +962,7 @@ describe('AnswerPlayer', () => {
       expect(sent.featureKey).toBe('HINT')
       expect(sent.reasonCategory).toBe('INCORRECT_CONTENT')
       expect(sent.description).toBe('Cup is the right answer.')
-      expect(sent.promptSnapshot).toMatch(/^LISTENING #14 \/ 1 · \//)
+      expect(sent.promptSnapshot).toMatch(/^Greetings · Question 1 · LISTENING #14 \/ 1 · \//)
       expect(sent.aiResponseSnapshot).toBe('It isn’t answer 4: Cup.')
 
       // Closed, confirmed by the shared toast, and this hint cannot be reported twice.

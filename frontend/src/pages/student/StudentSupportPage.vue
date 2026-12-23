@@ -285,6 +285,16 @@ const guardSelection = useRecordGuard(selected, () => {
 watch(conversation, (current) => {
   if (current?.request.status === 'SOLVED') closure.reset(current.request.number)
 })
+// Support can answer or close a request after the list was read: its row follows what the request says. Synchronous, so a
+// message sent here, which reads the list itself, still counts as being sent.
+watch(
+  conversation,
+  (current) => {
+    const row = items.value.find((ticket) => ticket.number === current?.request.number)
+    if (current && row && row.status !== current.request.status && !sending.value) void list.reload()
+  },
+  { flush: 'sync' },
+)
 
 function tone(status: SupportStatus) {
   return status === 'SOLVED' ? 'neutral' : status === 'ANSWERED' ? 'success' : 'info'

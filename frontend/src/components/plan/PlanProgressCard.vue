@@ -84,7 +84,7 @@ const summary = computed(() => resource.data.value?.plan ?? null)
 
 const ended = computed(() => {
   const value = summary.value
-  return value !== null && planExpired(value.status, value.deadline, value.today)
+  return value !== null && planExpired(value, value.deadline, value.today)
 })
 
 const whenLine = computed(() => {

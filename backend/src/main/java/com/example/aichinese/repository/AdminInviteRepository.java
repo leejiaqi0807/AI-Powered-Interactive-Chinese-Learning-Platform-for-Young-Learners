@@ -40,7 +40,7 @@ public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> 
     /** Cancels any open invite for an address that has now been registered or claimed by an account. */
     @Modifying(flushAutomatically = true)
     @Query("update AdminInvite i set i.cancelledAt = :at"
-            + " where i.email = :email and i.acceptedAt is null and i.cancelledAt is null")
+            + " where i.email = :email and i.acceptedAt is null and i.cancelledAt is null and i.expiresAt > :at")
     int cancelOpenForEmail(@Param("email") String email, @Param("at") LocalDateTime at);
 
     /** Removes unaccepted invites for a verified deleted account's address so its email cannot linger or resurface. */

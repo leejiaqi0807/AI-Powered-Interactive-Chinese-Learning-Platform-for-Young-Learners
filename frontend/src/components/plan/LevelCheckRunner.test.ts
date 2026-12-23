@@ -74,6 +74,27 @@ describe('LevelCheckRunner', () => {
     expect(wrapper.get('.page-eyebrow').text()).toContain('Question 1 of 8')
   })
 
+  it('passes over a question it cannot play without counting it, unlike “I don’t know yet”', async () => {
+    const step = question(4, 1, null, 'LISTENING')
+    const heard = { ...step, next: { ...step.next!, hanzi: null, pinyin: null, audioText: '你好' } }
+    api.next
+      .mockResolvedValueOnce(heard)
+      .mockResolvedValueOnce(question(5, 2, SKIPPED))
+      .mockResolvedValueOnce(checkDone())
+    const wrapper = await mountRunner()
+    expect(wrapper.find('[data-testid="audio-failed"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    const unheard = { questionId: 4, optionId: null, audioFailed: true }
+    expect(api.next.mock.lastCall?.[1]).toEqual([unheard])
+    expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('The audio didn’t play, so it isn’t counted.')
+
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(api.next.mock.lastCall?.[1]).toEqual([unheard, { questionId: 5, optionId: null }])
+  })
+
   it.each([2, 3, 8])(
     'shows the answer with “No problem!” after “I don’t know yet” on question %i, then goes on',
     async (number) => {

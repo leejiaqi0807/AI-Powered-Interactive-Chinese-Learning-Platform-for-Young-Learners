@@ -36,7 +36,7 @@ function preview(): StudentClass {
     archived: false,
     archivedAt: null,
     summary: card,
-    preview: [{ id: 1, title: 'First Conversations', lessons: [{ id: 11, title: 'Meeting Classmates' }] }],
+    preview: [{ id: 1, number: 1, title: 'First Conversations', lessons: [{ id: 11, title: 'Meeting Classmates' }] }],
     completedLessons: 0,
     nextStep: null,
     units: [],
@@ -59,6 +59,7 @@ function joined(): StudentClass {
     units: [
       {
         id: 1,
+        number: 1,
         title: 'First Conversations',
         lessonCount: 2,
         completedCount: 1,
@@ -68,12 +69,14 @@ function joined(): StudentClass {
             title: 'Meeting Classmates',
             status: 'COMPLETED',
             available: true,
+            hasResults: false,
           },
           {
             id: 12,
             title: 'Room Numbers',
             status: 'IN_PROGRESS',
             available: true,
+            hasResults: false,
           },
         ],
       },
@@ -91,6 +94,21 @@ describe('StudentClassPage', () => {
     queueClassNotice.mockReset()
     clearClassNotice.mockReset()
     api.classPage.mockResolvedValue(preview())
+  })
+
+  it('keeps the way to the results of a lesson that was withdrawn, and only to those', async () => {
+    const course = joined()
+    const [first, second] = course.units[0]!.lessons
+    course.units[0]!.lessons = [
+      { ...first!, available: false, hasResults: true },
+      { ...second!, available: false, hasResults: false },
+    ]
+    api.classPage.mockResolvedValue(course)
+    const { wrapper } = await mountPage()
+    const rows = wrapper.findAll('.student-class-lessons > li')
+    expect(rows[0]!.get('a').attributes('href')).toBe('/student/classes/7/lessons/11')
+    expect(rows[0]!.text()).toContain('No longer available · results')
+    expect(rows[1]!.find('a').exists()).toBe(false)
   })
 
   it('previews a class not joined yet with its lessons locked until joining', async () => {
@@ -176,6 +194,17 @@ describe('StudentClassPage', () => {
     expect(api[action]).toHaveBeenCalledTimes(1)
     expect(wrapper.find(`[data-testid="${joining ? 'leave' : 'join'}-class"]`).exists()).toBe(true)
     expect(queueClassNotice).not.toHaveBeenCalled()
+  })
+
+  it('says that the class is gone when it was archived before the learner joined', async () => {
+    const gone = { response: { status: 404, data: { message: 'Class was not found.' } } }
+    api.classPage.mockResolvedValueOnce(preview()).mockRejectedValue(gone)
+    api.join.mockRejectedValue(gone)
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="join-class"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Class was not found.')
+    expect(wrapper.text()).not.toContain('We couldn’t confirm your class membership.')
   })
 
   it('reuses the verified membership if the redirect after a lost join response is blocked', async () => {

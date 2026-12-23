@@ -44,7 +44,7 @@ describe('LessonQuestionDrawer', () => {
     expect(wrapper.text()).toContain('Answers · tick the right one')
     expect(wrapper.get('.lesson-answer-row.is-head').text()).toBe('AnswerRight or wrongFeedback')
     expect(wrapper.findAll('[data-testid="answer-row"]')).toHaveLength(4)
-    expect(wrapper.findAll('label').map((label) => label.text())).not.toContainEqual(expect.stringMatching(/hint/i))
+    expect(wrapper.findAll('label').map((label) => label.text())).toContain('Hint (optional)')
   })
 
   it('writes the feedback of each answer, and says which answer is right (A3.19)', async () => {
@@ -150,15 +150,21 @@ describe('LessonQuestionDrawer', () => {
     expect(instance.emitted('save')).toHaveLength(1)
   })
 
-  it('keeps the hint a question carries, which the form does not show', async () => {
+  it('shows the hint a question carries, so it can follow a change of the question or go', async () => {
     const wrapper = mountDrawer(question('A', { hint: 'Think of the canteen.', explanation: '食堂 is the canteen.' }))
 
     expect(wrapper.get('h2').text()).toBe('Edit question')
+    const hint = wrapper.get<HTMLTextAreaElement>('textarea[id$="-hint"]')
+    expect(hint.element.value).toBe('Think of the canteen.')
+    await hint.setValue(' You borrow books there. ')
     await wrapper.get('form').trigger('submit')
     expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
-      hint: 'Think of the canteen.',
+      hint: 'You borrow books there.',
       explanation: '食堂 is the canteen.',
     })
+    await hint.setValue(' ')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('save')?.[1]?.[0]).toMatchObject({ hint: null })
   })
 
   it('requires the editor to choose a replacement when the correct answer is removed', async () => {

@@ -36,9 +36,10 @@ public final class PlanResponses {
 
     /**
      * STARTS_TODAY: the plan's first day, nothing done yet; BEHIND: a day of this plan week before today went without
-     * the daily goal, or progress is well under the time that has passed.
+     * the daily goal, or progress is well under the time that has passed; CLASSES_LEFT: every Learn lesson is done and
+     * only lessons of joined classes remain, which have no pace to keep and no date to miss.
      */
-    public enum PlanStatus { STARTS_TODAY, ON_TRACK, BEHIND, COMPLETE, NO_LESSONS }
+    public enum PlanStatus { STARTS_TODAY, ON_TRACK, BEHIND, CLASSES_LEFT, COMPLETE, NO_LESSONS }
 
     /** UNAVAILABLE: a unit or class that left the catalogue since the plan was built. */
     public enum StepStatus { DONE, IN_PROGRESS, NEXT, LATER, IN_MY_CLASSES, OPTIONAL, ARCHIVED, UNAVAILABLE }
@@ -82,7 +83,8 @@ public final class PlanResponses {
      * {@code today} is the platform's day the plan was read on (LearnClock): the page tells a goal date that has passed
      * by it, as the server does, not by the browser's day. {@code pickedClassId} is the optional class the learner
      * picked to take first, null when they have not picked one or the pick no longer applies (the class was joined or
-     * left the catalogue, or it is the only one left).
+     * left the catalogue, or it is the only one left). {@code pathFinished}: nothing is left to learn on the path or in
+     * a joined class, so the plan is kept and a new goal waits until more is published.
      */
     public record Plan(
             long id,
@@ -98,7 +100,8 @@ public final class PlanResponses {
             List<WeekTask> thisWeek,
             Kept kept,
             LocalDate today,
-            Long pickedClassId) {
+            Long pickedClassId,
+            boolean pathFinished) {
 
         @Override
         public String toString() {
@@ -106,7 +109,7 @@ public final class PlanResponses {
                     + ", progress=" + progress + ", pace=" + pace + ", steps=" + sizeOrZero(steps)
                     + ", outcomes=" + sizeOrZero(outcomes) + ", milestone=" + milestone
                     + ", thisWeek=" + sizeOrZero(thisWeek) + ", kept=" + kept + ", today=" + today
-                    + ", pickedClassId=" + pickedClassId + "]";
+                    + ", pickedClassId=" + pickedClassId + ", pathFinished=" + pathFinished + "]";
         }
     }
 
@@ -144,6 +147,7 @@ public final class PlanResponses {
     public record Level(
             MandarinLevel placed,
             MandarinLevel target,
+            boolean targetReached,
             boolean selfSelected,
             List<LevelCheckSkill> knownSkills,
             List<LevelCheckSkill> newSkills) {
@@ -160,9 +164,11 @@ public final class PlanResponses {
 
     /**
      * {@code percent}: lessons done in the plan's Learn units and joined classes; {@code daysThisWeek}: days of this plan
-     * week with the daily goal reached; {@code daysBehind}: days of this plan week before today without it.
+     * week with the daily goal reached; {@code daysBehind}: days of this plan week before today without it;
+     * {@code lessonsAdded}: the way to the plan's units leads through a unit published after the plan was built (or the
+     * plan has no lessons while the path does). Its lessons count once the plan is rebuilt.
      */
-    public record Progress(int percent, PlanStatus status, int daysThisWeek, int daysBehind) {
+    public record Progress(int percent, PlanStatus status, int daysThisWeek, int daysBehind, boolean lessonsAdded) {
     }
 
     /**
@@ -324,7 +330,8 @@ public final class PlanResponses {
             MandarinLevel targetLevel,
             OptionalClass optionalClass,
             PracticeSuggestion practice,
-            LocalDate today) {
+            LocalDate today,
+            boolean pathFinished) {
 
         @Override
         public String toString() {
@@ -332,7 +339,8 @@ public final class PlanResponses {
                     + ", deadline=" + deadline + ", milestoneDate=" + milestoneDate + ", week=" + week
                     + ", totalWeeks=" + totalWeeks + ", percent=" + percent + ", status=" + status
                     + ", daysBehind=" + daysBehind + ", level=" + level + ", targetLevel=" + targetLevel
-                    + ", optionalClass=" + optionalClass + ", practice=" + practice + ", today=" + today + "]";
+                    + ", optionalClass=" + optionalClass + ", practice=" + practice + ", today=" + today
+                    + ", pathFinished=" + pathFinished + "]";
         }
     }
 

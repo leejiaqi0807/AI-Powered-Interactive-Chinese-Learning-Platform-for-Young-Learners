@@ -26,6 +26,9 @@
         <p v-if="passwordErrors[field.key]" :id="`account-${field.key}-error`" class="field-error" role="alert">
           {{ t(passwordErrors[field.key]!) }}
         </p>
+        <RouterLink v-if="field.key === 'currentPassword'" class="btn btn-link account-forgot" to="/forgot-password">
+          {{ t('account.forgotPassword') }}
+        </RouterLink>
       </div>
       <p class="callout">
         <IconGlyph name="info" :size="18" />
@@ -68,6 +71,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'

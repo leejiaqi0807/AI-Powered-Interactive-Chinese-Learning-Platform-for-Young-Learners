@@ -145,6 +145,12 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     'Penghantaran e-mel dimatikan. Balasan anda masih dalam editor.',
     '邮件发送已关闭。回复仍保存在编辑框中。',
   ],
+  ['Reply was not found.', 'Balasan tidak ditemui.', '找不到该回复。'],
+  [
+    "This requester can't open Support. Send the reply by email.",
+    'Pemohon ini tidak boleh membuka Sokongan. Hantar balasan melalui e-mel.',
+    '该请求者无法打开“支持”页面，请通过邮件发送回复。',
+  ],
   // The Undo of "Mark as solved".
   [
     'This request changed. Review its latest status before continuing.',

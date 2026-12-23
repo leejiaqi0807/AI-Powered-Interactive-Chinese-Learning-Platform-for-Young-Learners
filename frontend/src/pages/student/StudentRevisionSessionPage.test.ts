@@ -174,9 +174,8 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     expect(api.check).toHaveBeenCalledWith({ questionId: 7, expectedWrongCount: 1, answer: null })
     const bar = wrapper.get('[data-testid="check-bar"]')
     expect(bar.get('.learn-checkbar-title').text()).toBe('Skipped')
-    expect(bar.get('.learn-checkbar-explanation').text()).toBe(
-      '名字 (míngzi) means “name”. It stays on your Revision list.',
-    )
+    expect(bar.get('.learn-checkbar-explanation').text()).toBe('名字 (míngzi) means “name”.')
+    expect(bar.get('[data-testid="answer-note"]').text()).toBe('It stays on your Revision list.')
     // No pick of the learner's is marked: only the right answer, in place, so the band does not write it again.
     expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
     expect(wrapper.findAll('.option-row.is-wrong')).toHaveLength(0)

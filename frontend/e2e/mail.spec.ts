@@ -353,7 +353,99 @@ test('a visitor receives the staff reply for the request submitted from Help', a
   await detail.getByTestId('admin-support-send').click()
   const body = await nextMail(email)
   expect(body).toContain(reply)
-  expect(body).toContain('/help#contact')
   await page.reload()
   await expect(detail).toContainText(reply)
+  await signOut(page, E2E_ACCOUNTS.admin)
+
+  // The link in the e-mail opens the form on this request, so the follow-up says what it is about.
+  const link = body.match(/https?:\S*\/help\?request=\d+#contact/)?.[0]
+  if (!link) throw new Error('Missing contact link')
+  await page.goto(link)
+  const message = page.locator('#help-message')
+  await expect(message).toHaveValue(`About request ${number}: `)
+  await message.press('End')
+  await message.pressSequentially('I cannot find that page.')
+  await page.locator('#help-email').fill(email)
+  await page.getByTestId('help-send').click()
+  await expect(sent).toBeVisible()
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
+  const search = page.getByTestId('admin-support-search')
+  await search.fill(email)
+  await search.press('Enter')
+  await expect(page.getByTestId('admin-support-item')).toHaveCount(1)
+  await expect(detail).toContainText(`About request ${number}: I cannot find that page.`)
+})
+
+test('an answer whose email cannot be sent still reaches the learner in Support', async ({ page }) => {
+  const name = 'Unreachable Mailbox'
+  const email = await registerStudent(page, name, 'no-mail')
+  await expect(page).toHaveURL(/\/student\/setup/)
+  await nextMail(email)
+  await page.goto('/student/support')
+  await page.locator('#ticket-subject').fill('Where is my certificate?')
+  await page.locator('#ticket-body').fill('I finished every lesson.')
+  await page.locator('form button[type=submit]').click()
+  await expect(page).toHaveURL(/request=\d+$/)
+  const inboxUrl = new URL(page.url())
+  await signOut(page, { email, password: NEW_STUDENT_PASSWORD, name })
+
+  // The relay stops answering, then comes back for the tests after this one.
+  mailbox.close()
+  try {
+    await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
+    const search = page.getByTestId('admin-support-search')
+    await search.fill(email)
+    await search.press('Enter')
+    const detail = page.getByTestId('admin-support-detail')
+    await expect(detail).toContainText('Where is my certificate?')
+    await detail.getByTestId('admin-support-reply').fill('MandarinSpark has no certificates.')
+    await detail.getByTestId('admin-support-send').click()
+    await expect(detail).toContainText('Email delivery could not be confirmed.')
+    await detail.getByRole('button', { name: 'Publish in Support' }).click()
+    await expect(detail).toContainText('Delivered in Support, without a confirmed email.')
+    await expect(detail.locator('header')).toContainText('Answered')
+    await signOut(page, E2E_ACCOUNTS.admin)
+  } finally {
+    mailbox.listen(E2E_SMTP_PORT, '127.0.0.1')
+    await once(mailbox, 'listening')
+  }
+
+  await signIn(page, { email, password: NEW_STUDENT_PASSWORD, name }, '/student/notifications')
+  await page
+    .getByTestId('notification-item')
+    .filter({ hasText: 'Support replied' })
+    .getByTestId('notification-open')
+    .click()
+  await expect(page).toHaveURL(inboxUrl.pathname + inboxUrl.search)
+  await expect(page.locator('main')).toContainText('MandarinSpark has no certificates.')
+  await page.locator('#ticket-body').fill('Thank you.')
+  await page.locator('form button[type=submit]').click()
+  await expect(page.locator('main')).toContainText('Waiting for a reply')
+})
+
+test('an email change confirmed on another device does not leave the old address on the sign-in page', async ({
+  page,
+  browser,
+}) => {
+  const email = await registerStudent(page, 'Two Devices', 'two-devices')
+  await expect(page).toHaveURL(/\/student\/setup/)
+  await nextMail(email)
+  await page.goto('/student/account')
+  const replacement = 'updated.' + email
+  await page.getByTestId('account-change-email').click()
+  await page.locator('#account-new-email').fill(replacement)
+  await page.locator('#account-email-password').fill(NEW_STUDENT_PASSWORD)
+  await page.getByTestId('account-email-send').click()
+  const link = await nextLink(replacement, 'confirm-email')
+  const phone = await browser.newContext()
+  const other = await phone.newPage()
+  await other.goto(link)
+  await expect(other.getByTestId('confirm-email-done')).toContainText(replacement)
+  await phone.close()
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn', exact: true }).click()
+  await expect(page).toHaveURL(/\/auth\?/)
+  await expect(page.getByLabel(/^Email address/)).toHaveValue('')
+  await submitSignIn(page, { email: replacement, password: NEW_STUDENT_PASSWORD })
+  await expect(page).toHaveURL(/\/student\//)
 })

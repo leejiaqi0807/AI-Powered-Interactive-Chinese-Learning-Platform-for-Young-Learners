@@ -213,11 +213,11 @@ final class PracticeSetContent {
                         typingWord("Teacher", "老师", "lǎoshī", "老是 老实 老"),
                         typingWord("Classmate", "同学", "tóngxué", "同 同穴 铜学"))),
                 set(PracticeType.TYPING, "Numbers", GUIDED, 1, List.of(
-                        typingWord("Three", "三", "sān", "伞 散 山"),
+                        typingWord("Three", "三", "sān", "伞 散"),
                         typingWord("Ten", "十", "shí", "是 时 石"),
-                        typingWord("Four", "四", "sì", "是 死 寺"),
+                        typingWord("Four", "四", "sì", "死 寺 思"),
                         typingWord("How much (money)", "多少钱", "duōshao qián", "多少 多 朵少钱"),
-                        typingWord("Ringgit, dollar", "块", "kuài", "快 会 筷"),
+                        typingWord("Ringgit, dollar", "块", "kuài", "快 筷"),
                         typingWord("Two (of something)", "两", "liǎng", "量 亮 凉"))),
                 set(PracticeType.TYPING, "Food", SCAFFOLDED, 1, List.of(
                         typingWord("Tea", "茶", "chá", "查 差 叉"),

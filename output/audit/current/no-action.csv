@@ -1,7 +1,0 @@
-﻿File,Line,Column,Element,Action evidence,When no action recorded,Browser DOM,Browser event types,Component event types,Case IDs with event,Source tag excerpt
-frontend/src/components/classes/LessonPreviewPanel.vue,103,13,button,no recorded action,Disabled in this template branch,YES,,,,"<button type=""button"" class=""btn btn-primary btn-sm"" disabled>"
-frontend/src/pages/admin/AdminAiReportsPage.vue,175,15,textarea,no recorded action,Read-only field,,,,,"<textarea :id=""`${baseId}-draft`"" class=""textarea"" readonly rows=""3"" :value=""note"" />"
-frontend/src/pages/admin/AdminSupportPage.vue,246,13,textarea,no recorded action,Read-only field,,,,,"<textarea id=""admin-support-draft"" class=""textarea"" readonly rows=""3"" :value=""reply"" />"
-frontend/src/pages/shared/AccountSettingsPage.vue,56,19,input,no recorded action,Read-only field,YES,,,,"<input id=""account-email"" class=""input"" type=""email"" :value=""settings.email"" readonly :aria-describedby=""settings.pendingEmail ? 'account-email-pending' : undefined"" />"
-frontend/src/pages/student/StudentClassLessonPage.vue,106,17,button,no recorded action,Disabled in this template branch,YES,,,,"<button v-if=""lesson.archived"" type=""button"" class=""btn btn-secondary"" disabled data-testid=""quiz-start"" >"
-frontend/src/pages/student/StudentSupportPage.vue,155,11,textarea,no recorded action,Read-only field,,,,,"<textarea id=""ticket-draft"" rows=""4"" class=""textarea"" :value=""body"" readonly />"

@@ -282,10 +282,12 @@ function learnTitle(step: PlanStep): string {
   return t('plan.path.learnUnit', { number: step.unitNumber, title: step.title })
 }
 
+/** The step's weeks. In a running plan a unit still to do is never planned for a week that has passed. */
 function weeksLabel(step: PlanStep): string {
-  return step.weekFrom === step.weekTo
-    ? t('plan.path.week', { week: step.weekFrom })
-    : t('plan.path.weeks', { from: step.weekFrom, to: step.weekTo })
+  const earliest = props.live && step.status !== 'DONE' ? props.plan.weeks.current : 1
+  const from = Math.max(step.weekFrom, earliest)
+  const to = Math.max(step.weekTo, earliest)
+  return from === to ? t('plan.path.week', { week: from }) : t('plan.path.weeks', { from, to })
 }
 
 function learnMeta(step: PlanStep): string {

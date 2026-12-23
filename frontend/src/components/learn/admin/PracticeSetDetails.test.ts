@@ -54,16 +54,17 @@ describe('PracticeSetDetails', () => {
     expect(wrapper.emitted('action')).toEqual([['restore']])
   })
 
-  it('offers Edit and Publish for a draft set and hides Played by', async () => {
+  it('offers Archive, Edit and Publish for a draft set and hides Played by', async () => {
     const wrapper = mountDetails({ set: archivedTracingSet({ status: 'DRAFT' }) })
 
     expect(wrapper.text()).not.toContain('Played by')
-    expect(footerButtons(wrapper).map((button) => button.text())).toEqual(['Edit', 'Publish'])
+    expect(footerButtons(wrapper).map((button) => button.text())).toEqual(['Archive', 'Edit', 'Publish'])
 
     await wrapper.get('[data-testid="set-edit"]').trigger('click')
     await wrapper.get('[data-testid="set-publish"]').trigger('click')
     expect(wrapper.emitted('edit')).toHaveLength(1)
-    expect(wrapper.emitted('action')).toEqual([['publish']])
+    await wrapper.get('[data-testid="set-archive"]').trigger('click')
+    expect(wrapper.emitted('action')).toEqual([['publish'], ['archive']])
   })
 
   it('lists the history with who made each change, the platform team for a seeded one', () => {

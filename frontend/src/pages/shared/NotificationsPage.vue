@@ -401,7 +401,10 @@ let navigationSequence = 0
 
 function selectPage(next: number): void {
   navigationSequence++
-  goToPage(next)
+  // Rows read on Unread have left the server's list, so as many of the next ones moved up to this page. Going on, it is
+  // read again: the page after it would pass over them.
+  const movedUp = filter.value === 'UNREAD' && items.value.some((row) => row.status === 'READ')
+  goToPage(movedUp && next > page.value ? page.value : next)
 }
 
 function selectFilter(value: NotificationFilter): void {

@@ -17,8 +17,8 @@ describe('useClassForm', () => {
     api.path.mockResolvedValue({
       unitCount: 2,
       levels: [
-        { level: 1, hskLevel: 1, units: [{ number: 1, title: 'Pinyin and tones' }] },
-        { level: 2, hskLevel: 2, units: [{ number: 3, title: 'First sentences' }] },
+        { level: 1, hskLevel: 1, units: [{ number: 1, title: 'Pinyin and tones', status: 'PUBLISHED' }] },
+        { level: 2, hskLevel: 2, units: [{ number: 3, title: 'First sentences', status: 'DRAFT' }] },
       ],
     })
   })
@@ -36,19 +36,19 @@ describe('useClassForm', () => {
     expect(result.themes.value).toEqual([{ id: 1, name: 'Daily life' }])
   })
 
-  it('offers the units 1 to 8, named after the Learn path where it knows them', async () => {
+  it('offers the units 1 to 12, named after the Learn path where it knows them', async () => {
     const { result } = withSetup(() => useClassForm(() => 'Title required'))
-    expect(result.learnUnits.value.map((unit) => unit.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(result.learnUnits.value.map((unit) => unit.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
     expect(result.learnUnits.value.every((unit) => unit.title === null)).toBe(true)
 
     result.load()
     await flushPromises()
 
     expect(result.learnUnits.value.slice(0, 4)).toEqual([
-      { number: 1, title: 'Pinyin and tones' },
-      { number: 2, title: null },
-      { number: 3, title: 'First sentences' },
-      { number: 4, title: null },
+      { number: 1, title: 'Pinyin and tones', draft: false },
+      { number: 2, title: null, draft: false },
+      { number: 3, title: 'First sentences', draft: true },
+      { number: 4, title: null, draft: false },
     ])
   })
 
@@ -59,7 +59,7 @@ describe('useClassForm', () => {
     result.load()
     await flushPromises()
 
-    expect(result.learnUnits.value).toHaveLength(8)
+    expect(result.learnUnits.value).toHaveLength(12)
 
     api.path.mockResolvedValue({ levels: [{ units: [{ number: 1, title: 'Pinyin' }] }] })
     result.load()

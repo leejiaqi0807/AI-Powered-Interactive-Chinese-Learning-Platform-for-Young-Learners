@@ -31,6 +31,13 @@ public interface PracticeCompletionRepository extends JpaRepository<PracticeComp
             """)
     long countFinishedSets(@Param("studentId") Long studentId);
 
+    /** Distinct sets that Practice shows as done: every item right (or every card known) in one run. */
+    @Query("""
+            select count(distinct c.practiceType, c.activityId) from PracticeCompletion c
+            where c.student.id = :studentId and c.itemCount > 0 and c.correctCount = c.itemCount
+            """)
+    long countDoneSets(@Param("studentId") Long studentId);
+
     @Query("""
             select count(distinct c.student.id) from PracticeCompletion c
             where c.practiceType = :type and c.activityId = :activityId and c.student.user.deletedAt is null

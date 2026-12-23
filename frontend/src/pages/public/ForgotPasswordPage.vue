@@ -1,9 +1,9 @@
 <template>
   <AuthShell class="auth-recovery">
     <template #heading>
-      <RouterLink class="btn btn-link auth-text-link" to="/auth">
+      <RouterLink class="btn btn-link auth-text-link" :to="accountPath ?? '/auth'">
         <IconGlyph name="chevronLeft" :size="16" />
-        {{ t('recovery.backToSignIn') }}
+        {{ t(accountPath ? 'recovery.openAccount' : 'recovery.backToSignIn') }}
       </RouterLink>
     </template>
 
@@ -103,15 +103,20 @@ import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettin
 import { useRequestFailure } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
+import { useAuthStore } from '@/stores/auth'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isPlausibleAccountEmail, normalizeEmail } from '@/utils/email'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { workspacePathForRole } from '@/utils/role'
 
 const { t } = useLocalMessages({ recovery: recoveryMessages })
+const auth = useAuthStore()
 const { mailPaused, pending: checking, reload } = usePublicPlatformSettings()
 const { toast, showToast, hideToast } = useToast()
 
-const email = ref(takeRecoveryEmail())
+// Someone signed in who has forgotten the password comes here from Account, for the account in use.
+const accountPath = computed(() => (auth.activeRole ? workspacePathForRole(auth.activeRole, 'account') : null))
+const email = ref(takeRecoveryEmail() || (auth.currentUser?.email ?? ''))
 const submitButton = ref<HTMLButtonElement | null>(null)
 const normalizedEmail = computed(() => normalizeEmail(email.value))
 /** The link went to the address in the field (the confirmation speaks of "this email"). */

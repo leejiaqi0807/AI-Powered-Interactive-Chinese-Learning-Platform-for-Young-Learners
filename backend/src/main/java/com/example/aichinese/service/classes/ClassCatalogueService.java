@@ -72,7 +72,7 @@ public class ClassCatalogueService {
                     .map(lesson -> new ClassResponses.LessonPreview(lesson.getId(), lesson.getTitle()))
                     .toList();
             if (!lessons.isEmpty()) {
-                result.add(new ClassResponses.UnitPreview(unit.getId(), unit.getTitle(), lessons));
+                result.add(new ClassResponses.UnitPreview(unit.getId(), units.indexOf(unit) + 1, unit.getTitle(), lessons));
             }
         }
         if (result.isEmpty()) {
@@ -98,7 +98,7 @@ public class ClassCatalogueService {
         }
         LearningCategory topic = coursePackage.getCategory();
         return new ClassResponses.ClassCard(coursePackage.getId(), coursePackage.getTitle(), coursePackage.getDescription(),
-                topic == null ? null : topic.getName(), coursePackage.getBestAfterUnit(), lessonIds.size(), seconds);
+                topic == null ? null : topic.getName(), coursePackage.getOpenBestAfterUnit(), lessonIds.size(), seconds);
     }
 
     /** The number of classes a learner can still find, without building their catalogue cards. */

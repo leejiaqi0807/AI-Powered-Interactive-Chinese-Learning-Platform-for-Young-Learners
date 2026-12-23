@@ -19,19 +19,19 @@ describe('responsible AI guidance translations', () => {
     expect(responsibleAiMessages['zh-CN'].safetyCopy).toContain('默认开启')
   })
 
-  it('says the level and the lesson topic are sent too, in every locale, as the Help and Privacy pages do', () => {
+  it('says the earlier messages of a chat are sent too, in every locale, as the Help and Privacy pages do', () => {
     const contextByLocale = {
       en: {
-        ai: 'relevant context such as your level and the lesson topic',
-        privacy: 'plus your level and the lesson topic',
+        ai: 'relevant context such as earlier messages in the same chat',
+        privacy: 'plus earlier messages in the same chat',
       },
       ms: {
-        ai: 'tahap anda dan topik pelajaran',
-        privacy: 'tahap anda dan topik pelajaran',
+        ai: 'mesej terdahulu dalam sembang yang sama',
+        privacy: 'mesej terdahulu dalam sembang yang sama',
       },
       'zh-CN': {
-        ai: '你的水平和课时主题',
-        privacy: '你的水平和课时主题',
+        ai: '同一对话中较早的消息',
+        privacy: '同一对话中较早的消息',
       },
     } as const
 

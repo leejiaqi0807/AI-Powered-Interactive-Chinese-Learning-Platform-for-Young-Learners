@@ -12,6 +12,7 @@ import type {
   AnswerCheck,
   AnswerInsights,
   DailyGoal,
+  DailyGoalChange,
   Guidebook,
   HintMode,
   HintRun,
@@ -177,9 +178,9 @@ export const xpApi = {
     return apiGet<DailyGoal>('/students/daily-goal')
   },
   /** Home, Plan and Account confirm an uncertain save from the current account's stored goal. */
-  setDailyGoal(dailyGoalXp: number): Promise<DailyGoal> {
+  setDailyGoal(dailyGoalXp: number): Promise<DailyGoalChange> {
     return writeWithReadback(
-      () => apiPut<DailyGoal>('/students/daily-goal', { dailyGoalXp }),
+      () => apiPut<DailyGoalChange>('/students/daily-goal', { dailyGoalXp }),
       xpApi.dailyGoal,
       (saved) => saved.dailyGoalXp === dailyGoalXp,
     )

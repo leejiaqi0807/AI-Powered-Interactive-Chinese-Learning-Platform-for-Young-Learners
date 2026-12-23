@@ -34,6 +34,7 @@ function entry(overrides: Partial<MyClassCard> = {}): MyClassCard {
         title: 'Meeting Classmates',
         status: 'IN_PROGRESS',
         available: true,
+        hasResults: false,
       },
     ],
     nextStep: {

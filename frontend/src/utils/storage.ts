@@ -6,6 +6,8 @@ export const storageKeys = {
   progressMarker: 'mandarin-spark.progress-changed',
   /** Written on an explicit sign-in (the account id) or sign-out (null), so the other tabs follow (stores/auth.ts). */
   sessionOwner: 'mandarin-spark.session-owner',
+  /** The account id while its e-mail change waits for the link: its address may stop signing in at any moment. */
+  emailChange: 'mandarin-spark.email-change',
 } as const
 
 /** The browser's storage, or null where reading it throws (e.g. blocked site data). */
@@ -30,6 +32,14 @@ export function safeSetItem(key: string, value: string, storage = browserStorage
     storage?.setItem(key, value)
   } catch {
     // Storage may be blocked or full; callers treat persistence as best-effort.
+  }
+}
+
+export function safeRemoveItem(key: string, storage = browserStorage()): void {
+  try {
+    storage?.removeItem(key)
+  } catch {
+    // As above: persistence is best-effort.
   }
 }
 

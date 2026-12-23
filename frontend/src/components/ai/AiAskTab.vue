@@ -372,6 +372,8 @@ async function ask(text: string): Promise<void> {
     current.answer = reply.aiResponse
     current.messageId = reply.chatMessageId ?? null
     if (reply.sessionId) sessionId = reply.sessionId
+    // Not answered: the question is back in the box, to send again or to reword.
+    if (current.status === 'problem' && !question.value) question.value = message
   } catch (reason) {
     if (isCurrentRequest()) {
       // Another tab cleared this conversation. Keep the draft for a deliberate retry without the stale context.

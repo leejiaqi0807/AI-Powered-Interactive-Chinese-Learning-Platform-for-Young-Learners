@@ -25,6 +25,11 @@ public enum LearnQuestionType {
     /** The meaning is shown; build the sentence from tiles. */
     TRANSLATE_BUILD;
 
+    /** Answered by ear: nothing on the screen gives the word or sentence away. */
+    public boolean listens() {
+        return this == LISTEN_CHOOSE || this == LISTEN_BUILD;
+    }
+
     public boolean buildsFromTiles() {
         return this == LISTEN_BUILD || this == TRANSLATE_BUILD;
     }

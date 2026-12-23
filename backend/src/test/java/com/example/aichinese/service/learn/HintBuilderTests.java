@@ -173,6 +173,23 @@ class HintBuilderTests {
         assertThat(ladder.get(0).text()).isEqualTo("l");
     }
 
+    /** "The answer starts with m" fits mā, mǎ and mà alike, so such a clue is left out. */
+    @Test
+    void aSoundOrLetterThatEveryOpenAnswerSharesIsNoClue() {
+        List<ChoiceOptionDto> tones = List.of(new ChoiceOptionDto("mǎ", null), new ChoiceOptionDto("mā", null),
+                new ChoiceOptionDto("mà", null));
+        GradableItem pinyin = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.PINYIN, null, "妈", null, null,
+                null, tones, List.of(), "mā", null);
+        assertThat(HintBuilder.ladder(pinyin)).extracting(HintDto.Step::kind).containsExactly("RULE_OUT");
+
+        // "to eat" is ruled out first; "T" then still fits both answers that are left.
+        List<ChoiceOptionDto> verbs = List.of(new ChoiceOptionDto("to drink", null), new ChoiceOptionDto("to look", null),
+                new ChoiceOptionDto("rice", null));
+        GradableItem meaning = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null, "喝", "hē", null,
+                null, verbs, List.of(), "to drink", null);
+        assertThat(HintBuilder.ladder(meaning)).extracting(HintDto.Step::kind).containsExactly("RULE_OUT");
+    }
+
     @Test
     void practiceListeningWithEnglishOptionsDoesNotTreatEnglishAsPinyin() {
         List<ChoiceOptionDto> options = List.of(

@@ -115,6 +115,12 @@ public class AiController {
         return ApiResponse.success("Xiaomei replied.", xiaomeiService.reply(currentUser, request));
     }
 
+    @PostMapping("/conversation/live-call")
+    public ApiResponse<Void> liveCall(@AuthenticationPrincipal SecurityUserDetails currentUser) {
+        xiaomeiService.liveCall(currentUser);
+        return ApiResponse.success("Live call recorded.", null);
+    }
+
     @PostMapping("/conversation/summary")
     public ApiResponse<XiaomeiResponses.Summary> conversationSummary(
             @AuthenticationPrincipal SecurityUserDetails currentUser,

@@ -13,6 +13,8 @@ public record SupportRequestDetailResponse(
         SupportRequestSummaryResponse request,
         /** The requester's account (admins open it from the queue); null for a visitor. */
         Long requesterUserId,
+        /** An active learner reads replies in their Support inbox; a visitor or a deactivated learner only by e-mail. */
+        boolean readsInbox,
         List<Message> messages) {
 
     public record Message(

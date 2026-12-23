@@ -13,7 +13,7 @@
     :memory="memory"
     :memory-error="memoryError"
     @talk-again="restart(scenario)"
-    @retry="loadSummary"
+    @retry="loadSummary(blocked !== null)"
     @report="reportSummary"
     @forget="forgetNote"
   />
@@ -218,7 +218,7 @@
           :disabled="!canStartMic"
           @click="retryMicrophone"
         >
-          {{ t('aiHelper.retryMicrophone') }}
+          {{ t(error ? 'aiHelper.retryMicrophone' : 'aiHelper.useMicrophone') }}
         </button>
         <p v-else :id="`${baseId}-mic-status`" class="ai-talk-hint" role="status" data-testid="ai-talk-status">
           <template v-if="listening">{{ t('aiHelper.hintListening') }}</template>
@@ -226,6 +226,16 @@
           <template v-else-if="typing && !blocked">{{ t('aiHelper.hintTyping') }}</template>
           <template v-else-if="hasLiveVideo || !blocked">{{ t('aiHelper.hintMic') }}</template>
         </p>
+        <button
+          v-if="!typing && !listening && !blocked"
+          class="ai-talk-hint-action"
+          type="button"
+          :disabled="!canSend"
+          data-testid="ai-talk-type-instead"
+          @click="chooseTyping"
+        >
+          {{ t('aiHelper.typeInstead') }}
+        </button>
       </div>
     </div>
 
@@ -272,7 +282,7 @@
           {{ t('aiHelper.endConversation') }}
         </button>
         <p v-if="!liveCall" :id="`${baseId}-end`" class="field-hint" data-testid="ai-talk-end-hint">
-          {{ canEnd ? t('aiHelper.repliesDoneHint') : t('aiHelper.replyTwiceHint') }}
+          {{ endHint }}
         </p>
         <AiNotice :text="aiNotice" :live-video="hasLiveVideo" />
       </div>
@@ -380,7 +390,13 @@ const micButton = ref<HTMLButtonElement | null>(null)
 const hangupButton = ref<HTMLButtonElement | null>(null)
 const transcript = ref<HTMLOListElement | null>(null)
 const replyDock = ref<HTMLDivElement | null>(null)
-const liveCall = ref<{ deploymentId: string; context: string; greeting: string; connected: boolean } | null>(null)
+const liveCall = ref<{
+  deploymentId: string
+  context: string
+  greeting: string
+  connected: boolean
+  recorded: boolean
+} | null>(null)
 const typedMode = ref(false)
 const showPinyin = ref(true)
 const showTranslation = ref(true)
@@ -457,6 +473,11 @@ const dialogue = computed(() => {
   return { current, last, replies }
 })
 const canEnd = computed(() => dialogue.value.replies >= REPLIES_FOR_SUMMARY)
+// The summary is a text reply: once those are blocked, ending the chat only leads to what Xiaomei remembers.
+const endHint = computed(() => {
+  if (props.blocked) return t(canEnd.value ? 'aiHelper.summaryBlockedEndHint' : 'aiHelper.summaryBlockedHint')
+  return canEnd.value ? t('aiHelper.repliesDoneHint') : t('aiHelper.replyTwiceHint')
+})
 const currentEntry = computed(() => dialogue.value.current)
 const currentTranslation = computed(() =>
   currentEntry.value.ai ? currentEntry.value.translation : t(currentScenario.value.opener.translationKey),
@@ -499,6 +520,7 @@ async function openLiveVideo(): Promise<void> {
     context: earlier.length ? `${context} Continue from these previous turns: ${JSON.stringify(earlier)}` : context,
     greeting: earlier.length ? '我们接着聊吧。' : currentScenario.value.opener.chinese,
     connected: false,
+    recorded: false,
   }
   await nextTick()
   hangupButton.value?.focus({ preventScroll: true })
@@ -531,6 +553,20 @@ function addLiveTurn(speaker: XiaomeiTurn['speaker'], chinese: string): void {
     ai: isXiaomei,
     via: isXiaomei ? undefined : 'voice',
   })
+  if (!isXiaomei) void recordLiveCall()
+}
+
+/** The learner has spoken: this week's talk with Xiaomei is done. A failed request is sent again with the next line. */
+async function recordLiveCall(): Promise<void> {
+  const call = liveCall.value
+  if (!call || call.recorded || isStale()) return
+  call.recorded = true
+  try {
+    await aiHelperApi.xiaomeiLiveCall()
+    if (!isStale()) emit('used')
+  } catch {
+    call.recorded = false
+  }
 }
 
 const listening = speech.listening
@@ -755,7 +791,7 @@ function endConversation(): void {
   pauseActiveClock()
   minutes.value = Math.max(1, Math.round(elapsedMs / 60_000))
   ended.value = true
-  void loadSummary()
+  void loadSummary(props.blocked !== null)
 }
 
 onBeforeUnmount(() => {

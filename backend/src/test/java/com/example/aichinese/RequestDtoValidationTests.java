@@ -50,6 +50,7 @@ import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.entity.enums.XiaomeiScenario;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -142,11 +143,20 @@ class RequestDtoValidationTests {
     }
 
     @Test
-    void bestAfterUnitIsOptionalAndOneToEight() {
+    void bestAfterUnitIsOptionalAndOneToTwelve() {
         assertThat(VALIDATOR.validate(new ClassRequests.ClassDetails("Class", null, null, null))).isEmpty();
-        assertThat(VALIDATOR.validate(new ClassRequests.ClassDetails("Class", null, null, 8))).isEmpty();
+        assertThat(VALIDATOR.validate(new ClassRequests.ClassDetails("Class", null, null, 12))).isEmpty();
         assertViolationPathsContain(new ClassRequests.ClassDetails("Class", null, null, 0), "bestAfterUnit");
-        assertViolationPathsContain(new ClassRequests.ClassDetails("Class", null, null, 9), "bestAfterUnit");
+        assertViolationPathsContain(new ClassRequests.ClassDetails("Class", null, null, 13), "bestAfterUnit");
+    }
+
+    /** Saved receipts hold a hash of the request: a retry sent before the field existed must still match its own. */
+    @Test
+    void audioFailedIsLeftOutOfAnAnswerThatDoesNotSayIt() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        assertThat(mapper.writeValueAsString(new LevelCheckNextRequest.Answer(1L, 2L)))
+                .isEqualTo("{\"questionId\":1,\"optionId\":2}");
+        assertThat(mapper.writeValueAsString(new LevelCheckNextRequest.Answer(1L, null, true))).contains("\"audioFailed\":true");
     }
 
     @Test

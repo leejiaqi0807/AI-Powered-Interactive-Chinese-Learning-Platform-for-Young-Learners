@@ -33,6 +33,8 @@ class LevelCheckRunSigner {
     private static final String RESTART_MESSAGE = "Start the level check again.";
     private static final String KEY_PURPOSE = "MandarinSpark level check run v2";
     private static final String VERSION = "v2";
+    /** The choice of a listening question whose audio did not play ("-" is "I don't know yet"). */
+    private static final String UNHEARD = "~";
     static final Duration RUN_TTL = Duration.ofHours(24);
     /** How far in the future a token's issue time may be (clock skew between servers). */
     private static final long MAX_CLOCK_SKEW_SECONDS = 60;
@@ -89,7 +91,7 @@ class LevelCheckRunSigner {
             String questionSignature) {
         long issuedAt = clock.now().getEpochSecond();
         String encodedAnswers = grades.stream()
-                .map(g -> g.answer().questionId() + ":" + (g.answer().optionId() == null ? "-" : g.answer().optionId())
+                .map(g -> g.answer().questionId() + ":" + choice(g.answer())
                         + ":" + g.skill() + ":" + g.level() + ":" + (g.correct() ? "1" : "0"))
                 .collect(Collectors.joining(","));
         String rawPayload = studentId
@@ -146,6 +148,13 @@ class LevelCheckRunSigner {
         }
     }
 
+    private static String choice(Answer answer) {
+        if (answer.audioFailed()) {
+            return UNHEARD;
+        }
+        return answer.optionId() == null ? "-" : answer.optionId().toString();
+    }
+
     private static List<Graded> parseGrades(String encoded) {
         if (encoded.isEmpty()) {
             return List.of();
@@ -158,8 +167,9 @@ class LevelCheckRunSigner {
                 throw new IllegalArgumentException("Malformed answer entry");
             }
             Long questionId = Long.valueOf(pair[0]);
-            Long optionId = "-".equals(pair[1]) ? null : Long.valueOf(pair[1]);
-            result.add(new Graded(new Answer(questionId, optionId), LevelCheckSkill.valueOf(pair[2]),
+            boolean audioFailed = UNHEARD.equals(pair[1]);
+            Long optionId = audioFailed || "-".equals(pair[1]) ? null : Long.valueOf(pair[1]);
+            result.add(new Graded(new Answer(questionId, optionId, audioFailed), LevelCheckSkill.valueOf(pair[2]),
                     LevelCheckLevel.valueOf(pair[3]), "1".equals(pair[4])));
         }
         return List.copyOf(result);

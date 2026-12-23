@@ -64,13 +64,19 @@ function detailOf(user: AdminUserListItem, overrides: Partial<AdminUserDetail> =
   }
 }
 
-function auditEntry(id: number, actionType: string, actorEmail: string, createdAt: string): AuditEntry {
+function auditEntry(
+  id: number,
+  actionType: string,
+  actor: Pick<AdminUserListItem, 'id' | 'email'>,
+  createdAt: string,
+): AuditEntry {
   return {
     id,
     actionType,
     category: 'ACCOUNT',
+    actorUserId: actor.id,
     actorName: null,
-    actorEmail,
+    actorEmail: actor.email,
     targetLabel: 'Farah Aziz',
     targetUserId: 7,
     reason: null,
@@ -336,8 +342,9 @@ describe('AdminUsersPage', () => {
         {
           deactivation: { actorName: 'Olivia Tan', reason: 'Asked to pause the account', at: '2026-05-18T14:00:00' },
           recentAudit: [
-            auditEntry(31, 'ADMIN_USER_DEACTIVATE', 'olivia@example.com', '2026-05-18T14:00:00'),
-            auditEntry(30, 'ACCOUNT_CREATED', farah.email, '2026-03-20T09:12:00'),
+            auditEntry(31, 'ADMIN_USER_DEACTIVATE', olivia, '2026-05-18T14:00:00'),
+            // Written before the account changed its address: still its own event.
+            auditEntry(30, 'ACCOUNT_CREATED', { ...farah, email: 'old@example.com' }, '2026-03-20T09:12:00'),
           ],
         },
       ),
@@ -354,7 +361,7 @@ describe('AdminUsersPage', () => {
     expect(wrapper.find('a[href="/admin/audit-log?entry=31"]').exists()).toBe(true)
     // An admin's own account was not signed up as a learner.
     usersApi.get.mockResolvedValue(
-      detailOf(olivia, { recentAudit: [auditEntry(40, 'ACCOUNT_CREATED', olivia.email, '2026-03-01T10:00:00')] }),
+      detailOf(olivia, { recentAudit: [auditEntry(40, 'ACCOUNT_CREATED', olivia, '2026-03-01T10:00:00')] }),
     )
     const admin = (await mountAtRoute(AdminUsersPage, '/admin/users?user=1')).wrapper
     expect(admin.get('.row-list').text()).toContain('Account created')

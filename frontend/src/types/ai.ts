@@ -77,6 +77,8 @@ export interface StudentAiResponseReportResponse {
 
 export interface AdminAiResponseReportResponse extends StudentAiResponseReportResponse {
   studentName: string
+  /** The learner deleted their account: what they wrote is gone, and nobody receives the note. */
+  studentDeleted: boolean
   studentEmail: string
   /** The student's own note about the report. */
   description?: string | null

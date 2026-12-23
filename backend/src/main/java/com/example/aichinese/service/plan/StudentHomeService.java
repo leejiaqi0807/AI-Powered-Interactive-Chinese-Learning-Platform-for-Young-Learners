@@ -80,7 +80,6 @@ public class StudentHomeService {
         if (next == null) {
             return checkpoint(live);
         }
-        // The tile says "in your plan" only for a unit the plan has.
         Optional<LearningPlanStep> planned = live.planSteps().stream()
                 .filter(step -> step.getStepKind() == PlanStepKind.LEARN_UNIT && step.getRefId().equals(next.unitId()))
                 .findFirst();
@@ -115,7 +114,8 @@ public class StudentHomeService {
                 unit.lessons().stream()
                         .filter(stop -> stop.state() != StopState.DONE && stop.kind().countsAsLesson())
                         .mapToInt(LearnPathResponse.Stop::minutes).sum(),
-                planned.isPresent());
+                // As the plan's page: a unit published since is in the plan while it leads to one of the plan's units.
+                PlanViewAssembler.hasUnitNotDone(live));
     }
 
     /**

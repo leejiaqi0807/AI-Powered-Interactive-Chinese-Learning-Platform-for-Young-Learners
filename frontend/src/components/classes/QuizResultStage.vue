@@ -11,6 +11,7 @@
         }}
       </h1>
       <p class="class-focus-sub">{{ submittedLine }}</p>
+      <NewBadges :badges="result.newBadges" />
     </header>
     <DataNotice :error="actionError" />
     <DataNotice
@@ -55,6 +56,7 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import QuizReview from '@/components/classes/QuizReview.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
+import NewBadges from '@/components/learn/NewBadges.vue'
 import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
@@ -137,3 +139,9 @@ function finishLesson(event: MouseEvent): void {
   }
 }
 </script>
+
+<style scoped>
+.class-focus-head .new-badges {
+  justify-content: flex-start;
+}
+</style>

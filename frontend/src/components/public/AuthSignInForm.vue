@@ -117,7 +117,7 @@ import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { authMessages } from '@/plugins/authMessages'
 import { useAuthStore } from '@/stores/auth'
-import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, resolveApiError, retryAfterSeconds } from '@/utils/apiError'
 import { signedInDestination } from '@/utils/appRoute'
 import { EMAIL_MAX_LENGTH, isPlausibleAccountEmail, normalizeEmail } from '@/utils/email'
 import { focusStayedOrDropped } from '@/utils/focus'
@@ -222,12 +222,6 @@ watch(
   { flush: 'sync' },
 )
 
-function retryAfterSeconds(reason: unknown): number {
-  const header = (reason as { response?: { headers?: Record<string, unknown> } })?.response?.headers?.['retry-after']
-  const seconds = Number(header)
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_LOCK_SECONDS
-}
-
 /** Refresh the displayed minutes at each boundary and unlock at the server's deadline. */
 function pauseSignIn(seconds: number): void {
   clearTimeout(unlockTimer)
@@ -305,7 +299,7 @@ function handleLoginFailure(reason: unknown, password: string, previous: Element
   if (status === 403 && hasServerMessage(reason, SERVER_MESSAGE.ACCOUNT_UNAVAILABLE)) {
     deactivated.value = true
   } else if (status === 429) {
-    pauseSignIn(retryAfterSeconds(reason))
+    pauseSignIn(retryAfterSeconds(reason) ?? DEFAULT_LOCK_SECONDS)
   } else {
     if (!isShown()) return
     loginFailure.value = status === 401 ? 'credentials' : { reason }

@@ -40,6 +40,7 @@ import com.example.aichinese.repository.LevelCheckQuestionRepository;
 import com.example.aichinese.repository.projection.IdCountProjection;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.OrderedRows;
 import com.example.aichinese.service.RewardRules;
@@ -114,8 +115,8 @@ public class LearningPathAdminService {
         }
         unit.setPublishStatus(target);
         unitRepository.flush();
-        auditLogService.record(admin, publish ? "LEARN_UNIT_PUBLISH" : "LEARN_UNIT_UNPUBLISH", "LEARN_UNIT",
-                unit.getId(), "Admin " + (publish ? "published" : "unpublished") + " Learn unit " + unit.getPosition()
+        auditLogService.record(admin, publish ? "LEARN_UNIT_PUBLISH" : "LEARN_UNIT_UNPUBLISH",
+                new AuditTarget("LEARN_UNIT", unit.getId(), unit.getTitle()), "Admin " + (publish ? "published" : "unpublished") + " Learn unit " + unit.getPosition()
                         + " \"" + unit.getTitle() + "\".");
         return toDetail(unit);
     }
@@ -222,7 +223,8 @@ public class LearningPathAdminService {
     }
 
     private void auditQuestion(SecurityUserDetails admin, String action, LevelCheckQuestion question, String description) {
-        auditLogService.record(admin, action, QUESTION_TARGET, question.getId(), description);
+        auditLogService.record(admin, action,
+                new AuditTarget(QUESTION_TARGET, question.getId(), question.getPrompt()), description);
     }
 
     private static void validateRequest(LevelCheckQuestionDto.Request request) {

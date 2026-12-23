@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.lang.NonNull;
@@ -42,6 +43,14 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
 
     @Query("select coalesce(max(l.unitPosition), 0) from Lesson l where l.module.id = :unitId and l.revisionOf is null")
     int lastPositionInUnit(@Param("unitId") Long unitId);
+
+    /**
+     * Puts a lesson, with its working copy, at another place of its unit. The bulk update leaves the lesson's version
+     * alone: its content did not change, so an editor open on it can still save.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update Lesson l set l.unitPosition = :position where l.id = :lessonId or l.revisionOf.id = :lessonId")
+    void placeInUnit(@Param("lessonId") Long lessonId, @Param("position") int position);
 
     Optional<Lesson> findByRevisionOfId(Long lessonId);
 

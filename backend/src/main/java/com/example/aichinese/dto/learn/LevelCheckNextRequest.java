@@ -6,6 +6,8 @@ import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -16,7 +18,8 @@ import com.example.aichinese.entity.enums.MandarinLevel;
 /**
  * {@code POST /students/level-check/next}: the level the student picked (null = Beginner 1), every answer so far in
  * order, and the server-signed {@code runToken} returned by the previous step (omitted on the first call). An answer's
- * {@code optionId} is null for "I don't know yet".
+ * {@code optionId} is null for "I don't know yet"; {@code audioFailed} says that a listening question was passed over
+ * because its audio did not play, which is no evidence either way.
  */
 public record LevelCheckNextRequest(
         MandarinLevel startLevel,
@@ -49,6 +52,14 @@ public record LevelCheckNextRequest(
             Long questionId,
 
             @Positive(message = "Answer option id must be positive.")
-            Long optionId) {
+            Long optionId,
+
+            // Left out of the receipt of every other answer, as before the field existed.
+            @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+            boolean audioFailed) {
+
+        public Answer(Long questionId, Long optionId) {
+            this(questionId, optionId, false);
+        }
     }
 }

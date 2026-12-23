@@ -36,7 +36,8 @@ export type PlanGoal =
 export type PlanPace = 'UNDER_30_MIN' | 'MINUTES_30_TO_60' | 'HOURS_1_TO_2' | 'HOURS_2_PLUS'
 export type PlanFocus = 'LISTENING' | 'SPEAKING' | 'READING' | 'WRITING'
 export type PlanSelfLevel = 'NEW_TO_MANDARIN' | 'A_LITTLE' | 'THE_BASICS' | 'ELEMENTARY' | 'INTERMEDIATE' | 'NOT_SURE'
-export type PlanStatus = 'STARTS_TODAY' | 'ON_TRACK' | 'BEHIND' | 'COMPLETE' | 'NO_LESSONS'
+/** CLASSES_LEFT: every Learn lesson is done; lessons of joined classes remain, with no pace or date to miss. */
+export type PlanStatus = 'STARTS_TODAY' | 'ON_TRACK' | 'BEHIND' | 'CLASSES_LEFT' | 'COMPLETE' | 'NO_LESSONS'
 export type StepStatus =
   | 'DONE'
   | 'IN_PROGRESS'
@@ -161,6 +162,8 @@ export interface LearningPlan {
   }
   readonly level: {
     readonly placed: MandarinLevel
+    /** Every lesson of the target level is done and its checkpoint passed. */
+    readonly targetReached: boolean
     readonly selfSelected: boolean
     readonly target: MandarinLevel
     readonly knownSkills: readonly LevelCheckSkill[]
@@ -177,6 +180,8 @@ export interface LearningPlan {
     readonly status: PlanStatus
     /** Days of this plan week with the daily goal reached. */
     readonly daysThisWeek: number
+    /** Lessons published since the plan was built are on its way; they count once it is rebuilt. */
+    readonly lessonsAdded: boolean
   }
   readonly pace: PlanPaceBand
   readonly steps: readonly PlanStep[]
@@ -189,6 +194,8 @@ export interface LearningPlan {
   } | null
   readonly thisWeek: readonly WeekTask[]
   readonly kept: { readonly lessons: number; readonly practiceSets: number }
+  /** Nothing is left to learn on the path or in a joined class: a new goal waits until more is published. */
+  readonly pathFinished: boolean
   /** The platform's day the plan was read on (yyyy-MM-dd): a goal date not after it has passed. */
   readonly today: string
   /**
@@ -225,6 +232,8 @@ export interface PlanSummary {
   readonly practice: { readonly type: PracticeType; readonly setId: number; readonly title: string } | null
   /** The platform's day the summary was read on (yyyy-MM-dd), matching `LearningPlan.today`. */
   readonly today: string
+  /** As on the plan (`LearningPlan.pathFinished`). */
+  readonly pathFinished: boolean
 }
 
 export interface PlanOverview {

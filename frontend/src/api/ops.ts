@@ -145,8 +145,9 @@ export const adminUsersApi = {
 
 /** The admin Support queue. */
 export const adminSupportApi = {
-  queue(status: SupportStatus, page: number, size: number) {
-    return apiGet<SupportQueueResponse>('/admin/support', { params: { status, page, size } })
+  /** `search` finds requests in every tab by number, name, address or subject; the counts follow it. */
+  queue(status: SupportStatus, page: number, size: number, search?: string) {
+    return apiGet<SupportQueueResponse>('/admin/support', { params: { status, page, size, q: search || undefined } })
   },
   get(id: number) {
     return apiGet<SupportRequestDetail>(`/admin/support/${id}`)
@@ -157,6 +158,10 @@ export const adminSupportApi = {
       { body },
       { params: { operationId, lastMessageId, expectedUpdatedAt } },
     )
+  },
+  /** Puts a reply whose email was not confirmed in the learner's Support inbox; repeating it changes nothing. */
+  publishReply(id: number, messageId: number) {
+    return apiPost<SupportRequestDetail>(`/admin/support/${id}/replies/${messageId}/publish`)
   },
   solve(id: number, lastMessageId: number | undefined, expectedUpdatedAt: string) {
     return apiPost<SupportRequestDetail>(`/admin/support/${id}/solve`, undefined, {

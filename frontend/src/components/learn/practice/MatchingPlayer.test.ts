@@ -306,6 +306,7 @@ describe('MatchingPlayer', () => {
     api.hint.mockResolvedValueOnce(hintStep({ kind: 'PAIR', words: ['爸爸', 'dad'], ruledOut: [] }))
     const wrapper = await mountPlayer(MatchingPlayer, fourPairs)
     await tile(wrapper, 'word-2').trigger('click')
+    expect(wrapper.text()).toContain('one hint for this board')
     await wrapper.get('[data-testid="hint-show"]').trigger('click')
     await flushPromises()
     expect(api.hint.mock.calls[0]![2]).toBe('2')

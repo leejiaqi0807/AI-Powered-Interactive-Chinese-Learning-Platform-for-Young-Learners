@@ -38,7 +38,7 @@ class AuditLogQueryServiceTests {
         AuditLogQueryService service = new AuditLogQueryService(
                 mock(AuditLogRepository.class), mock(AuditLogService.class), clock, mock(EntityManager.class));
         var row = new AuditEntryResponse(
-                1L, "LOGIN", "Admin", "admin@example.com", "Admin", 1L, null, "Signed in.", serverLocal);
+                1L, "LOGIN", 1L, "Admin", "admin@example.com", "Admin", 1L, null, "Signed in.", serverLocal);
         String csv = service.renderCsv(List.of(row));
         assertThat(csv).startsWith("Time,Action,Category,Actor,Actor email,Target,Reason,Description\r\n");
         assertThat(csv).contains("\r\n" + expectedTime + ",LOGIN,");

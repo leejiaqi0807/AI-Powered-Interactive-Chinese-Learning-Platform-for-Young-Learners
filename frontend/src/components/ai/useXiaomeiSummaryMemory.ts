@@ -63,8 +63,13 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
     }
   }
 
-  async function loadSummary(): Promise<void> {
+  /** `notesOnly`: text replies are blocked, so nothing is asked of the AI and only the notes are shown. */
+  async function loadSummary(notesOnly = false): Promise<void> {
     if (summaryLoading.value || !ownsSession()) return
+    if (notesOnly) {
+      summaryFailure.value = { reason: null, fallback: () => options.t('aiHelper.summaryBlockedHint') }
+      return loadMemory(options.getConversation())
+    }
     // A fallback from the previous attempt must not look like a concurrent Forget or Undo.
     latestRead++
     const mine = options.getConversation()

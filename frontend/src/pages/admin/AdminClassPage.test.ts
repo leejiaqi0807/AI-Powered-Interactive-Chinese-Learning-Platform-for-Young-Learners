@@ -557,7 +557,8 @@ describe('AdminClassPage', () => {
     await router.push('/admin/content/classes/5')
     await flushPromises()
     const actions = wrapper.findAll<HTMLButtonElement>('.authoring-card button')
-    expect(actions.map((button) => button.text())).toEqual(['Add unit', 'Rename', 'Add lesson'])
+    // Between them, the icon buttons that move the second and third lesson earlier.
+    expect(actions.map((button) => button.text()).filter(Boolean)).toEqual(['Add unit', 'Rename', 'Add lesson'])
     expect(actions.every((button) => button.element.disabled)).toBe(true)
     save.resolve({ ...course, description: 'New description' })
     await flushPromises()

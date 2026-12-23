@@ -87,9 +87,10 @@
             </li>
           </ul>
         </section>
-        <!-- What she keeps for the next chats: shown once known, and kept on screen after the last note is forgotten. -->
+        <!-- What she keeps for the next chats: shown once known, kept on screen after the last note is forgotten, and
+          said to be nothing when the chat could only be ended for it. -->
         <section
-          v-if="memory && (memory.length || forgotOne)"
+          v-if="memory && (memory.length || forgotOne || (error && !loading))"
           ref="memorySectionRef"
           class="ai-summary-section"
           :aria-labelledby="`${baseId}-memory`"

@@ -105,9 +105,16 @@ test('replacing a setup draft in another tab preserves the new draft until its o
   await welcome.goto('/student/setup')
   await expect(welcome.getByTestId('setup-secondary')).toBeVisible()
 
-  await buildSetupDraft(page, 'TRAVEL')
   const replacement = await context.newPage()
   await replacement.goto('/student/setup')
+  await expect(replacement.getByTestId('setup-secondary')).toBeVisible()
+
+  await buildSetupDraft(page, 'TRAVEL')
+  // Setup opened after that offers the draft that is waiting instead of asking everything again.
+  const resumed = await context.newPage()
+  await resumed.goto('/student/setup')
+  await expect(resumed.getByTestId('plan-result')).toBeVisible()
+  await resumed.close()
   await buildSetupDraft(replacement, 'STUDY')
 
   await page.getByTestId('setup-primary').click()

@@ -7,7 +7,7 @@ import { withSetup } from '@/test/helpers'
 import { planOptions } from '@/test/planFixtures'
 import type { PlanPace, PlanPaceBand } from '@/types/plan'
 
-import { levelSpan, paceDaily, studyFormula, unitsWord } from './planFormat'
+import { levelSpan, paceDaily, planExpired, studyFormula, unitsWord } from './planFormat'
 
 function planTranslator() {
   const { result } = withSetup(() => useLocalMessages({ plan: planPathBundle }))
@@ -17,6 +17,17 @@ function planTranslator() {
 function band(key: PlanPace): PlanPaceBand {
   return planOptions().paces.find((pace) => pace.key === key)!
 }
+
+describe('planExpired', () => {
+  it('misses the goal date only with Learn lessons still to do', () => {
+    const statuses = ['ON_TRACK', 'BEHIND', 'NO_LESSONS', 'CLASSES_LEFT', 'COMPLETE'] as const
+    const expired = (pathFinished: boolean) =>
+      statuses.filter((status) => planExpired({ status, pathFinished }, '2026-05-17', '2026-05-18'))
+    expect(expired(false)).toEqual(['ON_TRACK', 'BEHIND', 'NO_LESSONS'])
+    expect(expired(true)).toEqual([])
+    expect(planExpired({ status: 'ON_TRACK', pathFinished: false }, '2026-05-18', '2026-05-18')).toBe(false)
+  })
+})
 
 describe('studyFormula', () => {
   it('joins the date and the daily time into the hours of Chinese they make', () => {

@@ -105,7 +105,6 @@ export const learnMessages = {
     unlocked: 'Unlocked',
     upNext: 'Up next',
     nextUp: 'Next up: {title}',
-    newBadge: 'New badge: {badge}',
     tryAgain: 'Try again',
     leaveLessonTitle: 'Leave this lesson?',
     leaveLessonMessage:
@@ -248,7 +247,6 @@ export const learnMessages = {
     unlocked: 'Dibuka',
     upNext: 'Seterusnya',
     nextUp: 'Seterusnya: {title}',
-    newBadge: 'Lencana baharu: {badge}',
     tryAgain: 'Cuba lagi',
     leaveLessonTitle: 'Tinggalkan pelajaran ini?',
     leaveLessonMessage:
@@ -387,7 +385,6 @@ export const learnMessages = {
     unlocked: '已解锁',
     upNext: '接下来',
     nextUp: '下一课：{title}',
-    newBadge: '新徽章：{badge}',
     tryAgain: '再试一次',
     leaveLessonTitle: '要离开本课吗？',
     leaveLessonMessage: '现在离开，下次需要从头开始本课。已保存的题目仍会保留在复习列表里。',

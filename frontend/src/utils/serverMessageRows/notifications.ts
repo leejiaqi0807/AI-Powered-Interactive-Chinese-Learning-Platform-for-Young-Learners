@@ -33,6 +33,18 @@ export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
     'Baca balasan untuk permintaan #{number} dalam Sokongan.',
     '请前往“支持”查看请求 #{number} 的回复。',
   ],
+  ['Support request closed', 'Permintaan sokongan ditutup', '支持请求已关闭'],
+  [
+    'Support closed request #{number} without a new reply. Send a new request if you still need help.',
+    'Sokongan menutup permintaan #{number} tanpa balasan baharu. Hantar permintaan baharu jika anda masih memerlukan bantuan.',
+    '客服关闭了请求 #{number}，没有新的回复。如果仍需要帮助，请提交新请求。',
+  ],
+  ['Support follow-up', 'Susulan sokongan', '支持请求有新回复'],
+  [
+    '{name} replied in #{number} “{subject}”. Reply within 2 working days.',
+    '{name} membalas dalam #{number} “{subject}”. Balas dalam 2 hari bekerja.',
+    '{name} 在 #{number}“{subject}”中回复了。请在 2 个工作日内回复。',
+  ],
   ['New support request', 'Permintaan sokongan baharu', '新的支持请求'],
   [
     '{name} sent #{number} “{subject}”. Reply within 2 working days.',
@@ -95,6 +107,8 @@ export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
   ['New in Practice', 'Baharu dalam Latihan', '练习有新内容'],
   ...PRACTICE_TYPE_ROWS,
   ['Lesson updated', 'Pelajaran dikemas kini', '课时已更新'],
+  ['New lesson', 'Pelajaran baharu', '新课时'],
+  ['“{lesson}” was added to {class}.', '“{lesson}” telah ditambah pada {class}.', '“{class}”新增了课时“{lesson}”。'],
   [
     '“{lesson}” in {class} was updated with new content.',
     '“{lesson}” dalam {class} telah dikemas kini dengan kandungan baharu.',

@@ -72,6 +72,10 @@ public class StudentClassService {
         return new ClassResponses.MyClasses(joinedCards(student, joined), catalogue.countFor(student.getId()));
     }
 
+    private static boolean hasResults(ClassProgressService.LessonState state) {
+        return state.quiz() != null && state.quiz().submitted();
+    }
+
     /** Progress for the joined classes on the learner's plan. */
     @Transactional(readOnly = true)
     public List<ClassResponses.MyClassCard> joinedCards(StudentProfile student, Set<Long> classIds) {
@@ -236,13 +240,13 @@ public class StudentClassService {
                     // A lesson no longer available stays in its unit, unnumbered, once the learner started it.
                     if (state != null && state.started()) {
                         unitRows.add(new ClassResponses.LessonProgressRow(
-                                lesson.getId(), lesson.getTitle(), state.status(), false));
+                                lesson.getId(), lesson.getTitle(), state.status(), false, hasResults(state)));
                     }
                     continue;
                 }
                 unitLessonCount++;
                 ClassResponses.LessonProgressRow row = new ClassResponses.LessonProgressRow(
-                        lesson.getId(), lesson.getTitle(), state.status(), true);
+                        lesson.getId(), lesson.getTitle(), state.status(), true, hasResults(state));
                 unitRows.add(row);
                 rows.add(row);
                 if (state.completed()) {
@@ -253,7 +257,8 @@ public class StudentClassService {
                 }
             }
             if (!unitRows.isEmpty()) {
-                unitViews.add(new ClassResponses.UnitProgress(unit.getId(), unit.getTitle(), unitLessonCount, unitCompleted, unitRows));
+                unitViews.add(new ClassResponses.UnitProgress(
+                        unit.getId(), units.indexOf(unit) + 1, unit.getTitle(), unitLessonCount, unitCompleted, unitRows));
             }
             completed += unitCompleted;
         }

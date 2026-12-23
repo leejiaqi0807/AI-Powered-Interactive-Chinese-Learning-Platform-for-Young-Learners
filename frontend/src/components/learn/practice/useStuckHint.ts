@@ -4,7 +4,7 @@ import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
-import type { HintStep, PracticeType } from '@/types/learn'
+import type { HintStep, PracticeItem, PracticeSet, QuestionContent } from '@/types/learn'
 
 import { watchPracticeError } from './usePracticeRun'
 
@@ -125,11 +125,23 @@ export function useStuckHint(options: StuckHintOptions) {
 
 export type StuckHint = ReturnType<typeof useStuckHint>
 
+/** The question as the learner sees it, for a report: its wording, characters, meaning and what is spoken. */
+export function questionReportText(
+  question: Pick<QuestionContent, 'prompt' | 'hanzi' | 'meaning' | 'audioText'>,
+): string {
+  const parts = [question.prompt, question.hanzi, question.meaning, question.audioText]
+  return [...new Set(parts.map((part) => part?.trim()).filter(Boolean))].join(' / ')
+}
+
 /**
- * What a Practice hint belongs to, for a report to the admins (`PracticeHint`'s `reportContext`): the activity, the
- * set's id and the item's key ("LISTENING #14 / 2"). An identifier, not a sentence: it reads the same in every
- * language.
+ * What a Practice hint belongs to, for a report to the admins (`PracticeHint`'s `reportContext`): the set by the title
+ * it has in the Practice library, the question, and their identifiers ("At the Café · What did you hear? / 咖啡 ·
+ * LISTENING #14 / 2").
  */
-export function hintReportContext(set: { readonly type: PracticeType; readonly id: number }, itemKey?: string): string {
-  return itemKey === undefined ? `${set.type} #${set.id}` : `${set.type} #${set.id} / ${itemKey}`
+export function hintReportContext(
+  set: Pick<PracticeSet, 'type' | 'id' | 'title'>,
+  item?: Pick<PracticeItem, 'key' | 'prompt' | 'hanzi' | 'meaning' | 'audioText'>,
+): string {
+  const id = `${set.type} #${set.id}`
+  return [set.title, item && questionReportText(item), item ? `${id} / ${item.key}` : id].filter(Boolean).join(' · ')
 }

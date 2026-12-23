@@ -92,6 +92,7 @@ import { useResource } from '@/composables/useResource'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { adminDashboardMessages } from '@/plugins/adminDashboardMessages'
 import { reportReasonKey } from '@/plugins/aiSafetyMessages'
+import { accountName } from '@/utils/accountName'
 import { formatBadgeCount, formatRelativeTime, formatShortDate } from '@/utils/format'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
@@ -152,7 +153,10 @@ const queues = computed<Queue[]>(() => {
       items: value.aiReports.items.map((report) => ({
         key: `report-${report.id}`,
         title: t(reportReasonKey(report.reason)),
-        meta: t('adminHome.reportMeta', { student: report.studentName, date: formatShortDate(report.reportedAt) }),
+        meta: t('adminHome.reportMeta', {
+          student: accountName(t, report.studentName),
+          date: formatShortDate(report.reportedAt),
+        }),
         to: { name: 'admin-ai-reports', query: { report: report.id } },
       })),
     },

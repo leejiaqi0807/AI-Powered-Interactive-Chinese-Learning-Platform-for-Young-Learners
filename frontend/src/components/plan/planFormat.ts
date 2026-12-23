@@ -54,9 +54,14 @@ export function goalTitle(t: Translate, title: string | null, reason: PlanReason
   return title ?? t(`plan.reason.${reason}`)
 }
 
-/** Only unfinished plans expire, on the platform day after the goal date. */
-export function planExpired(status: PlanStatus, deadline: string | null, today: string | null): boolean {
-  return status !== 'COMPLETE' && deadline !== null && today !== null && deadline < today
+/** A plan with Learn lessons still to do expires on the platform day after the goal date. */
+export function planExpired(
+  { status, pathFinished }: { readonly status: PlanStatus; readonly pathFinished: boolean },
+  deadline: string | null,
+  today: string | null,
+): boolean {
+  const learnDone = pathFinished || status === 'COMPLETE' || status === 'CLASSES_LEFT'
+  return !learnDone && deadline !== null && today !== null && deadline < today
 }
 
 /** "by Sat 18 Jul 2026 · week 2 of 10", the first milestone's date, an ended date, or the week alone without a date. */

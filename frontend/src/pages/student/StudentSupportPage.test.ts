@@ -97,6 +97,18 @@ describe('My requests', () => {
     expect(wrapper.get<HTMLTextAreaElement>('#ticket-body').element.value).toBe('My second request')
   })
 
+  it('reads the list again when the opened request was answered since', async () => {
+    api.list
+      .mockResolvedValueOnce(pageOf([thread(101, 'OPEN').request]))
+      .mockResolvedValue(pageOf([thread(101).request]))
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path)
+    expect(wrapper.get('.support-link').text()).toContain('Waiting for a reply')
+    await router.push(path + '?request=101')
+    await flushPromises()
+    expect(api.list).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.support-link').text()).toContain('Answered')
+  })
+
   it('retries a screenshot on its own thread and ignores its late error after navigation', async () => {
     const ticket = thread(101, 'SOLVED')
     const pending = deferred()

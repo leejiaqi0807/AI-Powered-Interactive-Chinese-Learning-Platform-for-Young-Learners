@@ -41,11 +41,12 @@ public class AdminSupportController {
     @GetMapping
     public ApiResponse<SupportQueueResponse> queue(
             @RequestParam(value = "status", defaultValue = "OPEN") String status,
+            @RequestParam(value = "q", required = false) String search,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         SupportRequestStatus parsed = EnumLookups.tryFrom(SupportRequestStatus.class, status)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Invalid support status filter."));
-        return ApiResponse.success("Support queue retrieved successfully.", supportService.queue(parsed, page, size));
+        return ApiResponse.success("Support queue retrieved successfully.", supportService.queue(parsed, search, page, size));
     }
 
     @GetMapping("/{id}")
@@ -63,6 +64,15 @@ public class AdminSupportController {
             @Valid @RequestBody SupportReplyRequest request) {
         return ApiResponse.success("Reply recorded.", supportService.reply(
                 currentUser, id, request.body(), operationId, lastMessageId, expectedUpdatedAt));
+    }
+
+    /** Puts a reply whose e-mail was not confirmed in the learner's Support inbox. */
+    @PostMapping("/{id}/replies/{messageId}/publish")
+    public ApiResponse<SupportRequestDetailResponse> publishReply(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable Long id,
+            @PathVariable Long messageId) {
+        return ApiResponse.success("Reply published.", supportService.publishReply(currentUser, id, messageId));
     }
 
     @PostMapping("/{id}/solve")

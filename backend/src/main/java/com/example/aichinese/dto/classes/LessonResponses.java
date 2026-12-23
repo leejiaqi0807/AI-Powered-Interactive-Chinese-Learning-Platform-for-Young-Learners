@@ -5,6 +5,7 @@ import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import com.example.aichinese.entity.enums.RewardBadge;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -203,7 +204,7 @@ public final class LessonResponses {
     /**
      * A submitted attempt with its own {@code percent}; {@code bestPercent} is the best of the quiz's submitted attempts,
      * this one included, and {@code bestCorrect} of {@code bestTotal} the right answers of that best attempt ("Your best
-     * is 4 out of 5 (80%)").
+     * is 4 out of 5 (80%)"). {@code newBadges} are the ones this submission has just earned, none when it is read again.
      */
     public record QuizResult(
             Long attemptId,
@@ -217,6 +218,7 @@ public final class LessonResponses {
             int wrongCount,
             List<ReviewedQuestion> questions,
             String lessonStatus,
-            int activitiesLeft) implements AttemptState {
+            int activitiesLeft,
+            List<RewardBadge> newBadges) implements AttemptState {
     }
 }

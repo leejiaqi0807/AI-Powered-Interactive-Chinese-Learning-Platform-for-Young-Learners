@@ -115,6 +115,7 @@ const result: QuizResult = {
   ],
   lessonStatus: 'IN_PROGRESS',
   activitiesLeft: 1,
+  newBadges: [],
 }
 
 function lesson(overrides: Partial<StudentLesson> = {}): StudentLesson {
@@ -297,11 +298,17 @@ describe('StudentQuizPage', () => {
       lesson({ activities: [{ type: 'FLASHCARDS', id: 6, title: 'Classmate Phrases', number: 1, done: true }] }),
     )
     api.startQuiz.mockResolvedValue(answeredSession())
-    api.submitQuiz.mockResolvedValue({ ...result, lessonStatus: 'COMPLETED', activitiesLeft: 0 })
+    api.submitQuiz.mockResolvedValue({
+      ...result,
+      lessonStatus: 'COMPLETED',
+      activitiesLeft: 0,
+      newBadges: ['QUIZ_STAR'],
+    })
     const { wrapper } = await mountQuiz()
     await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
     await flushPromises()
 
+    expect(wrapper.get('[data-testid="new-badges"]').text()).toBe('New badge: Quiz Star')
     expect(wrapper.get('.focus-footer-note').text()).toBe('Lesson completed')
     const finish = wrapper.get('[data-testid="quiz-result-next"]')
     expect(finish.text()).toBe('Finish lesson')
@@ -322,6 +329,7 @@ describe('StudentQuizPage', () => {
     expect(api.startQuiz).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="quiz-result"]').text()).toContain('Submitted 18 May, 10:04 AM')
     expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Open lesson')
+    expect(wrapper.find('[data-testid="new-badges"]').exists()).toBe(false)
   })
 
   it('keeps an archived result readable without offering a new attempt or activity', async () => {

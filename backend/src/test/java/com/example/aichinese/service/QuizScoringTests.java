@@ -82,6 +82,18 @@ class QuizScoringTests {
                 .isFalse();
     }
 
+    /** As in Learn and Practice: "Type your answer" never asks for the full stop. Marks inside a number still count. */
+    @Test
+    void typedAnswersIgnorePunctuationUnlessItIsTheAnswer() {
+        QuizQuestion sentence = question(QuizQuestionType.REARRANGE_SENTENCE, "我是学生");
+        assertThat(QuizScoring.isCorrect(sentence, List.of(), null, "我是学生。")).isTrue();
+        assertThat(QuizScoring.isCorrect(question(QuizQuestionType.FILL_BLANK, "你好！"), List.of(), null, "你好")).isTrue();
+        assertThat(QuizScoring.isCorrect(question(QuizQuestionType.FILL_BLANK, "3.5"), List.of(), null, "35")).isFalse();
+        QuizQuestion mark = question(QuizQuestionType.FILL_BLANK, "？");
+        assertThat(QuizScoring.isCorrect(mark, List.of(), null, "?")).isTrue();
+        assertThat(QuizScoring.isCorrect(mark, List.of(), null, "。")).isFalse();
+    }
+
     @Test
     void blankShortAnswerIsRejected() {
         QuizQuestion fillBlank = question(QuizQuestionType.FILL_BLANK, "hao");

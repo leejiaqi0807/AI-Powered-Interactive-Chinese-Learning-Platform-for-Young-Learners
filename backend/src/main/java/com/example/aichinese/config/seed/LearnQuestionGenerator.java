@@ -40,7 +40,7 @@ final class LearnQuestionGenerator {
     private LearnQuestionGenerator() {
     }
 
-    /** One generated question, ready to be stored. */
+    /** One generated question, ready to be stored. A checkpoint's names the unit it is about ({@code sourceUnit}). */
     record Question(
             LearnQuestionType type,
             String hanzi,
@@ -49,7 +49,17 @@ final class LearnQuestionGenerator {
             String audioText,
             String choices,
             String answer,
-            String explanation) {
+            String explanation,
+            Integer sourceUnit) {
+
+        Question(LearnQuestionType type, String hanzi, String pinyin, String meaning, String audioText, String choices,
+                String answer, String explanation) {
+            this(type, hanzi, pinyin, meaning, audioText, choices, answer, explanation, null);
+        }
+
+        Question about(UnitSpec unit) {
+            return new Question(type, hanzi, pinyin, meaning, audioText, choices, answer, explanation, unit.number());
+        }
     }
 
     static List<Question> questionsFor(UnitSpec unit, LessonSpec lesson, List<UnitSpec> path) {
@@ -195,21 +205,21 @@ final class LearnQuestionGenerator {
                 List<LessonSpec> picks = spread(lessons, 4);
                 LessonSpec pinyinStop = picks.get(2);
                 LessonSpec listenStop = picks.get(3);
-                questions.add(g.pinyin(pinyinStop.words().get(0)));
-                questions.add(g.listenSound(listenStop.words().get(Math.min(1, listenStop.words().size() - 1))));
+                questions.add(g.pinyin(pinyinStop.words().get(0)).about(unit));
+                questions.add(g.listenSound(listenStop.words().get(Math.min(1, listenStop.words().size() - 1))).about(unit));
             } else {
                 List<Word> unitWords = lessons.get(0).words();
-                questions.add(g.meaning(unitWords.get(Math.min(1, unitWords.size() - 1))));
+                questions.add(g.meaning(unitWords.get(Math.min(1, unitWords.size() - 1))).about(unit));
                 Sentence sentence = lessons.stream()
                         .filter(lesson -> !lesson.sentences().isEmpty())
                         .findFirst()
                         .orElseThrow()
                         .sentences()
                         .get(0);
-                questions.add(g.translateBuild(sentence));
+                questions.add(g.translateBuild(sentence).about(unit));
                 if (units.size() == 2) {
-                    questions.add(g.hanzi(lessons.get(1).words().get(2)));
-                    questions.add(g.listenBuild(lessons.getLast().sentences().getLast()));
+                    questions.add(g.hanzi(lessons.get(1).words().get(2)).about(unit));
+                    questions.add(g.listenBuild(lessons.getLast().sentences().getLast()).about(unit));
                 }
             }
         }
@@ -222,9 +232,9 @@ final class LearnQuestionGenerator {
         LessonSpec listenLesson = secondLessons.get(Math.min(1, secondLessons.size() - 1));
         LessonSpec pinyinLesson = thirdLessons.get(Math.min(3, thirdLessons.size() - 1));
         questions.add(new Generator(Pool.of(List.of(second)), levelPool, 11)
-                .listenChoose(listenLesson.words().get(0)));
+                .listenChoose(listenLesson.words().get(0)).about(second));
         questions.add(new Generator(Pool.of(List.of(third)), levelPool, 13)
-                .pinyin(pinyinLesson.words().get(Math.min(1, pinyinLesson.words().size() - 1))));
+                .pinyin(pinyinLesson.words().get(Math.min(1, pinyinLesson.words().size() - 1))).about(third));
         return questions;
     }
 

@@ -151,6 +151,23 @@ describe('StudentHomePage', () => {
     expect(wrapper.find('[data-testid="home-week"]').exists()).toBe(false)
   })
 
+  it('puts the class first once the plan has only class lessons left', async () => {
+    const view = homeView({
+      nextClass: { classId: 7, classTitle: 'At school', lessonId: 38, lessonTitle: 'Meeting a classmate' },
+    })
+    const rows = async (inPlan: boolean) => {
+      api.home.mockResolvedValue({ ...view, next: { ...view.next!, inPlan } })
+      const { wrapper } = await mountPage()
+      return wrapper.findAll('[data-testid="home-today"] .home-timeline-item').map((row) => row.text())
+    }
+    const usual = await rows(true)
+    expect(usual[0]).toMatch(/^Then.*Review 6 items/s)
+    expect(usual[1]).toMatch(/^Later.*Meeting a classmate/s)
+    const classOnly = await rows(false)
+    expect(classOnly[0]).toMatch(/^Then.*Meeting a classmate/s)
+    expect(classOnly[1]).toMatch(/^Later.*Review 6 items/s)
+  })
+
   it('names only the mistakes included in the review opened from Home', async () => {
     api.home.mockResolvedValue(homeView({ today: today({ mistakesWaiting: 26 }) }))
     const { wrapper } = await mountPage()
@@ -218,6 +235,16 @@ describe('StudentHomePage', () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('[data-testid="home-plan-notice"]').text()).toBe(notice)
+  })
+
+  it('leads to the plan, not to a new goal, once every lesson is done', async () => {
+    const plan = planSummary({ deadline: '2026-05-16', status: 'NO_LESSONS', pathFinished: true })
+    api.home.mockResolvedValue(homeView({ plan }))
+    const { wrapper } = await mountPage()
+    const action = wrapper.get('[data-testid="home-goal-action"]')
+    expect(action.text()).toBe('View my plan')
+    expect(action.attributes('href')).toBe('/student/progress/plan')
+    expect(wrapper.find('[data-testid="home-plan-notice"]').exists()).toBe(false)
   })
 
   it('ends the plan once its date has passed, and leads to a new goal and on in Learn', async () => {

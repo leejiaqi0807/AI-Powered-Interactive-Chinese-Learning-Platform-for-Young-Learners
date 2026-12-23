@@ -29,7 +29,7 @@ describe('PrivacyPage', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.findAll('.public-rail-link')).toHaveLength(9)
-    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 17 December 2026')
+    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 23 December 2026')
     expect(wrapper.text()).not.toMatch(/teacher|verification|Help & support/i)
   })
 
@@ -61,7 +61,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   it('describes the OpenAI handling when the server uses OpenAI', async () => {
     const wrapper = await mountPage()
 
-    expect(text(wrapper)).toContain('plus your level and the lesson topic')
+    expect(text(wrapper)).toContain('plus earlier messages in the same chat')
     expect(text(wrapper)).toContain('to the OpenAI Responses API through our server')
     expect(text(wrapper)).toContain('store=false')
     expect(text(wrapper)).toContain('sends the recording and the target text to Tencent Cloud')
@@ -73,7 +73,7 @@ describe('PrivacyPage AI provider paragraph', () => {
     const wrapper = await mountPage()
 
     expect(text(wrapper)).toContain(
-      'the text you submit, plus your level and the lesson topic, is sent to the Chat Completions API of DeepSeek through our server',
+      'the text you submit, plus earlier messages in the same chat, is sent to the Chat Completions API of DeepSeek through our server',
     )
     expect(text(wrapper)).toContain('sends the recording and the target text to Tencent Cloud')
     expect(text(wrapper)).not.toMatch(OPENAI_ONLY)
@@ -88,7 +88,7 @@ describe('PrivacyPage AI provider paragraph', () => {
     const wrapper = await mountPage()
 
     expect(text(wrapper)).toContain(
-      'the text or handwriting photo you submit, plus your level and the lesson topic, is sent to the Claude API of Anthropic through our server',
+      'the text or handwriting photo you submit, plus earlier messages in the same chat, is sent to the Claude API of Anthropic through our server',
     )
     expect(text(wrapper)).toContain('How long Anthropic keeps requests')
     expect(text(wrapper)).not.toMatch(OPENAI_ONLY)
@@ -114,7 +114,7 @@ describe('PrivacyPage AI provider paragraph', () => {
     const wrapper = await mountPage()
 
     expect(text(wrapper)).toContain('When the AI Helper is connected to an AI provider')
-    expect(text(wrapper)).toContain('plus your level and the lesson topic')
+    expect(text(wrapper)).toContain('plus earlier messages in the same chat')
     expect(text(wrapper)).not.toMatch(OPENAI_ONLY)
   })
 
@@ -165,7 +165,7 @@ describe('PrivacyPage AI provider paragraph', () => {
 
     // Each feature sends to one of them ("or"); photos only to the handwriting check's provider, never to DeepSeek.
     expect(text(wrapper)).toContain(
-      'the text you submit, plus your level and the lesson topic, is sent, depending on the feature, to the Claude API of Anthropic, the Chat Completions API of DeepSeek or the OpenAI Responses API through our server',
+      'the text you submit, plus earlier messages in the same chat, is sent, depending on the feature, to the Claude API of Anthropic, the Chat Completions API of DeepSeek or the OpenAI Responses API through our server',
     )
     expect(text(wrapper)).toContain(
       'A handwriting photo you submit for a check goes the same way to the OpenAI Responses API only.',
@@ -193,7 +193,9 @@ describe('PrivacyPage AI provider paragraph', () => {
 
     const wrapper = await mountPage()
 
-    expect(text(wrapper)).toContain('the text you submit, plus your level and the lesson topic, is sent, depending on')
+    expect(text(wrapper)).toContain(
+      'the text you submit, plus earlier messages in the same chat, is sent, depending on',
+    )
     expect(text(wrapper)).not.toContain('photo')
   })
 

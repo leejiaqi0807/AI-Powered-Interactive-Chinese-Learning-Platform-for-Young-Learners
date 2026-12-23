@@ -2,6 +2,7 @@ package com.example.aichinese.service.plan;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
@@ -13,6 +14,7 @@ import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.CoursePackageRepository.PlanClass;
 import com.example.aichinese.repository.LearnLessonRepository;
 import com.example.aichinese.repository.LearnLessonRepository.PlanLesson;
+import com.example.aichinese.service.classes.StudentClassService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -23,6 +25,7 @@ public class PlanCatalogue {
 
     private final LearnLessonRepository lessons;
     private final CoursePackageRepository classes;
+    private final StudentClassService studentClasses;
 
     public record Unit(Long id, int number, int level, String title, String titleZh,
             boolean done, int remainingMinutes, String lessonTitles) {
@@ -40,7 +43,17 @@ public class PlanCatalogue {
         var byUnit = lessons.findPlanLessons(student.getId(), LearnLessonKind.COUNTED_AS_LESSONS).stream()
                 .collect(Collectors.groupingBy(PlanLesson::unitId, LinkedHashMap::new, Collectors.toList()));
         var units = byUnit.values().stream().map(PlanCatalogue::unit).toList();
-        return new Catalogue(units, classes.findPlanClasses(student.getId()));
+        return new Catalogue(units, openClasses(student));
+    }
+
+    /** The classes a new plan can use. Like a finished unit, a joined class with every lesson done has no place in it. */
+    private List<PlanClass> openClasses(StudentProfile student) {
+        List<PlanClass> all = classes.findPlanClasses(student.getId());
+        Set<Long> joined = all.stream().filter(PlanClass::joined).map(PlanClass::id).collect(Collectors.toSet());
+        Set<Long> finished = studentClasses.joinedCards(student, joined).stream()
+                .filter(card -> card.summary().lessonCount() > 0 && card.completedLessons() >= card.summary().lessonCount())
+                .map(card -> card.summary().id()).collect(Collectors.toSet());
+        return all.stream().filter(option -> !finished.contains(option.id())).toList();
     }
 
     private static Unit unit(List<PlanLesson> rows) {

@@ -90,6 +90,7 @@
         :key="page.id"
         :class-id="page.id"
         :units="page.units"
+        :updated-at="page.updatedAt"
         :editable="editable"
         :class-saving="saving"
         @updated="showPage"
@@ -242,6 +243,7 @@ import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { classDetailsForm, classDetailsPayload } from '@/utils/classes'
+import { classThemeLabel } from '@/utils/classThemes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/class-authoring.css'
@@ -319,7 +321,11 @@ const editable = computed(() => page.value !== null && page.value.status !== 'AR
 const meta = computed(() => {
   const current = page.value
   if (!current) return ''
-  const theme = current.category?.name ?? (current.status === 'DRAFT' ? t('adminClasses.page.noTheme') : null)
+  const theme = current.category
+    ? classThemeLabel(current.category.name)
+    : current.status === 'DRAFT'
+      ? t('adminClasses.page.noTheme')
+      : null
   return [theme, current.lessonCount ? t('common.lessonCount', current.lessonCount) : null].filter(Boolean).join(' · ')
 })
 

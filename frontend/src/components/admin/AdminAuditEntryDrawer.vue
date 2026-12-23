@@ -19,13 +19,13 @@
         <dt>{{ t('adminAudit.actor') }}</dt>
         <dd>
           <span class="admin-cell-title">
-            <strong>{{ entry.actorName ?? entry.actorEmail ?? t('adminAudit.systemActor') }}</strong>
+            <strong>{{ auditActorName(t, entry) ?? t('adminAudit.systemActor') }}</strong>
             <span v-if="entry.actorName && entry.actorEmail">{{ entry.actorEmail }}</span>
           </span>
         </dd>
         <template v-if="entry.targetLabel">
           <dt>{{ t('adminAudit.kvTarget') }}</dt>
-          <dd>{{ entry.targetLabel }}</dd>
+          <dd>{{ auditTargetLabel(t, entry) }}</dd>
         </template>
         <template v-if="entry.reason">
           <dt>{{ t('adminAudit.kvReason') }}</dt>
@@ -35,6 +35,10 @@
         <dd>{{ formatFullDateTime(entry.createdAt) }}</dd>
         <dt>{{ t('adminAudit.category') }}</dt>
         <dd>{{ auditCategoryLabel(t, entry.category) }}</dd>
+        <template v-if="recordedText">
+          <dt>{{ t('adminAudit.recordedText') }}</dt>
+          <dd lang="en" data-testid="admin-audit-recorded">{{ recordedText }}</dd>
+        </template>
       </dl>
       <p class="callout is-compact">
         <IconGlyph name="lock" :size="16" />
@@ -69,8 +73,9 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminAuditMessages } from '@/plugins/adminAuditMessages'
 import { auditActionMessages } from '@/plugins/auditActionMessages'
+import { appLocale } from '@/plugins/i18n'
 import type { AuditEntry } from '@/types/ops'
-import { auditActionLabel, auditCategoryLabel } from '@/utils/auditActions'
+import { auditActionLabel, auditActorName, auditCategoryLabel, auditTargetLabel } from '@/utils/auditActions'
 import { formatDateTime, formatFullDateTime } from '@/utils/format'
 
 const props = defineProps<{
@@ -97,11 +102,14 @@ const subtitle = computed(() =>
     : '',
 )
 
+/** Entries are written in English. The other languages name the action and keep the original text beside it. */
+const recordedText = computed(() => (appLocale.value === 'en' ? null : (props.entry?.description ?? null)))
+
 const whatHappened = computed(() => {
   const current = props.entry
   if (!current) return ''
-  const description = current.description || auditActionLabel(t, current.actionType)
-  const actorName = current.actorName ?? current.actorEmail
+  const description = (appLocale.value === 'en' && current.description) || auditActionLabel(t, current.actionType)
+  const actorName = auditActorName(t, current)
   return actorName ? t('adminAudit.happenedBy', { actor: actorName, description }) : description
 })
 </script>

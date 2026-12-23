@@ -88,6 +88,10 @@ export const aiHelperApi = {
   xiaomeiReply(context: XiaomeiContext & { message: string }) {
     return apiPost<XiaomeiReply>('/ai/conversation/reply', context, AI_REQUEST_CONFIG)
   },
+  /** Tells the server that the learner has spoken in a live video call, which the browser makes without it. */
+  xiaomeiLiveCall() {
+    return apiPost<null>('/ai/conversation/live-call')
+  },
   xiaomeiSummary(context: XiaomeiContext) {
     return apiPost<XiaomeiSummary>('/ai/conversation/summary', context, AI_REQUEST_CONFIG)
   },

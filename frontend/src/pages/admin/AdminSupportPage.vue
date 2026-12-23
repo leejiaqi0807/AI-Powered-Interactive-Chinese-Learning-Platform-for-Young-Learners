@@ -7,6 +7,22 @@
     <div class="admin-list-detail">
       <section class="panel admin-list" aria-labelledby="admin-support-queue-title">
         <h2 id="admin-support-queue-title" class="sr-only">{{ t('adminSupport.queueLabel') }}</h2>
+        <form role="search" @submit.prevent="applySearch()">
+          <label class="sr-only" for="admin-support-search">{{ t('adminSupport.searchLabel') }}</label>
+          <div class="input-with-icon">
+            <IconGlyph class="input-icon" name="search" :size="16" />
+            <input
+              id="admin-support-search"
+              v-model="searchTerm"
+              class="input"
+              type="search"
+              maxlength="150"
+              autocomplete="off"
+              :placeholder="t('adminSupport.searchPlaceholder')"
+              data-testid="admin-support-search"
+            />
+          </div>
+        </form>
         <FilterChips
           :model-value="status"
           :label="t('adminSupport.queueLabel')"
@@ -49,8 +65,8 @@
           v-else
           tone="empty"
           icon="inbox"
-          :title="t(EMPTY_KEYS[status].title)"
-          :message="t(EMPTY_KEYS[status].hint)"
+          :title="t(emptyKeys.title, { term: keyword })"
+          :message="t(emptyKeys.hint)"
         />
       </section>
 
@@ -142,19 +158,31 @@
                 >
                   {{ t('adminSupport.refreshDelivery') }}
                 </button>
-                <button
-                  v-if="
-                    (message.deliveryStatus === 'PENDING' || message.deliveryStatus === 'UNCONFIRMED') &&
-                    current.request.status !== 'SOLVED' &&
-                    !reply
-                  "
-                  class="btn btn-secondary btn-sm"
-                  type="button"
-                  :disabled="actionBusy"
-                  @click="reuseReply(message.body)"
-                >
-                  {{ t('adminSupport.reuseReply') }}
-                </button>
+                <div v-if="message.recoverable" class="btn-group">
+                  <button
+                    v-if="!reply"
+                    class="btn btn-secondary btn-sm"
+                    type="button"
+                    :disabled="actionBusy"
+                    @click="reuseReply(message.body)"
+                  >
+                    {{ t('adminSupport.reuseReply') }}
+                  </button>
+                  <!-- The mail did not get through, but the learner can still read the answer after signing in. -->
+                  <button
+                    v-if="
+                      message.deliveryStatus === 'UNCONFIRMED' && message.id === lastMessageId && current.readsInbox
+                    "
+                    class="btn btn-secondary btn-sm"
+                    type="button"
+                    :disabled="actionBusy"
+                    :aria-busy="pendingAction === 'publish'"
+                    :data-testid="`admin-support-publish-${message.id}`"
+                    @click="changeRequest('publish', current.request.id, undefined, message.id)"
+                  >
+                    {{ t('adminSupport.publishReply') }}
+                  </button>
+                </div>
               </template>
               <button
                 v-if="message.attachment"
@@ -186,10 +214,16 @@
             @submit.prevent="changeRequest('reply', current.request.id)"
           >
             <EmailPausedNotice
-              v-if="visitorReplyPaused"
+              v-if="replyPaused"
               id="support-email-paused"
               :checking="checkingMail"
-              :message="t('adminSupport.visitorPaused')"
+              :message="
+                t(
+                  current.request.requesterRole === 'VISITOR'
+                    ? 'adminSupport.visitorPaused'
+                    : 'adminSupport.deactivatedPaused',
+                )
+              "
               @check="checkMail"
             />
             <div class="field">
@@ -220,8 +254,8 @@
               <button
                 class="btn btn-primary"
                 type="submit"
-                :disabled="actionBusy || visitorReplyPaused || !reply.trim()"
-                :aria-describedby="visitorReplyPaused ? 'support-email-paused' : undefined"
+                :disabled="actionBusy || replyPaused || !reply.trim()"
+                :aria-describedby="replyPaused ? 'support-email-paused' : undefined"
                 :aria-busy="pendingAction === 'reply'"
                 data-testid="admin-support-send"
               >
@@ -273,10 +307,11 @@ import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useQuerySync } from '@/composables/usePageNavigation'
+import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
@@ -289,7 +324,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime, formatFileSize, formatRelativeTime } from '@/utils/format'
 import { openFileDownload } from '@/utils/download'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
-import { pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
+import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -323,12 +358,22 @@ function queryStatus(): SupportStatus {
 
 const status = ref<SupportStatus>(queryStatus())
 const page = ref(pageFromQuery(route.query.page))
-const queue = useResource(() => adminSupportApi.queue(status.value, page.value, PAGE_SIZE))
+const {
+  searchTerm,
+  keyword,
+  apply: applySearch,
+  restore: restoreSearch,
+} = useDebouncedSearch(firstQueryText(route.query.q))
+const queue = useResource(() => adminSupportApi.queue(status.value, page.value, PAGE_SIZE, keyword.value))
+// The sidebar's badge follows other tabs and a return after a while; the list beside it must not lag behind. Unsent
+// replies are kept apart from it.
+onDataChange(['progress', 'resume'], queue.reload)
 const queuePage = computed(() => queue.data.value?.requests ?? null)
 
 function statusQuery(): LocationQueryRaw {
   return {
     status: status.value === 'OPEN' ? undefined : status.value,
+    q: keyword.value || undefined,
     page: pageQuery(page.value),
   }
 }
@@ -359,8 +404,17 @@ const filterOptions = computed(() =>
   })),
 )
 
-function showTab(next: SupportStatus, nextPage: number): void {
-  if (status.value === next && page.value === nextPage) return
+/** A search can have its matches in another tab, for example once the request it found was answered. */
+const emptyKeys = computed(() => {
+  if (!keyword.value) return EMPTY_KEYS[status.value]
+  const elsewhere = SUPPORT_STATUSES.some((value) => (counts.value?.[value] ?? 0) > 0)
+  return elsewhere
+    ? { title: 'adminSupport.emptyTabTitle', hint: 'adminSupport.emptyTab' }
+    : { title: 'adminSupport.emptySearchTitle', hint: 'adminSupport.emptySearch' }
+})
+
+function showTab(next: SupportStatus, nextPage: number, searched = false): void {
+  if (!searched && status.value === next && page.value === nextPage) return
   preserveErrorOnSelectionChange = false
   if (selectedId.value === null) actionFailure.value = null
   status.value = next
@@ -373,10 +427,46 @@ function selectTab(next: SupportStatus): void {
   writeAddress()
 }
 
+/** An address with a search names its tab and page too, so nothing is looked for and the address stays. */
+let searchFromAddress = false
 // The address can also change under the page (the sidebar's Support link opens it with no tab): the queue follows it.
-watch([() => route.query.status, () => route.query.page], () => {
-  if (route.name === 'admin-support') showTab(queryStatus(), pageFromQuery(route.query.page))
+watch([() => route.query.status, () => route.query.page, () => firstQueryText(route.query.q)], ([, , search]) => {
+  if (route.name !== 'admin-support') return
+  searchFromAddress = search.trim() !== keyword.value
+  restoreSearch(search)
+  showTab(queryStatus(), pageFromQuery(route.query.page), searchFromAddress)
 })
+
+/**
+ * A number or an address is looked up without knowing its status: the first tab that has it opens, on its first match.
+ */
+let lookingFor: 'tab' | 'request' | null = null
+watch(keyword, () => {
+  if (searchFromAddress) {
+    searchFromAddress = false
+    lookingFor = null
+    return
+  }
+  lookingFor = keyword.value ? 'tab' : null
+  page.value = 0
+  void queue.clearAndReload()
+  writeAddress()
+})
+watch(
+  () => queue.data.value,
+  (found) => {
+    if (!found || !lookingFor) return
+    const tab = SUPPORT_STATUSES.find((value) => found.counts[value] > 0)
+    if (lookingFor === 'tab' && tab && !found.counts[status.value]) {
+      lookingFor = 'request'
+      selectTab(tab)
+      return
+    }
+    lookingFor = null
+    const matches = found.requests.items
+    if (matches[0] && !matches.some((request) => request.id === selectedId.value)) void select(matches[0].id)
+  },
+)
 
 /** "learner": the role a signed-in requester has. */
 function learnerLabel(): string {
@@ -397,7 +487,7 @@ function requestMeta(request: SupportRequestSummary): string {
 // The selected request (`?request=<id>`).
 
 /** The reply being written; Send reply waits until there is one (Mark as solved needs none). */
-type SupportAction = 'reply' | 'solve' | 'reopen'
+type SupportAction = 'reply' | 'publish' | 'solve' | 'reopen'
 const replyEditor = ref<HTMLTextAreaElement | null>(null)
 const replySubmissions = retryableSubmission()
 function reuseReply(body: string) {
@@ -420,7 +510,8 @@ const { selectedId, detail, select } = useSelectedRecord(
 )
 const current = detail.data
 const { mailPaused, pending: checkingMail, reload: checkMail } = usePublicPlatformSettings()
-const visitorReplyPaused = computed(() => mailPaused.value && current.value?.request.requesterRole === 'VISITOR')
+/** A visitor and a deactivated learner have no inbox to read a reply in while mail is off. */
+const replyPaused = computed(() => mailPaused.value && current.value?.readsInbox === false)
 const { draft: reply, clearDraft, leaveDialog } = useRecordDrafts('admin-support', () => selectedId.value)
 const pendingAction = computed<SupportAction | null>(() =>
   selectedId.value === null ? null : (pendingActions.get(selectedId.value) ?? null),
@@ -429,8 +520,23 @@ const actionBusy = computed(() => pendingAction.value !== null || detail.pending
 const messages = computed(() =>
   (current.value?.messages ?? []).map((message) => ({
     ...message,
+    /** Its email may not have arrived, and the request still takes replies. */
+    recoverable:
+      (message.deliveryStatus === 'PENDING' || message.deliveryStatus === 'UNCONFIRMED') &&
+      current.value?.request.status !== 'SOLVED',
     attachmentSize: message.attachment ? formatFileSize(message.attachment.fileSize, locale.value) : '',
   })),
+)
+
+// The requester or another admin can change a request after the queue was read: its row follows what the request says.
+// Synchronous, so a change made here, which reads the queue itself, is still pending.
+watch(
+  current,
+  (loaded) => {
+    const row = requests.value.find((request) => request.id === loaded?.request.id)
+    if (loaded && row && row.status !== loaded.request.status && !pendingActions.has(row.id)) void queue.reload()
+  },
+  { flush: 'sync' },
 )
 
 let preserveErrorOnSelectionChange = false
@@ -516,13 +622,20 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
 }
 
 const lastMessageId = computed(() => current.value?.messages.at(-1)?.id)
+/** Marking as solved has a toast of its own, with Undo. */
+const ACTION_TOASTS = { reply: 'replyRecorded', publish: 'replyPublished', reopen: 'reopenedToast' } as const
 
-async function changeRequest(action: SupportAction, targetId: number, undoVersion?: string): Promise<void> {
+async function changeRequest(
+  action: SupportAction,
+  targetId: number,
+  undoVersion?: string,
+  messageId?: number,
+): Promise<void> {
   const expectedUpdatedAt = undoVersion ?? current.value?.request.updatedAt
   if (!expectedUpdatedAt || (!undoVersion && current.value?.request.id !== targetId)) return
   const body = action === 'reply' ? reply.value.trim() : ''
   if (selectedId.value === targetId && detail.pending.value) return
-  if (pendingActions.has(targetId) || (action === 'reply' && (!body || visitorReplyPaused.value))) return
+  if (pendingActions.has(targetId) || (action === 'reply' && (!body || replyPaused.value))) return
   const hadDetailFocus = Boolean(detailRef.value?.contains(document.activeElement))
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   hideToast()
@@ -542,7 +655,9 @@ async function changeRequest(action: SupportAction, targetId: number, undoVersio
             ),
             acknowledged: true,
           }
-        : await updateStatus(targetId, action, authSession, expectedUpdatedAt)
+        : action === 'publish'
+          ? { updated: await adminSupportApi.publishReply(targetId, messageId!), acknowledged: true }
+          : await updateStatus(targetId, action, authSession, expectedUpdatedAt)
     // The sidebar badge counts outlive this page: they catch up even when the admin has already moved on.
     if (authSession !== getAuthSessionVersion()) return
     notifyProgressChanged()
@@ -559,11 +674,11 @@ async function changeRequest(action: SupportAction, targetId: number, undoVersio
           run: () => void changeRequest('reopen', targetId, updated.request.updatedAt),
         })
       } else if (action !== 'solve' && !undoVersion) {
-        showToast(t(action === 'reply' ? 'adminSupport.replyRecorded' : 'adminSupport.reopenedToast', { number }))
+        showToast(t(`adminSupport.${ACTION_TOASTS[action]}`, { number }))
       }
     }
     void queue.reload()
-    if (action !== 'reopen') clearDraft(targetId)
+    if (action === 'reply' || action === 'solve') clearDraft(targetId)
     if (action === 'solve') replySubmissions.reset(targetId)
   } catch (failure) {
     const httpStatus = apiErrorStatus(failure)

@@ -15,9 +15,12 @@ export function optionLabelProblem(options: readonly { text: string }[], skipBla
   return labelProblem(labels)
 }
 
+/** As LearnAnswers.PUNCTUATION on the server: "3.5", "8:30" and "-5" keep the mark that tells them from "35", "830", "5". */
+const punctuation = /(?!(?<=\p{Nd})[.:/]\p{Nd}|(?<!\p{L})-\p{Nd})\p{P}/gu
+
 /** LearnAnswers.normalize also ignores punctuation in Learn and Practice. */
 export function learnAnswerKey(value: string): string {
-  return normalizeAnswerText(value).replace(/\p{P}/gu, '')
+  return normalizeAnswerText(value).replace(punctuation, '')
 }
 
 export function practiceChoiceProblem(options: readonly { text: string }[]) {

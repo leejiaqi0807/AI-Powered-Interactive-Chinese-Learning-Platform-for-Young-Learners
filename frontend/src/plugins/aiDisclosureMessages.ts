@@ -11,6 +11,8 @@ export const aiDisclosureMessages = {
       'Responses API requests use store=false to disable storage for later response retrieval. This does not guarantee zero retention: provider safety logs may still retain content. OpenAI does not use API data for training by default; an account can opt in.',
     other: 'How long {provider} keeps requests, and whether it uses them for training, is set by its own terms.',
     off: 'The AI text and photo service is currently unavailable.',
+    learningPlan:
+      'When your learning plan is built or changed, our server also sends your goal, including your own words, with your goal date, daily time, level result and the classes you joined.',
     textConversation:
       'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can ask her to forget them in any chat summary.',
     pronunciation:
@@ -33,6 +35,8 @@ export const aiDisclosureMessages = {
     other:
       'Tempoh {provider} menyimpan permintaan, dan sama ada ia menggunakannya untuk latihan, ditentukan oleh termanya sendiri.',
     off: 'Perkhidmatan AI untuk teks dan foto tidak tersedia buat masa ini.',
+    learningPlan:
+      'Apabila pelan pembelajaran anda dibina atau diubah, pelayan kami turut menghantar matlamat anda, termasuk kata-kata anda sendiri, bersama tarikh matlamat, masa harian, keputusan tahap dan kelas yang anda sertai.',
     textConversation:
       'Untuk balasan teks dan ringkasan perbualan, pelayan kami turut menghantar matlamat pelan dan nota yang masih diingati oleh Xiaomei. Anda boleh meminta Xiaomei melupakannya dalam mana-mana ringkasan perbualan.',
     pronunciation:
@@ -53,6 +57,8 @@ export const aiDisclosureMessages = {
       'Responses API 请求带有 store=false，以关闭供后续获取的响应存储。这不保证零保留：提供方的安全日志仍可能保留内容。OpenAI 默认不将 API 数据用于训练；账号持有人可以选择加入数据共享。',
     other: '{provider} 保存请求的时长以及是否将其用于训练，由其自身条款决定。',
     off: 'AI 文字和照片服务暂不可用。',
+    learningPlan:
+      '生成或修改学习计划时，服务器还会发送你的目标（包括你自己写的内容）、目标日期、每日时间、水平结果和已加入的课堂。',
     textConversation:
       '生成文字回复和聊天总结时，服务器还会发送小美仍记得的计划目标和聊天笔记。你可以在任意一次聊天总结中让她忘记这些内容。',
     pronunciation: '提交发音评测时，我们的服务器会将录音和目标文字发送给腾讯云进行评测。MandarinSpark 会保存评测结果。',
@@ -138,6 +144,7 @@ export function aiFeatureDisclosures(
   liveVideo: boolean,
 ): string[] {
   const lines: string[] = []
+  if (settings?.aiProviders?.length !== 0) lines.push(t('aiDisclosure.learningPlan'))
   if (settings?.textConversationAvailable ?? settings?.aiProviders?.length !== 0) {
     lines.push(t('aiDisclosure.textConversation'))
   }

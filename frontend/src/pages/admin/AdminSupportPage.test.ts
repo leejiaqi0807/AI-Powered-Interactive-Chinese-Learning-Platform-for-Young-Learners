@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
-import { progressVersion } from '@/composables/useProgressRefresh'
+import { progressVersion, receiveProgressChange } from '@/composables/useProgressRefresh'
 import { buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
@@ -13,6 +13,7 @@ const supportApi = vi.hoisted(() => ({
   queue: vi.fn(),
   get: vi.fn(),
   reply: vi.fn(),
+  publishReply: vi.fn(),
   solve: vi.fn(),
   reopen: vi.fn(),
   attachment: vi.fn(),
@@ -71,6 +72,7 @@ function detailOf(request: SupportRequestSummary): SupportRequestDetail {
   return {
     request,
     requesterUserId: request.requesterRole === 'VISITOR' ? null : 90,
+    readsInbox: request.requesterRole !== 'VISITOR',
     messages: [
       {
         id: 1,
@@ -99,6 +101,75 @@ describe('AdminSupportPage', () => {
       queueOf(status, status === 'OPEN' ? [summary(), visitor] : []),
     )
     supportApi.get.mockImplementation(async (id: number) => detailOf(id === visitor.id ? visitor : summary()))
+  })
+
+  it('finds a request by the number its sender has, whatever its status, and opens it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const solvedRequest = summary({ id: 77, number: 1017, status: 'SOLVED', subject: 'Old problem' })
+    supportApi.queue.mockImplementation(async (status: SupportStatus, _page, _size, search) =>
+      search
+        ? {
+            ...queueOf(status, status === 'SOLVED' ? [solvedRequest] : []),
+            counts: { OPEN: 0, ANSWERED: 0, SOLVED: 1 },
+          }
+        : queueOf(status, status === 'OPEN' ? [summary(), visitor] : []),
+    )
+    supportApi.get.mockImplementation(async (id: number) => detailOf(id === 77 ? solvedRequest : summary()))
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support')
+    await wrapper.get('[data-testid="admin-support-search"]').setValue(' #1017 ')
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+
+    expect(supportApi.queue).toHaveBeenLastCalledWith('SOLVED', 0, 20, '#1017')
+    expect(router.currentRoute.value.query).toEqual({ status: 'SOLVED', q: '#1017', request: '77' })
+    expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1017 · Old problem')
+    vi.useRealTimers()
+  })
+
+  it('says that nothing matched a search instead of calling the queue empty', async () => {
+    supportApi.queue.mockImplementation(async (status: SupportStatus) => ({
+      ...queueOf(status, []),
+      counts: { OPEN: 0, ANSWERED: 0, SOLVED: 0 },
+    }))
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?q=1999')
+    expect(wrapper.text()).toContain('No request matches “1999”')
+    expect(wrapper.text()).not.toContain('All caught up')
+  })
+
+  it('says that a search matches in another tab once the request it found has moved there', async () => {
+    supportApi.queue.mockImplementation(async (status: SupportStatus) => ({
+      ...queueOf(status, status === 'ANSWERED' ? [summary({ status: 'ANSWERED' })] : []),
+      counts: { OPEN: 0, ANSWERED: 1, SOLVED: 0 },
+    }))
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?q=1041')
+    expect(wrapper.text()).toContain('No match for “1041” in this list')
+    expect(wrapper.text()).not.toContain('No request matches')
+  })
+
+  it('goes back to the page of a search it left, with one request', async () => {
+    supportApi.queue.mockImplementation(async (status: SupportStatus, page: number) => ({
+      counts: { OPEN: 45, ANSWERED: 0, SOLVED: 0 },
+      requests: pageOf([summary({ status })], page, 45, 20),
+    }))
+    const { router } = await mountAtRoute(AdminSupportPage, '/admin/support?q=daniel&page=2')
+    await router.push('/admin/support')
+    await flushPromises()
+    expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 0, 20, '')
+    supportApi.queue.mockClear()
+    await router.push('/admin/support?q=daniel&page=2')
+    await flushPromises()
+    expect(supportApi.queue.mock.calls).toEqual([['OPEN', 1, 20, 'daniel']])
+    expect(router.currentRoute.value.query).toMatchObject({ q: 'daniel', page: '2' })
+  })
+
+  it('loads what has come in when another tab reports a change, and keeps the reply being written', async () => {
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support')
+    expect(supportApi.queue).toHaveBeenCalledTimes(1)
+    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Half a reply')
+    receiveProgressChange('progress')
+    await flushPromises()
+    expect(supportApi.queue).toHaveBeenCalledTimes(2)
+    expect(replyInput(wrapper).element.value).toBe('Half a reply')
   })
 
   it('refreshes a pending delivery without sending the same reply again', async () => {
@@ -297,7 +368,7 @@ describe('AdminSupportPage', () => {
   it('shows the queue by status with the counts on the tabs and opens the oldest request', async () => {
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support')
 
-    expect(supportApi.queue).toHaveBeenCalledWith('OPEN', 0, 20)
+    expect(supportApi.queue).toHaveBeenCalledWith('OPEN', 0, 20, '')
     expect(wrapper.get('[data-testid="admin-support-tab-open"]').text()).toBe('Open\u00a0· 2')
     expect(wrapper.get('[data-testid="admin-support-tab-answered"]').text()).toBe('Answered\u00a0· 1')
     const items = wrapper.findAll('[data-testid="admin-support-item"]')
@@ -309,7 +380,7 @@ describe('AdminSupportPage', () => {
 
     await wrapper.get('[data-testid="admin-support-tab-solved"]').trigger('click')
     await flushPromises()
-    expect(supportApi.queue).toHaveBeenLastCalledWith('SOLVED', 0, 20)
+    expect(supportApi.queue).toHaveBeenLastCalledWith('SOLVED', 0, 20, '')
     expect(wrapper.get('[data-testid="admin-support-tab-solved"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.text()).toContain('Nothing solved yet')
   })
@@ -339,7 +410,7 @@ describe('AdminSupportPage', () => {
   it('keeps the tab in the address, so a reload stays on it', async () => {
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?status=ANSWERED&request=41')
 
-    expect(supportApi.queue).toHaveBeenCalledWith('ANSWERED', 0, 20)
+    expect(supportApi.queue).toHaveBeenCalledWith('ANSWERED', 0, 20, '')
     expect(wrapper.get('[data-testid="admin-support-tab-answered"]').attributes('aria-pressed')).toBe('true')
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1041')
 
@@ -355,17 +426,17 @@ describe('AdminSupportPage', () => {
   it('opens the Open tab for an address without a known tab', async () => {
     await mountAtRoute(AdminSupportPage, '/admin/support?status=CLOSED')
 
-    expect(supportApi.queue).toHaveBeenCalledWith('OPEN', 0, 20)
+    expect(supportApi.queue).toHaveBeenCalledWith('OPEN', 0, 20, '')
   })
 
   it('follows the address when the Support link opens the page again without a tab', async () => {
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?status=SOLVED')
-    expect(supportApi.queue).toHaveBeenLastCalledWith('SOLVED', 0, 20)
+    expect(supportApi.queue).toHaveBeenLastCalledWith('SOLVED', 0, 20, '')
 
     await router.push('/admin/support')
     await flushPromises()
 
-    expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 0, 20)
+    expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 0, 20, '')
     expect(wrapper.get('[data-testid="admin-support-tab-open"]').attributes('aria-pressed')).toBe('true')
   })
 
@@ -386,14 +457,14 @@ describe('AdminSupportPage', () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await wrapper.get('nav.pagination button[aria-label="Next"]').trigger('click')
     await flushPromises()
-    expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 1, 20)
+    expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 1, 20, '')
     expect(wrapper.findAll('[data-testid="admin-support-item"]')).toHaveLength(1)
 
     await wrapper.get('[data-testid="admin-support-reply"]').setValue('Fixed now.')
     await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
     await flushPromises()
 
-    expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 0, 20)
+    expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 0, 20, '')
     expect(wrapper.findAll('[data-testid="admin-support-item"]')).toHaveLength(20)
     expect(wrapper.text()).not.toContain('All caught up')
   })
@@ -588,6 +659,48 @@ describe('AdminSupportPage', () => {
     expect(replyInput(wrapper).element.value).toBe('First draft')
     expect(send.attributes('disabled')).toBeUndefined()
     expect(supportApi.reply).not.toHaveBeenCalled()
+  })
+
+  it('keeps a reply to a deactivated learner in the editor while mail is paused, and says why', async () => {
+    platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
+    supportApi.get.mockResolvedValue({ ...detailOf(summary()), readsInbox: false })
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('First draft')
+    expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('#support-email-paused').text()).toContain('this learner’s account is deactivated')
+  })
+
+  it('publishes a reply in Support when its email could not be confirmed, and keeps another draft', async () => {
+    const failed = detailOf(summary())
+    failed.messages.push({
+      ...failed.messages[0]!,
+      id: 2,
+      body: 'Open Account.',
+      fromSupport: true,
+      deliveryStatus: 'UNCONFIRMED',
+    })
+    supportApi.get.mockResolvedValue(failed)
+    const published = detailOf(summary({ status: 'ANSWERED' }))
+    published.messages.push({ ...failed.messages[1]!, deliveryStatus: 'IN_APP' })
+    supportApi.publishReply.mockResolvedValueOnce(published)
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('One more thing')
+    await wrapper.get('[data-testid="admin-support-publish-2"]').trigger('click')
+    await flushPromises()
+    expect(supportApi.publishReply).toHaveBeenCalledExactlyOnceWith(41, 2)
+    expect(wrapper.text()).toContain('Delivered in Support, without a confirmed email.')
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('#1041 is in the learner’s Support inbox')
+    expect(replyInput(wrapper).element.value).toBe('One more thing')
+    expect(wrapper.find('[data-testid="admin-support-publish-2"]').exists()).toBe(false)
+  })
+
+  it('reads the queue again when the opened request has moved on since', async () => {
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    const reads = supportApi.queue.mock.calls.length
+    supportApi.get.mockResolvedValueOnce(solved(visitor))
+    await itemAt(wrapper.findAll('[data-testid="admin-support-item"]'), 1).trigger('click')
+    await flushPromises()
+    expect(supportApi.queue).toHaveBeenCalledTimes(reads + 1)
   })
 
   it('speaks of a visitor by email and marks the request solved with Undo (A1.08)', async () => {

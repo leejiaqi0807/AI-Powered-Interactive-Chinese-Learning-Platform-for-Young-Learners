@@ -2,6 +2,11 @@
 export const lessonEditorMessages = {
   en: {
     created: 'Lesson created as a draft.',
+    copy: {
+      action: 'Copy as a new draft',
+      done: 'Copied as a draft. Correct it here, then publish it.',
+      error: 'The lesson could not be copied.',
+    },
     fields: { title: 'Title', chinese: 'Chinese', pinyin: 'Pinyin', meaning: 'Meaning', character: 'Character' },
     status: {
       label: 'Lesson status',
@@ -104,6 +109,8 @@ export const lessonEditorMessages = {
     quiz: {
       questions: 'Questions',
       locked: 'Learners have taken this quiz, so its questions are locked to keep their results true.',
+      lockedCorrect:
+        'Learners have taken this quiz, so its questions are locked to keep their results true. To correct one, copy the lesson: the copy follows it in the unit. Fix and publish the copy, then archive this lesson, or archive it first if the class already has 6 published lessons.',
       openAnswers: 'Publishing clears saved answers only for questions you change or remove.',
       addQuestion: 'Add question',
       keep: 'Keep',
@@ -130,6 +137,7 @@ export const lessonEditorMessages = {
       hints: 'Allow SparkBot hints',
       hintsNote:
         'Each learner’s Account setting controls whether hints are offered after a delay, on request or never.',
+      hintsMissing: 'No question has a hint yet. Add one by editing a question.',
       hintsOn: 'On',
       hintsOff: 'Off',
       hintsOnNote: 'On for this lesson. New lessons start with hints off.',
@@ -170,6 +178,8 @@ export const lessonEditorMessages = {
       correctAnswer: 'Right answer',
       explanation: 'Explanation',
       explanationHint: 'Shown with the result, so learners learn from a wrong answer.',
+      hint: 'Hint (optional)',
+      hintNote: 'SparkBot offers it to a learner who is stuck, while hints are allowed. Don’t give the answer away.',
       audioUrl: 'Audio link',
       imageUrl: 'Picture link',
       save: 'Save question',
@@ -229,6 +239,11 @@ export const lessonEditorMessages = {
   },
   ms: {
     created: 'Pelajaran dicipta sebagai draf.',
+    copy: {
+      action: 'Salin sebagai draf baharu',
+      done: 'Disalin sebagai draf. Betulkan di sini, kemudian terbitkan.',
+      error: 'Pelajaran tidak dapat disalin.',
+    },
     fields: { title: 'Tajuk', chinese: 'Bahasa Cina', pinyin: 'Pinyin', meaning: 'Maksud', character: 'Aksara' },
     status: {
       label: 'Status pelajaran',
@@ -331,6 +346,8 @@ export const lessonEditorMessages = {
     quiz: {
       questions: 'Soalan',
       locked: 'Pelajar telah mengambil kuiz ini, jadi soalannya dikunci supaya keputusan mereka kekal tepat.',
+      lockedCorrect:
+        'Pelajar telah mengambil kuiz ini, jadi soalannya dikunci supaya keputusan mereka kekal tepat. Untuk membetulkan soalan, salin pelajaran ini: salinannya berada selepas pelajaran ini dalam unit. Betulkan dan terbitkan salinan itu, kemudian arkibkan pelajaran ini, atau arkibkannya dahulu jika kelas sudah mempunyai 6 pelajaran yang diterbitkan.',
       openAnswers:
         'Apabila diterbitkan, hanya jawapan tersimpan bagi soalan yang diubah atau dipadam akan dikosongkan.',
       addQuestion: 'Tambah soalan',
@@ -358,6 +375,7 @@ export const lessonEditorMessages = {
       hints: 'Benarkan petunjuk SparkBot',
       hintsNote:
         'Tetapan Akaun setiap pelajar menentukan sama ada petunjuk muncul selepas seketika, atas permintaan atau langsung tidak ditawarkan.',
+      hintsMissing: 'Belum ada soalan yang mempunyai petunjuk. Tambah petunjuk dengan menyunting soalan.',
       hintsOn: 'Hidup',
       hintsOff: 'Mati',
       hintsOnNote: 'Hidup untuk pelajaran ini. Pelajaran baharu bermula dengan petunjuk dimatikan.',
@@ -398,6 +416,8 @@ export const lessonEditorMessages = {
       correctAnswer: 'Jawapan betul',
       explanation: 'Penerangan',
       explanationHint: 'Ditunjukkan bersama keputusan supaya pelajar belajar daripada jawapan salah.',
+      hint: 'Petunjuk (pilihan)',
+      hintNote: 'SparkBot menawarkannya kepada pelajar yang buntu semasa petunjuk dibenarkan. Jangan dedahkan jawapan.',
       audioUrl: 'Pautan audio',
       imageUrl: 'Pautan gambar',
       save: 'Simpan soalan',
@@ -460,6 +480,11 @@ export const lessonEditorMessages = {
   },
   'zh-CN': {
     created: '课时已创建为草稿。',
+    copy: {
+      action: '复制为新草稿',
+      done: '已复制为草稿。请在此更正，然后发布。',
+      error: '课时复制失败。',
+    },
     fields: { title: '标题', chinese: '中文', pinyin: '拼音', meaning: '释义', character: '汉字' },
     status: {
       label: '课时状态',
@@ -559,6 +584,8 @@ export const lessonEditorMessages = {
     quiz: {
       questions: '题目',
       locked: '已有学习者做过这份测验，题目已锁定，以保证成绩准确。',
+      lockedCorrect:
+        '已有学习者做过这份测验，题目已锁定，以保证成绩准确。如需更正题目，请复制本课时，副本会排在本课时之后。修改并发布副本后，再归档本课时；如果课堂已有 6 个已发布课时，请先归档本课时。',
       openAnswers: '发布后，仅清除被修改或删除题目的未交卷答案。',
       addQuestion: '添加题目',
       keep: '保留',
@@ -583,6 +610,7 @@ export const lessonEditorMessages = {
       hintsSubtitle: '本课时测验',
       hints: '允许 SparkBot 提示',
       hintsNote: '学习者可以在“账号”中设置提示方式：等待一段时间后显示、主动请求或关闭。',
+      hintsMissing: '还没有题目带提示。编辑题目即可添加。',
       hintsOn: '开',
       hintsOff: '关',
       hintsOnNote: '本课时已开启。新课时默认关闭提示。',
@@ -623,6 +651,8 @@ export const lessonEditorMessages = {
       correctAnswer: '正确答案',
       explanation: '解析',
       explanationHint: '与成绩一起显示，帮助学习者从错题中学习。',
+      hint: '提示（可选）',
+      hintNote: '允许提示时，SparkBot 会在学习者卡住时提供。请不要直接给出答案。',
       audioUrl: '音频链接',
       imageUrl: '图片链接',
       save: '保存题目',

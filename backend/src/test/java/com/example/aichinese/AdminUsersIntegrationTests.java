@@ -28,6 +28,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -314,6 +315,24 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /** "Ask for a new invite" would be wrong advice: none can be sent to an address that has an account. */
+    @Test
+    void anInviteWhoseAddressSignedUpSaysSoInsteadOfAskingForANewOne() throws Exception {
+        String email = uniqueEmail("users-invite-learner");
+        String adminToken = api.adminToken();
+        String rawToken = knownInviteToken(sendInvite(adminToken, email).path("id").asLong());
+        api.registerStudentAccount(email);
+
+        mockMvc.perform(inviteLink("check", Map.of("token", rawToken)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Email is already registered."));
+        mockMvc.perform(api.authGet(INVITES, adminToken))
+                .andExpect(jsonPath("$.data[*].email", not(hasItem(email))));
+        // The admin who wonders where the invite went finds it with the new account.
+        assertThat(auditEntriesAbout("User", userRepository.findByEmail(email).orElseThrow().getId()))
+                .extracting(AuditLog::getActionType).contains("ACCOUNT_CREATED", "ADMIN_INVITE_CANCELLED");
+    }
+
     /** "Cancel invite" (A2.04): the invite leaves the pending list and its link stops working; it is audited. */
     @Test
     void aCancelledInviteLinkNoLongerWorks() throws Exception {
@@ -579,6 +598,29 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
         assertThat(user(email).requirePrimaryRole()).isEqualTo(RoleName.ADMIN);
         assertThat(adminInviteRepository.findById(inviteId).orElseThrow().getAcceptedAt()).isNotNull();
+    }
+
+    /** The admin who misses a pending invite finds why with the account that took its address; an expired one is not missed. */
+    @ParameterizedTest
+    @CsvSource({ "email-change, true", "email-change, false", "register, false" })
+    void anOpenInviteCancelledByAnAccountIsExplainedInItsHistory(String flow, boolean open) throws Exception {
+        String email = uniqueEmail("users-invite-claimed");
+        Long inviteId = adminInviteService.invite(principalFor(ADMIN_EMAIL), email, null, null).id();
+        if (!open) {
+            jdbc.update("update admin_invites set expires_at = ? where id = ?",
+                    Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), inviteId);
+        }
+        if (flow.equals("register")) {
+            api.registerStudentAccount(email);
+        } else {
+            String existingEmail = uniqueEmail("users-invite-mover");
+            api.registerStudentAccount(existingEmail);
+            accountEmailService.requestChange(principalFor(existingEmail), email, USER_PASSWORD, nextClientIp());
+            accountEmailService.confirm(knownEmailChangeToken(user(existingEmail).getId()));
+        }
+
+        assertThat(auditEntriesAbout("User", user(email).getId()).stream()
+                .anyMatch(entry -> entry.getActionType().equals("ADMIN_INVITE_CANCELLED"))).isEqualTo(open);
     }
 
     @Test

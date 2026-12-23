@@ -52,6 +52,8 @@ public class AiGateway {
 
     private static final String QUOTA_EXCEEDED_ERROR = "Platform AI request quota exceeded.";
     static final String PROVIDER_FAILED_ERROR = "Provider request failed or timed out.";
+    /** The learner pressed Stop or closed the page: the provider did nothing wrong. */
+    static final String STOPPED_ERROR = "Stopped before the answer arrived.";
     static final String EMPTY_REPLY_ERROR = "Provider response text was empty.";
     private static final String INVALID_JSON_ERROR = "Provider response was not valid JSON.";
     private static final String INCOMPLETE_JSON_ERROR = "Provider response was missing the fields the feature needs.";
@@ -112,15 +114,21 @@ public class AiGateway {
             return unavailable(usage, route.unavailableReason());
         }
         // Admin word filter / AI safety check: unsafe student words never reach the provider or the quota.
-        if (safetyGuard.blocksAiRequest(call.userPrompt())
-                || call.history().stream().anyMatch(turn -> safetyGuard.blocksAiRequest(turn.content()))) {
+        if (safetyGuard.blocksAiRequest(call.userPrompt())) {
             return failed(usage, null, BLOCKED_INPUT_MESSAGE, BLOCKED_INPUT_LOG);
         }
+        // An unsafe earlier turn (spoken in a live call, or from before the check was switched on) is left out, or it
+        // would block every later message of its chat. An answer follows the rule it was shown under.
+        List<AiProviderPrompt.AiMessage> history = call.history().stream()
+                .filter(turn -> "assistant".equals(turn.role())
+                        ? !safetyGuard.blocksAiReply(turn.content())
+                        : !safetyGuard.blocksAiRequest(turn.content()))
+                .toList();
 
         reserveQuota(usage);
 
         AiProviderPrompt prompt = AiPromptBuilder.buildPrompt(
-                call.feature(), call.language(), call.userPrompt(), call.expectsJson(), call.history(), call.image());
+                call.feature(), call.language(), call.userPrompt(), call.expectsJson(), history, call.image());
         AiProviderResult result;
         try {
             result = providerClient.generateText(route.text(), prompt);
@@ -164,6 +172,18 @@ public class AiGateway {
 
         logUsage(usage.entry(AiRequestStatus.SUCCESS, result.tokenCount(), sanitizedReply, null));
         return AiExecutionResult.success(answer);
+    }
+
+    /**
+     * Logs a live video call the learner has spoken in. The browser calls the video service itself, so the call has no
+     * other record: this row is the week's Talk with Xiaomei task and the admin's usage. It uses none of the quota.
+     */
+    public void logLiveCall(User user, String sessionId, String language) {
+        AiRoute route = availabilityService.resolve(AiFeature.LIVE_VIDEO);
+        if (route.available()) {
+            logUsage(new Usage(user, sessionId, AiFeatureKey.XIAOMEI_CONVERSATION, language, route.provider(), null, 0)
+                    .entry(AiRequestStatus.SUCCESS, null, null, null));
+        }
     }
 
     public record PronunciationOutcome(AiRequestStatus status, Integer score, PronunciationFeedback feedback, String message) {

@@ -105,6 +105,26 @@ class LearnPathContentTests {
         }
     }
 
+    /** The order {@code V12__checkpoint_question_unit.sql} gives the checkpoints of a database seeded before it. */
+    @Test
+    void checkpointQuestionsNameTheUnitTheyAreAbout() {
+        Map<Integer, List<Integer>> units = new HashMap<>();
+        for (UnitSpec unit : PATH) {
+            for (LessonSpec lesson : unit.lessons()) {
+                List<Integer> about = LearnQuestionGenerator.questionsFor(unit, lesson, PATH).stream()
+                        .map(LearnQuestionGenerator.Question::sourceUnit).toList();
+                if (lesson.kind() == LearnLessonKind.CHECKPOINT) {
+                    units.put(unit.number(), about);
+                } else {
+                    assertThat(about).as(lesson.title()).containsOnlyNulls();
+                }
+            }
+        }
+        assertThat(units).isEqualTo(Map.of(
+                4, List.of(1, 1, 2, 2, 3, 3, 4, 4, 2, 3),
+                10, List.of(9, 9, 9, 9, 10, 10, 10, 10, 10, 10)));
+    }
+
     @Test
     void pronunciationLessonsDoNotRepeatOneAnswerPattern() {
         UnitSpec unit = PATH.getFirst();

@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.example.aichinese.dto.learn.DailyGoalChangeResponse;
 import com.example.aichinese.dto.learn.DailyGoalResponse;
 import com.example.aichinese.dto.learn.ProgressOverviewResponse.XpSource;
 import com.example.aichinese.dto.learn.RewardSummaryResponse;
@@ -83,14 +84,20 @@ public class XpService {
         return new XpSession(accessService.lockProfile(student));
     }
 
-    /** Locks the learner so concurrent quiz submissions can award the same badge only once. */
+    /**
+     * Locks the learner so concurrent quiz submissions can award the same badge only once.
+     *
+     * @return whether the badge is new
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void awardBadge(StudentProfile student, RewardBadge rewardBadge) {
+    public boolean awardBadge(StudentProfile student, RewardBadge rewardBadge) {
         StudentProfile locked = accessService.lockProfile(student);
         String badgeName = rewardBadge.badgeName();
-        if (!studentBadgeRepository.existsByStudentIdAndBadgeName(locked.getId(), badgeName)) {
-            saveStudentBadge(locked, badgeName, clock.serverNow());
+        if (studentBadgeRepository.existsByStudentIdAndBadgeName(locked.getId(), badgeName)) {
+            return false;
         }
+        saveStudentBadge(locked, badgeName, clock.serverNow());
+        return true;
     }
 
     // Reads
@@ -204,17 +211,17 @@ public class XpService {
 
     /**
      * Changes the daily goal. A lower goal that today's XP already meets counts as reached today (bonus and streak),
-     * the same as reaching it with the next lesson.
+     * the same as reaching it with the next lesson, and the result says what that earned.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public DailyGoalResponse changeDailyGoal(SecurityUserDetails currentUser, Integer dailyGoalXp) {
+    public DailyGoalChangeResponse changeDailyGoal(SecurityUserDetails currentUser, Integer dailyGoalXp) {
         if (!RewardRules.isDailyGoalOption(dailyGoalXp)) {
             throw new ResponseStatusException(BAD_REQUEST, "Daily goal must be 10, 20 or 30 XP.");
         }
         XpSession session = begin(accessService.requireStudent(currentUser));
         session.student().setDailyGoalXp(dailyGoalXp);
-        session.finish();
-        return dailyGoalOf(session.student());
+        XpResultResponse reached = session.finish();
+        return new DailyGoalChangeResponse(dailyGoalXp, reached.bonusXp(), reached.newBadges());
     }
 
     private int todayXp(StudentProfile student, LocalDate today) {

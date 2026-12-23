@@ -93,12 +93,12 @@
                 <template v-for="row in rows" :key="row.id">
                   <tr>
                     <td class="admin-cell-date">{{ formatDateTime(row.createdAt) }}</td>
-                    <td class="admin-cell-strong">{{ row.userName }}</td>
+                    <td class="admin-cell-strong">{{ accountName(t, row.userName) }}</td>
                     <td>
                       <span class="tag is-outline">{{ t(`roles.${row.userRole}`) }}</span>
                     </td>
                     <td class="admin-cell-muted">{{ aiFeatureLabel(row.featureKey, t) }}</td>
-                    <td :title="row.errorSummary ?? undefined">
+                    <td :title="errorDetail(row)">
                       <span class="admin-ai-result-cell">
                         <StatusPill :label="t(RESULT_META[row.status].labelKey)" :tone="RESULT_META[row.status].tone" />
                         <button
@@ -122,7 +122,7 @@
                     :id="`${baseId}-err-${row.id}`"
                     class="admin-ai-log-detail"
                   >
-                    <td colspan="5">{{ row.errorSummary }}</td>
+                    <td colspan="5">{{ errorDetail(row) }}</td>
                   </tr>
                 </template>
               </tbody>
@@ -187,10 +187,12 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
-import type { AdminAiUsageFilters } from '@/types/ai'
+import type { AdminAiUsageFilters, AdminAiUsageLogResponse } from '@/types/ai'
 import { AI_RESULT_STATUSES, AI_USAGE_FEATURES, USER_ROLES, type AiResultStatus, type UserRole } from '@/types/api'
+import { accountName } from '@/utils/accountName'
 import { formatDateTime, formatNumber, formatPercent, ratioPercent } from '@/utils/format'
 import { pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
+import { localizeServerMessage } from '@/utils/serverMessages'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -206,7 +208,7 @@ const RESULT_META: Readonly<Record<AiResultStatus, { labelKey: string; tone: Pil
 const PAGE_SIZE = 10
 const EXPORT_LIMIT = 10_000 // AiLogService.MAX_EXPORT_ROWS
 
-const { t } = useLocalMessages({ adminAi: adminAiMessages, opsLabels: opsLabelMessages })
+const { t, locale } = useLocalMessages({ adminAi: adminAiMessages, opsLabels: opsLabelMessages })
 const route = useRoute()
 const syncQuery = useQuerySync()
 
@@ -269,6 +271,12 @@ function clearFilters(): void {
   featureType.value = ''
   status.value = ''
   userRole.value = ''
+}
+
+function errorDetail(row: AdminAiUsageLogResponse): string | undefined {
+  if (!row.errorSummary) return undefined
+  const status = /^Provider answered with HTTP (\d+)\.$/.exec(row.errorSummary)?.[1]
+  return status ? t('adminAi.providerHttpError', { status }) : localizeServerMessage(row.errorSummary, locale.value)
 }
 
 function toggleError(id: number): void {

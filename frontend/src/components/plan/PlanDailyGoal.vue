@@ -28,6 +28,7 @@ import { xpApi } from '@/api/learn'
 import FilterChips from '@/components/common/FilterChips.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
+import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
@@ -44,6 +45,7 @@ const emit = defineEmits<{ saved: [message: string] }>()
 const LESSON_XP = 10
 
 const { t } = useLocalMessages({ plan: planSummaryMessages })
+const withRewards = useGoalRewardText()
 const resource = useResource(xpApi.dailyGoal)
 const retryButton = ref<HTMLButtonElement | null>(null)
 const isUnmounted = useIsUnmounted()
@@ -52,7 +54,7 @@ const current = computed(() => resource.data.value?.dailyGoalXp ?? null)
 const lessons = computed(() => Math.max(1, Math.round((current.value ?? 0) / LESSON_XP)))
 const { focusSelected, options, saving, error, choose } = useDailyGoalPicker(t, (saved) => {
   resource.replace(saved)
-  emit('saved', t('plan.result.dailyGoalSaved', { xp: saved.dailyGoalXp }))
+  emit('saved', withRewards(t('plan.result.dailyGoalSaved', { xp: saved.dailyGoalXp }), saved))
 })
 
 async function retry(): Promise<void> {

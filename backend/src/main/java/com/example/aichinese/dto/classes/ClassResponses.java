@@ -29,18 +29,23 @@ public final class ClassResponses {
     public record LessonPreview(Long id, String title) {
     }
 
-    public record UnitPreview(Long id, String title, List<LessonPreview> lessons) {
+    /** {@code number} is the unit's place in the class, which stays when a unit without open lessons is left out. */
+    public record UnitPreview(Long id, int number, String title, List<LessonPreview> lessons) {
     }
 
     /** The public class page. */
     public record ClassPreview(ClassCard summary, List<UnitPreview> units) {
     }
 
-    /** A lesson row with the learner's progress (class page, My classes). */
-    public record LessonProgressRow(Long id, String title, String status, boolean available) {
+    /**
+     * A lesson row with the learner's progress (class page, My classes). A lesson that is no longer {@code available}
+     * still opens to the learner's quiz results when there are any ({@code hasResults}).
+     */
+    public record LessonProgressRow(Long id, String title, String status, boolean available, boolean hasResults) {
     }
 
-    public record UnitProgress(Long id, String title, int lessonCount, int completedCount, List<LessonProgressRow> lessons) {
+    public record UnitProgress(
+            Long id, int number, String title, int lessonCount, int completedCount, List<LessonProgressRow> lessons) {
     }
 
     /**

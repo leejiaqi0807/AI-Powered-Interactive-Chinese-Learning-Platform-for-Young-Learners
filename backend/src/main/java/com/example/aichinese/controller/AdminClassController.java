@@ -128,6 +128,24 @@ public class AdminClassController {
         return ApiResponse.success("Unit renamed.", classes.renameUnit(currentUser, unitId, expectedUpdatedAt, request));
     }
 
+    /** Moves a lesson one place earlier in its unit; {@code expectedUpdatedAt} is the class's. */
+    @PostMapping("/lessons/{lessonId}/move-earlier")
+    public ApiResponse<AdminClassResponses.ClassPage> moveLessonEarlier(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable Long lessonId,
+            @RequestParam(required = false) Instant expectedUpdatedAt) {
+        return ApiResponse.success("Lesson moved.", classes.moveLessonEarlier(currentUser, lessonId, expectedUpdatedAt));
+    }
+
+    /** Copies a lesson into a new draft right after it and answers with the copy's editor. */
+    @PostMapping("/lessons/{lessonId}/copy")
+    public ApiResponse<AdminClassResponses.LessonEditor> copyLesson(
+            @AuthenticationPrincipal SecurityUserDetails currentUser,
+            @PathVariable Long lessonId,
+            @RequestParam(required = false) UUID operationId) {
+        return ApiResponse.success("Lesson copied as a draft.", classes.copyLesson(currentUser, lessonId, operationId));
+    }
+
     /** Adds a draft lesson to the unit and answers with its editor. */
     @PostMapping("/units/{unitId}/lessons")
     public ApiResponse<AdminClassResponses.LessonEditor> addLesson(

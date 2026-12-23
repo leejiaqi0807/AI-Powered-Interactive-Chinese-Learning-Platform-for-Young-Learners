@@ -71,33 +71,46 @@ public class LessonRevisionService {
     /** Creates the first working copy of a published lesson under the editor's class lock. */
     @Transactional
     Lesson createRevision(Lesson lesson) {
-        Lesson revision = new Lesson();
-        revision.setRevisionOf(lesson);
-        revision.setModule(lesson.getModule());
-        revision.setUnitPosition(lesson.getUnitPosition());
-        revision.setTitle(lesson.getTitle());
-        revision.setContentStatus(ContentStatus.DRAFT);
-        Lesson saved = lessonRepository.save(revision);
+        return copyLesson(lesson, lesson, lesson.getUnitPosition());
+    }
+
+    /** A new draft lesson of the same unit with the content of {@code lesson} (a lesson or its working copy). */
+    @Transactional
+    Lesson copyAsDraft(Lesson lesson, int unitPosition) {
+        return copyLesson(lesson, null, unitPosition);
+    }
+
+    /** The parts of a working copy, unlike those of a new draft, remember the published part they came from. */
+    private Lesson copyLesson(Lesson lesson, Lesson revisionOf, int unitPosition) {
+        Lesson copy = new Lesson();
+        copy.setRevisionOf(revisionOf);
+        copy.setModule(lesson.getModule());
+        copy.setUnitPosition(unitPosition);
+        copy.setTitle(lesson.getTitle());
+        copy.setContentStatus(ContentStatus.DRAFT);
+        Lesson saved = lessonRepository.save(copy);
 
         keyPhraseRepository.copyTo(lesson.getId(), saved.getId(), saved.getCreatedAt());
         content.video(lesson.getId()).ifPresent(video -> copyVideo(video, saved));
         for (LessonActivity activity : content.activities(lesson.getId())) {
-            copyActivityToRevision(activity, saved);
+            copyActivityTo(activity, saved);
         }
-        content.quiz(lesson.getId()).ifPresent(quiz -> copyQuizToRevision(quiz, saved));
+        content.quiz(lesson.getId()).ifPresent(quiz -> copyQuizTo(quiz, saved));
         return saved;
     }
 
     /** The copy carries the questions, the hint setting and the name. */
-    private void copyQuizToRevision(Quiz quiz, Lesson revision) {
+    private void copyQuizTo(Quiz quiz, Lesson target) {
         Quiz copy = new Quiz();
-        copy.setLesson(revision);
+        copy.setLesson(target);
         copy.setTitle(quiz.getTitle());
         copy.setHintsAllowed(quiz.isHintsAllowed());
-        copy.setRevisionSource(quiz);
+        copy.setRevisionSource(target.getRevisionOf() == null ? null : quiz);
         copy.setContentStatus(ContentStatus.DRAFT);
         Quiz saved = quizRepository.save(copy);
-        for (QuizQuestion question : content.questions(quiz.getId())) {
+        // Edits that learners have since locked are no longer shown in the editor, so they are not copied either.
+        Long shown = quiz.getRevisionSourceId() != null && diff.questionsLocked(quiz) ? quiz.getRevisionSourceId() : quiz.getId();
+        for (QuizQuestion question : content.questions(shown)) {
             copyQuestion(question, saved);
         }
     }
@@ -119,33 +132,34 @@ public class LessonRevisionService {
         quizOptionRepository.copyTo(question.getId(), saved.getId(), saved.getCreatedAt());
     }
 
-    /** A draft copy of {@code activity} (with its matching pairs or flashcards) in the working copy. */
-    private void copyActivityToRevision(LessonActivity activity, Lesson revision) {
+    /** A draft copy of {@code activity} (with its matching pairs or flashcards) in the working copy or new draft. */
+    private void copyActivityTo(LessonActivity activity, Lesson target) {
+        boolean revision = target.getRevisionOf() != null;
         switch (activity) {
             case Flashcard source -> {
                 Flashcard copy = new Flashcard();
-                copy.setRevisionSource(source);
-                persistActivityCopy(source, copy, revision);
+                copy.setRevisionSource(revision ? source : null);
+                persistActivityCopy(source, copy, target);
                 flashcardItemRepository.copyTo(source.getId(), copy.getId(), copy.getCreatedAt());
             }
             case MatchingGame source -> {
                 MatchingGame copy = new MatchingGame();
-                copy.setRevisionSource(source);
-                persistActivityCopy(source, copy, revision);
+                copy.setRevisionSource(revision ? source : null);
+                persistActivityCopy(source, copy, target);
                 matchingGameItemRepository.copyTo(source.getId(), copy.getId(), copy.getCreatedAt());
             }
             case TracingExercise source -> {
                 TracingExercise copy = new TracingExercise();
-                copy.setRevisionSource(source);
-                persistActivityCopy(source, copy, revision);
+                copy.setRevisionSource(revision ? source : null);
+                persistActivityCopy(source, copy, target);
             }
             default -> throw new IllegalStateException("Unknown lesson activity " + activity);
         }
     }
 
-    private void persistActivityCopy(LessonActivity source, LessonActivity copy, Lesson revision) {
+    private void persistActivityCopy(LessonActivity source, LessonActivity copy, Lesson target) {
         copyActivity(source, copy);
-        copy.setLesson(revision);
+        copy.setLesson(target);
         copy.setContentStatus(ContentStatus.DRAFT);
         entityManager.persist(copy);
     }
@@ -160,12 +174,16 @@ public class LessonRevisionService {
         content.quiz(lesson.getId()).ifPresent(quiz -> quiz.setContentStatus(ContentStatus.PUBLISHED));
     }
 
+    /** What publishing the changes did: new content for the learners, or only the quiz's hint setting. */
+    public record Applied(boolean content, boolean setting) {
+    }
+
     /**
      * Publishes the unpublished changes of a lesson: applies its working copy to it, then deletes the copy.
      * Returns {@code true} when at least one learner-visible change was applied.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public boolean applyRevision(Lesson revision) {
+    public Applied applyRevision(Lesson revision) {
         Lesson lesson = revision.getRevisionOf();
         boolean changed = LessonRevisionDiff.detailsChanged(lesson, revision);
         lesson.setTitle(revision.getTitle());
@@ -179,10 +197,11 @@ public class LessonRevisionService {
         changed |= applyVideo(revision, lesson);
         changed |= applyActivities(revision, lesson);
         changed |= applyQuiz(revision, lesson);
+        boolean settingChanged = applyHintSetting(revision, lesson);
         entityManager.flush();
 
         deleteLessonTree(revision);
-        return changed;
+        return new Applied(changed, settingChanged);
     }
 
     /** A replacement must take the active slot only after the previous video has released it. */
@@ -276,12 +295,19 @@ public class LessonRevisionService {
             List<QuizQuestion> copyQuestions = content.questions(copy.getId());
             changed = applyQuestions(source, sourceQuestions, copyQuestions);
         }
-        // The hint setting is not a question: it is applied to a quiz learners have taken too.
-        if (source.isHintsAllowed() != copy.isHintsAllowed()) {
-            source.setHintsAllowed(copy.isHintsAllowed());
-            changed = true;
-        }
         return changed;
+    }
+
+    /** The hint setting is not a question: it is applied to a quiz learners have taken too. */
+    private boolean applyHintSetting(Lesson revision, Lesson lesson) {
+        var quizzes = content.quizByLesson(List.of(lesson.getId(), revision.getId()));
+        Quiz copy = quizzes.get(revision.getId());
+        Quiz source = quizzes.get(lesson.getId());
+        if (copy == null || source == null || source.isHintsAllowed() == copy.isHintsAllowed()) {
+            return false;
+        }
+        source.setHintsAllowed(copy.isHintsAllowed());
+        return true;
     }
 
     /**
@@ -357,10 +383,10 @@ public class LessonRevisionService {
         }
     }
 
-    private void copyVideo(RecordedLessonVideo video, Lesson revision) {
+    private void copyVideo(RecordedLessonVideo video, Lesson target) {
         RecordedLessonVideo copy = new RecordedLessonVideo();
-        copy.setLesson(revision);
-        copy.setRevisionSource(video);
+        copy.setLesson(target);
+        copy.setRevisionSource(target.getRevisionOf() == null ? null : video);
         copy.setUploadedFile(video.getUploadedFile());
         copy.setSourceType(video.getSourceType());
         copy.setTitle(video.getTitle());

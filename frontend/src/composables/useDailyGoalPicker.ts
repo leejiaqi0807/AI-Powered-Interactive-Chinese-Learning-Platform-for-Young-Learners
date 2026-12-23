@@ -7,12 +7,12 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import type { Translate } from '@/plugins/i18n'
-import type { DailyGoal } from '@/types/learn'
+import type { DailyGoalChange } from '@/types/learn'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { dailyGoalChoices } from '@/utils/xpLevel'
 
 /** Home and the setup result save each selection immediately, including a retry of the displayed goal. */
-export function useDailyGoalPicker(t: Translate, apply: (goal: DailyGoal) => void | Promise<void>) {
+export function useDailyGoalPicker(t: Translate, apply: (goal: DailyGoalChange) => void | Promise<void>) {
   const chips = useTemplateRef<FilterChipsHandle>('dailyGoalChips')
   const focusSelected = () => chips.value?.focusSelected()
   const options = computed(() => dailyGoalChoices(t))

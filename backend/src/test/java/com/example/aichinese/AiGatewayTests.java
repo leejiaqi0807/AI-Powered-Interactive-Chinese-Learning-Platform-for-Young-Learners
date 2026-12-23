@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -116,18 +117,68 @@ class AiGatewayTests {
     }
 
     @Test
-    void safetyCheckBlocksUnsafeWordsOrHistoryBeforeTheProviderAndTheQuota() {
-        when(safetyGuard.blocksAiRequest("unsafe history")).thenReturn(true);
+    void safetyCheckBlocksUnsafeWordsBeforeTheProviderAndTheQuota() {
+        when(safetyGuard.blocksAiRequest("unsafe words")).thenReturn(true);
 
-        var result = gateway.execute(AiGateway.AiCall.text(student, "session-1", AiFeatureKey.XIAOMEI_CONVERSATION,
-                        "en", "A fine message")
-                .withHistory(List.of(new AiProviderPrompt.AiMessage("user", "unsafe history"))));
+        var result = gateway.execute(tutorCall("unsafe words"));
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
         assertThat(result.userMessage()).isEqualTo(AiGateway.BLOCKED_INPUT_MESSAGE);
         verify(client, never()).generateText(any(), any());
         verify(limiter, never()).checkProviderCallAllowed(any(), any());
         assertThat(loggedEntry().errorSummary()).isEqualTo(AiGateway.BLOCKED_INPUT_LOG);
+    }
+
+    /** A line spoken in a live call was never screened: it stays away from the provider without blocking the next one. */
+    @Test
+    void anUnsafeEarlierTurnIsLeftOutInsteadOfBlockingTheChat() {
+        when(safetyGuard.blocksAiRequest("unsafe history")).thenReturn(true);
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("好的。", 5));
+
+        var result = gateway.execute(tutorCall("A fine message").withHistory(List.of(
+                new AiProviderPrompt.AiMessage("assistant", "你好！"),
+                new AiProviderPrompt.AiMessage("user", "unsafe history"))));
+
+        assertThat(result.status()).isEqualTo(AiRequestStatus.SUCCESS);
+        assertThat(sentPrompt().messageHistory()).extracting(AiProviderPrompt.AiMessage::content).containsExactly("你好！");
+    }
+
+    @Test
+    void anEarlierAnswerFollowsTheRuleItWasShownUnder() {
+        // The word filter screens the learner's words, not what SparkBot answered while the AI safety check was off.
+        when(settings.sensitiveWordFilterEnabled()).thenReturn(true);
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("好的。", 5));
+        var history = List.of(new AiProviderPrompt.AiMessage("user", "What does the poster say?"),
+                new AiProviderPrompt.AiMessage("assistant", "毒品 means drugs."));
+        var next = AiGateway.AiCall.text(student, "session-1", AiFeatureKey.CHAT_TUTOR, "en", "How do I say thanks?")
+                .withHistory(history);
+
+        assertThat(gateway.execute(next).status()).isEqualTo(AiRequestStatus.SUCCESS);
+        assertThat(sentPrompt().messageHistory()).hasSize(2);
+
+        clearInvocations(client);
+        when(settings.aiSafetyCheckEnabled()).thenReturn(true);
+        assertThat(gateway.execute(next).status()).isEqualTo(AiRequestStatus.SUCCESS);
+        assertThat(sentPrompt().messageHistory()).singleElement()
+                .extracting(AiProviderPrompt.AiMessage::content).isEqualTo("What does the poster say?");
+    }
+
+    @Test
+    void aLiveCallIsLoggedWithoutUsingTheQuotaWhileLiveVideoIsAvailable() {
+        when(availability.resolve(AiFeature.LIVE_VIDEO))
+                .thenReturn(AiTestSupport.available(AiFeature.LIVE_VIDEO, "tavus", null))
+                .thenReturn(AiTestSupport.unavailable(AiFeature.LIVE_VIDEO, AiFeatureProblem.OFF, null, null));
+
+        gateway.logLiveCall(student, "session-1", "ms");
+        // Switched off in the meantime: a page left open records nothing.
+        gateway.logLiveCall(student, "session-1", "ms");
+
+        AiLogService.UsageEntry entry = loggedEntry();
+        assertThat(entry.feature()).isEqualTo(AiFeatureKey.XIAOMEI_CONVERSATION);
+        assertThat(entry.status()).isEqualTo(AiRequestStatus.SUCCESS);
+        assertThat(entry.providerName()).isEqualTo("tavus");
+        assertThat(entry.language()).isEqualTo("ms");
+        verify(limiter, never()).checkProviderCallAllowed(any(), any());
     }
 
     @Test
@@ -479,6 +530,13 @@ class AiGatewayTests {
     }
 
     /** The single usage-log row written by one gateway request. */
+    /** What the provider was asked in the only request since the last {@code clearInvocations}. */
+    private AiProviderPrompt sentPrompt() {
+        ArgumentCaptor<AiProviderPrompt> prompt = ArgumentCaptor.forClass(AiProviderPrompt.class);
+        verify(client).generateText(any(), prompt.capture());
+        return prompt.getValue();
+    }
+
     private AiLogService.UsageEntry loggedEntry() {
         return loggedEntries(1).getFirst();
     }

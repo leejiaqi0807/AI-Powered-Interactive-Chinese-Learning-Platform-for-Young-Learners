@@ -1,7 +1,9 @@
 import type { AuditCategory } from '@/types/ops'
 
+import { aiProviderFeatureLabels } from './aiProviderFeatureLabels'
+
 /**
- * Names of audit log actions and categories (the admin audit log and the Users page's recent entries). Mount under the
+ * Names of audit log actions and categories, and of the AI features some entries are about (the admin audit log and the Users page's recent entries). Mount under the
  * `auditActions` namespace; utils/auditActions.ts returns the full keys.
  */
 export const auditActionMessages = {
@@ -68,6 +70,7 @@ export const auditActionMessages = {
       SUPPORT: 'Support',
       SYSTEM: 'System',
     } satisfies Record<AuditCategory, string>,
+    aiFeature: aiProviderFeatureLabels.en,
   },
   ms: {
     action: {
@@ -131,6 +134,7 @@ export const auditActionMessages = {
       SUPPORT: 'Sokongan',
       SYSTEM: 'Sistem',
     } satisfies Record<AuditCategory, string>,
+    aiFeature: aiProviderFeatureLabels.ms,
   },
   'zh-CN': {
     action: {
@@ -194,5 +198,6 @@ export const auditActionMessages = {
       SUPPORT: '支持',
       SYSTEM: '系统',
     } satisfies Record<AuditCategory, string>,
+    aiFeature: aiProviderFeatureLabels['zh-CN'],
   },
 } as const

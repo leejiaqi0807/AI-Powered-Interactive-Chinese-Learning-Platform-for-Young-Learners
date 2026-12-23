@@ -48,9 +48,9 @@
             {{ isLearner ? t('classCatalogue.detail.lockedNoteLearner') : t('classCatalogue.detail.lockedNote') }}
           </p>
         </div>
-        <div v-for="(unit, unitIndex) in detail.units" :key="unit.id" class="pub-class-unit">
+        <div v-for="unit in detail.units" :key="unit.id" class="pub-class-unit">
           <h3 class="row-list-title">
-            <CjkText :text="t('classes.unitLabel', { number: unitIndex + 1, title: unit.title })" />
+            <CjkText :text="t('classes.unitLabel', { number: unit.number, title: unit.title })" />
           </h3>
           <ol class="row-list">
             <li v-for="lesson in unit.lessons" :key="lesson.id" class="pub-class-lesson">
@@ -101,6 +101,7 @@ import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { useAuthStore } from '@/stores/auth'
 import { catalogueQuery, studyFacts } from '@/utils/classes'
+import { classThemeLabel } from '@/utils/classThemes'
 import { nameTint } from '@/utils/nameTint'
 import { parseRecordId } from '@/utils/recordId'
 
@@ -124,7 +125,7 @@ const facts = computed(() => {
   const summary = detail.value?.summary
   if (!summary) return ''
   return [
-    summary.topicName,
+    summary.topicName && classThemeLabel(summary.topicName),
     t('classes.free'),
     studyFacts(summary, t),
     summary.bestAfterUnit ? t('classes.bestAfterLearn', { unit: summary.bestAfterUnit }) : null,

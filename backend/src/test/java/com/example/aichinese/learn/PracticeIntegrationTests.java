@@ -338,8 +338,9 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.correct").value(false));
         mockMvc.perform(api.authGet("/api/v1/students/mistakes", token))
                 .andExpect(jsonPath("$.data.all").value(0));
+        // The hint was opened, whatever became of the question.
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
-                .andExpect(jsonPath("$.data.hintsUsed").value(0));
+                .andExpect(jsonPath("$.data.hintsUsed").value(1));
         mockMvc.perform(api.jsonPost(path + "/check", token,
                         Map.of("itemKey", first.key(), "answer", "一杯茶", "confidence", "SURE")))
                 .andExpect(jsonPath("$.data.correct").value(true));

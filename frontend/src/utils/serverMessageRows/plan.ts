@@ -37,6 +37,11 @@ export const PLAN_MESSAGES: readonly MessageRow[] = [
     '请选择未来 2 年内的日期。',
   ],
   [BUILD_PLAN_FIRST_MESSAGE, 'Bina pelan pembelajaran anda dahulu.', '请先生成你的学习计划。'],
+  [
+    'You have finished every lesson on your path. Set a new goal when more lessons are published.',
+    'Anda telah menamatkan semua pelajaran dalam laluan anda. Tetapkan matlamat baharu apabila lebih banyak pelajaran diterbitkan.',
+    '你已完成学习路径中的所有课时。有新课时发布后，再设定新目标。',
+  ],
   ['Pick a class from your plan.', 'Pilih kelas daripada pelan anda.', '请从你的计划中选择一个课堂。'],
   [
     'This plan was built more than a day ago. Build it again.',

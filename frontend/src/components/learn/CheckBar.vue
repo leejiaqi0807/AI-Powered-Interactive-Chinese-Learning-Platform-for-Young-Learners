@@ -12,9 +12,8 @@
             <span v-if="showPinyin" lang="zh-Latn"> · {{ check.pinyin }}</span>
             <span v-if="check.meaning && check.meaning !== check.correctAnswer"> · {{ check.meaning }}</span>
           </p>
-          <p v-if="check.explanation || note" class="learn-checkbar-explanation">
-            <CjkText :text="[check.explanation, note].filter(Boolean).join(' ')" />
-          </p>
+          <p v-if="check.explanation" class="learn-checkbar-explanation"><CjkText :text="check.explanation" /></p>
+          <p v-if="note" class="learn-checkbar-explanation" data-testid="answer-note">{{ note }}</p>
         </div>
       </div>
       <button

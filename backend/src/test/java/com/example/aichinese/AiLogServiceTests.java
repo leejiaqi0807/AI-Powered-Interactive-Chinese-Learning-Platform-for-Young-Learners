@@ -67,6 +67,19 @@ class AiLogServiceTests {
         assertThat(saved.getStatus()).isEqualTo(AiRequestStatus.SUCCESS);
     }
 
+    /** An account with both roles asks SparkBot as a learner and drafts quizzes as an admin. */
+    @Test
+    void aRequestIsCountedUnderTheRoleItWasMadeIn() {
+        when(aiUsageLogRepository.save(any(AiUsageLog.class))).thenAnswer(returnsFirstArg());
+        User both = userWithRoles(11L, RoleName.STUDENT, RoleName.ADMIN);
+        when(currentAccount.lock(both.getId(), both.getSessionVersion(), SESSION_ID)).thenReturn(both);
+
+        assertThat(List.of(AiFeatureKey.CHAT_TUTOR, AiFeatureKey.LEARNING_PLAN, AiFeatureKey.QUIZ_DRAFT))
+                .extracting(feature -> aiLogService.logUsage(new AiLogService.UsageEntry(both, SESSION_ID, feature, "en",
+                        AiRequestStatus.SUCCESS, "openai", "model", null, 1, 1, null)).getUserRole())
+                .containsExactly("STUDENT", "STUDENT", "ADMIN");
+    }
+
     @Test
     void summaryCountsEveryFeatureIncludingUnusedOnesAndSplitsResults() {
         when(aiUsageLogRepository.countByFeatureAndStatus()).thenReturn(List.of(

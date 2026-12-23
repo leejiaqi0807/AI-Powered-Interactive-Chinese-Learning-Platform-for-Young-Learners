@@ -303,4 +303,9 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     'Kelas yang diarkibkan tidak boleh ditinggalkan. Anda masih boleh membuka pelajarannya dan keputusan anda.',
     '已归档的课堂无法退出。你仍可以打开其课时并查看自己的成绩。',
   ],
+  [
+    'This lesson is already the first of its unit.',
+    'Pelajaran ini sudah menjadi yang pertama dalam unitnya.',
+    '这个课时已经是所在单元的第一个。',
+  ],
 ]

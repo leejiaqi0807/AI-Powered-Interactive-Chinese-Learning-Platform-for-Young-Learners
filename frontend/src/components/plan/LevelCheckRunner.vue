@@ -21,6 +21,7 @@
       <p v-if="eyebrow" class="page-eyebrow"><CjkText :text="eyebrow" /></p>
       <QuestionStage
         v-model="choice"
+        v-model:audio-failed="audioFailed"
         :question="question"
         :locked="pending || restartable || verdict !== null"
         :check="verdict"
@@ -45,6 +46,7 @@
     :hint="t('common.choiceKeysHint', { count: question.options.length })"
     :skip-label="t('plan.check.dontKnow')"
     :wrong-title="wrongTitle"
+    :note="answers.at(-1)?.audioFailed && verdict ? t('learn.audioNotCounted') : ''"
     @check="answer(selectedOptionId)"
     @skip="answer(null)"
     @continue="next"
@@ -63,6 +65,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
+import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import { planSetupMessages } from '@/plugins/planSetupMessages'
 import type {
   AnswerCheck,
@@ -96,9 +99,10 @@ const emit = defineEmits<{
   finished: [answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string]
 }>()
 
-const { t } = useLocalMessages({ plan: planSetupMessages })
+const { t } = useLocalMessages({ plan: planSetupMessages, learn: learnSharedMessages })
 
-let answers: LevelCheckAnswer[] = []
+const answers = shallowRef<LevelCheckAnswer[]>([])
+const audioFailed = ref(false)
 const current = shallowRef<LevelCheckStep | null>(null)
 const after = shallowRef<LevelCheckStep | null>(null)
 const choice = ref<string | null>(null)
@@ -175,13 +179,14 @@ const verdict = computed<AnswerCheck | null>(() => {
  */
 function show(step: LevelCheckStep): void {
   if (step.done) {
-    if (!step.result || !answers.length || !step.runToken) emit('unavailable')
-    else emit('finished', answers, step.result, step.runToken)
+    if (!step.result || !answers.value.length || !step.runToken) emit('unavailable')
+    else emit('finished', answers.value, step.result, step.runToken)
     return
   }
   current.value = step
   after.value = null
   choice.value = null
+  audioFailed.value = false
   emit('progress', step.answeredCount, step.maxQuestions)
 }
 
@@ -194,7 +199,9 @@ function restart(): void {
 
 function answer(optionId: number | null): void {
   const next = current.value?.next
-  if (next && !after.value && !restartable.value) void request([...answers, { questionId: next.id, optionId }])
+  if (!next || after.value || restartable.value) return
+  const unheard = optionId === null && audioFailed.value
+  void request([...answers.value, { questionId: next.id, optionId, ...(unheard && { audioFailed: true }) }])
 }
 
 /** Keep the old question visible until Continue, even when this answer completes the run. */
@@ -214,7 +221,7 @@ async function request(sent: LevelCheckAnswer[]): Promise<void> {
       failure.value = { reason: null, fallback: () => t('plan.check.loadError') }
       return
     }
-    answers = sent
+    answers.value = sent
     if (!current.value) show(step)
     else {
       after.value = step

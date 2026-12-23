@@ -73,13 +73,14 @@ export function learningPlan(overrides: Partial<LearningPlan> = {}): LearningPla
     },
     level: {
       placed: 'BEGINNER_1',
+      targetReached: false,
       selfSelected: false,
       target: 'BEGINNER_2',
       knownSkills: ['VOCABULARY'],
       newSkills: ['LISTENING'],
     },
     weeks: { current: 2, total: 10, content: 8 },
-    progress: { percent: 18, status: 'ON_TRACK', daysThisWeek: 2 },
+    progress: { percent: 18, status: 'ON_TRACK', daysThisWeek: 2, lessonsAdded: false },
     pace: { key: 'HOURS_1_TO_2', minMinutesPerDay: 60, maxMinutesPerDay: 120 },
     steps: [
       planStep(),
@@ -147,6 +148,7 @@ export function learningPlan(overrides: Partial<LearningPlan> = {}): LearningPla
       { kind: 'XIAOMEI', done: true, textConversationAvailable: true },
     ],
     kept: { lessons: 4, practiceSets: 4 },
+    pathFinished: false,
     today: '2026-05-18',
     pickedClassId: null,
     ...overrides,
@@ -176,6 +178,7 @@ export function planSummary(overrides: Partial<PlanSummary> = {}): PlanSummary {
     optionalClass: { classId: 22, title: 'Travel Mandarin', weekFrom: 6, bestAfterUnit: 3 },
     practice: { type: 'LISTENING', setId: 7, title: 'At the Café' },
     today: '2026-05-18',
+    pathFinished: false,
     ...overrides,
   }
 }

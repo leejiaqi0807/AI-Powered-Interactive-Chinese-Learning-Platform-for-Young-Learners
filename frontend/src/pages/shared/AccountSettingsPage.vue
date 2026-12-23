@@ -304,6 +304,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import HintSettingsCard from '@/components/learn/HintSettingsCard.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
+import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
@@ -314,6 +315,7 @@ import { accountMessages } from '@/plugins/accountMessages'
 import { appLocale } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
 import type { UserRole } from '@/types/api'
+import type { DailyGoalChange } from '@/types/learn'
 import type { AccountSettingsResponse, EmailChangeResponse } from '@/types/ops'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -342,6 +344,7 @@ const SYSTEMS = [
 ] as const
 
 const { t } = useLocalMessages({ account: accountMessages })
+const withRewards = useGoalRewardText()
 const auth = useAuthStore()
 const router = useRouter()
 const { toast, toastAction, showToast, hideToast } = useToast()
@@ -419,11 +422,17 @@ const deviceLine = computed(() => {
 
 const savingProfile = ref(false)
 const saveProfileButton = ref<HTMLButtonElement | null>(null)
-type ProfileFieldResult = { status: 'saved' } | { status: 'refused' | 'unconfirmed'; reason: unknown }
+type ProfileFieldResult =
+  | { status: 'saved'; change?: DailyGoalChange }
+  | { status: 'refused' | 'unconfirmed'; reason: unknown }
 const profileResult = shallowRef<{ name?: ProfileFieldResult; goal?: ProfileFieldResult }>({})
 
-function fieldResult(result: PromiseSettledResult<void>, previous?: ProfileFieldResult): ProfileFieldResult {
-  if (result.status === 'fulfilled') return { status: 'saved' }
+function fieldResult(
+  result: PromiseSettledResult<unknown>,
+  previous?: ProfileFieldResult,
+  change?: DailyGoalChange,
+): ProfileFieldResult {
+  if (result.status === 'fulfilled') return { status: 'saved', change }
   // A later refusal establishes nothing about an earlier write that may already have committed.
   const unconfirmed = previous?.status === 'unconfirmed' || isWriteOutcomeUnknown(result.reason)
   return { status: unconfirmed ? 'unconfirmed' : 'refused', reason: result.reason }
@@ -452,7 +461,7 @@ const profileFeedback = computed(() => {
   return fields.flatMap(([field, result]) => {
     if (!result) return []
     return result.status === 'saved'
-      ? t('account.fieldSaved', { field })
+      ? withRewards(t('account.fieldSaved', { field }), result.change)
       : t(result.status === 'refused' ? 'account.fieldRefused' : 'account.fieldUnconfirmed', {
           field,
           detail: resolveApiError(result.reason),
@@ -473,13 +482,14 @@ async function saveDisplayName(version: number, name: string): Promise<void> {
   if (profile.name.trim() === name) profile.name = user.fullName
 }
 
-async function saveDailyGoal(version: number, requested: number): Promise<void> {
+async function saveDailyGoal(version: number, requested: number): Promise<DailyGoalChange | undefined> {
   const goal = await xpApi.setDailyGoal(requested)
-  if (version !== getAuthSessionVersion()) return
+  if (version !== getAuthSessionVersion()) return undefined
   notifyProgressChanged()
-  if (isUnmounted()) return
+  if (isUnmounted()) return undefined
   dailyGoalResource.replace(goal)
   if (profile.dailyGoal === requested) profile.dailyGoal = goal.dailyGoalXp
+  return goal
 }
 
 async function saveProfile(): Promise<void> {
@@ -503,11 +513,14 @@ async function saveProfile(): Promise<void> {
   ])
   if (!isUnmounted()) savingProfile.value = false
   if (!canUpdatePage(version)) return
+  const change = goalResult.status === 'fulfilled' ? goalResult.value : undefined
   profileResult.value = {
     name: name === null ? undefined : fieldResult(nameResult, profileResult.value.name),
-    goal: goal === null ? undefined : fieldResult(goalResult, profileResult.value.goal),
+    goal: goal === null ? undefined : fieldResult(goalResult, profileResult.value.goal, change),
   }
-  if (!profileFeedback.value.length && !profileChanged.value) showToast(t('account.changesSaved'))
+  if (!profileFeedback.value.length && !profileChanged.value) {
+    showToast(withRewards(t('account.changesSaved'), change))
+  }
   await restoreFocusIfDropped(
     () => (saveProfileButton.value?.disabled ? document.getElementById('account-name') : saveProfileButton.value),
     () => canUpdatePage(version),
@@ -576,6 +589,12 @@ const pendingError = computed(() => {
     failure.reason,
     t(failure.action === 'resend' ? 'account.emailResendError' : 'account.emailCancelError'),
   )
+})
+
+// The link can be confirmed on another device, which ends this session: the sign-in page then must not offer the old
+// address.
+watch(settings, (current) => {
+  if (current) auth.setEmailChangePending(Boolean(current.pendingEmail))
 })
 
 function setPendingChange(change: Pick<AccountSettingsResponse, 'pendingEmail' | 'pendingChangeId'> | null): void {

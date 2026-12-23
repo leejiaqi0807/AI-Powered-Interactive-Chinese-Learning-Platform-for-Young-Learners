@@ -58,6 +58,7 @@ const errorMessage = computed(() =>
 )
 const offerText = computed(() => {
   const prompt = props.hint.mode.value === 'ON_REQUEST' ? t('hintChrome.hintOfferAsk') : t('hintChrome.hintOffer')
+  if (props.type === 'MATCHING') return `${prompt} · ${t('answer.oneHintPerBoard')}`
   const left = props.hint.budgetLeft.value
   return left !== null && left > 0 ? `${prompt} · ${t('answer.hintsLeftInSet', { count: left }, left)}` : prompt
 })

@@ -104,6 +104,13 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.wrongGuesses").value(1))
                 .andExpect(jsonPath("$.data.hintsUsed").value(1))
                 .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
+
+        // A hint whose question is not answered yet is still a Practice hint.
+        mockMvc.perform(api.jsonPost(LISTENING + set.getId() + "/hint", token, practiceHint(items.get(0), run)))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
+                .andExpect(jsonPath("$.data.hintsUsed").value(2))
+                .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
     }
 
     /**
@@ -137,6 +144,21 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.hintsUsed").value(1))
                 .andExpect(jsonPath("$.data.sureAndRight").value(1))
                 .andExpect(jsonPath("$.data.luckyGuesses").value(1));
+    }
+
+    /** Progress says "Hints in the last 7 days": a lesson's hints count, though no practice activity leads then. */
+    @Test
+    void lessonHintsCountInWeeklyProgressInsights() throws Exception {
+        String token = api.registerStudent(uniqueEmail("lesson-insights"));
+        var lesson = learnLessonRepository.findPathInOrder().getFirst();
+        String path = "/api/v1/students/learn/lessons/" + lesson.getId();
+        JsonNode run = api.data(mockMvc.perform(api.authGet(path, token)).andReturn());
+        mockMvc.perform(api.jsonPost(path + "/hint", token, Map.of("questionId", run.path("questions").get(0).path("id").asLong(),
+                        "runStartedAt", run.path("runStartedAt").asText(), "runSignature", run.path("runSignature").asText())))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
+                .andExpect(jsonPath("$.data.hintsUsed").value(1))
+                .andExpect(jsonPath("$.data.mostHintsIn").doesNotExist());
     }
 
     /** Tracing hints (which never call /check) are included in weekly hintsUsed and mostHintsIn. */
@@ -190,6 +212,15 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         assertThat(reviewed.path("meaning").asText()).isEqualTo("Thank you");
         assertThat(reviewed.path("options").size()).isEqualTo(5);
         reviewed.path("options").forEach(option -> assertThat(option.hasNonNull("pinyin")).isFalse());
+        // Revision does not ask how sure the learner is: another wrong answer there was not a sure one.
+        String otherWrong = reviewed.path("options").valueStream().map(option -> option.path("text").asText())
+                .filter(option -> !option.equals("谢谢") && !option.equals("写写")).findFirst().orElseThrow();
+        mockMvc.perform(api.jsonPost("/api/v1/students/mistakes/review/complete", token, Map.of("answers",
+                        List.of(Map.of("questionId", reviewed.path("id").asLong(), "answer", otherWrong)))))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/mistakes", token))
+                .andExpect(jsonPath("$.data.page.items[0].yourAnswer").value(otherWrong))
+                .andExpect(jsonPath("$.data.page.items[0].sureWrong").value(false));
 
         PracticeActivityContent listening = practiceSet(PracticeType.LISTENING, "At the Café");
         mockMvc.perform(api.jsonPost(LISTENING + listening.getId() + "/candidates", token, Map.of("itemKey", "1", "pinyin", "ni")))
@@ -315,7 +346,8 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet("/api/v1/students/progress/answers", student))
                     .andExpect(jsonPath("$.data.sureAndRight").value(0))
                     .andExpect(jsonPath("$.data.luckyGuesses").value(1))
-                    .andExpect(jsonPath("$.data.hintsUsed").value(1));
+                    // Both hints the learner opened, also the one of the item not answered yet.
+                    .andExpect(jsonPath("$.data.hintsUsed").value(2));
 
             // A run starting at another instant, or a request without the server's signature, gets no hint.
             var moved = HintRules.withLaterStart(thirdHint);

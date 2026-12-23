@@ -5,6 +5,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,12 +19,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.learn.AdminPracticeSetDetailResponse;
+import com.example.aichinese.dto.learn.PracticeItemDto;
 import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.AuditLogRepository;
+import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
@@ -31,6 +34,7 @@ import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
+import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -41,8 +45,8 @@ import lombok.RequiredArgsConstructor;
  * The admin Practice library: every practice set of the six types (made by the MandarinSpark team; the activities of
  * class lessons are not practice sets). New sets start as drafts; publish, unpublish, archive and restore go live at
  * once and are audited, and a set's first publication tells the active learners ("New in Practice"). Archiving hides
- * a set from students and keeps their XP and progress; a restored set is a draft again, while the Undo of an archive
- * puts it back as it was. The audit log (and so a set's History) keeps a new set, its status changes and the edits of
+ * a set from students and keeps their XP and progress, and puts away a draft nobody needs; a restored set is a draft
+ * again, while the Undo of an archive puts it back as it was. The audit log (and so a set's History) keeps a new set, its status changes and the edits of
  * a published set; the edits of a draft are not audited.
  */
 @Service
@@ -74,6 +78,8 @@ public class PracticeLibraryService {
     private final AuditLogRepository auditLogRepository;
     private final CurrentAccount currentAccount;
     private final LearnerNotifications learnerNotifications;
+    private final LearningMistakeRepository mistakeRepository;
+    private final LearnClock clock;
     private final EntityManager entityManager;
 
     @Transactional(readOnly = true)
@@ -113,11 +119,46 @@ public class PracticeLibraryService {
         }
         catalog.update(set, edited);
         entityManager.flush();
+        clearCorrectedMistakes(type, set, content, catalog.content(set));
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
             audit(admin, UPDATE_ACTION, type, set,
                     "Admin edited the published practice set \"" + set.getTitle() + "\".");
         }
         return toDetail(type, set);
+    }
+
+    /**
+     * Another answer to the same question corrects it. A learner's waiting mistake holds the old answer and could only
+     * be cleared by repeating it, so it leaves the Revision list (without XP). Items replaced by other questions keep
+     * theirs, and so do those whose old answer is still accepted (a full stop added, tiles split differently).
+     */
+    private void clearCorrectedMistakes(PracticeType type, PracticeActivityContent set, SetContent before, SetContent after) {
+        Map<Object, List<String>> answers = after.items().stream().collect(Collectors.groupingBy(
+                item -> question(type, item.data()), Collectors.mapping(PracticeLibraryService::answer, Collectors.toList())));
+        List<String> corrected = before.items().stream()
+                .filter(item -> {
+                    List<String> now = answers.get(question(type, item.data()));
+                    return now != null && now.stream().noneMatch(answer -> LearnAnswers.matches(answer, answer(item)));
+                })
+                .map(item -> PracticeService.mistakeRef(type, set, item)).toList();
+        if (!corrected.isEmpty()) {
+            mistakeRepository.clearWaiting(corrected, clock.serverNow());
+        }
+    }
+
+    /** The meaning is the answer of the activities that aren't checked (Flashcards). */
+    private static String answer(PracticeCatalog.Item item) {
+        GradableItem gradable = item.gradable();
+        return gradable == null ? item.data().meaning() : gradable.answer();
+    }
+
+    /** What the learner is asked, without the answer. */
+    private static Object question(PracticeType type, PracticeItemDto item) {
+        return switch (type) {
+            case LISTENING -> Arrays.asList(item.audioText(), item.prompt());
+            case DRAG_DROP, TYPING -> TextUtils.normalizeAnswerText(item.meaning());
+            case FLASHCARDS, MATCHING, TRACING -> TextUtils.normalizeAnswerText(item.hanzi());
+        };
     }
 
     public AdminPracticeSetDetailResponse publish(SecurityUserDetails admin, PracticeType type, Long id,
@@ -129,8 +170,7 @@ public class PracticeLibraryService {
         if (set.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Restore this set instead of publishing it.");
         }
-        // Only a never-published draft has no status transitions. Delivery records can disappear with a learner's account.
-        boolean firstPublication = recentStatusChanges(type, id, 1).isEmpty();
+        boolean firstPublication = !hasBeenLive(type, id);
         AdminPracticeSetDetailResponse published =
                 changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "published");
         if (firstPublication) {
@@ -149,20 +189,32 @@ public class PracticeLibraryService {
         return changeStatus(admin, type, set, ContentStatus.DRAFT, UNPUBLISH_ACTION, "unpublished");
     }
 
-    /** Archives a published set or returns a restored draft to the archive when the admin selects Undo. */
+    /**
+     * Whether learners could play the set before. Delivery records can disappear with a learner's account, so the audit
+     * log says: a set made here was live once it was published; a seeded one, without a creation entry, when anything
+     * has happened to it.
+     */
+    private boolean hasBeenLive(PracticeType type, Long id) {
+        return !recentActions(type, id, Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION), 1).isEmpty()
+                || (recentActions(type, id, Set.of(CREATE_ACTION), 1).isEmpty() && !recentStatusChanges(type, id, 1).isEmpty());
+    }
+
+    /** Archives a published set, or a draft the team no longer needs (it never has to go live for that). */
     public AdminPracticeSetDetailResponse archive(SecurityUserDetails admin, PracticeType type, Long id,
             Instant expectedUpdatedAt) {
         PracticeActivityContent set = lockSet(type, id, expectedUpdatedAt);
-        boolean restoredDraft = set.getContentStatus() == ContentStatus.DRAFT
-                && recentStatusChanges(type, id, 1).equals(List.of(RESTORE_ACTION));
-        if (set.getContentStatus() != ContentStatus.PUBLISHED && !restoredDraft) {
-            throw new ResponseStatusException(BAD_REQUEST, "Only a published set can be archived.");
+        if (set.getContentStatus() == ContentStatus.ARCHIVED) {
+            throw new ResponseStatusException(BAD_REQUEST, "This set is already archived.");
         }
         return changeStatus(admin, type, set, ContentStatus.ARCHIVED, ARCHIVE_ACTION, "archived");
     }
 
     private List<String> recentStatusChanges(PracticeType type, Long id, int count) {
-        return auditLogRepository.findRecentActions(type.referenceType(), id, STATUS_ACTIONS, Pageable.ofSize(count));
+        return recentActions(type, id, STATUS_ACTIONS, count);
+    }
+
+    private List<String> recentActions(PracticeType type, Long id, Set<String> actions, int count) {
+        return auditLogRepository.findRecentActions(type.referenceType(), id, actions, Pageable.ofSize(count));
     }
 
     /** A restored set comes back as a draft (A4.19): an admin checks it and publishes it again. */
@@ -173,16 +225,17 @@ public class PracticeLibraryService {
     }
 
     /**
-     * The Undo of Archive: the set goes back to what it was before (published, or a restored draft archived again by
-     * the Undo of Restore), unlike Restore, which always makes a draft. Published again, it is audited as published;
-     * learners are not told of it again.
+     * The Undo of Archive: the set goes back to what it was before (published, or a draft), unlike Restore, which
+     * always makes a draft. Published again, it is audited as published; learners are not told of it again.
      */
     public AdminPracticeSetDetailResponse unarchive(SecurityUserDetails admin, PracticeType type, Long id,
             Instant expectedUpdatedAt) {
         PracticeActivityContent set = requireArchived(type, id, expectedUpdatedAt);
-        // An archived set's latest status change is always its archiving; the one before says what it was.
-        List<String> recent = recentStatusChanges(type, id, 2);
-        return recent.equals(List.of(ARCHIVE_ACTION, RESTORE_ACTION))
+        // An archived set's latest status change is always its archiving; the one before says what it was. Without one
+        // a set made here was still a draft, and a seeded one was published.
+        List<String> recent = recentActions(type, id,
+                Set.of(CREATE_ACTION, PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION, RESTORE_ACTION), 2);
+        return recent.size() > 1 && !PUBLISH_ACTION.equals(recent.get(1))
                 ? changeStatus(admin, type, set, ContentStatus.DRAFT, RESTORE_ACTION, "undid the archiving of")
                 : changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "undid the archiving of");
     }

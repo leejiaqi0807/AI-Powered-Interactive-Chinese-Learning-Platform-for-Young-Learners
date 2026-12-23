@@ -14,7 +14,13 @@
         <RouterLink class="btn btn-ghost" :to="{ name: 'student-level-check' }">
           {{ t(data.level.selfSelected ? 'plan.page.takeCheck' : 'plan.page.retake') }}
         </RouterLink>
-        <button class="btn btn-secondary" type="button" data-testid="update-goal" @click="openUpdate">
+        <button
+          v-if="!data.pathFinished"
+          class="btn btn-secondary"
+          type="button"
+          data-testid="update-goal"
+          @click="openUpdate"
+        >
           {{ t('plan.page.update') }}
         </button>
       </template>
@@ -49,10 +55,8 @@
         <div class="plan-stat">
           <p class="page-eyebrow">{{ t('plan.page.mandarinLevel') }}</p>
           <p class="plan-stat-value">{{ levelSpan(t, data.level.placed, data.level.target) }}</p>
-          <p v-if="data.level.selfSelected" class="type-caption">{{ t('plan.page.selfSelected') }}</p>
-          <p v-else-if="data.level.placed === data.level.target" class="type-caption">
-            {{ t('plan.page.targetReached') }}
-          </p>
+          <p v-if="data.level.targetReached" class="type-caption">{{ t('plan.page.targetReached') }}</p>
+          <p v-else-if="data.level.selfSelected" class="type-caption">{{ t('plan.page.selfSelected') }}</p>
         </div>
         <div class="plan-stat">
           <p class="page-eyebrow">{{ t('plan.page.planProgress') }}</p>
@@ -77,7 +81,23 @@
       <div class="plan-layout">
         <section class="panel plan-road-card" aria-labelledby="plan-path-heading">
           <h2 id="plan-path-heading" class="card-title">{{ t('plan.page.yourPath') }}</h2>
-          <p v-if="data.progress.status === 'NO_LESSONS'" class="callout" data-testid="no-plan-lessons">
+          <p v-if="data.progress.lessonsAdded" class="callout is-info" data-testid="plan-lessons-added">
+            <IconGlyph name="info" :size="18" />
+            <span>{{ t('plan.page.lessonsAdded') }}</span>
+            <button class="btn btn-link" type="button" @click="openUpdate">{{ t('plan.page.rebuild') }}</button>
+          </p>
+          <!-- The server keeps a finished plan: until more is published, a new goal would find no lesson. -->
+          <p v-else-if="data.pathFinished" class="callout is-info" data-testid="plan-path-finished">
+            <IconGlyph name="info" :size="18" />
+            <span>{{ t('plan.page.pathFinished') }}</span>
+            <span class="callout-actions">
+              <RouterLink class="btn btn-link" to="/student/practice">{{ t('common.openPractice') }}</RouterLink>
+              <RouterLink class="btn btn-link" :to="{ name: 'student-classes-find' }">{{
+                t('plan.page.findClasses')
+              }}</RouterLink>
+            </span>
+          </p>
+          <p v-else-if="data.progress.status === 'NO_LESSONS'" class="callout" data-testid="no-plan-lessons">
             {{ t('plan.cards.noLessonsHint') }}
             <RouterLink class="btn btn-link" to="/student/practice">{{ t('common.openPractice') }}</RouterLink>
           </p>
@@ -322,6 +342,16 @@ const baselineDraft = computed(() =>
   data.value ? draftFromPlan({ ...data.value, today: effectiveToday.value }) : null,
 )
 const goalChanged = computed(() => (baselineDraft.value ? !sameGoal(draft.value, baselineDraft.value) : false))
+/**
+ * A plan whose Learn lessons are done, a lagging one, or one that new lessons came into can start again today with the
+ * same goal: from the next lesson, with new weeks.
+ */
+const canStartAgain = computed(() => {
+  if (!data.value) return false
+  const { status, lessonsAdded } = data.value.progress
+  const learnDone = status === 'COMPLETE' || status === 'CLASSES_LEFT'
+  return lessonsAdded || learnDone || (status === 'BEHIND' && data.value.weeks.current > 1)
+})
 const dirty = computed(() => updating.value && (goalChanged.value || unconfirmed.value))
 const discardMessage = computed(() => t(unconfirmed.value ? 'plan.page.updateUnconfirmed' : 'plan.page.discardMessage'))
 const { leaveDialog, trackSave } = useEditorLeaveGuard((route) => route.name === 'student-plan', dirty)
@@ -332,15 +362,17 @@ const canRebuild = computed(() =>
   Boolean(
     options.data.value &&
     !options.busy.value &&
-    goalChanged.value &&
+    (goalChanged.value || canStartAgain.value) &&
     deadlineReady(draft.value) &&
     !otherGoalMissing.value,
   ),
 )
 
-const ended = computed(() =>
-  Boolean(data.value && planExpired(data.value.progress.status, data.value.goal.deadline, effectiveToday.value)),
-)
+const ended = computed(() => {
+  if (!data.value) return false
+  const { progress, pathFinished, goal } = data.value
+  return planExpired({ status: progress.status, pathFinished }, goal.deadline, effectiveToday.value)
+})
 
 const goalLine = computed(() => {
   const plan = data.value
@@ -416,7 +448,7 @@ const tasks = computed<{ key: string; done: boolean; title: string; meta: string
 const goalSubmission = planGoalSubmission('active')
 
 function openUpdate(): void {
-  if (!data.value || !baselineDraft.value) return
+  if (!data.value || data.value.pathFinished || !baselineDraft.value) return
   goalSubmission.reset()
   unconfirmed.value = false
   draft.value = baselineDraft.value

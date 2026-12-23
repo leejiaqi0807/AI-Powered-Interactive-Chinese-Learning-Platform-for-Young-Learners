@@ -53,7 +53,7 @@ describe('AdminHintRules', () => {
     expect(rows.slice(0, 3).map((row) => row.get('td:last-child').text())).toEqual([
       'Rules out options and explains the key word.',
       'One short clue, no explanation.',
-      'A nudge: where to look.',
+      'One short clue, no explanation.',
     ])
     expect(itemAt(rows, 0).findAll('select')).toHaveLength(2)
     expect(itemAt(rows, 3).get('td').text()).toBe(adminAiMessages.en.hintsNever)

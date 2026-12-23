@@ -49,7 +49,9 @@
                   <strong class="admin-select-title">{{ t(reportReasonKey(report.reasonCategory)) }}</strong>
                   <StatusPill :label="t(AI_REPORT_STATUS_KEYS[report.status])" :tone="adminReportTone(report.status)" />
                 </span>
-                <span class="admin-meta">{{ aiFeatureLabel(report.featureKey, t) }} · {{ report.studentName }}</span>
+                <span class="admin-meta"
+                  >{{ aiFeatureLabel(report.featureKey, t) }} · {{ accountName(t, report.studentName) }}</span
+                >
                 <span class="admin-meta">{{ formatDateTime(report.createdAt) }}</span>
               </button>
             </li>
@@ -86,14 +88,17 @@
               <h2 :id="`${baseId}-detail`" class="admin-detail-title">
                 {{ t(reportReasonKey(selected.reasonCategory)) }}
               </h2>
-              <p class="admin-meta">{{ t('adminAi.reportedAt', { time: formatDateTime(selected.createdAt) }) }}</p>
+              <p class="admin-meta">
+                #{{ selected.id }} · {{ t('adminAi.reportedAt', { time: formatDateTime(selected.createdAt) }) }}
+              </p>
             </div>
             <StatusPill :label="t(AI_REPORT_STATUS_KEYS[selected.status])" :tone="adminReportTone(selected.status)" />
           </header>
 
           <dl class="kv-list admin-ai-facts">
             <dt>{{ t('roles.STUDENT') }}</dt>
-            <dd>{{ selected.studentName }} · {{ selected.studentEmail }}</dd>
+            <dd v-if="selected.studentDeleted">{{ t('common.deletedAccount') }}</dd>
+            <dd v-else>{{ selected.studentName }} · {{ selected.studentEmail }}</dd>
             <dt>{{ t('adminAi.feature') }}</dt>
             <dd>{{ aiFeatureLabel(selected.featureKey, t) }}</dd>
           </dl>
@@ -101,7 +106,12 @@
           <section class="admin-ai-exchange" :aria-label="t('adminAi.exchangeLabel')">
             <div class="admin-ai-said admin-ruled">
               <h3 class="admin-meta">{{ t(snapshotLabels.prompt) }}</h3>
-              <p class="is-strong">{{ reportPrompt(selected) || t('adminAi.notAttached') }}</p>
+              <p class="is-strong">
+                {{
+                  reportPrompt(selected) ||
+                  t(selected.studentDeleted ? 'adminAi.removedWithAccount' : 'adminAi.notAttached')
+                }}
+              </p>
             </div>
             <div class="admin-ai-said admin-ruled">
               <h3 class="admin-meta">{{ t(snapshotLabels.answer) }}</h3>
@@ -116,7 +126,7 @@
           <form v-if="selected.status === 'PENDING_REVIEW'" class="admin-section admin-ruled" @submit.prevent>
             <div class="field">
               <label class="field-label" :for="`${baseId}-note`">
-                {{ t('adminAi.noteToStudent') }}<span class="required-mark" aria-hidden="true">*</span>
+                {{ noteLabel }}<span class="required-mark" aria-hidden="true">*</span>
               </label>
               <textarea
                 :id="`${baseId}-note`"
@@ -133,7 +143,11 @@
                 @blur="validateNote"
               />
               <p :id="`${baseId}-note-hint`" class="field-hint">
-                {{ t('adminAi.noteHint', { name: selected.studentName }) }}
+                {{
+                  selected.studentDeleted
+                    ? t('adminAi.noteHintDeleted')
+                    : t('adminAi.noteHint', { name: selected.studentName })
+                }}
               </p>
               <p v-if="noteError" :id="`${baseId}-note-error`" class="field-error" role="alert">{{ noteError }}</p>
             </div>
@@ -167,7 +181,7 @@
             </div>
           </form>
           <section v-else class="admin-ai-said admin-ruled" :aria-labelledby="`${baseId}-decided`">
-            <h3 :id="`${baseId}-decided`" class="admin-meta">{{ t('adminAi.noteToStudent') }}</h3>
+            <h3 :id="`${baseId}-decided`" class="admin-meta">{{ noteLabel }}</h3>
             <p v-if="selected.reviewerNote">{{ selected.reviewerNote }}</p>
             <p class="admin-meta">{{ decisionLine }}</p>
             <div v-if="note.trim()" class="field">
@@ -212,7 +226,7 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation } from '@/composables/usePageNavigation'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
@@ -221,6 +235,7 @@ import { AI_REPORT_STATUS_KEYS, reportReasonKey } from '@/plugins/aiSafetyMessag
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import type { AdminAiResponseReportResponse } from '@/types/ai'
 import type { AiFeatureKey } from '@/types/api'
+import { accountName } from '@/utils/accountName'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
@@ -259,6 +274,8 @@ const { toast, showToast } = useToast()
 
 const page = ref(0)
 const reportsResource = useResource(() => adminAiApi.reports({ page: page.value, size: PAGE_SIZE }))
+// The sidebar's badge counts new reports after a return or a change in another tab; the queue follows it.
+onDataChange(['progress', 'resume'], reportsResource.reload)
 const { items, displayedPage, totalPages, goToPage } = useServerPage(reportsResource, page, {
   stepBackFromEmpty: true,
 })
@@ -301,7 +318,11 @@ const {
   error: noteError,
   validate: validateNote,
   reset: resetNoteError,
-} = useFieldCheck(note, (text) => (text.trim() ? null : t('adminAi.noteRequired')))
+} = useFieldCheck(note, (text) =>
+  text.trim() ? null : t(selected.value?.studentDeleted ? 'adminAi.noteForReportRequired' : 'adminAi.noteRequired'),
+)
+/** Nobody reads the note of a deleted learner's report but the admins. */
+const noteLabel = computed(() => t(selected.value?.studentDeleted ? 'adminAi.noteForReport' : 'adminAi.noteToStudent'))
 const deciding = reactive(new Map<number, Decision>())
 const selectedDecision = computed<Decision | null>(() =>
   selected.value === null ? null : (deciding.get(selected.value.id) ?? null),
@@ -421,9 +442,9 @@ async function decide(decision: Decision): Promise<void> {
     if (isUnmounted()) return
     const wasOffPage = offPageId.value === report.id
     if (reviewed) {
-      showToast(
-        t(decision === 'RESOLVED' ? 'adminAi.resolvedNotice' : 'adminAi.dismissedNotice', { name: report.studentName }),
-      )
+      // The learner may have deleted the account while the report was open.
+      const notice = `adminAi.${decision === 'RESOLVED' ? 'resolvedNotice' : 'dismissedNotice'}`
+      showToast(reviewed.studentDeleted ? t(`${notice}Deleted`) : t(notice, { name: reviewed.studentName }))
       clearDraft(report.id)
       if (selectedId.value === report.id) cachedReviewed.value = reviewed
     } else if (wasOffPage && saved?.id === report.id) {

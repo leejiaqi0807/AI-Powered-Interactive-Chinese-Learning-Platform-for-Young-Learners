@@ -425,6 +425,11 @@ public class LessonEditorService {
                 requirePublishedCapacity(locked.coursePackage());
                 revisions.publishNewLesson(lesson);
                 access.audit(admin, "ADMIN_LESSON_PUBLISH", lesson, "Admin published a lesson.");
+                // Whoever joined the class before has one more lesson to finish, even after completing the others.
+                if (locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
+                    learnerNotifications.lessonAdded(locked.coursePackage().getId(), locked.coursePackage().getTitle(),
+                            lesson.getId(), lesson.getTitle());
+                }
                 access.recordLessonChange(locked.coursePackage(), lesson);
                 return assembler.view(locked.coursePackage(), lesson, lesson, false, parts);
             }
@@ -432,11 +437,11 @@ public class LessonEditorService {
                 Lesson revision = content.revisionOf(lesson)
                         .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "There are no unpublished changes to publish."));
                 assembler.requireComplete(revision);
-                boolean changed = revisions.applyRevision(revision);
-                if (changed) {
+                LessonRevisionService.Applied applied = revisions.applyRevision(revision);
+                if (applied.content() || applied.setting()) {
                     access.audit(admin, "ADMIN_LESSON_EDIT", lesson, "Admin published changes to a lesson.");
-                    // The learners of a published class hear of it ("Lesson updated"); a draft class has none yet.
-                    if (locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
+                    // The learners of a published class hear of new content ("Lesson updated"); a draft class has none yet.
+                    if (applied.content() && locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
                         learnerNotifications.lessonUpdated(locked.coursePackage().getId(), locked.coursePackage().getTitle(),
                                 lesson.getId(), lesson.getTitle());
                     }

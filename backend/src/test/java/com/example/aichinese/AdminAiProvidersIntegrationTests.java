@@ -486,6 +486,11 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet("/api/v1/ai/status", student))
                 .andExpect(jsonPath("$.data.features.PRONUNCIATION_CHECK").value(true))
                 .andExpect(jsonPath("$.data.features.CHAT_TUTOR").value(false));
+
+        // The browser makes the call itself, so the page tells the server: the admin sees it in AI usage.
+        mockMvc.perform(api.jsonPost("/api/v1/ai/conversation/live-call", student, Map.of())).andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/admin/ai/usage-logs?featureKey=XIAOMEI_CONVERSATION", admin))
+                .andExpect(jsonPath("$.data.items[0].status").value("SUCCESS"));
     }
 
     private MockHttpServletRequestBuilder save(String admin, String feature, long revision, Map<String, ?> body)

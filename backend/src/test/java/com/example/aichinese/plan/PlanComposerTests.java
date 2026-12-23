@@ -107,6 +107,38 @@ class PlanComposerTests {
     }
 
     @Test
+    void aClassMadeForTheReasonComesBeforeOneThatOnlySharesItsWords() {
+        // The campus class matches all three goals by "meeting", "canteen" and "your way", yet it is not for travellers.
+        PlanClass campus = option(31L, "Mandarin for Campus Life",
+                "Campus scenarios: meeting classmates, the canteen and finding your way.", "Study or exchange", false);
+        PlanClass travel = option(32L, "Travel Mandarin", "Airport, hotel, metro and restaurant scenes.", "Travel", false);
+        PlanClass film = option(33L, "Chinese Through Film", "Film scenes and songs.", "Personal interest", false);
+        PlanCatalogue.Catalogue catalogue = new PlanCatalogue.Catalogue(UNITS, List.of(campus, film, travel));
+
+        PlanComposer.Goal covered = goal(
+                List.of(PlanGoal.INTRODUCE_MYSELF, PlanGoal.ORDER_FOOD, PlanGoal.ASK_DIRECTIONS), null,
+                PlanPace.HOURS_1_TO_2, List.of());
+        assertThat(PlanComposer.candidates(covered, BRAND_NEW, catalogue).classes())
+                .containsExactly(travel, campus);
+
+        // A finished unit has taught its goals: they do not come back as goals that only a class covers.
+        List<PlanCatalogue.Unit> learnt = List.of(unit(11L, 1, 1, "Say hello", "你好", List.of("Introduce yourself"), 1),
+                unit(12L, 2, 1, "Food and drink", "吃喝", List.of("At the canteen"), 1), AROUND, SHOPPING);
+        assertThat(PlanComposer.candidates(covered, BRAND_NEW, new PlanCatalogue.Catalogue(learnt, catalogue.classes()))
+                .classes()).containsExactly(travel, campus);
+
+        // A goal that no Learn unit teaches still comes first: only the film class covers it.
+        PlanComposer.Goal media = goal(List.of(PlanGoal.ORDER_FOOD, PlanGoal.ENJOY_MEDIA), null,
+                PlanPace.HOURS_1_TO_2, List.of());
+        assertThat(PlanComposer.candidates(media, BRAND_NEW, catalogue).classes()).containsExactly(film, travel);
+
+        // A reason of the learner's own has no theme, so the classes rank by the goals they match.
+        PlanComposer.Goal other = new PlanComposer.Goal(PlanReason.OTHER, "Family", covered.picks(), null, null,
+                PlanPace.HOURS_1_TO_2, List.of());
+        assertThat(PlanComposer.candidates(other, BRAND_NEW, catalogue).classes()).containsExactly(campus);
+    }
+
+    @Test
     void aDeadlineShorterThanThePathMakesAFirstMilestone() {
         // Mon 18 May to Mon 1 Jun: 14 days, 2 weeks, while the path needs more at under 30 minutes a day.
         for (int weeks : List.of(1, 2)) {

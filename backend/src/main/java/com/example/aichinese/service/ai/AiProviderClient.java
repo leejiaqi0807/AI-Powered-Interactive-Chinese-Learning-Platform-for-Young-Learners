@@ -107,10 +107,10 @@ public class AiProviderClient implements AutoCloseable {
             if (Thread.currentThread().isInterrupted()) {
                 log.debug("AI provider request cancelled for feature {} ({})",
                         prompt.featureKey(), failure.getClass().getSimpleName());
-            } else {
-                log.warn("AI provider request failed for feature {} with exception type {}: {}",
-                        prompt.featureKey(), failure.getClass().getSimpleName(), summary);
+                return AiProviderResult.failure(AiGateway.STOPPED_ERROR);
             }
+            log.warn("AI provider request failed for feature {} with exception type {}: {}",
+                    prompt.featureKey(), failure.getClass().getSimpleName(), summary);
             return AiProviderResult.failure(summary);
         }
     }

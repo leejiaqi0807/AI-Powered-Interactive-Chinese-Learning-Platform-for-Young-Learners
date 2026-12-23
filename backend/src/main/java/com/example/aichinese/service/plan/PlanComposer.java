@@ -37,7 +37,7 @@ import com.example.aichinese.repository.CoursePackageRepository.PlanClass;
  *       so every unit in between is part of the plan), and at least into the level after the placed one;</li>
  *   <li>lower levels stay optional on the map, and HSK 1 starts with a sound review;</li>
  *   <li>classes are optional: joined classes ("In My classes") and one or two others that cover a goal the Learn units
- *       do not, or the student's focus;</li>
+ *       do not, are made for the student's reason to learn, or fit the student's focus;</li>
  *   <li>the Learn steps' weeks from the daily time: a lesson takes its minutes, three times over with practice and review
  *       (once for a quick review), against the minutes a week the daily time gives
  *       ({@link PlanPace#planningMinutesPerWeek()});</li>
@@ -156,8 +156,11 @@ public final class PlanComposer {
     public record DraftStep(PlanStepKind kind, Long refId, String reason) {
     }
 
-    /** The Learn units the plan needs and the classes SparkBot may choose from. */
-    public record Candidates(List<PlanCatalogue.Unit> units, List<PlanClass> classes) {
+    /**
+     * The Learn units the plan needs, the classes SparkBot may choose from, and the goals that need no class: a unit of
+     * the plan or one already finished teaches them.
+     */
+    public record Candidates(List<PlanCatalogue.Unit> units, List<PlanClass> classes, Set<PlanGoal> covered) {
     }
 
     public record Step(
@@ -185,12 +188,27 @@ public final class PlanComposer {
     public static Candidates candidates(Goal goal, Placement placement, PlanCatalogue.Catalogue catalogue) {
         List<PlanCatalogue.Unit> units = learnUnits(goal, placement, catalogue.units().stream()
                 .filter(unit -> unit.level() >= placement.pathStartLevel()).toList());
-        return new Candidates(units, rankedClasses(goal, units, catalogue.classes()));
+        Set<PlanGoal> covered = EnumSet.noneOf(PlanGoal.class);
+        Stream.concat(units.stream(), catalogue.units().stream().filter(PlanCatalogue.Unit::done))
+                .forEach(unit -> covered.addAll(goalsOf(goal, unit.text())));
+        return new Candidates(units, rankedClasses(goal, covered, catalogue.classes()), covered);
+    }
+
+    /**
+     * Every lesson on the learner's path is done and {@code next} finds nothing else. The finished plan is kept then: its
+     * replacement would hold no lesson and could never make progress. {@code pathStartLevel} is where the plan's path
+     * began: a later check can place the learner above every published unit.
+     */
+    static boolean pathFinished(int pathStartLevel, PlanCatalogue.Catalogue catalogue, Candidates next) {
+        List<PlanCatalogue.Unit> path = catalogue.units().stream().filter(unit -> unit.level() >= pathStartLevel).toList();
+        return !path.isEmpty() && path.stream().allMatch(PlanCatalogue.Unit::done) && next.units().isEmpty()
+                && next.classes().stream().noneMatch(PlanClass::joined);
     }
 
     /**
      * From the first unit not done to the furthest unit a goal needs, and at least into the level after the placed one
-     * (a learner placed at HSK 1 works towards HSK 2), or to the placed level when the path has nothing after it.
+     * (a learner placed at HSK 1 works towards HSK 2), or to the placed level when the path has nothing after it. A
+     * learner who has finished the levels before the next unit gets the reach of one placed at that unit's level.
      */
     private static List<PlanCatalogue.Unit> learnUnits(Goal goal, Placement placement, List<PlanCatalogue.Unit> units) {
         int start = firstIndex(units, unit -> !unit.done());
@@ -201,8 +219,9 @@ public final class PlanComposer {
         for (PlanGoal planGoal : goal.effectiveGoals()) {
             end = Math.max(end, firstIndex(units, unit -> matches(planGoal, unit.text())));
         }
-        int placedLevel = placement.level().hsk();
-        int reach = firstIndex(units, unit -> unit.level() > placedLevel);
+        int nextLevel = units.get(start).level();
+        int reachedLevel = nextLevel > placement.pathStartLevel() ? nextLevel : placement.level().hsk();
+        int reach = firstIndex(units, unit -> unit.level() > reachedLevel);
         // At the highest available level include the entire remaining band.
         end = Math.max(end, reach >= 0 ? reach : units.size() - 1);
         return List.copyOf(units.subList(start, end + 1));
@@ -215,47 +234,42 @@ public final class PlanComposer {
 
     /**
      * Classes by how well they fit: joined classes first (up to two, whatever their score), then the others scoring at
-     * least 2: 2 for a goal the Learn units do not cover, 1 for any other goal they match, 1 for the focus.
+     * least 2: 2 for a goal no Learn unit covers, 2 for the theme of the student's reason, 1 for any other goal
+     * they match, 1 for the focus. A goal nothing else covers decides first, then the theme: words that several themes
+     * share ("meet", "canteen") must not put a campus class before the travel classes in a traveller's plan.
      */
     private static List<PlanClass> rankedClasses(
-            Goal goal, List<PlanCatalogue.Unit> units, List<PlanClass> classes) {
-        Set<PlanGoal> covered = coveredGoals(goal, units);
-        Map<Long, Integer> scores = new HashMap<>();
+            Goal goal, Set<PlanGoal> covered, List<PlanClass> classes) {
+        Map<Long, ClassFit> fits = new HashMap<>();
         for (PlanClass option : classes) {
             String text = classText(option);
-            int goalScore = goalsOf(goal, text).stream()
-                    .mapToInt(planGoal -> covered.contains(planGoal) ? 1 : 2)
-                    .sum();
+            Set<PlanGoal> goals = goalsOf(goal, text);
+            int uncovered = (int) goals.stream().filter(planGoal -> !covered.contains(planGoal)).count();
+            boolean theme = option.topicName() != null && option.topicName().equals(goal.reason().classTheme());
             boolean focus = goal.focus().stream().anyMatch(skill -> startsAWord(skill.keywords(), text));
-            scores.put(option.id(), goalScore + (focus ? 1 : 0));
+            fits.put(option.id(), new ClassFit(uncovered, theme,
+                    goals.size() + uncovered + (theme ? 2 : 0) + (focus ? 1 : 0)));
         }
-        Comparator<PlanClass> bestFirst = Comparator.comparingInt(option -> -scores.get(option.id()));
+        Comparator<PlanClass> bestFirst = Comparator.comparing(option -> fits.get(option.id()), ClassFit.BEST_FIRST);
         Stream<PlanClass> joined = classes.stream()
                 .filter(PlanClass::joined)
                 .sorted(bestFirst)
                 .limit(MAX_JOINED_CLASSES);
         Stream<PlanClass> others = classes.stream()
-                .filter(option -> !option.joined() && scores.get(option.id()) >= 2)
+                .filter(option -> !option.joined() && fits.get(option.id()).score() >= 2)
                 .sorted(bestFirst);
         return Stream.concat(joined, others).limit(MAX_CLASS_CANDIDATES).toList();
     }
 
     /** The rule-based choice: the joined classes and the best other class (two when Learn leaves two goals open), capped at {@link #MAX_PLAN_CLASSES}. */
     private static List<PlanClass> ruleClasses(Goal goal, Candidates candidates) {
-        Set<PlanGoal> covered = coveredGoals(goal, candidates.units());
-        long uncovered = goal.effectiveGoals().stream().filter(planGoal -> !covered.contains(planGoal)).count();
+        long uncovered = goal.effectiveGoals().stream()
+                .filter(planGoal -> !candidates.covered().contains(planGoal)).count();
         return Stream.concat(
                         candidates.classes().stream().filter(PlanClass::joined),
                         candidates.classes().stream().filter(option -> !option.joined()).limit(uncovered >= 2 ? 2 : 1))
                 .limit(MAX_PLAN_CLASSES)
                 .toList();
-    }
-
-    /** The goals the plan works towards that one of the Learn units teaches. */
-    private static Set<PlanGoal> coveredGoals(Goal goal, List<PlanCatalogue.Unit> units) {
-        Set<PlanGoal> covered = EnumSet.noneOf(PlanGoal.class);
-        units.forEach(unit -> covered.addAll(goalsOf(goal, unit.text())));
-        return covered;
     }
 
     // Compose
@@ -484,6 +498,11 @@ public final class PlanComposer {
                 .filter(Objects::nonNull).collect(Collectors.joining(" · "));
     }
 
+
+    private record ClassFit(int uncoveredGoals, boolean theme, int score) {
+        static final Comparator<ClassFit> BEST_FIRST = Comparator.comparingInt(ClassFit::uncoveredGoals)
+                .thenComparing(ClassFit::theme).thenComparingInt(ClassFit::score).reversed();
+    }
 
     /** Unit and class primary keys belong to different tables. */
     private record StepRef(PlanStepKind kind, Long id) {

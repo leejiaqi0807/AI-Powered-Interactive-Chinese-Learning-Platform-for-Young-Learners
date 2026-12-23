@@ -25,6 +25,11 @@ describe('isValidEmail', () => {
     'mei.@example.com',
     '.mei@example.com',
     'mei..ling@example.com',
+    'mei@example.com,',
+    'mei@example.com;',
+    '<mei@example.com>',
+    'mei,ling@example.com',
+    'mei(work)@example.com',
   ])('refuses %j, as the server would', (email) => {
     expect(isValidEmail(email)).toBe(false)
   })

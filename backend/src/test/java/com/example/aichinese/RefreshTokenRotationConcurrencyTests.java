@@ -7,6 +7,7 @@ import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -46,25 +47,32 @@ class RefreshTokenRotationConcurrencyTests extends ApiIntegrationTest {
         assertThat(second.get().user().getEmail()).isEqualTo(secondEmail);
     }
 
-    /** Two tabs presenting the exact same refresh token concurrently serialize on the row lock: one wins, the other gets 401. */
+    /** Two tabs presenting the exact same refresh token serialize on the row lock and both keep the one sign-in. */
     @Test
-    void concurrentRotationOfSameTokenSucceedsExactlyOnce() throws Exception {
+    void concurrentRotationOfSameTokenKeepsBothTabsInTheSameSignIn() throws Exception {
         String email = registeredLearner();
         String rawToken = refreshTokenService.issue(user(email), false).rawToken();
         AtomicReference<RefreshTokenService.RefreshSession> winner = new AtomicReference<>();
+        AtomicReference<RefreshTokenService.RefreshSession> second = new AtomicReference<>();
 
         withRowLock(jdbc, "users",
                 pause -> withAfterMethod(refreshTokenRepository, "save", pause,
                         () -> winner.set(refreshTokenService.rotate(rawToken))),
                 () -> {
-                    assertHttpError(() -> refreshTokenService.rotate(rawToken), 401);
+                    second.set(refreshTokenService.rotate(rawToken));
                     return null;
                 });
 
         assertThat(winner.get()).isNotNull();
-        // The winning replacement token remains valid within the grace window (the losing tab did not revoke the family).
-        RefreshTokenService.RefreshSession next = refreshTokenService.rotate(winner.get().refreshToken().rawToken());
-        assertThat(next.user().getEmail()).isEqualTo(email);
+        assertThat(second.get().refreshToken().sessionId()).isEqualTo(winner.get().refreshToken().sessionId());
+        // Whichever cookie the browser kept, the next refresh works.
+        for (var session : List.of(winner.get(), second.get())) {
+            assertThat(refreshTokenService.rotate(session.refreshToken().rawToken()).user().getEmail()).isEqualTo(email);
+        }
+        // Signing out ends every token of the sign-in, and none of the replaced ones reopens it.
+        refreshTokenService.endSession(user(email), winner.get().refreshToken().sessionId());
+        assertHttpError(() -> refreshTokenService.rotate(rawToken), 401);
+        assertHttpError(() -> refreshTokenService.rotate(second.get().refreshToken().rawToken()), 401);
     }
 
     private String registeredLearner() throws Exception {

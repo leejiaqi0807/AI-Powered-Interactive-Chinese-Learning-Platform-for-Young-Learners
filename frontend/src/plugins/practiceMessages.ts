@@ -4,6 +4,8 @@ export const practiceMessages = {
     tabsLabel: 'Practice activities',
     leaveTitle: 'Leave this set?',
     leaveMessage: 'You’ll start this set from the beginning next time. Saved items will stay on your Revision list.',
+    leaveFlashcards:
+      'You’ll start this set from the beginning next time. Cards you marked “Still learning” go to Revision only when you finish the set.',
     leave: 'Leave',
     keepGoing: 'Keep going',
     revisionTitle: 'Revision',
@@ -120,6 +122,8 @@ export const practiceMessages = {
     leaveTitle: 'Tinggalkan set ini?',
     leaveMessage:
       'Anda akan bermula dari awal pada kali seterusnya. Item yang disimpan kekal dalam senarai ulang kaji anda.',
+    leaveFlashcards:
+      'Anda akan bermula dari awal pada kali seterusnya. Kad yang anda tanda “Masih belajar” hanya masuk ke senarai ulang kaji selepas anda menamatkan set ini.',
     leave: 'Keluar',
     keepGoing: 'Teruskan',
     revisionTitle: 'Ulang kaji',
@@ -236,6 +240,7 @@ export const practiceMessages = {
     tabsLabel: '练习活动',
     leaveTitle: '离开这组练习？',
     leaveMessage: '下次需要从头开始这组练习。已保存的题目会保留在复习列表中。',
+    leaveFlashcards: '下次需要从头开始这组练习。标记为“还在学”的卡片要在完成整组后才会加入复习列表。',
     leave: '离开',
     keepGoing: '继续练习',
     revisionTitle: '复习',

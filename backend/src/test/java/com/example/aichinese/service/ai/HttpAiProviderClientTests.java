@@ -73,6 +73,13 @@ class HttpAiProviderClientTests {
                         .isInstanceOf(ResourceAccessException.class)
                         .hasMessageContaining("interrupted");
                 assertThat(Thread.currentThread().isInterrupted()).as("the interrupt is kept for the caller").isTrue();
+                // The usage log must not blame the provider for an answer the learner stopped.
+                AiProperties props = new AiProperties();
+                props.setApiBaseUrl(server.baseUrl());
+                props.setApiKey("test-key");
+                assertThat(AiTestSupport.generate(props,
+                        new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null)))
+                        .isEqualTo(AiProviderResult.failure(AiGateway.STOPPED_ERROR));
             } finally {
                 releaseServer.countDown();
                 interrupter.interrupt();

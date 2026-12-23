@@ -94,6 +94,7 @@ public class PracticeService {
         HintPolicyService.Run run = hintPolicyService.startRun(student, hintScope(type, set));
         return new PracticeSetResponse(
                 set.getId(),
+                set.getTitle(),
                 type,
                 set.getLearningStage(),
                 set.getXpReward(),

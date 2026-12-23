@@ -64,6 +64,10 @@ export const adminClassesApi = {
   renameUnit(unitId: number, title: string, updatedAt: string) {
     return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title }, withUpdatedAt(updatedAt))
   },
+  /** One place earlier in its unit; `updatedAt` is the class's. */
+  moveLessonEarlier(lessonId: number, updatedAt: string) {
+    return apiPost<AdminClassPage>(`/admin/lessons/${lessonId}/move-earlier`, undefined, withUpdatedAt(updatedAt))
+  },
   /** A new lesson starts as a draft; the answer is its editor. */
   addLesson(unitId: number, title: string, operationId?: string) {
     return apiPost<LessonEditor>(`/admin/units/${unitId}/lessons`, { title }, withOperationId(operationId))
@@ -73,6 +77,10 @@ export const adminClassesApi = {
 export const lessonEditorApi = {
   get(lessonId: number) {
     return apiGet<LessonEditor>(lessonPath(lessonId))
+  },
+  /** A new draft right after the lesson with the same content; the answer is the copy's editor. */
+  copy(lessonId: number, operationId?: string) {
+    return apiPost<LessonEditor>(`${lessonPath(lessonId)}/copy`, undefined, withOperationId(operationId))
   },
   /** Saves the working copy: learners keep a published lesson as it was until it is published again. */
   saveContent({ lessonId, updatedAt }: LessonTarget, payload: LessonContentPayload) {

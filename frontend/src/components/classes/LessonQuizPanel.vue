@@ -18,7 +18,19 @@
           </button>
         </div>
         <p v-if="quiz?.questionsLocked" class="callout">
-          <IconGlyph name="lock" :size="18" /><span>{{ t('lessonEditor.quiz.locked') }}</span>
+          <IconGlyph name="lock" :size="18" /><span>{{
+            t(editor.editable ? 'lessonEditor.quiz.lockedCorrect' : 'lessonEditor.quiz.locked')
+          }}</span>
+          <button
+            v-if="editor.editable"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="working"
+            data-testid="copy-lesson"
+            @click="emit('copy')"
+          >
+            <IconGlyph name="copy" :size="16" />{{ t('lessonEditor.copy.action') }}
+          </button>
         </p>
         <p v-else-if="canEdit && editor.status === 'PUBLISHED'" class="field-hint">
           {{ t('lessonEditor.quiz.openAnswers') }}
@@ -165,7 +177,9 @@
         <div class="lesson-quiz-setting">
           <div class="row-list-copy">
             <label class="row-list-title" :for="`${baseId}-hints`">{{ t('lessonEditor.quiz.hints') }}</label>
-            <span :id="`${baseId}-hints-note`" class="row-list-meta">{{ t('lessonEditor.quiz.hintsNote') }}</span>
+            <span :id="`${baseId}-hints-note`" class="row-list-meta">{{
+              t(hintsMissing ? 'lessonEditor.quiz.hintsMissing' : 'lessonEditor.quiz.hintsNote')
+            }}</span>
           </div>
           <span class="lesson-quiz-switch">
             <span aria-hidden="true">{{
@@ -239,6 +253,8 @@ const emit = defineEmits<{
   /** A write or an AI draft starts (true) or ends (false); the editor's tabs and Publish wait for it. */
   saving: [saving: boolean]
   draftPending: [pending: boolean]
+  /** The questions are locked and one needs correcting: the editor makes a copy of the lesson. */
+  copy: []
 }>()
 
 const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: classesMessages })
@@ -254,6 +270,10 @@ const full = computed(() => remaining.value === 0)
 const savingHints = ref<boolean | null>(null)
 /** What the switch shows: the saved setting, or the new one while it is being saved. */
 const hintsChecked = computed(() => savingHints.value ?? quiz.value?.hintsAllowed ?? false)
+/** Allowed, but there is nothing to offer: hints are written with the questions, while those can be edited. */
+const hintsMissing = computed(
+  () => canEdit.value && hintsChecked.value && questions.value.length > 0 && !questions.value.some((item) => item.hint),
+)
 
 const quizCreation = retryableSubmission()
 const manualQuestion = retryableSubmission()

@@ -59,7 +59,7 @@ export const progressMessages = {
     recentHints: 'Hints in the last 7 days',
     hintsUsed: '{count} used',
     mostIn: 'Most in {type}',
-    noHintsYet: 'None used',
+    noHintsYet: 'None used in Learn, Practice or Revision',
     hintSettings: 'Hint settings',
   },
   ms: {
@@ -121,7 +121,7 @@ export const progressMessages = {
     recentHints: 'Petunjuk dalam 7 hari terakhir',
     hintsUsed: '{count} digunakan',
     mostIn: 'Paling banyak dalam {type}',
-    noHintsYet: 'Belum digunakan',
+    noHintsYet: 'Belum digunakan dalam Belajar, Latihan atau Ulang kaji',
     hintSettings: 'Tetapan petunjuk',
   },
   'zh-CN': {
@@ -183,7 +183,7 @@ export const progressMessages = {
     recentHints: '近 7 天的提示',
     hintsUsed: '用了 {count} 次',
     mostIn: '最多在{type}',
-    noHintsYet: '还没用过',
+    noHintsYet: '学习、练习和复习中还没用过',
     hintSettings: '提示设置',
   },
 } as const

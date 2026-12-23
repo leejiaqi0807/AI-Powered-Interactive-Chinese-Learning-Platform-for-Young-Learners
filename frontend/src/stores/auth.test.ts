@@ -423,6 +423,28 @@ describe('auth operation ownership', () => {
     expect(auth.endedSessionEmail).toBeNull()
   })
 
+  it('does not offer the address of a session that ended while its email change was waiting for confirmation', () => {
+    const auth = signedIn()
+    auth.setEmailChangePending(true)
+    auth.clearSession()
+    expect(auth.endedSessionEmail).toBeNull()
+
+    // Another tab, or this one after a reload, reads the same mark until the change is settled.
+    setActivePinia(createPinia())
+    const other = signedIn()
+    other.clearSession()
+    expect(other.endedSessionEmail).toBeNull()
+    // Confirmed, the account has its new address, which the next sign-in may start with.
+    const confirmed = signedIn({ email: 'new@example.com' })
+    confirmed.clearSession()
+    expect(confirmed.endedSessionEmail).toBe('new@example.com')
+    expect(JSON.stringify({ ...localStorage })).not.toContain(studentUser.email)
+    const settled = signedIn()
+    settled.setEmailChangePending(false)
+    settled.clearSession()
+    expect(settled.endedSessionEmail).toBe(studentUser.email)
+  })
+
   it('forgets the account on a sign-out, so a shared computer does not show it to the next person', async () => {
     const auth = signedIn()
 
