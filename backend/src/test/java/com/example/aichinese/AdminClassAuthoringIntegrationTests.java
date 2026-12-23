@@ -325,7 +325,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.canPublish").value(false));
         mockMvc.perform(api.authPost(ADMIN + "/classes/" + classId + "/publish", admin))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("To publish a class, give it 2 units with 4 to 6 published lessons."));
+                .andExpect(jsonPath("$.message").value("To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit."));
 
         api.readyLesson(admin, draftLesson);
         api.publishLesson(admin, draftLesson);

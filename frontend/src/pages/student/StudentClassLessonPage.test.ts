@@ -604,6 +604,50 @@ describe('StudentClassLessonPage', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:current-video')
   })
 
+  it('says only that the lesson is unavailable when it was withdrawn with its video', async () => {
+    api.videoBlob.mockRejectedValueOnce({ response: { status: 404 } })
+    const { wrapper } = await mountLesson()
+    api.lesson.mockResolvedValue(lesson({ available: false, video: null }))
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    expect(api.lesson).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('The lesson changed.')
+  })
+
+  it.each([404, 409])('shows the lesson as it is now when its video was replaced (%i)', async (status) => {
+    const replaced = lesson({
+      video: { ...lesson().video!, id: 77, title: 'New recording', streamPath: '/api/v1/students/new/stream' },
+    })
+    api.videoBlob.mockRejectedValueOnce({ response: { status } })
+    const { wrapper } = await mountLesson()
+    api.lesson.mockResolvedValue(replaced)
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="video-error"]').exists()).toBe(false)
+    expect(wrapper.get('.lesson-video-row').text()).toContain('New recording')
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('The lesson changed.')
+  })
+
+  it('keeps the video error when the lesson still has the same recording', async () => {
+    api.videoBlob.mockRejectedValueOnce({ response: { status: 404 } })
+    const { wrapper } = await mountLesson()
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    expect(api.lesson).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="video-error"]').text()).toBe('Video didn’t load')
+    expect(wrapper.text()).not.toContain('The lesson changed.')
+  })
+
+  it('says that an uploaded recording was watched, also once the class is archived', async () => {
+    const video = { ...lesson().video!, watched: true }
+    api.lesson.mockResolvedValueOnce(lesson({ video }))
+    const open = await mountLesson()
+    expect(open.wrapper.get('.lesson-video-row').text()).toContain('· Watched')
+    api.lesson.mockResolvedValueOnce(lesson({ archived: true, video: { ...video, streamPath: null } }))
+    const archived = await mountLesson()
+    expect(archived.wrapper.get('.lesson-video-row').text()).toContain('· Watched')
+  })
+
   it('retries a failed video progress save and starts the lesson only once', async () => {
     api.lesson.mockResolvedValue(lesson({ status: 'NOT_STARTED', stepsDone: 0 }))
     api.videoBlob.mockResolvedValue(new Blob(['video']))

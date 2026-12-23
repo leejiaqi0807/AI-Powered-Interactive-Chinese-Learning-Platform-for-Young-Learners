@@ -355,10 +355,28 @@ class AiGatewayTests {
         var result = gateway.execute(tutorCall("Hi"));
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
-        assertThat(result.userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
+        assertThat(result.userMessage()).isEqualTo("The AI answer came back incomplete. Please try again.");
         AiLogService.UsageEntry entry = loggedEntry();
         assertThat(entry.errorSummary()).isEqualTo("Provider response text was empty.");
         assertThat(entry.tokenCount()).isEqualTo(2);
+    }
+
+    /** The provider is working, so the learner is told to try again, not that the AI is down. */
+    @Test
+    void anAnswerThatCannotBeUsedIsNotReportedAsAnOutage() {
+        when(client.generateText(any(), any()))
+                .thenReturn(AiProviderResult.success("Here is your story", 2))
+                .thenReturn(AiProviderResult.success("{\"title\":\"A story\"}", 2))
+                .thenReturn(AiProviderResult.failure("Provider response was incomplete.", 2))
+                .thenReturn(AiProviderResult.failure("Provider answered with HTTP 503.", null));
+        var call = AiGateway.AiCall.json(student, "s", AiFeatureKey.STORY_GENERATOR, "en", "Story", json -> null);
+
+        for (int attempt = 0; attempt < 3; attempt++) {
+            var result = gateway.execute(call);
+            assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
+            assertThat(result.userMessage()).isEqualTo("The AI answer came back incomplete. Please try again.");
+        }
+        assertThat(gateway.execute(call).userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
     }
 
     /**

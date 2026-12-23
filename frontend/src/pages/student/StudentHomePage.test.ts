@@ -383,12 +383,17 @@ describe('StudentHomePage', () => {
         firstTime: true,
         plan: null,
         setupState: 'SKIPPED',
-        email: { email: 'new@example.com', confirmed: false, deliveryAvailable: true },
+        email: { email: 'new@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true },
         today: FIRST_DAY,
       }),
     )
     api.setDailyGoal.mockResolvedValue({ dailyGoalXp: 30 })
-    api.resend.mockResolvedValue({ email: 'new@example.com', confirmed: false, deliveryAvailable: true })
+    api.resend.mockResolvedValue({
+      email: 'new@example.com',
+      confirmed: false,
+      deliveryAvailable: true,
+      linkOpen: true,
+    })
     const { wrapper } = await mountPage()
 
     const build = wrapper.get('[data-testid="home-build"]')
@@ -427,8 +432,22 @@ describe('StudentHomePage', () => {
     expect(wrapper.get('[data-testid="home-next"] .page-eyebrow').text()).toBe('Next in Learn · Unit 1 · Say hello')
   })
 
+  it('does not send the learner to an inbox without a working link', async () => {
+    const email = { email: 'learner@example.com', confirmed: false, deliveryAvailable: true, linkOpen: false }
+    api.home.mockResolvedValue(homeView({ email }))
+    api.resend.mockResolvedValueOnce({ ...email, linkOpen: true })
+    const { wrapper } = await mountPage()
+    const banner = wrapper.get('[data-testid="home-email"]')
+    expect(banner.text()).toBe(
+      'Your email learner@example.com isn’t confirmed yet. Send a link to confirm it.Send a link',
+    )
+    await banner.get('[data-testid="send-again"]').trigger('click')
+    await flushPromises()
+    expect(banner.text()).toBe('Use the link in your inbox to confirm learner@example.com.Send the link again')
+  })
+
   it('shows that confirmation is unavailable if delivery is switched off before a resend', async () => {
-    const email = { email: 'learner@example.com', confirmed: false, deliveryAvailable: true }
+    const email = { email: 'learner@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
     api.home.mockResolvedValue(homeView({ email }))
     api.resend.mockResolvedValueOnce({ ...email, deliveryAvailable: false })
     const { wrapper } = await mountPage()
@@ -442,7 +461,7 @@ describe('StudentHomePage', () => {
 
   it('points to the newest confirmation email when the resend response is lost', async () => {
     api.home.mockResolvedValue(
-      homeView({ email: { email: 'learner@example.com', confirmed: false, deliveryAvailable: true } }),
+      homeView({ email: { email: 'learner@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true } }),
     )
     api.resend.mockRejectedValueOnce({ request: {} })
     const { wrapper } = await mountPage()
@@ -457,7 +476,7 @@ describe('StudentHomePage', () => {
 
   it('removes the resend prompt when the email was already confirmed in another tab', async () => {
     api.home.mockResolvedValue(
-      homeView({ email: { email: 'new@example.com', confirmed: false, deliveryAvailable: true } }),
+      homeView({ email: { email: 'new@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true } }),
     )
     api.resend.mockRejectedValueOnce({
       response: { status: 400, data: { message: 'Your email address is already confirmed.' } },
@@ -471,7 +490,7 @@ describe('StudentHomePage', () => {
   })
 
   it('retains a confirmed address and the rest of a concurrent home refresh', async () => {
-    const email = { email: 'learner@example.com', confirmed: false, deliveryAvailable: true }
+    const email = { email: 'learner@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
     const refresh = deferred<HomeView>()
     api.home.mockResolvedValueOnce(homeView({ email })).mockReturnValueOnce(refresh.promise)
     api.resend.mockRejectedValueOnce({
@@ -492,7 +511,7 @@ describe('StudentHomePage', () => {
   })
 
   it('keeps a refreshed confirmation when the older resend reply arrives late', async () => {
-    const email = { email: 'student@example.com', confirmed: false, deliveryAvailable: true }
+    const email = { email: 'student@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
     const sent = deferred<typeof email>()
     api.home
       .mockResolvedValueOnce(homeView({ email }))
@@ -511,7 +530,7 @@ describe('StudentHomePage', () => {
   })
 
   it('keeps an in-flight home refresh when the resend completes first', async () => {
-    const email = { email: 'student@example.com', confirmed: false, deliveryAvailable: true }
+    const email = { email: 'student@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
     const sent = deferred<typeof email>()
     const refresh = deferred<HomeView>()
     api.home.mockResolvedValueOnce(homeView({ email })).mockReturnValueOnce(refresh.promise)
@@ -631,7 +650,7 @@ describe('StudentHomePage', () => {
     ],
   ] as const)('says which limit stopped “Send the link again” (%s)', async (lang, sent, shown) => {
     api.home.mockResolvedValue(
-      homeView({ email: { email: 'new@example.com', confirmed: false, deliveryAvailable: true } }),
+      homeView({ email: { email: 'new@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true } }),
     )
     api.resend.mockRejectedValueOnce({ response: { status: 429, data: { message: sent } } })
     const { wrapper } = await mountPage()
@@ -659,7 +678,7 @@ describe('StudentHomePage', () => {
     const base = homeView()
     api.home.mockResolvedValue({
       ...base,
-      next: { ...base.next!, lessonId: 400, title: 'Level 1 checkpoint', kind: 'CHECKPOINT', phrase: null },
+      next: { ...base.next!, lessonId: 400, title: 'HSK 1 checkpoint', kind: 'CHECKPOINT', phrase: null },
     })
     const { wrapper } = await mountPage()
 
@@ -671,10 +690,10 @@ describe('StudentHomePage', () => {
 
   // The checkpoint is the gate of its level: it is named by the level, and its steps are the level's (done) units.
   it.each([
-    ['en', true, 'Next in your plan · Learn · Level 1', 'Units of Level 1', 'Unit 2: done'],
-    ['en', false, 'Next in Learn · Level 1', 'Units of Level 1', 'Unit 2: done'],
-    ['ms', true, 'Seterusnya dalam pelan anda · Belajar · Tahap 1', 'Unit-unit Tahap 1', 'Unit 2: selesai'],
-    ['zh-CN', false, '学习的下一步 · 第 1 级', '第 1 级的单元', '第 2 单元：已完成'],
+    ['en', true, 'Next in your plan · Learn · HSK 1', 'Units of HSK 1', 'Unit 2: done'],
+    ['en', false, 'Next in Learn · HSK 1', 'Units of HSK 1', 'Unit 2: done'],
+    ['ms', true, 'Seterusnya dalam pelan anda · Belajar · HSK 1', 'Unit-unit HSK 1', 'Unit 2: selesai'],
+    ['zh-CN', false, '学习的下一步 · HSK 1', 'HSK 1 的单元', '第 2 单元：已完成'],
   ] as const)(
     'shows a checkpoint with its level and its units (%s, in plan: %s)',
     async (lang, inPlan, eyebrow, label, unit) => {
@@ -690,7 +709,7 @@ describe('StudentHomePage', () => {
         next: {
           ...base.next!,
           lessonId: 400,
-          title: 'Level 1 checkpoint',
+          title: 'HSK 1 checkpoint',
           kind: 'CHECKPOINT',
           level: 1,
           unitNumber: 4,

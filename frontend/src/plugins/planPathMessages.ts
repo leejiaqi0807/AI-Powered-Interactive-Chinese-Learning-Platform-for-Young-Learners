@@ -10,6 +10,7 @@ type PathStepStatusKey = Exclude<StepStatus, 'IN_MY_CLASSES' | 'OPTIONAL'>
 export const planPathMessages = {
   en: {
     common: {
+      study: 'What you’ll study',
       practiceSets: '1 practice set | {count} practice sets',
     },
     stepStatus: {
@@ -121,8 +122,8 @@ export const planPathMessages = {
       byDate: 'By {date}, you should be able to',
       atLevel: 'At {level}, you should be able to',
       unitRow: 'Unit {number} · {title}',
-      firstClass: 'your first class',
-      nextClass: 'your next class',
+      aClass: 'a class',
+      anotherClass: 'another class',
       thenClass: '{first}, then {second}',
       working: 'How you’ll know it’s working',
       workingWeekly: 'Weekly',
@@ -155,6 +156,7 @@ export const planPathMessages = {
       noPlanMessage: 'Tell us your goal and choose your level. We’ll map out your lessons and classes.',
       keptNote: 'Your progress and level stay.',
       deadlinePassed: 'Your goal date has passed. Pick a new date, or No date.',
+      deadlineToday: 'Your goal date is today. Pick a later date, or No date.',
       rebuild: 'Rebuild my plan',
       lessonsAdded: 'New lessons were added on your way. Rebuild your plan to count them.',
       pathFinished: 'You have finished every lesson on your path. Set a new goal when more lessons are published.',
@@ -179,6 +181,7 @@ export const planPathMessages = {
   },
   ms: {
     common: {
+      study: 'Yang akan anda pelajari',
       practiceSets: '{count} set latihan',
     },
     stepStatus: {
@@ -291,8 +294,8 @@ export const planPathMessages = {
       byDate: 'Menjelang {date}, anda sepatutnya boleh',
       atLevel: 'Pada {level}, anda sepatutnya boleh',
       unitRow: 'Unit {number} · {title}',
-      firstClass: 'kelas pertama anda',
-      nextClass: 'kelas seterusnya',
+      aClass: 'satu kelas',
+      anotherClass: 'satu lagi kelas',
       thenClass: '{first}, kemudian {second}',
       working: 'Cara anda tahu ia berkesan',
       workingWeekly: 'Mingguan',
@@ -325,6 +328,7 @@ export const planPathMessages = {
       noPlanMessage: 'Beritahu matlamat anda dan pilih tahap anda. Kami akan merancang pelajaran dan kelas anda.',
       keptNote: 'Kemajuan dan tahap anda kekal.',
       deadlinePassed: 'Tarikh matlamat anda telah berlalu. Pilih tarikh baharu, atau Tiada tarikh.',
+      deadlineToday: 'Tarikh matlamat anda ialah hari ini. Pilih tarikh yang lebih lewat, atau Tiada tarikh.',
       rebuild: 'Bina semula pelan saya',
       lessonsAdded: 'Pelajaran baharu ditambah pada laluan anda. Bina semula pelan supaya ia dikira.',
       pathFinished:
@@ -351,6 +355,7 @@ export const planPathMessages = {
   },
   'zh-CN': {
     common: {
+      study: '你将学习的内容',
       practiceSets: '{count} 组练习',
     },
     stepStatus: {
@@ -462,8 +467,8 @@ export const planPathMessages = {
       byDate: '到 {date}，你应该能够',
       atLevel: '到 {level}，你应该能够',
       unitRow: '第 {number} 单元 · {title}',
-      firstClass: '你的第一个课堂',
-      nextClass: '你的下一个课堂',
+      aClass: '一个课堂',
+      anotherClass: '另一个课堂',
       thenClass: '{first}，然后是 {second}',
       working: '如何知道计划有效',
       workingWeekly: '每周',
@@ -495,6 +500,7 @@ export const planPathMessages = {
       noPlanMessage: '告诉我们你的目标并选择中文水平，我们会为你规划课时和课堂。',
       keptNote: '你的进度和水平会保留。',
       deadlinePassed: '你的目标日期已经过了。请选择新的日期，或选“不设日期”。',
+      deadlineToday: '你的目标日期就是今天。请选择更晚的日期，或选“不设日期”。',
       rebuild: '重新生成我的计划',
       lessonsAdded: '你的路径上新增了课时。重新生成计划后，这些课时才会计入进度。',
       pathFinished: '你已完成学习路径中的所有课时。有新课时发布后，再设定新目标。',

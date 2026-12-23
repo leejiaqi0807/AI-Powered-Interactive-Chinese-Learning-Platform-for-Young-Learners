@@ -130,12 +130,22 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andExpect(jsonPath("$.data.pendingEmail").value(newEmail));
 
+        // Trying the new address before its link was opened must not keep the learner out afterwards.
+        String device = nextClientIp();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(api.loginRequest(newEmail, USER_PASSWORD).with(fromRemoteAddress(device)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(api.loginRequest(newEmail, USER_PASSWORD).with(fromRemoteAddress(device)))
+                .andExpect(status().isTooManyRequests());
+
         String rawToken = knownEmailChangeToken(user(email).getId());
         mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-email", null, Map.of("token", rawToken))
-                        .with(fromNewClient()))
+                        .with(fromRemoteAddress(device)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(newEmail));
-        assertThat(api.login(newEmail, USER_PASSWORD)).isNotBlank();
+        mockMvc.perform(api.loginRequest(newEmail, USER_PASSWORD).with(fromRemoteAddress(device)))
+                .andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/auth/me", token)).andExpect(status().isUnauthorized());
         mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-email", null, Map.of("token", rawToken))
                         .with(fromNewClient()))
@@ -348,7 +358,9 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     void otherPeopleNoLongerSeeADeletedLearnersNameOrEmail() throws Exception {
         String email = uniqueEmail("account-privacy");
         String token = api.registerStudent(email);
-        String name = user(email).getDisplayName();
+        String name = "Nadia Rahmat";
+        mockMvc.perform(api.jsonPut("/api/v1/users/me/profile", token, Map.of("displayName", name)))
+                .andExpect(status().isOk());
         // The subject is the learner's own words, here with the name and the address; support answers and solves it.
         String subject = name + " / " + email;
         JsonNode request = api.data(mockMvc.perform(api.authMultipart("/api/v1/users/me/support", token)
@@ -386,6 +398,13 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         assertThat(notificationsOf(ADMIN_EMAIL))
                 .as("admins were told about the learner by name")
                 .anyMatch(notification -> mentions(notification.getTitle() + notification.getMessage(), name, email));
+        // An admin once wrote the name down as the reason for a pause. Undone since, the entry stays.
+        String users = "/api/v1/admin/users/" + user(email).getId();
+        mockMvc.perform(api.jsonPost(users + "/deactivate", adminToken,
+                        Map.of("reason", name + " asked for a pause by letter.")))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authPost(users + "/reactivate", adminToken)).andExpect(status().isOk());
+        token = api.login(email, USER_PASSWORD);
         assertThat(auditLogRepository.findAll())
                 .as("the audit log named the request by its subject, and the account by its e-mail")
                 .anyMatch(entry -> String.valueOf(entry.getTargetLabel()).contains(subject))
@@ -399,6 +418,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         assertThat(remainingEntries)
                 .noneMatch(entry -> mentions(auditText(entry), name, email))
                 .noneMatch(entry -> auditText(entry).contains(subject));
+        assertThat(remainingEntries).extracting(AuditLog::getReason).contains("… asked for a pause by letter.");
         // Support's reply and solve stay in the log, under the request number.
         assertThat(remainingEntries)
                 .filteredOn(entry -> SupportService.TARGET_TYPE.equals(entry.getTargetType())

@@ -12,8 +12,10 @@ import { serverMessageOr } from '@/utils/serverMessages'
 interface UseXiaomeiSummaryMemoryOptions {
   getConversation: () => number
   getContext: () => { scenario: XiaomeiScenario; turns: XiaomeiTurn[] }
-  isEndedOnScreen: () => boolean
-  hasSummaryView: () => boolean
+  /** Whether the notes are on screen: in a chat's summary, or opened in the rail. */
+  showsNotes: () => boolean
+  /** The same for a tab that is kept but not on screen. */
+  hasNotesView: () => boolean
   t: (key: string) => string
   onUsed: () => void
   onToast: (...args: ToastEvent) => void
@@ -50,22 +52,34 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
     memoryFailure.value = null
   }
 
-  /** Read the latest notes without overwriting a newer summary or a completed Forget/Undo. */
-  async function loadMemory(mine: number): Promise<void> {
+  /**
+   * Read the latest notes without overwriting a newer summary or a completed Forget/Undo. `report`: the learner asked
+   * for the notes themselves, so not knowing them is an error.
+   */
+  async function loadMemory(mine: number, report = false): Promise<void> {
     if (!ownsSession()) return
     const read = ++latestRead
     const previous = remembered.value
     try {
       const notes = await aiHelperApi.xiaomeiMemory()
       if (read === latestRead && currentConversation(mine) && remembered.value === previous) remembered.value = notes
-    } catch {
-      // Nothing is known about the notes: the summary goes on without them.
+    } catch (reason) {
+      // Nothing is known about the notes: a summary goes on without them.
+      if (report && read === latestRead && currentConversation(mine)) {
+        memoryFailure.value = { reason, fallback: () => options.t('aiHelper.memoryLoadError') }
+      }
     }
+  }
+
+  function openNotes(): Promise<void> {
+    memoryFailure.value = null
+    return loadMemory(options.getConversation(), true)
   }
 
   /** `notesOnly`: text replies are blocked, so nothing is asked of the AI and only the notes are shown. */
   async function loadSummary(notesOnly = false): Promise<void> {
     if (summaryLoading.value || !ownsSession()) return
+    memoryFailure.value = null
     if (notesOnly) {
       summaryFailure.value = { reason: null, fallback: () => options.t('aiHelper.summaryBlockedHint') }
       return loadMemory(options.getConversation())
@@ -128,7 +142,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
         const others = current.filter((note) => note.id !== id)
         const restored = notes.find((note) => note.id === id)
         remembered.value = restored ? [...others, restored] : others
-        if (options.hasSummaryView()) void loadMemory(options.getConversation())
+        if (options.hasNotesView()) void loadMemory(options.getConversation())
       }
       return true
     })
@@ -172,7 +186,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
         return
       }
       const fallback = () => options.t('aiHelper.memoryRestoreError')
-      if (currentConversation(originConversation) && options.isEndedOnScreen()) {
+      if (currentConversation(originConversation) && options.showsNotes()) {
         memoryFailure.value = { reason, fallback }
       } else options.onToast({ text: resolveApiError(reason, fallback()), tone: 'error' })
     }
@@ -187,6 +201,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
     memoryError,
     reset,
     loadSummary,
+    openNotes,
     forgetNote,
   }
 }

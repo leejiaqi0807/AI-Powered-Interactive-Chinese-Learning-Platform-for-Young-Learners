@@ -98,7 +98,9 @@ public class EmailConfirmationService {
     }
 
     public EmailConfirmationResponse status(User user) {
-        return new EmailConfirmationResponse(user.getEmail(), user.getEmailVerifiedAt() != null, emailProperties.enabled());
+        boolean confirmed = user.getEmailVerifiedAt() != null;
+        return new EmailConfirmationResponse(user.getEmail(), confirmed, emailProperties.enabled(), !confirmed
+                && tokenRepository.existsByUserIdAndUsedAtIsNullAndExpiresAtAfter(user.getId(), LocalDateTime.now()));
     }
 
     private void issue(User user, LocalDateTime now) {

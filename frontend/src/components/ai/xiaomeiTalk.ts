@@ -9,6 +9,9 @@ import { redactAndTruncate } from '@/utils/personalDataRedactor'
 
 import type { AiReportTarget } from './aiHelper'
 
+/** Our own code beside the Tavus ones: the learner blocked the microphone, or none is plugged in. */
+export const MICROPHONE_MISSING = 'MICROPHONE_MISSING'
+
 interface XiaomeiScenarioOption {
   key: XiaomeiScenario
   labelKey: string

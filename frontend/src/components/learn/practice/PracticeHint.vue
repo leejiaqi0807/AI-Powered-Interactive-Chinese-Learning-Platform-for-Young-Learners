@@ -27,7 +27,6 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { hintChromeMessages } from '@/plugins/hintChromeMessages'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import type { HintStep, PracticeType } from '@/types/learn'
-import { tracingGlyphs } from '@/utils/tracing'
 
 import type { StuckHint } from './useStuckHint'
 
@@ -111,8 +110,6 @@ function sentenceOf(current: HintStep): string {
       return pinyin
         ? t('answer.hintPair', { word: first, pinyin, meaning: second })
         : t('answer.hintPairNoPinyin', { word: first, meaning: second })
-    case 'STROKE_COUNT':
-      return t('answer.hintStrokeCount', { characters: tracingGlyphs(first).join('') || first, count }, count)
     case 'STROKE_ORDER':
       return t('answer.hintStrokeOrder')
   }

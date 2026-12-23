@@ -55,18 +55,30 @@ describe('createMaintenanceCheck', () => {
 
     await check()
 
-    expect(replace).toHaveBeenCalledExactlyOnceWith({ name: 'maintenance' })
+    expect(replace).toHaveBeenCalledExactlyOnceWith({
+      name: 'maintenance',
+      query: { redirect: '/help', reason: 'unavailable' },
+    })
   })
 
-  it('keeps a protected destination through a mid-session outage without copying public link tokens', async () => {
+  it('keeps the address through an outage, and leaves the pages with a form or a link token open', async () => {
     const { check, currentRoute, replace } = setup(async () => ({ ...UP, status: 'DOWN' }))
     const fullPath = '/student/learn?unit=2'
     currentRoute.value = { name: 'student-learn', ...route(fullPath, { roles: ['STUDENT'] }) }
     await check()
     expect(replace).toHaveBeenCalledWith({ name: 'maintenance', query: { redirect: fullPath, reason: 'unavailable' } })
-    currentRoute.value = { name: 'reset-password', ...route('/reset-password?token=private') }
+    currentRoute.value = { name: 'class-detail', ...route('/classes/12') }
     await check()
-    expect(replace).toHaveBeenLastCalledWith({ name: 'maintenance' })
+    expect(replace).toHaveBeenLastCalledWith({
+      name: 'maintenance',
+      query: { redirect: '/classes/12', reason: 'unavailable' },
+    })
+    replace.mockClear()
+    for (const name of ['auth', 'forgot-password', 'reset-password', 'confirm-email']) {
+      currentRoute.value = { name, ...route(`/${name}?token=private`) }
+      await check()
+    }
+    expect(replace).not.toHaveBeenCalled()
   })
 
   it('shares one health check between requests that fail together, and checks again later', async () => {

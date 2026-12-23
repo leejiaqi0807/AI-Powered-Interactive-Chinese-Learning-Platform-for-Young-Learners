@@ -159,6 +159,14 @@ describe('DashboardLayout', () => {
     expect(mocks.unreadCount).toHaveBeenCalledTimes(3)
   })
 
+  it('reads the feed again when the bell is clicked on the notifications page itself', async () => {
+    const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
+    const reads = mocks.notificationPage.mock.calls.length
+    await wrapper.get('[data-testid="topbar-notifications"]').trigger('click')
+    await flushPromises()
+    expect(mocks.notificationPage).toHaveBeenCalledTimes(reads + 1)
+  })
+
   it('re-reads once when a page reports progress without navigating', async () => {
     mocks.rewards.mockResolvedValueOnce(summary(20, 0)).mockResolvedValueOnce(summary(65, 1))
     const { wrapper } = await mountSignedIn()

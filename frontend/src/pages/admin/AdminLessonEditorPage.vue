@@ -67,7 +67,11 @@
         </RouterLink>
       </section>
 
-      <DataNotice :error="failure?.message()" :error-title="failure?.titleKey ? t(failure.titleKey) : undefined">
+      <DataNotice
+        ref="noticeRef"
+        :error="failure?.message()"
+        :error-title="failure?.titleKey ? t(failure.titleKey) : undefined"
+      >
         <!-- A failed save can be repeated from here; a load error has its own retry in the page's error state. -->
         <template v-if="failure?.retry" #actions>
           <button
@@ -231,7 +235,7 @@
     <ConfirmDialog
       :open="dialog === 'discard'"
       :title="t('lessonEditor.discard.title')"
-      :message="t('lessonEditor.discard.message')"
+      :message="withUnsavedNote(t('lessonEditor.discard.message'))"
       :confirm-label="t('lessonEditor.discard.action')"
       :cancel-label="t('lessonEditor.discard.keep')"
       tone="danger"
@@ -244,14 +248,7 @@
     <ConfirmDialog
       :open="dialog === 'archive'"
       :title="t('adminClasses.archive.title', { title: editor?.title ?? '' })"
-      :message="
-        dirty
-          ? t('lessonEditor.archive.messageWithUnsaved', {
-              message: t('lessonEditor.archive.message'),
-              unsaved: t('lessonEditor.archive.unsavedNote'),
-            })
-          : t('lessonEditor.archive.message')
-      "
+      :message="withUnsavedNote(t(`lessonEditor.archive.${editor?.status === 'DRAFT' ? 'draftMessage' : 'message'}`))"
       :confirm-label="t('lessonEditor.archive.confirm')"
       :cancel-label="t('lessonEditor.archive.keep')"
       tone="danger"
@@ -506,6 +503,15 @@ const publishButton = ref<HTMLButtonElement | null>(null)
 const archiveLessonButton = ref<HTMLButtonElement | null>(null)
 const restoreLessonButton = ref<HTMLButtonElement | null>(null)
 const failure = shallowRef<{ titleKey?: string; message: () => string; retry?: () => void } | null>(null)
+const noticeRef = ref<{ $el: HTMLElement } | null>(null)
+// Save and Publish are at the end of a long page, the notice at its top: bring it into view.
+watch(
+  failure,
+  (shown) => {
+    if (shown) noticeRef.value?.$el.scrollIntoView?.({ block: 'nearest' })
+  },
+  { flush: 'post' },
+)
 /** A write of the open tab's panel is out (video upload/remove, hint switch, question, AI draft, activity). */
 const panelSaving = ref(false)
 const pendingQuizDraft = ref(false)
@@ -716,6 +722,20 @@ watch(dialog, () => {
   dialogFailure.value = null
 })
 
+/** Archiving and discarding both refill the form from the saved lesson. */
+function withUnsavedNote(message: string): string {
+  return dirty.value
+    ? t('lessonEditor.archive.messageWithUnsaved', { message, unsaved: t('lessonEditor.archive.unsavedNote') })
+    : message
+}
+
+/** A learner took the quiz between the last read and Publish: its questions locked, so the edited ones stayed behind. */
+function questionChangesDropped(sent: LessonEditor, published: LessonEditor): boolean {
+  if (!sent.quiz || sent.quiz.questionsLocked || !published.quiz?.questionsLocked) return false
+  const questions = (lesson: LessonEditor) => JSON.stringify(lesson.quiz?.questions.map(questionPayload))
+  return questions(sent) !== questions(published)
+}
+
 async function confirmAction(): Promise<void> {
   const id = lessonId.value
   const action = dialog.value
@@ -743,10 +763,18 @@ async function confirmAction(): Promise<void> {
           showToast(t('lessonEditor.saved'))
           return
         }
-        const next = await lessonEditorApi.publish(editor.value)
+        const sent = editor.value
+        const next = await lessonEditorApi.publish(sent)
         if (!isCurrent()) return
         applyEditor(next)
-        justPublished.value = true
+        if (questionChangesDropped(sent, next)) {
+          failure.value = {
+            titleKey: 'lessonEditor.publish.questionsLockedTitle',
+            message: () => t('lessonEditor.publish.questionsLocked'),
+          }
+        } else {
+          justPublished.value = true
+        }
       } else {
         const next =
           action === 'archive' ? await lessonEditorApi.archive(current) : await lessonEditorApi.discardChanges(current)

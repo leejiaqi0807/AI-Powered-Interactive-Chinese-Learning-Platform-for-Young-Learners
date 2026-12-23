@@ -401,20 +401,23 @@ function fileName(url: string): string {
   }
 }
 
+/** The lesson changed elsewhere (409): it is read again, so the admin sees the change and the next try can succeed. */
+async function refreshAfterConflict(reason: unknown, lessonId: number, isCurrent: () => boolean): Promise<void> {
+  if (apiErrorStatus(reason) !== 409 || !isCurrent()) return
+  const fresh = await lessonEditorApi.get(lessonId).catch(() => null)
+  if (fresh && isCurrent()) emit('updated', fresh)
+}
+
 /**
  * Gives the lesson its quiz. The server refuses a second one (409) when the quiz was made elsewhere, in another tab:
- * this editor is then out of date, so it is read again and the quiz shows, and the next action uses it. The refusal
- * still reaches the caller, which says so.
+ * the quiz then shows, and the next action uses it. The refusal still reaches the caller, which says so.
  */
 async function addQuiz(current: LessonEditor, hints: boolean, isCurrent: () => boolean): Promise<LessonEditor> {
   try {
     const payload = { title: current.title, hintsAllowed: hints }
     return await quizCreation.send([current.lessonId, payload], (key) => lessonEditorApi.addQuiz(current, payload, key))
   } catch (reason) {
-    if (apiErrorStatus(reason) === 409 && isCurrent()) {
-      const fresh = await lessonEditorApi.get(current.lessonId).catch(() => null)
-      if (fresh && isCurrent()) emit('updated', fresh)
-    }
+    await refreshAfterConflict(reason, current.lessonId, isCurrent)
     throw reason
   }
 }
@@ -562,9 +565,14 @@ async function saveDraftQuestions(): Promise<void> {
       let target = initial
       while (batch.length) {
         const payload = batch[0]!
-        target = await draftQuestion.send([current.lessonId, quizId, payload], (key) =>
-          lessonEditorApi.addQuestion(target, quizId, payload, key),
-        )
+        try {
+          target = await draftQuestion.send([current.lessonId, quizId, payload], (key) =>
+            lessonEditorApi.addQuestion(target, quizId, payload, key),
+          )
+        } catch (reason) {
+          await refreshAfterConflict(reason, current.lessonId, isCurrent)
+          throw reason
+        }
         if (!isCurrent()) return
         batch.shift()
         emit('updated', target)

@@ -71,8 +71,8 @@ export function useMandarinReadAloud() {
 /**
  * Mandarin speech in the browser: Xiaomei's lines read aloud (utils/speech.ts, normal or slow) with a `speaking`
  * state, and the student's spoken reply written down with the Web Speech API (`lang = zh-CN`) where the browser
- * supports it. The voice never leaves the browser through this app: only the text it produces is sent, like a typed
- * reply.
+ * supports it. This app sends only the text it produces, like a typed reply. The browser itself may send the recording
+ * to its maker's speech service (Chrome does), which the microphone question and the Privacy Notice say.
  */
 export function useMandarinSpeech() {
   const browser = window as unknown as {

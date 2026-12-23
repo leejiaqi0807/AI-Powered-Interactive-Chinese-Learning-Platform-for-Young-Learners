@@ -236,6 +236,7 @@ import { adminAuditMessages } from '@/plugins/adminAuditMessages'
 import { auditActionMessages } from '@/plugins/auditActionMessages'
 import type { PageResponse } from '@/types/api'
 import type { AuditEntry } from '@/types/ops'
+import { accountName } from '@/utils/accountName'
 import {
   auditActionLabel,
   auditActorName,
@@ -413,8 +414,12 @@ const hasOtherFilters = computed(() =>
 const hasFilters = computed(() => Boolean(keyword.value) || hasOtherFilters.value)
 const searchOnly = computed(() => Boolean(keyword.value) && !hasOtherFilters.value)
 
-const accountName = useRecordById(userId, async (id) => (await adminUsersApi.get(id)).fullName)
-const userLabel = computed(() => accountName.data.value ?? t('adminAudit.userUnknown', { id: userId.value ?? '' }))
+const chipName = useRecordById(userId, async (id) => (await adminUsersApi.get(id)).fullName)
+const userLabel = computed(() =>
+  chipName.data.value === null
+    ? t('adminAudit.userUnknown', { id: userId.value ?? '' })
+    : accountName(t, chipName.data.value),
+)
 
 const actionOptions = computed(() => {
   const available = new Set(actions.data.value ?? [])

@@ -14,7 +14,9 @@ export const aiDisclosureMessages = {
     learningPlan:
       'When your learning plan is built or changed, our server also sends your goal, including your own words, with your goal date, daily time, level result and the classes you joined.',
     textConversation:
-      'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can ask her to forget them in any chat summary.',
+      'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can see and forget them in Talk with Xiaomei at any time.',
+    speech:
+      'When you speak a reply to Xiaomei, your browser turns your speech into text. Some browsers, such as Chrome, send the recording to their own speech service for this. MandarinSpark receives only the text.',
     pronunciation:
       'When you submit a pronunciation check, our server sends the recording and the target text to Tencent Cloud for assessment. MandarinSpark saves the result.',
     liveVideo:
@@ -38,7 +40,9 @@ export const aiDisclosureMessages = {
     learningPlan:
       'Apabila pelan pembelajaran anda dibina atau diubah, pelayan kami turut menghantar matlamat anda, termasuk kata-kata anda sendiri, bersama tarikh matlamat, masa harian, keputusan tahap dan kelas yang anda sertai.',
     textConversation:
-      'Untuk balasan teks dan ringkasan perbualan, pelayan kami turut menghantar matlamat pelan dan nota yang masih diingati oleh Xiaomei. Anda boleh meminta Xiaomei melupakannya dalam mana-mana ringkasan perbualan.',
+      'Untuk balasan teks dan ringkasan perbualan, pelayan kami turut menghantar matlamat pelan dan nota yang masih diingati oleh Xiaomei. Anda boleh melihat dan memadamkannya dalam Berbual dengan Xiaomei pada bila-bila masa.',
+    speech:
+      'Apabila anda menyebut balasan kepada Xiaomei, pelayar anda menukar pertuturan kepada teks. Sesetengah pelayar, seperti Chrome, menghantar rakaman kepada perkhidmatan pertuturannya sendiri untuk tujuan ini. MandarinSpark hanya menerima teks itu.',
     pronunciation:
       'Apabila anda menghantar semakan sebutan, pelayan kami menghantar rakaman dan teks sasaran kepada Tencent Cloud untuk dinilai. MandarinSpark menyimpan hasil penilaian.',
     liveVideo:
@@ -60,7 +64,9 @@ export const aiDisclosureMessages = {
     learningPlan:
       '生成或修改学习计划时，服务器还会发送你的目标（包括你自己写的内容）、目标日期、每日时间、水平结果和已加入的课堂。',
     textConversation:
-      '生成文字回复和聊天总结时，服务器还会发送小美仍记得的计划目标和聊天笔记。你可以在任意一次聊天总结中让她忘记这些内容。',
+      '生成文字回复和聊天总结时，服务器还会发送小美仍记得的计划目标和聊天笔记。你可以随时在“和小美聊天”中查看这些内容，并让她忘记。',
+    speech:
+      '你用语音回复小美时，由浏览器把语音转成文字。有些浏览器（如 Chrome）会把录音发送到自己的语音服务来完成转换。MandarinSpark 只会收到文字。',
     pronunciation: '提交发音评测时，我们的服务器会将录音和目标文字发送给腾讯云进行评测。MandarinSpark 会保存评测结果。',
     liveVideo:
       '开始和小美实时通话时，你的浏览器会直接连接 Tavus，Tavus 会收到通话语音和当前聊天的近期消息。通话开始时，你的摄像头默认关闭。',
@@ -144,9 +150,13 @@ export function aiFeatureDisclosures(
   liveVideo: boolean,
 ): string[] {
   const lines: string[] = []
-  if (settings?.aiProviders?.length !== 0) lines.push(t('aiDisclosure.learningPlan'))
+  if (settings?.learningPlanAvailable ?? settings?.aiProviders?.length !== 0) {
+    lines.push(t('aiDisclosure.learningPlan'))
+  }
   if (settings?.textConversationAvailable ?? settings?.aiProviders?.length !== 0) {
     lines.push(t('aiDisclosure.textConversation'))
+    // With a live call set up, the microphone starts the call instead.
+    if (!liveVideo) lines.push(t('aiDisclosure.speech'))
   }
   if (settings?.pronunciationAvailable !== false) lines.push(t('aiDisclosure.pronunciation'))
   if (liveVideo) lines.push(t('aiDisclosure.liveVideo'))

@@ -52,7 +52,7 @@ final class PlanCodec {
                 plan.getGoalText(), plan.getDeadline(), plan.getPace(), focus(plan));
     }
 
-    /** The placement the plan was built for. */
+    /** The learner's level as the plan has it; its path may begin earlier (see {@link PlanComposer#onPathOf}). */
     static PlanComposer.Placement placement(LearningPlan plan) {
         return new PlanComposer.Placement(plan.getSelfLevel(), plan.getPlacedLevel(), skills(plan.getKnownSkills()),
                 skills(plan.getNewSkills()), plan.getLevelCheckAnswered(), plan.getLevelCheckedAt() != null);

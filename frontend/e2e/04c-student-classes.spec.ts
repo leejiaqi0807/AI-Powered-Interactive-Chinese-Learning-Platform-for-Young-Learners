@@ -121,7 +121,9 @@ test.describe('Classes', () => {
     // Her own class is not offered again.
     await expect(page.getByRole('link', { name: `View class ${MY_CLASS}` })).toHaveCount(0)
     const classId = await viewFromFind(page, CLASS_TO_JOIN)
-    await expect(page.getByText('Free · best after Unit 4 of Learn · join to open the lessons')).toBeVisible()
+    await expect(
+      page.getByText('Free · Beginner · best after Unit 4 of Learn · join to open the lessons'),
+    ).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Unit 1: At the Counter', level: 2 })).toBeVisible()
     // Lessons open after joining.
     await expect(page.getByRole('listitem').filter({ hasText: 'Greeting Customers' })).toBeVisible()

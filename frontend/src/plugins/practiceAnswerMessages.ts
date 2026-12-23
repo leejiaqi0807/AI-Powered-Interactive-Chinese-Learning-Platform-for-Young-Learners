@@ -39,7 +39,6 @@ export const practiceAnswerMessages = {
     hintTypeThis: 'Type {pinyin}, then choose the word that fits.',
     hintPair: '{word} ({pinyin}) means “{meaning}”.',
     hintPairNoPinyin: '{word} means “{meaning}”.',
-    hintStrokeCount: '{characters} has 1 stroke. | {characters} has {count} strokes. Go one stroke at a time.',
     hintStrokeOrder: 'Top before bottom, left before right, and across before down.',
 
     wordOf: 'Word {current} of {total}',
@@ -87,7 +86,6 @@ export const practiceAnswerMessages = {
     hintTypeThis: 'Taip {pinyin}, kemudian pilih perkataan yang sesuai.',
     hintPair: '{word} ({pinyin}) bermaksud “{meaning}”.',
     hintPairNoPinyin: '{word} bermaksud “{meaning}”.',
-    hintStrokeCount: '{characters} ada 1 strok. | {characters} ada {count} strok. Tulis satu strok demi satu strok.',
     hintStrokeOrder: 'Atas sebelum bawah, kiri sebelum kanan, dan melintang sebelum menegak.',
 
     wordOf: 'Perkataan {current} daripada {total}',
@@ -135,7 +133,6 @@ export const practiceAnswerMessages = {
     hintTypeThis: '输入 {pinyin}，再选出合适的词。',
     hintPair: '{word}（{pinyin}）的意思是“{meaning}”。',
     hintPairNoPinyin: '{word} 的意思是“{meaning}”。',
-    hintStrokeCount: '{characters} 只有 1 画。 | {characters} 共 {count} 画。一笔一笔慢慢写。',
     hintStrokeOrder: '先上后下，先左后右，先横后竖。',
 
     wordOf: '第 {current} / {total} 个词',

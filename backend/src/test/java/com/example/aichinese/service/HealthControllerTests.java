@@ -115,6 +115,11 @@ class HealthControllerTests {
             }
             assertThat(aiReads).hasValue(1);
             verify(dataSource).getConnection();
+            // Saved AI settings show at once.
+            probe.expire();
+            health.getHealth();
+            health.getHealth();
+            assertThat(aiReads).hasValue(2);
 
             now.addAndGet(Duration.ofSeconds(4).toNanos());
             settingsUnreadable.set(true);
@@ -122,7 +127,7 @@ class HealthControllerTests {
             assertThat(entity.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(entity.getBody().data().status()).isEqualTo("UP");
             assertThat(entity.getBody().data().ai()).isEqualTo("UNAVAILABLE");
-            assertThat(aiReads).hasValue(2);
+            assertThat(aiReads).hasValue(3);
         }
     }
 

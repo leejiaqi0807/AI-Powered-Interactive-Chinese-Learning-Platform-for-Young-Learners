@@ -327,7 +327,7 @@ final class LearnPathContent {
                                         s("五 块 钱", "", "wǔ kuài qián", "five ringgit",
                                                 "块 (kuài) is the everyday word for ringgit or dollars."))),
                         review(4, List.of(), List.of()),
-                        new LessonSpec("Level 1 checkpoint", LearnLessonKind.CHECKPOINT, 10, CHECKPOINT_XP, List.of(), List.of(), null)));
+                        new LessonSpec("HSK 1 checkpoint", LearnLessonKind.CHECKPOINT, 10, CHECKPOINT_XP, List.of(), List.of(), null)));
     }
 
     // Level 2 · Beginner 2 · HSK 2 basics
@@ -588,7 +588,7 @@ final class LearnPathContent {
                                 List.of(s("如果 你 不 方便， 我们 就 改天 见", "。", "Rúguǒ nǐ bù fāngbiàn, wǒmen jiù gǎitiān jiàn.", "If it is inconvenient for you, we can meet another day.", "如果 introduces the condition and 就 introduces the result."),
                                         s("你 同意 这个 安排 吗", "？", "Nǐ tóngyì zhège ānpái ma?", "Do you agree with this arrangement?", null))),
                         review(10, List.of(), List.of()),
-                        new LessonSpec("Level 3 checkpoint", LearnLessonKind.CHECKPOINT, 8, CHECKPOINT_XP,
+                        new LessonSpec("HSK 3 checkpoint", LearnLessonKind.CHECKPOINT, 8, CHECKPOINT_XP,
                                 List.of(), List.of(), null)));
     }
 

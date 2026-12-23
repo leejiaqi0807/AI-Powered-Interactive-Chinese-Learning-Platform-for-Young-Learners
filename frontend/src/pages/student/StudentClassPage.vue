@@ -245,7 +245,7 @@ const guardClass = useRecordGuard(classId, () => {
   setLeaveOpen(false)
 })
 
-/** "Free · best after Unit 3 of Learn · join to open the lessons" */
+/** "Free · Beginner · about 52 min · best after Unit 3 of Learn · join to open the lessons" */
 const previewFacts = computed(() => {
   const unit = page.value?.summary.bestAfterUnit
   return [

@@ -105,10 +105,10 @@ public final class HintDto {
      *
      * @param kind {@code RULE_OUT}, {@code CLUE}, {@code FIRST_SOUND}, {@code LISTEN_SLOW}, {@code FIRST_LETTER},
      *             {@code TWO_LEFT}, {@code FIRST_TILE}, {@code LEAVE_OUT}, {@code ORDER_START}, {@code INITIALS},
-     *             {@code TYPE_THIS}, {@code PAIR}, {@code STROKE_COUNT} or {@code STROKE_ORDER}
+     *             {@code TYPE_THIS}, {@code PAIR} or {@code STROKE_ORDER}
      * @param words the answers or tiles the sentence names, in order
      * @param text a clue in words (an explanation with the answer left out) or a sound ("x", "xiexie")
-     * @param count a number the sentence names (syllables, strokes)
+     * @param count a number the sentence names (syllables)
      */
     @Schema(name = "HintStep")
     public record Step(

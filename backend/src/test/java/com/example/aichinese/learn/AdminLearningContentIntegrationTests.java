@@ -680,6 +680,14 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.jsonPut(edit, admin, listeningSet(title))).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.history", hasSize(2)));
             mockMvc.perform(api.authGet(play, student)).andExpect(jsonPath("$.data.revision").value(revision));
+            // The questions are the same, so a run goes on after a new title, a new level or an undone unpublish.
+            var renamed = new HashMap<>(listeningSet(title + " (fixed)"));
+            renamed.put("hskLevel", 2);
+            mockMvc.perform(api.jsonPut(edit, admin, renamed)).andExpect(status().isOk());
+            mockMvc.perform(api.authPost(edit + "/unpublish", admin)).andExpect(status().isOk());
+            mockMvc.perform(api.authPost(edit + "/publish", admin)).andExpect(status().isOk());
+            mockMvc.perform(api.authGet(play, student)).andExpect(jsonPath("$.data.revision").value(revision));
+            mockMvc.perform(api.jsonPut(edit, admin, listeningSet(title))).andExpect(status().isOk());
             var answer = Map.of("itemKey", "0", "answer", "red", "confidence", "SURE");
             var result = Map.of("answers", List.of(answer));
             String check = play + "/check?expectedRevision=" + revision;
@@ -946,7 +954,27 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             assertThat(notificationsOf(recent)).hasSize(1);
             assertThat(notificationsOf(lapsed)).isEmpty();
 
-            // Even if all original deliveries are gone, restoring publication does not announce an old set as new.
+            // Published by mistake and taken back at once: the notice goes, and the real publication is announced.
+            mockMvc.perform(api.authPost(setPath + "/unpublish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(recent)).isEmpty();
+            mockMvc.perform(api.authPost(setPath + "/publish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(recent)).hasSize(1);
+            assertThat(notificationsOf(lapsed)).isEmpty();
+            // Whoever has read of it already is not told a second time.
+            jdbc.update("update notifications set notification_status = 'READ', read_at = now(6)"
+                    + " where target_type = ? and target_id = ?", PracticeType.LISTENING.referenceType(), id);
+            mockMvc.perform(api.authPost(setPath + "/unpublish", admin)).andExpect(status().isOk());
+            mockMvc.perform(api.authPost(setPath + "/publish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(recent)).hasSize(1);
+
+            // Unpublished after it was live for a while, the notice stays. Even if all original deliveries are gone,
+            // restoring publication does not announce an old set as new.
+            jdbc.update("update audit_logs set created_at = created_at - interval 2 hour where target_type = ? and target_id = ?",
+                    PracticeType.LISTENING.referenceType(), id);
+            mockMvc.perform(api.authPost(setPath + "/unpublish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(recent)).hasSize(1);
+            mockMvc.perform(api.authPost(setPath + "/publish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(recent)).hasSize(1);
             jdbc.update("delete from notifications where notification_type = 'NEW_PRACTICE_SET' and target_type = ? and target_id = ?",
                     PracticeType.LISTENING.referenceType(), id);
             mockMvc.perform(api.authPost(setPath + "/unpublish", admin)).andExpect(status().isOk());

@@ -206,6 +206,15 @@
   flex: 0 0 auto;
 }
 
+.account-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 @media (max-width: 42rem) {
   .notifications-list > li {
     flex-wrap: wrap;

@@ -1,7 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred, pageOf } from '@/test/helpers'
+import { chooseFile, deferred, fileWithSize, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { SupportStatus } from '@/types/ops'
 
@@ -13,7 +13,9 @@ const api = vi.hoisted(() => ({
   solve: vi.fn(),
   screenshot: vi.fn(),
 }))
+const publicApi = vi.hoisted(() => ({ platformSettings: vi.fn() }))
 vi.mock('@/api/ops', () => ({ supportApi: api }))
+vi.mock('@/api/services', () => ({ publicApi }))
 
 import StudentSupportPage from './StudentSupportPage.vue'
 
@@ -39,6 +41,40 @@ describe('My requests', () => {
     Object.values(api).forEach((mock) => mock.mockReset())
     api.list.mockResolvedValue(pageOf([thread(101).request, thread(102).request]))
     api.get.mockImplementation(async (number: number) => thread(number))
+    publicApi.platformSettings.mockResolvedValue({ supportScreenshotMaxBytes: 5 * 1024 * 1024 })
+  })
+
+  it('says the size limit, and does not keep a screenshot the server would refuse', async () => {
+    api.create.mockResolvedValue({ number: 103 })
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path)
+    expect(wrapper.get('#ticket-file-label').text()).toBe('Screenshot (optional, PNG or JPEG, up to 5 MB)')
+    const input = wrapper.get('#ticket-file')
+    await chooseFile(input, fileWithSize('screen.png', 'image/png', 6 * 1024 * 1024))
+    expect(wrapper.get('#ticket-file-error').text()).toBe(
+      'This file is 6 MB, so it was not attached. Choose one up to 5 MB.',
+    )
+    expect(wrapper.get('.file-field-name').text()).toBe('No file chosen')
+    await chooseFile(input, fileWithSize('notes.pdf', 'application/pdf', 10))
+    expect(wrapper.get('#ticket-file-error').text()).toContain('Choose a PNG or JPEG image.')
+    const screenshot = fileWithSize('screen.png', 'image/png', 5 * 1024 * 1024)
+    await chooseFile(input, screenshot)
+    expect(wrapper.find('#ticket-file-error').exists()).toBe(false)
+    expect(wrapper.get('.file-field-name').text()).toBe('screen.png')
+    await wrapper.get('#ticket-subject').setValue('My screen')
+    await wrapper.get('#ticket-body').setValue('It looks like this.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.create.mock.calls[0]![0]).toMatchObject({ screenshot })
+
+    // What was wrong with a file does not stay on the next, empty form.
+    await router.push(path)
+    await chooseFile(input, fileWithSize('screen.png', 'image/png', 6 * 1024 * 1024))
+    await wrapper.get('#ticket-subject').setValue('Without it')
+    await wrapper.get('#ticket-body').setValue('I cannot attach it.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.create.mock.calls[1]![0]).toMatchObject({ screenshot: null })
+    expect(wrapper.find('#ticket-file-error').exists()).toBe(false)
   })
 
   it('keeps the same operation across a lost acknowledgement and opens the confirmed request', async () => {
@@ -107,6 +143,32 @@ describe('My requests', () => {
     await flushPromises()
     expect(api.list).toHaveBeenCalledTimes(2)
     expect(wrapper.get('.support-link').text()).toContain('Answered')
+  })
+
+  it('reads a size limit that did not load with the page before it sends a screenshot', async () => {
+    publicApi.platformSettings.mockReset()
+    publicApi.platformSettings
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ supportScreenshotMaxBytes: 5 * 1024 * 1024 })
+    api.create.mockResolvedValue({ number: 103 })
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path)
+    await chooseFile(wrapper.get('#ticket-file'), fileWithSize('screen.png', 'image/png', 6 * 1024 * 1024))
+    expect(wrapper.get('.file-field-name').text()).toBe('screen.png')
+    await wrapper.get('#ticket-subject').setValue('My screen')
+    await wrapper.get('#ticket-body').setValue('It looks like this.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.create).not.toHaveBeenCalled()
+    expect(wrapper.get('#ticket-file-error').text()).toBe(
+      'This file is 6 MB, so it was not attached. Choose one up to 5 MB.',
+    )
+    expect(wrapper.get<HTMLTextAreaElement>('#ticket-body').element.value).toBe('It looks like this.')
+    // The message can go without it.
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.create.mock.calls[0]![0]).toMatchObject({ message: 'It looks like this.', screenshot: null })
   })
 
   it('retries a screenshot on its own thread and ignores its late error after navigation', async () => {

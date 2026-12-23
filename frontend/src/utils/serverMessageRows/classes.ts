@@ -2,6 +2,7 @@ import type { MessageRow } from './types'
 
 export const JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE = 'Join this class to open its lessons.'
 export const ACTIVITY_CHANGED_MESSAGE = 'This activity changed. Reload it to start again.'
+export const QUIZ_ATTEMPT_GONE_MESSAGE = 'Quiz attempt was not found.'
 
 /** Backend messages of the classes module, translated like the rows in utils/serverMessages.ts. */
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
@@ -41,9 +42,9 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ],
   ['Only a draft class can be published.', 'Hanya draf kelas boleh diterbitkan.', '只有草稿课堂才能发布。'],
   [
-    'To publish a class, give it 2 units with 4 to 6 published lessons.',
-    'Untuk menerbitkan kelas, berikan 2 unit dengan 4 hingga 6 pelajaran yang diterbitkan.',
-    '要发布课堂，需要有 2 个单元，共 4 到 6 节已发布的课时。',
+    'To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.',
+    'Untuk menerbitkan kelas, berikan 2 unit dengan 4 hingga 6 pelajaran diterbitkan kesemuanya, sekurang-kurangnya satu dalam setiap unit.',
+    '要发布课堂，需要有 2 个单元，共 4 到 6 节已发布的课时，每个单元至少 1 节。',
   ],
   [
     'Only a published class can be archived. Delete a draft class instead.',
@@ -173,7 +174,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
 
   // Lesson quizzes
   ['Quiz was not found.', 'Kuiz tidak ditemui.', '找不到该测验。'],
-  ['Quiz attempt was not found.', 'Cubaan kuiz tidak ditemui.', '找不到该测验作答记录。'],
+  [QUIZ_ATTEMPT_GONE_MESSAGE, 'Cubaan kuiz tidak ditemui.', '找不到该测验作答记录。'],
   ['Requested quiz was not found.', 'Kuiz yang diminta tidak ditemui.', '找不到请求的测验。'],
   ['Requested quiz question was not found.', 'Soalan kuiz yang diminta tidak ditemui.', '找不到请求的测验题目。'],
   ['Quiz title is required.', 'Tajuk kuiz diperlukan.', '请填写测验标题。'],

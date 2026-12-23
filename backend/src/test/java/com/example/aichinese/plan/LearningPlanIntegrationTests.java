@@ -458,6 +458,22 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /** "Something else" names no goal, so a plan built from rules is called what the learner wrote. */
+    @Test
+    void aReasonOfTheLearnersOwnNamesThePlan() throws Exception {
+        String token = api.registerStudent(uniqueEmail("plan-own-reason"));
+        Map<String, Object> own = goal("OTHER", List.of(), "UNDER_30_MIN", List.of());
+        own.put("reasonText", "My partner's family speaks Mandarin");
+        JsonNode plan = api.startPlan(token, own, SKIPPED_CHECK);
+        assertThat(plan.path("goal").path("title").asText()).isEqualTo("My partner's family speaks Mandarin");
+        mockMvc.perform(api.authGet("/api/v1/students/home", token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plan.goalTitle").value("My partner's family speaks Mandarin"));
+
+        JsonNode travel = api.startPlan(api.registerStudent(uniqueEmail("plan-travel-reason")),
+                goal("TRAVEL", List.of(), "UNDER_30_MIN", List.of()), SKIPPED_CHECK);
+        assertThat(travel.path("goal").path("title").isNull()).isTrue();
+    }
+
     @Test
     void anAmbitiousDeadlineGetsAFirstMilestone() throws Exception {
         String email = uniqueEmail("plan-ambitious");
@@ -591,6 +607,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             JsonNode check = retake(token, finishCheck(token, "NEW_TO_MANDARIN"));
             assertThat(check.path("level").asText()).isNotEqualTo("NEW_TO_MANDARIN");
             assertThat(check.required("changed").asBoolean(true)).isFalse();
+            assertThat(check.required("pathFinished").asBoolean()).isTrue();
             JsonNode kept = plan(token);
             assertThat(activePlan(email).getId()).isEqualTo(before);
             assertThat(kept.path("progress").path("status").asText()).isEqualTo("COMPLETE");
@@ -609,6 +626,77 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             }
             assertThat(activePlan(email).getId()).isEqualTo(before);
         }
+    }
+
+    /** A level that has no lesson left never replaces a plan that still has some below it. */
+    @Test
+    void aHigherLevelWithNothingLeftKeepsThePlanAndItsUnfinishedLessons() throws Exception {
+        String email = uniqueEmail("plan-below");
+        String token = api.registerStudent(email);
+        JsonNode started = startElementaryPlan(token);
+        finishLevelFour(email);
+        assertThePathBelowIsKept(token, started);
+    }
+
+    /** Nor does the class the learner is in: its lessons are no reason to drop the ones left on the path. */
+    @Test
+    void aJoinedClassDoesNotReplaceTheLessonsLeftBelowTheNewLevel() throws Exception {
+        String email = uniqueEmail("plan-below-class");
+        String token = api.registerStudent(email);
+        try (TemporaryClass joined = temporaryPublishedClass(api.adminToken(), "Below the level " + uniqueSuffix())) {
+            api.join(token, joined.id());
+            JsonNode started = startElementaryPlan(token);
+            finishLevelFour(email);
+            assertThePathBelowIsKept(token, started);
+        }
+    }
+
+    /** A level without a published unit has no lesson to plan either. */
+    @Test
+    void aLevelWithNoPublishedUnitKeepsThePlanAndItsUnfinishedLessons() throws Exception {
+        String token = api.registerStudent(uniqueEmail("plan-below-empty"));
+        JsonNode started = startElementaryPlan(token);
+        List<Long> top = jdbc.queryForList("select id from learn_units where publish_status = 'PUBLISHED' and path_level >= 4",
+                Long.class);
+        assertThat(top).isNotEmpty();
+        String publish = "update learn_units set publish_status = ? where id = ?";
+        try {
+            top.forEach(id -> jdbc.update(publish, "DRAFT", id));
+            assertThePathBelowIsKept(token, started);
+        } finally {
+            top.forEach(id -> jdbc.update(publish, "PUBLISHED", id));
+        }
+    }
+
+    private JsonNode startElementaryPlan(String token) throws Exception {
+        return api.startPlan(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()),
+                Map.of("selfLevel", "ELEMENTARY", "skipped", true, "answers", List.of()));
+    }
+
+    private void finishLevelFour(String email) {
+        finishLessons(email, learnLessonRepository.findPathInOrder().stream()
+                .filter(lesson -> lesson.getUnit().getPathLevel() == 4)
+                .map(LearnLesson::getId).toList(), LocalDateTime.now().minusDays(1));
+    }
+
+    /** The learner reaches level 4 from a plan that starts at 3: Units 9 and 10 stay the path, with a new goal too. */
+    private void assertThePathBelowIsKept(String token, JsonNode started) throws Exception {
+        JsonNode check = retake(token, finishCheck(token, "ELEMENTARY"));
+        assertThat(check.path("level").asText()).isEqualTo("INTERMEDIATE");
+        assertThat(check.required("changed").asBoolean(true)).isFalse();
+        assertThat(check.required("pathFinished").asBoolean(true)).isFalse();
+        JsonNode kept = plan(token);
+        assertThat(kept.path("id").asLong()).isEqualTo(started.path("id").asLong());
+        assertThat(kept.path("level").path("placed").asText()).isEqualTo("INTERMEDIATE");
+        assertThat(learnUnitNumbers(kept)).startsWith(9, 10);
+        assertThat(kept.required("pathFinished").asBoolean(true)).isFalse();
+        assertThat(home(token).path("next").path("unitNumber").asInt()).isEqualTo(9);
+
+        // A new goal goes on with those lessons too, not with an empty plan.
+        JsonNode next = updateGoal(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()), 200);
+        assertThat(learnUnitNumbers(next)).isEqualTo(learnUnitNumbers(kept).stream().filter(number -> number > 0).toList());
+        assertThat(next.path("progress").path("status").asText()).isNotEqualTo("NO_LESSONS");
+        assertThat(home(token).path("next").path("unitNumber").asInt()).isEqualTo(9);
     }
 
     /** The levels before the plan's start are optional review: they neither hold up the end of the path nor a new goal. */

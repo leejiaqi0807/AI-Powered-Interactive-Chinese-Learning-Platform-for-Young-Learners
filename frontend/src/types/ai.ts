@@ -337,6 +337,8 @@ export interface AdminAiFeatureConfig extends AiProviderFields {
   apiKeyHint: string | null
   secretKeySet: boolean
   secretKeyHint: string | null
+  /** A secret is saved, but the server can no longer decrypt it, whatever the source is now. */
+  secretUnreadable: boolean
   status: AdminAiFeatureStatus
   updatedAt: string | null
   updatedBy: string | null

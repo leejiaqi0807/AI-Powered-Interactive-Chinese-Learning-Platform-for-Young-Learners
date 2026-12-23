@@ -96,9 +96,13 @@ function footerButtons(wrapper: VueWrapper): string[] {
   return wrapper.findAll('[data-testid="set-details"] .overlay-footer button').map((button) => button.text())
 }
 
+/** A new flashcard set with its title and first card, ready to be sent. */
 async function nameNewActivity(wrapper: VueWrapper, title: string) {
   await wrapper.get('[data-testid="new-activity"]').trigger('click')
   await wrapper.get('[data-testid="editor-title"]').setValue(title)
+  const [chinese, , meaning] = wrapper.findAll('[data-testid="editor-item"] input')
+  await chinese!.setValue('茶')
+  await meaning!.setValue('tea')
 }
 
 /** Restores archived set 4 from its row and opens set `id` in the drawer while the restore is on its way. */
@@ -114,16 +118,6 @@ async function restoreThenOpen(id: number) {
   await wrapper.findAll('[data-testid="library-row"]')[id === 4 ? 0 : 1]!.trigger('click')
   await flushPromises()
   return { wrapper, restoration }
-}
-
-/** Saves a new activity, closes the editor while the save is on its way and starts another one. */
-async function saveThenReopenEditor() {
-  const wrapper = await mountPage()
-  await nameNewActivity(wrapper, 'Older activity')
-  await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
-  await wrapper.get('[data-testid="set-editor"] button[aria-label="Close"]').trigger('click')
-  await nameNewActivity(wrapper, 'Current activity')
-  return wrapper
 }
 
 describe('AdminPracticeLibraryPage', () => {
@@ -682,28 +676,6 @@ describe('AdminPracticeLibraryPage', () => {
     expect(contentCounts.reloadContentCounts).not.toHaveBeenCalled()
   })
 
-  it.each(['success', 'failure'])('keeps a reopened editor independent of an older save %s', async (outcome) => {
-    const save = deferred<AdminPracticeSetDetail>()
-    api.savePracticeSet.mockReturnValue(save.promise)
-    const wrapper = await saveThenReopenEditor()
-
-    const before = listLoads()
-    api.practiceSets.mockResolvedValue(pageOf([{ ...row, title: 'Older activity' }]))
-    if (outcome === 'success') save.resolve(detail({ title: 'Older activity' }))
-    else save.reject(new Error('The older save failed'))
-    await flushPromises()
-
-    expect(listLoads()).toBe(before + (outcome === 'success' ? 1 : 0))
-    expect(wrapper.get('[data-testid="library-row"]').text()).toContain(
-      outcome === 'success' ? 'Older activity' : row.title,
-    )
-    expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(true)
-    expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('Current activity')
-    expect(wrapper.find('[data-testid="set-editor"] [role="alert"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-disabled')).toBeUndefined()
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-busy')).toBe('false')
-  })
-
   it('protects an activity draft during navigation or close until the author discards it', async () => {
     api.practiceSets.mockResolvedValue(pageOf([]))
     const { wrapper, router } = await mountAtRoute(AdminPracticeLibraryPage, '/admin/content/practice')
@@ -718,47 +690,21 @@ describe('AdminPracticeLibraryPage', () => {
     expect(api.savePracticeSet).not.toHaveBeenCalled()
   })
 
-  it('does not release a new save when a closed editor finishes saving', async () => {
-    const oldSave = deferred<AdminPracticeSetDetail>()
-    const newSave = deferred<AdminPracticeSetDetail>()
-    api.savePracticeSet.mockReturnValueOnce(oldSave.promise).mockReturnValueOnce(newSave.promise)
-    const wrapper = await saveThenReopenEditor()
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-disabled')).toBeUndefined()
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-busy')).toBe('false')
+  it('keeps the editor open while it saves, so a save that fails still has its draft', async () => {
+    const save = deferred<AdminPracticeSetDetail>()
+    api.savePracticeSet.mockReturnValueOnce(save.promise)
+    const wrapper = await mountPage()
+    await nameNewActivity(wrapper, 'Thirty words')
     await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
-    oldSave.resolve(detail({ title: 'Older activity' }))
-    await flushPromises()
+    await wrapper.get('[data-testid="set-editor"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.get('[data-testid="set-editor"] button[aria-label="Close"]').attributes('disabled')).toBeDefined()
 
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-disabled')).toBe('true')
-    expect(wrapper.get('[data-testid="editor-save"]').attributes('aria-busy')).toBe('true')
-    newSave.resolve(detail({ title: 'Current activity' }))
+    save.reject(new Error('offline'))
     await flushPromises()
-    expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('Thirty words')
+    expect(wrapper.get('[data-testid="set-editor"] [role="alert"]').text()).toContain('could not be saved')
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
-
-  it.each(['success', 'failure'])(
-    'reports a closed editor save %s on the page when no new editor is open',
-    async (outcome) => {
-      const save = deferred<AdminPracticeSetDetail>()
-      api.savePracticeSet.mockReturnValue(save.promise)
-      const wrapper = await mountPage()
-      await nameNewActivity(wrapper, 'Closed mid-save')
-      await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
-      await wrapper.get('[data-testid="set-editor"] button[aria-label="Close"]').trigger('click')
-      expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
-
-      if (outcome === 'success') save.resolve(detail({ title: 'Closed mid-save' }))
-      else save.reject(new Error('offline'))
-      await flushPromises()
-
-      if (outcome === 'success') {
-        expect(toast(wrapper).text()).toBe('Activity saved.')
-        expect(wrapper.find('.data-notice').exists()).toBe(false)
-      } else {
-        expect(wrapper.get('.data-notice').text()).toContain('Your changes could not be saved. Please try again.')
-      }
-    },
-  )
 
   it.each(['publish', 'save'] as const)('ignores a %s response from an earlier sign-in', async (action) => {
     const pending = deferred<AdminPracticeSetDetail>()

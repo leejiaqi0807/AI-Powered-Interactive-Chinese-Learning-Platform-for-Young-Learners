@@ -25,6 +25,11 @@ public final class DtoNormalization {
         return value == null ? null : TextUtils.stripFormSpaces(value);
     }
 
+    /** A name can be pasted with invisible characters (zero-width spaces, text direction marks): they are no part of it. */
+    public static String stripName(String value) {
+        return value == null ? null : TextUtils.stripFormSpaces(value.replaceAll("\\p{Cf}", ""));
+    }
+
     /** Normalise CRLF/CR line breaks to LF and strip unsafe controls, chat tokens and outer form spaces. */
     public static String sanitizeMultiline(String value) {
         if (value == null) {

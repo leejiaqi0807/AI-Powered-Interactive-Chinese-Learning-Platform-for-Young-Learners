@@ -136,6 +136,17 @@ class OpenAiCompatibleAiProviderClientTests {
     }
 
     @Test
+    void aChatAnswerCutAtTheOutputLimitSaysSo() throws Exception {
+        try (StubHttpServer server = StubHttpServer.start(CHAT_COMPLETIONS_PATH, exchange -> respondJson(exchange, """
+                {"choices":[{"finish_reason":"length","message":{"content":"了 marks a comp"}}]}
+                """))) {
+            AiProperties properties = configuredProperties();
+            properties.setApiBaseUrl(server.baseUrl());
+            assertThat(generate(properties, prompt(false)).text()).isEqualTo("了 marks a comp…");
+        }
+    }
+
+    @Test
     void availabilityRejectsUnknownProviderBeforeRuntimeRoutingFallback() {
         AiProperties properties = configuredProperties();
         properties.setEnableRealProvider(true);

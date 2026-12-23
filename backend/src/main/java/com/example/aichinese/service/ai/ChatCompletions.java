@@ -61,7 +61,8 @@ final class ChatCompletions extends AiProtocol {
         if ("content_filter".equals(finish)) {
             return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
-        if ("length".equals(finish) && expectJson) {
+        boolean cut = "length".equals(finish);
+        if (cut && expectJson) {
             return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
         }
         JsonNode message = first.path("message");
@@ -72,6 +73,7 @@ final class ChatCompletions extends AiProtocol {
         if (refusal != null && !refusal.isBlank()) {
             return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
-        return textResult(message.path("content").textValue(), tokens);
+        String text = message.path("content").textValue();
+        return cut ? cutTextResult(text, tokens) : textResult(text, tokens);
     }
 }

@@ -143,7 +143,7 @@ public class PlanAdvisor {
                 .append(" Return JSON with keys: goalTitle (at most 6 words, e.g. \"Travel to Shanghai\"),")
                 .append(" summary (one or two sentences to the student, in the second person, saying what they want to")
                 .append(" be able to do), workOn (2 to 4 short skill topics the goal needs, e.g. \"food words\"),")
-                .append(" targetLevel (NEW_TO_MANDARIN, BEGINNER_1, BEGINNER_2, ELEMENTARY or INTERMEDIATE)."
+                .append(" targetLevel (BEGINNER_1, BEGINNER_2, ELEMENTARY or INTERMEDIATE)."
                 + " Stay between the learner’s starting level and the highest unit in the plan,")
                 .append(" steps (the plan in order: every U id above in the same order, plus up to ")
                 .append(PlanComposer.MAX_PLAN_CLASSES)

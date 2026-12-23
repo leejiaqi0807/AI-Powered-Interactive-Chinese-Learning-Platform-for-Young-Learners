@@ -145,7 +145,7 @@ public class AccountEmailService {
 
     /** Opens the link: the new address replaces the old one and every session is signed out. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public String confirm(String rawToken) {
+    public String confirm(String rawToken, String clientIp) {
         // Consume before checking email uniqueness so a retired/replayed link never reveals address availability.
         EmailVerificationTokenClaimer.Claimed<EmailChangeToken> claimed = tokenClaimer.claim(
                 tokenRepository,
@@ -164,6 +164,8 @@ public class AccountEmailService {
         // The link went to the new address, so opening it confirms that address too.
         user.setEmailVerifiedAt(now);
         refreshTokenService.invalidateSessions(user);
+        // Signing in with the new address may have been tried before the link was opened.
+        authService.liftSignInPause(user, clientIp);
         // A reset link sent to the old address must not reach the account any more.
         passwordResetTokenRepository.retireOpenTokensForUser(user.getId(), now);
         audit(user, "EMAIL_CHANGED", "User confirmed a new email address.");

@@ -50,10 +50,11 @@ public class AccountLinkController {
     @PostMapping("/confirm-email")
     public ApiResponse<LinkTokenResponse> confirmEmail(
             @Valid @RequestBody TokenRequest request, HttpServletRequest httpRequest) {
-        publicAuthRequestLimiter.checkEmailConfirmationAllowed(clientIpResolver.resolve(httpRequest));
+        String clientIp = clientIpResolver.resolve(httpRequest);
+        publicAuthRequestLimiter.checkEmailConfirmationAllowed(clientIp);
         return ApiResponse.success(
                 "Email address changed.",
-                new LinkTokenResponse(accountEmailService.confirm(request.token())));
+                new LinkTokenResponse(accountEmailService.confirm(request.token(), clientIp)));
     }
 
     /** Opens the link from the sign-up e-mail: the new account's address is confirmed. */
@@ -76,7 +77,8 @@ public class AccountLinkController {
     @PostMapping("/admin-invite/accept")
     public ApiResponse<LinkTokenResponse> acceptAdminInvite(
             @Valid @RequestBody AcceptAdminInviteRequest request, HttpServletRequest httpRequest) {
-        publicAuthRequestLimiter.checkAdminInviteLinkAllowed(clientIpResolver.resolve(httpRequest));
-        return ApiResponse.success("Admin account created.", adminInviteService.accept(request));
+        String clientIp = clientIpResolver.resolve(httpRequest);
+        publicAuthRequestLimiter.checkAdminInviteLinkAllowed(clientIp);
+        return ApiResponse.success("Admin account created.", adminInviteService.accept(request, clientIp));
     }
 }

@@ -4,7 +4,7 @@
     size="lg"
     :title="existing ? t('adminLearning.editActivity') : t('adminLearning.newActivity')"
     :subtitle="subtitle"
-    :busy="inspecting"
+    :busy="inspecting || saving"
     test-id="set-editor"
     @close="requestClose"
   >
@@ -111,6 +111,7 @@
                   lang="zh-CN"
                   required
                   maxlength="100"
+                  v-bind="invalid(index, 'hanzi')"
                   :placeholder="type === 'DRAG_DROP' ? t('adminLearning.sentenceTiles') : undefined"
                 />
               </label>
@@ -124,6 +125,7 @@
                   class="input"
                   :required="type === 'TYPING'"
                   maxlength="200"
+                  v-bind="invalid(index, 'pinyin')"
                   :aria-label="t('adminLearning.pinyinFor', { number: index + 1 })"
                 />
               </label>
@@ -136,6 +138,7 @@
                   class="input"
                   required
                   maxlength="200"
+                  v-bind="invalid(index, 'meaning')"
                   :aria-label="t('adminLearning.meaningFor', { number: index + 1 })"
                 />
               </label>
@@ -186,6 +189,7 @@
                 lang="zh-CN"
                 :required="type === 'TYPING'"
                 maxlength="255"
+                v-bind="invalid(index, 'distractors')"
               />
             </label>
           </template>
@@ -214,7 +218,11 @@
         </button>
       </fieldset>
 
-      <p v-if="existing" class="field-hint">
+      <!-- The server works out the XP from the level and the number of items when they are saved. -->
+      <p
+        v-if="existing && form.hskLevel === existing.hskLevel && form.items.length === existing.items.length"
+        class="field-hint"
+      >
         {{
           t(existing.type === 'FLASHCARDS' ? 'adminLearning.flashcardXpRule' : 'adminLearning.xpRule', {
             xp: existing.xpReward,
@@ -232,7 +240,7 @@
         </button>
       </template>
       <p v-else-if="formError" :id="`${formId}-error`" class="field-error" role="alert">{{ formError.message() }}</p>
-      <button class="btn btn-secondary" type="button" :disabled="inspecting" @click="requestClose">
+      <button class="btn btn-secondary" type="button" :disabled="inspecting || saving" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
       <button
@@ -276,11 +284,21 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import type { AdminPracticeSetDetail, PracticeItemData, PracticeType } from '@/types/learn'
-import { practiceChoiceProblem } from '@/utils/answerText'
+import { learnAnswerKey, practiceChoiceProblem } from '@/utils/answerText'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatNumber } from '@/utils/format'
-import { LISTENING_TEXT_REQUIRED_MESSAGE, RIGHT_ANSWER_REQUIRED_MESSAGE } from '@/utils/serverMessageRows/learn'
+import {
+  CARD_REQUIRED_MESSAGE,
+  LISTENING_TEXT_REQUIRED_MESSAGE,
+  LOOK_ALIKES_REQUIRED_MESSAGE,
+  PAIR_CHINESE_REPEATED_MESSAGE,
+  PAIR_MEANING_REPEATED_MESSAGE,
+  PAIR_REQUIRED_MESSAGE,
+  RIGHT_ANSWER_REQUIRED_MESSAGE,
+  SENTENCE_REQUIRED_MESSAGE,
+  WORD_REQUIRED_MESSAGE,
+} from '@/utils/serverMessageRows/learn'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
 import ListeningQuestionCard from './ListeningQuestionCard.vue'
@@ -350,8 +368,9 @@ const { leaveDialog, askToLeave } = useEditorLeaveGuard(
 )
 
 function requestClose(): void {
-  // This editor also supports saving in the background, with the result reported on the library page.
-  if (dirty.value && !saving.value) askToLeave(() => emit('close'))
+  // A save that fails still needs the draft: the editor closes once the server has answered.
+  if (saving.value) return
+  if (dirty.value) askToLeave(() => emit('close'))
   else emit('close')
 }
 const { error: titleError, validate: validateTitle } = useFieldCheck(
@@ -441,9 +460,58 @@ function applyType(): void {
   formError.value = null
 }
 
+const problemAt = (item: number) => (field: string, message: string) => ({
+  item,
+  field,
+  message: () => serverRule(message),
+})
+
+const invalid = (item: number, field: string) =>
+  formError.value?.item === item && formError.value.field === field
+    ? { 'aria-invalid': true, 'aria-errormessage': `${formId}-error` }
+    : {}
+
+const words = (text: string | null) => (text ?? '').split(/\s+/u).filter(Boolean)
+
+/** The first row the server would refuse, so that its field can be shown. Rules about the whole set stay with it. */
+function wordProblem(): FormError | null {
+  const seen = { hanzi: new Set<string>(), meaning: new Set<string>() }
+  for (const [item, word] of form.items.entries()) {
+    const problem = problemAt(item)
+    const hanzi = learnAnswerKey(word.hanzi ?? '')
+    const meaning = learnAnswerKey(word.meaning ?? '')
+    const missing = !hanzi
+      ? 'hanzi'
+      : type.value === 'TYPING' && !word.pinyin?.trim()
+        ? 'pinyin'
+        : !meaning && 'meaning'
+    switch (type.value) {
+      case 'FLASHCARDS':
+        if (missing) return problem(missing, CARD_REQUIRED_MESSAGE)
+        break
+      case 'MATCHING':
+        if (missing) return problem(missing, PAIR_REQUIRED_MESSAGE)
+        if (seen.hanzi.has(hanzi)) return problem('hanzi', PAIR_CHINESE_REPEATED_MESSAGE)
+        if (seen.meaning.has(meaning)) return problem('meaning', PAIR_MEANING_REPEATED_MESSAGE)
+        break
+      case 'DRAG_DROP':
+        if (missing || words(word.hanzi).length < 2) return problem(missing || 'hanzi', SENTENCE_REQUIRED_MESSAGE)
+        break
+      case 'TYPING': {
+        if (missing) return problem(missing, WORD_REQUIRED_MESSAGE)
+        const decoys = new Set(words(word.distractors).map(learnAnswerKey).filter(Boolean))
+        if (decoys.size < 2 || decoys.has(hanzi)) return problem('distractors', LOOK_ALIKES_REQUIRED_MESSAGE)
+      }
+    }
+    seen.hanzi.add(hanzi)
+    seen.meaning.add(meaning)
+  }
+  return null
+}
+
 function listeningProblem(): FormError | null {
   for (const [item, question] of form.items.entries()) {
-    const problem = (field: string, message: string) => ({ item, field, message: () => serverRule(message) })
+    const problem = problemAt(item)
     if (question.correctIndex === null || !question.options[question.correctIndex])
       return problem('correct-0', RIGHT_ANSWER_REQUIRED_MESSAGE)
     if (!question.audioText?.trim()) return problem('audio', LISTENING_TEXT_REQUIRED_MESSAGE)
@@ -460,7 +528,7 @@ async function save(): Promise<void> {
     titleField.value?.focus()
     return
   }
-  if (type.value === 'LISTENING') formError.value = listeningProblem()
+  if (type.value !== 'TRACING') formError.value = type.value === 'LISTENING' ? listeningProblem() : wordProblem()
   const tracingData = tracing.validate()
   if (formError.value || !tracingData) {
     await nextTick()

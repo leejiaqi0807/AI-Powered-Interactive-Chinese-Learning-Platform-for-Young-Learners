@@ -19,7 +19,12 @@ const { auth, route, router, authApi } = vi.hoisted(() => ({
     currentRoute: { value: { meta: {} as { roles?: string[] } } },
   },
   route: { query: {} as Record<string, string> },
-  auth: { clearSessionInAllTabs: vi.fn(), logout: vi.fn(), currentUser: null as { email: string } | null },
+  auth: {
+    clearSessionInAllTabs: vi.fn(),
+    logout: vi.fn(),
+    currentUser: null as { email: string } | null,
+    activeRole: null as 'STUDENT' | null,
+  },
 }))
 
 vi.mock('vue-router', async () => ({
@@ -471,7 +476,21 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     const wrapper = await mountPage()
 
     expect(authApi.checkResetLink).not.toHaveBeenCalled()
+    // A reload lost the token, not the link: asking for a new one is not the first thing to do.
+    expect(wrapper.get('h1').text()).toBe('Reset your password')
     expect(wrapper.get('[data-testid="link-invalid"]').text()).toContain('Open the reset link from your email')
+    expect(wrapper.get('a[href="/forgot-password"]').classes()).toContain('btn-secondary')
+  })
+
+  it('leads someone who is signed in back to Account, since the sign-in page is closed to them', async () => {
+    auth.activeRole = 'STUDENT'
+    try {
+      const back = (await mountPage()).get('.auth-text-link')
+      expect(back.text()).toBe('Open Account')
+      expect(back.attributes('href')).toBe('/student/account')
+    } finally {
+      auth.activeRole = null
+    }
   })
 })
 
@@ -521,7 +540,7 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     authApi.acceptAdminInvite.mockResolvedValue(undefined)
     const wrapper = await mountPage()
     expect(authApi.checkAdminInvite).toHaveBeenCalledWith('invite-token')
-    expect(router.replace).toHaveBeenCalledWith({ name: 'reset-password', query: {} })
+    expect(router.replace).toHaveBeenCalledWith({ name: 'reset-password', query: { kind: 'invite' } })
     expect(wrapper.get('h1').text()).toBe('Set up your admin account')
 
     await choosePassword(wrapper)
@@ -549,6 +568,15 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     })
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { invite: 'done' } })
     expect(auth.logout).not.toHaveBeenCalled()
+  })
+
+  it('sends an invitee who reloads the page back to the invitation, not to a password reset', async () => {
+    route.query = { kind: 'invite' }
+    const wrapper = await mountPage()
+    expect(authApi.checkAdminInvite).not.toHaveBeenCalled()
+    expect(wrapper.get('h1').text()).toBe('Set up your admin account')
+    expect(wrapper.get('[data-testid="link-invalid"]').text()).toContain('Open the link in your invitation email again')
+    expect(wrapper.find('a[href="/forgot-password"]').exists()).toBe(false)
   })
 
   it('signs out another account signed in here before the new admin signs in', async () => {

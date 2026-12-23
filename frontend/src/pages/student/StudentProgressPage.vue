@@ -232,7 +232,7 @@ const skillRows = computed(() =>
       total === 0
         ? t('progress.unavailable')
         : percent === 0
-          ? t('progress.notStarted')
+          ? t('progress.noneCompleted')
           : weeklyChange > 0
             ? `+${weeklyChange}`
             : '',
@@ -245,9 +245,12 @@ const openBadge = computed(() => data.value?.badges.find((badge) => badge.key ==
 const streakHint = computed(() => {
   const value = data.value
   if (!value) return ''
-  return value.currentStreak === 0
-    ? t('progress.startStreak')
-    : t('progress.best', { days: value.bestStreak }, value.bestStreak)
+  if (value.bestStreak === 0) return t('progress.startStreak')
+  return t(
+    value.currentStreak ? 'progress.best' : 'progress.restartStreak',
+    { days: value.bestStreak },
+    value.bestStreak,
+  )
 })
 
 function showMonth(next: string): void {

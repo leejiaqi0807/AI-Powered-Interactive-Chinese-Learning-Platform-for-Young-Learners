@@ -139,6 +139,25 @@ class PlanComposerTests {
     }
 
     @Test
+    void theRulesKeepTheClassForTheReasonWhenTwoOthersCoverTheSameGoals() {
+        PlanClass meetings = option(41L, "First meetings in Mandarin", "Greet a teacher and ask questions.",
+                "Everyday life", false);
+        PlanClass weekend = option(42L, "Planning a weekend with friends", "Agree on a plan politely.",
+                "Everyday life", false);
+        PlanClass office = option(43L, "Your first week at work", "Meet your colleagues.", "Work and career", false);
+        PlanCatalogue.Catalogue catalogue = new PlanCatalogue.Catalogue(List.of(SHOPPING),
+                List.of(meetings, weekend, office));
+        PlanComposer.Goal goal = new PlanComposer.Goal(PlanReason.WORK, null, List.of(), null, null,
+                PlanPace.HOURS_1_TO_2, List.of());
+        PlanComposer.Candidates candidates = PlanComposer.candidates(goal, STRONG, catalogue);
+        assertThat(candidates.covered()).isEmpty();
+
+        assertThat(PlanComposer.compose(goal, STRONG, candidates, Optional.empty(), TODAY).steps().stream()
+                .filter(step -> step.kind() == PlanStepKind.CLASS).map(PlanComposer.Step::refId))
+                .containsExactlyInAnyOrder(41L, 43L);
+    }
+
+    @Test
     void aDeadlineShorterThanThePathMakesAFirstMilestone() {
         // Mon 18 May to Mon 1 Jun: 14 days, 2 weeks, while the path needs more at under 30 minutes a day.
         for (int weeks : List.of(1, 2)) {
@@ -323,6 +342,9 @@ class PlanComposerTests {
         // A brand-new learner with only Level 1 units has a ceiling of BEGINNER_1; a parsed BEGINNER_2 suggestion
         // above that ceiling must be ignored and fall back to BEGINNER_1.
         PlanComposer.Candidates levelOneOnly = PlanComposer.candidates(goal, BRAND_NEW, CATALOGUE);
+        // "Pre-HSK" is where they start, so it cannot be the target either.
+        assertThat(PlanComposer.compose(goal, BRAND_NEW, levelOneOnly, Optional.of(belowPlacement), TODAY).targetLevel())
+                .isEqualTo(MandarinLevel.BEGINNER_1);
         PlanComposer.AiDraft aboveCeiling = PlanAdvisor.parse(
                 Map.of("summary", "S", "targetLevel", "BEGINNER_2", "steps", List.of()), levelOneOnly);
         assertThat(aboveCeiling.targetLevel()).isEqualTo(MandarinLevel.BEGINNER_2);

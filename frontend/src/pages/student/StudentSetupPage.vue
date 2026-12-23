@@ -133,7 +133,7 @@
       <LevelCheckRunner
         v-else-if="step === 'check'"
         :start-level="setupOptions.checkStarts[selfLevel]"
-        :paused="leaving"
+        :paused="leaving || outage"
         @progress="checkProgress"
         @unavailable="noPlacement"
         @finished="checkFinished"
@@ -284,6 +284,12 @@
       @confirm="finishSetup('skip')"
       @cancel="leaving = false"
     />
+    <ConfirmDialog
+      v-bind="leaveDialog"
+      :open="outage"
+      :message="t('plan.setup.outageMessage')"
+      :cancel-label="t('plan.setup.keepGoing')"
+    />
     <AppToast :message="toast" />
   </div>
 </template>
@@ -323,6 +329,7 @@ import { planBuildSubmission, planGoalSubmission } from '@/components/plan/planG
 import { usePlanOptions } from '@/components/plan/usePlanOptions'
 import { usePlanPick } from '@/components/plan/usePlanPick'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
@@ -340,8 +347,8 @@ import { SERVER_MESSAGE } from '@/utils/serverMessages'
  * The learning plan setup after sign-up (focus mode, about 3 minutes): why, the goal, the goal date (picked on a
  * calendar, or No date) with the daily time, self-placement or a level check, the focus, then the plan is built
  * (with SparkBot, or from rules when it is unavailable) as a draft, revealed for the learner to confirm, and shown as a
- * road map; "Start my path" makes the draft the learner's plan. "Set up later" (× asks first) leaves for Home and
- * discards a draft. A learner who already has a plan is sent to My learning plan, where the goal and the level change.
+ * road map; "Start my path" makes the draft the learner's plan. "Set up later" (×, and Back once a question is
+ * answered, ask first) leaves for Home and discards a draft. A learner who already has a plan is sent to My learning plan, where the goal and the level change.
  */
 type Step =
   | 'welcome'
@@ -427,7 +434,24 @@ const check = ref<{
   runToken: string
 } | null>(null)
 const plan = shallowRef<LearningPlan | null>(null)
-const leaving = ref(false)
+const closeRequested = ref(false)
+/** ×, "Set up later", Back and any other way out before the plan is built ask the same question. */
+const { leaveDialog, leavingTo } = useEditorLeaveGuard(
+  (route) => route.name === 'student-setup',
+  computed(() => draft.value.reason !== null && !plan.value && !finished.value && !hasPlanAlready.value),
+)
+/** The service went away: the answers can wait here for it, while "Set up later" could not be saved now. */
+const outage = computed(() => {
+  const target = leavingTo.value
+  return target !== null && typeof target !== 'function' && router.resolve(target).name === 'maintenance'
+})
+const leaving = computed({
+  get: () => closeRequested.value || (leaveDialog.value.open && !outage.value),
+  set: (open) => {
+    closeRequested.value = open
+    if (!open) leaveDialog.value.onCancel()
+  },
+})
 const pendingAction = ref<'confirm' | 'skip' | 'rebuild' | null>(null)
 const starting = computed(() => pendingAction.value === 'confirm')
 const actionBusy = computed(() => pendingAction.value !== null)

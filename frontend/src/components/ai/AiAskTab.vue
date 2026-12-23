@@ -193,7 +193,7 @@ import type { ToastEvent } from '@/composables/useToast'
 import { aiAskBundle } from '@/plugins/aiAskMessages'
 import { appLocale } from '@/plugins/i18n'
 import { AI_QUESTION_LIMIT } from '@/types/ai'
-import { apiErrorStatus, hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { redactAndTruncate } from '@/utils/personalDataRedactor'
 import { isImeComposing } from '@/utils/questionShortcut'
@@ -291,11 +291,15 @@ watch(
   },
 )
 
+/** Puts the start of a question before what is typed already, in place of a starter chosen before it. */
 async function startWith(prefix: string): Promise<void> {
-  question.value = prefix
+  const earlier = STARTERS.map(({ startKey }) => t(startKey)).find((start) => question.value.startsWith(start.trim()))
+  const typed = earlier ? question.value.slice(earlier.trim().length) : question.value
+  const next = prefix + typed.trimStart()
+  if (next.length <= AI_QUESTION_LIMIT) question.value = next
   await nextTick()
   input.value?.focus()
-  input.value?.setSelectionRange(prefix.length, prefix.length)
+  input.value?.setSelectionRange(question.value.length, question.value.length)
 }
 
 /** Enter sends, unless it belongs to an input method. */
@@ -419,7 +423,8 @@ function newChat(): void {
 }
 
 function sessionEnded(reason: unknown): boolean {
-  return apiErrorStatus(reason) === 404 && hasServerMessage(reason, 'AI chat session was not found.')
+  // The stream may already be open: its error event carries the message without a status.
+  return hasServerMessage(reason, 'AI chat session was not found.')
 }
 
 function onCleared(): void {

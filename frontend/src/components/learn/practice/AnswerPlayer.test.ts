@@ -314,6 +314,24 @@ describe('AnswerPlayer', () => {
       expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 2, revisionItems: 0 } })
     })
 
+    it.each([
+      ['another answer', 1, true],
+      ['the same answer', 0, false],
+    ] as const)('remembers an unconfirmed check that was followed by %s', async (_case, option, unsure) => {
+      api.check.mockRejectedValueOnce({ request: {} }).mockResolvedValue(answerCheck())
+      api.complete.mockResolvedValue(practiceResult({ type: 'LISTENING' }))
+      const wrapper = await mountPlayer(AnswerPlayer, { ...menuSet, items: menuSet.items.slice(0, 1) })
+      await wrapper.get('[data-testid="option-0"]').trigger('click')
+      await wrapper.get('[data-testid="answer-sure"]').trigger('click')
+      await flushPromises()
+      if (option !== 0) await wrapper.get(`[data-testid="option-${option}"]`).trigger('click')
+      await wrapper.get('[data-testid="answer-sure"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 1, revisionItems: 0, unsure } })
+    })
+
     it('counts every check that went to Revision, and the first answers given, for the done card', async () => {
       api.check
         .mockResolvedValueOnce(answerCheck({ correct: false, correctAnswer: 'Menu' }))

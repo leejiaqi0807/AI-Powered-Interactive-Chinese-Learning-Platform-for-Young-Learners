@@ -186,7 +186,7 @@ export const helpMessages = {
     personal: '学习者可以在“支持”中提交请求并查看回复。',
     paused: '邮件回复已暂停。留言可以正常提交，邮件服务恢复后才能通过邮箱回复。',
     sentTitle: '留言已发送',
-    requestNumber: '工单编号 #{number}',
+    requestNumber: '请求编号 #{number}',
     sentCopy: '我们会在 2 个工作日内回复到 {email}。',
     sentToast: '留言已发送。我们会在 2 个工作日内通过邮件回复。',
     sendAnother: '再发送一条留言',

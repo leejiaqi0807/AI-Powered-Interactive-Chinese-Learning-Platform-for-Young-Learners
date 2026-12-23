@@ -3,10 +3,12 @@ package com.example.aichinese;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.example.aichinese.util.PersonalDataRedactor;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -47,6 +49,19 @@ class PersonalDataRedactorTests {
     void handlesNullAndEmptyInput() {
         assertThat(PersonalDataRedactor.redact(null)).isNull();
         assertThat(PersonalDataRedactor.redact("")).isEmpty();
+    }
+
+    /** Each of these numbers could be read in several ways: a list must cost neither time nor stack. */
+    @ParameterizedTest
+    @ValueSource(strings = {"10 ", "2000 ", "1900\t", "2010  ", "1200 ", "900 9000 "})
+    void handlesLongNumberListsLinearlyWithoutStackOverflow(String number) {
+        for (String end : List.of("", "5", "4567", "x")) {
+            String list = number.repeat(3_000) + end;
+            long startNanos = System.nanoTime();
+            PersonalDataRedactor.redact(list);
+            assertThat((System.nanoTime() - startNanos) / 1_000_000L).isLessThan(1_000L);
+        }
+        assertThat(PersonalDataRedactor.redact(number.repeat(3_000) + "x")).isEqualTo(number.repeat(3_000) + "x");
     }
 
     @Test

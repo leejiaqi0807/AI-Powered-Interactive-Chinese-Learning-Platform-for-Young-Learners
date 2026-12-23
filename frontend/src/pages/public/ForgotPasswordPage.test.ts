@@ -6,7 +6,10 @@ import { setRecoveryEmail } from '@/components/public/recoveryEmail'
 
 const mocks = vi.hoisted(() => ({ forgotPassword: vi.fn(), platformSettings: vi.fn() }))
 
-vi.mock('vue-router', async () => ({ RouterLink: (await import('@/test/helpers')).routerLinkStub }))
+vi.mock('vue-router', async () => ({
+  RouterLink: (await import('@/test/helpers')).routerLinkStub,
+  useRoute: () => ({ name: 'forgot-password', query: {} }),
+}))
 
 const account = vi.hoisted(() => ({ currentUser: null, activeRole: null }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => account }))

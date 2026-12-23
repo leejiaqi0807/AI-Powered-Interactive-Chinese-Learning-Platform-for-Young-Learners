@@ -22,7 +22,7 @@ import { bestAfterUnit, optionalClassesInOrder } from './usePlanPick'
 
 /**
  * "Your 9 weeks": each Learn step with the calendar weeks it takes, the class that follows it (by name once the learner
- * picked or joined it, else "your first class"), and the review weeks left before the date. A named class that is best
+ * picked or joined it, else "a class"), and the review weeks left before the date. A named class that is best
  * taken after that row's unit comes after it ("Unit 4, then Shopping and Prices", as its card says "Best after Unit 4");
  * other classes run alongside ("Unit 4 + Travel Mandarin"). Without a date the weeks follow the daily time ("Your weeks
  * at 1–2 hours a day"); with a first milestone they count to it ("Your first 2 weeks") and what comes after it is
@@ -90,7 +90,7 @@ const rows = computed(() => {
     if (step.status === 'UNAVAILABLE' || step.status === 'ARCHIVED') continue
     const named = namedOptional(step, slot)
     const label =
-      (step.joined ? step.title : named?.title) ?? t(slot === 0 ? 'plan.side.firstClass' : 'plan.side.nextClass')
+      (step.joined ? step.title : named?.title) ?? t(slot === 0 ? 'plan.side.aClass' : 'plan.side.anotherClass')
     if (!step.joined) slot += 1
     // Optional classes come after a first milestone, even when anchored to an in-window Learn unit.
     if (inLater || step.weekFrom > total || (props.plan.milestone !== null && !step.joined)) {

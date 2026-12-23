@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { progressVersion } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
@@ -54,6 +55,7 @@ function feature(name: AiProviderFeature, overrides: Partial<AdminAiFeatureConfi
     appId: null,
     secretKeySet: false,
     secretKeyHint: null,
+    secretUnreadable: false,
     deploymentId: null,
     status: text
       ? { available: true, provider: 'anthropic', model: 'claude-opus-5-5', problem: null }
@@ -237,6 +239,7 @@ describe('AdminAiProvidersPage', () => {
     const { wrapper } = await mountPage()
     const save = card(wrapper, 'CHAT_TUTOR').get<HTMLButtonElement>('[data-testid="ai-provider-save"]')
     expect(save.element.disabled).toBe(true)
+    const sidebarReads = progressVersion.value
 
     await chooseCustom(wrapper, 'CHAT_TUTOR')
     expect(save.element.disabled).toBe(false)
@@ -265,6 +268,8 @@ describe('AdminAiProvidersPage', () => {
       0,
     )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Ask SparkBot saved.')
+    // The sidebar's AI status follows.
+    expect(progressVersion.value).toBe(sidebarReads + 1)
     const saved = card(wrapper, 'CHAT_TUTOR')
     expect(saved.get('[data-testid="ai-provider-status"]').text()).toBe('Configured · custom')
     expect(saved.get('[data-testid="ai-provider-key-hint"]').text()).toBe('Saved key …a1b2 — leave empty to keep it.')
@@ -582,6 +587,29 @@ describe('AdminAiProvidersPage', () => {
     expect(card(wrapper, 'QUIZ_GENERATOR').get('[data-testid="ai-provider-status"]').text()).toBe('Configured · custom')
   })
 
+  it('says so when every other feature is off or has the settings already', async () => {
+    api.providers.mockResolvedValue(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
+    api.applyProviderToAll.mockResolvedValue(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
+    const { wrapper } = await mountPage()
+    await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-apply-all"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('Nothing was copied')
+  })
+
+  it('says what learners get instead of a feature that is off, and that its key is kept', async () => {
+    const off = { source: 'OFF', status: { available: false, provider: null, model: null, problem: 'OFF' } } as const
+    api.providers.mockResolvedValue(
+      providers({ CHAT_TUTOR: { ...CUSTOM_CHAT, ...off }, LEARNING_PLAN: off, LIVE_VIDEO: off }),
+    )
+    const { wrapper } = await mountPage()
+    const hint = (name: AiProviderFeature) => card(wrapper, name).get('[data-testid="ai-provider-source-hint"]').text()
+    expect(hint('CHAT_TUTOR')).toContain('The feature shows as unavailable.')
+    expect(hint('CHAT_TUTOR')).toContain('is kept for when you choose Custom again.')
+    expect(hint('LEARNING_PLAN')).toBe('Plans are still built, from the course rules and without SparkBot’s texts.')
+    expect(hint('LIVE_VIDEO')).toContain('typed or spoken turns')
+  })
+
   it('copies nothing when the source feature changed meantime, and shows the saved values again', async () => {
     api.providers.mockResolvedValueOnce(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
     api.applyProviderToAll.mockRejectedValue({
@@ -692,7 +720,9 @@ describe('AdminAiProvidersPage', () => {
     await router.replace({ name: 'maintenance' })
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('admin-ai-providers')
-    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Leave without saving?')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain(
+      'Can’t reach MandarinSpark. Leave without saving?',
+    )
   })
 
   it('asks before leaving with an unsaved card, and leaves when nothing changed', async () => {
@@ -1053,7 +1083,14 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     const unreadable = { available: false, provider: 'deepseek', model: 'deepseek-chat', problem: 'KEY_UNREADABLE' }
     api.providers.mockResolvedValue(
       providers({
-        CHAT_TUTOR: { ...CUSTOM_CHAT, status: unreadable } as Partial<AdminAiFeatureConfig>,
+        CHAT_TUTOR: { ...CUSTOM_CHAT, secretUnreadable: true, status: unreadable } as Partial<AdminAiFeatureConfig>,
+        // Switched off, its status says nothing about the key.
+        QUIZ_GENERATOR: {
+          ...CUSTOM_CHAT,
+          source: 'OFF',
+          secretUnreadable: true,
+          status: { available: false, provider: null, model: null, problem: 'OFF' },
+        } as Partial<AdminAiFeatureConfig>,
         PRONUNCIATION_CHECK: {
           source: 'CUSTOM',
           revision: 1,
@@ -1061,14 +1098,17 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
           appId: '1250000000',
           secretKeySet: true,
           secretKeyHint: '…9z9z',
+          secretUnreadable: true,
           status: { available: false, provider: 'tencent-soe', model: null, problem: 'KEY_UNREADABLE' },
         },
       }),
     )
     const { wrapper } = await mountPage()
+    await chooseCustom(wrapper, 'QUIZ_GENERATOR')
 
     for (const [name, label] of [
       ['CHAT_TUTOR', 'API key'],
+      ['QUIZ_GENERATOR', 'API key'],
       ['PRONUNCIATION_CHECK', 'SecretKey'],
     ] as const) {
       const form = card(wrapper, name)

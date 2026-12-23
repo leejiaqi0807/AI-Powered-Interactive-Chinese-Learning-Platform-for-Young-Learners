@@ -254,6 +254,40 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[1].body").value("An update"));
     }
 
+    /** The admins' bell agrees with the queue: a request that waits for nobody has no unread notice for them. */
+    @Test
+    void adminNoticesGoWhenTheRequestIsAnsweredOrClosed() throws Exception {
+        String email = uniqueEmail("support-notices");
+        String token = api.registerStudent(email);
+        String admin = api.adminToken();
+        int number = createRequest(token, "Notice me");
+        Long id = supportRequestId(number);
+        assertThat(adminNotices(id)).containsExactly("New support request");
+        mockMvc.perform(api.jsonPost(ADMIN + "/" + id + "/replies", admin, Map.of("body", "Like this.")))
+                .andExpect(status().isOk());
+        assertThat(adminNotices(id)).isEmpty();
+        assertThat(notificationsOf(email)).extracting(Notification::getTitle).contains("Support replied");
+
+        long answer = api.data(mockMvc.perform(api.authGet(OWN + "/" + number, token)).andReturn())
+                .path("messages").get(1).required("id").asLong();
+        mockMvc.perform(api.jsonPost(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID()
+                        + "&lastMessageId=" + answer, token, Map.of("body", "It does not work.")))
+                .andExpect(status().isOk());
+        assertThat(adminNotices(id)).containsExactly("Support follow-up");
+        long latest = api.data(mockMvc.perform(api.authGet(OWN + "/" + number, token)).andReturn())
+                .path("messages").get(2).required("id").asLong();
+        mockMvc.perform(api.authPost(OWN + "/" + number + "/solve?operationId=" + UUID.randomUUID()
+                        + "&lastMessageId=" + latest, token)).andExpect(status().isOk());
+        assertThat(adminNotices(id)).isEmpty();
+    }
+
+    private List<String> adminNotices(Long requestId) {
+        return notificationsOf(ADMIN_EMAIL).stream()
+                .filter(notice -> notice.getNotificationType() == NotificationType.SUPPORT_REQUEST
+                        && requestId.equals(notice.getTargetId()))
+                .map(Notification::getTitle).toList();
+    }
+
     @Test
     void supportRepliesByEmailToTheLearner() throws Exception {
         String email = uniqueEmail("support-flow");
@@ -383,8 +417,25 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.request.closedBy").doesNotExist())
                 .andExpect(jsonPath("$.data.request.solvedAt").doesNotExist())
                 .andExpect(jsonPath("$.data.request.closesAt").doesNotExist());
-        // Undone before it was read, the notice is gone too.
-        assertThat(notificationsOf(email)).noneMatch(notice -> "Support request closed".equals(notice.getTitle()));
+        // Undone before it was read, the notice is gone too. Once it was read, another one says what changed.
+        assertThat(notificationsOf(email)).extracting(Notification::getTitle)
+                .doesNotContain("Support request closed", "Support request reopened");
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/solve", adminToken)).andExpect(status().isOk());
+        mockMvc.perform(api.authPatch("/api/v1/notifications/read-all", token)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/reopen", adminToken)).andExpect(status().isOk());
+        assertThat(notificationsOf(email)).filteredOn(notice -> "Support request reopened".equals(notice.getTitle()))
+                .singleElement().satisfies(notice -> {
+                    assertThat(notice.getMessage()).isEqualTo("Request #" + number
+                            + " is open again. We will let you know here when support replies.");
+                    assertThat(notice.getTargetPath()).isEqualTo("/student/support?request=" + number);
+                });
+        // Closing it once it is answered sends no notice, so undoing that has nothing to correct.
+        mockMvc.perform(api.jsonPost(ADMIN + "/" + unanswered + "/replies", adminToken, Map.of("body", "Fixed too.")))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/solve", adminToken)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/reopen", adminToken)).andExpect(status().isOk());
+        assertThat(notificationsOf(email)).filteredOn(notice -> "Support request reopened".equals(notice.getTitle()))
+                .hasSize(1);
         mockMvc.perform(api.authPost(ADMIN + "/" + answered + "/reopen", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.request.status").value("ANSWERED"))

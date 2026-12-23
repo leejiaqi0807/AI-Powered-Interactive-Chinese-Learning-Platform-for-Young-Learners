@@ -7,22 +7,35 @@
     <div class="admin-list-detail">
       <section class="panel admin-list" aria-labelledby="admin-support-queue-title">
         <h2 id="admin-support-queue-title" class="sr-only">{{ t('adminSupport.queueLabel') }}</h2>
-        <form role="search" @submit.prevent="applySearch()">
-          <label class="sr-only" for="admin-support-search">{{ t('adminSupport.searchLabel') }}</label>
-          <div class="input-with-icon">
-            <IconGlyph class="input-icon" name="search" :size="16" />
-            <input
-              id="admin-support-search"
-              v-model="searchTerm"
-              class="input"
-              type="search"
-              maxlength="150"
-              autocomplete="off"
-              :placeholder="t('adminSupport.searchPlaceholder')"
-              data-testid="admin-support-search"
-            />
-          </div>
-        </form>
+        <div class="admin-support-find">
+          <form role="search" @submit.prevent="applySearch()">
+            <label class="sr-only" for="admin-support-search">{{ t('adminSupport.searchLabel') }}</label>
+            <div class="input-with-icon">
+              <IconGlyph class="input-icon" name="search" :size="16" />
+              <input
+                id="admin-support-search"
+                v-model="searchTerm"
+                class="input"
+                type="search"
+                maxlength="150"
+                autocomplete="off"
+                :placeholder="t('adminSupport.searchPlaceholder')"
+                data-testid="admin-support-search"
+              />
+            </div>
+          </form>
+          <button
+            class="btn btn-ghost btn-icon"
+            type="button"
+            :disabled="queue.pending.value"
+            :aria-label="t('adminSupport.refresh')"
+            :title="t('adminSupport.refresh')"
+            data-testid="admin-support-refresh"
+            @click="refresh"
+          >
+            <IconGlyph name="retry" :size="16" />
+          </button>
+        </div>
         <FilterChips
           :model-value="status"
           :label="t('adminSupport.queueLabel')"
@@ -82,7 +95,7 @@
           :message="t('adminSupport.chooseRequestHint')"
         />
         <StatePanel
-          v-else-if="detail.loading.value || selectedId === null"
+          v-else-if="(detail.loading.value && !current) || selectedId === null"
           class="panel"
           heading-tag="h2"
           tone="loading"
@@ -91,7 +104,7 @@
           :message="t('adminSupport.detailLoadingHint')"
         />
         <StatePanel
-          v-else-if="detail.error.value || !current"
+          v-else-if="!current"
           class="panel"
           heading-tag="h2"
           tone="error"
@@ -135,6 +148,13 @@
               <IconGlyph name="chevronRight" :size="16" />
             </RouterLink>
           </header>
+
+          <!-- A failed update keeps what was read, and the reply being written, on the page. -->
+          <DataNotice
+            :error="detail.error.value"
+            :error-title="t('adminSupport.detailError')"
+            :on-retry="detail.reload"
+          />
 
           <ol class="admin-support-thread" :aria-label="t('adminSupport.threadLabel')">
             <li
@@ -365,9 +385,9 @@ const {
   restore: restoreSearch,
 } = useDebouncedSearch(firstQueryText(route.query.q))
 const queue = useResource(() => adminSupportApi.queue(status.value, page.value, PAGE_SIZE, keyword.value))
-// The sidebar's badge follows other tabs and a return after a while; the list beside it must not lag behind. Unsent
-// replies are kept apart from it.
-onDataChange(['progress', 'resume'], queue.reload)
+// The sidebar's badge follows other tabs and a return after a while; the list and the open request beside it must not
+// lag behind.
+onDataChange(['progress', 'resume'], queue.reload, followOpenRequest)
 const queuePage = computed(() => queue.data.value?.requests ?? null)
 
 function statusQuery(): LocationQueryRaw {
@@ -539,6 +559,33 @@ watch(
   { flush: 'sync' },
 )
 
+// And the other way round: a follow-up the queue shows belongs in the open conversation too.
+watch(requests, (rows) => {
+  const row = rows.find((request) => request.id === selectedId.value)
+  const loaded = current.value?.request
+  if (row && loaded?.id === row.id && Date.parse(row.updatedAt) > Date.parse(loaded.updatedAt)) followOpenRequest()
+})
+
+/**
+ * Keep the version being answered until the admin refreshes or sends: the server refuses a reply that has not seen the
+ * latest message, and must not be told that it has.
+ */
+function followOpenRequest(): void {
+  if (!reply.value.trim()) refreshOpenRequest()
+}
+
+/** What came in since: the queue, the open conversation and the sidebar's badge. */
+function refresh(): void {
+  void queue.reload()
+  refreshOpenRequest()
+  notifyProgressChanged()
+}
+
+/** An action and a load that are out already bring the latest request. */
+function refreshOpenRequest(): void {
+  if (current.value && !actionBusy.value) void detail.reload()
+}
+
 let preserveErrorOnSelectionChange = false
 watch(selectedId, (next) => {
   selectionVersion += 1
@@ -551,6 +598,7 @@ watch(selectedId, (next) => {
 
 async function selectRequest(id: number): Promise<void> {
   preserveErrorOnSelectionChange = false
+  if (id === selectedId.value) refreshOpenRequest()
   await select(id)
   await nextTick()
   const panel = detailRef.value
@@ -620,6 +668,13 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
     void detail.reload()
   }
 }
+
+// The requester can delete the account, and with it the request, while it is open here.
+watch(detail.errorStatus, (status) => {
+  if (status !== 404 || !current.value) return
+  actionFailure.value = { reason: detail.errorReason.value }
+  reconcileStateDrift(current.value.request.id, status)
+})
 
 const lastMessageId = computed(() => current.value?.messages.at(-1)?.id)
 /** Marking as solved has a toast of its own, with Undo. */

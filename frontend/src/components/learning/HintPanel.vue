@@ -287,6 +287,7 @@ async function onReported(): Promise<void> {
   font-size: var(--font-size-md);
   line-height: var(--line-height-snug);
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .hint-panel--practice .hint-panel-text {

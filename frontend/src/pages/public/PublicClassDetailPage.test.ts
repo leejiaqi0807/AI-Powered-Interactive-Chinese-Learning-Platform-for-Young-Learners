@@ -52,7 +52,7 @@ describe('PublicClassDetailPage', () => {
     expect(wrapper.get('h1').text()).toBe('Mandarin for Campus Life')
     expect(wrapper.text()).toContain('Campus scenarios for exchange students')
     expect(wrapper.get('[data-testid="pub-class-facts"]').text()).toBe(
-      'Study or exchange · Free · best after Unit 3 of Learn',
+      'Study or exchange · Free · Beginner · best after Unit 3 of Learn',
     )
     expect(wrapper.text()).not.toMatch(/teacher|verified|live session/i)
   })

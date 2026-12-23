@@ -1,6 +1,8 @@
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 
+import type { Page } from '@playwright/test'
+
 import { E2E_ACCOUNTS, E2E_PROVIDER_PORT, NEW_STUDENT_PASSWORD } from './accounts'
 import { useLocalSpeech } from './localSpeech'
 import {
@@ -244,6 +246,12 @@ test('a browser without speech recognition can complete a conversation and start
   await input.press('Enter')
   await expect(page.getByTestId('ai-talk-line')).toHaveText('你喝什么？')
   await expect(end).toBeDisabled()
+  // Leaving now would end the chat without a summary.
+  const leave = page.getByTestId('confirm-dialog')
+  await page.locator('.sidebar-nav').getByRole('link', { name: 'Home' }).click()
+  await expect(leave).toContainText('Leave your chat with Xiaomei?')
+  await leave.getByRole('button', { name: 'Keep talking' }).click()
+  await expect(page.getByTestId('ai-talk-line')).toHaveText('你喝什么？')
   const tools = page.locator('.ai-talk-tools')
   await tools.getByRole('button').first().click()
   await expect.poll(() => spoken.at(-1)).toBe('你喝什么？')
@@ -552,7 +560,9 @@ test('a synthetic voice turn can be cancelled and a failed recognition retried w
   const dock = page.locator('.ai-talk-voice-dock')
   await dock.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('ai-talk-listening')).toHaveCount(0)
-  await mic.click()
+  await page.getByTestId('ai-talk-type-instead').click()
+  await expect(page.locator('.ai-talk-type input')).toBeFocused()
+  await page.locator('.ai-talk-hint-action').click()
   await expect(page.locator('.ai-talk-type input')).toBeVisible()
   expect(sent).toHaveLength(0)
   await page.locator('.ai-talk-hint-action').click()
@@ -687,22 +697,58 @@ test('an answer stopped after it reached the model is not saved, and the next qu
   expect(items.map((item: { question: string }) => item.question)).toEqual([question])
 })
 
-test('a local video embed can hang up and restore keyboard focus without contacting the video provider', async ({
-  page,
-}) => {
+/** Offers live calls and replaces the video embed with a local one that reports `events` when a call starts. */
+async function stubLiveCalls(page: Page, events: string[]): Promise<void> {
   await page.route('**/api/v1/public/platform-settings', async (route) => {
     const response = await route.fetch()
     const json = await response.json()
     json.data.liveVideoDeploymentId = 'local-preview'
     await route.fulfill({ response, json })
   })
-  // Exercise the real call controls with an inert local implementation of the embed lifecycle.
+  await page.addInitScript((list) => Object.assign(globalThis, { liveCallEvents: list }), events)
   await page.route(/\/assets\/dist-[\w-]+\.js$/, (route) =>
     route.fulfill({
       contentType: 'application/javascript',
-      body: "customElements.define('tavus-embed',class extends HTMLElement {connectedCallback(){queueMicrotask(()=>this.dispatchEvent(new Event('tavus:ready')))} startConversation(){this.dispatchEvent(new Event('tavus:conversation-started'))} endConversation(){} })",
+      body: "customElements.define('tavus-embed',class extends HTMLElement {connectedCallback(){queueMicrotask(()=>this.dispatchEvent(new Event('tavus:ready')))} async startConversation(){for(const name of window.liveCallEvents)this.dispatchEvent(new Event('tavus:'+name))} endConversation(){} })",
     }),
   )
+}
+
+test('a live call that is refused, or has no microphone, says so and opens typing, and one ended at the other end is announced', async ({
+  page,
+}) => {
+  // What the real embed reports when Tavus answers a start with 402, 423, 429 or 503.
+  await stubLiveCalls(page, ['conversation-ended'])
+  await signIn(page, E2E_ACCOUNTS.student, '/student/ai/talk')
+  const reply = page.getByRole('textbox', { name: 'Your reply in Chinese' })
+  const callAgain = page.getByRole('button', { name: 'Try the microphone again' })
+  const alert = page.locator('.ai-talk').getByRole('alert')
+  await page.getByTestId('ai-talk-mic').click()
+  await expect(alert).toHaveText('Couldn’t connect to Xiaomei’s live call.')
+  await expect(page.locator('tavus-embed')).toHaveCount(0)
+  await expect(reply).toBeFocused()
+
+  // With the microphone blocked for the site the embed reports nothing at all.
+  await page.context().grantPermissions([], { origin: new URL(page.url()).origin })
+  await page.evaluate(() => Object.assign(globalThis, { liveCallEvents: [] }))
+  await callAgain.click()
+  await expect(alert).toContainText('Microphone blocked or not found.')
+  await expect(reply).toBeFocused()
+
+  await page.evaluate(() => Object.assign(globalThis, { liveCallEvents: ['conversation-started'] }))
+  await callAgain.click()
+  await expect(page.locator('.ai-talk-live-controls [role=status]')).toHaveText('Live with Xiaomei')
+  await expect(alert).toHaveCount(0)
+  await page.locator('tavus-embed').evaluate((embed) => embed.dispatchEvent(new Event('tavus:conversation-ended')))
+  await expect(page.getByTestId('toast')).toContainText('The live call has ended. Your conversation is kept.')
+  await expect(page.locator('tavus-embed')).toHaveCount(0)
+})
+
+test('a local video embed can hang up and restore keyboard focus without contacting the video provider', async ({
+  page,
+}) => {
+  // Exercise the real call controls with an inert local implementation of the embed lifecycle.
+  await stubLiveCalls(page, ['conversation-started'])
   const remote: string[] = []
   await page.route('https://**/*', (route) => {
     remote.push(new URL(route.request().url()).hostname)

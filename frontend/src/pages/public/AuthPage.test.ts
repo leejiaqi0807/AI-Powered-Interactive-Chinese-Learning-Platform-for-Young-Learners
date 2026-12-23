@@ -11,7 +11,8 @@ import type { UserRole } from '@/types/api'
 
 const { router, registerStudent } = vi.hoisted(() => ({
   registerStudent: vi.fn(),
-  router: { replace: vi.fn(), push: vi.fn() },
+  /** `enter` is the navigation after sign-in, which replaces this page in the history. */
+  router: { replace: vi.fn(), enter: vi.fn() },
 }))
 
 vi.mock('vue-router', async (importOriginal) => ({
@@ -85,13 +86,16 @@ async function submitRegistration(wrapper: VueWrapper): Promise<void> {
 }
 
 beforeEach(() => {
-  for (const mock of [auth.login, registerStudent, router.push, router.replace]) {
+  for (const mock of [auth.login, registerStudent, router.enter, router.replace]) {
     mock.mockReset()
   }
-  router.replace.mockImplementation(async (to: { path?: string; query?: Record<string, string> }) => {
-    if (to?.path) route.path = to.path
-    route.query = { ...(to?.query ?? {}) }
-  })
+  router.replace.mockImplementation(
+    async (to: string | { name?: string; path?: string; query?: Record<string, string> }) => {
+      if (typeof to === 'string' || to.name) return router.enter(to)
+      if (to?.path) route.path = to.path
+      route.query = { ...(to?.query ?? {}) }
+    },
+  )
   auth.loading = false
   auth.isAuthenticated = false
   auth.roles = []
@@ -141,7 +145,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
 
   it('only retries navigation without a login while the original session is active', async () => {
     signsInAs('STUDENT')
-    router.push.mockRejectedValue(new Error('Chunk load failed'))
+    router.enter.mockRejectedValue(new Error('Chunk load failed'))
     const wrapper = mountPage()
     await signIn(wrapper)
     await signIn(wrapper)
@@ -158,7 +162,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
   it('ignores a navigation rejection belonging to a previous session', async () => {
     signsInAs('STUDENT')
     const navigation = deferred<void>()
-    router.push.mockReturnValueOnce(navigation.promise)
+    router.enter.mockReturnValueOnce(navigation.promise)
     const wrapper = mountPage()
     await signIn(wrapper)
     setAccessToken('another-session')
@@ -208,7 +212,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     await wrapper.get('#auth-panel-signin form').trigger('submit')
     await flushPromises()
     expect(auth.login).toHaveBeenCalledWith(email, PASSWORD, false)
-    expect(router.push).toHaveBeenCalledWith('/student/home')
+    expect(router.enter).toHaveBeenCalledWith('/student/home')
   })
 
   it('signs in with the trimmed lower-case email, "Keep me signed in" off by default, then opens the role home', async () => {
@@ -220,7 +224,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
 
     expect(auth.login).toHaveBeenCalledWith('mei@example.com', PASSWORD, false)
     // Learners and admins sign in on the same page; each lands on their own home.
-    expect(router.push).toHaveBeenCalledWith('/admin/dashboard')
+    expect(router.enter).toHaveBeenCalledWith('/admin/dashboard')
   })
 
   it('returns to a safe redirect after signing in, and passes a ticked "Keep me signed in"', async () => {
@@ -232,7 +236,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     await signIn(wrapper)
 
     expect(auth.login).toHaveBeenCalledWith('mei@example.com', PASSWORD, true)
-    expect(router.push).toHaveBeenCalledWith('/student/ai')
+    expect(router.enter).toHaveBeenCalledWith('/student/ai')
   })
 
   it.each([
@@ -249,7 +253,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
 
       await signIn(wrapper)
 
-      expect(router.push).toHaveBeenCalledWith(home)
+      expect(router.enter).toHaveBeenCalledWith(home)
     },
   )
 
@@ -258,7 +262,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     const wrapper = mountPage()
     await signIn(wrapper)
     expect(wrapper.find('[data-testid="auth-error"]').exists()).toBe(false)
-    expect(router.push).not.toHaveBeenCalled()
+    expect(router.enter).not.toHaveBeenCalled()
   })
 
   it('says the email or password is incorrect, without saying which, and waits in the emptied password field', async () => {
@@ -274,7 +278,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('Mei@Example.com')
     expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe('')
     expect(document.activeElement).toBe(wrapper.get('#login-password').element)
-    expect(router.push).not.toHaveBeenCalled()
+    expect(router.enter).not.toHaveBeenCalled()
   })
 
   it('pauses sign-in for the minutes the server gives in Retry-After, keeping the ways out open', async () => {
@@ -496,7 +500,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
 
     await signIn(wrapper)
 
-    expect(router.push).toHaveBeenCalledWith('/student/ai')
+    expect(router.enter).toHaveBeenCalledWith('/student/ai')
   })
 
   it('starts with the address of the account whose session ended', () => {
@@ -539,7 +543,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
   it('restores dropped focus to Sign in when navigation fails after login', async () => {
     signsInAs('STUDENT')
     const navigation = deferred<void>()
-    router.push.mockReturnValueOnce(navigation.promise)
+    router.enter.mockReturnValueOnce(navigation.promise)
     const wrapper = mountPage(document.body)
     const password = wrapper.get<HTMLInputElement>('#login-password').element
     password.focus()
@@ -558,7 +562,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
       auth.roles = ['STUDENT']
       auth.isAuthenticated = true
     })
-    router.push.mockRejectedValueOnce(new Error('Chunk load failed'))
+    router.enter.mockRejectedValueOnce(new Error('Chunk load failed'))
     const wrapper = mountPage()
 
     await wrapper.get('#login-email').setValue('mei@example.com')
@@ -576,13 +580,13 @@ describe('AuthPage sign in (FRAUTH03)', () => {
 
     // Retrying with the checkbox now checked must re-authenticate with keepSignedIn = true.
     signsInAs('STUDENT')
-    router.push.mockResolvedValueOnce(undefined)
+    router.enter.mockResolvedValueOnce(undefined)
     await wrapper.get('#auth-panel-signin form').trigger('submit')
     await flushPromises()
 
     expect(auth.login).toHaveBeenCalledTimes(2)
     expect(auth.login).toHaveBeenLastCalledWith('mei@example.com', PASSWORD, true)
-    expect(router.push).toHaveBeenLastCalledWith('/student/home')
+    expect(router.enter).toHaveBeenLastCalledWith('/student/home')
   })
 })
 
@@ -740,7 +744,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     })
     // The automatic sign-in after sign-up keeps nothing after the browser closes (Keep me signed in defaults to off).
     expect(auth.login).toHaveBeenCalledWith('mei@example.com', PASSWORD, false)
-    expect(router.push).toHaveBeenCalledWith({ name: 'student-setup' })
+    expect(router.enter).toHaveBeenCalledWith({ name: 'student-setup' })
   })
 
   it('takes a new learner back to the class they came to join (a public class page sends its redirect)', async () => {
@@ -750,7 +754,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     await fillRegistration(wrapper)
     await submitRegistration(wrapper)
 
-    expect(router.push).toHaveBeenCalledWith('/student/classes/7')
+    expect(router.enter).toHaveBeenCalledWith('/student/classes/7')
   })
 
   it.each(['/admin/users', 'https://example.com/student/classes/7'])(
@@ -762,7 +766,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
       await fillRegistration(wrapper)
       await submitRegistration(wrapper)
 
-      expect(router.push).toHaveBeenCalledWith({ name: 'student-setup' })
+      expect(router.enter).toHaveBeenCalledWith({ name: 'student-setup' })
     },
   )
 
@@ -873,6 +877,23 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(wrapper.find('[data-testid="auth-notice"]').exists()).toBe(false)
   })
 
+  it('ends the sign-in pause of an address once it is registered', async () => {
+    auth.login.mockRejectedValue(apiError(429, { headers: { 'retry-after': '540' } }))
+    const wrapper = mountPage()
+    await wrapper.get('#auth-tab-signin').trigger('click')
+    await signIn(wrapper)
+    expect(wrapper.find('[data-testid="auth-locked"]').exists()).toBe(true)
+
+    auth.login.mockRejectedValue(apiError(500))
+    await wrapper.get('#auth-tab-register').trigger('click')
+    await fillRegistration(wrapper)
+    await submitRegistration(wrapper)
+    expect(wrapper.find('[data-testid="auth-locked"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="auth-notice"]').text()).toBe('Your account is ready. Sign in to continue.')
+    await wrapper.get('#login-password').setValue('Strong-pass-1')
+    expect(wrapper.get('[data-testid="login-submit"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('does not replace the registration view when its automatic sign-in was superseded', async () => {
     auth.login.mockRejectedValue(new CanceledError('The sign-in session has ended.'))
     const wrapper = mountPage()
@@ -881,7 +902,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(wrapper.get('#auth-panel-register').isVisible()).toBe(true)
     expect(wrapper.get('#auth-tab-register').attributes('aria-selected')).toBe('true')
     expect(wrapper.text()).not.toContain('Your account is ready. Sign in to continue.')
-    expect(router.push).not.toHaveBeenCalled()
+    expect(router.enter).not.toHaveBeenCalled()
   })
 
   it('keeps a newer login when an earlier registration finishes', async () => {
@@ -895,7 +916,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
       registration.resolve()
       await flushPromises()
       expect(auth.login).not.toHaveBeenCalled()
-      expect(router.push).not.toHaveBeenCalled()
+      expect(router.enter).not.toHaveBeenCalled()
     } finally {
       setAccessToken(null)
     }
@@ -926,7 +947,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     await flushPromises()
 
     expect(auth.login).not.toHaveBeenCalled()
-    expect(router.push).not.toHaveBeenCalled()
+    expect(router.enter).not.toHaveBeenCalled()
     expect(wrapper.get('#auth-tab-signin').attributes('aria-selected')).toBe('true')
   })
 
@@ -944,7 +965,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(registerStudent).toHaveBeenCalledWith(expect.objectContaining({ password: PASSWORD }))
     // The automatic sign-in after sign-up keeps nothing after the browser closes (Keep me signed in defaults to off).
     expect(auth.login).toHaveBeenCalledWith('mei@example.com', PASSWORD, false)
-    expect(router.push).toHaveBeenCalledWith({ name: 'student-setup' })
+    expect(router.enter).toHaveBeenCalledWith({ name: 'student-setup' })
   })
 
   it('ignores a canceled registration request without showing an error banner', async () => {
@@ -958,7 +979,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   })
 
   it('does not trigger sign-in fallback or wipe passwords when post-login navigation fails, and reuses the active session on retry', async () => {
-    router.push.mockRejectedValueOnce(new Error('Chunk load failed'))
+    router.enter.mockRejectedValueOnce(new Error('Chunk load failed'))
     const wrapper = mountPage()
     await fillRegistration(wrapper)
     await submitRegistration(wrapper)
@@ -968,15 +989,15 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(wrapper.find('[data-testid="register-error"]').exists()).toBe(true)
 
     // Retrying Create account after a failed navigation reuses the signed-in session without re-registering.
-    router.push.mockResolvedValueOnce(undefined)
+    router.enter.mockResolvedValueOnce(undefined)
     await submitRegistration(wrapper)
     expect(registerStudent).toHaveBeenCalledTimes(1)
     expect(auth.login).toHaveBeenCalledTimes(1)
-    expect(router.push).toHaveBeenLastCalledWith({ name: 'student-setup' })
+    expect(router.enter).toHaveBeenLastCalledWith({ name: 'student-setup' })
 
     auth.isAuthenticated = false
     auth.roles = []
-    router.push.mockRejectedValueOnce(new Error('Chunk load failed'))
+    router.enter.mockRejectedValueOnce(new Error('Chunk load failed'))
     await wrapper.get('#auth-tab-signin').trigger('click')
     await signIn(wrapper)
 
@@ -985,14 +1006,14 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   })
 
   it('offers sign-in for an already created account if another session took over before retry', async () => {
-    router.push.mockRejectedValueOnce(new Error('Chunk load failed'))
+    router.enter.mockRejectedValueOnce(new Error('Chunk load failed'))
     const wrapper = mountPage()
     await fillRegistration(wrapper)
     await submitRegistration(wrapper)
     setAccessToken('another-session')
     try {
       await submitRegistration(wrapper)
-      expect(router.push).toHaveBeenCalledOnce()
+      expect(router.enter).toHaveBeenCalledOnce()
       expect(registerStudent).toHaveBeenCalledOnce()
       expect(auth.login).toHaveBeenCalledOnce()
       expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('mei@example.com')

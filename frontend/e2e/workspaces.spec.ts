@@ -85,9 +85,14 @@ test('a missing lesson download after joining can be reopened without enrolling 
     if (request.method() === 'POST' && request.url().includes('/students/classes/1/join')) joins++
   })
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/assets/StudentClassLessonPage-*.js', (route) => route.abort('connectionreset'), { times: 1 })
+  const lessonDownload = '**/assets/StudentClassLessonPage-*.js'
+  await page.route(lessonDownload, (route) => route.abort('connectionreset'))
   await page.getByTestId('system-join').click()
-  await page.getByTestId('system-open-lesson').click()
+  const reopen = page.getByTestId('system-open-lesson')
+  await expect(reopen).toBeVisible()
+  await expect(page).not.toHaveURL(lesson)
+  await page.unroute(lessonDownload)
+  await reopen.click()
   await expect(page).toHaveURL(lesson)
   await expect(page.getByTestId('quiz-start')).toBeVisible()
   expect(joins).toBe(1)

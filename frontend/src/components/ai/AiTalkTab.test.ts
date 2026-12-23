@@ -177,6 +177,100 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     }
   })
 
+  it('says a call that broke off was cut off, not that it could not connect', async () => {
+    const wrapper = mountTalk(null, 'demo-deployment')
+    await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
+    await flushPromises()
+    const video = wrapper.get('tavus-embed').element
+    video.dispatchEvent(new CustomEvent('tavus:conversation-started'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Live with Xiaomei')
+    video.dispatchEvent(new CustomEvent('tavus:error', { detail: { code: 'CONVERSATION_ERROR' } }))
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'The live call was cut off. Your conversation is kept, and you can call again.',
+    )
+  })
+
+  /** The embed as it behaves when a start leads nowhere: the promise resolves and only events tell why. */
+  async function startLiveCall(during: (video: Element) => void = () => undefined) {
+    vi.useFakeTimers()
+    const wrapper = mountTalk(null, 'demo-deployment')
+    await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
+    await flushPromises()
+    const video = wrapper.get('tavus-embed').element
+    Object.assign(video, { startConversation: () => Promise.resolve(during(video)) })
+    video.dispatchEvent(new CustomEvent('tavus:ready'))
+    await vi.advanceTimersByTimeAsync(500)
+    return { wrapper, video }
+  }
+  const stateChange = (state: string) => new CustomEvent('tavus:state-change', { detail: { state } })
+  function stubMicrophone(state: PermissionState, kinds: MediaDeviceKind[] = ['audioinput']): void {
+    vi.stubGlobal('navigator', {
+      language: 'en',
+      permissions: { query: () => Promise.resolve({ state }) },
+      mediaDevices: { enumerateDevices: () => Promise.resolve(kinds.map((kind) => ({ kind }))) },
+    })
+  }
+
+  it('says a call the service refused could not connect instead of closing it without a word', async () => {
+    const { wrapper } = await startLiveCall((video) => {
+      video.dispatchEvent(stateChange('connecting'))
+      video.dispatchEvent(new CustomEvent('tavus:conversation-ended', { detail: { conversationId: '' } }))
+    })
+    expect(wrapper.find('tavus-embed').exists()).toBe(false)
+    expect(wrapper.get('[role="alert"]').text()).toContain('Couldn’t connect')
+    expect(wrapper.find('.ai-talk-type input').exists()).toBe(true)
+    expect(wrapper.emitted('toast')).toBeUndefined()
+  })
+
+  it('tells the learner that a running call has ended at the other end', async () => {
+    const { wrapper, video } = await startLiveCall((embed) => {
+      embed.dispatchEvent(stateChange('connecting'))
+      embed.dispatchEvent(new CustomEvent('tavus:conversation-started'))
+    })
+    expect(wrapper.get('.ai-talk-live-controls [role="status"]').text()).toBe('Live with Xiaomei')
+    video.dispatchEvent(new CustomEvent('tavus:conversation-ended'))
+    await flushPromises()
+    expect(wrapper.find('tavus-embed').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.emitted('toast')).toEqual([['The live call has ended. Your conversation is kept.']])
+  })
+
+  it.each([
+    ['blocked for this site', 'denied', ['audioinput']],
+    ['not plugged in', 'granted', ['audiooutput']],
+  ] as [string, PermissionState, MediaDeviceKind[]][])(
+    'explains a microphone that is %s and opens typing',
+    async (_, permission, kinds) => {
+      stubMicrophone(permission, kinds)
+      const { wrapper } = await startLiveCall()
+      expect(wrapper.find('tavus-embed').exists()).toBe(false)
+      expect(wrapper.get('[role="alert"]').text()).toContain('Microphone blocked or not found.')
+      expect(wrapper.find('.ai-talk-type input').exists()).toBe(true)
+    },
+  )
+
+  it('names a page that may not use the microphone, although the browser also reports it as blocked', async () => {
+    stubMicrophone('denied')
+    // The embed resolves the start first and sends this error a few frames later.
+    const { wrapper } = await startLiveCall((video) => {
+      const detail = { code: 'MICROPHONE_BLOCKED_BY_PAGE' }
+      setTimeout(() => video.dispatchEvent(new CustomEvent('tavus:error', { detail })), 50)
+    })
+    expect(wrapper.get('[role="alert"]').text()).toContain('Open this page in Chrome or Edge')
+  })
+
+  it('does not claim to be connecting while the video waits for its own start button', async () => {
+    stubMicrophone('prompt')
+    const { wrapper, video } = await startLiveCall()
+    const status = wrapper.get('.ai-talk-live-controls [role="status"]')
+    expect(status.text()).toBe('Not connected yet')
+    video.dispatchEvent(stateChange('connecting'))
+    await flushPromises()
+    expect(status.text()).toBe('Connecting to Xiaomei…')
+  })
+
   it('returns to typing if the video frame never becomes ready and ignores a late ready event', async () => {
     vi.useFakeTimers()
     const wrapper = mountTalk(null, 'demo-deployment')
@@ -528,6 +622,17 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(api.xiaomeiReply).toHaveBeenCalledOnce()
   })
 
+  it('tells the page while a chat with replies has no summary yet', async () => {
+    api.xiaomeiReply.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(replyWith('好的。'))
+    const wrapper = mountTalk()
+    const last = () => wrapper.emitted('chatting')?.at(-1)?.[0]
+    await typeAndSend(wrapper, '你好')
+    expect(last() ?? false).toBe(false)
+    await endAfterTwoReplies(wrapper, '你好')
+    expect(wrapper.emitted('chatting')?.map(([unfinished]) => unfinished)).toContain(true)
+    expect(last()).toBe(false)
+  })
+
   it('asks before switching scenario once the student has replied', async () => {
     api.xiaomeiReply.mockResolvedValue(replyWith('好的。'))
     const wrapper = mountTalk()
@@ -700,6 +805,46 @@ describe('AiTalkTab: what Xiaomei will remember (S7.14, S7.15)', () => {
 
   beforeEach(() => {
     api.xiaomeiReply.mockResolvedValue(replyWith('我也很好！'))
+  })
+
+  it('shows and forgets the notes before any reply, also while text replies are blocked', async () => {
+    api.xiaomeiMemory.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([PLAN_GOAL, FACT])
+    api.forgetXiaomeiNote.mockResolvedValueOnce([FACT])
+    const wrapper = mountTalk('limit')
+    const toggle = () => wrapper.get('[data-testid="ai-talk-notes"]')
+    expect(toggle().text()).toBe('What Xiaomei remembers')
+    expect(api.xiaomeiMemory).not.toHaveBeenCalled()
+
+    await toggle().trigger('click')
+    await flushPromises()
+    const panel = () => wrapper.get('[data-testid="ai-talk-memory"]')
+    expect(panel().get('[role="alert"]').text()).toContain('We couldn’t load what Xiaomei remembers.')
+    await buttonNamed(panel(), 'Try again').trigger('click')
+    await flushPromises()
+    expect(panel().find('[role="alert"]').exists()).toBe(false)
+    expect(notes(wrapper)).toEqual(['Travel to Shanghai (your plan)', 'Studies Chinese at school'])
+
+    await buttonNamed(panel(), 'Forget').trigger('click')
+    await flushPromises()
+    expect(api.forgetXiaomeiNote).toHaveBeenCalledWith(1)
+    expect(notes(wrapper)).toEqual(['Studies Chinese at school'])
+    expect(lastActionToast(wrapper)[0]).toBe('Xiaomei will forget this.')
+
+    await toggle().trigger('click')
+    expect(wrapper.find('[data-testid="ai-talk-memory"]').exists()).toBe(false)
+    expect(api.xiaomeiReply).not.toHaveBeenCalled()
+  })
+
+  it('does not carry a failed look at the notes over to the summary that shows them', async () => {
+    api.xiaomeiMemory.mockRejectedValueOnce(new Error('offline'))
+    api.xiaomeiSummary.mockResolvedValue({ ...summaryWith('再见！'), memory: [FACT] })
+    const wrapper = mountTalk()
+    await wrapper.get('[data-testid="ai-talk-notes"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="ai-talk-memory"]').text()).toContain('We couldn’t load')
+    await endAfterTwoReplies(wrapper, '我在学校学中文')
+    expect(notes(wrapper)).toEqual(['Studies Chinese at school'])
+    expect(memorySection(wrapper).find('[role="alert"]').exists()).toBe(false)
   })
 
   it('lists the plan goal and the facts with Forget, and says they stay in the learner’s own chats', async () => {
@@ -1242,6 +1387,18 @@ describe('AiTalkTab voice replies', () => {
 
     await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
     expect(status()).toBe('Listening… Click Send when you’re done, or Cancel.')
+  })
+
+  it('says nothing was heard beside the reply that was typed already', async () => {
+    const wrapper = mountTalk()
+    await wrapper.get('[data-testid="ai-talk-type-instead"]').trigger('click')
+    await wrapper.get('.ai-talk-type input').setValue('我想')
+    await buttonNamed(wrapper, 'Use the microphone').trigger('click')
+    FakeRecognition.started().onerror?.({ error: 'no-speech' })
+    FakeRecognition.started().stop()
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('我想')
+    expect(wrapper.get('[data-testid="ai-talk-not-heard"]').text()).toContain('We didn’t catch that.')
   })
 
   it('says nothing was heard when the stop button is pressed before anything was heard', async () => {

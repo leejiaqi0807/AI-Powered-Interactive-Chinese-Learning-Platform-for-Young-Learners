@@ -39,7 +39,7 @@
     <LevelCheckRunner
       v-else-if="phase.kind === 'checking'"
       :start-level="planSummary.level"
-      :paused="leaving"
+      :paused="leaveDialog.open"
       @progress="onProgress"
       @unavailable="phase = { kind: 'unavailable' }"
       @finished="finishCheck"
@@ -130,13 +130,15 @@
     </FocusFooter>
 
     <ConfirmDialog
-      :open="leaving"
-      :title="t('plan.retake.leaveTitle')"
+      :open="leaveDialog.open"
+      :busy="leaveDialog.busy"
+      :error="leaveDialog.error"
+      :title="leaveDialog.title"
       :message="planSummary ? t('plan.retake.leaveMessage', { level: t(LEVEL_KEYS[planSummary.level]) }) : ''"
       :confirm-label="t('plan.retake.leave')"
       :cancel-label="t('plan.retake.keepGoing')"
-      @confirm="leave"
-      @cancel="leaving = false"
+      @confirm="leaveDialog.onConfirm"
+      @cancel="leaveDialog.onCancel"
     />
   </div>
 </template>
@@ -160,6 +162,7 @@ import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
 import { planSubmission } from '@/components/plan/planGoalSubmission'
 import { ladderRung, LEVEL_CODE_KEYS, LEVEL_KEYS } from '@/components/plan/planLabels'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -177,8 +180,8 @@ import { ratioPercent } from '@/utils/format'
 
 /**
  * Retaking the level check from My learning plan (focus mode). It starts at the plan's level; the server verifies
- * the signed result and rebuilds the plan for a confirmed change (progress is kept). Leaving midway
- * asks first: the answers of this try are not saved and the level stays. The result leads with the level reached and
+ * the signed result and rebuilds the plan for a confirmed change (progress is kept). Leaving midway (also with
+ * Back) asks first: the answers of this try are not saved and the level stays. The result leads with the level reached and
  * what it means for the plan; back on the plan a changed level is confirmed.
  */
 const { toast, openPage } = usePageNavigation()
@@ -207,8 +210,19 @@ const stageRef = ref<HTMLElement | null>(null)
 const doneHeading = ref<HTMLElement | null>(null)
 const retake = planSubmission<AppLanguage>()
 const saveError = computed(() => (phase.value.kind === 'error' ? resolveApiError(phase.value.reason) : ''))
-const leaving = ref(false)
 const isUnmounted = useIsUnmounted()
+
+/** This try ends unsaved when the learner leaves now: at its questions, or after a save that did not get through. */
+const unsaved = computed(() => {
+  const current = phase.value
+  return current.kind === 'checking' || (current.kind === 'error' && !current.unconfirmed && current.restart === null)
+})
+const { leaveDialog, askToLeave } = useEditorLeaveGuard(
+  (route) => route.name === 'student-level-check',
+  computed(() => unsaved.value && (phase.value.kind !== 'checking' || Boolean(checkQuestion.value?.answered))),
+  computed(() => phase.value.kind === 'saving'),
+  () => t('plan.retake.leaveTitle'),
+)
 
 const progress = computed(() => {
   if (overview.loading.value || overview.error.value || !planSummary.value) return null
@@ -237,12 +251,12 @@ const outcome = computed(() => {
   const targetReached = rung > previous && rung >= ladderRung(before.targetLevel)
   return {
     title: t(rung > previous ? 'plan.retake.upTitle' : 'plan.retake.downTitle', { level }),
-    // A learner with every lesson done keeps the finished plan at the new level.
+    // Without a lesson to plan from the new level on, the learner keeps the plan they have at that level.
     lead: t(
       targetReached ? 'plan.retake.targetLead' : value.changed ? 'plan.retake.changedLead' : 'plan.retake.sameLead',
     ),
-    // That finished plan stays until more lessons are published, so there is no new goal to set.
-    canSetGoal: targetReached && value.changed,
+    // A finished path stays until more lessons are published, so there is no new goal to set.
+    canSetGoal: targetReached && !value.pathFinished,
   }
 })
 
@@ -282,12 +296,10 @@ function onProgress(count: number, total: number): void {
 
 function restartCheck(): void {
   retake.reset()
-  const shouldReloadPlan = phase.value.kind === 'error' && phase.value.restart === 'plan'
   phase.value = { kind: 'checking' }
   checkQuestion.value = null
-  if (shouldReloadPlan) {
-    void overview.clearAndReload()
-  }
+  // A plan can take a new level in another tab without a new id: a refused check may have started at the old one.
+  void overview.clearAndReload()
 }
 
 /** A new entry level changes the required path. Confirm that change before saving. */
@@ -305,7 +317,7 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
   if (base === undefined || phase.value.kind === 'saving') return
   const version = getAuthSessionVersion()
   const stillCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
-  leaving.value = false
+  leaveDialog.value.onCancel()
   const previouslyUnconfirmed = phase.value.kind === 'error' && phase.value.unconfirmed
   phase.value = { kind: 'saving' }
   try {
@@ -313,7 +325,7 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
       planApi.retake(sent, language, token, base, id),
     )
     if (version === getAuthSessionVersion()) {
-      // A finished plan keeps its path but takes the new level, which the hint rules follow.
+      // A plan that keeps its path still takes the new level, which the hint rules follow.
       if (saved.changed || saved.level !== planSummary.value?.level) invalidateHintSettings()
       // Even a same-level check replaces self-selection with assessed skills on the plan.
       notifyOtherTabs('study')
@@ -339,22 +351,8 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
 
 /** Once the server has saved the result, closing takes the learner back to the plan. */
 function close(): void {
-  const current = phase.value
-  if (current.kind === 'saving') return
-  // Nothing of this try is left to lose: it is saved (or may be), must start over anyway, or there is no plan.
-  const nothingToLose =
-    current.kind === 'done' ||
-    current.kind === 'unavailable' ||
-    current.kind === 'review' ||
-    (current.kind === 'error' && (current.unconfirmed || current.restart !== null)) ||
-    !planSummary.value
-  if (nothingToLose) openPage(planRoute.value)
-  else leaving.value = true
-}
-
-function leave(): void {
   if (phase.value.kind === 'saving') return
-  leaving.value = false
-  openPage({ name: 'student-plan' })
+  if (unsaved.value && planSummary.value) askToLeave({ name: 'student-plan' })
+  else openPage(planRoute.value)
 }
 </script>

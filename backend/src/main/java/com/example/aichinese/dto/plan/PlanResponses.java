@@ -358,7 +358,10 @@ public final class PlanResponses {
 
     // Level check retake
 
-    /** The new level; {@code changed} when the level (or Beginner 1 quick-review eligibility) changed and the plan was rebuilt. */
-    public record RetakeResult(MandarinLevel level, boolean changed) {
+    /**
+     * The new level; {@code changed} when the level (or Beginner 1 quick-review eligibility) changed and the plan was
+     * rebuilt. {@code pathFinished}: as on the plan, no new goal can be set until more lessons are published.
+     */
+    public record RetakeResult(MandarinLevel level, boolean changed, boolean pathFinished) {
     }
 }

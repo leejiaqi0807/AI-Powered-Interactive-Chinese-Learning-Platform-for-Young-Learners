@@ -131,7 +131,8 @@ const queues = computed<Queue[]>(() => {
       title: t('adminHome.queueClassDrafts'),
       count: value.classDrafts.count,
       empty: t('adminHome.noClassDrafts'),
-      to: { name: 'admin-classes', query: { type: 'CLASS', status: 'DRAFT' } },
+      // Without drafts the filtered list would be empty: the link then opens all classes.
+      to: { name: 'admin-classes', query: value.classDrafts.count ? { type: 'CLASS', status: 'DRAFT' } : {} },
       items: value.classDrafts.items.map((draft) => ({
         key: `class-${draft.id}`,
         title: draft.title,

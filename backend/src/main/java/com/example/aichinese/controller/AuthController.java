@@ -43,10 +43,11 @@ public class AuthController {
     public ApiResponse<LinkTokenResponse> registerStudent(
             @Valid @RequestBody RegisterStudentRequest request,
             HttpServletRequest httpRequest) {
-        publicAuthRequestLimiter.checkRegisterAllowed(clientIpResolver.resolve(httpRequest));
+        String clientIp = clientIpResolver.resolve(httpRequest);
+        publicAuthRequestLimiter.checkRegisterAllowed(clientIp);
         return ApiResponse.success(
                 "Student registered successfully.",
-                authService.registerStudent(request));
+                authService.registerStudent(request, clientIp));
     }
 
     @PostMapping("/login")

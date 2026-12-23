@@ -2,6 +2,7 @@ package com.example.aichinese.dto.auth;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
 import static com.example.aichinese.dto.DtoNormalization.strip;
+import static com.example.aichinese.dto.DtoNormalization.stripName;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import com.example.aichinese.dto.DtoNormalization;
@@ -35,7 +36,7 @@ public record AcceptAdminInviteRequest(
 
     public AcceptAdminInviteRequest {
         token = strip(token);
-        fullName = strip(fullName);
+        fullName = stripName(fullName);
         preferredLanguage = trimToNull(preferredLanguage);
     }
 

@@ -271,9 +271,9 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(done.findAll('.learn-done-week > span')).toHaveLength(7)
     expect(done.findAll('.learn-done-week > .is-reached')).toHaveLength(6)
     // One wrong answer: Open Revision on the left, Continue on the right.
-    expect(wrapper.get('.focus-footer-start a').text()).toBe('Open Revision')
+    expect(wrapper.get('[data-testid="lesson-revision"]').text()).toBe('Open Revision')
     expect(wrapper.get('.focus-footer-end [data-testid="lesson-continue"]').classes()).toContain('btn-primary')
-    await wrapper.get('.focus-footer-start a').trigger('click')
+    await wrapper.get('[data-testid="lesson-revision"]').trigger('click')
     await flushPromises()
     expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/practice/revision')
   })
@@ -409,6 +409,23 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.findAll('.learn-done-week > .is-reached')).toHaveLength(7)
   })
 
+  it.each([
+    ['locked again', 409, 'This lesson is still locked. Finish the lessons before it first.'],
+    ['taken off the path', 404, 'This lesson is not on the learning path.'],
+  ])('leads back to the path when the stop is %s while it is being taken', async (_, status, message) => {
+    api.lesson.mockResolvedValue(singleQuestionCheckpoint())
+    api.checkLesson.mockRejectedValueOnce({ response: { status, data: { message } } })
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain(message)
+    expect(wrapper.get('[data-testid="lesson-closed-back"]').text()).toBe('Go to Learn')
+    // Nothing here can be saved any more, so leaving asks nothing.
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+  })
+
   it('uses the same operation for a lost answer or result and starts a new operation on replay', async () => {
     api.lesson.mockResolvedValue(singleQuestionCheckpoint())
     api.checkLesson.mockRejectedValueOnce(new Error('Lost check response')).mockResolvedValue(answerCheck())
@@ -533,6 +550,45 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
 
     await wrapper.get('[data-testid="rank-up-keep-going"]').trigger('click')
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ name: 'student-learn' }))
+  })
+
+  it('shows the new rank on the way to Revision too', async () => {
+    const { wrapper, push } = await finishOneQuestionLesson(
+      lessonResult({ accuracy: 50, xp: xpResult({ rankUp: { rank: 2, rankXp: 100, nextRankXp: 200 } }) }),
+    )
+    await wrapper.get('[data-testid="lesson-revision"]').trigger('click')
+    expect(wrapper.get('[data-testid="rank-up"]').text()).toContain('You reached Rank 2 · ')
+    expect(push).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="rank-up-keep-going"]').trigger('click')
+    expect(push).toHaveBeenCalledExactlyOnceWith({ name: 'student-practice', params: { type: 'revision' } })
+  })
+
+  it('tells other tabs about a missed question, which waits in Revision even if the lesson is left', async () => {
+    const store = vi.spyOn(Storage.prototype, 'setItem')
+    api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(store.mock.calls.some(([, value]) => value.startsWith('progress:'))).toBe(true)
+  })
+
+  it('offers a new run when a checkpoint gained questions while it was answered', async () => {
+    const checkpoint = singleQuestionCheckpoint()
+    api.lesson.mockResolvedValue(checkpoint)
+    api.checkLesson.mockResolvedValue(answerCheck())
+    api.completeLesson.mockRejectedValueOnce({
+      response: { status: 400, data: { message: 'Answer or skip every question before you finish the lesson.' } },
+    })
+    const { wrapper } = await mountPage()
+    await skipToResult(wrapper)
+    expect(wrapper.get('[role="alert"]').text()).toContain('This checkpoint has new questions')
+    const grown = lessonPlay({ kind: 'CHECKPOINT', passPercent: 70 })
+    api.lesson.mockResolvedValue(grown)
+    await wrapper.get('[data-testid="lesson-restart"]').trigger('click')
+    await flushPromises()
+    expect(api.lesson).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.getComponent(QuestionStage).props('question').id).toBe(grown.questions[0]!.id)
   })
 
   it('goes straight back to the map when the lesson passed no rank', async () => {

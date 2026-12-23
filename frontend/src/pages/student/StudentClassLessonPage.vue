@@ -41,6 +41,7 @@
               :video="lesson.video"
               @watched="markWatched"
               @report="reporting = true"
+              @unavailable="checkVideo"
             />
             <DataNotice :error="videoProgressError" @retry="markWatched" />
           </div>
@@ -368,6 +369,17 @@ async function markWatched(): Promise<void> {
   } finally {
     if (markingVideo.value === stale) markingVideo.value = null
   }
+}
+
+/** The recording was refused: read the lesson again. The player keeps its error if the video itself is unchanged. */
+async function checkVideo(): Promise<void> {
+  const id = lessonId.value
+  const refused = lesson.value?.video?.streamPath
+  if (id === null || !refused) return
+  await resource.reload()
+  if (lessonId.value !== id || loadError.value || !lesson.value?.available) return
+  if (lesson.value.video?.streamPath === refused) return
+  showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
 }
 
 function onReportSent(): void {

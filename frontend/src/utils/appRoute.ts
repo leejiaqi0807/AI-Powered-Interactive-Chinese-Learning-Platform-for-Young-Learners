@@ -46,6 +46,11 @@ export function normalizeAppRoute(path: string | null): string | null {
   return resolveAppRoute(path)?.path ?? null
 }
 
+/** Whether the page of a safe in-app path is only for someone signed in. */
+export function needsAccount(path: string | null): boolean {
+  return Boolean(resolveAppRoute(path)?.resolved.meta.roles?.length)
+}
+
 /**
  * Returns a safe redirect when any granted role can open it. Without an accessible target, the first role determines
  * the account's home, in the order returned by the server.

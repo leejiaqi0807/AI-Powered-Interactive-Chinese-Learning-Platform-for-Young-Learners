@@ -38,12 +38,22 @@ const PHONE_GROUPS = `${SEP}?${DIGIT}{3,4}${SEP}?(?:${DIGIT}{4}|(?<![.．])${DIG
 const INTERNATIONAL =
   `[+＋]${DIGIT}{1,3}${SEP}?(?:[(（][0０][)）]${SEP}?)?` +
   `(?:(?:[(（]${DIGIT}{1,4}[)）]|${DIGIT}{1,4})${PHONE_GROUPS}|${DIGIT}{4}${SEP}?${DIGIT}{4})`
+// Learners practise counting: 100000000, or at least three round numbers or years ("100 200 300", "2024 2025 2026").
+// Four other digits after the list are the end of a phone number ("60 10 300 4567"). A number matches COUNTED in one way
+// only and the list is bounded; matched in a lookahead, it is taken whole or not at all, as Java's possessive one is.
+const COUNTED =
+  `(?:(?![0０])${DIGIT}(?:[0０]+|(?![0０])${DIGIT}[0０]{2,})` +
+  `|(?:[1１][9９]|[2２][0０])(?![0０]{2})${DIGIT}{2})(?!${DIGIT})`
+const NUMBERS =
+  `(?![0０])${DIGIT}{1,3}[0０]{6,}(?!${DIGIT})` +
+  `|(?=(${COUNTED}(?:[\\p{Zs}\\t]+${COUNTED}){2,60}))\\2(?!${SEP}(?!${COUNTED})${DIGIT}{4}(?!${DIGIT}))`
+/** Group 1 is a number or a list of them, which stays as it is. */
 const PHONE_PATTERN = new RegExp(
-  `(?<![A-Za-z${DIGIT}+＋])(?:` +
+  `(?<![A-Za-z${DIGIT}+＋])(?:(${NUMBERS})|(?:` +
     INTERNATIONAL +
     `|(?:[(（]${DIGIT}{2,4}[)）]|${DIGIT}{2,4})${PHONE_GROUPS}` +
     `|[689６８９]${DIGIT}{3}${SEP}${DIGIT}{4}` +
-    `)(?:[xX]${DIGIT}{1,6})?(?![A-Za-z${DIGIT}])`,
+    `)(?:[xX]${DIGIT}{1,6})?(?![A-Za-z${DIGIT}]))`,
   'gu',
 )
 
@@ -54,7 +64,9 @@ export function redactPersonalData(text: string): string {
   let clean = text.replace(/(?![\t\n\r])[\p{Cc}\p{Cf}\p{Cs}]/gu, '')
   if (clean.includes('@') || clean.includes('＠')) clean = clean.replace(EMAIL_PATTERN, EMAIL_PLACEHOLDER)
   if (!/\p{Nd}/u.test(clean)) return clean
-  return clean.replace(NRIC_PATTERN, ID_NUMBER_PLACEHOLDER).replace(PHONE_PATTERN, PHONE_PLACEHOLDER)
+  return clean
+    .replace(NRIC_PATTERN, ID_NUMBER_PLACEHOLDER)
+    .replace(PHONE_PATTERN, (match, counted?: string) => (counted === undefined ? PHONE_PLACEHOLDER : match))
 }
 
 /** Recognize complete identifiers before applying the transport limit. */

@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
-import { deferred } from '@/test/helpers'
+import { buttonNamed, deferred } from '@/test/helpers'
 
 const api = vi.hoisted(() => ({ chatStream: vi.fn(), report: vi.fn(), chatHistory: vi.fn(), clearChats: vi.fn() }))
 
@@ -56,6 +56,16 @@ async function openHistory(wrapper: ReturnType<typeof mountAsk>) {
 describe('AiAskTab (Ask SparkBot)', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
+  })
+
+  it('puts a quick start before the sentence already typed, and swaps one quick start for another', async () => {
+    const wrapper = mountAsk()
+    const box = () => wrapper.get('textarea').element.value
+    await wrapper.get('textarea').setValue('我昨天去了学校')
+    await buttonNamed(wrapper, 'Check a sentence').trigger('click')
+    expect(box()).toBe('Check my sentence: 我昨天去了学校')
+    await buttonNamed(wrapper, 'Explain grammar').trigger('click')
+    expect(box()).toBe('Explain this grammar: 我昨天去了学校')
   })
 
   afterEach(() => {
@@ -393,10 +403,13 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(api.chatStream.mock.calls[1]?.[0].sessionId).toBeUndefined()
   })
 
-  it('recovers a question for explicit retry when a different tab erased the conversation', async () => {
+  it.each([
+    ['before the stream opens', 404],
+    ['in the open stream', undefined],
+  ])('recovers a question for explicit retry when another tab erased the conversation %s', async (_case, status) => {
     api.chatStream
       .mockResolvedValueOnce({ sessionId: 9, chatMessageId: 55, aiResponse: 'First answer', status: 'SUCCESS' })
-      .mockRejectedValueOnce({ response: { status: 404, data: { message: 'AI chat session was not found.' } } })
+      .mockRejectedValueOnce({ response: { status, data: { message: 'AI chat session was not found.' } } })
       .mockResolvedValueOnce({ sessionId: 10, chatMessageId: 62, aiResponse: 'Fresh answer', status: 'SUCCESS' })
     const wrapper = mountAsk()
     await askQuestion(wrapper, 'First question')

@@ -109,6 +109,21 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     int deleteUnread(@Param("userId") Long userId, @Param("targetType") String targetType,
             @Param("targetId") Long targetId, @Param("title") String title);
 
+    /** The same for everyone but {@code exceptUserId}: the admins' notices about a record that needs nothing more. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from Notification n where n.targetType = :targetType and n.targetId = :targetId"
+            + " and n.notificationStatus = UNREAD and (:exceptUserId is null or n.user.id <> :exceptUserId)")
+    int deleteUnreadOfOthers(@Param("targetType") String targetType, @Param("targetId") Long targetId,
+            @Param("exceptUserId") Long exceptUserId);
+
+    /** Unread notices of one kind, such as a reminder that is no longer true or is sent again. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from Notification n where n.user.id in :userIds and n.notificationType = :type"
+            + " and n.notificationStatus = UNREAD")
+    int deleteUnreadOfType(@Param("userIds") Collection<Long> userIds, @Param("type") NotificationType type);
+
+    boolean existsByUserIdAndTargetTypeAndTargetIdAndTitle(Long userId, String targetType, Long targetId, String title);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Notification n where n.id in :ids")
     int deleteByIdIn(@Param("ids") Collection<Long> ids);

@@ -137,6 +137,37 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.find('[data-testid="checkpoint-start"]').exists()).toBe(false)
   })
 
+  it('names what blocks a checkpoint outside its own level', async () => {
+    const path = learnPath()
+    const [first, ...rest] = path.levels
+    const units = first!.units.map((unit) => ({ ...unit, state: 'DONE' as const }))
+    const locked = { ...first!.checkpoint!, state: 'LOCKED' as const }
+    api.path.mockResolvedValue({
+      ...path,
+      levels: [{ ...first!, units, checkpoint: { ...locked, unlockAfterUnit: 7 } }, ...rest],
+    })
+    const unit = await mountPage()
+    expect(unit.get('[data-testid="checkpoint"]').text()).toContain('Finish Unit 7 to unlock')
+    api.path.mockResolvedValue({
+      ...path,
+      levels: [{ ...first!, units, checkpoint: { ...locked, unlockAfterUnit: null } }, ...rest],
+    })
+    const gate = await mountPage()
+    expect(gate.get('[data-testid="checkpoint"]').text()).toContain('Pass the earlier checkpoint first')
+  })
+
+  it('says that a unit waits for the checkpoint before its level', async () => {
+    const path = learnPath()
+    const [first, ...rest] = path.levels
+    const [current, next] = first!.units
+    api.path.mockResolvedValue({
+      ...path,
+      levels: [{ ...first!, units: [current!, { ...next!, unlockAfterUnit: null }] }, ...rest],
+    })
+    const wrapper = await mountPage()
+    expect(wrapper.get('#learn-unit-2 .learn-banner-note').text()).toBe('Pass the earlier checkpoint first')
+  })
+
   it('uses the singular for a checkpoint with one question', async () => {
     const path = learnPath()
     const [first, ...rest] = path.levels
@@ -412,6 +443,18 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.get('[data-testid="daily-goal"] .learn-goal-hint').text()).toBe('10 XP to go today.')
     expect(wrapper.get('[data-testid="checkpoint"]').classes()).toContain('is-available')
     expect(wrapper.get('.learn-path-header h2').text()).toBe('HSK 1 (Basic)')
+
+    // Level 2 is withdrawn: the checkpoint opens the level that is on the path, or finishes it.
+    const available = { ...level1!, units, checkpoint: { ...level1!.checkpoint!, state: 'AVAILABLE' as const } }
+    for (const [levels, title, text] of [
+      [[available, { ...second!, level: 3, hskLevel: 3 }], 'to unlock HSK 3', 'to open HSK 3.'],
+      [[available], 'to finish the path', 'to finish the path.'],
+    ] as const) {
+      api.path.mockResolvedValue({ ...path, nextLesson: null, levels: [...levels] })
+      const page = await mountPage()
+      expect(page.get('[data-testid="checkpoint"] h3').text()).toBe(`Pass the checkpoint ${title}`)
+      expect(page.get('[data-testid="next-goal"]').text()).toContain(`Pass it with 70% or more ${text}`)
+    }
     expect(wrapper.get('.learn-path-header').text()).toContain('Unit 2')
   })
 

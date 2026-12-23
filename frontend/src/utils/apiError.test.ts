@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { apiFieldErrors, hasServerMessage, isNetworkError, resolveApiError } from './apiError'
+import { SERVER_MESSAGE } from './serverMessages'
 
 describe('resolveApiError', () => {
   it('uses sanitized backend messages before generic fallbacks', () => {
@@ -12,6 +13,22 @@ describe('resolveApiError', () => {
         },
       }),
     ).toBe('Please upload a smaller file.')
+  })
+
+  it('says which rule of a form was broken when that message is known, and nothing technical otherwise', () => {
+    const refused = (fieldErrors: Record<string, string[]>) => ({
+      response: { status: 400, data: { message: SERVER_MESSAGE.VALIDATION_FAILED, fieldErrors } },
+    })
+    const pinyin = { 'keyPhrases.0.pinyin': ['Pinyin is required for every key phrase.'] }
+    expect(resolveApiError(refused({ size: ['must be less than or equal to 50'], ...pinyin }))).toBe(
+      'Pinyin is required for every key phrase.',
+    )
+    expect(resolveApiError(refused({ size: ['must be less than or equal to 50'] }))).toBe(
+      SERVER_MESSAGE.VALIDATION_FAILED,
+    )
+    document.documentElement.lang = 'zh-CN'
+    expect(resolveApiError(refused(pinyin))).toBe('每条重点短语都必须填写拼音。')
+    document.documentElement.lang = 'en'
   })
 
   it('maps timeout, cancellation, and network failures to learner-friendly messages', () => {

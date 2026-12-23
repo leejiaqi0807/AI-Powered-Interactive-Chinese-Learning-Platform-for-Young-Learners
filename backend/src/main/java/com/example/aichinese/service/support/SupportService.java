@@ -194,6 +194,7 @@ public class SupportService {
                 }
                 requireUnchanged(request, expectedUpdatedAt);
                 request.markSolved(SupportClosedBy.REQUESTER, LocalDateTime.now());
+                withdrawAdminNotices(request);
                 auditLogService.record(owner, "SUPPORT_REQUEST_SOLVED", target(request), null,
                         "The learner closed request #" + number + ".");
             }
@@ -359,8 +360,15 @@ public class SupportService {
         return "/student/support?request=" + request.getNumber();
     }
 
+    /** Answered or closed, the request leaves the queue, and with it the admins' unread notices about it. */
+    private void withdrawAdminNotices(SupportRequest request) {
+        User requester = request.getRequester();
+        notificationService.withdrawAdminTask(TARGET_TYPE, request.getId(), requester == null ? null : requester.getId());
+    }
+
     private void publishAnswer(SupportRequest request) {
         request.recordSupportReply(LocalDateTime.now());
+        withdrawAdminNotices(request);
         if (request.getRequester() != null) {
             notificationService.safeCreateNotification(request.getRequester(),
                     NotificationService.draft(NotificationType.SUPPORT_REQUEST, "Support replied",
@@ -437,6 +445,7 @@ public class SupportService {
         boolean waiting = request.getStatus() == SupportRequestStatus.OPEN;
         request.markSolved(SupportClosedBy.SUPPORT, LocalDateTime.now());
         requestRepository.flush();
+        withdrawAdminNotices(request);
         // The page promised the learner a reply and a notification. A visitor's request (often a repeat) ends quietly.
         if (waiting && request.getRequester() != null) {
             notificationService.safeCreateNotification(request.getRequester(), closedWithoutReplyDraft(request));
@@ -462,9 +471,15 @@ public class SupportService {
         }
         request.reopen(LocalDateTime.now());
         requestRepository.flush();
-        // An undone close must not leave the learner told that nobody will answer.
-        if (request.getRequester() != null) {
-            notificationRepository.deleteUnread(request.getRequester().getId(), TARGET_TYPE, requestId, CLOSED_TITLE);
+        // An undone close must not leave the learner told that nobody will answer: the notice goes, or, once it was
+        // read, another one says that the request is open again. An answered request closed without a notice.
+        User requester = request.getRequester();
+        if (requester != null
+                && notificationRepository.deleteUnread(requester.getId(), TARGET_TYPE, requestId, CLOSED_TITLE) == 0
+                && request.getStatus() == SupportRequestStatus.OPEN
+                && notificationRepository.existsByUserIdAndTargetTypeAndTargetIdAndTitle(
+                        requester.getId(), TARGET_TYPE, requestId, CLOSED_TITLE)) {
+            notificationService.safeCreateNotification(requester, reopenedDraft(request));
         }
         auditLogService.record(agent, "SUPPORT_REQUEST_REOPENED", target(request), null,
                 "Support reopened request #" + request.getNumber() + ".");
@@ -612,6 +627,13 @@ public class SupportService {
         return NotificationService.draft(NotificationType.SUPPORT_REQUEST, CLOSED_TITLE,
                 "Support closed request #" + request.getNumber() + " without a new reply."
                         + " Send a new request if you still need help.",
+                TARGET_TYPE, request.getId(), learnerPath(request));
+    }
+
+    /** Support opened a request again that the learner knows as closed. */
+    public static Notification reopenedDraft(SupportRequest request) {
+        return NotificationService.draft(NotificationType.SUPPORT_REQUEST, "Support request reopened",
+                "Request #" + request.getNumber() + " is open again. We will let you know here when support replies.",
                 TARGET_TYPE, request.getId(), learnerPath(request));
     }
 

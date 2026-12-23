@@ -26,6 +26,18 @@ describe('redactPersonalData', () => {
     ).toBe('Mail [EMAIL].\nCall [PHONE].\tIC [ID_NUMBER].')
   })
 
+  it.each(['10 ', '2000 ', '1900\t', '2010  ', '1200 ', '900 9000 '])(
+    'handles a long list of "%s" linearly',
+    (number) => {
+      for (const end of ['', '5', '4567', 'x']) {
+        const started = performance.now()
+        redactPersonalData(number.repeat(3_000) + end)
+        expect(performance.now() - started).toBeLessThan(1_000)
+      }
+      expect(redactPersonalData(number.repeat(3_000) + 'x')).toBe(number.repeat(3_000) + 'x')
+    },
+  )
+
   it('handles long repeated dot-label chains linearly', () => {
     const pathological = `a@${'a.'.repeat(3_000)}!`
     const started = performance.now()

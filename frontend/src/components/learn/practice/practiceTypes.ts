@@ -12,6 +12,8 @@ export interface RunTally {
    * skip whose audio did not play.
    */
   readonly revisionItems: number
+  /** An answer whose check was never confirmed was changed: the server may have put that item on the list as well. */
+  readonly unsure: boolean
 }
 
 /** What a practice player sends when a run finishes. */

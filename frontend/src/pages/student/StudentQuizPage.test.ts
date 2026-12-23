@@ -893,6 +893,15 @@ describe('StudentQuizPage', () => {
     expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 1 of 2')
   })
 
+  it('leads a learner who left the class to Find classes instead of trying again', async () => {
+    api.startQuiz.mockRejectedValueOnce({
+      response: { status: 409, data: { message: 'Join this class to open its lessons.' } },
+    })
+    const { wrapper } = await mountQuiz()
+    expect(wrapper.find('.state-panel button').exists()).toBe(false)
+    expect(wrapper.get('.state-panel a').attributes('href')).toBe('/student/classes/find')
+  })
+
   it('says in the footer when the quiz could not be submitted, and submits again from there (S11.26)', async () => {
     api.startQuiz.mockResolvedValue(answeredSession())
     api.submitQuiz.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(result)
@@ -1225,6 +1234,109 @@ describe('StudentQuizPage', () => {
     await pendingNav
 
     expect(router.currentRoute.value.name).toBe('student-classes')
+  })
+
+  it.each(['choose', 'type', 'submit', 'hint', 'reload'])(
+    'closes an attempt that was discarded in another tab when the learner goes to %s',
+    async (action) => {
+      const gone = { response: { status: 404, data: { message: 'Quiz attempt was not found.' } } }
+      api.saveAnswer.mockRejectedValue(gone)
+      api.submitQuiz.mockRejectedValue(gone)
+      api.hint.mockRejectedValue(gone)
+      api.attemptState.mockRejectedValue(gone)
+      if (action === 'submit') api.startQuiz.mockResolvedValue(answeredSession())
+      if (action === 'type') api.startQuiz.mockResolvedValue(typedSession())
+      if (action === 'hint') useMode('ON_REQUEST')
+      const { wrapper, router } = await mountQuiz()
+
+      if (action === 'choose') await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
+      if (action === 'hint') await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
+      if (action === 'submit') await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+      if (action === 'type') {
+        await wrapper.get('#answer-1').setValue('我叫')
+        await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+      }
+      if (action === 'reload') {
+        api.saveAnswer.mockRejectedValue({ response: { status: 409 } })
+        await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
+        await flushPromises()
+        await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
+      }
+      await flushPromises()
+
+      const discarded = wrapper.get('[data-testid="quiz-discarded"]')
+      expect(discarded.text()).toContain('Attempt discarded')
+      expect(discarded.text()).toContain('Your answers in this attempt were not saved.')
+      expect(discarded.get('a').attributes('href')).toBe('/student/classes/7/lessons/11')
+      expect(wrapper.text()).not.toContain('Quiz attempt was not found.')
+
+      // Nothing is left to save, so × goes straight to the lesson.
+      await wrapper.get('[data-testid="focus-close"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('student-class-lesson')
+    },
+  )
+
+  it.each([
+    [404, 'Lesson was not found.'],
+    [400, 'Question does not belong to this quiz.'],
+    [409, 'This class is archived. Its lessons are read-only.'],
+  ])(
+    'offers to read the attempt again after a refusal with %i, then the way out when that is refused',
+    async (status, message) => {
+      const refusal = { response: { status, data: { message } } }
+      api.saveAnswer.mockRejectedValue(refusal)
+      api.attemptState.mockResolvedValueOnce(answeredSession()).mockRejectedValueOnce(refusal)
+      const { wrapper } = await mountQuiz()
+      await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
+      await flushPromises()
+      // The saved answers are back and the attempt goes on.
+      expect(wrapper.get('[data-testid="quiz-option-101"]').attributes('aria-checked')).toBe('true')
+      expect(wrapper.find('[data-testid="quiz-reload"]').exists()).toBe(false)
+
+      await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('This quiz could not be loaded')
+      expect(wrapper.find('[data-testid="quiz-option-101"]').exists()).toBe(false)
+      expect(wrapper.get('a[href="/student/classes"]').text()).toBe('Classes')
+    },
+  )
+
+  it('continues with an activity still to do when another tab finished one during the quiz', async () => {
+    api.startQuiz.mockResolvedValue(answeredSession())
+    const activities = lesson().activities
+    api.lesson.mockResolvedValueOnce(lesson({ activities: activities.map((item) => ({ ...item, done: false })) }))
+    api.submitQuiz.mockResolvedValue(result)
+    const { wrapper } = await mountQuiz()
+    const details = deferred<StudentLesson>()
+    api.lesson.mockReturnValueOnce(details.promise)
+
+    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Continue: Classmate Phrases')
+
+    details.resolve(lesson())
+    await flushPromises()
+    expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Continue: Match the Answers')
+  })
+
+  it('offers to load the lesson again when neither read of it reached the result', async () => {
+    api.startQuiz.mockResolvedValue(answeredSession())
+    api.submitQuiz.mockResolvedValue(result)
+    api.lesson.mockReturnValueOnce(deferred<StudentLesson>().promise).mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('This lesson could not be loaded')
+
+    api.lesson.mockResolvedValueOnce(lesson())
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Retake quiz')
   })
 
   it('ignores a stale submit response whose attemptId does not match the active session', async () => {

@@ -115,7 +115,7 @@
             </div>
             <div class="admin-ai-said admin-ruled">
               <h3 class="admin-meta">{{ t(snapshotLabels.answer) }}</h3>
-              <p>{{ selected.aiResponseSnapshot || t('adminAi.notAttached') }}</p>
+              <p>{{ reportAnswer(selected) || t('adminAi.notAttached') }}</p>
             </div>
             <div v-if="selected.description" class="admin-ai-said admin-ruled">
               <h3 class="admin-meta">{{ t('adminAi.studentNote') }}</h3>
@@ -236,11 +236,11 @@ import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import type { AdminAiResponseReportResponse } from '@/types/ai'
 import type { AiFeatureKey } from '@/types/api'
 import { accountName } from '@/utils/accountName'
-import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
-import { reportPrompt } from '@/utils/reportPrompt'
+import { reportAnswer, reportPrompt } from '@/utils/reportSnapshot'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -433,6 +433,8 @@ async function decide(decision: Decision): Promise<void> {
         if (saved?.id === report.id && saved.status === decision && saved.reviewerNote === reviewerNote)
           reviewed = saved
       }
+      // Deleted with its learner's account: the note has nowhere to go.
+      if (!isStale() && apiErrorStatus(reason) === 404) clearDraft(report.id)
       if (!isStale() && !reviewed && selectedId.value === report.id) decisionFailure.value = { reason }
     }
 

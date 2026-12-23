@@ -49,7 +49,21 @@
         :ruled-out="hint.ruledOut.value"
       />
 
-      <p v-if="actionError" class="callout is-danger" role="alert">{{ actionError }}</p>
+      <!-- A unit that came back meanwhile adds its questions: only a new run can answer them. -->
+      <div v-if="questionsAdded" class="callout is-danger" role="alert">
+        <span>{{ t('learn.checkpointChanged') }}</span>
+        <button class="btn btn-secondary btn-sm" type="button" data-testid="lesson-restart" @click="tryAgain">
+          {{ t('learn.tryAgain') }}
+        </button>
+      </div>
+      <!-- A unit joined or left the path meanwhile, so this stop is locked or gone: nothing more can be answered. -->
+      <div v-else-if="closedMeanwhile" class="callout is-danger" role="alert">
+        <span>{{ actionError }}</span>
+        <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-learn' }" data-testid="lesson-closed-back">
+          {{ t('learn.backToPath') }}
+        </RouterLink>
+      </div>
+      <p v-else-if="actionError" class="callout is-danger" role="alert">{{ actionError }}</p>
     </div>
 
     <FocusFooter v-if="result">
@@ -57,7 +71,9 @@
         <RouterLink
           v-if="result.accuracy < 100"
           class="btn btn-secondary btn-lg"
-          :to="{ name: 'student-practice', params: { type: 'revision' } }"
+          :to="REVISION"
+          data-testid="lesson-revision"
+          @click.capture="openRevision"
         >
           {{ t('common.openRevision') }}
         </RouterLink>
@@ -72,7 +88,7 @@
         >
           {{ t('learn.continue') }}
         </button>
-        <button v-if="!result.passed" class="btn btn-primary btn-lg" type="button" @click="resetRun">
+        <button v-if="!result.passed" class="btn btn-primary btn-lg" type="button" @click="tryAgain">
           {{ t('learn.tryAgain') }}
         </button>
       </template>
@@ -126,14 +142,14 @@
       :rank-up="result.xp.rankUp"
       :streak="result.xp.currentStreak"
       source="lesson"
-      @close="goToPath"
+      @close="leaveResult"
     />
 
     <ConfirmDialog
       :open="leaveDialog.open"
       :busy="leaveDialog.busy"
       :error="leaveDialog.error"
-      :title="t('learn.leaveLessonTitle')"
+      :title="leaveDialog.title"
       :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveLessonMessage')"
       :confirm-label="t('learn.leave')"
       :cancel-label="t('learn.keepGoing')"
@@ -165,6 +181,7 @@ import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
+import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { useRecordById } from '@/composables/useResource'
 import { learnBundle } from '@/plugins/learnMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
@@ -172,6 +189,7 @@ import { hasServerMessage } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
+import { isPlainClick } from '@/utils/plainClick'
 import { parseRecordId } from '@/utils/recordId'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -183,7 +201,8 @@ import { finishedLessonState } from './finishedLesson'
  * A Learn lesson in focus mode: one question at a time (the footer names the keys, and offers SparkBot's hint once the
  * learner is stuck), the verdict straight after each answer (checked on the server), a last ungraded step to say a
  * phrase from the lesson aloud, and then the completion moment: the seal, the XP earned and accuracy, the streak, what
- * unlocked and any new badge. Continue goes back to the map, through the rank-up dialog when the lesson passed a rank.
+ * unlocked and any new badge. Continue goes back to the map and Open Revision to the missed questions, through the
+ * rank-up dialog when the lesson passed a rank.
  */
 const route = useRoute()
 const { t } = useLocalMessages({ learn: learnBundle })
@@ -235,6 +254,7 @@ const {
   savingResult,
   resultUnconfirmed,
   actionError,
+  actionErrorReason,
   sameSession,
   hasProgress,
   question,
@@ -255,6 +275,8 @@ const {
     lessonId.value === null ? Promise.resolve(null) : learnApi.completeLesson(lessonId.value, sent, key),
   t,
   onChecked: (current, verdict) => {
+    // It waits in Revision from now on, whether or not the lesson is finished.
+    if (!verdict.correct && !uncounted.value) notifyOtherTabs('progress')
     if (!isCheckpoint.value) sayPhrase.value = phraseOf(current, verdict) ?? sayPhrase.value
   },
   onLastQuestion: async () => {
@@ -269,10 +291,16 @@ const {
       : learnApi.hint(lessonId.value, id, lesson.data.value),
 })
 
+const closedMeanwhile = computed(() =>
+  [SERVER_MESSAGE.LESSON_LOCKED, SERVER_MESSAGE.LESSON_OFF_PATH].some((message) =>
+    hasServerMessage(actionErrorReason.value, message),
+  ),
+)
 const { leaveDialog, askToLeave } = useEditorLeaveGuard(
   (target) => target.name === 'student-learn-lesson' && parseRecordId(target.params.lessonId) === lessonId.value,
-  computed(() => !result.value && hasProgress()),
+  computed(() => !result.value && hasProgress() && !closedMeanwhile.value),
   savingResult,
+  () => t('learn.leaveLessonTitle'),
 )
 const leaving = computed(() => leaveDialog.value.open)
 
@@ -295,7 +323,7 @@ async function finishSayStep(): Promise<void> {
 
 // The result screen
 
-/** The rank-up dialog is open: the lesson took the learner past a rank, and Keep going goes on to the map. */
+/** The rank-up dialog is open: the lesson took the learner past a rank, and Keep going goes on where they were going. */
 const rankingUp = ref(false)
 
 function resetRun(): void {
@@ -309,19 +337,36 @@ function resetRun(): void {
 
 watch(lessonId, resetRun)
 
+const REVISION = { name: 'student-practice', params: { type: 'revision' } }
+const toRevision = ref(false)
+
 /** Continue: back to the map, which says what the lesson earned and unlocked; first the rank-up when there is one. */
 function finish(): void {
-  if (result.value?.xp.rankUp && !rankingUp.value) {
-    rankingUp.value = true
-    return
-  }
-  goToPath()
+  toRevision.value = false
+  if (result.value?.xp.rankUp && !rankingUp.value) rankingUp.value = true
+  else leaveResult()
 }
 
-function goToPath(): void {
+/** Open Revision shows the rank-up first too. The link itself leads on when there is none, or in another tab. */
+function openRevision(event: MouseEvent): void {
+  if (!result.value?.xp.rankUp || !isPlainClick(event)) return
+  event.preventDefault()
+  toRevision.value = true
+  rankingUp.value = true
+}
+
+function leaveResult(): void {
   if (!sameSession()) return
   rankingUp.value = false
-  openPage({ name: 'student-learn', state: finishedLessonState(result.value) })
+  openPage(toRevision.value ? REVISION : { name: 'student-learn', state: finishedLessonState(result.value) })
+}
+
+const questionsAdded = computed(() => hasServerMessage(actionErrorReason.value, SERVER_MESSAGE.LESSON_INCOMPLETE))
+
+/** The stop as it is now: a checkpoint's questions follow the units on the path. */
+function tryAgain(): void {
+  resetRun()
+  void lesson.clearAndReload()
 }
 
 // Leaving
@@ -330,7 +375,7 @@ function requestLeave(): void {
   if (savingResult.value) return
   // A finished lesson is saved: closing is the same as Continue, so the map still says what unlocked.
   if (result.value) finish()
-  else if (!hasProgress()) openPage({ name: 'student-learn' })
+  else if (!hasProgress() || closedMeanwhile.value) openPage({ name: 'student-learn' })
   else askToLeave({ name: 'student-learn' })
 }
 </script>

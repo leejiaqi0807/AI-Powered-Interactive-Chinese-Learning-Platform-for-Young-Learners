@@ -184,8 +184,9 @@ public class LearningPlanService {
             requireEditablePlan(plan, request.basePlanId(), request.draftOnly());
             PlanSnapshot expected = current.map(PlanSnapshot::of).orElse(null);
             SetupSnapshot setup = current.isEmpty() ? setupSnapshotOf(student, plan) : null;
-            PlanComposer.Placement placement = expected == null ? PlanCodec.placement(plan) : expected.placement();
             PlanCatalogue.Catalogue catalogue = planCatalogue.forNewPlan(student);
+            PlanComposer.Placement placement =
+                    PlanComposer.onPathOf(plan.getPathStartLevel(), PlanCodec.placement(plan), catalogue);
             PlanComposer.Candidates candidates = PlanComposer.candidates(requestedGoal, placement, catalogue);
             if (expected != null && PlanComposer.pathFinished(plan.getPathStartLevel(), catalogue, candidates)) {
                 throw new ResponseStatusException(BAD_REQUEST, PATH_FINISHED);
@@ -271,8 +272,8 @@ public class LearningPlanService {
     /**
      * A retaken level check. When the level or Beginner 1 quick-review eligibility changed, the plan is rebuilt for the
      * same goal (without its target date once that date has passed, see {@link PlanComposer.Goal#startingOn});
-     * otherwise, and for a learner whose path is finished, only the level and the check's details are updated and the
-     * path stays the same.
+     * otherwise, and when no lesson is left to do from the new level on, only the level and the check's details are
+     * updated and the path stays the same.
      */
     public PlanResponses.RetakeResult retake(SecurityUserDetails currentUser, PlanRequests.RetakeRequest request) {
         if (request.operationId() != null && request.basePlanId() == null) {
@@ -312,7 +313,8 @@ public class LearningPlanService {
             PlanComposer.Goal effectiveGoal = PlanCodec.goal(current).startingOn(today);
             PlanCatalogue.Catalogue catalogue = planCatalogue.forNewPlan(student);
             PlanComposer.Candidates candidates = PlanComposer.candidates(effectiveGoal, placement, catalogue);
-            if (PlanComposer.pathFinished(current.getPathStartLevel(), catalogue, candidates)) {
+            // From the new level on there is no lesson to plan: the path the learner is on, or has finished, stays.
+            if (candidates.units().isEmpty()) {
                 return new RetakeSnapshot(expected, result, placement.level(), null);
             }
             ComposeInputs rebuildInputs = new ComposeInputs(
@@ -321,7 +323,7 @@ public class LearningPlanService {
         });
         if (snapshot.result().answeredCount() == 0) {
             // No published question, so nothing was asked: the plan and its earlier check stay as they are, skills too.
-            return new PlanResponses.RetakeResult(snapshot.expected().placement().level(), false);
+            return retakeResult(currentUser, snapshot.expected().id(), snapshot.expected().id());
         }
         Long applied;
         if (snapshot.rebuildInputs() != null) {
@@ -369,7 +371,8 @@ public class LearningPlanService {
 
     private PlanResponses.RetakeResult retakeResult(SecurityUserDetails currentUser, Long id, Long baseId) {
         return readSavedPlan(currentUser, id, (student, plan) ->
-                new PlanResponses.RetakeResult(plan.getPlacedLevel(), !id.equals(baseId)));
+                new PlanResponses.RetakeResult(plan.getPlacedLevel(), !id.equals(baseId),
+                        assembler.pathFinished(student, plan, assembler.live(student, plan))));
     }
 
     /** A concurrent discard, replacement or logout can follow the commit. Read the whole response in one snapshot. */

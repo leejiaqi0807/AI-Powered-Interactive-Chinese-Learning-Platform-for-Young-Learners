@@ -156,7 +156,7 @@
       :open="leaveDialog.open"
       :busy="leaveDialog.busy"
       :error="leaveDialog.error"
-      :title="t('learn.leaveReviewTitle')"
+      :title="leaveDialog.title"
       :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveReviewMessage')"
       :confirm-label="t('learn.leave')"
       :cancel-label="t('learn.keepGoing')"
@@ -281,6 +281,7 @@ const { leaveDialog, askToLeave } = useEditorLeaveGuard(
     parseRecordId(target.query.revisionItemId) === revisionItemId.value,
   computed(() => !result.value && hasProgress()),
   savingResult,
+  () => t('learn.leaveReviewTitle'),
 )
 const reviewOutdated = computed(() => {
   if (finishingEarlierAnswers.value) return true

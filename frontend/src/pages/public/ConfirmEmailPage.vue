@@ -158,7 +158,9 @@ watch([() => auth.isAuthenticated, () => auth.activeRole], () => {
 const failureTitle = computed(() => {
   if (outcomeUnknown.value) return t(signup ? 'recovery.signupConfirmTitle' : 'recovery.confirmTitle')
   if (state.value === 'retryable') return t('recovery.checkFailedTitle')
-  return t(signup ? 'recovery.signupConfirmTitle' : 'recovery.confirmFailedTitle')
+  if (signup) return t('recovery.signupConfirmTitle')
+  // Opened again after its token was used (a reload, or Back): nothing is known to be wrong.
+  return t(token ? 'recovery.confirmFailedTitle' : 'recovery.confirmTitle')
 })
 const errorMessage = computed(() => {
   if (!token) return t(signup ? 'recovery.missingSignupConfirmLink' : 'recovery.missingConfirmLink')

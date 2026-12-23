@@ -123,7 +123,7 @@ describe('StudentClassPage', () => {
     expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('Study or exchange')
     expect(wrapper.text()).toContain('Campus scenarios for exchange students.')
     expect(wrapper.get('[data-testid="class-preview-facts"]').text()).toBe(
-      'Free · best after Unit 3 of Learn · join to open the lessons',
+      'Free · Beginner · best after Unit 3 of Learn · join to open the lessons',
     )
     expect(wrapper.get('.student-class-locked').text()).toBe('Meeting Classmates')
     expect(wrapper.find('.student-class-locked a').exists()).toBe(false)
@@ -332,7 +332,7 @@ describe('StudentClassPage', () => {
     api.classPage.mockResolvedValue(joined())
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('1 of 2 lessons done')
+    expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('1 of 2 lessons done · Beginner')
     expect(wrapper.get('[data-testid="class-next"]').text()).toContain('Room Numbers · 3 of 4 steps done')
     expect(wrapper.get('[data-testid="continue-class"]').text()).toBe('Continue: Room Numbers')
     expect(wrapper.get('[data-testid="continue-class"]').attributes('href')).toBe('/student/classes/7/lessons/12')
@@ -470,7 +470,9 @@ describe('StudentClassPage', () => {
     })
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('Archived · 2 of 2 lessons done')
+    expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe(
+      'Archived · 2 of 2 lessons done · Beginner',
+    )
     expect(wrapper.get('[data-testid="class-archived"]').text()).toBe(
       'This class was archived on 2 May. You can still open its lessons and your results.',
     )

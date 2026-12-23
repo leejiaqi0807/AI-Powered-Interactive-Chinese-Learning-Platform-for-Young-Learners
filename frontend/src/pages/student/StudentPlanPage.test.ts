@@ -245,13 +245,13 @@ describe('StudentPlanPage', () => {
       ...base.steps[2]!,
       unitNumber: 5,
       title: 'Time and completed actions',
-      nextLesson: { id: 400, title: 'Level 1 checkpoint', kind: 'CHECKPOINT' as const },
+      nextLesson: { id: 400, title: 'HSK 1 checkpoint', kind: 'CHECKPOINT' as const },
     }
     api.plan.mockResolvedValue(
       learningPlan({
         steps: [done, base.steps[1]!, behind, base.steps[3]!],
         thisWeek: [
-          { kind: 'LEARN_NEXT', title: 'Level 1 checkpoint', minutes: 10, lessonId: 400, lessonKind: 'CHECKPOINT' },
+          { kind: 'LEARN_NEXT', title: 'HSK 1 checkpoint', minutes: 10, lessonId: 400, lessonKind: 'CHECKPOINT' },
           { kind: 'CLASS_NEXT', title: 'Ordering tea', lessonId: 51, classTitle: 'Food and drink', classId: 4 },
         ],
       }),
@@ -260,7 +260,7 @@ describe('StudentPlanPage', () => {
 
     const unit = wrapper.get('[data-testid="plan-step-3"]')
     expect(unit.text()).toContain('Learn · Unit 5')
-    expect(unit.text()).toContain('First: Level 1 checkpoint · 10 min')
+    expect(unit.text()).toContain('First: HSK 1 checkpoint · 10 min')
     expect(unit.text()).not.toContain('Next lesson')
     expect(unit.get('a').text()).toBe('Start')
     expect(unit.get('a').attributes('href')).toBe('/student/learn/lessons/400')
@@ -603,7 +603,9 @@ describe('StudentPlanPage', () => {
     expect(wrapper.text()).not.toContain('plan ended')
     await wrapper.get('[data-testid="update-goal"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="deadline-passed"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="deadline-passed"]').text()).toBe(
+      'Your goal date is today. Pick a later date, or No date.',
+    )
     await wrapper.get('[data-testid="date-field"]').trigger('click')
     const calendar = () => wrapper.get('[data-testid="goal-date-picker"]')
     expect(calendar().get('[data-day="2026-11-15"]').attributes('disabled')).toBeDefined()
@@ -789,8 +791,30 @@ describe('StudentPlanPage', () => {
       'Your plan was built from your answers using the course rules.',
     )
     expect(wrapper.find('[data-testid="plan-report"]').exists()).toBe(false)
-    // Outcomes come from the goals.
-    expect(wrapper.get('[data-testid="plan-outcomes"]').text()).toContain('Have a short everyday chat')
+    // Outcomes come from the goals that a step of the plan teaches: no step asks for directions.
+    const outcomes = wrapper.get('[data-testid="plan-outcomes"]')
+    expect(outcomes.get('h2').text()).toBe('By the end, you should be able to')
+    expect(outcomes.findAll('li').map((item) => item.text())).toEqual([
+      'Order food and drinks',
+      'Have a short everyday chat',
+    ])
+  })
+
+  it('names what a plan built from rules studies when its units teach none of the goals', async () => {
+    const base = learningPlan()
+    const [, joined, food, optional] = base.steps
+    api.plan.mockResolvedValue(
+      learningPlan({
+        aiAssisted: false,
+        outcomes: [],
+        steps: [joined!, { ...food!, title: 'Planning a team project', goals: [] }, optional!],
+      }),
+    )
+    const { wrapper } = await mountPage()
+
+    const outcomes = wrapper.get('[data-testid="plan-outcomes"]')
+    expect(outcomes.get('h2').text()).toBe('What you’ll study')
+    expect(outcomes.findAll('li').map((item) => item.text())).toEqual(['Planning a team project'])
   })
 
   it('offers to build a plan when there is none', async () => {

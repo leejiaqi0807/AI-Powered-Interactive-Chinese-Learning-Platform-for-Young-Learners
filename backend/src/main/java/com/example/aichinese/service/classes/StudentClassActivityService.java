@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.repository.ClassActivityCompletionRepository;
+import com.example.aichinese.repository.ClassActivityCompletionRepository.ActivityRow;
 import com.example.aichinese.repository.LessonRepository.StudentLesson;
 import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -85,8 +87,9 @@ public class StudentClassActivityService {
     @Transactional(readOnly = true)
     public LessonResponses.ActivityPlay play(SecurityUserDetails currentUser, String type, Long activityId) {
         OpenActivity open = open(studentAccess.requireStudent(currentUser), activityType(type), activityId, false);
-        List<LessonResponses.ActivityRef> activities = completionRepository
-                .findLiveActivities(open.student().getId(), List.of(open.lesson().getId())).stream()
+        List<ActivityRow> rows = completionRepository
+                .findLiveActivities(open.student().getId(), List.of(open.lesson().getId()));
+        List<LessonResponses.ActivityRef> activities = rows.stream()
                 .map(row -> new LessonResponses.ActivityRef(row.type(), row.id())).toList();
         int index = activities.indexOf(new LessonResponses.ActivityRef(open.type().name(), activityId));
         if (index < 0) {
@@ -122,11 +125,26 @@ public class StudentClassActivityService {
                 index + 1,
                 activities.size(),
                 open.lesson().getTitle(),
-                index + 1 < activities.size() ? activities.get(index + 1) : null,
+                next(open, rows, index).map(activities::get).orElse(null),
                 cards,
                 characters,
                 words,
                 meanings);
+    }
+
+    /**
+     * The index of the activity to go on to: the next one still to do, whatever the order the student took them in.
+     * None when only the quiz is left. A completed lesson is gone through again in its own order.
+     */
+    private Optional<Integer> next(OpenActivity open, List<ActivityRow> rows, int index) {
+        for (int offset = 1; offset < rows.size(); offset++) {
+            int candidate = (index + offset) % rows.size();
+            if (rows.get(candidate).completionId() == null) {
+                return Optional.of(candidate);
+            }
+        }
+        return index + 1 < rows.size() && progress.lessonState(open.student(), open.lesson()).completed()
+                ? Optional.of(index + 1) : Optional.empty();
     }
 
     /** A Flashcards activity without cards of its own shows the lesson's key phrases. */

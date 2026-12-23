@@ -151,6 +151,13 @@ describe('ClassMatching', () => {
     expect(wrapper.text()).toContain('Click a question, then its answer.')
   })
 
+  it('keeps "Chinese" and "Meaning" when only one meaning names a Chinese word', () => {
+    const wrapper = mountMatching(true, ['you (polite form of 你)', 'goodbye'])
+
+    expect(wrapper.text()).toContain('Meaning')
+    expect(wrapper.text()).not.toContain('Click a question, then its answer.')
+  })
+
   it('offers a SparkBot hint to a stuck learner after their delay, and a pair made starts the wait again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await useMode('AUTOMATIC')

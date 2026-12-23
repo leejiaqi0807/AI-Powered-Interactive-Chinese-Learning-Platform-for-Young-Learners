@@ -108,6 +108,17 @@ describe('StudentQuizAttemptPage', () => {
     expect(wrapper.text()).toContain('This quiz could not be loaded')
   })
 
+  it('leads a learner who left the class to Find classes, where they can join it again', async () => {
+    api.quizResult.mockRejectedValue({
+      response: { status: 409, data: { message: 'Join this class to open its lessons.' } },
+    })
+    const { wrapper } = await mountAtRoute(StudentQuizAttemptPage, '/student/quiz/9/attempts/40')
+    expect(wrapper.text()).toContain('Join this class to open its lessons.')
+    expect(wrapper.find('.state-panel button').exists()).toBe(false)
+    expect(wrapper.get('.state-panel a').text()).toBe('Find classes')
+    expect(wrapper.get('.state-panel a').attributes('href')).toBe('/student/classes/find')
+  })
+
   it('does not fetch or offer retry when the attemptId param is malformed', async () => {
     const { wrapper, router } = await mountAtRoute(StudentQuizAttemptPage, '/student/quiz/9/attempts/0')
 

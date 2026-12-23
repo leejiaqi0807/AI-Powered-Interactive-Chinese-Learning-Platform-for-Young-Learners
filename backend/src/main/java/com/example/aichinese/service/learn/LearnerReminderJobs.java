@@ -20,6 +20,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import com.example.aichinese.entity.Notification;
+import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.service.NotificationService;
@@ -86,7 +87,7 @@ public class LearnerReminderJobs {
         LocalDateTime activeSince = learnClock.startOf(today.minusDays(ACTIVE_DAYS - 1L));
         LocalDateTime dayStart = learnClock.startOf(today);
         LocalDateTime dayEnd = learnClock.startOf(today.plusDays(1));
-        return jobs.runBatches(DAILY_GOAL_LAST_RUN_KEY, today, clock, cursor -> dispatchPage(
+        return jobs.runBatches(DAILY_GOAL_LAST_RUN_KEY, today, clock, cursor -> dispatchPage(NotificationType.DAILY_GOAL_REMINDER,
                 studentProfileRepository.findDailyGoalsForReminder(activeSince, dayStart, dayEnd, cursor, BATCH),
                 StudentProfileRepository.DailyGoal::learnerId,
                 goal -> LearnerNotifications.dailyGoalReminderDraft(goal.remainingXp())));
@@ -99,19 +100,19 @@ public class LearnerReminderJobs {
         if (now.toLocalDate().equals(monday) && now.toLocalTime().isBefore(MISTAKES_FROM)) {
             return 0;
         }
-        return jobs.runBatches(MISTAKES_LAST_RUN_KEY, monday, clock, cursor -> dispatchPage(
+        return jobs.runBatches(MISTAKES_LAST_RUN_KEY, monday, clock, cursor -> dispatchPage(NotificationType.MISTAKES_TO_REVIEW,
                 mistakeRepository.findLearnersWithWaitingMistakes(MIN_MISTAKES, cursor, BATCH),
                 LearningMistakeRepository.Waiting::userId,
                 waiting -> LearnerNotifications.mistakesToReviewDraft(waiting.waiting())));
     }
 
-    private <T> ScheduledJobRunner.Batch dispatchPage(List<T> slice, ToLongFunction<T> userIdOf,
-            Function<T, Notification> draftOf) {
+    private <T> ScheduledJobRunner.Batch dispatchPage(NotificationType type, List<T> slice,
+            ToLongFunction<T> userIdOf, Function<T, Notification> draftOf) {
         Map<Long, Notification> reminders = new LinkedHashMap<>(slice.size());
         for (T item : slice) {
             reminders.put(userIdOf.applyAsLong(item), draftOf.apply(item));
         }
         Long next = slice.size() == BATCH.getPageSize() ? userIdOf.applyAsLong(slice.getLast()) : null;
-        return new ScheduledJobRunner.Batch(notificationService.persistReminderBatch(reminders), next);
+        return new ScheduledJobRunner.Batch(notificationService.persistReminderBatch(type, reminders), next);
     }
 }

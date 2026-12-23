@@ -66,6 +66,7 @@ public class MistakeService {
     private final HintPolicyService hintPolicyService;
     private final StudentLearningAccessService accessService;
     private final OperationReceipts receipts;
+    private final LearnerNotifications learnerNotifications;
 
     /**
      * Keeps a wrong answer for review. The same item answered wrong again updates its waiting row, or reopens it when
@@ -279,6 +280,9 @@ public class MistakeService {
                     RewardRules.MISTAKES_REVIEW_XP, "Revision");
         }
         var counts = mistakeRepository.countWaitingBySource(session.student().getId());
+        if (counts.all() == 0) {
+            learnerNotifications.revisionListCleared(session.student().getUser());
+        }
         return new MistakeReviewCompleteResponse(cleared, counts.all(), counts.learn(), counts.practice(),
                 changedCount, session.finish());
     }

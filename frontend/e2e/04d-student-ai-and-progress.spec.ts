@@ -523,7 +523,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       const { label } = SKILLS[skill]!
       const row = card.getByRole('listitem').filter({ hasText: label })
       await expect(row).toContainText(`${percent}%`)
-      if (percent === 0) await expect(row).toContainText('Not started')
+      if (percent === 0) await expect(row).toContainText('None completed yet')
       else if (weeklyChange > 0) await expect(row.locator('.progress-skill-change')).toHaveText(`+${weeklyChange}`)
       await expect(row.getByRole('progressbar', { name: label })).toHaveAttribute('aria-valuenow', String(percent))
     }

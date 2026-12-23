@@ -39,6 +39,12 @@ export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
     'Sokongan menutup permintaan #{number} tanpa balasan baharu. Hantar permintaan baharu jika anda masih memerlukan bantuan.',
     '客服关闭了请求 #{number}，没有新的回复。如果仍需要帮助，请提交新请求。',
   ],
+  ['Support request reopened', 'Permintaan sokongan dibuka semula', '支持请求已重新打开'],
+  [
+    'Request #{number} is open again. We will let you know here when support replies.',
+    'Permintaan #{number} dibuka semula. Kami akan memaklumkan anda di sini apabila sokongan membalas.',
+    '请求 #{number} 已重新打开。客服回复后，我们会在这里通知你。',
+  ],
   ['Support follow-up', 'Susulan sokongan', '支持请求有新回复'],
   [
     '{name} replied in #{number} “{subject}”. Reply within 2 working days.',
@@ -116,9 +122,9 @@ export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
   ],
   ['Daily goal reminder', 'Peringatan matlamat harian', '每日目标提醒'],
   [
-    "You're {xp} XP away from today's goal.",
-    'Anda hanya {xp} XP lagi daripada matlamat hari ini.',
-    '离今天的目标还差 {xp} XP。',
+    "You're {xp} XP away from your daily goal.",
+    'Anda hanya {xp} XP lagi daripada matlamat harian anda.',
+    '离你的每日目标还差 {xp} XP。',
   ],
   ['Revision reminder', 'Peringatan ulang kaji', '复习提醒'],
   [

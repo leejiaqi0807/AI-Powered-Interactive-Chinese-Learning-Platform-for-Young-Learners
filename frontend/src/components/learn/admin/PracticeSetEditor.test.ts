@@ -201,7 +201,7 @@ describe('PracticeSetEditor', () => {
     expect(wrapper.text()).not.toContain('XP')
   })
 
-  it('describes the reward for finishing the first flashcard review', () => {
+  it('describes the reward for finishing the first flashcard review', async () => {
     const wrapper = mountEditor({
       ...tracingSet(),
       type: 'FLASHCARDS',
@@ -211,6 +211,66 @@ describe('PracticeSetEditor', () => {
     })
 
     expect(wrapper.text()).toContain('+10 XP when a learner first finishes reviewing the cards.')
+    // The server works the XP out again from the level and the number of cards.
+    await wrapper.get('select[id$="-level"]').setValue(2)
+    expect(wrapper.text()).not.toContain('XP')
+    await wrapper.get('select[id$="-level"]').setValue(1)
+    expect(wrapper.text()).toContain('+10 XP')
+    await buttonNamed(wrapper, 'Add card').trigger('click')
+    expect(wrapper.text()).not.toContain('XP')
+  })
+
+  it.each([
+    [
+      'FLASHCARDS',
+      [
+        ['茶', '', 'tea', ''],
+        ['水', '', '', ''],
+      ],
+      'Every card needs Chinese and a meaning.',
+    ],
+    [
+      'MATCHING',
+      [
+        ['茶', '', 'tea', ''],
+        ['水', '', 'Tea!', ''],
+      ],
+      'Each pair needs a different meaning.',
+    ],
+    [
+      'DRAG_DROP',
+      [
+        ['我 喝 茶', '', 'I drink tea', ''],
+        ['水', '', 'water', ''],
+      ],
+      'Every sentence needs at least 2 tiles and a meaning.',
+    ],
+    [
+      'TYPING',
+      [
+        ['茶', 'chá', 'tea', '查 察'],
+        ['水', 'shuǐ', 'water', '睡 水'],
+      ],
+      'Every word needs at least 2 look-alike words that are not the answer.',
+    ],
+  ] as const)('shows which %s item the server would refuse', async (type, rows, message) => {
+    const wrapper = mountEditor({
+      ...tracingSet(),
+      type,
+      items: rows.map(([hanzi, pinyin, meaning, distractors]) =>
+        adminPracticeItem({ hanzi, pinyin, meaning, distractors }),
+      ),
+      strokeCount: null,
+      characterStrokes: null,
+    })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(saveSet).not.toHaveBeenCalled()
+    expect(wrapper.get('[role="alert"]').text()).toBe(message)
+    const refused = wrapper.findAll('[data-testid="editor-item"] [aria-invalid="true"]')
+    expect(refused).toHaveLength(1)
+    expect(wrapper.findAll('[data-testid="editor-item"]')[1]!.element.contains(refused[0]!.element)).toBe(true)
+    expect(refused[0]!.attributes('aria-errormessage')).toBe(wrapper.get('[role="alert"]').attributes('id'))
   })
 
   it('keeps tracing content until a type switch is confirmed and then clears only the items', async () => {
@@ -304,10 +364,8 @@ describe('PracticeSetEditor', () => {
     expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
     await wrapper.get('form').trigger('submit')
     expect(saveSet).toHaveBeenCalledTimes(1)
-    const cancelButton = wrapper.get<HTMLButtonElement>('.overlay-footer .btn-secondary')
-    expect(cancelButton.element.disabled).toBe(false)
-    await cancelButton.trigger('click')
-    expect(wrapper.emitted('close')).toHaveLength(1)
+    // It closes once the server has answered: a refused save still needs the draft.
+    expect(wrapper.get<HTMLButtonElement>('.overlay-footer .btn-secondary').element.disabled).toBe(true)
     wrapper.unmount()
     pending.resolve(tracingSet())
     await flushPromises()

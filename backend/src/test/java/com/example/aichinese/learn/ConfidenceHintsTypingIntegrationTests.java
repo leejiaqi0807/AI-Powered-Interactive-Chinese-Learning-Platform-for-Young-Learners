@@ -243,10 +243,11 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.perSet").value(0));
         JsonNode run = api.data(mockMvc.perform(api.authGet(LISTENING + set.getId(), token)).andReturn());
 
-        // A listening ladder leads with the sound to listen for, then rules an answer out: HSK 1 gets the second rung.
+        // A listening ladder leads with the sound to listen for, then rules an answer out: HSK 1 gets both.
         JsonNode hint = api.data(mockMvc.perform(api.jsonPost(path, token, practiceHint(item, run)))
                 .andExpect(status().isOk()).andReturn());
-        assertThat(hint.path("kind").asText()).isEqualTo("RULE_OUT");
+        assertThat(hint.path("kind").asText()).isEqualTo("FIRST_SOUND");
+        assertThat(hint.path("text").asText()).isNotBlank();
         assertThat(hint.path("ruledOut").size()).isEqualTo(1);
         assertThat(hint.path("ruledOut").get(0).asText()).isNotEqualTo(answer);
 

@@ -99,7 +99,12 @@
         </template>
         <template v-else-if="!selected">
           <h2 class="card-title">{{ t('inbox.newRequest') }}</h2>
-          <p class="field-hint">{{ t('inbox.intro') }}</p>
+          <p class="field-hint">
+            {{ t('inbox.intro') }}
+            <RouterLink class="btn btn-link" :to="{ name: 'help' }" data-testid="support-help">{{
+              t('inbox.helpLink')
+            }}</RouterLink>
+          </p>
         </template>
         <form
           v-show="!selected || conversation?.request.status === 'ANSWERED'"
@@ -134,16 +139,25 @@
             />
           </div>
           <div v-show="!selected" class="field">
-            <label id="ticket-file-label" for="ticket-file" class="field-label">{{ t('inbox.screenshot') }}</label>
+            <label id="ticket-file-label" for="ticket-file" class="field-label">{{
+              screenshotMax === undefined
+                ? t('inbox.screenshot')
+                : t('inbox.screenshotLimit', { max: formatFileSize(screenshotMax, locale) })
+            }}</label>
             <FileField
               id="ticket-file"
               ref="upload"
               labelled-by="ticket-file-label"
-              :file-label="screenshotName"
+              :file-label="screenshot?.name"
               accept="image/png,image/jpeg"
               :disabled="sending || !!selected"
+              :invalid="!!refusedFile"
+              :aria-describedby="refusedFile ? 'ticket-file-error' : undefined"
               @change="updateScreenshot"
             />
+            <p v-if="refusedFile" id="ticket-file-error" class="field-error" role="alert">
+              {{ t(refusedFile.key, refusedFile.values()) }}
+            </p>
           </div>
           <p id="ticket-privacy" class="field-hint">{{ t('inbox.privacy') }}</p>
           <div class="form-actions">
@@ -199,7 +213,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { supportApi } from '@/api/ops'
@@ -212,6 +226,7 @@ import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive, usePageNavigation } from '@/composables/usePageNavigation'
+import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
@@ -221,10 +236,11 @@ import { studentSupportMessages } from '@/plugins/studentSupportMessages'
 import type { LearnerConversation, SupportStatus, SupportTopic } from '@/types/ops'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { openFileDownload } from '@/utils/download'
-import { formatDate, formatDateTime } from '@/utils/format'
+import { formatDate, formatDateTime, formatFileSize } from '@/utils/format'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { parseRecordId } from '@/utils/recordId'
 import { retryableSubmission } from '@/utils/retryableSubmission'
+import { uploadFileIssue } from '@/utils/uploadFormat'
 
 const { t, locale } = useLocalMessages({ inbox: studentSupportMessages, opsLabels: opsLabelMessages })
 const route = useRoute()
@@ -240,7 +256,7 @@ const conversation = thread.data
 const topic = ref<SupportTopic>('ACCOUNT')
 const subject = ref('')
 const upload = useTemplateRef<InstanceType<typeof FileField>>('upload')
-const screenshotName = ref('')
+const screenshot = shallowRef<File | null>(null)
 // Key zero belongs to the new request form.
 const {
   draft: body,
@@ -249,11 +265,29 @@ const {
 } = useRecordDrafts(
   'student-support',
   () => selected.value ?? 0,
-  () => Boolean(subject.value.trim()) || Boolean(screenshotName.value),
+  () => Boolean(subject.value.trim()) || Boolean(screenshot.value),
 )
 const creation = retryableSubmission()
+const { settings, reload: reloadSettings } = usePublicPlatformSettings()
+const screenshotMax = computed(() => settings.value?.supportScreenshotMaxBytes)
+/** A file the server would refuse is not kept, so the message written with it can still be sent. */
+const refusedFile = shallowRef<{ key: string; values: () => Record<string, string> } | null>(null)
 function updateScreenshot() {
-  screenshotName.value = upload.value?.input?.files?.[0]?.name ?? ''
+  const input = upload.value?.input
+  const file = input?.files?.[0]
+  const issue = file ? uploadFileIssue(file, 'image', screenshotMax.value) : null
+  refusedFile.value =
+    file && issue
+      ? {
+          key: issue === 'fileTooLarge' ? 'inbox.screenshotTooLarge' : 'inbox.screenshotRefused',
+          values: () => ({
+            size: formatFileSize(file.size, locale.value),
+            max: formatFileSize(screenshotMax.value, locale.value),
+          }),
+        }
+      : null
+  if (issue && input) input.value = ''
+  screenshot.value = file && !issue ? file : null
   creation.reset()
 }
 const closure = retryableSubmission()
@@ -390,18 +424,25 @@ async function submit() {
       applyReceipt(updated, current)
       showToast(t('inbox.sent'))
     } else {
+      // The limit did not load with the page. A connection cut by a file that is too large would look like a lost answer.
+      if (screenshot.value && screenshotMax.value === undefined) {
+        await reloadSettings()
+        if (stale()) return
+        if (uploadFileIssue(screenshot.value, 'image', screenshotMax.value)) return updateScreenshot()
+      }
       const payload = {
         topic: topic.value,
         subject: subject.value.trim(),
         message,
-        screenshot: upload.value?.input?.files?.[0] ?? null,
+        screenshot: screenshot.value,
       }
       const result = await creation.send(payload, (id) => supportApi.create(payload, id))
       if (stale()) return
       clearDraft(0)
       subject.value = ''
       if (upload.value?.input) upload.value.input.value = ''
-      screenshotName.value = ''
+      screenshot.value = null
+      refusedFile.value = null
       page.value = 0
       showToast(t('inbox.received', { number: result.number }))
       if (active.value && current()) openPage({ name: 'student-support', query: { request: result.number } })

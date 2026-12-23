@@ -3,6 +3,7 @@ package com.example.aichinese.service.learn;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -21,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.dto.learn.AdminPracticeSetDetailResponse;
 import com.example.aichinese.dto.learn.PracticeItemDto;
 import com.example.aichinese.dto.learn.PracticeSetRequest;
+import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
@@ -60,6 +62,8 @@ public class PracticeLibraryService {
     private static final String UNPUBLISH_ACTION = "PRACTICE_SET_UNPUBLISH";
     private static final String ARCHIVE_ACTION = "PRACTICE_SET_ARCHIVE";
     private static final String RESTORE_ACTION = "PRACTICE_SET_RESTORE";
+    /** A set published and unpublished within this time was published by mistake. */
+    private static final Duration SLIP = Duration.ofHours(1);
     private static final Set<String> STATUS_ACTIONS = Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION, RESTORE_ACTION);
 
     private static final Map<String, String> HISTORY_ACTIONS = Map.of(
@@ -179,24 +183,47 @@ public class PracticeLibraryService {
         return published;
     }
 
-    /** Back to draft: hidden from students until it is published again. */
+    /**
+     * Back to draft: hidden from students until it is published again. When that takes a first publication back at once
+     * (the Undo of Publish), its announcement is taken back too, and the next publication announces the set.
+     */
     public AdminPracticeSetDetailResponse unpublish(SecurityUserDetails admin, PracticeType type, Long id,
             Instant expectedUpdatedAt) {
         PracticeActivityContent set = lockSet(type, id, expectedUpdatedAt);
         if (set.getContentStatus() != ContentStatus.PUBLISHED) {
             throw new ResponseStatusException(BAD_REQUEST, "Only a published set can be unpublished.");
         }
-        return changeStatus(admin, type, set, ContentStatus.DRAFT, UNPUBLISH_ACTION, "unpublished");
+        AdminPracticeSetDetailResponse draft =
+                changeStatus(admin, type, set, ContentStatus.DRAFT, UNPUBLISH_ACTION, "unpublished");
+        if (!hasBeenLive(type, id)) {
+            learnerNotifications.newPracticeSetUndone(type, id);
+        }
+        return draft;
     }
 
     /**
      * Whether learners could play the set before. Delivery records can disappear with a learner's account, so the audit
-     * log says: a set made here was live once it was published; a seeded one, without a creation entry, when anything
-     * has happened to it.
+     * log says: a set made here was live once it was published, unless that was taken back within the hour; a seeded
+     * one, without a creation entry, when anything has happened to it.
      */
     private boolean hasBeenLive(PracticeType type, Long id) {
-        return !recentActions(type, id, Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION), 1).isEmpty()
-                || (recentActions(type, id, Set.of(CREATE_ACTION), 1).isEmpty() && !recentStatusChanges(type, id, 1).isEmpty());
+        if (recentActions(type, id, Set.of(CREATE_ACTION), 1).isEmpty()) {
+            return !recentStatusChanges(type, id, 1).isEmpty();
+        }
+        // Newest first, so every publication that was taken back follows the entry that did it.
+        List<AuditLog> changes = auditLogRepository.findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
+                type.referenceType(), id, Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION), Pageable.unpaged());
+        for (int index = 0; index < changes.size(); index += 2) {
+            if (index + 1 == changes.size() || !tookBack(changes.get(index), changes.get(index + 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean tookBack(AuditLog unpublished, AuditLog published) {
+        return UNPUBLISH_ACTION.equals(unpublished.getActionType()) && PUBLISH_ACTION.equals(published.getActionType())
+                && unpublished.getCreatedAt().isBefore(published.getCreatedAt().plus(SLIP));
     }
 
     /** Archives a published set, or a draft the team no longer needs (it never has to go live for that). */

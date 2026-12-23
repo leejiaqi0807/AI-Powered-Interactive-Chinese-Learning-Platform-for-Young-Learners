@@ -22,7 +22,7 @@ import { legalMessages } from '@/plugins/legalMessages'
 const { t } = useLocalMessages({ legal: legalMessages })
 
 /** The day these terms last changed. */
-const UPDATED = '2026-05-01'
+const UPDATED = '2026-11-28'
 
 const SECTIONS = ['accounts', 'learning', 'free', 'safety', 'support'] as const
 

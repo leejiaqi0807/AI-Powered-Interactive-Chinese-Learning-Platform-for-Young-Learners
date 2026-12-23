@@ -326,7 +326,7 @@ function inspectSavedVersion(set: AdminPracticeSetDetail): void {
   openDetails(set, set)
 }
 
-/** A committed save refreshes the library even if its editor was closed while the request was pending. */
+/** A committed save refreshes the library even if its answer comes after the page was left. The editor shows a refusal. */
 const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payload) => {
   const session = editor.value!
   const authSession = getAuthSessionVersion()
@@ -346,16 +346,7 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
     if (isUnmounted()) return set
     void library.reload()
     if (inDrawer(set)) details.replace(set)
-    if (!editor.value) {
-      actionFailure.value = null
-      showToast(t('adminLearning.activitySaved'))
-    }
     return set
-  } catch (reason) {
-    if (!isUnmounted() && authSession === getAuthSessionVersion() && session !== editor.value) {
-      showActionFailure(id === null ? null : { type, id }, reason)
-    }
-    throw reason
   } finally {
     if (key !== null) busyKeys.delete(key)
   }

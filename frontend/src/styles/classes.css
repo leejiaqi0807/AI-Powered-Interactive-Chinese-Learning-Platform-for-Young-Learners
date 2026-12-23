@@ -333,6 +333,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 .student-class-join-about {
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
+  white-space: pre-line;
 }
 
 .student-class-preview {
@@ -1043,6 +1044,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   gap: var(--space-2);
 }
 
+.class-quiz-question > .focus-title {
+  white-space: pre-line;
+}
+
 .class-quiz-question > .class-player-row {
   min-height: var(--control-height-sm);
 }
@@ -1078,6 +1083,11 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 
 .row-list > li.quiz-review-item:last-child {
   padding-bottom: 0;
+}
+
+.quiz-review-item .row-list-title,
+.quiz-review-line {
+  white-space: pre-line;
 }
 
 .quiz-review-line {

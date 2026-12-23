@@ -47,7 +47,7 @@ describe('AdminHintRules', () => {
       'HSK 3+',
       adminAiMessages.en.hintsLevelCheckRow,
       'AI Helper stories',
-      'Class lesson quizzes',
+      'Class quizzes and matching',
     ])
     // A hint is one step: what it gives follows the level and is not a setting (A5.05).
     expect(rows.slice(0, 3).map((row) => row.get('td:last-child').text())).toEqual([
@@ -67,8 +67,8 @@ describe('AdminHintRules', () => {
   })
 
   it.each([
-    ['ms', 'Kuiz pelajaran kelas', 'Mati sehingga pentadbir menghidupkannya untuk sesuatu pelajaran'],
-    ['zh-CN', '课堂课时测验', '默认关闭，管理员可为单个课时开启'],
+    ['ms', 'Kuiz dan padanan kelas', 'Mati sehingga pentadbir menghidupkannya untuk sesuatu pelajaran'],
+    ['zh-CN', '课堂测验和配对练习', '默认关闭，管理员可为单个课时开启'],
   ] as const)('says the same about class lesson quizzes in %s', async (locale, label, note) => {
     i18n.global.locale.value = locale
     const wrapper = await mountRules()

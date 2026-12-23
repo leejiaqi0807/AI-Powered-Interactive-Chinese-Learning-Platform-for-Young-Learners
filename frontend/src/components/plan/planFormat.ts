@@ -1,7 +1,7 @@
 /** Study time, levels and titles of the learning plan, written in the interface language. */
 import type { Translate } from '@/plugins/i18n'
 import type { MandarinLevel, PracticeType } from '@/types/learn'
-import type { PlanPace, PlanPaceBand, PlanReason, PlanStatus } from '@/types/plan'
+import type { LearningPlan, PlanPace, PlanPaceBand, PlanReason, PlanStatus } from '@/types/plan'
 import { formatList, formatWeekdayLongDate } from '@/utils/format'
 
 import { LEVEL_CODE_KEYS, PACES } from './planLabels'
@@ -49,9 +49,26 @@ export function paceDaily(t: Translate, pace: PlanPaceBand): string {
   return band ? t('plan.pace.daily', { pace: t(band.label) }) : ''
 }
 
-/** SparkBot's goal title, or the reason ("Travel") for a plan built from rules. */
+/** SparkBot's goal title or the learner's own reason, else the reason they picked ("Travel"). */
 export function goalTitle(t: Translate, title: string | null, reason: PlanReason): string {
   return title ?? t(`plan.reason.${reason}`)
+}
+
+/**
+ * What a plan built from rules leads to: the goals its steps teach (up to the first milestone, when it has one). From
+ * HSK 2 up the units teach no goal by name, so the plan promises none and names what the learner will study instead.
+ */
+export function ruleOutcomes(t: Translate, plan: LearningPlan): { study: boolean; items: string[] } {
+  const positions = plan.milestone?.stepPositions ?? []
+  const steps = plan.steps.filter(
+    (step) => step.status !== 'UNAVAILABLE' && (!positions.length || positions.includes(step.position)),
+  )
+  const units = steps.filter((step) => step.kind === 'LEARN_UNIT')
+  if (units.length && !units.some((unit) => unit.goals.length)) {
+    return { study: true, items: units.map((unit) => unit.title) }
+  }
+  const taught = plan.goal.goals.filter((goal) => steps.some((step) => step.goals.includes(goal)))
+  return { study: false, items: taught.map((goal) => t(`plan.outcome.${goal}`)) }
 }
 
 /** A plan with Learn lessons still to do expires on the platform day after the goal date. */

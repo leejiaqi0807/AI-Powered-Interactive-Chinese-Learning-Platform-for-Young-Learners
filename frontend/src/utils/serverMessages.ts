@@ -18,12 +18,15 @@ import { truncateText } from '@/utils/truncateText'
 import { AI_MESSAGES } from './serverMessageRows/ai'
 import {
   ACTIVITY_CHANGED_MESSAGE,
+  QUIZ_ATTEMPT_GONE_MESSAGE,
   CLASSES_MESSAGES,
   JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE,
 } from './serverMessageRows/classes'
 import {
   LEARN_MESSAGES,
+  LESSON_INCOMPLETE_MESSAGE,
   LESSON_LOCKED_MESSAGE,
+  LESSON_OFF_PATH_MESSAGE,
   QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE,
   RESTART_LEVEL_CHECK_MESSAGE,
 } from './serverMessageRows/learn'
@@ -70,9 +73,13 @@ export const SERVER_MESSAGE = {
   GOAL_DATE_PASSED: GOAL_DATE_PASSED_MESSAGE,
   JOIN_CLASS_TO_OPEN_LESSONS: JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE,
   ACTIVITY_CHANGED: ACTIVITY_CHANGED_MESSAGE,
+  QUIZ_ATTEMPT_GONE: QUIZ_ATTEMPT_GONE_MESSAGE,
+  LESSON_INCOMPLETE: LESSON_INCOMPLETE_MESSAGE,
   LESSON_LOCKED: LESSON_LOCKED_MESSAGE,
+  LESSON_OFF_PATH: LESSON_OFF_PATH_MESSAGE,
   QUESTION_NOT_IN_LEVEL_CHECK: QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE,
   RESTART_LEVEL_CHECK: RESTART_LEVEL_CHECK_MESSAGE,
+  VALIDATION_FAILED: 'The information you entered is incomplete or invalid. Please check it and try again.',
 } as const
 
 /** The generic answers of FriendlyErrorMessageResolver and the sign-in, password and AI limit messages a user meets most. */
@@ -120,7 +127,7 @@ const GENERAL_MESSAGES: readonly MessageRow[] = [
     '找不到你请求的内容，请刷新后重试。',
   ],
   [
-    'The information you entered is incomplete or invalid. Please check it and try again.',
+    SERVER_MESSAGE.VALIDATION_FAILED,
     'Maklumat yang dimasukkan tidak lengkap atau tidak sah. Sila semak dan cuba lagi.',
     '输入的信息不完整或无效，请检查后重试。',
   ],
@@ -154,6 +161,11 @@ const GENERAL_MESSAGES: readonly MessageRow[] = [
     'AI tutor is currently unavailable. Please try again later.',
     'Pembantu AI tidak tersedia buat masa ini. Sila cuba sebentar lagi.',
     'AI 助手暂时不可用，请稍后再试。',
+  ],
+  [
+    'The AI answer came back incomplete. Please try again.',
+    'Jawapan AI tidak lengkap. Sila cuba lagi.',
+    'AI 的回答不完整，请再试一次。',
   ],
   // The `error` event of the SparkBot chat stream (AiChatStreamRunner), which is not an exception message.
   ['AI chat stream failed. Please try again.', 'Sembang AI terhenti. Sila cuba lagi.', 'AI 聊天中断了，请重试。'],
@@ -263,17 +275,25 @@ export function messageKey(message: string): string {
 
 let fixedMessages: Map<string, Readonly<Record<TranslatedLocale, string>>> | null = null
 
-/** Shows a known backend request/error message in the interface language; unknown text is returned unchanged. */
-export function localizeServerMessage(message: string, locale: string = documentLanguage()): string {
-  const language = normalizeAppLanguage(locale) ?? 'en'
-  if (language === 'en') return message
+function translationsOf(message: string): Readonly<Record<TranslatedLocale, string>> | undefined {
   if (!fixedMessages) {
     fixedMessages = new Map()
     for (const row of MESSAGE_ROWS) {
       fixedMessages.set(messageKey(row[0]), { ms: row[1], 'zh-CN': row[2] })
     }
   }
-  return fixedMessages.get(messageKey(message))?.[language] ?? message
+  return fixedMessages.get(messageKey(message))
+}
+
+/** Whether the catalogue has this backend message, so that it can be shown in every interface language. */
+export function isKnownServerMessage(message: string): boolean {
+  return translationsOf(message) !== undefined
+}
+
+/** Shows a known backend request/error message in the interface language; unknown text is returned unchanged. */
+export function localizeServerMessage(message: string, locale: string = documentLanguage()): string {
+  const language = normalizeAppLanguage(locale) ?? 'en'
+  return language === 'en' ? message : (translationsOf(message)?.[language] ?? message)
 }
 
 const MAX_USER_MESSAGE_LENGTH = 280

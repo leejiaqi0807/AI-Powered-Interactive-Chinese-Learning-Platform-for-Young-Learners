@@ -76,6 +76,8 @@ export const accountMessages = {
     showPasswords: 'Show passwords',
     changePassword: 'Change password',
     changingPassword: 'Changing…',
+    passwordChangedEmailCancelled:
+      'Password changed. Your email change to {email} was cancelled. Start it again if you still want it.',
     passwordChanged: 'Password changed.',
     passwordError: 'Your password was not changed.',
     passwordUnconfirmed:
@@ -93,6 +95,7 @@ export const accountMessages = {
     dangerZone: 'Danger zone',
     dangerHint: 'Deleting your account is permanent.',
     deleteAccount: 'Delete account',
+    aboutLabel: 'Help and policies',
     adminDeleteNote: 'Admin accounts are deactivated by another admin in Users. At least one admin must stay active.',
     deleteDialogSubtitle: 'This can’t be undone.',
     deleteCopy:
@@ -184,6 +187,8 @@ export const accountMessages = {
     showPasswords: 'Tunjukkan kata laluan',
     changePassword: 'Tukar kata laluan',
     changingPassword: 'Menukar…',
+    passwordChangedEmailCancelled:
+      'Kata laluan ditukar. Pertukaran e-mel anda kepada {email} dibatalkan. Mulakan semula jika anda masih mahukannya.',
     passwordChanged: 'Kata laluan ditukar.',
     passwordError: 'Kata laluan anda tidak ditukar.',
     passwordUnconfirmed:
@@ -201,6 +206,7 @@ export const accountMessages = {
     dangerZone: 'Zon bahaya',
     dangerHint: 'Pemadaman akaun anda adalah kekal.',
     deleteAccount: 'Padam akaun',
+    aboutLabel: 'Bantuan dan polisi',
     adminDeleteNote:
       'Akaun pentadbir dinyahaktifkan oleh pentadbir lain dalam Pengguna. Sekurang-kurangnya seorang pentadbir mesti kekal aktif.',
     deleteDialogSubtitle: 'Tindakan ini tidak boleh dibatalkan.',
@@ -267,10 +273,10 @@ export const accountMessages = {
     hintsAutomatic: '自动',
     hintsOnRequest: '仅在我请求时',
     hintsOff: '关闭',
-    hintsIntroAUTOMATIC: '你在一道题上卡住一段时间后，SparkBot 会给出提示。',
+    hintsIntroAUTOMATIC: '你在一道题上卡住一段时间后，SparkBot 会问你要不要提示。',
     hintsIntroON_REQUEST: '只有你主动请求时，SparkBot 才会给出提示。',
     hintsIntroOFF: 'SparkBot 提示已关闭。',
-    hintsRuleAutomatic: '你现在的水平（{level}）：大约 {seconds} 秒后出现。',
+    hintsRuleAutomatic: '你现在的水平（{level}）：大约 {seconds} 秒后询问。',
     hintsRuleOnRequest: '有提示的题目可以从一开始就请求提示。',
     hintsRuleOff: '所有题目都不显示提示。你随时可以在这里重新打开。',
     hintsPerSet: '每组最多 {count} 次提示。',
@@ -289,6 +295,7 @@ export const accountMessages = {
     showPasswords: '显示密码',
     changePassword: '更改密码',
     changingPassword: '正在更改…',
+    passwordChangedEmailCancelled: '密码已更改。更换邮箱为 {email} 的申请已取消，如仍需要，请重新申请。',
     passwordChanged: '密码已更改。',
     passwordError: '密码未更改。',
     passwordUnconfirmed: '暂时无法确认密码是否已更改。请退出后尝试用新密码登录。如果无法登录，请尝试原密码。',
@@ -305,6 +312,7 @@ export const accountMessages = {
     dangerZone: '危险操作',
     dangerHint: '账号删除后无法恢复。',
     deleteAccount: '删除账号',
+    aboutLabel: '帮助与条款',
     adminDeleteNote: '管理员账号需由其他管理员在“用户”中停用。至少要保留一名有效的管理员。',
     deleteDialogSubtitle: '此操作无法撤销。',
     deleteCopy:

@@ -206,8 +206,10 @@ class NotificationServiceTests {
                 13L, NotificationService.draft(NotificationType.DAILY_GOAL_REMINDER, "Daily goal reminder",
                         "Inactive learner should be skipped.", null, null, "/student/learn"));
 
-        assertThat(service.persistReminderBatch(drafts)).isEqualTo(2);
+        assertThat(service.persistReminderBatch(NotificationType.DAILY_GOAL_REMINDER, drafts)).isEqualTo(2);
 
+        // An unread reminder from before says the same with an older number.
+        verify(notificationRepository).deleteUnreadOfType(List.of(11L, 12L, 13L), NotificationType.DAILY_GOAL_REMINDER);
         verify(notificationRepository).saveAll(savedBatch.capture());
         assertThat(savedBatch.getValue())
                 .extracting(n -> n.getUser().getId(), Notification::getMessage)

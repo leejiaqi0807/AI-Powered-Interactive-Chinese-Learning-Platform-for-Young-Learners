@@ -83,7 +83,8 @@ public final class LessonResponses {
 
     /**
      * One activity to play in focus mode. Only the part of its type is filled. {@code hintsAllowed}: the lesson's
-     * "Allow SparkBot hints" is on (its quiz's setting), so SparkBot may offer hints here too.
+     * "Allow SparkBot hints" is on (its quiz's setting), so SparkBot may offer hints here too. {@code next}: the activity
+     * to go on to, null when the lesson page (and its quiz) comes next.
      */
     public record ActivityPlay(
             String type,

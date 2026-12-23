@@ -25,6 +25,15 @@ describe('SetDoneCard (a finished set)', () => {
     expect(lines(mountCard(result, null))[0]).toBe('1 of 1 card')
   })
 
+  it('does not say that nothing went to Revision when an unconfirmed answer was changed', () => {
+    const result = practiceResult({ type: 'LISTENING', correctCount: 5, itemCount: 5, xp: xpResult({ xpEarned: 15 }) })
+    expect(lines(mountCard(result, { answered: 5, revisionItems: 0, unsure: true }))).toEqual([
+      '5 of 5 answered',
+      '5 of 5 correct',
+      '+15 XP',
+    ])
+  })
+
   it('announces a badge the set earned', () => {
     const result = practiceResult({ xp: xpResult({ newBadges: ['FIRST_STEPS'] }) })
     expect(mountCard(result, null).get('[data-testid="new-badges"]').text()).toBe('New badge: First Steps')
@@ -55,7 +64,7 @@ describe('SetDoneCard (a finished set)', () => {
     ['TYPING', 6, '6 of 6 words correct'],
   ])('%s with nothing new on the Revision list counts the items answered and correct', (type, count, title) => {
     const result = practiceResult({ type, correctCount: count, itemCount: count, xp: xpResult({ xpEarned: 15 }) })
-    const wrapper = mountCard(result, { answered: count, revisionItems: 0 })
+    const wrapper = mountCard(result, { answered: count, revisionItems: 0, unsure: false })
 
     expect(lines(wrapper)).toEqual([
       `${count} of ${count} answered`,
@@ -75,7 +84,7 @@ describe('SetDoneCard (a finished set)', () => {
       allCorrect: false,
       xp: xpResult({ xpEarned: 0 }),
     })
-    const wrapper = mountCard(result, { answered: 4, revisionItems: 0 })
+    const wrapper = mountCard(result, { answered: 4, revisionItems: 0, unsure: false })
 
     expect(lines(wrapper)).toEqual([
       '4 of 5 answered',
@@ -94,7 +103,7 @@ describe('SetDoneCard (a finished set)', () => {
       allCorrect: false,
       xp: xpResult({ xpEarned: 0 }),
     })
-    expect(lines(mountCard(skipped, { answered: 4, revisionItems: 2 }))).toEqual([
+    expect(lines(mountCard(skipped, { answered: 4, revisionItems: 2, unsure: false }))).toEqual([
       '4 of 5 answered',
       '3 of 5 right',
       '2 items saved to Revision.',
@@ -103,7 +112,7 @@ describe('SetDoneCard (a finished set)', () => {
 
     // Every first answer right, but a guess that came back once more was answered wrong.
     const again = practiceResult({ type: 'TYPING', correctCount: 6, itemCount: 6, xp: xpResult({ xpEarned: 15 }) })
-    expect(lines(mountCard(again, { answered: 6, revisionItems: 1 }))).toEqual([
+    expect(lines(mountCard(again, { answered: 6, revisionItems: 1, unsure: false }))).toEqual([
       '6 of 6 answered',
       '6 of 6 words correct',
       '1 item saved to Revision.',

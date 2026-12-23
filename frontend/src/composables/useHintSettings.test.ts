@@ -1,9 +1,11 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred } from '@/test/helpers'
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
+import { deferred, withSetup } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 import type { HintSettings } from '@/types/learn'
+import { storageKeys } from '@/utils/storage'
 
 const session = vi.hoisted(() => ({ version: 1, token: 'token' as string | null }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn(), setMode: vi.fn() }))
@@ -37,6 +39,27 @@ describe('useHintSettings', () => {
     hintApi.setMode.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
     await second.saveMode('OFF')
     expect(first.settings.value?.mode).toBe('OFF')
+  })
+
+  it('tells other tabs about a saved mode, and reads the settings again when one of them does', async () => {
+    const marker = vi.spyOn(Storage.prototype, 'setItem')
+    hintApi.settings.mockResolvedValueOnce(hintSettings())
+    const { result: hints } = withSetup(useHintSettings)
+    await flushPromises()
+    hintApi.setMode.mockResolvedValueOnce(hintSettings({ mode: 'ON_REQUEST' }))
+    await hints.saveMode('ON_REQUEST')
+    expect(marker).toHaveBeenCalledExactlyOnceWith(storageKeys.progressMarker, expect.stringMatching(/^study:/))
+    // The same when the answer to the save was lost and only reading it back confirms it.
+    hintApi.setMode.mockRejectedValueOnce({ request: {} })
+    hintApi.settings.mockResolvedValueOnce(hintSettings({ mode: 'AUTOMATIC' }))
+    await hints.saveMode('AUTOMATIC')
+    expect(marker).toHaveBeenCalledTimes(2)
+
+    hintApi.settings.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(hints.settings.value?.mode).toBe('OFF')
+    marker.mockRestore()
   })
 
   it('keeps a saved setting when an earlier reload answers later', async () => {

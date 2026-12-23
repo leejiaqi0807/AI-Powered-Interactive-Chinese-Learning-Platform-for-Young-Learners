@@ -13,7 +13,7 @@
       {{
         unit.unlockAfterUnit !== null
           ? t('learn.finishUnitToUnlock', { number: unit.unlockAfterUnit })
-          : t('learn.stateLocked')
+          : t('learn.passEarlierCheckpoint')
       }}
     </p>
     <button

@@ -84,7 +84,11 @@
         <input v-model="form.keepSignedIn" type="checkbox" data-testid="keep-signed-in" />
         <span>{{ t('auth.keepSignedIn') }}</span>
       </label>
-      <RouterLink class="btn btn-link auth-text-link" to="/forgot-password">
+      <!-- The page to go back to after signing in goes along, and comes back with "Back to sign in". -->
+      <RouterLink
+        class="btn btn-link auth-text-link"
+        :to="{ path: '/forgot-password', query: { redirect: route.query.redirect } }"
+      >
         {{ t('auth.forgotPassword') }}
       </RouterLink>
     </div>
@@ -124,7 +128,7 @@ import { focusStayedOrDropped } from '@/utils/focus'
 import { isBlankPassword, passwordEncodingIssue } from '@/utils/password'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
-import { setRecoveryEmail } from './recoveryEmail'
+import { setRecoveryEmail, takeRecoveryEmail } from './recoveryEmail'
 import { useAuthForm } from './useAuthForm'
 
 /** The sign-in lockout lasts 15 minutes; the server's Retry-After header says how much of it is left. */
@@ -146,7 +150,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const { t } = useLocalMessages({ auth: authMessages })
 
-const form = reactive({ email: '', password: '', keepSignedIn: false })
+const form = reactive({ email: takeRecoveryEmail(), password: '', keepSignedIn: false })
 const address = computed(() => normalizeEmail(form.email))
 const addressValid = computed(() => isPlausibleAccountEmail(address.value))
 const {
@@ -190,11 +194,13 @@ const blockedNoticeId = computed(() => {
 const describedBy = computed(() => blockedNoticeId.value ?? (loginError.value ? 'login-error' : undefined))
 
 // The lockout and the refusal belong to one e-mail address; another address may be tried.
-watch(address, () => {
+watch(address, endPause)
+
+function endPause(): void {
   clearTimeout(unlockTimer)
   lockedMinutes.value = null
   deactivated.value = false
-})
+}
 
 watch(loginError, (message) => {
   if (loginFailure.value === 'fields' && message === null) loginFailure.value = null
@@ -206,6 +212,8 @@ watch(
   ([registration, expiredEmail]) => {
     const email = registration?.email ?? expiredEmail
     if (!email) return
+    // The pause of an address that had no account ended when it got one.
+    if (registration?.created && registration.email === address.value) endPause()
     form.email = email
     form.password = ''
     form.keepSignedIn = false

@@ -70,7 +70,7 @@
           :aria-label="t('learn.pathScrollLabel')"
         >
           <div class="learn-path-road">
-            <template v-for="(level, levelIndex) in path.data.value.levels" :key="level.level">
+            <template v-for="{ level, levelIndex, nextLevel } in levelRows" :key="level.level">
               <h2 v-if="levelIndex > 0 || level !== pinned.level" class="learn-level-title">
                 {{ hskLevelName(t, level.hskLevel) }}
                 <span v-if="level.optionalReview" class="tag" data-testid="optional-review">{{
@@ -135,7 +135,9 @@
                     {{
                       level.optionalReview
                         ? t('learn.optionalReview')
-                        : t('learn.checkpointTitle', { hsk: level.hskLevel + 1 })
+                        : nextLevel
+                          ? t('learn.checkpointTitle', { hsk: nextLevel.hskLevel })
+                          : t('learn.checkpointTitleLast')
                     }}
                   </h3>
                   <p class="learn-checkpoint-meta">
@@ -265,9 +267,20 @@ const pinned = computed(() => {
   return fallback
 })
 
+/** The path lists only levels with published units, so the level a checkpoint opens may not be the next number. */
+const levelRows = computed(() =>
+  (path.data.value?.levels ?? []).map((level, levelIndex, levels) => ({
+    level,
+    levelIndex,
+    nextLevel: levels[levelIndex + 1],
+  })),
+)
+
 function checkpointRequirement(level: PathLevel): string {
+  // Its own level's last open unit, else one of an earlier level that joined the path after this level was done.
   const last = level.units.filter((unit) => unit.state !== 'DONE' && unit.lessonCount > 0).at(-1)
-  return last ? t('learn.finishUnitToUnlock', { number: last.number }) : t('learn.stateLocked')
+  const number = last?.number ?? level.checkpoint?.unlockAfterUnit
+  return number ? t('learn.finishUnitToUnlock', { number }) : t('learn.passEarlierCheckpoint')
 }
 
 // Bring the current level (or the open checkpoint) into view when it is further down the map.

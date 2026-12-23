@@ -28,11 +28,11 @@
       ref="stage"
       :key="`${activeSession.attemptId}-${reloadCount}`"
       :error="actionError"
-      :conflict="actionStatus === 409 || reloadFailed"
+      :conflict="attemptOutdated(actionStatus) || reloadFailed"
       :session="activeSession"
       :leave-open="leaveOpen"
       :leaving="leaving || reloading"
-      @failure="actionFailure = $event"
+      @failure="onAttemptFailure"
       @saved="attemptVersion = $event"
       @reload="reloadAttempt"
       @progress="attemptProgress = $event"
@@ -72,6 +72,7 @@
         :back-to="{ name: 'student-classes' }"
         :back-label="t('nav.classes')"
         :on-retry="requestedId === null ? undefined : openRequestedAttempt"
+        :reason="actionReason"
       />
     </div>
 
@@ -105,6 +106,7 @@ import { getAuthSessionVersion } from '@/api/http'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import QuizAttemptStage from '@/components/classes/QuizAttemptStage.vue'
 import QuizResultStage from '@/components/classes/QuizResultStage.vue'
+import { attemptOutdated } from '@/components/classes/useQuizAttempt'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -112,12 +114,14 @@ import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import { usePageActive, usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { notifyOtherTabs } from '@/composables/useProgressRefresh'
-import { useRequestFailure } from '@/composables/useResource'
+import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { QuizResult, QuizSession, StudentLesson } from '@/types/classes'
+import { apiErrorStatus, hasServerMessage } from '@/utils/apiError'
 import { classLessonRoute } from '@/utils/classes'
 import { parseRecordId } from '@/utils/recordId'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import '@/styles/classes.css'
 
 const { t } = useLocalMessages({
@@ -146,7 +150,12 @@ const attemptVersion = ref('')
 const reloadCount = ref(0)
 const reloading = ref(false)
 const reloadFailed = ref(false)
-const { failure: actionFailure, error: actionError, errorStatus: actionStatus } = useRequestFailure()
+const {
+  failure: actionFailure,
+  error: actionError,
+  errorStatus: actionStatus,
+  errorReason: actionReason,
+} = useRequestFailure()
 const leaveOpen = ref(false)
 const leaveUnconfirmed = ref(false)
 const leaving = ref(false)
@@ -180,17 +189,22 @@ const leaveMessage = computed(() => {
   return best === null ? t('classPlayer.quiz.leaveMessageFirst') : t('classPlayer.quiz.leaveMessage', { percent: best })
 })
 
-async function readLesson(lessonId: number): Promise<void> {
+/** With `keep`, a lesson read before stays until the new one is here, and stays when that cannot be read. */
+async function readLesson(lessonId: number, keep = false): Promise<void> {
   if (account !== getAuthSessionVersion()) return
-  lesson.value = null
-  lessonFailure.value = null
+  if (!keep) {
+    lesson.value = null
+    lessonFailure.value = null
+  }
   const request = ++lessonRequest
   const stillCurrent = () => request === lessonRequest && account === getAuthSessionVersion()
   try {
     const loaded = await studentClassesApi.lesson(lessonId)
-    if (stillCurrent()) lesson.value = loaded
+    if (!stillCurrent()) return
+    lesson.value = loaded
+    lessonFailure.value = null
   } catch (reason) {
-    if (stillCurrent()) lessonFailure.value = { reason }
+    if (stillCurrent() && (!keep || !lesson.value)) lessonFailure.value = { reason }
   }
 }
 
@@ -251,12 +265,32 @@ async function reloadAttempt(): Promise<void> {
     if ('answers' in next) attemptVersion.value = next.updatedAt
     void readLesson(next.quiz.lessonId)
   } catch (reason) {
-    if (!ownsView(version)) return
-    reloadFailed.value = true
+    if (!ownsView(version) || closeIfDiscarded(reason)) return
     actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
+    // Its lesson was withdrawn or its class archived: nothing can be answered here, so the page says that alone.
+    if (attemptOutdated(apiErrorStatus(reason))) attempt.value = null
+    else reloadFailed.value = true
   } finally {
     if (ownsView(version)) reloading.value = false
   }
+}
+
+/** The attempt was discarded in another tab or on another device, and its answers with it: only the lesson is left. */
+function closeIfDiscarded(reason: unknown): boolean {
+  if (!hasServerMessage(reason, SERVER_MESSAGE.QUIZ_ATTEMPT_GONE)) return false
+  const target = lessonRoute.value
+  viewVersion += 1
+  reloading.value = false
+  submitting.value = false
+  leaveOpen.value = false
+  actionFailure.value = null
+  attempt.value = null
+  discardedTarget.value = target
+  return true
+}
+
+function onAttemptFailure(failure: RequestFailure | null): void {
+  if (!closeIfDiscarded(failure?.reason)) actionFailure.value = failure
 }
 
 function retake(): void {
@@ -271,6 +305,8 @@ function onSubmitted(next: QuizResult): void {
   submitting.value = false
   actionFailure.value = null
   justSubmitted.value = true
+  // Another tab may have finished an activity since the quiz was opened: "Continue" leads to one still to do.
+  if (next.activitiesLeft > 0) void readLesson(next.quiz.lessonId, true)
 }
 
 function requestLeave(): void {

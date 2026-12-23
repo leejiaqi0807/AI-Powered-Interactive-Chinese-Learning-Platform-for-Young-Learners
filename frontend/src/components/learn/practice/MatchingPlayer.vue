@@ -182,14 +182,22 @@ const meaningRows = computed(() => {
 })
 
 const hintWordKey = shallowRef<string | null>(null)
+let unansweredHint: string | null = null
 const hint = useStuckHint({
   itemKey: computed(() => `board-${props.set.id}`),
   open: computed(() => !allMatched.value && !pending.value && !run.locked.value),
   perSetBudget: false,
-  load() {
-    const word = selected.value ?? unpaired.value!
-    hintWordKey.value = word.key
-    return practiceApi.hint('MATCHING', props.set.id, word.key, props.set)
+  async load() {
+    // The board's one hint belongs to the word it was asked for: a lost answer can only be asked for again.
+    const word =
+      props.set.items.find((item) => item.key === unansweredHint && !matches.has(item.key)) ??
+      selected.value ??
+      unpaired.value!
+    hintWordKey.value = unansweredHint = word.key
+    if (selected.value) selected.value = word
+    const step = await practiceApi.hint('MATCHING', props.set.id, word.key, props.set)
+    unansweredHint = null
+    return step
   },
 })
 // Keep the board's one hint spent, but only show its answer while working on that word.

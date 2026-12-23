@@ -153,7 +153,7 @@ describe('StudentProgressPage', () => {
 
     const skills = wrapper.get('[data-testid="skills"]')
     expect(skills.find('.progress-card-head .type-caption').exists()).toBe(false)
-    expect(skills.text()).toContain('Not started')
+    expect(skills.text()).toContain('None completed yet')
     expect(skills.get('.progress-skills-foot a').text()).toBe('Open learning path')
   })
 
@@ -189,6 +189,17 @@ describe('StudentProgressPage', () => {
     const streak = wrapper.get('[data-testid="streak"]')
     expect(streak.text()).toContain('7')
     expect(streak.text()).toContain('Best: 9 days')
+  })
+
+  it('keeps the best streak in view after the current one ended', async () => {
+    api.progress.mockResolvedValue(progressOverview({ currentStreak: 0, bestStreak: 12 }))
+    const ended = await mountPage()
+    expect(ended.get('[data-testid="streak"]').text()).toContain(
+      'Best: 12 days. Reach today’s goal to start a new streak.',
+    )
+    api.progress.mockResolvedValue(progressOverview({ currentStreak: 0, bestStreak: 0 }))
+    const never = await mountPage()
+    expect(never.get('[data-testid="streak"]').text()).toContain('Reach today’s goal to start your streak.')
   })
 
   it('keeps skills available when the rank and calendar fail to load', async () => {

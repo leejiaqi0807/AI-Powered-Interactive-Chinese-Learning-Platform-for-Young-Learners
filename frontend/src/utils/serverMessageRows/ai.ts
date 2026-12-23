@@ -249,7 +249,11 @@ export const AI_MESSAGES: readonly MessageRow[] = [
     'Balasan AI ditahan oleh semakan keselamatan AI.',
     'AI 回复被安全检查拦截，未向学习者显示。',
   ],
-  ['Platform AI request quota exceeded.', 'Had permintaan AI platform telah dicapai.', '已达到平台的 AI 请求上限。'],
+  [
+    'The user reached their own AI request limit.',
+    'Pengguna telah mencapai had permintaan AI mereka sendiri.',
+    '该用户已达到自己的 AI 请求上限。',
+  ],
   [
     'Provider request failed or timed out.',
     'Permintaan kepada penyedia gagal atau tamat masa.',

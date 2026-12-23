@@ -153,7 +153,7 @@ describe('StudentSetupPage', () => {
     await primary(wrapper)
 
     // Focus: listening is suggested because it was new in the check.
-    expect(wrapper.get('[data-testid="focus-suggested"]').text()).toBe('Suggested for your goal.')
+    expect(wrapper.get('[data-testid="focus-suggested"]').text()).toBe('Suggested from your level check.')
     await pick(wrapper, 'focus-choices', 'LISTENING')
     await primary(wrapper)
     await flushPromises()
@@ -729,6 +729,61 @@ describe('StudentSetupPage', () => {
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(router.currentRoute.value.name).toBe('student-setup')
+  })
+
+  it('asks the same on Back or a reload once a question is answered, not before and not about a built plan', async () => {
+    const reload = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const { wrapper, router } = await mountPage()
+    await primary(wrapper)
+    expect(reload()).toBe(false)
+    await pick(wrapper, 'reason-choices', 'TRAVEL')
+    expect(reload()).toBe(true)
+
+    await router.push({ name: 'student-home' })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-setup')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Your answers so far aren’t saved.')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="reason-choices"] [data-value="TRAVEL"]').attributes('aria-pressed')).toBe('true')
+
+    await router.push({ name: 'student-home' })
+    await flushPromises()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.skip).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.name).toBe('student-home')
+    wrapper.unmount()
+
+    // The built draft waits on the server for a day, so nothing is lost.
+    const built = await mountPage()
+    await buildTravelPlan(built.wrapper)
+    expect(reload()).toBe(false)
+    await built.router.push({ name: 'student-home' })
+    expect(built.router.currentRoute.value.name).toBe('student-home')
+  })
+
+  it('keeps the answers through an outage, and does not offer what the server could not save', async () => {
+    const { wrapper, router } = await mountPage()
+    await chooseTravel(wrapper)
+    await router.replace({ name: 'maintenance' })
+    await flushPromises()
+    const dialog = wrapper.get('[data-testid="confirm-dialog"]')
+    expect(dialog.text()).toContain('Stay here to keep your answers and try again')
+    expect(dialog.text()).not.toContain('Set up later')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.find('[data-testid="goal-choices"]').exists()).toBe(true)
+
+    await router.replace({ name: 'maintenance' })
+    await flushPromises()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('maintenance')
+    expect(api.skip).not.toHaveBeenCalled()
   })
 
   it('makes it clear that leaving the level check skips the whole setup', async () => {

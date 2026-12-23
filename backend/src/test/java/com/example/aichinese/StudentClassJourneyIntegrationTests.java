@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -319,8 +320,19 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.lessonCompletedNow").value(false));
         assertStepsDone(studentToken, lessonId, 1);
+        // The activities can be done in any order: the one skipped comes after the last one.
+        mockMvc.perform(api.authGet(STUDENT + "/activities/matching/" + activityIds.get("MATCHING"), studentToken))
+                .andExpect(jsonPath("$.data.next.type").value("TRACING"));
         mockMvc.perform(api.authPost(STUDENT + "/activities/TRACING/" + activityIds.get("TRACING") + "/complete", studentToken))
                 .andExpect(status().isOk());
+        // With only Matching left, every other activity leads there, and Matching to the lesson and its quiz.
+        for (String done : List.of("flashcards", "tracing")) {
+            mockMvc.perform(api.authGet(STUDENT + "/activities/" + done + "/" + activityIds.get(done.toUpperCase(Locale.ROOT)),
+                            studentToken))
+                    .andExpect(jsonPath("$.data.next.type").value("MATCHING"));
+        }
+        mockMvc.perform(api.authGet(STUDENT + "/activities/matching/" + activityIds.get("MATCHING"), studentToken))
+                .andExpect(jsonPath("$.data.next").doesNotExist());
         assertStepsDone(studentToken, lessonId, 2);
 
         // Matching is checked on the server: it cannot be marked done, and wrong pairs are reported.
@@ -354,6 +366,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.done").value(true));
         assertStepsDone(studentToken, lessonId, 3);
+        String cards = STUDENT + "/activities/flashcards/" + activityIds.get("FLASHCARDS");
+        mockMvc.perform(api.authGet(cards, studentToken)).andExpect(jsonPath("$.data.next").doesNotExist());
 
         // A quiz with one wrong answer completes the lesson; a perfect retake improves the best score.
         JsonNode result = api.submitQuiz(studentToken, quizId, false, "hǎo");
@@ -366,6 +380,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         assertThat(result.path("questions").findValuesAsText("correct"))
                 .containsExactly("false", "true", "true", "true", "true");
         assertThat(result.path("questions").get(0).path("explanation").asText()).isEqualTo("你好 is the answer.");
+        // The whole lesson is done: going through it again keeps its order.
+        mockMvc.perform(api.authGet(cards, studentToken)).andExpect(jsonPath("$.data.next.type").value("TRACING"));
         long firstAttemptId = result.path("attemptId").asLong();
         result = api.submitQuiz(studentToken, quizId, true, "hǎo");
         long bestAttemptId = result.path("attemptId").asLong();

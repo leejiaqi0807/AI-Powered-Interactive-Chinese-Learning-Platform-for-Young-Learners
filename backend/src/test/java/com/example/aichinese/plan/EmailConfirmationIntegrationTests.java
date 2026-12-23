@@ -84,8 +84,15 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
         User user = user(email);
         String older = latestConfirmationToken(email);
         ageOpenLink(user);
+        // Home sends the learner to the inbox only while a link in it works.
+        mockMvc.perform(api.authGet("/api/v1/students/home", token))
+                .andExpect(jsonPath("$.data.email.linkOpen").value(true));
+        jdbc.update("update email_confirmation_tokens set expires_at = now(6) - interval 1 minute where user_id = ?", user.getId());
+        mockMvc.perform(api.authGet("/api/v1/students/home", token))
+                .andExpect(jsonPath("$.data.email.linkOpen").value(false));
         mockMvc.perform(api.authPost(RESEND, token))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.linkOpen").value(true))
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andExpect(jsonPath("$.data.confirmed").value(false));
         mockMvc.perform(confirm(older))

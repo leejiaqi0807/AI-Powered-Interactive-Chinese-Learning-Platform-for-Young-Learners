@@ -10,6 +10,7 @@
     @tavus:ready="startConversation"
     @tavus:conversation-started="onConnected"
     @tavus:conversation-ended="onEnded"
+    @tavus:state-change="onStateChange"
     @tavus:mode-change="onModeChange"
     @tavus:error="onTavusError"
     @tavus:protocol-message="onProtocolMessage"
@@ -29,10 +30,14 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { XiaomeiTurn } from '@/types/ai'
 
+import { MICROPHONE_MISSING } from './xiaomeiTalk'
+
 import XiaomeiAvatar from './XiaomeiAvatar.vue'
 
 defineProps<{ deploymentId: string; context: string; greeting: string }>()
 const emit = defineEmits<{
+  /** The call didn't start by itself: the video shows its own start button and what it needs first. */
+  waiting: [waiting: boolean]
   connected: []
   ended: []
   failed: [code?: string]
@@ -47,7 +52,23 @@ const { guardRequest } = useStaleGuard()
 const isStale = guardRequest()
 // Bound initial loading only. The learner may take as long as needed to answer the browser prompt.
 const READY_TIMEOUT_MS = 30_000
+const EMBED_REASON_MS = 500
 let readyTimer: ReturnType<typeof setTimeout> | undefined
+/** The embed is joining the call or in it. */
+let joining = false
+let connected = false
+
+/** Blocked for this site, or not plugged in. A browser that can't tell counts as having one. */
+async function microphoneMissing(): Promise<boolean> {
+  try {
+    const permission = await navigator.permissions?.query({ name: 'microphone' as PermissionName })
+    if (permission?.state === 'denied') return true
+    const devices = await navigator.mediaDevices?.enumerateDevices()
+    return devices ? !devices.some(({ kind }) => kind === 'audioinput') : false
+  } catch {
+    return false
+  }
+}
 
 async function startConversation(): Promise<void> {
   if (isStale() || ready.value) return
@@ -56,17 +77,37 @@ async function startConversation(): Promise<void> {
   ready.value = true
   try {
     await embed.value.startConversation()
+    // The embed reports neither a refused nor a missing microphone: it only goes back to its start button. It does name
+    // a page that may not use the microphone, a moment after the start: wait for that better reason first.
+    await new Promise((resolve) => {
+      setTimeout(resolve, EMBED_REASON_MS)
+    })
+    if (isStale() || joining || connected) return
+    const noMicrophone = await microphoneMissing()
+    if (isStale() || joining || connected) return
+    if (noMicrophone) emit('failed', MICROPHONE_MISSING)
+    else emit('waiting', true)
   } catch {
     if (!isStale()) emit('failed')
   }
 }
 
+function onStateChange(event: Event): void {
+  const state = (event as CustomEvent<TavusEventMap['tavus:state-change']>).detail?.state
+  joining = state === 'connecting' || state === 'connected'
+  if (joining && !isStale()) emit('waiting', false)
+}
+
 function onConnected(): void {
+  connected = true
   if (!isStale()) emit('connected')
 }
 
 function onEnded(): void {
-  if (!isStale()) emit('ended')
+  if (isStale()) return
+  // A call the service refuses (busy, out of minutes, down) also ends, without having started.
+  if (connected) emit('ended')
+  else emit('failed')
 }
 
 function onModeChange(event: Event): void {

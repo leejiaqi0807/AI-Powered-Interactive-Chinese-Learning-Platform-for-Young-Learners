@@ -81,7 +81,7 @@ public final class RewardRules {
         return total <= 0 ? 0 : (int) Math.round(correct * 100.0 / total);
     }
 
-    /** The UI uses 0 for “not started” and 100 for “complete”, even in a large catalogue. */
+    /** The UI uses 0 for “none completed” and 100 for “complete”, even in a large catalogue. */
     public static int progressPercent(long completed, long total) {
         if (completed <= 0 || total <= 0) return 0;
         if (completed >= total) return 100;

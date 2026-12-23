@@ -47,7 +47,12 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   const pending = ref<'answer' | 'result' | null>(null)
   const busy = computed(() => pending.value !== null)
   const savingResult = computed(() => pending.value === 'result')
-  const { failure, error: actionError, errorStatus: actionErrorStatus } = useRequestFailure()
+  const {
+    failure,
+    error: actionError,
+    errorStatus: actionErrorStatus,
+    errorReason: actionErrorReason,
+  } = useRequestFailure()
   const completion = retryableSubmission()
   const resultUnconfirmed = ref(false)
   let answers: QuestionAnswer[] = []
@@ -177,6 +182,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     resultUnconfirmed,
     actionError,
     actionErrorStatus,
+    actionErrorReason,
     sameSession,
     hasProgress: () => index.value > 0 || check.value !== null || answer.value !== null || busy.value,
     question,

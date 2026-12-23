@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { i18n } from '@/plugins/i18n'
-import { deferred, pageOf } from '@/test/helpers'
+import { buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { PageResponse } from '@/types/api'
 import type { AdminClassPage, AdminContentRow } from '@/types/adminClasses'
@@ -384,6 +384,31 @@ describe('AdminClassesPage', () => {
       expect(api.create).toHaveBeenCalledOnce()
     },
   )
+
+  it('asks before a new class with typed details is dropped, by the dialog or by leaving the page', async () => {
+    const { wrapper, router } = await mountPage()
+    const open = () => wrapper.find('[data-testid="new-class-dialog"]').exists()
+    await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
+    await buttonNamed(dialog(wrapper), 'Cancel').trigger('click')
+    expect(open()).toBe(false)
+
+    await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
+    await dialog(wrapper).get('[data-testid="class-title"]').setValue('Hawker Food Mandarin')
+    await buttonNamed(dialog(wrapper), 'Cancel').trigger('click')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Leave without saving?')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(dialog(wrapper).get<HTMLInputElement>('[data-testid="class-title"]').element.value).toBe(
+      'Hawker Food Mandarin',
+    )
+
+    await router.push('/admin/users')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/content')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/users')
+    expect(api.create).not.toHaveBeenCalled()
+  })
 
   it('translates a class creation failure without losing the title or sending again', async () => {
     api.create.mockRejectedValueOnce(new Error('offline'))

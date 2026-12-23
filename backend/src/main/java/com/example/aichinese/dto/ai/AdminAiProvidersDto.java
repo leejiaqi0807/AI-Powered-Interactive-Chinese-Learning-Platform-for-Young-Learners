@@ -33,7 +33,8 @@ public final class AdminAiProvidersDto {
 
     /**
      * One feature: its saved values (kept while the source is DEFAULT or OFF), its revision (0 when never saved) and
-     * its effective status. TEXT and IMAGE use provider, apiBaseUrl, modelName, effort and the API key; SPEECH
+     * its effective status. {@code secretUnreadable}: a secret is saved but can no longer be decrypted, whatever the
+     * source is now. TEXT and IMAGE use provider, apiBaseUrl, modelName, effort and the API key; SPEECH
      * secretId, appId and the SecretKey; VIDEO deploymentId.
      */
     public record Feature(
@@ -52,6 +53,7 @@ public final class AdminAiProvidersDto {
             boolean secretKeySet,
             String secretKeyHint,
             String deploymentId,
+            boolean secretUnreadable,
             Status status,
             LocalDateTime updatedAt,
             String updatedBy) {

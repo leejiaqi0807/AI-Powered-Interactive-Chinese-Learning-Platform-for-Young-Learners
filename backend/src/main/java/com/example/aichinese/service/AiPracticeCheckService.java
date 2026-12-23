@@ -206,7 +206,7 @@ public class AiPracticeCheckService {
         check.setStudentUser(current);
         // A lesson can be unpublished while the external assessment is in progress.
         if (lessonId != null) {
-            lessonProgressRepository.findOpenedPublishedLesson(current.getId(), lessonId).ifPresent(check::setLesson);
+            lessonProgressRepository.findReadableLesson(current.getId(), lessonId).ifPresent(check::setLesson);
         }
         return new PracticeCheckResponses.Result(AiRequestStatus.SUCCESS, null, toResponse(checkRepository.save(check)));
     }
@@ -249,12 +249,12 @@ public class AiPracticeCheckService {
     }
 
     /**
-     * The lessons the student has opened (newest first) that are still published: a check may name one. Each comes with
-     * its first key phrases, which the form offers as targets.
+     * The published lessons of the student's classes, the last one worked in first: a check may name one. Each comes
+     * with its first key phrases, which the form offers as targets.
      */
     @Transactional(readOnly = true)
     public List<PracticeCheckResponses.Lesson> linkableLessons(SecurityUserDetails currentUser) {
-        List<Lesson> lessons = lessonProgressRepository.findOpenedPublishedLessons(
+        List<Lesson> lessons = lessonProgressRepository.findReadableLessons(
                 currentUser.getUserId(), PageRequest.of(0, MAX_LINKABLE_LESSONS));
         if (lessons.isEmpty()) {
             return List.of();
@@ -318,7 +318,7 @@ public class AiPracticeCheckService {
 
     private void requireLinkableLesson(Long studentUserId, Long lessonId) {
         transactions.readOnly(() -> {
-            lessonProgressRepository.findOpenedPublishedLesson(studentUserId, lessonId)
+            lessonProgressRepository.findReadableLesson(studentUserId, lessonId)
                     .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Lesson was not found."));
         });
     }

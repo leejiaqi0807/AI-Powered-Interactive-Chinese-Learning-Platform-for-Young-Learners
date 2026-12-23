@@ -20,9 +20,9 @@
     <template v-else>
       <section class="panel admin-detail" aria-labelledby="admin-users-detail-name" data-testid="admin-users-detail">
         <header class="admin-person">
-          <PortraitAvatar :size="56" :name="user.fullName" />
+          <PortraitAvatar :size="56" :name="shownName" />
           <div class="admin-detail-heading">
-            <h2 id="admin-users-detail-name" class="admin-detail-title">{{ user.fullName }}</h2>
+            <h2 id="admin-users-detail-name" class="admin-detail-title">{{ shownName }}</h2>
             <p class="admin-meta">{{ user.email }}</p>
             <div class="admin-tags">
               <span class="tag is-outline">{{ t(`roles.${user.role}`) }}</span>
@@ -102,7 +102,7 @@
             class="btn btn-ghost btn-sm admin-link-action"
             :to="{ name: 'admin-audit-log', query: { user: user.id } }"
             data-testid="admin-users-audit-all"
-            :aria-label="t('adminUsers.viewAllAudit', { name: user.fullName })"
+            :aria-label="t('adminUsers.viewAllAudit', { name: shownName })"
           >
             {{ t('adminUsers.viewAll') }}
             <IconGlyph name="chevronRight" :size="16" />
@@ -141,6 +141,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { auditActionMessages } from '@/plugins/auditActionMessages'
 import type { AdminUserDetail, AuditEntry } from '@/types/ops'
+import { accountName } from '@/utils/accountName'
 import { auditActionLabel } from '@/utils/auditActions'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime } from '@/utils/format'
@@ -160,6 +161,7 @@ const { t } = useLocalMessages({
   auditActions: auditActionMessages,
 })
 
+const shownName = computed(() => (props.user ? accountName(t, props.user.fullName) : ''))
 const panelRef = ref<HTMLElement | null>(null)
 const actionButtonRef = ref<HTMLButtonElement | null>(null)
 

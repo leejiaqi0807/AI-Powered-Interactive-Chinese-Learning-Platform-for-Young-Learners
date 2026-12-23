@@ -730,7 +730,7 @@ describe('NotificationsPage', () => {
     const wrapper = await mountPage()
 
     expect(wrapper.get('h2').text()).toBe('No notifications yet')
-    expect(wrapper.text()).toContain('your daily goal, new practice sets, rank-ups and class updates')
+    expect(wrapper.text()).toContain('new practice sets, rank-ups, class updates and reminders')
     // The way out of an empty page is not a main action.
     const home = wrapper.get('[data-testid="notifications-start-page"]')
     expect(home.text()).toBe('Go to Home')

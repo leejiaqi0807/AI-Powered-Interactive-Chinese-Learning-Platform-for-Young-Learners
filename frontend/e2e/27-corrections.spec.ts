@@ -55,8 +55,12 @@ test('a wrong answer in a taken quiz is corrected in a copy that takes the place
 }) => {
   const learner = await apiAuthHeaders(request, E2E_ACCOUNTS.student)
   const classes = await resultOf(request.get(API_BASE_URL + '/students/classes', { headers: learner }))
-  const course = classes.classes.find((item: { archived: boolean }) => !item.archived)
-  const taken = course.lessons.find((lesson: { hasResults: boolean }) => lesson.hasResults)
+  const hasResults = (lesson: { hasResults: boolean }) => lesson.hasResults
+  const course = classes.classes.find(
+    (item: { archived: boolean; lessons: { hasResults: boolean }[] }) =>
+      !item.archived && item.lessons.some(hasResults),
+  )
+  const taken = course.lessons.find(hasResults)
   const original = `/admin/content/classes/${course.summary.id}/lessons/${taken.id}`
 
   await signIn(page, E2E_ACCOUNTS.admin, original + '/quiz')

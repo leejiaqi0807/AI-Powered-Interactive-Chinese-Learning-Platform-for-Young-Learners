@@ -74,7 +74,7 @@ class AnthropicAiProviderClientTests {
             JsonNode body = JSON.readTree(sentBody.get());
             assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
             assertThat(body.path("max_tokens").intValue())
-                    .isEqualTo(64 + AnthropicMessages.THINKING_HEADROOM_TOKENS);
+                    .isEqualTo(64 + AiProtocol.THINKING_HEADROOM_TOKENS);
             assertThat(body.path("system").textValue()).isEqualTo("Bounded beginner tutor instruction");
             assertThat(body.at("/output_config/effort").textValue()).isEqualTo("low");
             assertThat(body.path("fallbacks").textValue()).isEqualTo("default");
@@ -211,7 +211,8 @@ class AnthropicAiProviderClientTests {
                 assertThat(result.errorSummary()).isEqualTo(AiProtocol.INCOMPLETE_ERROR);
             } else {
                 assertThat(result.success()).isTrue();
-                assertThat(result.text()).isEqualTo("{\"word\":\"你");
+                // A chat answer is kept, and shows that it was cut.
+                assertThat(result.text()).isEqualTo("{\"word\":\"你…");
             }
         }
     }

@@ -243,6 +243,8 @@ export interface PlanOverview {
 export interface RetakeResult {
   readonly level: MandarinLevel
   readonly changed: boolean
+  /** As on the plan (`LearningPlan.pathFinished`). */
+  readonly pathFinished: boolean
 }
 
 // Home
@@ -250,6 +252,8 @@ export interface RetakeResult {
 export interface EmailConfirmation {
   readonly email: string
   readonly confirmed: boolean
+  /** A link that was sent still works. */
+  readonly linkOpen: boolean
   readonly deliveryAvailable: boolean
 }
 

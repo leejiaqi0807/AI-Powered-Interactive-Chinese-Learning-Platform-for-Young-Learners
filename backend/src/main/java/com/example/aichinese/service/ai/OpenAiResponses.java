@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.http.HttpHeaders;
 
@@ -22,6 +23,9 @@ final class OpenAiResponses extends AiProtocol {
     /** Low detail keeps image token usage bounded; a single handwritten character does not need more. */
     private static final String IMAGE_DETAIL = "low";
 
+    /** GPT-5 and later and the o-series think first, and the output limit of a request counts their thinking too. */
+    private static final Pattern THINKING_MODEL = Pattern.compile("(?:gpt-[5-9]|o[1-9])(?!\\d).*");
+
     OpenAiResponses() {
         super("/responses");
     }
@@ -32,7 +36,8 @@ final class OpenAiResponses extends AiProtocol {
         body.put("model", target.model());
         body.put("instructions", prompt.systemInstruction());
         body.put("input", buildInput(prompt));
-        body.put("max_output_tokens", maxTokens);
+        body.put("max_output_tokens", THINKING_MODEL.matcher(target.model()).matches()
+                ? maxTokens + THINKING_HEADROOM_TOKENS : maxTokens);
         // Disable response retrieval storage; provider safety retention is governed separately.
         body.put("store", false);
         if (prompt.expectJson()) {
@@ -65,9 +70,11 @@ final class OpenAiResponses extends AiProtocol {
     @Override
     AiProviderResult parseReply(JsonNode response, boolean expectJson) {
         Integer tokens = tokenCount(response.path("usage").path("total_tokens"));
+        boolean cut = false;
         if (response.hasNonNull("status")) {
             String status = response.path("status").textValue();
             if ("incomplete".equals(status)) {
+                cut = true;
                 if ("content_filter".equals(response.path("incomplete_details").path("reason").textValue())) {
                     return AiProviderResult.failure(FILTERED_ERROR, tokens);
                 }
@@ -112,6 +119,6 @@ final class OpenAiResponses extends AiProtocol {
                 }
             }
         }
-        return textResult(text.toString(), tokens);
+        return cut ? cutTextResult(text.toString(), tokens) : textResult(text.toString(), tokens);
     }
 }

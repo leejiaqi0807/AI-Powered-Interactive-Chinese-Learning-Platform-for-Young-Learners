@@ -46,11 +46,14 @@ public class AiGateway {
     public static final String BLOCKED_OUTPUT_MESSAGE =
             "The AI reply was withheld by the safety check. Please rephrase your Mandarin-learning question.";
 
+    /** The provider answered, but not with something to show. It is working, so trying again at once is worth it. */
+    static final String INCOMPLETE_ANSWER_MESSAGE = "The AI answer came back incomplete. Please try again.";
+
     public static final String BLOCKED_INPUT_LOG = "Blocked by the AI safety check before the provider call.";
 
     public static final String BLOCKED_OUTPUT_LOG = "AI reply withheld by the AI safety check.";
 
-    private static final String QUOTA_EXCEEDED_ERROR = "Platform AI request quota exceeded.";
+    private static final String QUOTA_EXCEEDED_ERROR = "The user reached their own AI request limit.";
     static final String PROVIDER_FAILED_ERROR = "Provider request failed or timed out.";
     /** The learner pressed Stop or closed the page: the provider did nothing wrong. */
     static final String STOPPED_ERROR = "Stopped before the answer arrived.";
@@ -144,7 +147,8 @@ public class AiGateway {
     /** Checks and screens the reply the provider returned, and logs the outcome. */
     private <T> AiExecutionResult<T> finish(AiCall<T> call, Usage usage, AiProviderResult result) {
         if (!result.success()) {
-            return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, result.errorSummary());
+            return failed(usage, result.tokenCount(), AiProtocol.INCOMPLETE_ERROR.equals(result.errorSummary())
+                    ? INCOMPLETE_ANSWER_MESSAGE : AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, result.errorSummary());
         }
         // Screen the sanitised text (control tokens and invisible characters removed) without truncating tail content,
         // so words reassembled by AiInputSanitizer cannot slip past safety screening.
@@ -152,16 +156,16 @@ public class AiGateway {
         // SSE deltas and the final answer must agree on line breaks, even at a chunk boundary.
         String sanitizedReply = DtoNormalization.sanitizeMultiline(rawText);
         if (sanitizedReply == null) {
-            return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, EMPTY_REPLY_ERROR);
+            return failed(usage, result.tokenCount(), INCOMPLETE_ANSWER_MESSAGE, EMPTY_REPLY_ERROR);
         }
 
         Map<String, Object> json = call.expectsJson() ? AiJson.parse(rawText) : Map.of();
         if (call.expectsJson() && json.isEmpty()) {
-            return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, INVALID_JSON_ERROR);
+            return failed(usage, result.tokenCount(), INCOMPLETE_ANSWER_MESSAGE, INVALID_JSON_ERROR);
         }
         T answer = call.decode().apply(sanitizedReply, json);
         if (answer == null) {
-            return failed(usage, result.tokenCount(), AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, INCOMPLETE_JSON_ERROR);
+            return failed(usage, result.tokenCount(), INCOMPLETE_ANSWER_MESSAGE, INCOMPLETE_JSON_ERROR);
         }
         boolean blocked = call.expectsJson()
                 ? safetyGuard.blocksAiJsonReply(json)

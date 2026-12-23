@@ -2,6 +2,7 @@
 export const learnBadgeMessages = {
   en: {
     newBadge: 'New badge: {badge}',
+    newRank: 'You reached Rank {rank} · {title}.',
     goalBonus: 'You reached today’s goal: +{xp} XP.',
     badgeFirstSteps: 'First Steps',
     badgeStreakExplorer: 'Streak Explorer',
@@ -22,6 +23,7 @@ export const learnBadgeMessages = {
   },
   ms: {
     newBadge: 'Lencana baharu: {badge}',
+    newRank: 'Anda mencapai Pangkat {rank} · {title}.',
     goalBonus: 'Anda mencapai matlamat hari ini: +{xp} XP.',
     badgeFirstSteps: 'Langkah Pertama',
     badgeStreakExplorer: 'Penjelajah Rentetan',
@@ -42,6 +44,7 @@ export const learnBadgeMessages = {
   },
   'zh-CN': {
     newBadge: '新徽章：{badge}',
+    newRank: '你升到了第 {rank} 段位 · {title}。',
     goalBonus: '今天的目标已达成：+{xp} XP。',
     badgeFirstSteps: '第一步',
     badgeStreakExplorer: '连续探索者',

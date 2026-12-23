@@ -63,7 +63,7 @@ class LearnPathContentTests {
         assertThat(titles(2)).containsExactly("Word order · 我 喝 水", "To be, to be called · 是 叫", "Saying no · 不",
                 "Questions · 吗 呢", "Have and my · 有 没 的", "Want · 想 要", "Bonus chest", "Unit 3 review");
         assertThat(titles(3)).containsExactly("Describing · 很 + adjective", "Question words · 什么 谁 哪儿 在",
-                "Numbers and time · 11–99", "Measure words · 个 杯 本", "How many · 几 多少", "Unit 4 review", "Level 1 checkpoint");
+                "Numbers and time · 11–99", "Measure words · 个 杯 本", "How many · 几 多少", "Unit 4 review", "HSK 1 checkpoint");
     }
 
     @Test

@@ -26,10 +26,12 @@ import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiTurnRequest;
+import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.EmailChangeRequest;
 import com.example.aichinese.dto.auth.ForgotPasswordRequest;
 import com.example.aichinese.dto.auth.LoginRequest;
 import com.example.aichinese.dto.auth.RegisterStudentRequest;
+import com.example.aichinese.dto.auth.UpdateProfileRequest;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
 import com.example.aichinese.dto.classes.QuizQuestionRequest;
@@ -125,6 +127,13 @@ class RequestDtoValidationTests {
 
     @Test
     void displayNamesAreWellFormedSingleLines() {
+        // Pasted with a name, invisible characters are left out instead of refused: the form could not show what is wrong.
+        String pasted = "\u202AMei\u200B Ling\uFEFF\u202C";
+        assertThat(new UpdateProfileRequest(pasted, null).displayName()).isEqualTo("Mei Ling");
+        assertThat(new RegisterStudentRequest(pasted, "mei@example.com", "long-enough", "long-enough", null).fullName())
+                .isEqualTo("Mei Ling");
+        assertThat(new AcceptAdminInviteRequest("token", pasted, "long-enough", "long-enough", null).fullName())
+                .isEqualTo("Mei Ling");
         for (String name : List.of("A\u2028B", "A\u2029B", "A\uDC00B")) {
             assertViolationPathsContain(new RegisterStudentRequest(name, "a@example.com", "Strong1!", "Strong1!", "en"),
                     "fullName");

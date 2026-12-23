@@ -73,16 +73,21 @@ export function useQuerySync() {
   }
 }
 
-/** Remove consumed link tokens, even when a router guard interrupts the address change. */
+/**
+ * Remove consumed link tokens, even when a router guard interrupts the address change. An invite leaves `kind=invite`
+ * behind, so the page opened again without its token (a reload, or Back) still speaks to an invitee.
+ */
 export async function clearLinkTokens(router: Router, name: string, query: LocationQuery): Promise<void> {
   if (!('invite' in query || 'token' in query)) return
   const original = window.location.href
-  const failed = await router.replace({ name, query: withoutQueryKeys(query, 'invite', 'token') }).catch(() => true)
+  const cleanQuery = { ...withoutQueryKeys(query, 'invite', 'token'), ...('invite' in query && { kind: 'invite' }) }
+  const failed = await router.replace({ name, query: cleanQuery }).catch(() => true)
   if (!failed || window.location.href !== original) return
 
   const clean = new URL(original)
   clean.searchParams.delete('invite')
   clean.searchParams.delete('token')
+  if ('invite' in query) clean.searchParams.set('kind', 'invite')
   const current = clean.pathname + clean.search + clean.hash
   window.history.replaceState({ ...window.history.state, current }, '', clean)
 }

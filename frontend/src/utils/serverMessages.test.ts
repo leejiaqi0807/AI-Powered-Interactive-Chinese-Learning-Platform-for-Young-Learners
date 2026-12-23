@@ -110,9 +110,12 @@ describe('localised backend error messages (FRLANG02)', () => {
       'zh-CN': '课时测验正好有 5 道题。请先删除一道再添加。',
     })
     // The backend writes some rules with and some without a final full stop; both read the same.
-    expect(localizeServerMessage('To publish a class, give it 2 units with 4 to 6 published lessons', 'zh-CN')).toBe(
-      '要发布课堂，需要有 2 个单元，共 4 到 6 节已发布的课时。',
-    )
+    expect(
+      localizeServerMessage(
+        'To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit',
+        'zh-CN',
+      ),
+    ).toBe('要发布课堂，需要有 2 个单元，共 4 到 6 节已发布的课时，每个单元至少 1 节。')
   })
 
   it('keeps two different reset-link answers apart in translation', () => {

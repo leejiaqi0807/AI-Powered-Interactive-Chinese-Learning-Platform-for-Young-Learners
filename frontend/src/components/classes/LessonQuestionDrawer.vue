@@ -75,7 +75,7 @@
             <IconGlyph name="plus" :size="16" />{{ t('lessonEditor.question.addOption') }}
           </button>
         </div>
-        <!-- Answer · Right or wrong · Feedback (A3.19): the feedback is what a learner who picks the answer reads. -->
+        <!-- Answer · Right or wrong · Feedback (A3.19): what a learner who picks a wrong answer reads. The explanation is for the right one. -->
         <div ref="optionsBox" class="lesson-rows-box">
           <div class="lesson-answer-row is-head" aria-hidden="true">
             <span>{{ t('lessonEditor.question.answerColumn') }}</span>
@@ -92,10 +92,12 @@
           >
             <div class="lesson-phrase-field">
               <span class="lesson-phrase-label" aria-hidden="true">{{ t('lessonEditor.question.answerColumn') }}</span>
-              <input
+              <!-- Several lines, as learners see the pinyin of an answer on a line of its own. -->
+              <textarea
                 v-model="option.text"
                 :disabled="busy"
-                class="input cjk-text"
+                class="textarea cjk-text lesson-answer-text"
+                :rows="option.text.split('\n').length"
                 maxlength="1000"
                 :aria-label="t('lessonEditor.question.option', { number: index + 1 })"
                 :placeholder="t('lessonEditor.question.option', { number: index + 1 })"
@@ -126,10 +128,11 @@
               }}</span>
               <input
                 v-model="option.feedback"
-                :disabled="busy"
+                :disabled="busy || option === activeDraft.right"
                 class="input cjk-text"
                 maxlength="300"
                 :aria-label="t('lessonEditor.question.feedbackLabel', { number: index + 1 })"
+                :placeholder="option === activeDraft.right ? t('lessonEditor.question.feedbackRight') : undefined"
               />
             </div>
             <button
@@ -146,6 +149,7 @@
             <span v-else aria-hidden="true" />
           </div>
         </div>
+        <p class="field-hint">{{ t('lessonEditor.question.optionsHint') }}</p>
       </div>
 
       <div class="field">
@@ -216,8 +220,8 @@ import { localizeServerMessage } from '@/utils/serverMessages'
 import { useLessonDrawerClose } from './useLessonPanelGuard'
 
 /**
- * Add or edit a quiz question of any type, with its answers (the right one ticked, each with the feedback a learner
- * who picks it reads) or typed answer, the explanation learners see with their result and the hint SparkBot offers a
+ * Add or edit a quiz question of any type, with its answers (the right one ticked, the wrong ones with the feedback a
+ * learner who picks them reads) or typed answer, the explanation learners see with their result and the hint SparkBot offers a
  * stuck learner while the quiz allows hints. The parent mounts it for one opening, so the draft starts from the question it is given.
  */
 const props = defineProps<{ question: EditorQuestion | null; busy: boolean; error: string | null }>()

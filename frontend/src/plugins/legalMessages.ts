@@ -28,7 +28,7 @@ export const legalMessages = {
       title: 'Privacy Notice',
       dataTitle: 'Data we collect',
       dataCopy:
-        'Account data (name, email, role, language and notification choices); learning data (lessons, practice, quiz attempts, XP, streaks, badges and your learning plan); the classes you join; AI Helper requests, practice scores and the reports you send; your messages to support; notifications; and an audit log of account security events and admin actions.',
+        'Account data (name, email, role, language and notification choices); learning data (lessons, practice, quiz attempts, XP, streaks, badges and your learning plan); the classes you join; AI Helper requests, what Xiaomei remembers from your chats, practice scores and the reports you send; your messages to support; notifications; and an audit log of account security events and admin actions.',
       purposeTitle: 'Why we use it',
       purposeCopy:
         'To run your account, deliver lessons, practice and classes, build your learning plan and show your progress, answer support requests and AI reports, keep the platform safe and evaluate the prototype.',
@@ -92,7 +92,7 @@ export const legalMessages = {
       title: 'Notis Privasi',
       dataTitle: 'Data yang kami kumpul',
       dataCopy:
-        'Data akaun (nama, e-mel, peranan, bahasa dan pilihan pemberitahuan); data pembelajaran (pelajaran, latihan, cubaan kuiz, XP, rentetan, lencana dan pelan pembelajaran anda); kelas yang anda sertai; permintaan Pembantu AI, skor latihan dan laporan yang anda hantar; mesej anda kepada pasukan sokongan; pemberitahuan; dan log audit peristiwa keselamatan akaun serta tindakan pentadbir.',
+        'Data akaun (nama, e-mel, peranan, bahasa dan pilihan pemberitahuan); data pembelajaran (pelajaran, latihan, cubaan kuiz, XP, rentetan, lencana dan pelan pembelajaran anda); kelas yang anda sertai; permintaan Pembantu AI, perkara yang Xiaomei ingat daripada perbualan anda, skor latihan dan laporan yang anda hantar; mesej anda kepada pasukan sokongan; pemberitahuan; dan log audit peristiwa keselamatan akaun serta tindakan pentadbir.',
       purposeTitle: 'Mengapa kami menggunakannya',
       purposeCopy:
         'Untuk mengendalikan akaun anda, menyampaikan pelajaran, latihan dan kelas, membina pelan pembelajaran dan menunjukkan kemajuan anda, menjawab permintaan sokongan dan laporan AI, memastikan platform selamat dan menilai prototaip.',
@@ -154,7 +154,7 @@ export const legalMessages = {
       title: '隐私声明',
       dataTitle: '我们收集的数据',
       dataCopy:
-        '账号数据（姓名、邮箱、角色、语言和通知设置）；学习数据（课时、练习、测验记录、XP、连续学习记录、徽章和学习计划）；你加入的课堂；AI 助手请求、练习评分以及你提交的举报；你给支持团队的留言；通知；以及账号安全事件和管理员操作的审计日志。',
+        '账号数据（姓名、邮箱、角色、语言和通知设置）；学习数据（课时、练习、测验记录、XP、连续学习记录、徽章和学习计划）；你加入的课堂；AI 助手请求、小美从聊天中记住的内容、练习评分以及你提交的举报；你给支持团队的留言；通知；以及账号安全事件和管理员操作的审计日志。',
       purposeTitle: '使用目的',
       purposeCopy:
         '用于运行你的账号、提供课时、练习和课堂、制定学习计划并展示学习进度、回复支持请求和 AI 举报、保障平台安全以及评估原型。',

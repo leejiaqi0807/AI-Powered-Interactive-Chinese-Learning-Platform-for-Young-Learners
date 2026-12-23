@@ -1,7 +1,13 @@
 import { isCancel } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
-import { cleanServerMessage, localizeServerMessage, messageKey } from '@/utils/serverMessages'
+import {
+  cleanServerMessage,
+  isKnownServerMessage,
+  localizeServerMessage,
+  messageKey,
+  SERVER_MESSAGE,
+} from '@/utils/serverMessages'
 
 /** Gives REST envelope and streaming errors the same status and message shape as an HTTP failure. */
 export class ApiEnvelopeError extends Error {
@@ -38,7 +44,8 @@ export function httpStatusMessage(status: number | undefined, fallback?: string)
 }
 
 /**
- * The message to show for a failed request (SDD Table 6.3). A readable server message wins; otherwise the HTTP status
+ * The message to show for a failed request (SDD Table 6.3). A readable server message wins, and where it only says that
+ * something in the form is wrong, the first field message that can be shown in every language; otherwise the HTTP status
  * or transport failure picks a generic message. `fallback` is the caller's text for a missing item (404) and for any
  * other failure without a more specific message.
  */
@@ -53,7 +60,12 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
   }
 
   // FRLANG02: known backend messages are shown in the interface language; others stay as sent.
-  if (serverMessage) return localizeServerMessage(serverMessage)
+  if (serverMessage) {
+    const detail = hasServerMessage(reason, SERVER_MESSAGE.VALIDATION_FAILED)
+      ? Object.values(apiFieldErrors(reason)).find(isKnownServerMessage)
+      : undefined
+    return localizeServerMessage(detail ?? serverMessage)
+  }
 
   const statusMessage = httpStatusMessage(payload?.response?.status, fallback)
   if (statusMessage) return statusMessage

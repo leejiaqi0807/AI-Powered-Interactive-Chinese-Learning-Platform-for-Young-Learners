@@ -18,7 +18,9 @@
       <div class="learn-question-word">
         <p class="hanzi learn-question-hanzi" lang="zh-CN">{{ question.hanzi }}</p>
         <p v-if="question.type === 'PINYIN' || question.pinyin" class="learn-question-pinyin">
-          <template v-if="question.type === 'PINYIN'">{{ t('learn.hintPinyin') }}</template>
+          <template v-if="question.type === 'PINYIN'">{{
+            t(canSpeak ? 'learn.hintPinyin' : 'learn.hintPinyinNoAudio')
+          }}</template>
           <template v-else>
             <span lang="zh-Latn">{{ question.pinyin }}</span>
             <template v-if="context"> · <CjkText :text="context" /></template>
@@ -127,6 +129,7 @@ import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
 import { learnAnswerKey } from '@/utils/answerText'
@@ -166,6 +169,7 @@ const audioFailed = defineModel<boolean>('audioFailed', { default: false })
 const answer = defineModel<string | null>({ required: true })
 
 const { t } = useLocalMessages({ learn: learnSharedMessages })
+const { canSpeak } = useMandarinReadAloud()
 const baseId = useId()
 
 function isRuledOut(text: string): boolean {

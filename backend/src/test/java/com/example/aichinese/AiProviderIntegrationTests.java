@@ -386,11 +386,8 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 api.adminToken(), "Class: Greetings " + uniqueSuffix(), "Greetings");
         api.join(studentToken, published.classId());
         String lessonPath = "/api/v1/students/classes/lessons/" + published.lessonId();
-        JsonNode lesson = api.data(mockMvc.perform(api.authGet(lessonPath, studentToken))
-                .andExpect(status().isOk()).andReturn());
-        mockMvc.perform(api.authPost(lessonPath + "/video/watched", studentToken)
-                        .param("videoId", lesson.required("video").required("id").asText()))
-                .andExpect(status().isOk());
+        // Joining is enough: a learner can practise a lesson's phrases before finishing any part of it.
+        mockMvc.perform(api.authGet(lessonPath, studentToken)).andExpect(status().isOk());
         var issue = new PronunciationFeedback.Issue("谢", PronunciationFeedback.IssueKind.TONE_MISMATCH, 4, 2);
         var tone = new PronunciationFeedback.ToneComparison("谢", 4, 2);
         var assessment = new PronunciationFeedback(85, 82, 100, List.of(issue), List.of(tone));

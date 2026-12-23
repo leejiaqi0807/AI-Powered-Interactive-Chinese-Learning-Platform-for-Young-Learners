@@ -100,6 +100,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
@@ -152,6 +153,8 @@ async function reloadProviders(onLoaded?: () => void): Promise<void> {
  */
 function saved(updated: AdminAiProviders, message: string): void {
   showToast(message)
+  // The sidebar says whether the AI answers, here and in other tabs.
+  notifyProgressChanged()
   retryLoad.value = undefined
   resource.replace({
     ...updated,
@@ -236,7 +239,10 @@ async function applyAll(): Promise<void> {
   try {
     const updated = await adminAiApi.applyProviderToAll(from.feature, from.revision, from.targets)
     if (isStale()) return
-    saved(updated, t('adminAi.providers.applyAllDone'))
+    const copied = updated.features.some(
+      ({ feature, revision }) => from.targets[feature] !== undefined && from.targets[feature] !== revision,
+    )
+    saved(updated, t(copied ? 'adminAi.providers.applyAllDone' : 'adminAi.providers.applyAllNothing'))
     applyFrom.value = null
   } catch (reason) {
     if (isStale()) return

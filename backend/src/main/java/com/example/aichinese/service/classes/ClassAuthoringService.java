@@ -122,7 +122,8 @@ public class ClassAuthoringService {
         List<LearningModule> units = content.units(coursePackage);
         Map<Long, List<Lesson>> lessonsByUnit = content.lessonsByUnit(units);
         if (!canPublish(coursePackage, ClassContentSupport.allLessons(lessonsByUnit))) {
-            throw new ResponseStatusException(BAD_REQUEST, "To publish a class, give it 2 units with 4 to 6 published lessons.");
+            throw new ResponseStatusException(BAD_REQUEST,
+                    "To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.");
         }
         coursePackage.setContentStatus(ContentStatus.PUBLISHED);
         access.audit(admin, ACTION_CLASS_PUBLISH, coursePackage, "Admin published a class.");

@@ -356,6 +356,9 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("RESOLVED"))
                 .andExpect(jsonPath("$.data.reviewerNote").value("You were right: we corrected the tip."));
+        // Nothing is left to do, so no admin's bell still asks for it.
+        assertThat(notificationsOf(ADMIN_EMAIL)).noneMatch(notification ->
+                "AI report needs review".equals(notification.getTitle()) && reportId.equals(notification.getTargetId()));
         mockMvc.perform(api.jsonPost(submit, studentToken, report))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(reportId))

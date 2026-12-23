@@ -165,7 +165,7 @@ test('a stale practice editor inspects the newer saved activity and cannot overw
 
 test('pending visitor delivery can be checked again and copied without resending it', async ({ page }) => {
   const draft = 'We can review the request when you reply.'
-  let reads = 0
+  let deliveryStatus = 'PENDING'
   const writes: string[] = []
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().includes('/admin/support/')) writes.push(r.url())
@@ -175,7 +175,6 @@ test('pending visitor delivery can be checked again and copied without resending
     const response = await route.fetch()
     const result = await response.json()
     if (result.data.request.subject.includes('resetting my password')) {
-      reads++
       result.data.messages.push({
         id: 9999,
         fromSupport: true,
@@ -183,7 +182,7 @@ test('pending visitor delivery can be checked again and copied without resending
         authorName: 'Support',
         attachment: null,
         createdAt: '2026-01-05T10:45:00Z',
-        deliveryStatus: reads === 1 ? 'PENDING' : 'UNCONFIRMED',
+        deliveryStatus,
       })
     }
     await route.fulfill({ response, json: result })
@@ -192,12 +191,13 @@ test('pending visitor delivery can be checked again and copied without resending
   await page.getByRole('button', { name: /#1041.*resetting my password/ }).click()
   const detail = page.getByTestId('admin-support-detail')
   const refresh = detail.getByRole('button', { name: 'Refresh delivery status' })
+  await expect(refresh).toBeEnabled()
+  deliveryStatus = 'UNCONFIRMED'
   await refresh.click()
   await expect(refresh).toBeHidden()
   await detail.getByRole('button', { name: 'Use this reply again' }).click()
   await expect(page.getByTestId('admin-support-reply')).toHaveValue(draft)
   await expect(page.getByTestId('admin-support-send')).toBeDisabled()
-  expect(reads).toBe(2)
   expect(writes).toEqual([])
 })
 

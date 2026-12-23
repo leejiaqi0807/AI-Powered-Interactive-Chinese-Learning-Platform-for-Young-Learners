@@ -93,10 +93,7 @@
       /></span>
       <span class="row-list-copy">
         <strong class="row-list-title">{{ video.title }}</strong>
-        <span v-if="video.durationSeconds && !videoSearch" class="row-list-meta">{{
-          formatClock(video.durationSeconds)
-        }}</span>
-        <span v-if="youtubeId && video.watched" class="row-list-meta"> · {{ t('studentClasses.lesson.watched') }}</span>
+        <span v-if="rowMeta" class="row-list-meta">{{ rowMeta }}</span>
       </span>
       <button
         v-if="video.streamPath || youtubeId"
@@ -108,8 +105,8 @@
       >
         <IconGlyph name="play" :size="16" />{{ t('studentClasses.lesson.playVideo') }}
       </button>
-      <div v-else-if="video.externalUrl && isWebLink(video.externalUrl)" class="btn-group is-sm">
-        <a class="btn btn-secondary btn-sm" :href="video.externalUrl" target="_blank" rel="noopener noreferrer">
+      <div v-else-if="linkUrl" class="btn-group is-sm">
+        <a class="btn btn-secondary btn-sm" :href="linkUrl" target="_blank" rel="noopener noreferrer">
           <IconGlyph name="external" :size="16" />{{
             t(videoSearch ? 'studentClasses.lesson.findVideos' : 'studentClasses.lesson.openVideo')
           }}
@@ -131,6 +128,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { StudentLesson } from '@/types/classes'
+import { apiErrorStatus } from '@/utils/apiError'
 import { isWebLink } from '@/utils/classes'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
@@ -141,7 +139,12 @@ type PlayerState = 'closed' | 'loading' | 'playing' | 'paused' | 'error'
 
 /** Uploaded recordings and embedded videos report completion. Other links require learner confirmation. */
 const props = defineProps<{ video: Video }>()
-const emit = defineEmits<{ watched: []; report: [] }>()
+const emit = defineEmits<{
+  watched: []
+  report: []
+  /** The server no longer serves this recording to the learner: it was replaced, or its lesson or class withdrawn. */
+  unavailable: []
+}>()
 
 const { t } = useLocalMessages({ studentClasses: studentClassesMessages })
 
@@ -149,6 +152,19 @@ const youtubeId = computed(() => (props.video.streamPath ? null : youtubeVideoId
 const embed = ref<HTMLDivElement | null>(null)
 const interruptedAt = ref(0)
 const videoSearch = computed(() => props.video.externalUrl?.startsWith('https://www.youtube.com/results?') === true)
+/** A link that opens in its own tab. Its button says when the video is watched. */
+const linkUrl = computed(() => {
+  const { streamPath, externalUrl } = props.video
+  return !streamPath && !youtubeId.value && externalUrl && isWebLink(externalUrl) ? externalUrl : null
+})
+const rowMeta = computed(() =>
+  [
+    props.video.durationSeconds && !videoSearch.value ? formatClock(props.video.durationSeconds) : null,
+    props.video.watched && !linkUrl.value ? t('studentClasses.lesson.watched') : null,
+  ]
+    .filter(Boolean)
+    .join(' · '),
+)
 const state = ref<PlayerState>('closed')
 const url = ref<string | null>(null)
 const player = ref<HTMLVideoElement | null>(null)
@@ -232,8 +248,11 @@ async function load(): Promise<void> {
       }
       await play(true)
     }
-  } catch {
-    if (download === mine) fail(openingFromButton)
+  } catch (reason) {
+    if (download !== mine) return
+    fail(openingFromButton)
+    const status = apiErrorStatus(reason)
+    if (status === 404 || status === 409) emit('unavailable')
   }
 }
 

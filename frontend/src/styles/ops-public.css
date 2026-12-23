@@ -1718,6 +1718,7 @@ body:has(.public-nav) .toast-region {
 
 .pub-class-about {
   max-width: 70ch;
+  white-space: pre-line;
   color: var(--text-secondary);
   font-size: var(--font-size-base);
   line-height: var(--line-height-relaxed);
