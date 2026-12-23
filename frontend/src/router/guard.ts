@@ -12,10 +12,10 @@ export interface GuardAuthState {
 }
 
 /**
- * The pages only a signed-out visitor needs. The reset page is not one of them: its e-mailed link (or an admin invite)
- * works whoever is signed in on this browser.
+ * The page only a signed-out visitor needs. The recovery pages are not: a reset link or an admin invite works whoever is
+ * signed in on this browser, and someone who is signed in may have forgotten the password that Account asks for.
  */
-const SIGNED_OUT_ROUTE_NAMES: ReadonlySet<string> = new Set(['auth', 'forgot-password'])
+const SIGNED_OUT_ROUTE_NAMES: ReadonlySet<string> = new Set(['auth'])
 
 type GuardRoute = Pick<RouteLocationNormalized, 'path' | 'fullPath' | 'name' | 'meta' | 'query' | 'params' | 'hash'>
 

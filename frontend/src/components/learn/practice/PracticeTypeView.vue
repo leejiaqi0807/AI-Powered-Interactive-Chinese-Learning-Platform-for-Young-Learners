@@ -91,7 +91,7 @@
     <ConfirmDialog
       v-bind="leaveDialog"
       :title="t('practice.leaveTitle')"
-      :message="t(player?.unconfirmed ? 'practice.saveUnconfirmed' : 'practice.leaveMessage')"
+      :message="t(leaveMessageKey)"
       :confirm-label="t('practice.leave')"
       :cancel-label="t('practice.keepGoing')"
     />
@@ -178,6 +178,11 @@ const refreshCatalogue = useDeferredReload(
   sets,
   computed(() => !!player.value?.keepRun),
 )
+/** Only the answered activities save an item to Revision as it is missed; card ratings wait for the end of the set. */
+const leaveMessageKey = computed(() => {
+  if (player.value?.unconfirmed) return 'practice.saveUnconfirmed'
+  return props.type === 'FLASHCARDS' ? 'practice.leaveFlashcards' : 'practice.leaveMessage'
+})
 const { leaveDialog } = useEditorLeaveGuard(
   (target) =>
     target.name === 'student-practice' &&

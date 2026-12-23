@@ -2,7 +2,9 @@ package com.example.aichinese.config.seed;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,6 +83,7 @@ public class PlatformContentSeeder implements CommandLineRunner {
 
     private void seedLearnPath(List<UnitSpec> path, int from) {
         int questionCount = 0;
+        Map<Integer, LearnUnit> units = new HashMap<>();
         for (UnitSpec spec : path) {
             if (spec.number() < from) continue;
             LearnUnit unit = new LearnUnit();
@@ -93,6 +96,7 @@ public class PlatformContentSeeder implements CommandLineRunner {
             unit.setPublishStatus(spec.status());
             unit.setGuidebookTips(String.join("\n", spec.tips()));
             entityManager.persist(unit);
+            units.put(spec.number(), unit);
 
             for (int index = 0; index < spec.phrases().size(); index++) {
                 LearnPathContent.Phrase data = spec.phrases().get(index);
@@ -117,7 +121,10 @@ public class PlatformContentSeeder implements CommandLineRunner {
                 entityManager.persist(lesson);
                 List<LearnQuestionGenerator.Question> generated = LearnQuestionGenerator.questionsFor(spec, lessonSpec, path);
                 for (int position = 0; position < generated.size(); position++) {
-                    entityManager.persist(toEntity(lesson, position + 1, generated.get(position)));
+                    LearnQuestionGenerator.Question item = generated.get(position);
+                    LearnQuestion question = toEntity(lesson, position + 1, item);
+                    question.setSourceUnit(units.get(item.sourceUnit()));
+                    entityManager.persist(question);
                 }
                 questionCount += generated.size();
             }

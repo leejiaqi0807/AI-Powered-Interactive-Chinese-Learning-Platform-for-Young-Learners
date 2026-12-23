@@ -212,11 +212,10 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(email));
 
-        // A second tab sending the same cookie right after the rotation is refused, and the first tab keeps its
-        // new session.
-        mockMvc.perform(refresh(initialRefreshToken))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.success").value(false));
+        // The same cookie again right after the rotation (a reload before the answer arrived, or a second tab) gets
+        // another cookie of the same sign-in, and the first one keeps working.
+        MvcResult repeated = mockMvc.perform(refresh(initialRefreshToken)).andExpect(status().isOk()).andReturn();
+        assertThat(refreshCookieValue(repeated)).isNotIn(initialRefreshToken, rotatedRefreshToken);
         mockMvc.perform(api.authGet(ME_PATH, rotatedAccessToken))
                 .andExpect(status().isOk());
 

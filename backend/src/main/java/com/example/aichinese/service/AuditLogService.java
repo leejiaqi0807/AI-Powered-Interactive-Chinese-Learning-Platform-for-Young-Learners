@@ -127,8 +127,13 @@ public class AuditLogService {
      * transaction rolls back.
      */
     public void safeRecord(User actor, String actionType, String targetType, Long targetId, String description) {
-        AuditLog auditLog = newAuditLog(actor, actor == null ? null : actor.getEmail(), actionType,
-                AuditTarget.of(targetType, targetId), null, description);
+        safeRecord(actor, actionType, AuditTarget.of(targetType, targetId), description);
+    }
+
+    /** The best-effort audit of a target with a name. */
+    public void safeRecord(User actor, String actionType, AuditTarget target, String description) {
+        AuditLog auditLog = newAuditLog(actor, actor == null ? null : actor.getEmail(), actionType, target, null,
+                description);
         AfterCommit.run(() -> saveInNewTransaction(auditLog));
     }
 

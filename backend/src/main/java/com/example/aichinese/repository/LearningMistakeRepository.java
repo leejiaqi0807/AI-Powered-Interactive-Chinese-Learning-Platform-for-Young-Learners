@@ -1,5 +1,6 @@
 package com.example.aichinese.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -7,6 +8,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +18,12 @@ import com.example.aichinese.entity.LearningMistake;
 import com.example.aichinese.entity.enums.MistakeSource;
 
 public interface LearningMistakeRepository extends JpaRepository<LearningMistake, Long> {
+
+    /** Takes items off every learner's Revision list whose recorded answer is no longer right. */
+    @Modifying(flushAutomatically = true)
+    @Query("update LearningMistake m set m.clearedAt = :now, m.updatedAt = :now"
+            + " where m.itemRef in :itemRefs and m.clearedAt is null")
+    int clearWaiting(@Param("itemRefs") Collection<String> itemRefs, @Param("now") LocalDateTime now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from LearningMistake m where m.student.id = :studentId and m.itemRef = :itemRef")

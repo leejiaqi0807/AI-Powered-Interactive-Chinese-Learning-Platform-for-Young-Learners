@@ -66,7 +66,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AccountDeletionService {
 
-    private static final String DELETED_NAME = "Deleted account";
+    /** Shown translated on the admin pages (frontend utils/accountName.ts). */
+    public static final String DELETED_NAME = "Deleted account";
     private static final int REQUEST_BATCH_SIZE = 500;
 
     private final UserRepository userRepository;

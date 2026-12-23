@@ -37,14 +37,14 @@ export const legalMessages = {
       // too, else aiSentText. Several: aiSentByFeature names them as "… or …", then aiSentPhoto names where handwriting
       // photos go (when the check works). A paragraph per provider follows (aiDisclosure.openAi / other).
       aiSent:
-        'When you use the AI Helper, the text or handwriting photo you submit, plus your level and the lesson topic, is sent to {target} through our server, never straight from your browser.',
+        'When you use the AI Helper, the text or handwriting photo you submit, plus earlier messages in the same chat, is sent to {target} through our server, never straight from your browser.',
       aiSentText:
-        'When you use the AI Helper, the text you submit, plus your level and the lesson topic, is sent to {target} through our server, never straight from your browser.',
+        'When you use the AI Helper, the text you submit, plus earlier messages in the same chat, is sent to {target} through our server, never straight from your browser.',
       aiSentByFeature:
-        'When you use the AI Helper, the text you submit, plus your level and the lesson topic, is sent, depending on the feature, to {target} through our server, never straight from your browser.',
+        'When you use the AI Helper, the text you submit, plus earlier messages in the same chat, is sent, depending on the feature, to {target} through our server, never straight from your browser.',
       aiSentPhoto: 'A handwriting photo you submit for a check goes the same way to {target} only.',
       aiUnknown:
-        'When the AI Helper is connected to an AI provider, the text or handwriting photo you submit, plus your level and the lesson topic, is sent to that provider through our server, never straight from your browser.',
+        'When the AI Helper is connected to an AI provider, the text or handwriting photo you submit, plus earlier messages in the same chat, is sent to that provider through our server, never straight from your browser.',
       minimisationTitle: 'Data minimisation',
       minimisationCopy:
         'We ask only for what a feature needs, and we never attach your name, email address or account profile to AI requests. ' +
@@ -98,15 +98,15 @@ export const legalMessages = {
         'Untuk mengendalikan akaun anda, menyampaikan pelajaran, latihan dan kelas, membina pelan pembelajaran dan menunjukkan kemajuan anda, menjawab permintaan sokongan dan laporan AI, memastikan platform selamat dan menilai prototaip.',
       aiTitle: 'Penyedia AI',
       aiSent:
-        'Apabila anda menggunakan Pembantu AI, teks atau foto tulisan tangan yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
+        'Apabila anda menggunakan Pembantu AI, teks atau foto tulisan tangan yang anda hantar, serta mesej terdahulu dalam sembang yang sama, dihantar kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
       aiSentText:
-        'Apabila anda menggunakan Pembantu AI, teks yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
+        'Apabila anda menggunakan Pembantu AI, teks yang anda hantar, serta mesej terdahulu dalam sembang yang sama, dihantar kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
       aiSentByFeature:
-        'Apabila anda menggunakan Pembantu AI, teks yang anda hantar, serta tahap anda dan topik pelajaran, dihantar, bergantung pada ciri, kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
+        'Apabila anda menggunakan Pembantu AI, teks yang anda hantar, serta mesej terdahulu dalam sembang yang sama, dihantar, bergantung pada ciri, kepada {target} melalui pelayan kami, tidak terus daripada pelayar anda.',
       aiSentPhoto:
         'Foto tulisan tangan yang anda hantar untuk semakan dihantar dengan cara yang sama kepada {target} sahaja.',
       aiUnknown:
-        'Apabila Pembantu AI disambungkan kepada penyedia AI, teks atau foto tulisan tangan yang anda hantar, serta tahap anda dan topik pelajaran, dihantar kepada penyedia itu melalui pelayan kami, tidak terus daripada pelayar anda.',
+        'Apabila Pembantu AI disambungkan kepada penyedia AI, teks atau foto tulisan tangan yang anda hantar, serta mesej terdahulu dalam sembang yang sama, dihantar kepada penyedia itu melalui pelayan kami, tidak terus daripada pelayar anda.',
       minimisationTitle: 'Peminimuman data',
       minimisationCopy:
         'Kami hanya meminta apa yang diperlukan oleh sesuatu ciri, dan kami tidak sekali-kali melampirkan nama, alamat e-mel atau profil akaun anda pada permintaan AI. ' +
@@ -160,14 +160,14 @@ export const legalMessages = {
         '用于运行你的账号、提供课时、练习和课堂、制定学习计划并展示学习进度、回复支持请求和 AI 举报、保障平台安全以及评估原型。',
       aiTitle: 'AI 服务提供方',
       aiSent:
-        '当你使用 AI 助手时，你提交的文字或书写照片，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
+        '当你使用 AI 助手时，你提交的文字或书写照片，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
       aiSentText:
-        '当你使用 AI 助手时，你提交的文字，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
+        '当你使用 AI 助手时，你提交的文字，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
       aiSentByFeature:
-        '当你使用 AI 助手时，你提交的文字，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}，具体取决于所用的功能。',
+        '当你使用 AI 助手时，你提交的文字，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}，具体取决于所用的功能。',
       aiSentPhoto: '你为书写评测提交的照片也会以同样的方式发送，但只发送到 {target}。',
       aiUnknown:
-        '当 AI 助手连接到 AI 提供方时，你提交的文字或手写照片，以及你的水平和课时主题，会通过我们的服务器（而不是直接从你的浏览器）发送给该提供方。',
+        '当 AI 助手连接到 AI 提供方时，你提交的文字或手写照片，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送给该提供方。',
       minimisationTitle: '数据最小化',
       minimisationCopy:
         '我们只收集功能所需的数据，绝不会把你的姓名、邮箱地址或账号资料附加到 AI 请求中。' +

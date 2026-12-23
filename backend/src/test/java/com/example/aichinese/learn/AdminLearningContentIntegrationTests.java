@@ -590,9 +590,17 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             api.registerStudentAccount(learnerEmail);
             earnXp(learnerEmail, LocalDateTime.now());
 
+            // A draft nobody needs is put away without going live, and its Undo brings the draft back.
+            mockMvc.perform(api.authPost(setPath + "/archive", admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("ARCHIVED"));
             mockMvc.perform(api.authPost(setPath + "/archive", admin))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("Only a published set can be archived."));
+                    .andExpect(jsonPath("$.message").value("This set is already archived."));
+            mockMvc.perform(api.authPost(setPath + "/unarchive", admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("DRAFT"));
+            assertThat(notificationsOf(learnerEmail)).isEmpty();
             mockMvc.perform(api.authPost(setPath + "/publish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
@@ -601,8 +609,11 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authPost(setPath + "/unpublish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"));
-            mockMvc.perform(api.authPost(setPath + "/archive", admin))
-                    .andExpect(status().isBadRequest());
+            // The same for a set taken back to draft: Undo does not put it live again.
+            mockMvc.perform(api.authPost(setPath + "/archive", admin)).andExpect(status().isOk());
+            mockMvc.perform(api.authPost(setPath + "/unarchive", admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status").value("DRAFT"));
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isNotFound());
 
             mockMvc.perform(api.authPost(setPath + "/publish", admin))
@@ -621,7 +632,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.history[0].action").value("RESTORED"))
-                    .andExpect(jsonPath("$.data.history.length()").value(6));
+                    .andExpect(jsonPath("$.data.history.length()").value(10));
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isNotFound());
 
             // An edit of the draft is not audited: its History stays as it was.
@@ -632,7 +643,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.title").value(title + " (edited)"))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.history[0].action").value("RESTORED"))
-                    .andExpect(jsonPath("$.data.history.length()").value(6));
+                    .andExpect(jsonPath("$.data.history.length()").value(10));
 
             // Undo of Restore returns it to the archive, keeping any edits made after the restore.
             mockMvc.perform(api.authPost(setPath + "/archive", admin))
@@ -861,6 +872,50 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.history[0].action").value("PUBLISHED"));
             mockMvc.perform(api.authGet(studentPath, student)).andExpect(status().isOk());
             mockMvc.perform(api.authPost(set + "/unarchive", admin)).andExpect(status().isBadRequest());
+        } finally {
+            deletePracticeSet(PracticeType.LISTENING, id);
+        }
+    }
+
+    /** The waiting item holds the old key: it would clear only when the learner repeats the answer that was wrong. */
+    @Test
+    void correctingAnAnswerTakesTheItemOffTheRevisionList() throws Exception {
+        String admin = api.adminToken();
+        String student = api.registerStudent(uniqueEmail("library-corrected"));
+        var options = List.of(Map.of("text", "water"), Map.of("text", "milk"));
+        Map<String, Object> water = Map.of("prompt", "What does 水 mean?", "audioText", "水", "options", options, "correctIndex", 1);
+        Map<String, Object> tea = Map.of("prompt", "What does 茶 mean?", "audioText", "茶",
+                "options", List.of(Map.of("text", "tea"), Map.of("text", "rice")), "correctIndex", 0);
+        Map<String, Object> body = new HashMap<>(
+                Map.of("title", "Wrong key " + uniqueSuffix(), "hskLevel", 1, "items", List.of(water, tea)));
+        Long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, admin, body)).andExpect(status().isOk()).andReturn());
+        String play = "/api/v1/students/practice/listening/sets/" + id;
+        try {
+            mockMvc.perform(api.authPost(LISTENING + "/" + id + "/publish", admin)).andExpect(status().isOk());
+            JsonNode items = api.data(mockMvc.perform(api.authGet(play, student)).andReturn()).path("items");
+            for (var wrong : List.of(Map.of("itemKey", items.get(0).path("key").asText(), "answer", "water"),
+                    Map.of("itemKey", items.get(1).path("key").asText(), "answer", "rice"))) {
+                mockMvc.perform(api.jsonPost(play + "/check", student, wrong))
+                        .andExpect(jsonPath("$.data.correct").value(false));
+            }
+            mockMvc.perform(api.authGet("/api/v1/students/mistakes", student)).andExpect(jsonPath("$.data.practice").value(2));
+
+            // Written differently, the old answer is still right.
+            body.put("items", List.of(water, Map.of("prompt", "What does 茶 mean?", "audioText", "茶",
+                    "options", List.of(Map.of("text", "Tea."), Map.of("text", "rice")), "correctIndex", 0)));
+            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, body)).andExpect(status().isOk());
+            mockMvc.perform(api.authGet("/api/v1/students/mistakes", student)).andExpect(jsonPath("$.data.practice").value(2));
+
+            Map<String, Object> corrected = new HashMap<>(water);
+            corrected.put("correctIndex", 0);
+            // The other question is replaced altogether: what the learner missed there is still true.
+            body.put("items", List.of(corrected, Map.of("prompt", "What does 饭 mean?", "audioText", "饭",
+                    "options", List.of(Map.of("text", "rice"), Map.of("text", "tea")), "correctIndex", 0)));
+            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, body)).andExpect(status().isOk());
+
+            mockMvc.perform(api.authGet("/api/v1/students/mistakes", student))
+                    .andExpect(jsonPath("$.data.practice").value(1))
+                    .andExpect(jsonPath("$.data.page.items[0].prompt").value("What does 茶 mean?"));
         } finally {
             deletePracticeSet(PracticeType.LISTENING, id);
         }

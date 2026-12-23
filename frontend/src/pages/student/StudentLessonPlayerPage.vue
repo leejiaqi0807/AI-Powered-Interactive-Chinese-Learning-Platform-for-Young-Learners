@@ -42,6 +42,7 @@
       <QuestionStage
         v-else-if="question"
         v-model="answer"
+        v-model:audio-failed="audioFailed"
         :question="question"
         :locked="checking || check !== null"
         :check="check"
@@ -99,6 +100,7 @@
       :checking="checking"
       :skipped="check !== null && answer === null"
       :answer-line="question.answerKind === 'BUILD'"
+      :note="uncounted ? t('learn.audioNotCounted') : ''"
       :hint="isCheckpoint ? t('learn.checkpointHint', { percent: lesson.data.value?.passPercent }) : ''"
       :continue-label="isLast && check && !sayPhrase ? t('common.seeResult') : ''"
       @check="submit(answer)"
@@ -111,7 +113,9 @@
         <QuestionHint
           :question="question"
           :hint="hint"
-          :report-context="`LEARN #${lessonId} / ${question.id}`"
+          :report-context="
+            [lesson.data.value?.title, questionReportText(question), `LEARN #${lessonId} / ${question.id}`].join(' · ')
+          "
           @reported="showToast(t('aiSafety.reportSent'))"
         />
       </template>
@@ -155,6 +159,7 @@ import QuestionHint from '@/components/learn/QuestionHint.vue'
 import QuestionStage from '@/components/learn/QuestionStage.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
 import SayStep from '@/components/learn/SayStep.vue'
+import { questionReportText } from '@/components/learn/practice/useStuckHint'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
@@ -222,6 +227,8 @@ const grading = retryableSubmission()
 const {
   index,
   answer,
+  audioFailed,
+  uncounted,
   check,
   result,
   busy: checking,

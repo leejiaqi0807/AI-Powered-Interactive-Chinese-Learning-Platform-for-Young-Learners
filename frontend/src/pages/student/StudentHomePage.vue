@@ -188,6 +188,7 @@ import { REASON_ICONS } from '@/components/plan/planLabels'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
+import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useRequestFailure, useResource } from '@/composables/useResource'
@@ -218,6 +219,7 @@ const resource = useResource(planApi.home)
 onDataChange(['progress', 'study', 'ai', 'day', 'resume'], resource.reload)
 const { isUnmounted, guardRequest } = useStaleGuard()
 const { toast, showToast } = useToast()
+const withRewards = useGoalRewardText()
 // Xiaomei is offered when she can reply in text or the server names a live video deployment.
 const { liveVideoDeploymentId } = usePublicPlatformSettings()
 // Offline is said on the page; when the connection returns, Home reads today again before confirming recovery.
@@ -263,7 +265,7 @@ const { redirectFailed, retryRedirect } = usePageRedirect(() =>
 /** The goal date has passed on an unfinished plan: the plan has ended until the learner picks a new date or goal. */
 const ended = computed(() => {
   const summary = plan.value
-  return summary !== null && planExpired(summary.status, summary.deadline, summary.today)
+  return summary !== null && planExpired(summary, summary.deadline, summary.today)
 })
 
 /** A plan that is still running guides the next step ("Next in your plan"). */
@@ -340,7 +342,8 @@ function xiaomeiItem(first: boolean): TimelineItem {
 
 /**
  * The first day with a plan: Then · a practice set of the focus, Anytime · Xiaomei, Optional · the plan's class.
- * Any other day: Then · Revision, Anytime · Xiaomei. The next lesson is the big card.
+ * Any other day: Then · Revision, Later · the next class lesson, Anytime · Xiaomei. The next lesson is the big card. When
+ * the plan has only class lessons left (that card then shows a lesson outside it), the class comes first.
  */
 const todayItems = computed<TimelineItem[]>(() => {
   const value = home.value
@@ -374,12 +377,12 @@ const todayItems = computed<TimelineItem[]>(() => {
       })
     }
   } else {
+    const steps: Omit<TimelineItem, 'when'>[] = []
     const waiting = value.today.mistakesWaiting
     if (waiting > 0) {
       const review = revisionSessionInfo(waiting)
-      items.push({
+      steps.push({
         key: 'revision',
-        when: t('studentHome.then'),
         title: t('studentHome.reviewItems', { count: review.count }, review.count),
         // S3.01: where the review is, what it takes and pays, as the Practice tab's Revision footer says it.
         meta: t('studentHome.fixMeta', {
@@ -391,14 +394,17 @@ const todayItems = computed<TimelineItem[]>(() => {
     }
     if (value.nextClass) {
       const lesson = value.nextClass
-      items.push({
+      const planWaits = planRunning.value && summary?.status !== 'COMPLETE' && !value.next?.inPlan
+      steps[planWaits ? 'unshift' : 'push']({
         key: 'class',
-        when: t(items.length ? 'studentHome.later' : 'studentHome.then'),
         title: lesson.lessonTitle,
         meta: t('studentHome.joinedClass', { title: lesson.classTitle }),
         action: { label: t('common.openLesson'), to: classLessonRoute(lesson.classId, lesson.lessonId) },
       })
     }
+    items.push(
+      ...steps.map((step, position) => ({ ...step, when: t(position ? 'studentHome.later' : 'studentHome.then') })),
+    )
     if (xiaomeiAvailable.value) items.push(xiaomeiItem(false))
   }
   if (!items.length) items.push(practiceItem())
@@ -475,12 +481,13 @@ const {
   saving: savingGoal,
   error: goalError,
   choose: setDailyGoal,
-} = useDailyGoalPicker(t, async ({ dailyGoalXp }) => {
+} = useDailyGoalPicker(t, async (saved) => {
   if (!home.value) return
   const isStale = guardRequest()
+  const { dailyGoalXp } = saved
   const { today } = home.value
   resource.replace({ ...home.value, today: { ...today, dailyGoalXp, goalReached: today.todayXp >= dailyGoalXp } })
   await resource.reload()
-  if (!isStale()) showToast(t('plan.result.dailyGoalSaved', { xp: dailyGoalXp }))
+  if (!isStale()) showToast(withRewards(t('plan.result.dailyGoalSaved', { xp: dailyGoalXp }), saved))
 })
 </script>

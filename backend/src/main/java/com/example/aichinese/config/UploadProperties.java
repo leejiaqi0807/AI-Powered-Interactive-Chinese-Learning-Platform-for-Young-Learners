@@ -18,7 +18,7 @@ public class UploadProperties {
     /** The screenshot a learner may add to a support request (Report a problem). */
     private DataSize supportScreenshotMaxFileSize = DataSize.ofMegabytes(5);
     private DataSize aiAudioMaxFileSize = DataSize.ofMegabytes(10);
-    private DataSize aiImageMaxFileSize = DataSize.ofMegabytes(10);
+    private DataSize aiImageMaxFileSize = DataSize.ofMegabytes(7);
     private String recordedVideoDirectory = "./uploads/recorded-videos";
     private DataSize maxVideoFileSize = DataSize.ofMegabytes(200);
 

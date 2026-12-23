@@ -4,7 +4,7 @@
     <div class="class-catalogue-heading" :class="`tint-${nameTint(card.title)}`">
       <ClassAvatar :title="card.title" :size="40" />
       <div v-if="card.topicName || $slots.badge" class="class-catalogue-card-tags">
-        <span v-if="card.topicName" class="tag">{{ card.topicName }}</span>
+        <span v-if="card.topicName" class="tag">{{ classThemeLabel(card.topicName) }}</span>
         <slot name="badge" />
       </div>
     </div>
@@ -33,6 +33,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import type { ClassCard } from '@/types/classes'
 import { studyFacts } from '@/utils/classes'
+import { classThemeLabel } from '@/utils/classThemes'
 import { nameTint } from '@/utils/nameTint'
 
 import ClassAvatar from './ClassAvatar.vue'

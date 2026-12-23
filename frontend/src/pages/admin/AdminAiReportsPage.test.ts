@@ -8,7 +8,7 @@ import type { AdminAiResponseReportResponse } from '@/types/ai'
 import type { PageResponse } from '@/types/api'
 
 const api = vi.hoisted(() => ({ reports: vi.fn(), report: vi.fn(), reviewReport: vi.fn() }))
-const progress = vi.hoisted(() => ({ notifyProgressChanged: vi.fn() }))
+const progress = vi.hoisted(() => ({ notifyProgressChanged: vi.fn(), onDataChange: vi.fn() }))
 
 vi.mock('@/api/ai', () => ({ adminAiApi: api }))
 vi.mock('@/composables/useProgressRefresh', () => progress)
@@ -19,6 +19,7 @@ const OPEN_REPORT: AdminAiResponseReportResponse = {
   id: 7,
   studentName: 'Amira',
   studentEmail: 'amira@example.com',
+  studentDeleted: false,
   featureKey: 'CHAT_TUTOR',
   reasonCategory: 'INCORRECT_CONTENT',
   description: 'The tone mark looks wrong.',
@@ -164,6 +165,35 @@ describe('AdminAiReportsPage', () => {
 
     expect(wrapper.find('[data-testid="admin-ai-report-detail"] .field-error').exists()).toBe(false)
     expect(decisionButtons(wrapper).map((button) => button.attributes('disabled'))).toEqual([undefined, undefined])
+  })
+
+  it('says that nobody receives the note once the learner deleted their account', async () => {
+    const orphan = {
+      ...OPEN_REPORT,
+      studentName: 'Deleted account',
+      studentEmail: 'deleted-12@deleted.invalid',
+      studentDeleted: true,
+      description: null,
+      promptSnapshot: null,
+    }
+    api.reports.mockResolvedValue(pageOf([orphan]))
+    api.reviewReport.mockResolvedValue({ ...orphan, status: 'RESOLVED', reviewerNote: 'Corrected.' })
+    const wrapper = await mountPage()
+    const detail = wrapper.get('[data-testid="admin-ai-report-detail"]')
+    expect(detail.text()).not.toContain('deleted.invalid')
+    expect(detail.text()).toContain('Removed with the account')
+    expect(detail.text()).toContain('The learner deleted their account, so nobody receives this note.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.text()).toContain('已删除的账号')
+    expect(wrapper.text()).not.toContain('Deleted account')
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+
+    await detail.get('textarea').setValue('Corrected.')
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved.')
   })
 
   it('resolves a report with the note, reloads the list and refreshes the badges', async () => {

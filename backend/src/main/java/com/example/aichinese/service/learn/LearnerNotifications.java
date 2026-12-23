@@ -63,6 +63,13 @@ public class LearnerNotifications {
                 LESSON_TARGET, lessonId, path);
     }
 
+    public static Notification lessonAddedDraft(Long classId, String classTitle, Long lessonId, String lessonTitle) {
+        String path = "/student/classes/" + classId + "/lessons/" + lessonId;
+        String message = "“" + lessonTitle + "” was added to " + classTitle + ".";
+        return NotificationService.draft(NotificationType.LESSON_UPDATED, "New lesson", message,
+                LESSON_TARGET, lessonId, path);
+    }
+
     public static Notification dailyGoalReminderDraft(long xpToGo) {
         return NotificationService.draft(NotificationType.DAILY_GOAL_REMINDER,
                 "Daily goal reminder",
@@ -95,6 +102,14 @@ public class LearnerNotifications {
                 (afterId, slice) -> pointsTransactionRepository.findActiveLearnerIdsSinceAfter(activeSince, afterId, slice),
                 () -> newPracticeSetDraft(type, setId, setTitle),
                 type.referenceType() + ":" + setId);
+    }
+
+    /** "New lesson": an admin published a lesson in a class that was already live; the learners who joined it are told. */
+    public void lessonAdded(Long classId, String classTitle, Long lessonId, String lessonTitle) {
+        notificationService.safeCreateNotifications(
+                (afterId, slice) -> enrolmentRepository.findActiveLearnerIdsOfClassAfter(classId, afterId, slice),
+                () -> lessonAddedDraft(classId, classTitle, lessonId, lessonTitle),
+                LESSON_TARGET + ":" + lessonId);
     }
 
     /** "Lesson updated": an admin published changes to a lesson; the learners who joined its class are told. */

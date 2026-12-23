@@ -131,6 +131,18 @@ class AiControllerChatStreamTests {
                 .contains("event:complete", "AI tutor is currently unavailable.", "\"status\":\"UNAVAILABLE\"");
     }
 
+    /** Only a failed write tells the server that the learner chose Stop, so a waiting stream keeps writing comments. */
+    @Test
+    void aWaitingStreamWritesCommentsBeforeTheAnswer() throws Exception {
+        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
+        when(aiService.completeChat(any(), any())).thenAnswer(invocation -> {
+            TimeUnit.MILLISECONDS.sleep(1_300);
+            return new AiChatResponse(7L, 42L, "你好 means hello.", AiRequestStatus.SUCCESS);
+        });
+
+        assertThat(streamBody()).startsWith(":waiting\n\n").containsSubsequence("event:delta", "event:complete");
+    }
+
     @Test
     void longRepliesWithSurrogatePairsSplitCleanlyAcrossMultipleDeltaEvents() throws Exception {
         // Place supplementary characters directly across UTF-16 multiples of STREAM_CHUNK_SIZE (24):

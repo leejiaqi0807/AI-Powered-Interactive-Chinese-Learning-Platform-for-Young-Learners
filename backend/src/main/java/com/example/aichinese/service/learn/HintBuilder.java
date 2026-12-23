@@ -123,6 +123,11 @@ final class HintBuilder {
                     List.of(out));
         }
         Step clue = clue(item, answer, listening);
+        // "Starts with m" helps nobody choose between mā, mǎ and mà. A listening clue comes before anything is ruled out.
+        if (ruleOut != null && clue != null && fitsEveryAnswer(
+                clue, answer, options, listening ? wrong : wrong.subList(0, wrong.size() - 1))) {
+            clue = null;
+        }
         List<Step> rungs = new ArrayList<>(listening ? Arrays.asList(clue, ruleOut) : Arrays.asList(ruleOut, clue));
         rungs.removeIf(Objects::isNull);
         if (rungs.isEmpty()) {
@@ -141,6 +146,22 @@ final class HintBuilder {
             rungs.add(new Step("TWO_LEFT", left, List.of(), null, null, rest));
         }
         return rungs;
+    }
+
+    /** A first sound or letter that the answer shares with every wrong one. */
+    private static boolean fitsEveryAnswer(
+            Step clue, ChoiceOptionDto answer, List<ChoiceOptionDto> options, List<String> wrong) {
+        return switch (clue.kind()) {
+            case "FIRST_SOUND" -> wrong.stream().allMatch(text -> {
+                String pinyin = LearnAnswers.pinyinOf(options, text);
+                List<String> syllables = Pinyin.syllables(
+                        pinyin != null || HAN.matcher(text).find() ? pinyin : text);
+                return !syllables.isEmpty() && firstSound(syllables.getFirst()).equals(clue.text());
+            });
+            case "FIRST_LETTER" -> wrong.stream().map(HintBuilder::firstLetter).allMatch(
+                    letter -> letter != null && letter.words().equals(firstLetter(answer.text()).words()));
+            default -> false;
+        };
     }
 
     /** Fallback rung for a valid 2-option Hanzi question that has neither pinyin nor a maskable explanation. */

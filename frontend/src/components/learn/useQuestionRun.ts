@@ -8,6 +8,7 @@ import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { useAnswerKeys } from '@/utils/questionShortcut'
 
+import { isListeningQuestion } from './listeningQuestion'
 import { useStuckHint } from './practice/useStuckHint'
 
 interface QuestionRunOptions<TResult> {
@@ -38,6 +39,10 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   const index = ref(0)
   const answer = ref<string | null>(null)
   const check = shallowRef<AnswerCheck | null>(null)
+  /** The audio of the question on screen did not play (QuestionStage's `audioFailed`). */
+  const audioFailed = ref(false)
+  /** The checked question was passed over without its audio, so it does not count. Playing it afterwards changes nothing. */
+  const uncounted = ref(false)
   const result = shallowRef<TResult | null>(null)
   const pending = ref<'answer' | 'result' | null>(null)
   const busy = computed(() => pending.value !== null)
@@ -77,6 +82,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
         const verdict = await options.grade(action, index.value)
         if (!isCurrent()) return
         check.value = verdict
+        uncounted.value = action.audioFailed === true
         answer.value = action.answer
         batch.push(action)
         options.onChecked?.(current, verdict)
@@ -97,7 +103,10 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   }
 
   function submit(given: string | null): void {
-    if (question.value && !check.value) void send({ questionId: question.value.id, answer: given })
+    const current = question.value
+    if (!current || check.value) return
+    const unheard = given === null && audioFailed.value && isListeningQuestion(current)
+    void send({ questionId: current.id, answer: given, ...(unheard && { audioFailed: true }) })
   }
 
   const complete = () => send('result')
@@ -115,6 +124,8 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   function advance(): void {
     failure.value = null
     index.value += 1
+    audioFailed.value = false
+    uncounted.value = false
     answer.value = null
     check.value = null
   }
@@ -127,6 +138,8 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
 
   function reset(): void {
     index.value = 0
+    audioFailed.value = false
+    uncounted.value = false
     answer.value = null
     check.value = null
     result.value = null
@@ -155,6 +168,8 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   return {
     index,
     answer,
+    audioFailed,
+    uncounted,
     check,
     result,
     busy,

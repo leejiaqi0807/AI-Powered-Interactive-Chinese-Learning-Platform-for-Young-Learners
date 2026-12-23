@@ -154,6 +154,17 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(buttonNamed(wrapper, '你好！').exists()).toBe(true)
   })
 
+  it('offers a recording only the phrases the pronunciation check accepts', async () => {
+    const phrases = ['我叫 Amira。', '我住 302 房间。', '你好！'].map((chinese) => ({ chinese }))
+    api.practiceCheckLessons.mockResolvedValue([{ id: 5, title: 'Meeting Classmates', phrases }])
+    const wrapper = await mountVoice()
+    const offered = () => wrapper.findAll('.filter-chip').map((chip) => chip.text())
+    await wrapper.get('select').setValue('5')
+    expect(offered()).toEqual(['你好！'])
+    await chooseType(wrapper, 'Handwriting')
+    expect(offered()).toEqual(['我叫 Amira。', '我住 302 房间。', '你好！'])
+  })
+
   it('retries the optional lesson list and a failed history page without showing rows from the previous page', async () => {
     api.practiceCheckLessons.mockRejectedValueOnce(new Error('offline'))
     api.practiceChecks

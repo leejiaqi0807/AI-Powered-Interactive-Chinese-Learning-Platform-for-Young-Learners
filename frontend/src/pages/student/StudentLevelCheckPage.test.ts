@@ -78,6 +78,16 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.get('[data-testid="back-to-plan"]').attributes('href')).toBe('/student/progress/plan')
   })
 
+  it('reads the hint rules again when a finished plan is kept at the new level', async () => {
+    api.overview.mockResolvedValue({ plan: planSummary({ level: 'NEW_TO_MANDARIN', targetLevel: 'NEW_TO_MANDARIN' }) })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false })
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+    await wrapper.get('[data-testid="apply-placement"]').trigger('click')
+    await flushPromises()
+    expect(invalidateHintSettings).toHaveBeenCalledOnce()
+  })
+
   it.each(['NEW_TO_MANDARIN', 'BEGINNER_2', 'ELEMENTARY', 'INTERMEDIATE'] as const)(
     'keeps %s until the learner accepts a different level',
     async (level) => {
@@ -127,6 +137,28 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.get('[data-testid="level-check-lead"]').text()).toBe(
       'We rebuilt your plan from your new level. Your progress is kept.',
     )
+    expect(wrapper.find('[data-testid="retake-new-goal"]').exists()).toBe(false)
+  })
+
+  it('says that a finished plan stays when the level went up', async () => {
+    api.overview.mockResolvedValue({ plan: planSummary({ level: 'NEW_TO_MANDARIN', targetLevel: 'BEGINNER_2' }) })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false })
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+    await wrapper.get('[data-testid="apply-placement"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 1 (Basic)')
+    expect(wrapper.get('[data-testid="level-check-lead"]').text()).toBe('Your plan stays the same.')
+    expect(wrapper.get('[data-testid="back-to-plan"]').attributes('href')).toBe('/student/progress/plan')
+  })
+
+  it('offers no new goal at the target level when every lesson is done and the plan stays', async () => {
+    api.retake.mockResolvedValue({ level: 'BEGINNER_2', changed: false })
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+
+    expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 2 (Survival)')
     expect(wrapper.find('[data-testid="retake-new-goal"]').exists()).toBe(false)
   })
 

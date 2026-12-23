@@ -42,7 +42,7 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
             """;
     String CLASS_CARDS = """
             select new com.example.aichinese.dto.classes.ClassResponses$ClassCard(
-                p.id, p.title, p.description, topic.name, p.bestAfterUnit, cast(count(lesson.id) as integer),
+                p.id, p.title, p.description, topic.name, p.openBestAfterUnit, cast(count(lesson.id) as integer),
                 case when count(video.durationSeconds) = count(lesson.id) then sum(video.durationSeconds) else null end)
             """ + WITH_TOPICS + """
              left join RecordedLessonVideo video on video.lesson = lesson and video.active = true
@@ -108,7 +108,7 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
 
     /** Preserve catalogue order for equally ranked classes. The plan needs membership instead of a lesson count. */
     @Query("""
-            select p.id, p.title, p.description, topic.name, p.bestAfterUnit,
+            select p.id, p.title, p.description, topic.name, p.openBestAfterUnit,
                    exists (select 1 from ClassEnrolment e where e.coursePackage = p and e.student.id = :studentId)
             """ + CATALOGUE_ROWS + GROUP_BY_CLASS + " order by p.createdAt desc, p.id desc")
     List<PlanClass> findPlanClasses(@Param("studentId") Long studentId);
@@ -116,7 +116,7 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     record OptionalClass(Long id, String title, Integer bestAfterUnit) {
     }
 
-    @Query("select distinct p.id, p.title, p.bestAfterUnit" + CATALOGUE_BASE + " and p.id in :ids")
+    @Query("select distinct p.id, p.title, p.openBestAfterUnit" + CATALOGUE_BASE + " and p.id in :ids")
     List<OptionalClass> findOptionalClasses(@Param("ids") Collection<Long> ids);
 
     @Query(COUNT_CATALOGUE)

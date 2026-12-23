@@ -143,10 +143,30 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         assertThat(chineseReply.getText())
                 .startsWith("Please reset your password again.")
                 .contains("如需跟进请求 #" + chinese.getNumber() + "，请通过 MandarinSpark 联系表单留言。")
-                .endsWith("http://localhost:5175/help#contact");
+                .endsWith("http://localhost:5175/help?request=" + chinese.getNumber() + "#contact");
         assertThat(supportReplies(mailSender, unknownVisitor).getFirst().getText())
                 .contains("For more help with request #" + unknown.getNumber() + ", use the MandarinSpark contact form.")
-                .endsWith("http://localhost:5175/help#contact");
+                .endsWith("http://localhost:5175/help?request=" + unknown.getNumber() + "#contact");
+    }
+
+    /** "Sign in to follow up" would send a deactivated learner to a sign-in that is refused. */
+    @Test
+    void aDeactivatedLearnersReplyPointsToTheContactForm() throws Exception {
+        String studentEmail = uniqueEmail("mail-deactivated-learner");
+        String studentToken = api.registerStudent(studentEmail);
+        int number = api.data(mockMvc.perform(api.authMultipart("/api/v1/users/me/support", studentToken)
+                                .param("topic", "ACCOUNT").param("subject", "My account").param("message", "Why?"))
+                        .andExpect(status().isOk()).andReturn())
+                .path("number").asInt();
+        jdbc.update("update users set active = false where email = ?", studentEmail);
+
+        mockMvc.perform(api.jsonPost("/api/v1/admin/support/" + supportRequestId(number) + "/replies", api.adminToken(),
+                        Map.of("body", "Your account is under review.")))
+                .andExpect(status().isOk());
+
+        assertThat(supportReplies(mailSender, studentEmail).getFirst().getText())
+                .contains("For more help with request #" + number + ", use the MandarinSpark contact form.")
+                .endsWith("http://localhost:5175/help?request=" + number + "#contact");
     }
 
     /**

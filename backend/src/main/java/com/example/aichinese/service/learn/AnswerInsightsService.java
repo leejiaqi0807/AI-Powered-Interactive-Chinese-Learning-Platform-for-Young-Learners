@@ -17,7 +17,7 @@ import com.example.aichinese.service.StudentLearningAccessService;
 
 import lombok.RequiredArgsConstructor;
 
-/** How sure the student's Practice answers were over the last 7 days, and how many Practice hints were used. */
+/** How sure the student's Practice answers were over the last 7 days, and how many hints were used anywhere. */
 @Service
 @RequiredArgsConstructor
 public class AnswerInsightsService {
@@ -37,21 +37,26 @@ public class AnswerInsightsService {
         long sureButWrong = 0;
         long wrongGuesses = 0;
         // Tracing has hints but no checked answers.
-        long hintsUsed = servedHintRepository.countTracingHintsSince(student.getId(), weekStart);
-        long topHintCount = hintsUsed;
-        PracticeType mostHintsIn = hintsUsed > 0 ? PracticeType.TRACING : null;
+        long practiceHints = servedHintRepository.countTracingHintsSince(student.getId(), weekStart);
+        long topHintCount = practiceHints;
+        PracticeType mostHintsIn = practiceHints > 0 ? PracticeType.TRACING : null;
         for (InsightCounts row : counts) {
             sureAndRight += row.getSureAndRight();
             luckyGuesses += row.getLuckyGuesses();
             sureButWrong += row.getSureButWrong();
             wrongGuesses += row.getWrongGuesses();
             long typeHints = row.getHintsUsed();
-            hintsUsed += typeHints;
+            practiceHints += typeHints;
             if (typeHints > topHintCount || (typeHints == topHintCount && mostHintsIn != null
                     && row.getPracticeType().name().compareTo(mostHintsIn.name()) < 0)) {
                 mostHintsIn = row.getPracticeType();
                 topHintCount = typeHints;
             }
+        }
+        // Lessons and Revision have hints too. "Most in" names an activity only when it really leads.
+        long hintsUsed = Math.max(practiceHints, servedHintRepository.countSince(student.getId(), weekStart));
+        if (servedHintRepository.countOutsidePracticeSince(student.getId(), weekStart) >= topHintCount) {
+            mostHintsIn = null;
         }
         return new AnswerInsightsResponse(sureAndRight, luckyGuesses, sureButWrong, wrongGuesses, hintsUsed, mostHintsIn);
     }

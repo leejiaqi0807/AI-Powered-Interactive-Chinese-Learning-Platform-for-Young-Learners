@@ -15,11 +15,27 @@ import { authApi } from '@/api/services'
 import { applyPreferredLanguage } from '@/plugins/i18n'
 import type { AppLanguage, CurrentUserResponse, UserRole } from '@/types/api'
 import { apiErrorStatus } from '@/utils/apiError'
-import { announceSessionOwner, safeGetItem, sessionOwner, storageKeys } from '@/utils/storage'
+import {
+  announceSessionOwner,
+  safeGetItem,
+  safeRemoveItem,
+  safeSetItem,
+  sessionOwner,
+  storageKeys,
+} from '@/utils/storage'
 
 interface LanguageQueue {
   next: AppLanguage | null
   saving: Promise<void> | null
+}
+
+/**
+ * Marks an account's address as about to change, without writing the address itself to the browser. Once the change is
+ * confirmed the account has another address, so the mark no longer matches it.
+ */
+function emailChangeMark({ id, email }: CurrentUserResponse): string {
+  const checksum = [...email].reduce((sum, letter) => (Math.imul(sum, 31) + letter.codePointAt(0)!) | 0, 0)
+  return `${id}:${checksum}`
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -46,7 +62,10 @@ export const useAuthStore = defineStore('auth', () => {
 
   function clearSession(): void {
     sessionGeneration += 1
-    if (currentUser.value) endedSessionEmail.value = currentUser.value.email
+    if (currentUser.value) {
+      const changing = safeGetItem(storageKeys.emailChange) === emailChangeMark(currentUser.value)
+      endedSessionEmail.value = changing ? null : currentUser.value.email
+    }
     currentUser.value = null
     loading.value = false
     bootstrapped = true
@@ -164,6 +183,17 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       if (version === getAuthSessionVersion()) loading.value = false
     }
+  }
+
+  /**
+   * An e-mail change waits for its link, which can be opened on another device and ends every session: the sign-in page
+   * must then not offer the old address, in any tab of this browser.
+   */
+  function setEmailChangePending(pending: boolean): void {
+    if (!currentUser.value) return
+    const mark = emailChangeMark(currentUser.value)
+    if (pending) safeSetItem(storageKeys.emailChange, mark)
+    else if (safeGetItem(storageKeys.emailChange) === mark) safeRemoveItem(storageKeys.emailChange)
   }
 
   /** A name save can arrive after a language switch or a new sign-in. */
@@ -293,6 +323,7 @@ export const useAuthStore = defineStore('auth', () => {
     isRestoringSession: () => restoreInFlight !== null,
     login,
     applySavedName,
+    setEmailChangePending,
     savePreferredLanguage,
     unconfirmedLanguage,
     replaceAccessToken,

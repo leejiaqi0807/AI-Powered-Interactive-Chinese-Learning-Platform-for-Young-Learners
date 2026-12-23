@@ -134,7 +134,7 @@ describe('HelpPage (FRSUP01)', () => {
   it('says what is sent to the AI as the Privacy and Responsible AI pages do, and links to the guidance', () => {
     const answer = mountPage().get('#ai-and-safety li:last-child .help-answer')
 
-    expect(answer.text()).toContain('your level and the lesson topic')
+    expect(answer.text()).toContain('earlier messages in the same chat')
     expect(answer.text()).toContain('the handwriting photo you submit')
     expect(answer.text()).toContain('sends the recording and the target text to Tencent Cloud')
     expect(answer.text()).toContain('For text replies and chat summaries')
@@ -274,6 +274,34 @@ describe('HelpPage (FRSUP01)', () => {
     router.route.query = { topic: 'AI_HELPER' }
     await flushPromises()
     expect(topic.element.value).toBe('AI_HELPER')
+  })
+
+  it('starts the message with the request a support e-mail links from', async () => {
+    router.route.query = { request: '1046' }
+    mocks.sendHelpMessage.mockResolvedValue({ email: 'mei@example.com' })
+    const wrapper = mountPage()
+    const message = wrapper.get<HTMLTextAreaElement>('#help-message')
+    expect(message.element.value).toBe('About request #1046: ')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(message.element.value).toBe('Mengenai permintaan #1046: ')
+    i18n.global.locale.value = 'en'
+    await flushPromises()
+
+    // The number alone says nothing yet.
+    await wrapper.get('#help-email').setValue('mei@example.com')
+    await sendForm(wrapper)
+    expect(mocks.sendHelpMessage).not.toHaveBeenCalled()
+    await message.setValue('About request #1046: It still does not work.')
+    await sendForm(wrapper)
+    expect(mocks.sendHelpMessage.mock.lastCall?.[0]).toMatchObject({
+      message: 'About request #1046: It still does not work.',
+    })
+  })
+
+  it('ignores a request that is not a number', () => {
+    router.route.query = { request: '<b>1</b>' }
+    expect(mountPage().get<HTMLTextAreaElement>('#help-message').element.value).toBe('')
   })
 
   it.each([['BILLING'], ['safety'], ['<script>'], [['SAFETY', 'OTHER']]])(

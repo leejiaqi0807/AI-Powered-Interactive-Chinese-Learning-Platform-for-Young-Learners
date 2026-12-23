@@ -28,16 +28,20 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
     boolean existsByPublishStatus(PublishStatus publishStatus);
 
     /**
-     * Exclude submitted ids before picking the oldest question per skill and tier. A graded question moved
-     * to another skill must not hide an unused candidate. On the first step Hibernate binds the empty set
-     * as (null), so IS NOT TRUE keeps every candidate. Only the pending answer needs its original row.
+     * Exclude submitted ids before picking the least answered question per skill and tier (the oldest on a tie), so
+     * every published question gets its turn and a retake meets new ones. A graded question moved to another skill
+     * must not hide an unused candidate. On the first step Hibernate binds the empty set as (null), so IS NOT TRUE
+     * keeps every candidate. Only the pending answer needs its original row.
      */
     @Query(value = """
             select q.* from level_check_questions q
             join (
-                select min(id) as id from level_check_questions
-                where publish_status = 'PUBLISHED' and (id in (:answeredIds)) is not true
-                group by publish_status, mandarin_level, difficulty, skill
+                select id from (
+                    select id, row_number() over (partition by mandarin_level, difficulty, skill
+                                                  order by answered_count, id) as turn
+                    from level_check_questions
+                    where publish_status = 'PUBLISHED' and (id in (:answeredIds)) is not true
+                ) queued where turn = 1
                 union all
                 select id from level_check_questions where id = :issuedId
             ) picked on picked.id = q.id

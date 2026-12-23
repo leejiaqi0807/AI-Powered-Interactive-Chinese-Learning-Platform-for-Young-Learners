@@ -6,6 +6,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -251,6 +252,67 @@ public class ClassAuthoringService {
         Lesson saved = lessonRepository.save(lesson);
         locked.coursePackage().touch();
         return saved.getId();
+    }
+
+    /**
+     * Moves a lesson one place earlier in its unit. New lessons go last, so this puts one where it is taught, such as the
+     * replacement of a lesson whose quiz can no longer be corrected. On a published class learners see the order at once.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AdminClassResponses.ClassPage moveLessonEarlier(
+            SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt) {
+        ClassAuthoringAccess.LockedLesson locked = access.lockLesson(lessonId);
+        CoursePackage coursePackage = locked.coursePackage();
+        ClassAuthoringAccess.requireNotArchived(coursePackage);
+        ClassAuthoringAccess.requireUnchanged(coursePackage, expectedUpdatedAt);
+        List<Lesson> order = lessonsOfUnit(locked.lesson());
+        int index = order.indexOf(locked.lesson());
+        if (index < 1) {
+            throw new ResponseStatusException(BAD_REQUEST, "This lesson is already the first of its unit.");
+        }
+        Lesson before = order.get(index - 1);
+        Collections.swap(order, index - 1, index);
+        placeInOrder(order);
+        coursePackage.touch();
+        auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_EDIT",
+                "Admin moved the lesson \"" + locked.lesson().getTitle() + "\" before \"" + before.getTitle() + "\".");
+        return savedPage(coursePackage);
+    }
+
+    private List<Lesson> lessonsOfUnit(Lesson lesson) {
+        return new ArrayList<>(lessonRepository.findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(
+                List.of(lesson.getModule().getId())));
+    }
+
+    private void placeInOrder(List<Lesson> order) {
+        for (int position = 1; position <= order.size(); position++) {
+            Lesson lesson = order.get(position - 1);
+            if (lesson.getUnitPosition() != position) {
+                lessonRepository.placeInUnit(lesson.getId(), position);
+            }
+        }
+    }
+
+    /**
+     * Copies a lesson, as its editor shows it, into a new draft right after it. The questions of a quiz that learners have
+     * taken stay locked, so a mistake in one is corrected in a copy, which is published in place of the lesson.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public AdminClassResponses.LessonEditor copyLesson(SecurityUserDetails currentUser, Long lessonId, UUID operationId) {
+        Long id = receipts.run(operationId, currentUser.getUserId(), List.of("lesson.copy", lessonId), Long.class,
+                () -> createCopy(access.lockLesson(lessonId)));
+        return lessonEditors.editor(id);
+    }
+
+    private Long createCopy(ClassAuthoringAccess.LockedLesson locked) {
+        ClassAuthoringAccess.requireNotArchived(locked.coursePackage());
+        Lesson lesson = locked.lesson();
+        List<Lesson> order = lessonsOfUnit(lesson);
+        Lesson copy = revisions.copyAsDraft(content.revisionOf(lesson).orElse(lesson), content.nextLessonPosition(lesson.getModule()));
+        order.add(order.indexOf(lesson) + 1, copy);
+        placeInOrder(order);
+        locked.coursePackage().touch();
+        return copy.getId();
     }
 
     /** Audits an edit of a published class (learners see it at once); an edit of a draft class is not audited. */

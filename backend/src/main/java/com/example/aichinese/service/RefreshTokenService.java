@@ -32,9 +32,10 @@ public class RefreshTokenService {
     private static final int MAX_RAW_TOKEN_LENGTH = 512;
 
     /**
-     * Two browser tabs that start together send the same refresh cookie: the first rotates it and the second finds it
-     * rotated a moment ago. Inside this window that second request only gets a 401, so the first tab keeps its new
-     * session; a rotated token presented later is treated as stolen.
+     * A browser can present a cookie it has just rotated: the response with the new cookie never arrived (a page
+     * reloaded while its session was being restored, a dropped connection), or two tabs sent the same cookie together.
+     * Inside this window it gets another token of the same sign-in, while that sign-in lasts; a rotated token presented
+     * later is treated as stolen.
      */
     public static final Duration ROTATION_GRACE_WINDOW = Duration.ofSeconds(30);
 
@@ -69,8 +70,15 @@ public class RefreshTokenService {
 
         if (current.getRotatedAt() != null) {
             if (now.isBefore(current.getRotatedAt().plus(ROTATION_GRACE_WINDOW))) {
-                // A second tab refreshing with the same cookie: refused, but the sign-in stays valid.
-                throw unauthorizedRefresh();
+                // The first replacement stays valid too, as the browser may keep either cookie. Signing out or changing
+                // the password has ended the sign-in in the meantime when none of its tokens is active.
+                if (!AccountGuards.isAvailable(user)
+                        || !refreshTokenRepository.existsByUserIdAndFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(
+                                userId, current.getFamilyId(), now)) {
+                    throw unauthorizedRefresh();
+                }
+                return new RefreshSession(user,
+                        saveToken(user, current.getFamilyId(), current.isPersistent(), now).issue());
             }
             // Reuse of a rotated token: revoke every token of the same sign-in (SDD 3.4).
             revokeFamilyAndSession(current, now);

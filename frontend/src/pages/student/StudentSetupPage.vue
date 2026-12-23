@@ -306,7 +306,14 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import GoalForm, { type Section } from '@/components/plan/GoalForm.vue'
-import { deadlinePassed, deadlineReady, emptyDraft, sameGoal, type GoalDraft } from '@/components/plan/goalDraft'
+import {
+  deadlinePassed,
+  deadlineReady,
+  draftFromPlan,
+  emptyDraft,
+  sameGoal,
+  type GoalDraft,
+} from '@/components/plan/goalDraft'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
 import { FOCUS_FOR_SKILL, LEVEL_KEYS, SELF_LEVELS, type SelfLevelChoice } from '@/components/plan/planLabels'
 import PlanResult from '@/components/plan/PlanResult.vue'
@@ -397,7 +404,12 @@ const options = usePlanOptions()
  * refresh after it was built, a bookmark) changes it on My learning plan ("Update my goal", "Retake level check"), so a
  * second setup cannot replace its goal and level from a fresh start.
  */
-const existing = useResource(planApi.overview)
+const existing = useResource(async () => {
+  const { plan: current } = await planApi.overview()
+  // A plan that was built but not started waits on the server for a day: a reload goes on with it.
+  const waiting = current ? null : await planApi.plan(true).catch(() => null)
+  return { plan: current, waiting }
+})
 
 const step = ref<Step>('welcome')
 const finished = computed(() => step.value === 'saved' || step.value === 'skipped')
@@ -501,6 +513,18 @@ const loadError = computed(() => options.error.value ?? existing.error.value)
 /** The setup's choices once the setup can be used: they are in, and the learner has no plan yet (or built it here). */
 const setupOptions = computed(() => (loading.value || loadError.value !== null ? null : options.data.value))
 const showSkipLabel = computed(() => step.value === 'check' || (!finished.value && !loading.value && !!loadError.value))
+
+watch(
+  () => existing.data.value?.waiting,
+  (waiting) => {
+    if (!waiting || step.value !== 'welcome' || plan.value) return
+    const { placed, selfSelected } = waiting.level
+    levelChoice.value = !selfSelected ? 'NOT_SURE' : placed === 'NEW_TO_MANDARIN' ? 'NEW' : placed
+    draft.value = draftFromPlan(waiting)
+    plan.value = waiting
+    step.value = 'result'
+  },
+)
 
 const pageActive = usePageActive()
 const { redirectFailed, retryRedirect } = usePageRedirect(
@@ -843,8 +867,9 @@ function applyBuiltPlan(built: LearningPlan): void {
 // though it takes over the screen. Keep the edit separate until the server accepts it.
 async function build(): Promise<void> {
   if (pendingBuild || actionBusy.value || finished.value) return
+  // A draft opened again after a reload keeps its placement on the server; the signed check itself is gone.
   const placement = currentLevelCheck()
-  if (!placement) return returnToLevel()
+  if (!placement && !plan.value) return returnToLevel()
   const isStale = guardRequest()
   const stillBuilding = () => !isStale() && step.value === 'building' && !actionBusy.value
   const target = editDraft.value ?? draft.value
@@ -876,7 +901,12 @@ async function build(): Promise<void> {
             throw reason
         }
       }
-      return submitBuild(target, language, placement)
+      if (placement) return submitBuild(target, language, placement)
+      // The draft is gone. The goal edited on it is the learner's goal while they choose the level again.
+      acceptGoalEdit()
+      plan.value = null
+      returnToLevel()
+      return null
     })
     const built = await pendingBuild
     if (built && stillBuilding()) applyBuiltPlan(built)

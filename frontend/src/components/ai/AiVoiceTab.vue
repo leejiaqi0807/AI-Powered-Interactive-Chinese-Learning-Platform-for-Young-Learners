@@ -347,10 +347,14 @@ const typeAvailable = computed(() =>
 )
 const locked = computed(() => checking.value || recorder.isBusy.value)
 
+/** The pronunciation check takes Chinese characters only, so it refuses a phrase with a name or a number ("我叫 Amira。"). */
+const NOT_ASSESSED = /(?!\p{Script=Han})[\p{L}\p{Nd}]/u
 const phraseChips = computed(() => {
   const lesson = lessons.value.find((item) => item.id === lessonId.value)
   if (!lesson) return null
-  const texts = lesson.phrases.map((phrase) => phrase.chinese.trim()).filter(Boolean)
+  const texts = lesson.phrases
+    .map((phrase) => phrase.chinese.trim())
+    .filter((text) => text && (type.value !== 'RECORDING' || !NOT_ASSESSED.test(text)))
   if (!texts.length) return null
   return {
     label: t('aiHelper.phrasesFrom', { lesson: lesson.title }),

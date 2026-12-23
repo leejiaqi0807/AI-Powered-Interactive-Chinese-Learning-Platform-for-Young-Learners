@@ -781,6 +781,25 @@ describe('NotificationsPage', () => {
     expect(rows(wrapper)).toHaveLength(20)
   })
 
+  it('passes over nothing on Unread after some rows of the page were read', async () => {
+    stored = Array.from({ length: 45 }, (_, index) => notification(index + 1))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
+    await flushPromises()
+    for (const index of [0, 1]) {
+      await row(wrapper, index).get('[data-testid="notification-mark-read"]').trigger('click')
+      await flushPromises()
+    }
+    const next = () => wrapper.get('nav[aria-label="Notification pages"] button:last-of-type').trigger('click')
+    await next()
+    await flushPromises()
+    // 21 and 22 moved up to this page when 1 and 2 left the unread list.
+    expect(rows(wrapper).at(-1)!.text()).toContain('Daily goal reached 22')
+    await next()
+    await flushPromises()
+    expect(row(wrapper, 0).text()).toContain('Daily goal reached 23')
+  })
+
   it('shows a retryable error state when loading notifications fails', async () => {
     notificationsApi.page.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()

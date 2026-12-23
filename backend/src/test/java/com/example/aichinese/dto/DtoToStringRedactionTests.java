@@ -71,7 +71,7 @@ class DtoToStringRedactionTests {
         var message = new SupportRequestDetailResponse.Message(
                 7L, false, "Jane Doe", "My IC number is on the photo.", AT, null,
                 new SupportRequestDetailResponse.Attachment("Jane_Doe_IC.png", 2048));
-        var detail = new SupportRequestDetailResponse(summary, 3L, List.of(message));
+        var detail = new SupportRequestDetailResponse(summary, 3L, true, List.of(message));
 
         assertThat(detail.toString())
                 .doesNotContain("Jane", "jane@example.com", "login issue", "IC number")
@@ -141,14 +141,15 @@ class DtoToStringRedactionTests {
         var report = new CreateAiResponseReportRequest(null, null, privateText, privateText, null, null, null);
         var decision = new ReviewAiResponseReportRequest(privateText, "Reviewed");
         var practice = new CreatePracticeCheckRequest(privateText, "你好", null, privateText);
-        var audit = new AuditQueryParams(privateText, List.of(privateText), privateText, privateText, null, null, 5L);
+        var audit = new AuditQueryParams(privateText, List.of(privateText), List.of(privateText), false, privateText, privateText,
+                null, null, 5L);
         var provider = new AdminAiProvidersDto.UpdateRequest(null, privateText, null, privateText, null,
                 privateText, null, privateText, null, null);
 
         assertThat(List.of(chatQuiz, invite, report, decision, practice, audit, provider))
                 .allSatisfy(value -> assertThat(value.toString()).doesNotContain(privateText));
         assertThat(audit.toString()).contains("matchedActions=1", "userId=5");
-        assertThat(new AuditQueryParams(null, null, null, null, null, null, null).toString())
+        assertThat(new AuditQueryParams(null, null, null, false, null, null, null, null, null).toString())
                 .contains("matchedActions=0");
         var resolved = new ReviewAiResponseReportRequest("resolved", "Reviewed");
         assertThat(resolved.toString()).contains("status=RESOLVED");
@@ -228,7 +229,7 @@ class DtoToStringRedactionTests {
                 "Greetings", LearnLessonKind.LESSON, null, List.of(), AT, "signed-lesson-hmac-456");
         var mistakeReview = new MistakeReviewResponse(List.of(), List.of(), AT, "signed-mistake-hmac-789");
         var practiceSet = new PracticeSetResponse(
-                3L, PracticeType.LISTENING, LearningStage.GUIDED, 15, false, List.of(), List.of(),
+                3L, "Greetings", PracticeType.LISTENING, LearningStage.GUIDED, 15, false, List.of(), List.of(),
                 null, null, AT, "signed-practice-hmac-012", "revision");
 
         for (Object dto : List.of(levelCheck, lessonPlay, mistakeReview, practiceSet)) {

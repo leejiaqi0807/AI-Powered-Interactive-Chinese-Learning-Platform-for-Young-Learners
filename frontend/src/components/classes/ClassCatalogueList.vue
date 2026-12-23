@@ -79,6 +79,7 @@ import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { PageResponse } from '@/types/api'
 import type { CatalogueQuery, ClassCard } from '@/types/classes'
+import { classThemeLabel } from '@/utils/classThemes'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import '@/styles/classes.css'
 
@@ -106,7 +107,7 @@ const headingId = useId()
 const themeChips = useTemplateRef<FilterChipsHandle>('themeChips')
 const themeOptions = computed(() => [
   { value: null, label: t('classCatalogue.filters.all'), count: props.countAll ? allCards.value.length : undefined },
-  ...themes.value.map(({ name, count }) => ({ value: name, label: name, count })),
+  ...themes.value.map(({ name, count }) => ({ value: name, label: classThemeLabel(name), count })),
 ])
 const route = useRoute()
 const syncQuery = useQuerySync()

@@ -1,6 +1,6 @@
-import { E2E_ACCOUNTS } from './accounts'
+import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
 import { AMIRA, signInAmira } from './studentSupport'
-import { expect, expectLeaveStep, sidebar, signIn, signOut, test } from './support'
+import { expect, expectLeaveStep, registerStudent, sidebar, signIn, signOut, test } from './support'
 
 test('a visitor can keep an unfinished support message or discard it to sign in', async ({ page }) => {
   await page.goto('/help#contact')
@@ -86,6 +86,48 @@ test('a learner and support exchange messages in the same ticket with email turn
   await expect(screenshot.locator('img')).toBeVisible()
   await screenshot.close()
   expect(await page.locator('html').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+})
+
+test('an administrator finds a request by its sender, and the learner is told when it is closed without a reply', async ({
+  page,
+}) => {
+  const name = 'Closed Request'
+  const subject = 'Please ignore my last message'
+  const email = await registerStudent(page, name, 'support-search')
+  await expect(page).toHaveURL('/student/setup')
+  await page.goto('/student/support')
+  await page.locator('#ticket-subject').fill(subject)
+  await page.locator('#ticket-body').fill('I found the answer myself.')
+  await page.getByTestId('ticket-send').click()
+  await expect(page.getByTestId('ticket-title')).toContainText(subject)
+  await signOut(page, { name, email, password: NEW_STUDENT_PASSWORD })
+
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
+  const search = page.getByTestId('admin-support-search')
+  const items = page.getByTestId('admin-support-item')
+  await search.fill('nobody-has-this-address@example.test')
+  await search.press('Enter')
+  await expect(items).toHaveCount(0)
+  await search.fill(email)
+  await search.press('Enter')
+  await expect(items).toHaveCount(1)
+  await page.reload()
+  await expect(search).toHaveValue(email)
+  await expect(items).toHaveCount(1)
+  await expect(items).toContainText(subject)
+  await items.click()
+  await page.getByTestId('admin-support-solve').click()
+  await expect(page.getByTestId('admin-support-reopen')).toBeVisible()
+  await signOut(page, E2E_ACCOUNTS.admin)
+
+  await signIn(page, { name, email, password: NEW_STUDENT_PASSWORD }, '/student/notifications')
+  await page
+    .getByTestId('notification-item')
+    .filter({ hasText: 'Support request closed' })
+    .getByTestId('notification-open')
+    .click()
+  await expect(page.getByTestId('ticket-title')).toContainText(subject)
+  await expect(page.locator('.support-panel').last()).toContainText('This request is closed.')
 })
 
 test('an AI review notification opens its answer, including when the provider is offline', async ({ page }) => {

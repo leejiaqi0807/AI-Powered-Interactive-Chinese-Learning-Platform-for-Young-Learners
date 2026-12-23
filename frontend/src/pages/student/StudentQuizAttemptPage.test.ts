@@ -43,6 +43,7 @@ function result(attemptId: number, correctCount: number): QuizResult {
     }),
     lessonStatus: 'IN_PROGRESS',
     activitiesLeft: 0,
+    newBadges: [],
   }
 }
 

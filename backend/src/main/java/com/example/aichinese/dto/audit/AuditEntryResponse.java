@@ -10,6 +10,7 @@ public record AuditEntryResponse(
         Long id,
         String actionType,
         AuditCategory category,
+        Long actorUserId,
         String actorName,
         String actorEmail,
         String targetLabel,
@@ -20,9 +21,9 @@ public record AuditEntryResponse(
         LocalDateTime createdAt) {
 
     /** Shared projection for the admin log, account history and CSV export. */
-    public AuditEntryResponse(Long id, String actionType, String actorName, String actorEmail, String targetLabel,
-            Long targetUserId, String reason, String description, LocalDateTime createdAt) {
-        this(id, actionType, AuditCategory.of(actionType), actorName, actorEmail, targetLabel, targetUserId,
+    public AuditEntryResponse(Long id, String actionType, Long actorUserId, String actorName, String actorEmail,
+            String targetLabel, Long targetUserId, String reason, String description, LocalDateTime createdAt) {
+        this(id, actionType, AuditCategory.of(actionType), actorUserId, actorName, actorEmail, targetLabel, targetUserId,
                 reason, description, createdAt);
     }
 
@@ -31,6 +32,7 @@ public record AuditEntryResponse(
         return "AuditEntryResponse[id=" + id
                 + ", actionType=" + actionType
                 + ", category=" + category
+                + ", actorUserId=" + actorUserId
                 + ", actorName=" + redactValue(actorName)
                 + ", actorEmail=" + redactValue(actorEmail)
                 + ", targetLabel=" + redactValue(targetLabel)

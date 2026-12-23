@@ -41,7 +41,8 @@
       </template>
     </StatePanel>
 
-    <ol v-else class="class-units">
+    <p v-if="moveError" class="field-error" role="alert">{{ moveError }}</p>
+    <ol v-if="units.length" class="class-units">
       <li v-for="(unit, unitIndex) in units" :key="unit.id" class="class-unit" data-testid="class-unit">
         <div class="class-unit-head">
           <span class="authoring-tile" aria-hidden="true">{{ unitIndex + 1 }}</span>
@@ -63,7 +64,7 @@
 
         <div class="class-unit-body">
           <ul v-if="unit.lessons.length" class="row-list">
-            <li v-for="lesson in unit.lessons" :key="lesson.id" data-testid="class-lesson">
+            <li v-for="(lesson, lessonIndex) in unit.lessons" :key="lesson.id" data-testid="class-lesson">
               <div class="row-list-copy">
                 <span class="row-list-title" :title="lesson.title">{{ lesson.title }}</span>
                 <span v-if="lesson.hasUnpublishedChanges" class="row-list-meta">
@@ -71,6 +72,18 @@
                 </span>
               </div>
               <div class="row-list-actions">
+                <button
+                  v-if="editable && lessonIndex > 0"
+                  type="button"
+                  class="btn btn-ghost btn-icon btn-sm"
+                  :title="t('adminClasses.units.moveEarlier')"
+                  :aria-label="t('adminClasses.units.moveEarlierLabel', { title: lesson.title })"
+                  :disabled="classSaving || busy"
+                  :data-testid="`move-earlier-${lesson.id}`"
+                  @click="moveEarlier(lesson.id)"
+                >
+                  <IconGlyph name="chevronUp" :size="16" />
+                </button>
                 <StatusPill
                   :label="t(`adminClasses.statuses.${lesson.status}`)"
                   :tone="contentStatusTone(lesson.status)"
@@ -79,6 +92,7 @@
                   v-if="editable"
                   class="btn btn-secondary btn-sm"
                   :to="{ name: 'admin-lesson', params: { classId, lessonId: lesson.id } }"
+                  :data-testid="`edit-lesson-${lesson.id}`"
                   :aria-label="
                     t(lesson.status === 'ARCHIVED' ? 'adminClasses.list.openLabel' : 'adminClasses.units.editLabel', {
                       title: lesson.title,
@@ -173,6 +187,7 @@ import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 import { contentStatusTone } from './adminDisplay'
@@ -185,6 +200,8 @@ import { contentStatusTone } from './adminDisplay'
 const props = defineProps<{
   classId: number
   units: readonly AdminUnit[]
+  /** The class's version, which a change of the lesson order must still find. */
+  updatedAt: string
   editable: boolean
   classSaving?: boolean
 }>()
@@ -251,6 +268,33 @@ function openDialog(dialog: TextDialog): void {
   textValue.value = dialog.kind === 'rename' ? dialog.unit.title : ''
   resetTextError()
   failure.value = null
+}
+
+const { failure: moveFailure, error: moveError } = useRequestFailure()
+
+/** The lesson keeps the focus on its new row, so it can be moved on with the same key; the first one has only Edit. */
+async function moveEarlier(lessonId: number): Promise<void> {
+  if (busy.value || props.classSaving || !props.editable) return
+  const isStale = guardRequest()
+  busy.value = true
+  moveFailure.value = null
+  try {
+    const page = await adminClassesApi.moveLessonEarlier(lessonId, props.updatedAt)
+    if (isStale()) return
+    emit('updated', page)
+    emit('notice', t('adminClasses.units.lessonMoved'))
+  } catch (reason) {
+    if (!isStale()) moveFailure.value = { reason, fallback: () => t('adminClasses.units.moveError') }
+  } finally {
+    if (!isUnmounted()) busy.value = false
+  }
+  if (isStale()) return
+  const control = (name: string) => document.querySelector<HTMLElement>(`[data-testid="${name}-${lessonId}"]`)
+  await restoreFocusIfDropped(
+    () => control('move-earlier') ?? control('edit-lesson'),
+    () => !isUnmounted(),
+    { preventScroll: true },
+  )
 }
 
 async function confirmText(): Promise<void> {

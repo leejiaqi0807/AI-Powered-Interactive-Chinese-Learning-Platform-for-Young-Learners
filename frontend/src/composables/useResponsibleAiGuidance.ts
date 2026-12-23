@@ -8,7 +8,7 @@ import { aiSafetyMessages, shownAiNotice } from '@/plugins/aiSafetyMessages'
 import { responsibleAiMessages } from '@/plugins/responsibleAiMessages'
 
 /** The day the guidance last changed (`yyyy-MM-dd`), shown under the title of the public page. */
-export const RESPONSIBLE_AI_UPDATED = '2026-12-15'
+export const RESPONSIBLE_AI_UPDATED = '2026-12-23'
 
 const BUNDLES = {
   responsibleAi: responsibleAiMessages,

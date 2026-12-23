@@ -74,6 +74,8 @@ export interface SupportMessage {
 export interface SupportRequestDetail {
   request: SupportRequestSummary
   requesterUserId: number | null
+  /** An active learner reads replies in Support; a visitor or a deactivated learner only by email. */
+  readsInbox: boolean
   messages: SupportMessage[]
 }
 
@@ -130,6 +132,7 @@ export interface AuditEntry {
   id: number
   actionType: string
   category: AuditCategory
+  actorUserId: number | null
   actorName: string | null
   actorEmail: string | null
   targetLabel: string | null
@@ -216,6 +219,10 @@ export interface AdminAnalyticsResponse {
 export interface AuditQuery {
   keyword?: string
   matchedActions?: string
+  /** AI features whose name matches, for the provider changes that are stored under the feature's key. */
+  matchedFeatures?: string
+  /** The keyword matches the translated name of a deleted account. */
+  matchesDeletedAccounts?: boolean
   actionType?: string
   actor?: string
   /** Inclusive yyyy-MM-dd days. */

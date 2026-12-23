@@ -11,6 +11,7 @@ import * as videoMetadata from '@/utils/videoMetadata'
 
 const api = vi.hoisted(() => ({
   get: vi.fn(),
+  copy: vi.fn(),
   saveContent: vi.fn(),
   saveVideo: vi.fn(),
   removeVideo: vi.fn(),
@@ -1116,5 +1117,44 @@ describe('AdminLessonEditorPage', () => {
       expect.objectContaining({ unitId: 71 }),
     )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Lesson moved to the new unit.')
+  })
+
+  it('corrects a quiz that learners have taken in a copy of the lesson, which opens on its quiz', async () => {
+    const locked = lesson(13, { quiz: { ...quiz(), questionsLocked: true } })
+    const copied = lesson(14, { status: 'DRAFT' })
+    api.get.mockImplementation(async (id: number) => (id === 14 ? copied : locked))
+    api.copy.mockRejectedValueOnce(new Error('Response lost')).mockResolvedValueOnce(copied)
+    const { wrapper, router } = await mountEditor('/admin/content/classes/5/lessons/13/quiz')
+
+    await wrapper.get('[data-testid="copy-lesson"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('The lesson could not be copied.')
+    await wrapper.get('[data-testid="retry-save"]').trigger('click')
+    await flushPromises()
+
+    // The same operation, so a copy made by the unanswered request is reused.
+    const [first, second] = api.copy.mock.calls
+    expect(second).toEqual(first)
+    expect(first).toEqual([13, expect.any(String)])
+    expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/lessons/14/quiz')
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Copied as a draft. Correct it here, then publish it.')
+    expect(wrapper.find('[data-testid="copy-lesson"]').exists()).toBe(false)
+  })
+
+  it('asks about unsaved edits before it copies the lesson', async () => {
+    api.get.mockResolvedValue(lesson(13, { quiz: { ...quiz(), questionsLocked: true } }))
+    const { wrapper, router } = await mountEditor()
+    await wrapper.get('#lesson-title').setValue('An unsaved title')
+    await router.push('/admin/content/classes/5/lessons/13/quiz')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="copy-lesson"]').trigger('click')
+    expect(wrapper.get('[role="alertdialog"], [role="dialog"]').text()).toContain('changes you haven’t saved')
+    expect(api.copy).not.toHaveBeenCalled()
+    api.copy.mockResolvedValueOnce(lesson(14, { status: 'DRAFT' }))
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.copy).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/lessons/14/quiz')
   })
 })

@@ -27,6 +27,7 @@ function entry(overrides: Partial<AuditEntry> = {}): AuditEntry {
     id: 5,
     actionType: 'ADMIN_USER_DEACTIVATE',
     category: 'ACCOUNT',
+    actorUserId: 1,
     actorName: 'Nur Admin',
     actorEmail: 'nur@example.com',
     targetLabel: 'Daniel Tan',
@@ -282,6 +283,20 @@ describe('AdminAuditLogPage', () => {
     expect(overview.exportAuditLog).toHaveBeenCalledWith(expect.objectContaining(filters))
   })
 
+  it('finds a provider change by the feature name the log shows', async () => {
+    await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?q=' + encodeURIComponent('Ask SparkBot'))
+    expect(overview.auditLog).toHaveBeenLastCalledWith(expect.objectContaining({ matchedFeatures: 'CHAT_TUTOR' }))
+  })
+
+  it('finds deleted accounts by the name each language gives them, and asks again when the language changes', async () => {
+    await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?q=' + encodeURIComponent('已删除的账号'))
+    const last = () => overview.auditLog.mock.lastCall![0]
+    expect(last().matchesDeletedAccounts).toBeUndefined()
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(last().matchesDeletedAccounts).toBe(true)
+  })
+
   it('names the account on the chip in the interface language', async () => {
     users.get.mockResolvedValue({ id: 9, fullName: 'Daniel Tan' })
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9')
@@ -462,6 +477,30 @@ describe('AdminAuditLogPage', () => {
     await drawer.get('.overlay-header button').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.entry).toBeUndefined()
+  })
+
+  it('says what happened in the interface language and keeps the recorded English beside it', async () => {
+    const recorded = entry({
+      id: 78,
+      actionType: 'ADMIN_AI_PROVIDER_UPDATE',
+      category: 'AI',
+      targetLabel: 'CHAT_TUTOR',
+      targetUserId: null,
+      reason: null,
+      description: 'Admin set CHAT_TUTOR to CUSTOM (openai) with a new API key.',
+    })
+    overview.auditEntry.mockResolvedValue(recorded)
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?entry=78')
+    const drawer = { get: (selector: string) => wrapper.get(`[data-testid="admin-audit-drawer"] ${selector}`) }
+    expect(drawer.get('.admin-audit-what').text()).toBe(`Nur Admin: ${recorded.description}`)
+    // The stored feature key is named as on the Providers page.
+    expect(drawer.get('.kv-list').text()).toContain('Ask SparkBot')
+    expect(wrapper.find('[data-testid="admin-audit-recorded"]').exists()).toBe(false)
+
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(drawer.get('.admin-audit-what').text()).toBe('Nur Admin：AI 服务提供方设置已更改')
+    expect(drawer.get('[data-testid="admin-audit-recorded"]').text()).toBe(recorded.description)
   })
 
   it('keeps a filter that is still on its way into the address when an entry opens', async () => {

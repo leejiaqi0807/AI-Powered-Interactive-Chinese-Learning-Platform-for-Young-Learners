@@ -72,6 +72,8 @@ public class LearningPlanService {
     private static final Duration DRAFT_IN_PROGRESS = Duration.ofMinutes(2);
     /** The length of a step's stored title ({@code learning_plan_steps.title}). */
     private static final int MAX_STEP_TITLE = 200;
+    private static final String PATH_FINISHED =
+            "You have finished every lesson on your path. Set a new goal when more lessons are published.";
     private static final int MAX_REASON_TEXT = PlanRequests.GoalInput.MAX_REASON_TEXT;
     private static final int MAX_GOAL_TEXT = PlanRequests.GoalInput.MAX_GOAL_TEXT;
 
@@ -182,9 +184,12 @@ public class LearningPlanService {
             requireEditablePlan(plan, request.basePlanId(), request.draftOnly());
             PlanSnapshot expected = current.map(PlanSnapshot::of).orElse(null);
             SetupSnapshot setup = current.isEmpty() ? setupSnapshotOf(student, plan) : null;
-            PlanComposer.Placement placement = expected == null ? placementOf(plan) : expected.placement();
-            PlanComposer.Candidates candidates = PlanComposer.candidates(
-                    requestedGoal, placement, planCatalogue.forNewPlan(student));
+            PlanComposer.Placement placement = expected == null ? PlanCodec.placement(plan) : expected.placement();
+            PlanCatalogue.Catalogue catalogue = planCatalogue.forNewPlan(student);
+            PlanComposer.Candidates candidates = PlanComposer.candidates(requestedGoal, placement, catalogue);
+            if (expected != null && PlanComposer.pathFinished(plan.getPathStartLevel(), catalogue, candidates)) {
+                throw new ResponseStatusException(BAD_REQUEST, PATH_FINISHED);
+            }
             return new ComposeInputs(user, expected, setup, requestedGoal, placement,
                     plan.getLevelCheckedAt(), candidates, today);
         });
@@ -266,7 +271,8 @@ public class LearningPlanService {
     /**
      * A retaken level check. When the level or Beginner 1 quick-review eligibility changed, the plan is rebuilt for the
      * same goal (without its target date once that date has passed, see {@link PlanComposer.Goal#startingOn});
-     * otherwise only the check's details are updated and the path stays the same.
+     * otherwise, and for a learner whose path is finished, only the level and the check's details are updated and the
+     * path stays the same.
      */
     public PlanResponses.RetakeResult retake(SecurityUserDetails currentUser, PlanRequests.RetakeRequest request) {
         if (request.operationId() != null && request.basePlanId() == null) {
@@ -282,6 +288,7 @@ public class LearningPlanService {
         record RetakeSnapshot(
                 PlanSnapshot expected,
                 LevelCheckService.Placement result,
+                MandarinLevel level,
                 ComposeInputs rebuildInputs) {
         }
         Instant now = clock.now();
@@ -300,14 +307,17 @@ public class LearningPlanService {
             boolean samePlacement = placement.level() == current.getPlacedLevel()
                     && placement.reviewsUnitOne() == expected.placement().reviewsUnitOne();
             if (result.answeredCount() == 0 || samePlacement) {
-                return new RetakeSnapshot(expected, result, null);
+                return new RetakeSnapshot(expected, result, current.getPlacedLevel(), null);
             }
             PlanComposer.Goal effectiveGoal = PlanCodec.goal(current).startingOn(today);
-            PlanComposer.Candidates candidates = PlanComposer.candidates(
-                    effectiveGoal, placement, planCatalogue.forNewPlan(student));
+            PlanCatalogue.Catalogue catalogue = planCatalogue.forNewPlan(student);
+            PlanComposer.Candidates candidates = PlanComposer.candidates(effectiveGoal, placement, catalogue);
+            if (PlanComposer.pathFinished(current.getPathStartLevel(), catalogue, candidates)) {
+                return new RetakeSnapshot(expected, result, placement.level(), null);
+            }
             ComposeInputs rebuildInputs = new ComposeInputs(
                     user, expected, null, effectiveGoal, placement, checkedAt, candidates, today);
-            return new RetakeSnapshot(expected, result, rebuildInputs);
+            return new RetakeSnapshot(expected, result, placement.level(), rebuildInputs);
         });
         if (snapshot.result().answeredCount() == 0) {
             // No published question, so nothing was asked: the plan and its earlier check stay as they are, skills too.
@@ -319,6 +329,10 @@ public class LearningPlanService {
         } else {
             applied = saveSubmission(currentUser, submission, locked -> {
                 LearningPlan plan = lockUnchangedPlan(locked, snapshot.expected());
+                plan.setPlacedLevel(snapshot.level());
+                if (plan.getTargetLevel().compareTo(snapshot.level()) < 0) {
+                    plan.setTargetLevel(snapshot.level());
+                }
                 plan.setKnownSkills(PlanCodec.names(snapshot.result().knownSkills()));
                 plan.setNewSkills(PlanCodec.names(snapshot.result().newSkills()));
                 plan.setLevelCheckedAt(checkedAt);
@@ -574,7 +588,7 @@ public class LearningPlanService {
      */
     private record PlanSnapshot(Long id, PlanComposer.Placement placement, LocalDateTime checkedAt) {
         static PlanSnapshot of(LearningPlan plan) {
-            return new PlanSnapshot(plan.getId(), placementOf(plan), plan.getLevelCheckedAt());
+            return new PlanSnapshot(plan.getId(), PlanCodec.placement(plan), plan.getLevelCheckedAt());
         }
     }
 
@@ -672,13 +686,6 @@ public class LearningPlanService {
     private static PlanComposer.Placement placementOf(PlanSelfLevel selfLevel, LevelCheckService.Placement result) {
         return new PlanComposer.Placement(selfLevel, result.level(), result.knownSkills(),
                 result.newSkills(), result.answeredCount(), true);
-    }
-
-    /** The placement a stored plan was built for. */
-    private static PlanComposer.Placement placementOf(LearningPlan plan) {
-        return new PlanComposer.Placement(plan.getSelfLevel(), plan.getPlacedLevel(),
-                PlanCodec.skills(plan.getKnownSkills()), PlanCodec.skills(plan.getNewSkills()),
-                plan.getLevelCheckAnswered(), plan.getLevelCheckedAt() != null);
     }
 
     private Optional<LearningPlan> active(StudentProfile student) {

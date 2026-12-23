@@ -38,8 +38,12 @@ class RewardBadgeIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("reward-student");
         String studentToken = api.registerStudent(email);
 
-        api.submitQuiz(studentToken, quizId, true, "hǎo");
-        api.submitQuiz(studentToken, quizId, true, "hǎo");
+        JsonNode first = api.submitQuiz(studentToken, quizId, true, "hǎo");
+        assertThat(first.path("newBadges")).extracting(JsonNode::asText).containsExactly(RewardBadge.QUIZ_STAR.name());
+        // Reading the result again, or doing as well again, earns nothing new.
+        String result = "/api/v1/students/classes/quiz-attempts/" + first.path("attemptId").asLong();
+        mockMvc.perform(api.authGet(result, studentToken)).andExpect(jsonPath("$.data.newBadges").isEmpty());
+        assertThat(api.submitQuiz(studentToken, quizId, true, "hǎo").path("newBadges")).isEmpty();
 
         mockMvc.perform(api.authGet(REWARDS, studentToken))
                 .andExpect(status().isOk())

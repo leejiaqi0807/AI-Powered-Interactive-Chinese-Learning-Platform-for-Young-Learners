@@ -161,6 +161,20 @@
         />
         <p :id="`${formId}-explanation-hint`" class="field-hint">{{ t('lessonEditor.question.explanationHint') }}</p>
       </div>
+
+      <div class="field">
+        <label class="field-label" :for="`${formId}-hint`">{{ t('lessonEditor.question.hint') }}</label>
+        <textarea
+          :id="`${formId}-hint`"
+          v-model="hint"
+          :disabled="busy"
+          class="textarea"
+          rows="2"
+          maxlength="1000"
+          :aria-describedby="`${formId}-hint-note`"
+        />
+        <p :id="`${formId}-hint-note`" class="field-hint">{{ t('lessonEditor.question.hintNote') }}</p>
+      </div>
     </form>
     <template #footer>
       <p v-if="optionIssue" :id="`${formId}-answer-error`" class="field-error" role="alert">
@@ -203,8 +217,8 @@ import { useLessonDrawerClose } from './useLessonPanelGuard'
 
 /**
  * Add or edit a quiz question of any type, with its answers (the right one ticked, each with the feedback a learner
- * who picks it reads) or typed answer, and the explanation learners see with their result. The parent mounts it for
- * one opening, so the draft starts from the question it is given.
+ * who picks it reads) or typed answer, the explanation learners see with their result and the hint SparkBot offers a
+ * stuck learner while the quiz allows hints. The parent mounts it for one opening, so the draft starts from the question it is given.
  */
 const props = defineProps<{ question: EditorQuestion | null; busy: boolean; error: string | null }>()
 const emit = defineEmits<{ save: [payload: QuestionPayload]; close: [] }>()
@@ -253,6 +267,7 @@ const trueFalseDraft = buildDraft(initialType === 'TRUE_FALSE' ? props.question?
 const activeDraft = computed(() => (type.value === 'TRUE_FALSE' ? trueFalseDraft : customDraft))
 const correctAnswerText = ref(props.question?.correctAnswerText ?? '')
 const explanation = ref(props.question?.explanation ?? '')
+const hint = ref(props.question?.hint ?? '')
 const mediaFields = reactive({
   LISTEN_CHOOSE: {
     id: 'audio',
@@ -271,7 +286,16 @@ const mediaField = computed(() =>
   type.value === 'LISTEN_CHOOSE' || type.value === 'MATCH_WORD_IMAGE' ? mediaFields[type.value] : null,
 )
 const requestClose = useLessonDrawerClose(
-  () => [type.value, text.value, customDraft, trueFalseDraft, correctAnswerText.value, explanation.value, mediaFields],
+  () => [
+    type.value,
+    text.value,
+    customDraft,
+    trueFalseDraft,
+    correctAnswerText.value,
+    explanation.value,
+    hint.value,
+    mediaFields,
+  ],
   () => emit('close'),
 )
 
@@ -315,8 +339,7 @@ function save(): void {
     points: props.question?.points ?? DEFAULT_QUESTION_POINTS,
     correctAnswerText: typed ? correctAnswerText.value.trim() : null,
     explanation: explanation.value.trim() || null,
-    // Keep any hint attached to an existing question untouched when editing.
-    hint: props.question?.hint ?? null,
+    hint: hint.value.trim() || null,
     ...(mediaField.value ? { [mediaField.value.key]: mediaField.value.url.trim() } : {}),
     options: typed
       ? []

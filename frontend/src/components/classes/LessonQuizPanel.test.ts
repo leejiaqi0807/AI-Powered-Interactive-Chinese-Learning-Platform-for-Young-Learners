@@ -380,6 +380,20 @@ describe('LessonQuizPanel', () => {
     )
   })
 
+  it('says that allowed hints have nothing to offer until a question has one', async () => {
+    const without = mountPanel(lesson({ questions: questions(5), hintsAllowed: true }))
+    expect(without.text()).toContain('No question has a hint yet.')
+    const [first, ...others] = questions(5)
+    const withHint = mountPanel(
+      lesson({ questions: [{ ...first!, hint: 'Think of food.' }, ...others], hintsAllowed: true }),
+    )
+    expect(withHint.text()).not.toContain('No question has a hint yet.')
+    expect(mountPanel(lesson({ questions: questions(5) })).text()).not.toContain('No question has a hint yet.')
+    // Once a learner has started the quiz its questions stay as they are.
+    const locked = mountPanel(lesson({ questions: questions(5), hintsAllowed: true, questionsLocked: true }))
+    expect(locked.text()).not.toContain('No question has a hint yet.')
+  })
+
   it('saves "Allow SparkBot hints" on the quiz, or makes the quiz with it, and says so', async () => {
     api.updateQuiz.mockResolvedValue(lesson({ hintsAllowed: true }))
     const wrapper = mountPanel()

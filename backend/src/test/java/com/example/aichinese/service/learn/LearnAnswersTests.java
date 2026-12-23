@@ -55,6 +55,35 @@ class LearnAnswersTests {
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, reference, "我 很 昨天 忙")).isFalse();
     }
 
+    /** Sentences a teacher would mark right: built from the same tiles, with the whole meaning of the English. */
+    @ParameterizedTest
+    @CsvSource({"我 昨天 去 了 学校, 我 昨天 去 学校 了", "我 昨天 去 了 学校, 昨天 我 去 学校 了", "明天 是 十二 号, 明天 十二 号",
+            "我 住 在 宿舍, 我 在 宿舍 住", "食堂 在 哪儿, 哪儿 是 食堂", "我们 七 点 见, 七 点 见", "他 在 看 书 呢, 他 在 看 书",
+            "空调 已经 修好 了, 空调 修好 了", "'由于 天气 原因， 会议 推迟 了', 会议 由于 天气 原因 推迟 了",
+            "'如果 你 不 方便， 我们 就 改天 见', '你 如果 不 方便， 我们 就 改天 见'", "请 在 周五 之前 提交 报告, 报告 请 在 周五 之前 提交",
+            "'只有 互相 合作， 才 能 按时 完成 项目', '只有 互相 合作， 项目 才 能 按时 完成'"})
+    void translationAcceptsEveryListedWayToSayTheSame(String key, String built) {
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, key, built)).isTrue();
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.LISTEN_BUILD, key, built)).isFalse();
+    }
+
+    @Test
+    void translationStillRefusesASentenceThatLosesPartOfTheMeaning() {
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, "我昨天去了学校", "我去学校了")).isFalse();
+        assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, "现在三点半", "三点半")).isFalse();
+    }
+
+    /** Punctuation is ignored in a sentence, but not where it makes another number. */
+    @Test
+    void theMarksInsideANumberCount() {
+        assertThat(LearnAnswers.normalize("现在 8：30。")).isEqualTo("现在8:30");
+        assertThat(LearnAnswers.matches("3.5 ringgit", "35 ringgit")).isFalse();
+        assertThat(LearnAnswers.matches("-5°C", "5°C")).isFalse();
+        assertThat(LearnAnswers.matches("1,000", "1000")).isTrue();
+        assertThat(LearnAnswers.matches("Room 5.", "room-5")).isTrue();
+        assertThat(LearnAnswers.matches("你好！", "你好")).isTrue();
+    }
+
     @Test
     void mixingTilesNeverPresentsAnAcceptedAlternativeAsTheStartingOrder() {
         List<String> answer = List.of("我", "昨天", "很", "忙");

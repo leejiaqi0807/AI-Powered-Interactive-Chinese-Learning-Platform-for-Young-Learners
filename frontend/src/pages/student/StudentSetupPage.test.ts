@@ -399,7 +399,14 @@ describe('StudentSetupPage', () => {
   it('starts a learner who picks Pre-HSK from the first lesson', async () => {
     api.build.mockResolvedValue(
       learningPlan({
-        level: { placed: 'NEW_TO_MANDARIN', selfSelected: true, target: 'BEGINNER_1', knownSkills: [], newSkills: [] },
+        level: {
+          placed: 'NEW_TO_MANDARIN',
+          selfSelected: true,
+          target: 'BEGINNER_1',
+          targetReached: false,
+          knownSkills: [],
+          newSkills: [],
+        },
       }),
     )
     const { wrapper } = await mountPage()
@@ -439,7 +446,16 @@ describe('StudentSetupPage', () => {
     'places %s directly and preserves the selected level when returning from focus',
     async (level, selfLevel, label) => {
       api.build.mockResolvedValue(
-        learningPlan({ level: { placed: level, selfSelected: true, target: level, knownSkills: [], newSkills: [] } }),
+        learningPlan({
+          level: {
+            placed: level,
+            selfSelected: true,
+            target: level,
+            targetReached: false,
+            knownSkills: [],
+            newSkills: [],
+          },
+        }),
       )
       const { wrapper } = await mountPage()
       await answerTheGoal(wrapper)
@@ -860,18 +876,63 @@ describe('StudentSetupPage', () => {
       if (action === 'confirm') {
         api.plan.mockResolvedValueOnce(draft)
         await primary(wrapper)
-        expect(api.plan).toHaveBeenCalledExactlyOnceWith()
+        expect(api.plan).toHaveBeenLastCalledWith()
       } else {
         api.home.mockResolvedValueOnce(homeView({ setupState: 'SKIPPED' }))
         await wrapper.get('[data-testid="focus-close"]').trigger('click')
         await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
         await flushPromises()
-        expect(api.plan).toHaveBeenCalledExactlyOnceWith(true)
+        expect(api.plan).toHaveBeenCalledTimes(2)
+        expect(api.plan).toHaveBeenLastCalledWith(true)
       }
       expect(api[action]).toHaveBeenCalledExactlyOnceWith(draft.id)
       expect(router.currentRoute.value.name).toBe('student-home')
     },
   )
+
+  it('goes on with a built plan after a reload, and can change its goal without the level check again', async () => {
+    const waiting = learningPlan()
+    api.plan.mockResolvedValueOnce({ ...waiting, level: { ...waiting.level, selfSelected: false } })
+    const { wrapper, router } = await mountPage()
+
+    expect(wrapper.find('[data-testid="plan-result"]').exists()).toBe(true)
+    await buttonNamed(wrapper, 'Edit my goal').trigger('click')
+    await wrapper.get('[data-testid="edit-goal-dialog"] [data-testid="date-none"]').trigger('click')
+    api.updateGoal.mockResolvedValueOnce(learningPlan({ id: 2 }))
+    await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
+    await flushPromises()
+    expect(api.updateGoal.mock.lastCall?.[2]).toMatchObject({ basePlanId: waiting.id, draftOnly: true })
+    expect(api.build).not.toHaveBeenCalled()
+
+    await primary(wrapper)
+    await primary(wrapper)
+    expect(api.confirm).toHaveBeenCalledExactlyOnceWith(2)
+    expect(router.currentRoute.value.name).toBe('student-home')
+  })
+
+  it('keeps the edited goal when the reopened draft was discarded elsewhere, and follows later choices', async () => {
+    const waiting = learningPlan()
+    api.plan.mockResolvedValueOnce({ ...waiting, level: { ...waiting.level, selfSelected: false } })
+    const { wrapper } = await mountPage()
+    await buttonNamed(wrapper, 'Edit my goal').trigger('click')
+    await wrapper.get('[data-testid="edit-goal-dialog"] [data-testid="date-none"]').trigger('click')
+    api.updateGoal.mockRejectedValueOnce(apiStatusError(409, 'Build your learning plan first.'))
+    await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
+    await flushPromises()
+
+    await pick(wrapper, 'self-level-choices', 'NEW')
+    await primary(wrapper)
+    await pick(wrapper, 'focus-choices', 'LISTENING')
+    await pick(wrapper, 'focus-choices', 'WRITING')
+    await primary(wrapper)
+    expect(api.build.mock.lastCall?.[0].goal).toMatchObject({ deadline: null, focus: ['SPEAKING', 'WRITING'] })
+  })
+
+  it('starts from the welcome when the waiting plan cannot be read', async () => {
+    api.plan.mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="setup-secondary"]').text()).toBe('Set up later')
+  })
 
   it('keeps the draft on screen when a previous skip is recorded but this draft still exists', async () => {
     const draft = learningPlan()

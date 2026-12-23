@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -147,23 +148,31 @@ public class LearnPathService {
                 run.signature());
     }
 
-    /** Instant feedback on one answer; a wrong (or skipped) answer is kept as a mistake. */
+    /**
+     * Instant feedback on one answer; a wrong (or skipped) answer is kept as a mistake, except the skip of a listening
+     * question whose audio did not play.
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AnswerCheckResponse check(
             SecurityUserDetails currentUser, Long lessonId, QuestionAnswerRequest answer, UUID operationId) {
         StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
         return receipts.run(operationId, currentUser.getUserId(), List.of("learn.check", lessonId, answer),
                 AnswerCheckResponse.class, () -> check(student, openLesson(student, lessonId).title(),
-                        lessonQuestion(lessonId, answer.questionId()), answer.answer()));
+                        lessonQuestion(lessonId, answer.questionId()), answer));
     }
 
-    private AnswerCheckResponse check(StudentProfile student, String title, LearnQuestion question, String given) {
+    private AnswerCheckResponse check(StudentProfile student, String title, LearnQuestion question, QuestionAnswerRequest given) {
         GradableItem item = gradable(question);
-        AnswerCheckResponse result = item.check(given);
-        if (!result.correct()) {
-            mistakeService.record(student, MistakeSource.LEARN, mistakeRef(question), title, item, given, false);
+        AnswerCheckResponse result = item.check(given.answer());
+        if (!result.correct() && !isUncountedSkip(question, given)) {
+            mistakeService.record(student, MistakeSource.LEARN, mistakeRef(question), title, item, given.answer(), false);
         }
         return result;
+    }
+
+    /** The question could not be heard, so skipping it says nothing about the student. */
+    private static boolean isUncountedSkip(LearnQuestion question, QuestionAnswerRequest given) {
+        return given.audioFailed() && given.answer() == null && question.getQuestionKind().listens();
     }
 
     /**
@@ -209,21 +218,24 @@ public class LearnPathService {
         requireUnlocked(stop.state() == StopState.LOCKED);
         LearnLesson lesson = stop.lesson();
         List<LearnQuestion> questions = playableQuestions(lesson.getId());
-        Map<Long, String> answers =
-                LearnAnswers.firstAnswers(request.answers(), QuestionAnswerRequest::questionId, QuestionAnswerRequest::answer);
+        Map<Long, QuestionAnswerRequest> answers =
+                LearnAnswers.firstAnswers(request.answers(), QuestionAnswerRequest::questionId, Function.identity());
         // The player sends an entry for every question it showed (null for "Skip"): a lesson is finished by going
         // through it, not by sending its completion alone, and class quizzes hold the same rule.
         if (questions.stream().anyMatch(question -> !answers.containsKey(question.getId()))) {
             throw new ResponseStatusException(BAD_REQUEST, "Answer or skip every question before you finish the lesson.");
         }
-        int correct = (int) questions.stream()
-                .filter(question -> LearnAnswers.isCorrect(question.getQuestionKind(), question.getAnswer(), answers.get(question.getId())))
+        List<LearnQuestion> counted = questions.stream()
+                .filter(question -> !isUncountedSkip(question, answers.get(question.getId()))).toList();
+        int correct = (int) counted.stream()
+                .filter(question -> LearnAnswers.isCorrect(
+                        question.getQuestionKind(), question.getAnswer(), answers.get(question.getId()).answer()))
                 .count();
-        int accuracy = RewardRules.accuracyPercent(correct, questions.size());
+        int accuracy = RewardRules.accuracyPercent(correct, counted.size());
         boolean checkpoint = lesson.getLessonKind() == LearnLessonKind.CHECKPOINT;
         // Exactly "70% or more", like Quiz Star: a rounded 69.5% does not pass.
-        boolean passed = !checkpoint
-                || correct * 100L >= (long) RewardRules.CHECKPOINT_PASS_PERCENT * questions.size();
+        boolean passed = !checkpoint || (!counted.isEmpty()
+                && correct * 100L >= (long) RewardRules.CHECKPOINT_PASS_PERCENT * counted.size());
 
         LessonCompleteResponse.NextStop next = null;
         boolean dailyReviewRewarded = false;
@@ -231,7 +243,7 @@ public class LearnPathService {
             LearnLessonCompletion completion = recordCompletion(session.student(), lesson, accuracy, session.sessionTimestamp());
             if (stop.state() != StopState.DONE) {
                 session.award(XpService.SOURCE_LEARN_LESSON, lesson.getId(), lesson.getXpReward(), lesson.getTitle());
-            } else if (stop.countsAsLesson() && correct == questions.size()) {
+            } else if (stop.countsAsLesson() && correct > 0 && correct == counted.size()) {
                 dailyReviewRewarded = session.rewardReview(lesson.getId(), completion.getFirstCompletedAt(), lesson.getTitle());
             }
             session.finishedLessonOrSet();
@@ -281,8 +293,12 @@ public class LearnPathService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This question is not part of the lesson."));
     }
 
+    /** A checkpoint tests its level as it is taught now: nothing from a unit an admin took off the path. */
     private List<LearnQuestion> playableQuestions(Long lessonId) {
-        List<LearnQuestion> questions = questionRepository.findByLessonIdOrderByPositionAscIdAsc(lessonId);
+        List<LearnQuestion> questions = questionRepository.findByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
+                .filter(question -> question.getSourceUnit() == null
+                        || question.getSourceUnit().getPublishStatus() == PublishStatus.PUBLISHED)
+                .toList();
         if (questions.isEmpty()) {
             throw new ResponseStatusException(CONFLICT, "This lesson has no questions yet.");
         }

@@ -44,6 +44,7 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.account.EmailConfirmationService;
+import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.LanguageCodes;
 import com.example.aichinese.util.TextUtils;
@@ -94,7 +95,7 @@ public class AuthService {
         // Pre-encode before acquiring row locks so BCrypt(12) never holds write locks on admin_invites or users.
         String encodedPassword = passwordEncoder.encode(request.password());
         // Cancel any open admin invite before claiming the address in users (global lock order: admin_invites -> users).
-        adminInviteRepository.cancelOpenForEmail(email, LocalDateTime.now());
+        boolean inviteCancelled = adminInviteRepository.cancelOpenForEmail(email, LocalDateTime.now()) > 0;
         User savedUser = createAccountWithEncodedPassword(request.fullName(), email, encodedPassword,
                 LanguageCodes.normalizeOrDefault(request.preferredLanguage()), RoleName.STUDENT);
 
@@ -104,6 +105,11 @@ public class AuthService {
         // An unverified learner can start immediately, including when confirmation email is disabled.
         emailConfirmationService.sendFirstLink(savedUser);
         auditUser(savedUser, ACTION_ACCOUNT_CREATED, "User created a learner account.");
+        if (inviteCancelled) {
+            // It leaves the pending invites without an admin's doing: say why where an admin looks.
+            auditUser(savedUser, AdminInviteService.ACTION_CANCELLED,
+                    "The admin invite to this address was cancelled: the address now belongs to a learner account.");
+        }
 
         return new LinkTokenResponse(savedUser.getEmail());
     }

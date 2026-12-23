@@ -238,4 +238,70 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ],
   ['This provider cannot read images.', 'Penyedia ini tidak dapat membaca imej.', '该服务提供方无法读取图片。'],
   ['The saved settings are incomplete.', 'Tetapan yang disimpan tidak lengkap.', '已保存的设置不完整。'],
+  // Why a request in the admin usage log has no answer (AiGateway, AiProtocol). Configuration details stay in English.
+  [
+    'Blocked by the AI safety check before the provider call.',
+    'Disekat oleh semakan keselamatan AI sebelum dihantar kepada penyedia.',
+    '在发送给服务提供方之前被 AI 安全检查拦截。',
+  ],
+  [
+    'AI reply withheld by the AI safety check.',
+    'Balasan AI ditahan oleh semakan keselamatan AI.',
+    'AI 回复被安全检查拦截，未向学习者显示。',
+  ],
+  ['Platform AI request quota exceeded.', 'Had permintaan AI platform telah dicapai.', '已达到平台的 AI 请求上限。'],
+  [
+    'Provider request failed or timed out.',
+    'Permintaan kepada penyedia gagal atau tamat masa.',
+    '向服务提供方发送的请求失败或超时。',
+  ],
+  ['Stopped before the answer arrived.', 'Dihentikan sebelum jawapan diterima.', '在收到回答之前已停止。'],
+  ['Provider response text was empty.', 'Balasan penyedia tidak mengandungi teks.', '服务提供方返回的内容为空。'],
+  ['Provider returned an empty response body.', 'Penyedia mengembalikan balasan kosong.', '服务提供方返回了空的响应。'],
+  [
+    'Provider response did not contain any choices.',
+    'Balasan penyedia tidak mengandungi sebarang pilihan jawapan.',
+    '服务提供方返回的内容中没有任何候选回答。',
+  ],
+  [
+    'Provider response choice format was invalid.',
+    'Format pilihan jawapan dalam balasan penyedia tidak sah.',
+    '服务提供方返回的候选回答格式无效。',
+  ],
+  [
+    'Provider response message format was invalid.',
+    'Format mesej dalam balasan penyedia tidak sah.',
+    '服务提供方返回的消息格式无效。',
+  ],
+  [
+    'Provider response status was not completed.',
+    'Penyedia tidak menyelesaikan balasan.',
+    '服务提供方没有完成这次回复。',
+  ],
+  ['Provider response was filtered.', 'Balasan penyedia telah ditapis.', '服务提供方过滤了这次回复。'],
+  ['Provider response was incomplete.', 'Balasan penyedia tidak lengkap.', '服务提供方返回的内容不完整。'],
+  [
+    'Provider response was not valid JSON.',
+    'Balasan penyedia bukan JSON yang sah.',
+    '服务提供方返回的不是有效的 JSON。',
+  ],
+  [
+    'Provider response was missing the fields the feature needs.',
+    'Balasan penyedia tidak mempunyai medan yang diperlukan oleh ciri ini.',
+    '服务提供方返回的内容缺少该功能需要的字段。',
+  ],
+  ['Invalid pronunciation target.', 'Teks sasaran sebutan tidak sah.', '发音目标文本无效。'],
+  ['The audio upload could not be decoded.', 'Audio yang dimuat naik tidak dapat dinyahkod.', '无法解码上传的音频。'],
+  ['The recording was longer than 300 seconds.', 'Rakaman melebihi 300 saat.', '录音超过 300 秒。'],
+  [
+    'The pronunciation service detected no speech.',
+    'Perkhidmatan sebutan tidak mengesan sebarang pertuturan.',
+    '发音服务没有检测到语音。',
+  ],
+  [
+    'The pronunciation service could not match the audio to the reference.',
+    'Perkhidmatan sebutan tidak dapat memadankan audio dengan rujukan.',
+    '发音服务无法将音频与参考文本匹配。',
+  ],
+  ['Tencent pronunciation assessment failed.', 'Penilaian sebutan Tencent gagal.', '腾讯发音评测失败。'],
 ]

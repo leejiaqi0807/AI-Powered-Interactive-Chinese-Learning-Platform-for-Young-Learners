@@ -49,13 +49,23 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
 
     Optional<SupportRequest> findByRequesterIdAndNumber(Long requesterId, int number);
 
-    /** The admin queue of one status: the request left longest without a change first. */
+    /** The requests of one status left longest without a change (the dashboard's short list). */
     @EntityGraph(attributePaths = { "requester" })
     List<SupportRequest> findByStatusOrderByUpdatedAtAscIdAsc(SupportRequestStatus status, Pageable pageable);
 
-    /** Solved requests, most recently solved first. */
+    /** A literal search: the request's number, its subject, or who sent it. A null {@code keyword} matches all. */
+    String SEARCH = """
+             (:keyword is null or cast(r.number as string) = :number
+                 or locate(:keyword, lower(r.subject)) > 0
+                 or locate(:keyword, lower(coalesce(requester.email, r.requesterEmail))) > 0
+                 or locate(:keyword, lower(requester.displayName)) > 0)
+            """;
+
+    /** One status of the admin queue, in the order of {@code pageable}. */
     @EntityGraph(attributePaths = { "requester" })
-    List<SupportRequest> findByStatusOrderBySolvedAtDescIdDesc(SupportRequestStatus status, Pageable pageable);
+    @Query("select r from SupportRequest r left join r.requester requester where r.status = :status and" + SEARCH)
+    List<SupportRequest> findQueue(@Param("status") SupportRequestStatus status, @Param("keyword") String keyword,
+            @Param("number") String number, Pageable pageable);
 
     long countByStatus(SupportRequestStatus status);
 
@@ -64,8 +74,9 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
         long getCount();
     }
 
-    @Query("select r.status as status, count(r) as count from SupportRequest r group by r.status")
-    List<StatusCount> groupByStatus();
+    @Query("select r.status as status, count(r) as count from SupportRequest r left join r.requester requester where"
+            + SEARCH + " group by r.status")
+    List<StatusCount> groupByStatus(@Param("keyword") String keyword, @Param("number") String number);
 
     @Query("select coalesce(max(r.number), 0) from SupportRequest r")
     int findHighestNumber();

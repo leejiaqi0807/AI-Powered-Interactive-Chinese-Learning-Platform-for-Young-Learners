@@ -14,6 +14,8 @@ public record AdminAiResponseReportResponse(
         Long id,
         String studentName,
         String studentEmail,
+        /** The learner deleted their account: what they wrote is gone, and nobody receives the note. */
+        boolean studentDeleted,
         AiFeatureKey featureKey,
         AiResponseReportReason reasonCategory,
         String description,

@@ -96,7 +96,8 @@ app:
     directory: ${UPLOAD_DIR:./uploads}
     support-screenshot-max-file-size: ${MAX_SUPPORT_SCREENSHOT_FILE_SIZE:5MB}
     ai-audio-max-file-size: ${MAX_AI_AUDIO_FILE_SIZE:10MB}
-    ai-image-max-file-size: ${MAX_AI_IMAGE_FILE_SIZE:10MB}
+    # Claude takes up to 10 MB per image after base64 encoding, which adds a third.
+    ai-image-max-file-size: ${MAX_AI_IMAGE_FILE_SIZE:7MB}
     recorded-video-directory: ${RECORDED_VIDEO_UPLOAD_DIR:./uploads/recorded-videos}
     max-video-file-size: ${MAX_VIDEO_FILE_SIZE:200MB}
   ai:

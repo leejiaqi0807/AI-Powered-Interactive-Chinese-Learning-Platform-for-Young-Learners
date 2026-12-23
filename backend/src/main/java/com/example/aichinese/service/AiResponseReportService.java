@@ -122,7 +122,7 @@ public class AiResponseReportService {
         report.setAiResponseSnapshot(answer == null ? "-" : answer);
         AiResponseReport saved = aiResponseReportRepository.save(report);
         notifyAdmins(saved, student);
-        auditLogService.safeRecord(student, "AI_RESPONSE_REPORT_CREATE", TARGET_TYPE, saved.getId(),
+        auditLogService.safeRecord(student, "AI_RESPONSE_REPORT_CREATE", target(saved),
                 "Student reported an AI answer for review.");
         return saved;
     }
@@ -184,10 +184,15 @@ public class AiResponseReportService {
 
         // The log names the decision ("AI report resolved" / "dismissed", A5.08).
         boolean resolved = decision == AiResponseReportStatus.RESOLVED;
-        auditLogService.record(reviewer, resolved ? REVIEW_RESOLVED_ACTION : REVIEW_DISMISSED_ACTION, TARGET_TYPE,
-                report.getId(), "Admin " + (resolved ? "resolved" : "dismissed") + " an AI report with a note to the student.");
+        auditLogService.record(reviewer, resolved ? REVIEW_RESOLVED_ACTION : REVIEW_DISMISSED_ACTION, target(report), null,
+                "Admin " + (resolved ? "resolved" : "dismissed") + " an AI report with a note to the student.");
         notificationService.safeCreateNotification(report.getStudentUser(), reviewedDraft(report, resolved));
         return toAdminResponse(report);
+    }
+
+    /** Reports have no title: the number the admin page shows tells them apart. */
+    private static AuditLogService.AuditTarget target(AiResponseReport report) {
+        return new AuditLogService.AuditTarget(TARGET_TYPE, report.getId(), "#" + report.getId());
     }
 
     private static ResponseStatusException missingReport() {
@@ -242,6 +247,7 @@ public class AiResponseReportService {
                 report.getId(),
                 student.getDisplayName(),
                 student.getEmail(),
+                student.getDeletedAt() != null,
                 report.getFeatureKey(),
                 report.getReasonCategory(),
                 sanitizeAndRedact(report.getDescription(), MAX_REPORT_DESCRIPTION_LENGTH),

@@ -102,6 +102,13 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             """)
     int markLockedUnread(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
 
+    /** Takes back a notice nobody has read yet; one that was read stays. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from Notification n where n.user.id = :userId and n.targetType = :targetType and n.targetId = :targetId"
+            + " and n.title = :title and n.notificationStatus = UNREAD")
+    int deleteUnread(@Param("userId") Long userId, @Param("targetType") String targetType,
+            @Param("targetId") Long targetId, @Param("title") String title);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Notification n where n.id in :ids")
     int deleteByIdIn(@Param("ids") Collection<Long> ids);

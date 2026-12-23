@@ -38,7 +38,7 @@
       :hint="hint"
       :type="set.type"
       :options="question?.options.map((option) => option.text)"
-      :report-context="hintReportContext(set, item?.key)"
+      :report-context="hintReportContext(set, item ?? undefined)"
     />
 
     <PracticeVerdict

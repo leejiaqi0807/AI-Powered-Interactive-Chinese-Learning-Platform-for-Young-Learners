@@ -77,8 +77,8 @@ describe('AdminAiUsagePage', () => {
     expect(figures).toEqual([
       expect.stringMatching(/^Requests\s*1,284\s*All time$/),
       expect.stringMatching(/^Successful\s*1,236\s*96\.3%$/),
-      expect.stringMatching(/^Unavailable\s*31\s*The AI service did not answer$/),
-      expect.stringMatching(/^Failed\s*17\s*An error stopped the answer$/),
+      expect.stringMatching(/^Unavailable\s*31\s*Not sent: AI was off or not set up$/),
+      expect.stringMatching(/^Failed\s*17\s*Stopped by the learner, an error, a limit or a safety check$/),
     ])
     // Each number once: the request log and the feature list do not repeat the total.
     expect(wrapper.text().match(/1,284/g)).toHaveLength(1)

@@ -22,6 +22,7 @@ vi.mock('@/api/learn', () => ({
   xpApi: { today: api.today },
 }))
 
+import QuestionStage from '@/components/learn/QuestionStage.vue'
 import StudentLessonPlayerPage from './StudentLessonPlayerPage.vue'
 
 async function mountPage() {
@@ -89,6 +90,41 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     api.checkLesson.mockResolvedValue(answerCheck())
     await checkChoice(wrapper, 0)
     expect(api.checkLesson).toHaveBeenLastCalledWith(13, { questionId: 101, answer: 'name' }, expect.any(String))
+  })
+
+  it('does not count a listening question that this browser cannot play', async () => {
+    const lesson = lessonPlay()
+    const [first] = lesson.questions
+    const spoken = {
+      ...first!,
+      type: 'LISTEN_CHOOSE' as const,
+      hanzi: null,
+      pinyin: null,
+      meaning: null,
+      audioText: '妈',
+    }
+    api.lesson.mockResolvedValue({ ...lesson, questions: [spoken, first!] })
+    api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="audio-failed"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(api.checkLesson.mock.lastCall?.[1]).toEqual({ questionId: spoken.id, answer: null, audioFailed: true })
+    expect(wrapper.get('[data-testid="answer-note"]').text()).toBe('The audio didn’t play, so it isn’t counted.')
+    // What was sent decides, not what the speaker button does afterwards.
+    wrapper.getComponent(QuestionStage).vm.$emit('update:audioFailed', false)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="answer-note"]').exists()).toBe(true)
+
+    // The next question can be read: skipping it counts as before.
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(api.checkLesson.mock.lastCall?.[1]).toEqual({ questionId: first!.id, answer: null })
+    wrapper.getComponent(QuestionStage).vm.$emit('update:audioFailed', true)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="answer-note"]').exists()).toBe(false)
   })
 
   it('takes back an answer a hint rules out, and its number key no longer picks it', async () => {

@@ -25,6 +25,12 @@ describe('SetDoneCard (a finished set)', () => {
     expect(lines(mountCard(result, null))[0]).toBe('1 of 1 card')
   })
 
+  it('announces a badge the set earned', () => {
+    const result = practiceResult({ xp: xpResult({ newBadges: ['FIRST_STEPS'] }) })
+    expect(mountCard(result, null).get('[data-testid="new-badges"]').text()).toBe('New badge: First Steps')
+    expect(mountCard(practiceResult(), null).find('[data-testid="new-badges"]').exists()).toBe(false)
+  })
+
   it('distinguishes a full matching board from a run with no correct first attempts', () => {
     const result = practiceResult({
       type: 'MATCHING',

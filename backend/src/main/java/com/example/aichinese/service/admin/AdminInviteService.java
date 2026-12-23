@@ -55,6 +55,7 @@ import lombok.RequiredArgsConstructor;
 public class AdminInviteService {
 
     public static final String TARGET_TYPE = "AdminInvite";
+    public static final String ACTION_CANCELLED = "ADMIN_INVITE_CANCELLED";
 
     private static final Duration INVITE_TTL = Duration.ofDays(7);
     private static final String INVALID_INVITE = "This invite link is invalid or has expired. Ask an admin to send a new one.";
@@ -157,7 +158,7 @@ public class AdminInviteService {
             throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
         }
         inviteRepository.markCancelled(invite.getId(), now);
-        auditLogService.record(admin, "ADMIN_INVITE_CANCELLED",
+        auditLogService.record(admin, ACTION_CANCELLED,
                 new AuditTarget(TARGET_TYPE, invite.getId(), invite.getEmail()), null,
                 "Admin cancelled the admin invite.");
     }
@@ -239,11 +240,15 @@ public class AdminInviteService {
     private AdminInvite requireUsable(String rawToken) {
         AdminInvite invite = inviteRepository.findByTokenHash(SecureTokens.sha256Hex(rawToken.strip()))
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, INVALID_INVITE));
-        if (invite.getAcceptedAt() != null || invite.getCancelledAt() != null
-                || !invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+        if (invite.getAcceptedAt() != null) {
             throw new ResponseStatusException(BAD_REQUEST, INVALID_INVITE);
         }
+        // Signing up with the invited address cancels the invite, and no new one can be sent to it. Say so first: "ask
+        // for a new invite" would send the invitee in a circle.
         AccountGuards.requireUnregisteredEmail(userRepository, invite.getEmail());
+        if (invite.getCancelledAt() != null || !invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new ResponseStatusException(BAD_REQUEST, INVALID_INVITE);
+        }
         return invite;
     }
 }

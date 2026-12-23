@@ -40,6 +40,9 @@
           :aria-invalid="errorTarget === 'password'"
           :aria-describedby="errorTarget === 'password' ? 'account-email-error' : undefined"
         />
+        <RouterLink class="btn btn-link account-forgot" to="/forgot-password">
+          {{ t('account.forgotPassword') }}
+        </RouterLink>
       </div>
       <div v-if="error" id="account-email-error" class="callout is-danger" role="alert">
         <IconGlyph name="alert" :size="18" />
@@ -66,6 +69,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { accountOpsApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'

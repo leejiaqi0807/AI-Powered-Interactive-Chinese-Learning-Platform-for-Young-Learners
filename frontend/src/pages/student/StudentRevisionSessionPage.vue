@@ -67,6 +67,7 @@
           <IconGlyph name="streak" :size="16" />
           {{ doneLine }}
         </p>
+        <NewBadges :badges="result.xp.newBadges" />
       </section>
 
       <QuestionStage
@@ -143,7 +144,9 @@
         <QuestionHint
           :question="question"
           :hint="hint"
-          :report-context="`REVISION #${question.id}`"
+          :report-context="
+            [review.data.value?.context[index]?.sourceTitle, questionReportText(question)].filter(Boolean).join(' · ')
+          "
           @reported="showToast(t('aiSafety.reportSent'))"
         />
       </template>
@@ -183,10 +186,12 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import CheckBar from '@/components/learn/CheckBar.vue'
+import NewBadges from '@/components/learn/NewBadges.vue'
 import QuestionHint from '@/components/learn/QuestionHint.vue'
 import { useRankUpLater } from '@/components/learn/practice/useRankUpLater'
 import QuestionStage from '@/components/learn/QuestionStage.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
+import { questionReportText } from '@/components/learn/practice/useStuckHint'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'

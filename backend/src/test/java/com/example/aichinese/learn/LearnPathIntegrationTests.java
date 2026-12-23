@@ -7,6 +7,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,7 +17,10 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.dto.learn.StopState;
 import com.example.aichinese.entity.LearnLesson;
@@ -49,6 +53,9 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Test
     void perfectReviewsKeepTheDailyGoalReachableWithoutInflatingPathProgress() throws Exception {
@@ -537,6 +544,40 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
      * lessons are, and the checkpoint is then the path's next step until it is passed and opens Level 2.
      */
     @Test
+    void aListeningQuestionWhoseAudioDidNotPlayIsLeftOutOfTheScoreAndTheRevisionList() throws Exception {
+        String token = api.registerStudent(uniqueEmail("path-unheard"));
+        LearnLesson first = learnLesson(FIRST);
+        List<LearnQuestion> questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(first.getId());
+        LearnQuestion spoken = questions.stream().filter(question -> question.getQuestionKind().listens()).findFirst().orElseThrow();
+        LearnQuestion written = questions.stream().filter(question -> !question.getQuestionKind().listens()).findFirst().orElseThrow();
+        String lessonPath = LESSONS + first.getId();
+        for (LearnQuestion question : List.of(spoken, written)) {
+            Map<String, Object> skip = new HashMap<>();
+            skip.put("questionId", question.getId());
+            skip.put("answer", null);
+            skip.put("audioFailed", true);
+            mockMvc.perform(api.jsonPost(lessonPath + "/check", token, skip))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.correct").value(false));
+        }
+        // Only a question asked by ear can go unheard: the other skip waits on the Revision list as before.
+        mockMvc.perform(api.authGet("/api/v1/students/mistakes", token)).andExpect(jsonPath("$.data.learn").value(1));
+
+        List<Map<String, Object>> answers = questions.stream().map(question -> {
+            Map<String, Object> answer = new HashMap<>();
+            answer.put("questionId", question.getId());
+            boolean unheard = question.getQuestionKind().listens();
+            answer.put("answer", unheard ? null : question.getAnswer());
+            answer.put("audioFailed", unheard);
+            return answer;
+        }).toList();
+        mockMvc.perform(api.jsonPost(lessonPath + "/complete", token, Map.of("answers", answers)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.passed").value(true))
+                .andExpect(jsonPath("$.data.accuracy").value(100));
+    }
+
+    @Test
     void theCheckpointMustBePassedToOpenLevelTwo() throws Exception {
         String email = uniqueEmail("path-checkpoint");
         String token = api.registerStudent(email);
@@ -630,6 +671,69 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(PATH, token))
                 .andExpect(jsonPath("$.data.levels[0].checkpoint.state").value("DONE"))
                 .andExpect(jsonPath("$.data.levels[1].locked").value(false));
+    }
+
+    /** A database seeded before the checkpoint questions named their unit gets the same units from the migration. */
+    @Test
+    void theMigrationNamesTheUnitsTheSeederDoes() throws Exception {
+        String script = new ClassPathResource("db/migration/V12__checkpoint_question_unit.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        String backfill = script.substring(script.indexOf("UPDATE learn_questions"), script.lastIndexOf(';'));
+        String units = "select id, source_unit_id from learn_questions where source_unit_id is not null order by id";
+        new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            List<Map<String, Object>> seeded = jdbc.queryForList(units);
+            assertThat(seeded).hasSize(20);
+            jdbc.update("update learn_questions set source_unit_id = null");
+            jdbc.update(backfill);
+            assertThat(jdbc.queryForList(units)).isEqualTo(seeded);
+            transaction.setRollbackOnly();
+        });
+    }
+
+    /** With Unit 9 taken off the path, the Level 3 checkpoint asks only about Unit 10, so it can be passed on that alone. */
+    @Test
+    void aCheckpointAsksNothingAboutAUnitTakenOffThePath() throws Exception {
+        String email = uniqueEmail("path-checkpoint-unit");
+        String token = api.registerStudent(email);
+        List<LearnLesson> path = learnLessonRepository.findPathInOrder();
+        LearnLesson checkpoint = path.stream()
+                .filter(lesson -> lesson.getLessonKind() == LearnLessonKind.CHECKPOINT && lesson.getUnit().getPathLevel() == 3)
+                .findFirst().orElseThrow();
+        StudentProfile student = studentProfile(email);
+        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        completionRepository.saveAll(path.stream()
+                .filter(lesson -> lesson.getUnit().getPosition() <= 10 && lesson.getUnit().getPosition() != 9)
+                .filter(lesson -> !lesson.getId().equals(checkpoint.getId()))
+                .map(lesson -> completion(student, lesson, yesterday)).toList());
+        String count = "$.data.levels[2].checkpoint.questionCount";
+        mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath(count).value(10));
+
+        String publish = "update learn_units set publish_status = :status where position = 9";
+        namedJdbc.update(publish, Map.of("status", "DRAFT"));
+        try {
+            mockMvc.perform(api.authGet(PATH, token))
+                    .andExpect(jsonPath("$.data.levels[2].checkpoint.state").value("AVAILABLE"))
+                    .andExpect(jsonPath(count).value(6));
+            List<Long> asked = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(checkpoint.getId()).stream()
+                    .filter(question -> question.getSourceUnit().getPosition() == 10).map(LearnQuestion::getId).toList();
+            JsonNode run = api.data(mockMvc.perform(api.authGet(LESSONS + checkpoint.getId(), token))
+                    .andExpect(status().isOk()).andReturn());
+            assertThat(run.path("questions")).extracting(question -> question.path("id").asLong())
+                    .containsExactlyElementsOf(asked);
+            // Three of the six right is not enough; five are.
+            List<Map<String, Object>> right = rightAnswers(checkpoint).stream()
+                    .filter(answer -> asked.contains(((Number) answer.get("questionId")).longValue())).toList();
+            for (int correct : List.of(3, 5)) {
+                List<Map<String, Object>> answers = new ArrayList<>(right.subList(0, correct));
+                answers.addAll(skipAll(right.subList(correct, right.size())));
+                mockMvc.perform(api.jsonPost(LESSONS + checkpoint.getId() + "/complete", token, Map.of("answers", answers)))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.passed").value(correct == 5));
+            }
+        } finally {
+            namedJdbc.update(publish, Map.of("status", "PUBLISHED"));
+        }
+        mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath(count).value(10));
     }
 
     /**

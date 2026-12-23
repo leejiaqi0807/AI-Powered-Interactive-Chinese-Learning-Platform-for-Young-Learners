@@ -1,6 +1,8 @@
-/** Learner achievement badge names and earning rules, shared by Progress and LessonDone. */
+/** Learner achievement badge names and earning rules, shared by Progress and NewBadges. */
 export const learnBadgeMessages = {
   en: {
+    newBadge: 'New badge: {badge}',
+    goalBonus: 'You reached today’s goal: +{xp} XP.',
     badgeFirstSteps: 'First Steps',
     badgeStreakExplorer: 'Streak Explorer',
     badgeXpStarter: 'XP Starter',
@@ -19,6 +21,8 @@ export const learnBadgeMessages = {
     ruleXp300: 'Reach Rank 4 (300 XP)',
   },
   ms: {
+    newBadge: 'Lencana baharu: {badge}',
+    goalBonus: 'Anda mencapai matlamat hari ini: +{xp} XP.',
     badgeFirstSteps: 'Langkah Pertama',
     badgeStreakExplorer: 'Penjelajah Rentetan',
     badgeXpStarter: 'Permulaan XP',
@@ -37,6 +41,8 @@ export const learnBadgeMessages = {
     ruleXp300: 'Capai Pangkat 4 (300 XP)',
   },
   'zh-CN': {
+    newBadge: '新徽章：{badge}',
+    goalBonus: '今天的目标已达成：+{xp} XP。',
     badgeFirstSteps: '第一步',
     badgeStreakExplorer: '连续探索者',
     badgeXpStarter: 'XP 新手',

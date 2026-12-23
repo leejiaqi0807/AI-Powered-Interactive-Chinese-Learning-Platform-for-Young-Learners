@@ -37,7 +37,7 @@
         <label class="field-label" :for="`${baseId}-theme`">{{ t('adminClasses.form.theme') }}</label>
         <select :id="`${baseId}-theme`" v-model="categoryId" class="select" :disabled="disabled">
           <option :value="null">{{ t('adminClasses.form.notSet') }}</option>
-          <option v-for="theme in themes" :key="theme.id" :value="theme.id">{{ theme.name }}</option>
+          <option v-for="theme in themes" :key="theme.id" :value="theme.id">{{ classThemeLabel(theme.name) }}</option>
         </select>
       </div>
       <div class="field">
@@ -47,7 +47,10 @@
           <option v-for="unit in learnUnits" :key="unit.number" :value="unit.number">
             {{
               unit.title
-                ? t('adminClasses.form.learnUnit', { number: unit.number, title: unit.title })
+                ? t(unit.draft ? 'adminClasses.form.learnUnitDraft' : 'adminClasses.form.learnUnit', {
+                    number: unit.number,
+                    title: unit.title,
+                  })
                 : t('adminClasses.form.learnUnitNumber', { number: unit.number })
             }}
           </option>
@@ -65,6 +68,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { ClassDetailsForm } from '@/types/adminClasses'
 import type { ClassTopic } from '@/types/api'
+import { classThemeLabel } from '@/utils/classThemes'
 
 /**
  * Title, description, theme and "best after" Learn unit of a class (New class and the class's Details tab). The page

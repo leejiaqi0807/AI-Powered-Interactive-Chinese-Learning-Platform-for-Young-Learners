@@ -36,12 +36,7 @@
         result.nextLesson.unlockedNow ? t('learn.nextUp', { title: result.nextLesson.title }) : result.nextLesson.title
       }}</span>
     </p>
-    <ul v-if="result.xp.newBadges.length" class="learn-done-badges">
-      <li v-for="badge in result.xp.newBadges" :key="badge">
-        <IconGlyph :name="BADGES[badge].icon" :size="16" />
-        {{ t('learn.newBadge', { badge: t(BADGES[badge].nameKey) }) }}
-      </li>
-    </ul>
+    <NewBadges :badges="result.xp.newBadges" />
   </section>
 </template>
 
@@ -49,14 +44,12 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { xpApi } from '@/api/learn'
-import IconGlyph from '@/components/common/IconGlyph.vue'
+import NewBadges from '@/components/learn/NewBadges.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { learnMessages } from '@/plugins/learnMessages'
 import type { LessonResult } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
-import { BADGES } from '@/utils/learnBadges'
 
 /**
  * The end of a lesson, in the place of its questions: the seal (棒, or 加 for a checkpoint not passed yet), the XP
@@ -65,7 +58,7 @@ import { BADGES } from '@/utils/learnBadges'
  */
 const props = defineProps<{ result: LessonResult }>()
 
-const { t } = useLocalMessages({ learn: learnMessages, badges: learnBadgeMessages })
+const { t } = useLocalMessages({ learn: learnMessages })
 
 const heading = ref<HTMLHeadingElement | null>(null)
 onMounted(() => {

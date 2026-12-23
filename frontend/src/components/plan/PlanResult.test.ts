@@ -19,6 +19,7 @@ function mountResult(plan: LearningPlan = learningPlan()) {
 
 const NEW_LEVEL = {
   placed: 'NEW_TO_MANDARIN',
+  targetReached: false,
   selfSelected: false,
   target: 'BEGINNER_1',
   knownSkills: [],
@@ -233,7 +234,7 @@ describe('PlanResult', () => {
   })
 
   it('sets the daily goal in place in the typical week, with what it means in lessons (S1.09)', async () => {
-    xp.setDailyGoal.mockResolvedValue({ dailyGoalXp: 30 })
+    xp.setDailyGoal.mockResolvedValue({ dailyGoalXp: 30, bonusXp: 5, newBadges: ['XP_STARTER'] })
     const wrapper = mountResult()
     await flushPromises()
 
@@ -252,7 +253,9 @@ describe('PlanResult', () => {
     expect(xp.setDailyGoal).toHaveBeenCalledWith(30)
     expect(row().get('[data-testid="daily-goal-30"]').attributes('aria-pressed')).toBe('true')
     expect(row().get('[data-testid="plan-daily-goal-lessons"]').text()).toBe('Equivalent to 3 new 10 XP lessons')
-    expect(wrapper.emitted('dailyGoal')).toEqual([['Daily goal set to 30 XP.']])
+    expect(wrapper.emitted('dailyGoal')).toEqual([
+      ['Daily goal set to 30 XP. You reached today’s goal: +5 XP. New badge: XP Starter'],
+    ])
   })
 
   it('keeps the daily goal it has and says so when a new one cannot be saved', async () => {

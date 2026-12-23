@@ -277,6 +277,7 @@ export function tracingSet(overrides: Partial<AdminPracticeSetDetail> = {}): Adm
 export function flashcardSet(overrides: Partial<PracticeSet> = {}): PracticeSet {
   return {
     id: 5,
+    title: 'Greetings',
     revision: 'set-v1',
     type: 'FLASHCARDS',
     stage: 'GUIDED',

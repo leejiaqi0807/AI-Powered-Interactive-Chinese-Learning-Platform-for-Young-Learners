@@ -17,6 +17,7 @@ export class ApiEnvelopeError extends Error {
 type ApiErrorPayload = {
   response?: {
     status?: number
+    headers?: Record<string, unknown>
     data?: {
       message?: unknown
       fieldErrors?: unknown
@@ -45,6 +46,12 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
   const payload = reason as ApiErrorPayload | null
   const serverMessage = cleanServerMessage(payload?.response?.data?.message)
 
+  // The server says how long a pause lasts only after too many wrong passwords.
+  const pause = retryAfterSeconds(reason)
+  if (payload?.response?.status === 429 && pause !== null) {
+    return apiClientMessage('passwordPaused').replace('{minutes}', String(Math.ceil(pause / 60)))
+  }
+
   // FRLANG02: known backend messages are shown in the interface language; others stay as sent.
   if (serverMessage) return localizeServerMessage(serverMessage)
 
@@ -59,6 +66,12 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
   }
 
   return fallback ?? apiClientMessage('fallback')
+}
+
+/** The seconds of a refused request's Retry-After header, or null without one. */
+export function retryAfterSeconds(reason: unknown): number | null {
+  const seconds = Number((reason as ApiErrorPayload | null)?.response?.headers?.['retry-after'])
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null
 }
 
 /** True when a request failed at the transport layer with no HTTP response, and was neither cancelled nor timed out. */

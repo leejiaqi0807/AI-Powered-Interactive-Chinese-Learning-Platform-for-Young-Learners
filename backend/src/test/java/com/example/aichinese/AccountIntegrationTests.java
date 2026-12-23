@@ -412,6 +412,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet("/api/v1/admin/ai/reports/" + hintReportId, adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.studentName").value("Deleted account"))
+                .andExpect(jsonPath("$.data.studentDeleted").value(true))
                 .andExpect(jsonPath("$.data.description").doesNotExist())
                 .andExpect(jsonPath("$.data.promptSnapshot").doesNotExist())
                 .andExpect(jsonPath("$.data.aiResponseSnapshot").value("It starts with 一."));

@@ -329,7 +329,7 @@ export const planSetupMessages = {
       NEW_hint: 'Saya hampir tidak tahu apa-apa lagi',
       BEGINNER_1_hint: 'Saya boleh memberi salam, mengira dan memperkenalkan diri',
       BEGINNER_2_hint: 'Saya boleh memesan makanan dan bercakap tentang hobi saya',
-      ELEMENTARY_hint: 'Saya boleh berbual ringkas setiap hari tentang topik asas',
+      ELEMENTARY_hint: 'Saya boleh berbual ringkas tentang topik harian yang asas',
       INTERMEDIATE_hint: 'Saya boleh berbual penuh tentang kehidupan, pengajian dan kerja',
     },
     hours: {

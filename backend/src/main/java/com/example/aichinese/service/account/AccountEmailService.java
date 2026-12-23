@@ -28,6 +28,7 @@ import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
+import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -156,7 +157,7 @@ public class AccountEmailService {
         String newEmail = TextUtils.normalizeEmail(token.getNewEmail());
         // Any open admin invite for the newly claimed address is cancelled before writing users.email
         // (global lock order: existing users -> admin_invites -> users.idx_users_email).
-        adminInviteRepository.cancelOpenForEmail(newEmail, now);
+        boolean inviteCancelled = adminInviteRepository.cancelOpenForEmail(newEmail, now) > 0;
         // Check uniqueness under READ_COMMITTED after cancelling invites so an invite accepted while waiting fails as 400.
         AccountGuards.requireUnregisteredEmail(userRepository, newEmail);
         user.setEmail(newEmail);
@@ -166,6 +167,10 @@ public class AccountEmailService {
         // A reset link sent to the old address must not reach the account any more.
         passwordResetTokenRepository.retireOpenTokensForUser(user.getId(), now);
         audit(user, "EMAIL_CHANGED", "User confirmed a new email address.");
+        if (inviteCancelled) {
+            audit(user, AdminInviteService.ACTION_CANCELLED,
+                    "The admin invite to this address was cancelled: the address now belongs to this account.");
+        }
         return user.getEmail();
     }
 }

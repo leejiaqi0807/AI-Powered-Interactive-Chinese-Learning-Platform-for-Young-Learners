@@ -90,9 +90,13 @@ public class LevelCheckService {
             }
             LevelCheckOption chosen = issued.options().stream().filter(o -> o.getId().equals(answer.optionId()))
                     .findFirst().orElse(null);
+            if (answer.audioFailed() && (answer.optionId() != null || !isAnsweredByEar(question))) {
+                throw restart();
+            }
             boolean correct = chosen != null && chosen.isCorrect();
-            grades.add(new Graded(answer, question.getSkill(), question.getMandarinLevel(), correct));
-            countAnswerOnce(state.runId(), grades.size(), question.getId(), correct);
+            Graded grade = new Graded(answer, question.getSkill(), question.getMandarinLevel(), correct);
+            grades.add(grade);
+            countAnswerOnce(state.runId(), grades.size(), question.getId(), grade);
             feedback = feedback(chosen, issued.right(), answer.optionId() == null);
         }
 
@@ -170,11 +174,16 @@ public class LevelCheckService {
         throw new ResponseStatusException(BAD_REQUEST, "This question is not part of the level check.");
     }
 
-    private void countAnswerOnce(String runId, int stepNumber, Long questionId, boolean correct) {
+    /** Only its audio asks the question, as QuestionStage shows it. */
+    private static boolean isAnsweredByEar(LevelCheckQuestion question) {
+        return TextUtils.trimToNull(question.getAudioText()) != null && TextUtils.trimToNull(question.getHanzi()) == null;
+    }
+
+    private void countAnswerOnce(String runId, int stepNumber, Long questionId, Graded grade) {
         // Keep the counter and its durable receipt in the same transaction, including across workers and restarts.
         runCounts.touchRunCount(runId);
-        if (runCounts.advanceRunCount(runId, stepNumber) == 1) {
-            questionRepository.countAnswer(questionId, correct ? 1 : 0);
+        if (runCounts.advanceRunCount(runId, stepNumber) == 1 && grade.counted()) {
+            questionRepository.countAnswer(questionId, grade.correct() ? 1 : 0);
         }
     }
 
@@ -208,7 +217,13 @@ public class LevelCheckService {
         return (question.getMandarinLevel().placement().hsk() - 1) * 3 + question.getDifficulty().ordinal();
     }
 
-    static boolean levelIsClear(List<Graded> graded) {
+    /** The answers that say something about the student. */
+    private static List<Graded> counted(List<Graded> graded) {
+        return graded.stream().filter(Graded::counted).toList();
+    }
+
+    static boolean levelIsClear(List<Graded> all) {
+        List<Graded> graded = counted(all);
         if (graded.size() < EARLY_STOP_AFTER) return false;
         if (graded.stream().noneMatch(Graded::correct)) {
             // A difficult retake must reach the foundation questions before assigning Pre-HSK.
@@ -242,7 +257,8 @@ public class LevelCheckService {
      * The result of a finished check. A finished check without answers had no published question to ask: the student
      * stays at the level it started from (Beginner 1 by default, as {@link #startTier}).
      */
-    static Placement placement(List<Graded> graded, MandarinLevel startLevel) {
+    static Placement placement(List<Graded> all, MandarinLevel startLevel) {
+        List<Graded> graded = counted(all);
         if (graded.isEmpty()) {
             return new Placement(startLevel, List.of(), List.of(), 0);
         }
@@ -263,17 +279,24 @@ public class LevelCheckService {
 
     /**
      * A question of the next skill not asked yet: the one nearest to the target tier (the lower one on a tie, then the
-     * oldest). Skills without a published question are passed over.
+     * least answered, then the oldest). Skills without a published question are passed over.
      */
     static Optional<LevelCheckQuestion> pick(
             List<LevelCheckQuestion> bank, List<Graded> graded, MandarinLevel startLevel) {
         int tier = startTier(startLevel);
+        boolean rising = true;
         Set<LevelCheckSkill> asked = EnumSet.noneOf(LevelCheckSkill.class);
         for (Graded grade : graded) {
             asked.add(grade.skill());
+            if (!grade.counted()) {
+                // Keep going as before it: a run without a miss still has to reach two skills of the top band.
+                if (rising) tier = stepUp(tier);
+                continue;
+            }
+            rising = grade.correct();
             // Probe twice per band on a strong run. A miss steps down to check the preceding band.
             if (grade.correct()) {
-                tier = Math.min(TOP_TIER, tier + (tier % 3 == 0 ? 2 : 1));
+                tier = stepUp(tier);
             } else {
                 tier = Math.max(0, tier - 2);
             }
@@ -284,7 +307,12 @@ public class LevelCheckService {
                 .min(Comparator.comparing(LevelCheckQuestion::getSkill)
                         .thenComparingInt((LevelCheckQuestion question) -> Math.abs(tierOf(question) - target))
                         .thenComparingInt(LevelCheckService::tierOf)
+                        .thenComparingInt(LevelCheckQuestion::getAnsweredCount)
                         .thenComparing(LevelCheckQuestion::getId));
+    }
+
+    private static int stepUp(int tier) {
+        return Math.min(TOP_TIER, tier + (tier % 3 == 0 ? 2 : 1));
     }
 
     /** Formats feedback for the latest graded answer after the whole sequence has been validated and counted once. */
@@ -312,5 +340,8 @@ public class LevelCheckService {
     }
 
     record Graded(LevelCheckNextRequest.Answer answer, LevelCheckSkill skill, LevelCheckLevel level, boolean correct) {
+        boolean counted() {
+            return !answer.audioFailed();
+        }
     }
 }

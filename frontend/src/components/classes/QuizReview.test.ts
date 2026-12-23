@@ -42,6 +42,7 @@ function attempt(right: number[]): QuizResult {
     questions,
     lessonStatus: 'IN_PROGRESS',
     activitiesLeft: 0,
+    newBadges: [],
   }
 }
 

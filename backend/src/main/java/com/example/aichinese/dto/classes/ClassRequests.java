@@ -40,8 +40,8 @@ public final class ClassRequests {
             @Positive(message = "Category id must be positive.")
             Long categoryId,
 
-            @Min(value = 1, message = "Best after unit must be between 1 and 8.")
-            @Max(value = 8, message = "Best after unit must be between 1 and 8.")
+            @Min(value = 1, message = "Best after unit must be between 1 and 12.")
+            @Max(value = 12, message = "Best after unit must be between 1 and 12.")
             Integer bestAfterUnit) {
 
         public ClassDetails {

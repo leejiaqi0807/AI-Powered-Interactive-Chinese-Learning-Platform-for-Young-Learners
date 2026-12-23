@@ -113,7 +113,7 @@
       </template>
     </FocusFooter>
     <FocusFooter v-else-if="outcome">
-      <template v-if="outcome.targetReached" #start>
+      <template v-if="outcome.canSetGoal" #start>
         <RouterLink
           class="btn btn-secondary btn-lg"
           :to="{ name: 'student-plan', query: { edit: 'goal' } }"
@@ -231,14 +231,18 @@ const outcome = computed(() => {
     return {
       title: t('plan.retake.sameTitle', { level }),
       lead: value.changed ? t('plan.retake.changedLead') : t('plan.retake.sameLead'),
-      targetReached: false,
+      canSetGoal: false,
     }
   }
   const targetReached = rung > previous && rung >= ladderRung(before.targetLevel)
   return {
     title: t(rung > previous ? 'plan.retake.upTitle' : 'plan.retake.downTitle', { level }),
-    lead: targetReached ? t('plan.retake.targetLead') : t('plan.retake.changedLead'),
-    targetReached,
+    // A learner with every lesson done keeps the finished plan at the new level.
+    lead: t(
+      targetReached ? 'plan.retake.targetLead' : value.changed ? 'plan.retake.changedLead' : 'plan.retake.sameLead',
+    ),
+    // That finished plan stays until more lessons are published, so there is no new goal to set.
+    canSetGoal: targetReached && value.changed,
   }
 })
 
@@ -309,7 +313,8 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
       planApi.retake(sent, language, token, base, id),
     )
     if (version === getAuthSessionVersion()) {
-      if (saved.changed) invalidateHintSettings()
+      // A finished plan keeps its path but takes the new level, which the hint rules follow.
+      if (saved.changed || saved.level !== planSummary.value?.level) invalidateHintSettings()
       // Even a same-level check replaces self-selection with assessed skills on the plan.
       notifyOtherTabs('study')
     }

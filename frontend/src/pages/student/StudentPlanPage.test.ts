@@ -140,7 +140,14 @@ describe('StudentPlanPage', () => {
   it('labels a self-placement without awarding the target or claiming a previous check', async () => {
     api.plan.mockResolvedValue(
       learningPlan({
-        level: { placed: 'INTERMEDIATE', target: 'INTERMEDIATE', selfSelected: true, knownSkills: [], newSkills: [] },
+        level: {
+          placed: 'INTERMEDIATE',
+          target: 'INTERMEDIATE',
+          targetReached: false,
+          selfSelected: true,
+          knownSkills: [],
+          newSkills: [],
+        },
       }),
     )
     const { wrapper } = await mountPage()
@@ -151,15 +158,42 @@ describe('StudentPlanPage', () => {
     expect(wrapper.get('a[href="/student/progress/plan/level-check"]').text()).toBe('Take level check')
   })
 
-  it('says the target is reached when the level is the plan’s target', async () => {
+  it('says the target is reached once its level is done, not when the plan is or its level equals the target', async () => {
     const plan = learningPlan()
-    api.plan.mockResolvedValue(learningPlan({ level: { ...plan.level, placed: 'BEGINNER_2', target: 'BEGINNER_2' } }))
-    const { wrapper } = await mountPage()
+    const level = { ...plan.level, placed: 'BEGINNER_2', target: 'BEGINNER_2' } as const
+    api.plan.mockResolvedValue(learningPlan({ level }))
+    const started = (await mountPage()).wrapper.get('[data-testid="plan-stats"]').text()
+    expect(started).toContain('HSK 2')
+    expect(started).not.toContain('→')
+    expect(started).not.toContain('Target reached')
 
-    const stats = wrapper.get('[data-testid="plan-stats"]').text()
-    expect(stats).toContain('HSK 2')
-    expect(stats).not.toContain('→')
-    expect(stats).toContain('Target reached')
+    // The plan needed only the first units of that level.
+    const progress = { ...plan.progress, status: 'COMPLETE', percent: 100 } as const
+    api.plan.mockResolvedValue(learningPlan({ progress }))
+    expect((await mountPage()).wrapper.get('[data-testid="plan-stats"]').text()).not.toContain('Target reached')
+
+    api.plan.mockResolvedValue(learningPlan({ progress, level: { ...plan.level, targetReached: true } }))
+    expect((await mountPage()).wrapper.get('[data-testid="plan-stats"]').text()).toContain('Target reached')
+  })
+
+  it.each([
+    ['COMPLETE', 1, false],
+    ['CLASSES_LEFT', 1, false],
+    ['BEHIND', 4, false],
+    ['NO_LESSONS', 1, true],
+    ['ON_TRACK', 1, true],
+  ] as const)('starts a %s plan again with the same goal', async (status, current, lessonsAdded) => {
+    const plan = learningPlan()
+    api.plan.mockResolvedValue(
+      learningPlan({ progress: { ...plan.progress, status, lessonsAdded }, weeks: { ...plan.weeks, current } }),
+    )
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="update-goal"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('[data-testid="rebuild"]').trigger('click')
+    await flushPromises()
+    expect(api.updateGoal).toHaveBeenCalledOnce()
   })
 
   it('confirms a level the retake changed, once', async () => {
@@ -268,7 +302,9 @@ describe('StudentPlanPage', () => {
     api.plan.mockReturnValueOnce(refreshed.promise)
     await retry.trigger('click')
     expect(wrapper.find('[data-testid="plan-stats"]').exists()).toBe(true)
-    refreshed.resolve(learningPlan({ progress: { percent: 31, status: 'ON_TRACK', daysThisWeek: 3 } }))
+    refreshed.resolve(
+      learningPlan({ progress: { percent: 31, status: 'ON_TRACK', daysThisWeek: 3, lessonsAdded: false } }),
+    )
     await flushPromises()
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('31%')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
@@ -354,9 +390,46 @@ describe('StudentPlanPage', () => {
     expect(api.pickClass).toHaveBeenCalledOnce()
   })
 
+  it('says that lessons were added on the way and leads to the rebuild', async () => {
+    const plan = learningPlan()
+    api.plan.mockResolvedValue(learningPlan({ progress: { ...plan.progress, lessonsAdded: true } }))
+    const { wrapper } = await mountPage()
+    const notice = wrapper.get('[data-testid="plan-lessons-added"]')
+    expect(notice.text()).toContain('New lessons were added on your way.')
+    await notice.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(true)
+  })
+
+  it('offers practice and classes instead of a new goal once every lesson is done', async () => {
+    const plan = learningPlan()
+    api.plan.mockResolvedValue(
+      learningPlan({ pathFinished: true, progress: { ...plan.progress, percent: 100, status: 'COMPLETE' } }),
+    )
+    const { wrapper, router } = await mountPage('/student/progress/plan?edit=goal')
+    expect(wrapper.find('[data-testid="update-goal"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
+    expect(router.currentRoute.value.query.edit).toBeUndefined()
+    const notice = wrapper.get('[data-testid="plan-path-finished"]')
+    expect(notice.text()).toContain('You have finished every lesson on your path.')
+    expect(notice.findAll('a').map((link) => link.attributes('href'))).toEqual([
+      '/student/practice',
+      '/student/classes/find',
+    ])
+  })
+
+  it('plans no unit still to do for a week that has passed', async () => {
+    const plan = learningPlan()
+    api.plan.mockResolvedValue(learningPlan({ weeks: { ...plan.weeks, current: 5 } }))
+    const { wrapper } = await mountPage()
+    const path = wrapper.get('[data-testid="plan-path"]').text()
+    expect(path).toContain('You are here · week 5')
+    for (const [, from] of path.matchAll(/ · Weeks? (\d+)/g)) expect(Number(from)).toBeGreaterThanOrEqual(5)
+  })
+
   it('offers practice when no lessons count towards the plan', async () => {
     api.plan.mockResolvedValue(
-      learningPlan({ steps: [], progress: { percent: 0, daysThisWeek: 0, status: 'NO_LESSONS' } }),
+      learningPlan({ steps: [], progress: { percent: 0, daysThisWeek: 0, status: 'NO_LESSONS', lessonsAdded: false } }),
     )
     const { wrapper } = await mountPage()
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('No lessons currently in this plan')

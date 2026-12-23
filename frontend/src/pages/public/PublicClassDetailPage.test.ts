@@ -24,8 +24,8 @@ const campusLife: ClassPreview = {
     lessonCount: 2,
   },
   units: [
-    { id: 5, title: 'First Conversations', lessons: [{ id: 9, title: 'Meeting Classmates' }] },
-    { id: 6, title: 'Campus Life', lessons: [{ id: 10, title: 'Finding Places' }] },
+    { id: 5, number: 1, title: 'First Conversations', lessons: [{ id: 9, title: 'Meeting Classmates' }] },
+    { id: 6, number: 2, title: 'Campus Life', lessons: [{ id: 10, title: 'Finding Places' }] },
   ],
 }
 

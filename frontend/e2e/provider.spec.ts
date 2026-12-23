@@ -20,6 +20,7 @@ const failed = 'Please explain the first tone.'
 const question = 'Which greeting is used in the morning?'
 const answer = '早上好 means good morning.'
 const requests: string[] = []
+const abandoned = 'Is this answer still wanted?'
 const provider = createServer((req, res) => {
   let body = ''
   req.setEncoding('utf8')
@@ -32,6 +33,11 @@ const provider = createServer((req, res) => {
     requests.push(body)
     if (body.includes(failed)) {
       res.writeHead(503).end()
+      return
+    }
+    // Slow enough for the learner to press Stop while the model is still writing.
+    if (body.includes(abandoned)) {
+      setTimeout(() => res.writeHead(200, { 'Content-Type': 'application/json' }).end(completed(answer)), 5000)
       return
     }
     res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -96,15 +102,18 @@ const provider = createServer((req, res) => {
         wordsUsed: [{ chinese: '茶', pinyin: 'chá', translation: 'Tea' }],
         remember: ['I drink tea.'],
       })
-    res.end(
-      JSON.stringify({
-        status: 'completed',
-        output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
-        usage: { total_tokens: 25 },
-      }),
-    )
+    res.end(completed(text))
   })
 })
+
+function completed(text: string): string {
+  return JSON.stringify({
+    status: 'completed',
+    output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
+    usage: { total_tokens: 25 },
+  })
+}
+
 test.beforeAll(async () => {
   provider.listen(E2E_PROVIDER_PORT, '127.0.0.1')
   await once(provider, 'listening')
@@ -127,6 +136,7 @@ test('a failed turn stays out of history and a saved answer can be reviewed afte
   await input.fill(failed)
   await input.press('Enter')
   await expect(page.locator('.ai-answer.is-problem')).toBeVisible()
+  await expect(input).toHaveValue(failed)
   await input.fill(question)
   await page.locator('.ai-ask-bar [type=submit]').click()
   await expect(page.locator('.ai-thread .ai-answer').last()).toHaveText(answer)
@@ -649,6 +659,34 @@ test('reading earlier turns pauses following and Latest message returns to the e
   await expect(page.getByTestId('chat-history')).toContainText('No saved answers yet')
 })
 
+test('an answer stopped after it reached the model is not saved, and the next question is answered', async ({
+  page,
+  request,
+}) => {
+  const email = await registerStudent(page, 'Stopped Question', 'chat-stop')
+  await expect(page).toHaveURL('/student/setup')
+  await page.goto('/student/ai/ask')
+  const input = page.locator('.ai-ask-bar textarea')
+  const sent = requests.length
+  await input.fill(abandoned)
+  await input.press('Enter')
+  await expect.poll(() => requests.length).toBe(sent + 1)
+  await page.getByTestId('ai-ask-stop').click()
+  await expect(input).toHaveValue(abandoned)
+  await expect(page.locator('.ai-message')).toHaveCount(0)
+
+  // One turn runs at a time, so this answer also shows that the stopped one no longer holds the place.
+  await input.fill(question)
+  await expect(async () => {
+    await input.press('Enter')
+    await expect(page.locator('.ai-thread .ai-answer')).toHaveText(answer, { timeout: 3000 })
+  }).toPass({ timeout: 20_000 })
+  await page.waitForTimeout(5000)
+  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name: 'Stopped Question' })
+  const { items } = await resultOf(request.get(`${API_BASE_URL}/ai/chat/history`, { headers }))
+  expect(items.map((item: { question: string }) => item.question)).toEqual([question])
+})
+
 test('a local video embed can hang up and restore keyboard focus without contacting the video provider', async ({
   page,
 }) => {
@@ -677,6 +715,19 @@ test('a local video embed can hang up and restore keyboard focus without contact
   await expect(hangup).toBeFocused()
   await expect(page.locator('tavus-embed')).toHaveAttribute('deployment-id', 'local-preview')
   await expect(page.locator('.ai-talk-live-controls [role=status]')).toHaveText('Live with Xiaomei')
+  // The first thing the learner says is what counts as this week's talk; a second line sends nothing more.
+  const recorded: number[] = []
+  page.on('response', (response) => {
+    if (response.url().includes('/ai/conversation/live-call')) recorded.push(response.status())
+  })
+  for (const speech of ['我想喝茶。', '谢谢！']) {
+    await page.locator('tavus-embed').evaluate((embed, said) => {
+      const detail = { event_type: 'conversation.utterance', properties: { role: 'user', speech: said } }
+      embed.dispatchEvent(new CustomEvent('tavus:protocol-message', { detail }))
+    }, speech)
+    await expect(page.getByText(speech)).toBeVisible()
+  }
+  await expect.poll(() => recorded).toEqual([200])
   await hangup.click()
   await expect(page.locator('.ai-talk-live,tavus-embed,iframe')).toHaveCount(0)
   expect(remote.filter((host) => host.includes('tavus'))).toEqual([])

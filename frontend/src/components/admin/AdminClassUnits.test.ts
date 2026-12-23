@@ -6,7 +6,12 @@ import { itemAt } from '@/test/itemAt'
 import { testRouter } from '@/test/routes'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 
-const api = vi.hoisted(() => ({ addUnit: vi.fn(), renameUnit: vi.fn(), addLesson: vi.fn() }))
+const api = vi.hoisted(() => ({
+  addUnit: vi.fn(),
+  renameUnit: vi.fn(),
+  addLesson: vi.fn(),
+  moveLessonEarlier: vi.fn(),
+}))
 
 vi.mock('@/api/adminClasses', () => ({ adminClassesApi: api }))
 
@@ -43,7 +48,7 @@ function classPage(units: AdminUnit[]): AdminClassPage {
 async function mountUnits(units: readonly AdminUnit[] = UNITS, editable = true) {
   const router = await testRouter('/admin/content/classes/5')
   return mount(AdminClassUnits, {
-    props: { classId: 5, units, editable },
+    props: { classId: 5, units, updatedAt: 'class-version', editable },
     global: { plugins: [router], stubs: { teleport: true } },
   })
 }
@@ -51,6 +56,55 @@ async function mountUnits(units: readonly AdminUnit[] = UNITS, editable = true) 
 describe('AdminClassUnits', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
+  })
+
+  it('moves a lesson earlier in its unit; the first one has nowhere to go', async () => {
+    const wrapper = await mountUnits()
+    expect(wrapper.find('[data-testid="move-earlier-11"]').exists()).toBe(false)
+    const move = wrapper.get('[data-testid="move-earlier-12"]')
+    expect(move.attributes('aria-label')).toBe('Move University Life earlier')
+
+    api.moveLessonEarlier.mockRejectedValueOnce({ response: { status: 409, data: {} } })
+    await move.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('The lesson could not be moved.')
+
+    const moved = classPage([{ ...FIRST_UNIT, lessons: [...FIRST_UNIT.lessons].reverse() }])
+    api.moveLessonEarlier.mockResolvedValueOnce(moved)
+    await move.trigger('click')
+    await flushPromises()
+    expect(api.moveLessonEarlier).toHaveBeenLastCalledWith(12, 'class-version')
+    expect(wrapper.emitted('updated')).toEqual([[moved]])
+    expect(wrapper.emitted('notice')).toEqual([['Lesson order saved.']])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('keeps the keyboard focus on the row of a lesson that became the first', async () => {
+    const moved = classPage([{ ...FIRST_UNIT, lessons: [...FIRST_UNIT.lessons].reverse() }])
+    api.moveLessonEarlier.mockResolvedValueOnce(moved)
+    const router = await testRouter('/admin/content/classes/5')
+    const wrapper = mount(AdminClassUnits, {
+      attachTo: document.body,
+      props: {
+        classId: 5,
+        units: UNITS,
+        updatedAt: 'class-version',
+        editable: true,
+        onUpdated: (page: AdminClassPage) => void wrapper.setProps({ units: page.units }),
+      },
+      global: { plugins: [router], stubs: { teleport: true } },
+    })
+    const move = wrapper.get<HTMLButtonElement>('[data-testid="move-earlier-12"]')
+    move.element.focus()
+    await move.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="move-earlier-12"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="edit-lesson-12"]').element)
+    wrapper.unmount()
+  })
+
+  it('offers no reordering in an archived class', async () => {
+    expect((await mountUnits(UNITS, false)).find('[data-testid^="move-earlier"]').exists()).toBe(false)
   })
 
   it('lists the numbered units with their lessons, statuses and Edit', async () => {

@@ -18,6 +18,7 @@ import com.example.aichinese.dto.audit.AuditQueryParams;
 import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.util.CsvWriter;
 import com.example.aichinese.util.PaginationUtils;
@@ -43,7 +44,7 @@ public class AuditLogQueryService {
 
     // Keep historical labels. For an unlabelled user event show the current name, but never link a deleted account.
     private static final String ENTRY = """
-            select a.id, a.actionType, actor.displayName, a.actorEmail,
+            select a.id, a.actionType, actor.id, actor.displayName, a.actorEmail,
                    coalesce(a.targetLabel, target.displayName),
                    case when target.deletedAt is null then target.id else null end,
                    a.reason, a.description, a.createdAt
@@ -125,7 +126,9 @@ public class AuditLogQueryService {
                        or locate(:keyword, lower(coalesce(a.targetLabel, target.displayName))) > 0
                        or locate(:keyword, lower(a.actorEmail)) > 0
                        or locate(:keyword, lower(actor.displayName)) > 0
-                       or a.actionType in :matchedActions)
+                       or a.actionType in :matchedActions
+                       or (a.actionType like 'ADMIN_AI_PROVIDER%' and a.targetLabel in :matchedFeatures)
+                       or (:deletedAccounts = true and (actor.displayName = :deletedName or a.targetLabel = :deletedName)))
                   and (:start is null or a.createdAt >= :start)
                   and (:end is null or a.createdAt < :end)
                 """ + order, type)
@@ -136,6 +139,9 @@ public class AuditLogQueryService {
                 .setParameter("keyword", keyword)
                 .setParameter("event", keyword == null ? null : keyword.replace(' ', '_'))
                 .setParameter("matchedActions", filter.matchedActions() == null ? List.of() : filter.matchedActions())
+                .setParameter("matchedFeatures", filter.matchedFeatures() == null ? List.of() : filter.matchedFeatures())
+                .setParameter("deletedAccounts", Boolean.TRUE.equals(filter.matchesDeletedAccounts()))
+                .setParameter("deletedName", AccountDeletionService.DELETED_NAME)
                 .setParameter("start", filter.from() == null ? null : clock.startOf(filter.from()))
                 .setParameter("end", filter.to() == null ? null : clock.startOf(filter.to().plusDays(1)));
     }

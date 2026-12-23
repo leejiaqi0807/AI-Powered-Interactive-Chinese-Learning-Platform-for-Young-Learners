@@ -22,6 +22,7 @@ import com.example.aichinese.entity.enums.PracticeType;
  */
 public record PracticeSetResponse(
         Long id,
+        String title,
         PracticeType type,
         LearningStage stage,
         int xpReward,

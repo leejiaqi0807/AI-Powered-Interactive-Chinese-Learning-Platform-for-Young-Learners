@@ -223,6 +223,8 @@ describe('AiAskTab (Ask SparkBot)', () => {
     const answer = wrapper.get('.ai-message.is-bot .ai-answer')
     expect(answer.classes()).toContain('is-problem')
     expect(answer.text()).toBe('AI tutor is currently unavailable. Please try again later.')
+    // The question can be sent again without typing it once more.
+    expect(wrapper.get('textarea').element.value).toBe('Hello?')
     expect(wrapper.find('.ai-message-actions').exists()).toBe(false)
     expect(wrapper.find('[data-testid="ai-result-label"]').exists()).toBe(false)
   })

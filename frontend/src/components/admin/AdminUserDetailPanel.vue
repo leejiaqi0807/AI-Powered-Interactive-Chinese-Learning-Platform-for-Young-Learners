@@ -204,6 +204,7 @@ const deactivationLine = computed(() => {
 /** "18 May, 2:00 PM · olivia@example.com": who acted only when it was someone else; the account's own events need no name. */
 function auditMeta(entry: AuditEntry, user: AdminUserDetail): string {
   const when = formatDateTime(entry.createdAt)
-  return entry.actorEmail && entry.actorEmail !== user.email ? `${when} · ${entry.actorEmail}` : when
+  // By account: after a change of address the account's own earlier entries keep the old one.
+  return entry.actorEmail && entry.actorUserId !== user.id ? `${when} · ${entry.actorEmail}` : when
 }
 </script>

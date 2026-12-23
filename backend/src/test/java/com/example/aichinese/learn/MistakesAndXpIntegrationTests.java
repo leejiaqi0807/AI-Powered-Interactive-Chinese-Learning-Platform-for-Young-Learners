@@ -388,7 +388,9 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.xp.goalReached").value(false));
         mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.dailyGoalXp").value(10));
+                .andExpect(jsonPath("$.data.dailyGoalXp").value(10))
+                .andExpect(jsonPath("$.data.bonusXp").value(5))
+                .andExpect(jsonPath("$.data.newBadges").isEmpty());
         mockMvc.perform(api.authGet("/api/v1/students/today", token))
                 .andExpect(jsonPath("$.data.dailyGoalXp").value(10))
                 .andExpect(jsonPath("$.data.todayXp").value(15))
@@ -403,7 +405,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath(day + ".LEARN").value(10))
                 .andExpect(jsonPath(day + ".DAILY_GOAL").value(5));
         mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 30)))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bonusXp").value(0));
         mockMvc.perform(api.authGet("/api/v1/students/today", token))
                 .andExpect(jsonPath("$.data.goalReached").value(false))
                 .andExpect(jsonPath("$.data.week[6].goalReached").value(true));

@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({ forgotPassword: vi.fn(), platformSettings: vi.
 
 vi.mock('vue-router', async () => ({ RouterLink: (await import('@/test/helpers')).routerLinkStub }))
 
+const account = vi.hoisted(() => ({ currentUser: null, activeRole: null }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => account }))
 vi.mock('@/api/services', () => ({
   authApi: { forgotPassword: mocks.forgotPassword },
   publicApi: { platformSettings: mocks.platformSettings },
@@ -37,12 +39,22 @@ async function send(wrapper: VueWrapper): Promise<void> {
 }
 
 beforeEach(() => {
+  Object.assign(account, { currentUser: null, activeRole: null })
   mocks.platformSettings.mockResolvedValue({ emailDeliveryAvailable: true })
   mocks.forgotPassword.mockReset()
   mocks.forgotPassword.mockResolvedValue(undefined)
 })
 
 describe('ForgotPasswordPage (FRAUTH04)', () => {
+  it('offers the signed-in account its own address and the way back to Account', async () => {
+    Object.assign(account, { currentUser: { email: 'mei@example.com' }, activeRole: 'STUDENT' })
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('#forgot-email').element.value).toBe('mei@example.com')
+    expect(wrapper.get('a').attributes('href')).toBe('/student/account')
+    expect(wrapper.get('a').text()).toBe('Open Account')
+  })
+
   it('blocks a paused reset and checks availability again without sending a link', async () => {
     mocks.platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
     setRecoveryEmail('mei@example.com')

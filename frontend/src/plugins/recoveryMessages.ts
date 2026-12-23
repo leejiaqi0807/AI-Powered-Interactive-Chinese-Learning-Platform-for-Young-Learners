@@ -42,7 +42,7 @@ export const recoveryMessages = {
     resetFailed: 'Your password was not changed. Try again.',
     requestNewLink: 'Request a new link',
     expiredTitle: 'This reset link no longer works',
-    expiredHint: 'The link was already used or is more than 60 minutes old.',
+    expiredHint: 'The link was already used, replaced by a newer one, or is more than 60 minutes old.',
     missingLink: 'Open the reset link from your email to choose a new password.',
     inviteTitle: 'Set up your admin account',
     inviteFor: 'You were invited to help run MandarinSpark as {email}.',
@@ -52,6 +52,8 @@ export const recoveryMessages = {
     inviteExpiredTitle: 'This invite link no longer works',
     inviteExpiredCopy:
       'An invite works once for 7 days and can be cancelled or replaced. Ask an admin to send a new invite.',
+    inviteEmailTaken:
+      'This email already belongs to a MandarinSpark account, so the invite can’t be used. Ask the admin to invite another address, or change the email of that account first.',
     confirmTitle: 'Confirm your new email',
     signupConfirmationUncertain:
       'We couldn’t confirm whether your email was verified. Open Home for this account to check its email status.',
@@ -118,7 +120,7 @@ export const recoveryMessages = {
     resetFailed: 'Kata laluan anda tidak ditukar. Cuba lagi.',
     requestNewLink: 'Minta pautan baharu',
     expiredTitle: 'Pautan tetapan semula ini tidak lagi berfungsi',
-    expiredHint: 'Pautan ini telah digunakan atau berusia lebih daripada 60 minit.',
+    expiredHint: 'Pautan ini telah digunakan, digantikan dengan pautan baharu, atau berusia lebih daripada 60 minit.',
     missingLink: 'Buka pautan tetapan semula daripada e-mel anda untuk memilih kata laluan baharu.',
     inviteTitle: 'Sediakan akaun pentadbir anda',
     inviteFor: 'Anda dijemput untuk membantu menguruskan MandarinSpark sebagai {email}.',
@@ -128,6 +130,8 @@ export const recoveryMessages = {
     inviteExpiredTitle: 'Pautan jemputan ini tidak lagi berfungsi',
     inviteExpiredCopy:
       'Jemputan boleh digunakan sekali dalam masa 7 hari dan boleh dibatalkan atau diganti. Minta pentadbir menghantar jemputan baharu.',
+    inviteEmailTaken:
+      'E-mel ini sudah dimiliki oleh akaun MandarinSpark, jadi jemputan ini tidak boleh digunakan. Minta pentadbir menjemput alamat lain, atau tukar e-mel akaun itu dahulu.',
     confirmTitle: 'Sahkan e-mel baharu anda',
     signupConfirmationUncertain:
       'Kami belum dapat mengesahkan sama ada e-mel anda telah disahkan. Buka Laman Utama akaun ini untuk menyemak status e-mel.',
@@ -192,7 +196,7 @@ export const recoveryMessages = {
     resetFailed: '密码未更改，请重试。',
     requestNewLink: '申请新链接',
     expiredTitle: '此重置链接已失效',
-    expiredHint: '该链接已被使用，或已超过 60 分钟。',
+    expiredHint: '该链接已被使用、已被新链接取代，或已超过 60 分钟。',
     missingLink: '请打开邮件中的重置链接来设置新密码。',
     inviteTitle: '设置你的管理员账号',
     inviteFor: '你已受邀以 {email} 的身份协助管理 MandarinSpark。',
@@ -201,6 +205,8 @@ export const recoveryMessages = {
     inviteFailed: '管理员账号未创建，请重试。',
     inviteExpiredTitle: '此邀请链接已失效',
     inviteExpiredCopy: '邀请链接只能使用一次，有效期 7 天，也可能已被取消或替换。请让管理员重新发送邀请。',
+    inviteEmailTaken:
+      '该邮箱已属于一个 MandarinSpark 账号，因此无法使用此邀请。请让管理员邀请另一个地址，或先更改该账号的邮箱。',
     confirmTitle: '确认你的新邮箱',
     signupConfirmationUncertain: '暂时无法确定邮箱是否验证成功。请前往这个账号的首页查看邮箱状态。',
     emailChangeUncertain: '暂时无法确认邮箱是否已更改。请尝试用新邮箱登录。如果能登录，更改已生效。',

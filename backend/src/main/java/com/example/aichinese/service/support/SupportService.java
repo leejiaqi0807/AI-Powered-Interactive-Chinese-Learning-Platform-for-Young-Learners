@@ -11,8 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
@@ -44,6 +46,7 @@ import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportRequesterRole;
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
+import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.SupportMessageRepository;
 import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -81,6 +84,11 @@ public class SupportService {
     public static final String TARGET_TYPE = "SupportRequest";
     private static final String ADMIN_SUPPORT_PATH = "/admin/support";
     private static final String NOT_FOUND_MESSAGE = "Support request was not found.";
+    private static final String CLOSED_TITLE = "Support request closed";
+    private static final String SOLVED_REQUEST = "This request is solved. Reopen it first if you need to reply.";
+    /** The request left longest without a change comes first. */
+    private static final Sort WAITING_ORDER = Sort.by(Sort.Order.asc("updatedAt"), Sort.Order.asc("id"));
+    private static final Sort SOLVED_ORDER = Sort.by(Sort.Order.desc("solvedAt"), Sort.Order.desc("id"));
 
     private final SupportRequestRepository requestRepository;
     private final SupportMessageRepository messageRepository;
@@ -88,6 +96,7 @@ public class SupportService {
     private final CurrentAccount currentAccount;
     private final FileStorageService fileStorageService;
     private final NotificationService notificationService;
+    private final NotificationRepository notificationRepository;
     private final AuditLogService auditLogService;
     private final TransactionalEmailDispatcher emailDispatcher;
     private final EmailProperties emailProperties;
@@ -161,7 +170,7 @@ public class SupportService {
             SupportMessage message = addMessage(request, owner, false, body, null);
             receipts.attachToSupportRequest(operationId, request);
             request.markWaiting();
-            notifyAdminsOfNewRequest(request, owner.getDisplayName());
+            notifyAdmins(request, () -> followUpDraft(request, owner.getDisplayName()));
             return message.getId();
         });
         requestRepository.flush();
@@ -226,15 +235,20 @@ public class SupportService {
 
     // Admin queue
 
-    public SupportQueueResponse queue(SupportRequestStatus status, int page, int size) {
+    /**
+     * One tab of the queue. {@code search} finds requests in every tab (the counts follow it) by the number a requester
+     * was given ("#1041"), their name or address, or the subject.
+     */
+    public SupportQueueResponse queue(SupportRequestStatus status, String search, int page, int size) {
         closeExpiredRequests(LocalDateTime.now());
+        String keyword = TextUtils.lowerCaseOrNull(search);
+        String number = keyword == null ? null : keyword.replaceFirst("^#\\s*", "");
         return transactions.readOnly(() -> {
-            PageRequest pageRequest = PaginationUtils.pageRequest(page, size);
-            Map<SupportRequestStatus, Long> counts = counts();
+            PageRequest pageRequest = PaginationUtils.pageRequest(page, size)
+                    .withSort(status == SupportRequestStatus.SOLVED ? SOLVED_ORDER : WAITING_ORDER);
+            Map<SupportRequestStatus, Long> counts = counts(keyword, number);
             var requests = PaginationUtils.readPage(pageRequest, counts.get(status),
-                    request -> status == SupportRequestStatus.SOLVED
-                            ? requestRepository.findByStatusOrderBySolvedAtDescIdDesc(status, request)
-                            : requestRepository.findByStatusOrderByUpdatedAtAscIdAsc(status, request));
+                    request -> requestRepository.findQueue(status, keyword, number, request));
             return new SupportQueueResponse(counts, PageResponse.from(requests, SupportService::toSummary));
         });
     }
@@ -311,11 +325,10 @@ public class SupportService {
     private Delivery prepareReply(LockedSupportWrite locked, String body, UUID operationId) {
         SupportRequest request = locked.request();
         if (request.getStatus() == SupportRequestStatus.SOLVED) {
-            throw new ResponseStatusException(BAD_REQUEST,
-                    "This request is solved. Reopen it first if you need to reply.");
+            throw new ResponseStatusException(BAD_REQUEST, SOLVED_REQUEST);
         }
         User requester = request.getRequester();
-        if (!emailProperties.enabled() && requester == null) {
+        if (!emailProperties.enabled() && !readsInbox(requester)) {
             throw new ResponseStatusException(CONFLICT,
                     "Email delivery is turned off. Your reply is still in the editor.");
         }
@@ -330,9 +343,16 @@ public class SupportService {
         }
         request.markWaiting();
         String language = requester == null ? request.getRequesterLanguage() : requester.getPreferredLanguage();
-        String helpLink = emailProperties.resolveFrontendUrl(requester == null ? "help#contact" : learnerPath(request));
+        boolean canSignIn = readsInbox(requester);
+        String helpLink = emailProperties.resolveFrontendUrl(
+                canSignIn ? learnerPath(request) : "help?request=" + request.getNumber() + "#contact");
         return new Delivery(message.getId(), emailDispatcher.supportReply(
-                requesterEmail(request), language, request.getNumber(), request.getSubject(), body, helpLink, requester != null));
+                requesterEmail(request), language, request.getNumber(), request.getSubject(), body, helpLink, canSignIn));
+    }
+
+    /** A deactivated learner can't sign in: like a visitor, they are reached by e-mail and write again on the Help page. */
+    private static boolean readsInbox(User requester) {
+        return requester != null && requester.isActive();
     }
 
     private static String learnerPath(SupportRequest request) {
@@ -365,6 +385,35 @@ public class SupportService {
         }
     }
 
+    /**
+     * Publishes the last reply, whose e-mail could not be confirmed, in the learner's Support inbox, so the answer
+     * reaches them while mail does not. Publishing it again changes nothing.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public SupportRequestDetailResponse publishReply(SecurityUserDetails currentUser, Long requestId, Long messageId) {
+        LockedSupportWrite locked = lockForWrite(currentUser, requestId);
+        SupportRequest request = locked.request();
+        SupportMessage message = messageRepository.findById(messageId)
+                .filter(found -> found.isFromSupport() && found.getRequest().getId().equals(requestId))
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Reply was not found."));
+        if (message.getDeliveryStatus() == SupportDeliveryStatus.UNCONFIRMED) {
+            if (request.getStatus() == SupportRequestStatus.SOLVED) {
+                throw new ResponseStatusException(BAD_REQUEST, SOLVED_REQUEST);
+            }
+            if (!readsInbox(request.getRequester())) {
+                throw new ResponseStatusException(CONFLICT, "This requester can't open Support. Send the reply by email.");
+            }
+            // An earlier attempt would show the learner an answer that a later message has replaced.
+            checkLastMessage(requestId, messageId);
+            message.setDeliveryStatus(SupportDeliveryStatus.IN_APP);
+            auditLogService.record(locked.agent(), "SUPPORT_REPLY_SENT", target(request), null,
+                    "Published a reply in the learner's support inbox for request #" + request.getNumber() + ".");
+            publishAnswer(request);
+        }
+        requestRepository.flush();
+        return toDetail(request);
+    }
+
     // The request row is locked. Check after receipt lookup so retrying a committed reply stays idempotent.
     private void checkLastMessage(Long requestId, Long lastMessageId) {
         if (lastMessageId != null && !lastMessageId.equals(messageRepository.latestMessageId(requestId))) {
@@ -385,8 +434,13 @@ public class SupportService {
             return toDetail(request);
         }
         checkLastMessage(requestId, lastMessageId);
+        boolean waiting = request.getStatus() == SupportRequestStatus.OPEN;
         request.markSolved(SupportClosedBy.SUPPORT, LocalDateTime.now());
         requestRepository.flush();
+        // The page promised the learner a reply and a notification. A visitor's request (often a repeat) ends quietly.
+        if (waiting && request.getRequester() != null) {
+            notificationService.safeCreateNotification(request.getRequester(), closedWithoutReplyDraft(request));
+        }
         auditLogService.record(agent, "SUPPORT_REQUEST_SOLVED", target(request), null,
                 "Support marked request #" + request.getNumber() + " as solved.");
         return toDetail(request);
@@ -408,6 +462,10 @@ public class SupportService {
         }
         request.reopen(LocalDateTime.now());
         requestRepository.flush();
+        // An undone close must not leave the learner told that nobody will answer.
+        if (request.getRequester() != null) {
+            notificationRepository.deleteUnread(request.getRequester().getId(), TARGET_TYPE, requestId, CLOSED_TITLE);
+        }
         auditLogService.record(agent, "SUPPORT_REQUEST_REOPENED", target(request), null,
                 "Support reopened request #" + request.getNumber() + ".");
         return toDetail(request);
@@ -541,15 +599,35 @@ public class SupportService {
                 TARGET_TYPE, request.getId(), ADMIN_SUPPORT_PATH + "?request=" + request.getId());
     }
 
+    /** The learner answered in a request that support had answered: it waits in the queue again. */
+    public static Notification followUpDraft(SupportRequest request, String sender) {
+        String message = sender + " replied in #" + request.getNumber() + " “" + request.getSubject()
+                + "”. Reply within 2 working days.";
+        return NotificationService.draft(NotificationType.SUPPORT_REQUEST, "Support follow-up", message,
+                TARGET_TYPE, request.getId(), ADMIN_SUPPORT_PATH + "?request=" + request.getId());
+    }
+
+    /** Support closed the request while the learner was waiting for a reply. */
+    public static Notification closedWithoutReplyDraft(SupportRequest request) {
+        return NotificationService.draft(NotificationType.SUPPORT_REQUEST, CLOSED_TITLE,
+                "Support closed request #" + request.getNumber() + " without a new reply."
+                        + " Send a new request if you still need help.",
+                TARGET_TYPE, request.getId(), learnerPath(request));
+    }
+
     private void notifyAdminsOfNewRequest(SupportRequest request, String sender) {
+        notifyAdmins(request, () -> newRequestDraft(request, sender));
+    }
+
+    private void notifyAdmins(SupportRequest request, Supplier<Notification> draft) {
         Long requestId = request.getId();
-        notificationService.notifyActiveAdmins(() -> newRequestDraft(request, sender),
+        notificationService.notifyActiveAdmins(draft,
                 TARGET_TYPE + ":" + requestId, () -> requestRepository.findIdWithReadLock(requestId).isPresent());
     }
 
-    private Map<SupportRequestStatus, Long> counts() {
+    private Map<SupportRequestStatus, Long> counts(String keyword, String number) {
         Map<SupportRequestStatus, Long> counts = EnumLookups.zeroCounts(SupportRequestStatus.class);
-        requestRepository.groupByStatus().forEach(row -> counts.put(row.getStatus(), row.getCount()));
+        requestRepository.groupByStatus(keyword, number).forEach(row -> counts.put(row.getStatus(), row.getCount()));
         return counts;
     }
 
@@ -568,7 +646,8 @@ public class SupportService {
                                 message.getAttachment().getFileSize())))
                 .toList();
         User requester = request.getRequester();
-        return new SupportRequestDetailResponse(toSummary(request), requester == null ? null : requester.getId(), messages);
+        return new SupportRequestDetailResponse(toSummary(request), requester == null ? null : requester.getId(),
+                readsInbox(requester), messages);
     }
 
     private static SupportRequestSummaryResponse toSummary(SupportRequest request) {

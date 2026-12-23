@@ -30,6 +30,7 @@ import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.LearnLessonKind;
+import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanFocus;
 import com.example.aichinese.entity.enums.PlanGoal;
 import com.example.aichinese.entity.enums.PlanStepKind;
@@ -65,6 +66,7 @@ class PlanViewAssembler {
 
     private final LearningPlanStepRepository stepRepository;
     private final LearnPathService learnPath;
+    private final PlanCatalogue planCatalogue;
     private final CoursePackageRepository classes;
     private final StudentClassService studentClassService;
     private final PracticeSetDirectory practiceSets;
@@ -123,22 +125,38 @@ class PlanViewAssembler {
                 new PlanResponses.Goal(plan.getGoalTitle(), plan.getGoalSummary(), goal.reason(), goal.reasonText(),
                         goal.picks(), goal.effectiveGoals(), goal.ownWords(), goal.deadline(), goal.focus(),
                         PlanCodec.lines(plan.getWorkOn())),
-                new PlanResponses.Level(plan.getPlacedLevel(), plan.getTargetLevel(), plan.getLevelCheckedAt() == null,
+                new PlanResponses.Level(plan.getPlacedLevel(), plan.getTargetLevel(),
+                        targetReached(plan.getTargetLevel(), live.path()), plan.getLevelCheckedAt() == null,
                         PlanCodec.skills(plan.getKnownSkills()), PlanCodec.skills(plan.getNewSkills())),
                 weeks(plan, live.today()),
                 progress(plan, steps, live),
                 PlanResponses.PaceBand.of(plan.getPace()),
                 steps,
                 PlanCodec.lines(plan.getOutcomes()),
-                milestone(plan, steps),
+                milestone(plan, steps, live.today()),
                 thisWeek(student, plan, live, goal.focus(), steps),
                 // Lessons as the path counts them: a bonus chest or a passed checkpoint is not a lesson.
                 new PlanResponses.Kept(
                         (int) completionRepository.countByStudentIdAndLessonKinds(
                                 student.getId(), LearnLessonKind.COUNTED_AS_LESSONS),
-                        (int) practiceCompletionRepository.countFinishedSets(student.getId())),
+                        (int) practiceCompletionRepository.countDoneSets(student.getId())),
                 live.today(),
-                pickedClass(plan, steps));
+                pickedClass(plan, steps),
+                pathFinished(student, plan, live));
+    }
+
+    /**
+     * Whether a new goal would find no lesson ({@link PlanComposer#pathFinished}). Only asked once the path is done; the
+     * levels before the plan's start are optional review and may still have lessons.
+     */
+    private boolean pathFinished(StudentProfile student, LearningPlan plan, Live live) {
+        if (live.path().levels().stream().filter(level -> !level.optionalReview()).flatMap(level -> level.units().stream())
+                .anyMatch(unit -> unit.lessonCount() > 0 && unit.state() != UnitState.DONE)) {
+            return false;
+        }
+        PlanCatalogue.Catalogue catalogue = planCatalogue.forNewPlan(student);
+        return PlanComposer.pathFinished(plan.getPathStartLevel(), catalogue,
+                PlanComposer.candidates(PlanCodec.goal(plan), PlanCodec.placement(plan), catalogue));
     }
 
     /**
@@ -169,7 +187,7 @@ class PlanViewAssembler {
                 .min(Comparator.comparing(step -> !Objects.equals(step.refId(), picked)))
                 .map(step -> new PlanResponses.OptionalClass(step.refId(), step.title(), step.weekFrom(), step.bestAfterUnit()))
                 .orElse(null);
-        PlanResponses.Milestone milestone = milestone(plan, steps);
+        PlanResponses.Milestone milestone = milestone(plan, steps, live.today());
         return new PlanResponses.Summary(
                 plan.getId(),
                 plan.getGoalTitle(),
@@ -185,7 +203,8 @@ class PlanViewAssembler {
                 plan.getTargetLevel(),
                 optionalClass,
                 practice(student, PlanCodec.focus(plan)),
-                live.today());
+                live.today(),
+                pathFinished(student, plan, live));
     }
 
     // Steps
@@ -220,9 +239,9 @@ class PlanViewAssembler {
     }
 
     /**
-     * Whether the plan leads through an open checkpoint: one of its Learn units (still on the path) is not done yet.
-     * Every unit before an open checkpoint is done, so such a unit lies behind it, and the plan's current step offers
-     * the checkpoint first ({@link #steps}).
+     * Whether the plan leads through what is next on the path (a lesson or an open checkpoint): one of its Learn units,
+     * still on the path, is not done yet. Such a unit has or follows the next stop, which the plan's current step offers
+     * first ({@link #steps}), also when its own unit is not a step of the plan.
      */
     static boolean hasUnitNotDone(Live live) {
         return live.planSteps().stream()
@@ -322,6 +341,15 @@ class PlanViewAssembler {
                 .orElse(null);
     }
 
+    /** The target level is behind the learner: its units are done and its checkpoint, if it has one, is passed. */
+    private static boolean targetReached(MandarinLevel target, LearnPathResponse path) {
+        List<LearnPathResponse.Level> levels = path.levels().stream()
+                .filter(level -> MandarinLevel.forPathLevel(level.level()) == target).toList();
+        return !levels.isEmpty() && levels.stream().allMatch(level ->
+                level.units().stream().filter(unit -> unit.lessonCount() > 0).allMatch(unit -> unit.state() == UnitState.DONE)
+                        && (level.checkpoint() == null || level.checkpoint().state() == StopState.DONE));
+    }
+
     // Progress
 
     private static PlanResponses.Weeks weeks(LearningPlan plan, LocalDate today) {
@@ -348,6 +376,9 @@ class PlanViewAssembler {
                 total += archivedJoined ? stepDone : step.lessonCount();
             }
         }
+        // Class lessons give no XP, so with only those left the daily goal does not tell the days they were studied.
+        boolean dailyGoalTells = steps.stream().anyMatch(step -> step.kind() == PlanStepKind.LEARN_UNIT
+                && step.status() != PlanResponses.StepStatus.UNAVAILABLE && step.completedCount() < step.lessonCount());
         int percent = RewardRules.progressPercent(done, total);
         LocalDate today = live.today();
         LocalDate weekStart = weekStart(plan, today);
@@ -360,33 +391,79 @@ class PlanViewAssembler {
             }
             if (day.goalReached()) {
                 daysThisWeek++;
-            } else if (day.date().isBefore(today)) {
+            } else if (dailyGoalTells && day.date().isBefore(today)) {
                 daysBehind++;
             }
         }
+        boolean lessonsAdded = lessonsAdded(live, steps);
         // A plan may lose every required lesson to unpublishing or have only optional classes left.
         if (total == 0) {
-            return new PlanResponses.Progress(0, PlanResponses.PlanStatus.NO_LESSONS, daysThisWeek, 0);
+            return new PlanResponses.Progress(0, PlanResponses.PlanStatus.NO_LESSONS, daysThisWeek, 0, lessonsAdded);
         }
         if (done >= total) {
-            return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.COMPLETE, daysThisWeek, 0);
+            return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.COMPLETE, daysThisWeek, 0, false);
+        }
+        if (!dailyGoalTells) {
+            return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.CLASSES_LEFT, daysThisWeek, 0, lessonsAdded);
         }
         long elapsed = Math.max(0, ChronoUnit.DAYS.between(plan.getStartsOn(), today));
-        int expected = (int) Math.min(100, elapsed * 100 / (plan.getTotalWeeks() * 7L));
+        int expected = (int) Math.min(100, elapsed * 100 / plannedDays(plan));
         PlanResponses.PlanStatus status;
         if (daysBehind > 0) {
             status = PlanResponses.PlanStatus.BEHIND;
         } else if (elapsed == 0 && daysThisWeek == 0) {
             status = PlanResponses.PlanStatus.STARTS_TODAY;
         } else {
-            status = percent + ON_TRACK_TOLERANCE >= expected
+            // The percentage stands still while the learner does lessons the plan does not count yet.
+            status = lessonsAdded || percent + ON_TRACK_TOLERANCE >= expected
                     ? PlanResponses.PlanStatus.ON_TRACK
                     : PlanResponses.PlanStatus.BEHIND;
         }
-        return new PlanResponses.Progress(percent, status, daysThisWeek, daysBehind);
+        return new PlanResponses.Progress(percent, status, daysThisWeek, daysBehind, lessonsAdded);
     }
 
-    private static PlanResponses.Milestone milestone(LearningPlan plan, List<PlanResponses.Step> steps) {
+    /**
+     * Whether the path has lessons to do that the plan does not count: before one of its units still to do, or anywhere
+     * when the plan has no unit on the path at all.
+     */
+    private static boolean lessonsAdded(Live live, List<PlanResponses.Step> steps) {
+        boolean withoutUnits = steps.stream().noneMatch(step -> step.kind() == PlanStepKind.LEARN_UNIT
+                && step.status() != PlanResponses.StepStatus.UNAVAILABLE);
+        Set<Long> planned = live.planSteps().stream().filter(step -> step.getStepKind() == PlanStepKind.LEARN_UNIT)
+                .map(LearningPlanStep::getRefId).collect(Collectors.toSet());
+        boolean added = false;
+        for (LearnPathResponse.Level level : live.path().levels()) {
+            if (level.optionalReview()) {
+                continue;
+            }
+            for (LearnPathResponse.Unit unit : level.units()) {
+                if (unit.lessonCount() == 0 || unit.state() == UnitState.DONE) {
+                    continue;
+                }
+                if (!planned.contains(unit.id())) {
+                    added = true;
+                } else if (added) {
+                    return true;
+                }
+            }
+        }
+        return added && withoutUnits;
+    }
+
+    /**
+     * The days the whole plan is meant to take: to the goal date itself, not to the end of its week. When the lessons
+     * need longer than that, the plan works towards a first milestone, so its pace is the lessons' own.
+     */
+    private static long plannedDays(LearningPlan plan) {
+        if (plan.getContentWeeks() > plan.getTotalWeeks()) {
+            return plan.getContentWeeks() * 7L;
+        }
+        long toDeadline = plan.getDeadline() == null ? 0 : ChronoUnit.DAYS.between(plan.getStartsOn(), plan.getDeadline());
+        return toDeadline > 0 ? toDeadline : plan.getTotalWeeks() * 7L;
+    }
+
+    /** The first milestone until its day has passed; from then on the goal itself is what the plan works towards. */
+    private static PlanResponses.Milestone milestone(LearningPlan plan, List<PlanResponses.Step> steps, LocalDate today) {
         if (plan.getMilestoneWeek() == null) {
             return null;
         }
@@ -396,6 +473,9 @@ class PlanViewAssembler {
         LocalDate date = plan.getDeadline() != null && !plan.getDeadline().isAfter(plan.getStartsOn().plusWeeks(week))
                 ? plan.getDeadline()
                 : plan.getStartsOn().plusWeeks(week).minusDays(1);
+        if (date.isBefore(today)) {
+            return null;
+        }
         List<Integer> positions = steps.stream()
                 .filter(step -> step.kind() == PlanStepKind.LEARN_UNIT && step.weekTo() <= week)
                 .map(PlanResponses.Step::position)

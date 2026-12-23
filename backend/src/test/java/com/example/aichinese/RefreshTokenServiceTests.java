@@ -111,14 +111,34 @@ class RefreshTokenServiceTests {
     }
 
     @Test
-    void rotateRefusesJustRotatedTokenWithoutRevokingTheSignIn() {
+    void aJustRotatedTokenGetsAnotherTokenOfTheSameSignInWhileItLasts() {
         User user = activeUser(ACTIVE_SESSION_VERSION);
         RefreshToken justRotated = activeToken(user);
-        // A second tab sends the cookie the first tab rotated a few seconds ago.
+        // The response with the new cookie never arrived, or a second tab sent the cookie at the same time.
+        LocalDateTime rotatedAt = LocalDateTime.now().minusSeconds(5);
+        justRotated.setRotatedAt(rotatedAt);
+        justRotated.setRevokedAt(rotatedAt);
+        stubToken(justRotated);
+        when(refreshTokenRepository.existsByUserIdAndFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(
+                eq(USER_ID), eq(justRotated.getFamilyId()), any(LocalDateTime.class))).thenReturn(true);
+
+        var session = service.rotate(REPLAYED_REFRESH_TOKEN);
+
+        assertThat(session.refreshToken().sessionId()).isEqualTo(justRotated.getFamilyId());
+        assertThat(session.refreshToken().rawToken()).isNotEqualTo(REPLAYED_REFRESH_TOKEN);
+        assertThat(justRotated.getRotatedAt()).as("the window is not extended").isEqualTo(rotatedAt);
+        verify(userRepository, never()).incrementSessionVersion(eq(USER_ID), any(LocalDateTime.class));
+    }
+
+    @Test
+    void aJustRotatedTokenCannotReopenASignInThatHasEnded() {
+        User user = activeUser(ACTIVE_SESSION_VERSION);
+        RefreshToken justRotated = activeToken(user);
         LocalDateTime rotatedAt = LocalDateTime.now().minusSeconds(5);
         justRotated.setRotatedAt(rotatedAt);
         justRotated.setRevokedAt(rotatedAt);
 
+        // Signed out since: none of the sign-in's tokens is active.
         assertRotationRefusedWithoutSigningOut(user, justRotated);
     }
 

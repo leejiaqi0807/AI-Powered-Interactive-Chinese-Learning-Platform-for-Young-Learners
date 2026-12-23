@@ -51,4 +51,10 @@ final class PlanCodec {
         return new PlanComposer.Goal(plan.getReason(), plan.getReasonText(), enums(plan.getGoalPicks(), PlanGoal.class),
                 plan.getGoalText(), plan.getDeadline(), plan.getPace(), focus(plan));
     }
+
+    /** The placement the plan was built for. */
+    static PlanComposer.Placement placement(LearningPlan plan) {
+        return new PlanComposer.Placement(plan.getSelfLevel(), plan.getPlacedLevel(), skills(plan.getKnownSkills()),
+                skills(plan.getNewSkills()), plan.getLevelCheckAnswered(), plan.getLevelCheckedAt() != null);
+    }
 }

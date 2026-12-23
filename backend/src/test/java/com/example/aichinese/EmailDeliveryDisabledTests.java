@@ -131,6 +131,33 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[2].body").value("Still stuck"));
     }
 
+    /** A deactivated learner can't open the inbox: like a visitor's, the answer waits until it can reach them. */
+    @Test
+    void aReplyToADeactivatedLearnerIsNotRecordedAsDelivered() throws Exception {
+        String email = uniqueEmail("deactivated-support");
+        String token = api.registerStudent(email);
+        String admin = api.adminToken();
+        int number = api.data(mockMvc.perform(api.authMultipart("/api/v1/users/me/support", token)
+                .param("topic", "ACCOUNT").param("subject", "My profile").param("message", "Help"))
+                .andReturn()).path("number").asInt();
+        String user = "/api/v1/admin/users/" + userRepository.findByEmail(email).orElseThrow().getId();
+        mockMvc.perform(api.jsonPost(user + "/deactivate", admin, Map.of("reason", "Shared account."))).andExpect(status().isOk());
+
+        String path = "/api/v1/admin/support/" + supportRequestId(number);
+        mockMvc.perform(api.jsonPost(path + "/replies", admin, Map.of("body", "Try again")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Email delivery is turned off. Your reply is still in the editor."));
+        mockMvc.perform(api.authGet(path, admin))
+                .andExpect(jsonPath("$.data.readsInbox").value(false))
+                .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                .andExpect(jsonPath("$.data.messages.length()").value(1));
+
+        mockMvc.perform(api.jsonPost(user + "/reactivate", admin, Map.of())).andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(path + "/replies", admin, Map.of("body", "Try again")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("ANSWERED"));
+    }
+
     @Test
     void turningOffMailKeepsTheRequestOpenWithoutRecordingASentReply() throws Exception {
         var form = Map.of("email", uniqueEmail("disabled-mail"), "topic", "OTHER", "message", "Please help.");

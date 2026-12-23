@@ -127,9 +127,7 @@ describe('router role guard (FRAUTH11)', () => {
     await expect(resolveNavigation(route('auth', '/auth'), learner)).resolves.toBe('/student/home')
 
     const admin = authState({ isAuthenticated: true, roles: ['ADMIN'] })
-    await expect(resolveNavigation(route('forgot-password', '/forgot-password'), admin)).resolves.toBe(
-      '/admin/dashboard',
-    )
+    await expect(resolveNavigation(route('auth', '/auth'), admin)).resolves.toBe('/admin/dashboard')
   })
 
   it('sends a signed-in user from the sign-in page on to a page of their role it was going to', async () => {
@@ -145,8 +143,9 @@ describe('router role guard (FRAUTH11)', () => {
     await expect(resolveNavigation(signInTo('/auth'), learner)).resolves.toBe('/student/home')
   })
 
-  it('opens an e-mailed reset or invite link to a signed-in user too', async () => {
+  it('opens an e-mailed reset or invite link, and the form that sends one, to a signed-in user too', async () => {
     const admin = authState({ isAuthenticated: true, roles: ['ADMIN'] })
+    await expect(resolveNavigation(route('forgot-password', '/forgot-password'), admin)).resolves.toBe(true)
     await expect(resolveNavigation(route('reset-password', '/reset-password?token=t'), admin)).resolves.toBe(true)
   })
 })

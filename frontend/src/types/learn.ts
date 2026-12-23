@@ -44,7 +44,7 @@ interface ChoiceOption {
 }
 
 /** A question without its answer; fields that would give the answer away are null for its type. */
-interface QuestionContent {
+export interface QuestionContent {
   readonly prompt: string | null
   readonly hanzi: string | null
   readonly pinyin: string | null
@@ -110,6 +110,12 @@ export interface TodaySummary {
 
 export interface DailyGoal {
   readonly dailyGoalXp: number
+}
+
+/** A saved goal with what it earned at once; unknown (absent) when only a later read confirmed the save. */
+export interface DailyGoalChange extends DailyGoal {
+  readonly bonusXp?: number
+  readonly newBadges?: readonly BadgeKey[]
 }
 
 // Learn path
@@ -187,6 +193,8 @@ export interface LessonPlay extends HintRun {
 export interface QuestionAnswer {
   readonly questionId: number
   readonly answer: string | null
+  /** A listening question skipped because its audio did not play. */
+  readonly audioFailed?: boolean
 }
 
 export interface LessonResult {
@@ -271,6 +279,7 @@ export interface PracticeItem extends QuestionContent {
 
 export interface PracticeSet extends HintRun {
   readonly id: number
+  readonly title: string
   readonly revision: string
   readonly type: PracticeType
   readonly stage: LearningStage | null
@@ -543,6 +552,8 @@ export type MandarinLevel = 'NEW_TO_MANDARIN' | LevelCheckLevel
 export interface LevelCheckAnswer {
   questionId: number
   optionId: number | null
+  /** A listening question passed over because its audio did not play. */
+  audioFailed?: boolean
 }
 
 export interface LevelCheckStep {

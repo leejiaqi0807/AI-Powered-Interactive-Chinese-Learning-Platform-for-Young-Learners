@@ -268,7 +268,7 @@ const isUnmounted = useIsUnmounted()
 const invalidMessage = computed(() => {
   if (!token) return t('recovery.missingLink')
   if (isInvite && hasServerMessage(checkFailure.value, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) {
-    return resolveApiError(checkFailure.value)
+    return t('recovery.inviteEmailTaken')
   }
   // The server's refusal of a used or old link names its token; say it in the learner's words.
   return isInvite ? t('recovery.inviteExpiredCopy') : t('recovery.expiredHint')

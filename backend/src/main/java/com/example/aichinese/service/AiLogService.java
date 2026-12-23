@@ -77,7 +77,8 @@ public class AiLogService {
         User user = currentAccount.lock(entry.user().getId(), entry.user().getSessionVersion(), entry.sessionId());
         AiUsageLog usageLog = new AiUsageLog();
         usageLog.setUser(user);
-        usageLog.setUserRole(user.requirePrimaryRole().name());
+        // The role the request was made in: an account can hold both, and only the lesson quiz drafts are an admin's.
+        usageLog.setUserRole((entry.feature() == AiFeatureKey.QUIZ_DRAFT ? RoleName.ADMIN : RoleName.STUDENT).name());
         usageLog.setFeatureKey(entry.feature());
         usageLog.setLanguagePreference(entry.language());
         usageLog.setStatus(entry.status());

@@ -115,6 +115,45 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("The from date must be on or before the to date."));
     }
 
+    /** A provider change is stored under the feature's key and shown by its name: a search for that name finds it. */
+    @Test
+    void aProviderChangeIsFoundByTheNameOfItsFeature() throws Exception {
+        AuditLog entry = new AuditLog();
+        entry.setActionType("ADMIN_AI_PROVIDER_UPDATE");
+        entry.setTargetLabel("CHAT_TUTOR");
+        Long id = auditLogRepository.saveAndFlush(entry).getId();
+        try {
+            String token = api.adminToken();
+            String search = "?keyword=Ask SparkBot";
+            mockMvc.perform(api.authGet(AUDIT + search, token)).andExpect(jsonPath("$.data.totalItems").value(0));
+            mockMvc.perform(api.authGet(AUDIT + search + "&matchedFeatures=CHAT_TUTOR", token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items[0].id").value(id));
+        } finally {
+            auditLogRepository.deleteById(id);
+        }
+    }
+
+    /** The page shows a deleted account's name translated, and says when the keyword is that name. */
+    @Test
+    void aDeletedAccountIsFoundByItsTranslatedName() throws Exception {
+        AuditLog entry = new AuditLog();
+        entry.setActionType("DELETED_NAME_" + uniqueSuffix().toUpperCase(Locale.ROOT));
+        entry.setTargetLabel("Deleted account");
+        Long id = auditLogRepository.saveAndFlush(entry).getId();
+        try {
+            String token = api.adminToken();
+            String search = "?keyword=Akaun dipadam&actionType=" + entry.getActionType();
+            mockMvc.perform(api.authGet(AUDIT + search, token)).andExpect(jsonPath("$.data.totalItems").value(0));
+            mockMvc.perform(api.authGet(AUDIT + search + "&matchesDeletedAccounts=true", token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.totalItems").value(1))
+                    .andExpect(jsonPath("$.data.items[0].id").value(id));
+        } finally {
+            auditLogRepository.deleteById(id);
+        }
+    }
+
     /** The action filters accept every action the column can hold (100 characters) and refuse a longer one. */
     @Test
     void anActionAtTheColumnLimitCanBeSelectedAndExported() throws Exception {
@@ -170,13 +209,13 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
             LocalDate crossDay = LocalDate.of(2000, 3, 15);
             seedDayBoundaryEntries(crossAction, crossZoneClock, crossDay, "Cross-zone platform day boundary.", savedIds);
             assertThat(crossZoneQuery.search(
-                    new AuditQueryParams(null, List.of(), crossAction, null, crossDay, crossDay, null), 0, 10)
+                    new AuditQueryParams(null, List.of(), List.of(), false, crossAction, null, crossDay, crossDay, null), 0, 10)
                     .totalItems()).isEqualTo(2L);
             assertThat(crossZoneQuery.search(
-                    new AuditQueryParams(null, List.of(), crossAction, null, null, crossDay.minusDays(1), null), 0, 10)
+                    new AuditQueryParams(null, List.of(), List.of(), false, crossAction, null, null, crossDay.minusDays(1), null), 0, 10)
                     .totalItems()).isZero();
             assertThat(crossZoneQuery.search(
-                    new AuditQueryParams(null, List.of(), crossAction, null, crossDay.plusDays(1), null, null), 0, 10)
+                    new AuditQueryParams(null, List.of(), List.of(), false, crossAction, null, crossDay.plusDays(1), null, null), 0, 10)
                     .totalItems()).isZero();
         } finally {
             auditLogRepository.deleteAllById(savedIds);

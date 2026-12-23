@@ -55,7 +55,7 @@
       </div>
     </div>
 
-    <PracticeHint :hint="hint" type="TRACING" :report-context="hintReportContext(set, item.key)" />
+    <PracticeHint :hint="hint" type="TRACING" :report-context="hintReportContext(set, item)" />
     <p v-if="run.error.value" class="field-error" role="alert">{{ run.error.value }}</p>
 
     <div class="practice-footer">

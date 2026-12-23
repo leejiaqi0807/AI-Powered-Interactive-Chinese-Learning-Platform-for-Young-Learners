@@ -203,7 +203,11 @@ public class ClassQuizService {
                 throw new ResponseStatusException(CONFLICT, "Your answers changed. Reload the quiz before submitting.");
             }
         }
-        return result(attempt, found, finish(attempt, contents), contents);
+        ClassProgressService.LessonState state = finish(attempt, contents);
+        // Classes give no XP, but a lesson quiz of 80% or more still earns the Quiz Star badge.
+        boolean quizStar = ClassProgressService.attemptPercent(attempt) >= RewardRules.QUIZ_STAR_PERCENT
+                && xpService.awardBadge(attempt.getStudent(), RewardBadge.QUIZ_STAR);
+        return result(attempt, found, state, contents, quizStar ? List.of(RewardBadge.QUIZ_STAR) : List.of());
     }
 
     /** Reread this exact attempt after a conflict, even if a different tab has submitted it. */
@@ -230,7 +234,8 @@ public class ClassQuizService {
         if (!attempt.isSubmitted()) {
             throw new ResponseStatusException(CONFLICT, "This quiz attempt has not been submitted yet.");
         }
-        return result(attempt, found, progress.lessonState(attempt.getStudent(), lesson), attemptContent(attempt));
+        return result(attempt, found, progress.lessonState(attempt.getStudent(), lesson), attemptContent(attempt),
+                List.of());
     }
 
     /**
@@ -319,12 +324,7 @@ public class ClassQuizService {
         attempt.setMaxScore(maxScore);
         attempt.setSubmitted(true);
         attempt.setCompletedAt(LocalDateTime.now());
-        ClassProgressService.LessonState state = progress.recordProgress(attempt.getStudent(), attempt.getQuiz().getLesson());
-        // Classes give no XP, but a lesson quiz of 80% or more still earns the Quiz Star badge.
-        if (ClassProgressService.attemptPercent(attempt) >= RewardRules.QUIZ_STAR_PERCENT) {
-            xpService.awardBadge(attempt.getStudent(), RewardBadge.QUIZ_STAR);
-        }
-        return state;
+        return progress.recordProgress(attempt.getStudent(), attempt.getQuiz().getLesson());
     }
 
     // Views
@@ -365,7 +365,8 @@ public class ClassQuizService {
             QuizAttempt attempt,
             StudentLesson found,
             ClassProgressService.LessonState state,
-            AttemptContent contents) {
+            AttemptContent contents,
+            List<RewardBadge> newBadges) {
         Quiz quiz = attempt.getQuiz();
         List<LessonResponses.ReviewedQuestion> reviewed = new ArrayList<>();
         int number = 1;
@@ -414,7 +415,8 @@ public class ClassQuizService {
                 contents.questions().size() - correctCount,
                 reviewed,
                 state.status(),
-                state.activities().size() - state.activitiesDone());
+                state.activities().size() - state.activitiesDone(),
+                newBadges);
     }
 
     private static boolean hasHint(QuizQuestion question) {

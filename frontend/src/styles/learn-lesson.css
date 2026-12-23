@@ -150,28 +150,6 @@
   line-height: var(--line-height-normal);
 }
 
-.learn-done-badges {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.learn-done-badges li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-strong);
-}
-
-.learn-done-badges .icon-glyph {
-  color: var(--text-brand);
-}
-
 @media (forced-colors: active) {
   .learn-stamp-seal {
     border: var(--border-width-thick) solid Highlight;

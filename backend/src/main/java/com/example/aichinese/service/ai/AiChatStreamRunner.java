@@ -46,6 +46,11 @@ public class AiChatStreamRunner {
     /** The generic error event of a stream that failed unexpectedly (the page translates it). */
     private static final String STREAM_FAILED_MESSAGE = "AI chat stream failed. Please try again.";
     private static final int STREAM_CHUNK_SIZE = 24;
+    /**
+     * How often a waiting stream writes an SSE comment, which the page ignores. Tomcat reports a closed connection only
+     * when a write fails, so without one "Stop" would leave the turn running and store it.
+     */
+    private static final long HEARTBEAT_MS = 1_000;
     private static final int MAX_CONCURRENT_STREAMS = 32;
     private static final int MAX_STREAMS_PER_USER = 3;
 
@@ -82,10 +87,30 @@ public class AiChatStreamRunner {
                     releaseSlot(userId);
                 }
             });
+            streamExecutor.execute(() -> watchConnection(emitter, task));
             return emitter;
         } catch (RuntimeException | Error startupFailure) {
             releaseSlot(userId);
             throw startupFailure;
+        }
+    }
+
+    /** Cancels the turn as soon as the learner's side of the stream is gone. */
+    private static void watchConnection(SseEmitter emitter, FutureTask<Void> task) {
+        try {
+            while (true) {
+                Thread.sleep(HEARTBEAT_MS);
+                if (task.isDone()) {
+                    return;
+                }
+                emitter.send(SseEmitter.event().comment("waiting"));
+            }
+        } catch (IOException closed) {
+            task.cancel(true);
+        } catch (IllegalStateException answered) {
+            // The turn completed the stream between the check and the write.
+        } catch (InterruptedException shutdown) {
+            Thread.currentThread().interrupt();
         }
     }
 

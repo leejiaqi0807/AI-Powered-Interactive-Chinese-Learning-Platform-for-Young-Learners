@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.learn.AnswerInsightsResponse;
 import com.example.aichinese.dto.learn.DailyGoalRequest;
+import com.example.aichinese.dto.learn.DailyGoalChangeResponse;
 import com.example.aichinese.dto.learn.DailyGoalResponse;
 import com.example.aichinese.dto.learn.HintDto;
 import com.example.aichinese.dto.learn.ProgressOverviewResponse;
@@ -60,7 +61,7 @@ public class StudentXpController {
     }
 
     @PutMapping("/daily-goal")
-    public ApiResponse<DailyGoalResponse> changeDailyGoal(
+    public ApiResponse<DailyGoalChangeResponse> changeDailyGoal(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @Valid @RequestBody DailyGoalRequest request) {
         return ApiResponse.success("Daily goal saved.", xpService.changeDailyGoal(currentUser, request.dailyGoalXp()));

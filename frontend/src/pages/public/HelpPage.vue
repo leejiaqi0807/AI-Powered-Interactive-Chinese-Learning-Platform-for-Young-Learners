@@ -232,7 +232,7 @@ import { isNetworkError, isWriteOutcomeUnknown, resolveApiError } from '@/utils/
 import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
-import { queryOption } from '@/utils/routeQuery'
+import { firstQueryText, queryOption } from '@/utils/routeQuery'
 import { truncateText } from '@/utils/truncateText'
 
 // The server's limits (VisitorSupportRequest): the fields stop typed and pasted text there.
@@ -357,6 +357,23 @@ watch(
   { immediate: true },
 )
 
+/**
+ * Support's e-mails link here (`/help?request=1046#contact`): the message then starts with that number, so support finds
+ * what it is about. That line alone is neither a message nor a draft.
+ */
+const aboutRequest = computed(() => {
+  const number = firstQueryText(route.query.request)
+  return /^\d{1,9}$/.test(number) ? t('help.aboutRequest', { number }) : ''
+})
+watch(
+  aboutRequest,
+  (line, previous = '') => {
+    if (form.message.trim() === previous) form.message = line && `${line} `
+  },
+  { immediate: true },
+)
+const hasMessage = (value: string) => !['', aboutRequest.value].includes(value.trim())
+
 // The errors are message keys, so an error shown under a field follows a language switch.
 const normalizedEmail = computed(() => normalizeEmail(form.email))
 const { error: emailError, validate: validateEmail } = useFieldCheck(normalizedEmail, (email) => {
@@ -364,7 +381,7 @@ const { error: emailError, validate: validateEmail } = useFieldCheck(normalizedE
   return isValidEmail(email) ? null : 'help.emailInvalid'
 })
 const { error: messageError, validate: validateMessage } = useFieldCheck(toRef(form, 'message'), (value) =>
-  value.trim() ? null : 'help.messageRequired',
+  hasMessage(value) ? null : 'help.messageRequired',
 )
 const hasErrors = computed(() => Boolean(emailError.value || messageError.value))
 // The visitor endpoint has no account owner. A login in another tab must not create a second ticket.
@@ -378,7 +395,7 @@ const sendFailureAttempt = ref(0)
 const receipt = ref<SupportRequestCreated | null>(null)
 const { leaveDialog } = useEditorLeaveGuard(
   (route) => route.name === 'help',
-  computed(() => receipt.value === null && Boolean(form.message.trim())),
+  computed(() => receipt.value === null && hasMessage(form.message)),
 )
 const sendButton = useTemplateRef<HTMLButtonElement>('sendButton')
 const sendAnotherButton = useTemplateRef<HTMLButtonElement>('sendAnotherButton')

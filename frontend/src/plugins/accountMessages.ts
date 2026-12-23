@@ -28,6 +28,7 @@ export const accountMessages = {
     newEmailSame: 'This is already your email. Enter a different one.',
     passwordToConfirm: 'Password',
     passwordPlaceholder: 'Enter your password',
+    forgotPassword: 'Forgot your password?',
     sendLink: 'Send confirmation link',
     emailError: 'The confirmation link was not sent.',
     emailRequestUnconfirmed:
@@ -135,6 +136,7 @@ export const accountMessages = {
     newEmailSame: 'Ini sudah e-mel anda. Masukkan e-mel yang lain.',
     passwordToConfirm: 'Kata laluan',
     passwordPlaceholder: 'Masukkan kata laluan anda',
+    forgotPassword: 'Lupa kata laluan anda?',
     sendLink: 'Hantar pautan pengesahan',
     emailError: 'Pautan pengesahan tidak dihantar.',
     emailRequestUnconfirmed:
@@ -242,6 +244,7 @@ export const accountMessages = {
     newEmailSame: '这已经是你的邮箱，请输入其他邮箱。',
     passwordToConfirm: '密码',
     passwordPlaceholder: '输入你的密码',
+    forgotPassword: '忘记密码？',
     sendLink: '发送确认链接',
     emailError: '确认链接未发送。',
     emailRequestUnconfirmed: '暂时无法确认这次请求。请先到 {email} 查看是否收到链接，再决定是否重新申请。',
@@ -293,7 +296,7 @@ export const accountMessages = {
     sameAsCurrent: '新密码不能与当前密码相同。',
     deviceTitle: '这台设备',
     openAdmin: '进入管理员主页',
-    openLearner: '进入学员主页',
+    openLearner: '进入学习者主页',
     deviceLine: '{os} 上的 {browser}',
     deviceUnknown: '这个浏览器',
     deviceSince: '{device} · {date} 起已登录',

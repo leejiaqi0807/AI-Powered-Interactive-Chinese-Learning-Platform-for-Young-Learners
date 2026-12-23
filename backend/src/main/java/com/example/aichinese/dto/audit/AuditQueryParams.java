@@ -19,6 +19,12 @@ public record AuditQueryParams(
         @Size(max = 100, message = "Choose at most {max} action types.")
         List<@Size(max = MAX_ACTION_TYPE_LENGTH, message = "Action type must not exceed {max} characters.") String>
                 matchedActions,
+        /** AI feature keys whose translated name matches the keyword: provider changes store the key as their target. */
+        @Size(max = 100, message = "Choose at most {max} AI features.")
+        List<@Size(max = MAX_ACTION_TYPE_LENGTH, message = "AI feature must not exceed {max} characters.") String>
+                matchedFeatures,
+        /** True when the keyword matches the translated name of a deleted account, which is stored in English. */
+        Boolean matchesDeletedAccounts,
         @Size(max = MAX_ACTION_TYPE_LENGTH, message = "Action type must not exceed {max} characters.")
         String actionType,
         @Size(max = 200, message = "Actor must not exceed 200 characters.")

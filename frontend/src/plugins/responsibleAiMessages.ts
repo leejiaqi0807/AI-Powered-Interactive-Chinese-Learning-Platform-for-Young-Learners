@@ -22,9 +22,9 @@ export const responsibleAiMessages = {
     // while the handwriting check works), the target (several: dataTargetByFeature, "… or …", and dataPhotoTarget for
     // the handwriting photos), then what each provider does with it.
     dataWhat:
-      'The request uses the text or handwriting photo you submit, plus relevant context such as your level and the lesson topic.',
+      'The request uses the text or handwriting photo you submit, plus relevant context such as earlier messages in the same chat.',
     dataWhatText:
-      'The request uses the text you submit, plus relevant context such as your level and the lesson topic.',
+      'The request uses the text you submit, plus relevant context such as earlier messages in the same chat.',
     dataTarget: 'Requests go from our server to {target}.',
     dataTargetByFeature: 'Depending on the feature, requests go from our server to {target}.',
     dataPhotoTarget: 'Handwriting photos go to {target} only.',
@@ -37,7 +37,7 @@ export const responsibleAiMessages = {
     reportTitle: 'Report an answer',
     reportCopy:
       'Use Report on any AI reply, quiz, story or score: choose a reason and add a note if you like. An admin reads every report and replies in AI Helper › Ask SparkBot › My reports.',
-    disclaimerLabel: 'Shown with every AI answer:',
+    disclaimerLabel: 'Shown in the AI Helper:',
   },
   ms: {
     title: 'Panduan AI Bertanggungjawab',
@@ -55,9 +55,9 @@ export const responsibleAiMessages = {
       'Semakan sebutan dan tulisan tangan memberi anda skor latihan dan maklum balas. XP dan pangkat datang daripada kemajuan pembelajaran anda.',
     dataTitle: 'Apa yang dihantar kepada penyedia AI',
     dataWhat:
-      'Permintaan menggunakan teks atau foto tulisan tangan yang anda hantar, serta maklumat pembelajaran yang berkaitan seperti tahap anda dan topik pelajaran.',
+      'Permintaan menggunakan teks atau foto tulisan tangan yang anda hantar, serta maklumat berkaitan seperti mesej terdahulu dalam sembang yang sama.',
     dataWhatText:
-      'Permintaan menggunakan teks yang anda hantar, serta maklumat pembelajaran yang berkaitan seperti tahap anda dan topik pelajaran.',
+      'Permintaan menggunakan teks yang anda hantar, serta maklumat berkaitan seperti mesej terdahulu dalam sembang yang sama.',
     dataTarget: 'Permintaan dihantar daripada pelayan kami kepada {target}.',
     dataTargetByFeature: 'Bergantung pada ciri, permintaan dihantar daripada pelayan kami kepada {target}.',
     dataPhotoTarget: 'Foto tulisan tangan dihantar kepada {target} sahaja.',
@@ -71,7 +71,7 @@ export const responsibleAiMessages = {
     reportTitle: 'Laporkan jawapan',
     reportCopy:
       'Gunakan Laporkan pada mana-mana balasan, kuiz, cerita atau skor AI: pilih sebab dan tambah nota jika mahu. Pentadbir membaca setiap laporan dan membalas dalam Pembantu AI › Tanya SparkBot › Laporan saya.',
-    disclaimerLabel: 'Dipaparkan bersama setiap jawapan AI:',
+    disclaimerLabel: 'Dipaparkan dalam Pembantu AI:',
   },
   'zh-CN': {
     title: '负责任 AI 指南',
@@ -86,8 +86,8 @@ export const responsibleAiMessages = {
     voiceTitle: '语音、口语和书写',
     voiceCopy: '发音和书写都会提供练习评分和反馈。你的 XP 和段位根据学习进度计算。',
     dataTitle: '哪些内容会发送给 AI 提供方',
-    dataWhat: '请求会使用你提交的文字或手写照片，以及相关学习信息，例如你的水平和课时主题。',
-    dataWhatText: '请求会使用你提交的文字及相关学习信息，例如你的水平和课时主题。',
+    dataWhat: '请求会使用你提交的文字或手写照片，以及相关信息，例如同一对话中较早的消息。',
+    dataWhatText: '请求会使用你提交的文字及相关信息，例如同一对话中较早的消息。',
     dataTarget: '请求由我们的服务器发送到 {target}。',
     dataTargetByFeature: '请求由我们的服务器发送到 {target}，具体取决于所用的功能。',
     dataPhotoTarget: '手写照片只会发送到 {target}。',
@@ -99,6 +99,6 @@ export const responsibleAiMessages = {
     reportTitle: '举报回答',
     reportCopy:
       '任何 AI 回复、测验、故事或评分都可以使用“举报”：选择原因，并可添加备注。管理员会阅读每条举报，并在“AI 助手 › 问 SparkBot › 我的举报”中回复。',
-    disclaimerLabel: '每个 AI 回答都会显示：',
+    disclaimerLabel: 'AI 助手中会显示：',
   },
 } as const

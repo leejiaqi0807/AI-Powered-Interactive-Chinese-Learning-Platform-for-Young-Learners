@@ -47,6 +47,12 @@ public class XiaomeiService {
     private final AiGateway gateway;
     private final XiaomeiMemoryService memory;
 
+    /** The learner has spoken in a live video call ({@link AiGateway#logLiveCall}). */
+    public void liveCall(SecurityUserDetails currentUser) {
+        User user = currentAccount.require(currentUser);
+        gateway.logLiveCall(user, currentUser.getSessionId(), LanguageCodes.forRequest(null, user.getPreferredLanguage()));
+    }
+
     /** Xiaomei's next line to the student's message, with a "more natural" tip when the message needs one. */
     public XiaomeiResponses.Reply reply(SecurityUserDetails currentUser, XiaomeiReplyRequest request) {
         User user = currentAccount.require(currentUser);

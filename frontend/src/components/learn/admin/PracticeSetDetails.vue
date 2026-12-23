@@ -121,7 +121,7 @@ const baseId = useId()
 // In each status the primary action comes last.
 const ACTIONS = {
   PUBLISHED: ['archive', 'unpublish', 'edit'],
-  DRAFT: ['edit', 'publish'],
+  DRAFT: ['archive', 'edit', 'publish'],
   ARCHIVED: ['restore'],
 } as const
 

@@ -267,6 +267,8 @@ public class MistakeService {
                 cleared++;
             } else {
                 mistake.setYourAnswer(given);
+                // Revision asks for no confidence: "You were sure" belonged to the answer this one replaces.
+                mistake.setSureWrong(false);
                 mistake.setStillLearning(false);
                 mistake.setWrongCount(mistake.getWrongCount() + 1);
                 mistake.setLastWrongAt(now);

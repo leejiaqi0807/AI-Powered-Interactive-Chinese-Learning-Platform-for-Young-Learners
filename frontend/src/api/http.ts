@@ -160,8 +160,8 @@ async function postRefresh(): Promise<string | null> {
 }
 
 /**
- * Another tab may have rotated the shared refresh cookie while this request was on its way: the server answers the
- * just-rotated cookie with a plain 401, and the browser holds the new cookie once that tab's response has arrived.
+ * Another tab may have replaced the shared refresh cookie while this request was on its way, by signing in again: the
+ * server refuses the ended session's cookie, and the browser holds the new one once that tab's response has arrived.
  * Only then is the refresh sent once more.
  */
 async function refreshOnce(version: number): Promise<string | null> {

@@ -6,7 +6,7 @@ import type { AccountSettingsResponse } from '@/types/ops'
 import type { UserRole } from '@/types/api'
 import { getAuthSessionVersion, setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
-import { deferred } from '@/test/helpers'
+import { buttonNamed, deferred } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 
 const accountOpsApi = vi.hoisted(() => ({
@@ -28,12 +28,17 @@ const currentRoute = vi.hoisted(() => ({ value: { meta: {} as { roles?: UserRole
 vi.mock('@/api/ops', () => ({ accountOpsApi }))
 vi.mock('@/api/learn', () => ({ xpApi, hintApi }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ ...router, currentRoute }), useRoute: () => currentRoute.value }))
+vi.mock('vue-router', async () => ({
+  RouterLink: (await import('@/test/helpers')).routerLinkStub,
+  useRouter: () => ({ ...router, currentRoute }),
+  useRoute: () => currentRoute.value,
+}))
 
 const authMocks = {
   applySavedName: vi.fn(),
   replaceAccessToken: vi.fn(),
   clearSessionInAllTabs: vi.fn(),
+  setEmailChangePending: vi.fn(),
   logout: vi.fn(),
 }
 
@@ -164,6 +169,13 @@ describe('AccountSettingsPage', () => {
     expect(auth.applySavedName).toHaveBeenCalled()
     expect(xpApi.setDailyGoal).toHaveBeenCalledWith(30)
     expect(wrapper.find('[data-testid="toast"]').text()).toBe('Changes saved.')
+
+    // A lower goal that today's XP already meets pays its bonus at once.
+    xpApi.setDailyGoal.mockResolvedValueOnce({ dailyGoalXp: 10, bonusXp: 5, newBadges: [] })
+    await wrapper.find('[data-testid="account-goal-10"]').trigger('click')
+    await wrapper.find('#account-profile-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="toast"]').text()).toBe('Changes saved. You reached today’s goal: +5 XP.')
   })
 
   it('asks for a name under the field when it is left empty, and keeps Save off until there is one', async () => {
@@ -761,6 +773,27 @@ describe('AccountSettingsPage', () => {
     expect(button().disabled).toBe(false)
   })
 
+  it('leads someone who has forgotten the password to a reset link, from both places that ask for it', async () => {
+    const wrapper = await mountPage()
+    expect(wrapper.findAll('[to="/forgot-password"]')).toHaveLength(1)
+    await buttonNamed(wrapper, 'Change email').trigger('click')
+    expect(wrapper.findAll('[to="/forgot-password"]')).toHaveLength(2)
+  })
+
+  it('says how long the pause lasts after too many wrong passwords', async () => {
+    accountOpsApi.changePassword.mockRejectedValueOnce({
+      response: {
+        status: 429,
+        headers: { 'retry-after': '888' },
+        data: { message: 'You are doing that too often. Please wait a moment and try again.' },
+      },
+    })
+    const wrapper = await mountPage()
+    await submitPasswordChange(wrapper)
+    await flushPromises()
+    expect(wrapper.get('#account-password-form [role="alert"]').text()).toContain('Try again in 15 min.')
+  })
+
   it('takes back what it said about a password field as soon as that field is edited', async () => {
     const wrapper = await mountPage()
     await wrapper.get('#account-currentPassword').setValue('OldPassword1!')
@@ -961,6 +994,33 @@ describe('AccountSettingsPage', () => {
       expect(accountOpsApi.updateProfile).toHaveBeenCalledTimes(first === 'profile' ? 2 : 1)
     },
   )
+
+  it('marks the address as changing for as long as the account has a pending change', async () => {
+    await mountPage()
+    expect(auth.setEmailChangePending).toHaveBeenLastCalledWith(false)
+    accountOpsApi.settings.mockResolvedValueOnce({
+      ...(await accountOpsApi.settings()),
+      pendingEmail: 'new@example.test',
+      pendingChangeId: 9,
+    })
+    await mountPage()
+    expect(auth.setEmailChangePending).toHaveBeenLastCalledWith(true)
+  })
+
+  it('says what a lower goal earned even when the name could not be saved with it', async () => {
+    const wrapper = await mountPage()
+    accountOpsApi.updateProfile.mockRejectedValueOnce({
+      response: { status: 400, data: { message: 'Enter your name.' } },
+    })
+    xpApi.setDailyGoal.mockResolvedValueOnce({ dailyGoalXp: 10, bonusXp: 5, newBadges: ['XP_STARTER'] })
+    await wrapper.get('#account-name').setValue('Amira H.')
+    await wrapper.get('[data-testid="account-goal-10"]').trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="account-save-error"]').text()).toContain(
+      'Daily goal saved. You reached today’s goal: +5 XP. New badge: XP Starter',
+    )
+  })
 
   it('keeps an untouched profile quiet, including submission with Enter', async () => {
     const wrapper = await mountPage()

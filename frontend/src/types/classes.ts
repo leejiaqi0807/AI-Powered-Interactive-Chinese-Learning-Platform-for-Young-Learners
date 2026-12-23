@@ -3,6 +3,7 @@
  * backend). Dates are ISO strings. The admin authoring shapes are in types/adminClasses.ts.
  */
 import type { LessonProgressStatus } from './api'
+import type { BadgeKey } from './learn'
 
 /** Every class lesson has exactly these three activities, in this order. */
 export const CLASS_ACTIVITY_TYPES = ['FLASHCARDS', 'TRACING', 'MATCHING'] as const
@@ -39,6 +40,8 @@ interface LessonPreview {
 
 interface UnitPreview {
   id: number
+  /** Its place in the class. A unit without open lessons is left out, and the others keep their number. */
+  number: number
   title: string
   lessons: LessonPreview[]
 }
@@ -53,10 +56,13 @@ export interface LessonProgressRow {
   title: string
   status: LessonProgressStatus
   available: boolean
+  /** The learner has submitted its quiz: the results stay open after the lesson is withdrawn. */
+  hasResults: boolean
 }
 
 interface UnitProgress {
   id: number
+  number: number
   title: string
   lessonCount: number
   completedCount: number
@@ -287,4 +293,6 @@ export interface QuizResult {
   lessonStatus: LessonProgressStatus
   /** Activities of the lesson still to do before it is completed. */
   activitiesLeft: number
+  /** Badges this submission has just earned; none when the result is read again. */
+  newBadges: BadgeKey[]
 }

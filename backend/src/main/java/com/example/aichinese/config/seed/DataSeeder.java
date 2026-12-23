@@ -1,8 +1,10 @@
 package com.example.aichinese.config.seed;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -21,6 +23,7 @@ import com.example.aichinese.entity.Badge;
 import com.example.aichinese.entity.LearningCategory;
 import com.example.aichinese.entity.Role;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.BadgeRepository;
@@ -50,13 +53,9 @@ import lombok.RequiredArgsConstructor;
 public class DataSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
-    /** Class themes (the "topics" of the class catalogue API). */
-    private static final List<String> LEARNING_CATEGORIES = List.of(
-            "Travel",
-            "Work and career",
-            "Study or exchange",
-            "Daily life",
-            "Personal interest");
+    /** Class themes (the "topics" of the class catalogue API): one for each reason to learn that the setup offers. */
+    private static final List<String> LEARNING_CATEGORIES = Arrays.stream(PlanReason.values())
+            .map(PlanReason::classTheme).filter(Objects::nonNull).toList();
 
     private static final int MIN_ADMIN_PASSWORD_LENGTH = 8;
     private static final Set<String> DISALLOWED_PROD_PASSWORDS = Set.of(

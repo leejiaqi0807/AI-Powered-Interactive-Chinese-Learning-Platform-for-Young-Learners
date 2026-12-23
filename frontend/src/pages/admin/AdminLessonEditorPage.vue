@@ -115,6 +115,7 @@
         @error="onPanelError"
         @deleted="offerQuestionUndo"
         @draft-pending="pendingQuizDraft = $event"
+        @copy="copyLesson"
         @saving="panelSaving = $event"
       />
       <LessonPreviewPanel v-else :editor="livePreview!" :content-route="contentRoute" />
@@ -480,7 +481,8 @@ function applyEditor(next: LessonEditor, keepEdits?: boolean): void {
 watch(editor, (current, previous) => {
   if (!current || current.lessonId !== lessonId.value) return
   if (current.lessonId !== previous?.lessonId) fillContent(current)
-  if (route.query.created) showToast(t('lessonEditor.created'))
+  if (route.query.created)
+    showToast(t(route.query.created === 'copy' ? 'lessonEditor.copy.done' : 'lessonEditor.created'))
 })
 usePageRedirect(() => {
   const current = editor.value
@@ -495,7 +497,9 @@ usePageRedirect(() => {
   }
 })
 
-const pendingAction = ref<'save' | 'publish' | 'discard' | 'archive' | 'restoreLesson' | 'restoreQuestion' | null>(null)
+const pendingAction = ref<
+  'save' | 'publish' | 'discard' | 'archive' | 'restoreLesson' | 'restoreQuestion' | 'copy' | null
+>(null)
 const saving = computed(() => pendingAction.value !== null)
 const saveDraftButton = ref<HTMLButtonElement | null>(null)
 const publishButton = ref<HTMLButtonElement | null>(null)
@@ -530,7 +534,7 @@ const tabHasDraft = computed(() => drawerDirty.value || pendingQuizDraft.value)
 const hasPendingLeaveRisk = computed(
   () => dirty.value || tabHasDraft.value || panelSaving.value || pendingAction.value === 'publish',
 )
-const { leaveDialog, trackSave, askToLeave } = useEditorLeaveGuard(
+const { leaveDialog, leaveTo, trackSave, askToLeave } = useEditorLeaveGuard(
   (target) => isCurrentLessonRoute(target) && (!tabHasDraft.value || normalizedTab(target.params.tab) === tab.value),
   hasPendingLeaveRisk,
 )
@@ -793,6 +797,37 @@ async function restoreLesson(): Promise<void> {
       stillOpen,
     )
   }
+}
+
+// Correcting a quiz that learners have taken: its questions stay locked, so the lesson is copied into a new draft.
+
+const lessonCopy = retryableSubmission()
+
+function copyLesson(): void {
+  if (writePending.value || !editor.value?.editable) return
+  // The copy has the saved lesson only: decide about unsaved edits first.
+  if (hasPendingLeaveRisk.value) askToLeave(() => void openCopy())
+  else void openCopy()
+}
+
+async function openCopy(): Promise<void> {
+  const id = lessonId.value
+  if (id === null || writePending.value) return
+  await runPageAction(
+    'copy',
+    async (isCurrent) => {
+      const copy = await lessonCopy.send(id, (key) => lessonEditorApi.copy(id, key))
+      if (!isCurrent()) return
+      await leaveTo({
+        name: 'admin-lesson',
+        params: { classId: copy.classId, lessonId: copy.lessonId, tab: 'quiz' },
+        query: { created: 'copy' },
+      })
+    },
+    (reason) => {
+      failure.value = { message: () => resolveApiError(reason, t('lessonEditor.copy.error')), retry: copyLesson }
+    },
+  )
 }
 
 // Undo of a deleted question (A3.36)

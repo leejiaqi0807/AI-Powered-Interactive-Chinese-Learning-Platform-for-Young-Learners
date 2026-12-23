@@ -30,6 +30,11 @@ public class LearnQuestion extends BaseEntity {
     @JoinColumn(name = "lesson_id", nullable = false, updatable = false)
     private LearnLesson lesson;
 
+    /** The unit a checkpoint question is about, left out while that unit is not published; null for other lessons. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_unit_id")
+    private LearnUnit sourceUnit;
+
     @Column(name = "position", nullable = false)
     private Integer position;
 

@@ -5,8 +5,8 @@ export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
 }
 
-/** New contact addresses use a dotted domain and nonempty dot-separated parts. */
-const EMAIL_PATTERN = /^[^@.]+(?:\.[^@.]+)*@[^@.]+(?:\.[^@.]+)+$/
+/** New contact addresses use a dotted domain, nonempty dot-separated parts and none of the marks a paste adds. */
+const EMAIL_PATTERN = /^[^@.,;:<>()[\]"\\]+(?:\.[^@.,;:<>()[\]"\\]+)*@[^@.,;:<>()[\]"\\]+(?:\.[^@.,;:<>()[\]"\\]+)+$/
 
 export function isValidEmail(value: string): boolean {
   return isPlausibleAccountEmail(value) && EMAIL_PATTERN.test(value)

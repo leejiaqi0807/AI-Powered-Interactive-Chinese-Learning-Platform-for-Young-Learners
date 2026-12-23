@@ -13,7 +13,7 @@
         ]"
         :class-title="page.summary.title"
         :title="page.summary.title"
-        :meta="page.joined ? joinedFacts : (page.summary.topicName ?? undefined)"
+        :meta="page.joined ? joinedFacts : page.summary.topicName ? classThemeLabel(page.summary.topicName) : undefined"
       >
         <template v-if="page.enrolment && !page.archived" #actions>
           <button class="btn btn-secondary" type="button" data-testid="leave-class" @click="setLeaveOpen(true)">
@@ -51,13 +51,13 @@
 
         <div class="student-class-preview">
           <section
-            v-for="(unit, unitIndex) in page.preview"
+            v-for="unit in page.preview"
             :key="unit.id"
             class="panel student-class-unit"
             :aria-labelledby="`class-unit-${unit.id}`"
           >
             <h2 :id="`class-unit-${unit.id}`" class="card-title">
-              <CjkText :text="t('classes.unitLabel', { number: unitIndex + 1, title: unit.title })" />
+              <CjkText :text="t('classes.unitLabel', { number: unit.number, title: unit.title })" />
             </h2>
             <ol class="row-list">
               <li v-for="lesson in unit.lessons" :key="lesson.id" class="student-class-locked">
@@ -104,29 +104,38 @@
         </section>
 
         <section
-          v-for="(unit, unitIndex) in page.units"
+          v-for="unit in page.units"
           :key="unit.id"
           class="panel student-class-unit"
           :aria-labelledby="`class-unit-${unit.id}`"
         >
           <div class="row-list-copy">
             <h2 :id="`class-unit-${unit.id}`" class="card-title">
-              <CjkText :text="t('classes.unitLabel', { number: unitIndex + 1, title: unit.title })" />
+              <CjkText :text="t('classes.unitLabel', { number: unit.number, title: unit.title })" />
             </h2>
-            <span class="row-list-meta">
+            <span v-if="unit.lessonCount" class="row-list-meta">
               {{ t('studentClasses.classPage.unitFacts', { done: unit.completedCount, total: unit.lessonCount }) }}
             </span>
           </div>
           <ol class="row-list student-class-lessons">
             <li v-for="lesson in unit.lessons" :key="lesson.id">
               <RouterLink
-                v-if="lesson.available"
+                v-if="lesson.available || lesson.hasResults"
                 class="student-class-lesson"
                 :to="classLessonRoute(page.summary.id, lesson.id)"
-                :title="t('studentClasses.classPage.openLesson', { title: lesson.title })"
+                :title="
+                  t(lesson.available ? 'studentClasses.classPage.openLesson' : 'studentClasses.classPage.openResults', {
+                    title: lesson.title,
+                  })
+                "
               >
                 <strong class="row-list-title student-class-lesson-title"><CjkText :text="lesson.title" /></strong>
-                <StatusPill :label="t(`studentClasses.lessonState.${lesson.status}`)" :tone="stateTone(lesson)" />
+                <StatusPill
+                  v-if="lesson.available"
+                  :label="t(`studentClasses.lessonState.${lesson.status}`)"
+                  :tone="stateTone(lesson)"
+                />
+                <StatusPill v-else :label="t('studentClasses.lessonState.resultsOnly')" tone="outline" />
                 <IconGlyph class="class-row-chevron" name="chevronRight" :size="16" />
               </RouterLink>
               <div v-else class="student-class-lesson is-unavailable">
@@ -197,6 +206,7 @@ import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { LessonProgressRow } from '@/types/classes'
 import { catalogueQuery, classLessonRoute, studyFacts } from '@/utils/classes'
+import { classThemeLabel } from '@/utils/classThemes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
@@ -327,7 +337,8 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
       await resource.reload()
       if (!isCurrent()) return
       if (resource.error.value || !page.value) {
-        membershipCheckFailed.value = true
+        // "Not found" is an answer: the class has left the catalogue in the meantime.
+        membershipCheckFailed.value = resource.errorStatus.value !== 404
         setLeaveOpen(false)
         page.value = null
         return

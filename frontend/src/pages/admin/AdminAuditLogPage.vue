@@ -151,7 +151,7 @@
                 <td>
                   <span class="admin-cell-title">
                     <strong>{{ auditActionLabel(t, entry.actionType) }}</strong>
-                    <span v-if="entry.targetLabel">{{ entry.targetLabel }}</span>
+                    <span v-if="entry.targetLabel">{{ auditTargetLabel(t, entry) }}</span>
                   </span>
                 </td>
                 <td>
@@ -159,7 +159,7 @@
                 </td>
                 <td>
                   <span class="admin-cell-title">
-                    <strong>{{ entry.actorName ?? entry.actorEmail ?? t('adminAudit.systemActor') }}</strong>
+                    <strong>{{ auditActorName(t, entry) ?? t('adminAudit.systemActor') }}</strong>
                     <span v-if="entry.actorName && entry.actorEmail">{{ entry.actorEmail }}</span>
                   </span>
                 </td>
@@ -236,7 +236,13 @@ import { adminAuditMessages } from '@/plugins/adminAuditMessages'
 import { auditActionMessages } from '@/plugins/auditActionMessages'
 import type { PageResponse } from '@/types/api'
 import type { AuditEntry } from '@/types/ops'
-import { auditActionLabel, auditCategoryLabel } from '@/utils/auditActions'
+import {
+  auditActionLabel,
+  auditActorName,
+  auditCategoryLabel,
+  auditTargetLabel,
+  matchingAuditCodes,
+} from '@/utils/auditActions'
 import { formatDateTime, formatNumber, isoDay, parseDate } from '@/utils/format'
 import { firstQueryText, pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import { parseRecordId } from '@/utils/recordId'
@@ -314,20 +320,19 @@ const rangeError = computed(() => {
 })
 const hasRangeError = computed(() => rangeError.value !== null)
 
-const matchedActions = computed(() => {
+const matchedActions = computed(() => matchingAuditCodes(t, 'action', keyword.value, locale.value))
+const matchedFeatures = computed(() => matchingAuditCodes(t, 'aiFeature', keyword.value, locale.value))
+const matchesDeletedAccounts = computed(() => {
   const text = keyword.value.trim().toLocaleLowerCase(locale.value)
-  if (!text) return undefined
-  return (
-    Object.keys(auditActionMessages.en.action)
-      .filter((code) => auditActionLabel(t, code).toLocaleLowerCase(locale.value).includes(text))
-      .join(',') || undefined
-  )
+  return Boolean(text) && t('common.deletedAccount').toLocaleLowerCase(locale.value).includes(text)
 })
 
 function filters() {
   return {
     keyword: keyword.value || undefined,
     matchedActions: matchedActions.value,
+    matchedFeatures: matchedFeatures.value,
+    matchesDeletedAccounts: matchesDeletedAccounts.value || undefined,
     actionType: action.value || undefined,
     actor: actor.value || undefined,
     from: validFrom.value || undefined,
@@ -358,7 +363,18 @@ function writeAddress(extra: LocationQueryRaw = {}): void {
 }
 
 const restoreFilters = usePageFilters(
-  [keyword, actor, validFrom, validTo, action, userId, hasRangeError, matchedActions],
+  [
+    keyword,
+    actor,
+    validFrom,
+    validTo,
+    action,
+    userId,
+    hasRangeError,
+    matchedActions,
+    matchedFeatures,
+    matchesDeletedAccounts,
+  ],
   page,
   log,
   {
