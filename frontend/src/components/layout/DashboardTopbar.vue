@@ -26,6 +26,7 @@
         :aria-label="notificationAriaLabel"
         :title="notificationAriaLabel"
         data-testid="topbar-notifications"
+        @click="route.path === notificationsPath && refreshNotifications()"
       >
         <IconGlyph name="bell" />
         <span v-if="notificationCount > 0" class="topbar-notification-badge" aria-hidden="true">{{
@@ -57,6 +58,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
 import PortraitAvatar from '@/components/common/PortraitAvatar.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { refreshNotifications } from '@/composables/useProgressRefresh'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { activeNavItem } from '@/config/navigation'
 import { dashboardMessages } from '@/plugins/dashboardMessages'

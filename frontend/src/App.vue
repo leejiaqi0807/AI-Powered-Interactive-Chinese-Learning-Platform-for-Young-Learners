@@ -18,6 +18,7 @@
     />
   </main>
   <RouterView v-else :key="route.meta.roles?.length ? auth.currentUser?.id : undefined" />
+  <AppToast :message="toast" :action="toastAction" />
 </template>
 
 <script setup lang="ts">
@@ -25,7 +26,9 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 
+import AppToast from '@/components/common/AppToast.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import { useToast } from '@/composables/useToast'
 import { applyDocumentTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
 
@@ -43,10 +46,29 @@ const workspaceClosed = computed(() => {
 // A failed initial lazy import leaves no layout to display an error. A later navigation can still use the current page.
 const initialRouteFailed = ref(false)
 onBeforeUnmount(
-  router.onError(() => {
-    if (router.currentRoute.value === START_LOCATION) initialRouteFailed.value = true
+  router.onError((_error, to) => {
+    if (router.currentRoute.value === START_LOCATION) {
+      initialRouteFailed.value = true
+      return
+    }
+    // A link only navigates, so nobody else says that its page could not be loaded (buttons use openPage).
+    const href = new URL(router.resolve(to.redirectedFrom?.fullPath ?? to.fullPath).href, window.location.origin).href
+    if (href !== clickedLink) return
+    showToast(
+      { text: t('common.openPageError'), tone: 'error' },
+      // A fresh document fetches the page again, also after a new version replaced its files.
+      { label: t('common.retry'), run: () => window.location.assign(href) },
+    )
   }),
 )
+
+const { toast, toastAction, showToast } = useToast()
+let clickedLink: string | undefined
+function rememberLink({ target }: MouseEvent): void {
+  clickedLink = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]')?.href : undefined
+}
+window.addEventListener('click', rememberLink, true)
+onBeforeUnmount(() => window.removeEventListener('click', rememberLink, true))
 
 function reloadPage(): void {
   // Reload the same document (including the intended destination) to retry cached failed imports.

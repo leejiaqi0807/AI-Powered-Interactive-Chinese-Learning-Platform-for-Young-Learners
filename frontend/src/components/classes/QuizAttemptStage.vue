@@ -161,7 +161,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
-import { useQuizAttempt } from '@/components/classes/useQuizAttempt'
+import { attemptOutdated, useQuizAttempt } from '@/components/classes/useQuizAttempt'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
@@ -173,10 +173,12 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { QuizResult, QuizSession } from '@/types/classes'
+import { hasServerMessage } from '@/utils/apiError'
 import { isTypedQuestion } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
 import { isPlainKey, useQuestionShortcuts } from '@/utils/questionShortcut'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /** A question that already says what to do ("Listen, then choose the phrase you hear.") needs no second line. */
 const SAYS_WHAT_TO_DO = /\b(choose|pick|select|type|write)\b/i
@@ -217,7 +219,7 @@ const hintLoadingIds = reactive(new Set<number>())
 const reportedHintIds = reactive(new Set<number>())
 const { failure: hintFailure, error: hintError } = useRequestFailure()
 const { failure: submitFailure, error: submitError, errorStatus: submitStatus } = useRequestFailure()
-const submitConflict = computed(() => submitStatus.value === 409)
+const submitConflict = computed(() => attemptOutdated(submitStatus.value))
 const account = getAuthSessionVersion()
 let active = true
 let audio: HTMLAudioElement | null = null
@@ -427,7 +429,8 @@ async function showHint(questionId: number): Promise<void> {
     if (!ownsAttempt() || props.leaving) return
     hints.value[questionId] = hint.hint
   } catch (reason) {
-    if (ownsAttempt() && !props.leaving && question.value?.id === questionId && !isAnswered(questionId)) {
+    if (ownsAttempt() && !props.leaving && isGone(reason)) emit('failure', { reason })
+    else if (ownsAttempt() && !props.leaving && question.value?.id === questionId && !isAnswered(questionId)) {
       hintFailure.value = { reason, fallback: () => t('classPlayer.hint.error') }
     }
   } finally {
@@ -458,6 +461,14 @@ async function playAudio(): Promise<void> {
   }
 }
 
+/** An attempt discarded elsewhere has nothing left to submit: the page closes it. */
+const isGone = (reason: unknown): boolean => hasServerMessage(reason, SERVER_MESSAGE.QUIZ_ATTEMPT_GONE)
+
+function showSubmitFailure(failure: RequestFailure): void {
+  if (isGone(failure.reason)) emit('failure', failure)
+  else submitFailure.value = failure
+}
+
 async function submit(): Promise<void> {
   if (busy.value || remaining.value > 0 || !ownsAttempt()) return
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
@@ -470,7 +481,7 @@ async function submit(): Promise<void> {
     const flushed = await flushTypedAnswers()
     if (!ownsAttempt()) return
     if (!flushed.ok) {
-      submitFailure.value = flushed.failure ?? { reason: null, fallback: () => t('classPlayer.quiz.saveError') }
+      showSubmitFailure(flushed.failure ?? { reason: null, fallback: () => t('classPlayer.quiz.saveError') })
       return
     }
     const next = await studentClassesApi.submitQuiz(props.session.attemptId, expectedAnswers())
@@ -479,7 +490,7 @@ async function submit(): Promise<void> {
     stopTimersAndAudio()
     emit('submitted', next)
   } catch (reason) {
-    if (ownsAttempt()) submitFailure.value = { reason, fallback: () => t('classPlayer.quiz.submitError') }
+    if (ownsAttempt()) showSubmitFailure({ reason, fallback: () => t('classPlayer.quiz.submitError') })
   } finally {
     if (ownsAttempt()) {
       submitting.value = false

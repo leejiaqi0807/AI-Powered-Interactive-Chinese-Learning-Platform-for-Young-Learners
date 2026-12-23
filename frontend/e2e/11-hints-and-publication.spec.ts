@@ -31,9 +31,10 @@ test('on-request hints reach lesson, practice, revision, class matching and quiz
   await expect(report).toBeHidden()
   await expect(page.getByTestId('hint-report')).toBeDisabled()
   await requestHint('quiz/1', true)
-  // The delete succeeds but the lesson cannot be downloaded on the first navigation.
+  // The delete succeeds but the lesson cannot be downloaded. Some browsers fetch a failed module a second time.
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/assets/StudentClassLessonPage-*.js', (route) => route.abort('connectionreset'), { times: 1 })
+  const lessonDownload = '**/assets/StudentClassLessonPage-*.js'
+  await page.route(lessonDownload, (route) => route.abort('connectionreset'))
   const deletes: string[] = []
   page.on('request', (r) => {
     if (r.method() === 'DELETE' && r.url().includes('/quiz-attempts/')) deletes.push(r.url())
@@ -42,6 +43,7 @@ test('on-request hints reach lesson, practice, revision, class matching and quiz
   await page.getByRole('button', { name: 'Discard attempt', exact: true }).click()
   const link = page.getByTestId('quiz-discarded').getByRole('link')
   await expect(link).toHaveAttribute('href', '/student/classes/1/lessons/1')
+  await page.unroute(lessonDownload)
   await link.click()
   await expect(page).toHaveURL(/\/classes\/1\/lessons\/1$/)
   await expect(page.getByRole('region', { name: 'Lesson quiz' })).toBeVisible()

@@ -145,6 +145,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.aiProviders[0]").value("openai"))
                 .andExpect(jsonPath("$.data.aiProviders", hasSize(1)))
                 .andExpect(jsonPath("$.data.textConversationAvailable").value(false))
+                .andExpect(jsonPath("$.data.learningPlanAvailable").value(false))
                 .andExpect(jsonPath("$.data.handwritingProvider").value(nullValue()))
                 .andExpect(jsonPath("$.data.pronunciationAvailable").value(false))
                 .andExpect(jsonPath("$.data.liveVideoDeploymentId").doesNotExist());
@@ -376,6 +377,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         // The privacy pages follow both the handwriting check and Xiaomei's independent text route.
         mockMvc.perform(get("/api/v1/public/platform-settings"))
                 .andExpect(jsonPath("$.data.textConversationAvailable").value(true))
+                .andExpect(jsonPath("$.data.learningPlanAvailable").value(true))
                 .andExpect(jsonPath("$.data.handwritingProvider").value("openai"));
 
         // A text-only provider leaves the handwriting check as it was.
@@ -403,7 +405,14 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         String admin = api.adminToken();
         mockMvc.perform(api.authGet(PROVIDERS, admin))
                 .andExpect(jsonPath("$.data.features[0].status.problem").value("KEY_UNREADABLE"))
+                .andExpect(jsonPath("$.data.features[0].secretUnreadable").value(true))
                 .andExpect(jsonPath("$.data.features[0].apiKeySet").value(true));
+        // Switched off, the status names another problem. The card must still not offer to keep that key.
+        jdbc.update("update ai_feature_configs set source = 'OFF' where feature = 'CHAT_TUTOR'");
+        mockMvc.perform(api.authGet(PROVIDERS, admin))
+                .andExpect(jsonPath("$.data.features[0].status.problem").value("OFF"))
+                .andExpect(jsonPath("$.data.features[0].secretUnreadable").value(true));
+        jdbc.update("update ai_feature_configs set source = 'CUSTOM' where feature = 'CHAT_TUTOR'");
         mockMvc.perform(save(admin, "CHAT_TUTOR", 1, Map.of("source", "CUSTOM", "provider", "openai")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.apiKey[0]")

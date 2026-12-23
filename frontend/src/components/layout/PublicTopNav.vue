@@ -18,12 +18,12 @@
       <div class="public-nav-actions">
         <LanguageSwitcher class="public-languages" />
         <div class="public-nav-account">
-          <RouterLink v-if="!auth.isAuthenticated" class="public-sign-in" to="/auth">
+          <RouterLink v-if="!auth.isAuthenticated" class="public-sign-in" :to="{ path: '/auth', query: returnQuery }">
             {{ t('common.signIn') }}
           </RouterLink>
           <RouterLink
             class="btn public-nav-cta"
-            :to="auth.isAuthenticated ? homePath : { path: '/auth', query: { tab: 'register' } }"
+            :to="auth.isAuthenticated ? homePath : { path: '/auth', query: { tab: 'register', ...returnQuery } }"
           >
             {{ auth.isAuthenticated ? t('shell.openMyHome') : t('shell.createAccount') }}
             <IconGlyph name="chevronRight" :size="16" />
@@ -52,6 +52,11 @@ const auth = useAuthStore()
 const { t } = useI18n()
 
 const homePath = computed(() => defaultRouteForRole(auth.activeRole))
+
+/** From a class, signing in or up leads to that class in the learner's workspace, where they join it. */
+const returnQuery = computed(() =>
+  route.name === 'class-detail' ? { redirect: `/student/classes/${String(route.params.classId)}` } : {},
+)
 
 const items = computed(() =>
   publicNav.map((item) => ({ label: t(item.labelKey), to: item.to, active: isNavItemActive(item.to, route) })),

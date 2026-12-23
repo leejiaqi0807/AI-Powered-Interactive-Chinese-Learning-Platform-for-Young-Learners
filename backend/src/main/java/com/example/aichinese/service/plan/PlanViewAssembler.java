@@ -33,6 +33,7 @@ import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanFocus;
 import com.example.aichinese.entity.enums.PlanGoal;
+import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.AiUsageLogRepository;
@@ -122,7 +123,7 @@ class PlanViewAssembler {
         return new PlanResponses.Plan(
                 plan.getId(),
                 plan.isAiAssisted(),
-                new PlanResponses.Goal(plan.getGoalTitle(), plan.getGoalSummary(), goal.reason(), goal.reasonText(),
+                new PlanResponses.Goal(goalTitle(plan), plan.getGoalSummary(), goal.reason(), goal.reasonText(),
                         goal.picks(), goal.effectiveGoals(), goal.ownWords(), goal.deadline(), goal.focus(),
                         PlanCodec.lines(plan.getWorkOn())),
                 new PlanResponses.Level(plan.getPlacedLevel(), plan.getTargetLevel(),
@@ -149,7 +150,7 @@ class PlanViewAssembler {
      * Whether a new goal would find no lesson ({@link PlanComposer#pathFinished}). Only asked once the path is done; the
      * levels before the plan's start are optional review and may still have lessons.
      */
-    private boolean pathFinished(StudentProfile student, LearningPlan plan, Live live) {
+    boolean pathFinished(StudentProfile student, LearningPlan plan, Live live) {
         if (live.path().levels().stream().filter(level -> !level.optionalReview()).flatMap(level -> level.units().stream())
                 .anyMatch(unit -> unit.lessonCount() > 0 && unit.state() != UnitState.DONE)) {
             return false;
@@ -174,6 +175,12 @@ class PlanViewAssembler {
         return optional.size() > 1 && optional.stream().anyMatch(step -> picked.equals(step.refId())) ? picked : null;
     }
 
+    /** SparkBot's title, or the learner's own words for "Something else", which names no goal. Null: the page names the reason. */
+    private static String goalTitle(LearningPlan plan) {
+        return plan.getGoalTitle() == null && plan.getReason() == PlanReason.OTHER
+                ? plan.getReasonText() : plan.getGoalTitle();
+    }
+
     // At a glance
 
     PlanResponses.Summary summary(StudentProfile student, LearningPlan plan, Live live) {
@@ -190,7 +197,7 @@ class PlanViewAssembler {
         PlanResponses.Milestone milestone = milestone(plan, steps, live.today());
         return new PlanResponses.Summary(
                 plan.getId(),
-                plan.getGoalTitle(),
+                goalTitle(plan),
                 plan.getReason(),
                 plan.getDeadline(),
                 milestone == null ? null : milestone.date(),

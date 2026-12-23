@@ -43,6 +43,11 @@ export function refreshPlatformDay(): void {
   changes.day.value += 1
 }
 
+/** The bell, clicked on the notifications page itself: there is no page to open, only the latest feed to read. */
+export function refreshNotifications(): void {
+  changes.notifications.value += 1
+}
+
 /** A long absence can hide updates from another device, even without a storage event. */
 export function useDashboardResume(active: () => boolean): void {
   let hiddenAt: number | undefined

@@ -70,6 +70,12 @@
       </component>
     </KeepAlive>
 
+    <ConfirmDialog
+      v-bind="leaveDialog"
+      :message="t('aiHelper.leaveChatMessage')"
+      :confirm-label="t('aiHelper.leaveChatConfirm')"
+      :cancel-label="t('aiHelper.keepTalking')"
+    />
     <AppToast :message="toast" :action="toastAction" />
   </div>
 </template>
@@ -88,9 +94,11 @@ import AiTalkTab from '@/components/ai/AiTalkTab.vue'
 import AiVoiceTab from '@/components/ai/AiVoiceTab.vue'
 import type { AiBlockedReason } from '@/components/ai/aiHelper'
 import AppToast from '@/components/common/AppToast.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import RouteTabs, { type RouteTab } from '@/components/common/RouteTabs.vue'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
@@ -108,7 +116,8 @@ import { firstQueryText } from '@/utils/routeQuery'
  * story, voice) and keeps its state while the learner switches. The tab row holds "Practice only · no XP", and today's
  * request count once the daily limit is reached; My reports is the rail of Ask SparkBot. When the mode's AI feature is
  * unavailable (each is configured on its own) or the limit is reached, one line says so (live calls use their own
- * service) and points to Practice, which works without AI. The page's toast confirms what a mode did, with its Undo.
+ * service) and points to Practice, which works without AI. Leaving in the middle of a chat with Xiaomei asks first. The
+ * page's toast confirms what a mode did, with its Undo.
  */
 const { t, locale } = useLocalMessages({ aiHelper: aiHelperMessages })
 const route = useRoute()
@@ -133,6 +142,14 @@ const statusResource = useResource(aiHelperApi.status)
 onDataChange(['ai', 'day', 'resume'], statusResource.reload)
 const status = statusResource.data
 const reportRevision = ref(0)
+// The chat with Xiaomei lives on this page only, whichever tab is open: leaving AI Helper ends it without a summary.
+const chatting = ref(false)
+const { leaveDialog } = useEditorLeaveGuard(
+  (target) => target.name === 'student-ai',
+  chatting,
+  undefined,
+  () => t('aiHelper.leaveChatTitle'),
+)
 // The live call's Tavus deployment, as the server names it (null while live video is off).
 const {
   liveVideoDeploymentId: tavusDeploymentId,
@@ -206,9 +223,9 @@ const tabProps = computed(() => {
 
 /**
  * A request refreshes today's count; a report refreshes My reports and says where the answer will appear; a mode's own
- * confirmation ("Check deleted.") goes to the toast with its Undo.
+ * confirmation ("Check deleted.") goes to the toast with its Undo. Talk also says while its chat would be lost.
  */
-const tabListeners = {
+const sharedListeners = {
   used: () => {
     notifyOtherTabs('ai')
     void statusResource.reload()
@@ -220,6 +237,13 @@ const tabListeners = {
   },
   toast: showToast,
 }
+const talkListeners = {
+  ...sharedListeners,
+  chatting: (unfinished: boolean) => {
+    chatting.value = unfinished
+  },
+}
+const tabListeners = computed(() => (tab.value === 'talk' ? talkListeners : sharedListeners))
 
 const tabs = computed<RouteTab[]>(() =>
   Object.entries(TABS).map(([key, info]) => ({

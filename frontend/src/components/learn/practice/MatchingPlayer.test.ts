@@ -322,6 +322,23 @@ describe('MatchingPlayer', () => {
     expect(wrapper.find('[data-testid="hint-show"]').exists()).toBe(false)
   })
 
+  it('asks again for the word whose hint was lost, not for the one picked since', async () => {
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST', perSet: 3 }))
+    api.hint
+      .mockRejectedValueOnce({ request: {} })
+      .mockResolvedValueOnce(hintStep({ kind: 'PAIR', words: ['妈妈', 'mum'], ruledOut: [] }))
+    const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
+    await wrapper.get('[data-testid="hint-show"]').trigger('click')
+    await flushPromises()
+    await tile(wrapper, 'word-2').trigger('click')
+    await wrapper.get('[data-testid="hint-show"]').trigger('click')
+    await flushPromises()
+    // The server gives the board's one hint again only for the word it was given for.
+    expect(api.hint.mock.calls.map((call) => call[2])).toEqual(['1', '1'])
+    expect(wrapper.find('[data-testid="hint-card"]').exists()).toBe(true)
+    expect(tile(wrapper, 'word-1').attributes('aria-pressed')).toBe('true')
+  })
+
   it('offers one hint for the first unmatched word and waits for a pending hint before checking', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST', perSet: 3 }))
     const step = deferred<ReturnType<typeof hintStep>>()

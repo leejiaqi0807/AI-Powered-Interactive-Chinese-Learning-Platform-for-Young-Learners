@@ -75,7 +75,7 @@
           </template>
           <template #end>
             <RouterLink
-              v-if="play.next"
+              v-if="play.next && !completesLesson"
               class="btn btn-primary btn-lg"
               :to="classActivityRoute(play.classId, play.lessonId, play.next)"
             >
@@ -136,14 +136,14 @@ import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs } from '@/composables/useProgressRefresh'
+import { notifyOtherTabs, receiveProgressChange } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { CLASS_ACTIVITY_TYPES, type ActivityOutcome } from '@/types/classes'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { classActivityRoute, classLessonRoute } from '@/utils/classes'
+import { activityOutdated, classActivityRoute, classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatList, ratioPercent } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
@@ -162,7 +162,7 @@ const { failure, error: saveError } = useRequestFailure((reason) =>
   resolveApiError(reason, t('classPlayer.activity.saveError')),
 )
 const actionError = computed(() => matchingError.value ?? saveError.value)
-const stale = computed(() => hasServerMessage(failure.value?.reason, SERVER_MESSAGE.ACTIVITY_CHANGED))
+const stale = computed(() => activityOutdated(failure.value?.reason))
 const submission = retryableSubmission()
 const session = getAuthSessionVersion()
 
@@ -275,7 +275,11 @@ async function complete(): Promise<void> {
     const result = await submission.send([current.type, current.id, current.revision], (id) =>
       studentClassesApi.completeActivity(current.type, current.id, current.revision, id),
     )
-    if (session === getAuthSessionVersion()) notifyOtherTabs('study')
+    if (session === getAuthSessionVersion()) {
+      notifyOtherTabs('study')
+      // Left while it was saving: the page now open may have loaded before the save.
+      if (!isCurrent()) receiveProgressChange('study')
+    }
     if (isCurrent()) finished(result)
   } catch (reason) {
     if (!isCurrent()) return

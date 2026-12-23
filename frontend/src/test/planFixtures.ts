@@ -191,7 +191,7 @@ export function homeView(overrides: Partial<HomeView> = {}): HomeView {
     firstTime: false,
     hasPublishedLessons: true,
     textConversationAvailable: true,
-    email: { email: 'student@fyp.local', confirmed: true, deliveryAvailable: true },
+    email: { email: 'student@fyp.local', confirmed: true, deliveryAvailable: true, linkOpen: false },
     setupState: 'COMPLETED',
     next: {
       lessonId: 103,

@@ -9,6 +9,7 @@ import {
   refreshAccessToken,
   requireCurrentSession,
   setAccessToken,
+  withSessionCookie,
 } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import { authApi } from '@/api/services'
@@ -141,15 +142,33 @@ export const useAuthStore = defineStore('auth', () => {
     return restoreSession()
   }
 
+  /**
+   * Tells whether another tab signed in after this call: the shared cookie is then that session's, and the server's
+   * answer to a sign-out would clear it.
+   */
+  function watchSignIns(): () => boolean {
+    const latest = safeGetItem(storageKeys.signInMarker)
+    return () => safeGetItem(storageKeys.signInMarker) !== latest
+  }
+
   async function login(email: string, password: string, keepSignedIn: boolean): Promise<void> {
     clearSession()
     let version = getAuthSessionVersion()
     loading.value = true
     let tokenIssued = false
-    const previousAnnouncement = safeGetItem(storageKeys.sessionOwner)
+    let superseded = () => false
+    let previousAnnouncement = safeGetItem(storageKeys.sessionOwner)
 
     try {
-      const response = await authApi.login({ email, password, keepSignedIn })
+      const response = await withSessionCookie(async () => {
+        requireCurrentSession(version)
+        const session = await authApi.login({ email, password, keepSignedIn })
+        safeSetItem(storageKeys.signInMarker, `${Date.now()}-${Math.random()}`)
+        superseded = watchSignIns()
+        // A sign-out in another tab that came before this answer did not touch the cookie the answer set.
+        previousAnnouncement = safeGetItem(storageKeys.sessionOwner)
+        return session
+      })
       requireCurrentSession(version)
       setAccessToken(response.token)
       tokenIssued = true
@@ -173,9 +192,11 @@ export const useAuthStore = defineStore('auth', () => {
       requireCurrentSession(version)
       // A failed profile load leaves this sign-in incomplete. Mark it signed out before attempting server cleanup
       // so a lost connection cannot restore it on reload. A newer sign-in in another tab owns the shared cookie.
-      if (tokenIssued && safeGetItem(storageKeys.sessionOwner) === previousAnnouncement) {
+      if (tokenIssued && !superseded() && safeGetItem(storageKeys.sessionOwner) === previousAnnouncement) {
         announceSessionOwner(null)
-        await authApi.logout().catch(() => undefined)
+        await withSessionCookie(async () => {
+          if (!superseded()) await authApi.logout()
+        }).catch(() => undefined)
         requireCurrentSession(version)
       }
       clearSession()
@@ -252,16 +273,20 @@ export const useAuthStore = defineStore('auth', () => {
     return (await refreshAccessToken(undefined, { fresh: true })) !== null
   }
 
-  async function requestServerLogout(generation: number): Promise<void> {
+  async function requestServerLogout(generation: number, superseded: () => boolean): Promise<void> {
     const sentToken = getAccessToken()
+    const send = () =>
+      withSessionCookie(async () => {
+        if (generation === sessionGeneration && !superseded()) await authApi.logout()
+      })
     try {
-      await authApi.logout()
+      await send()
     } catch (error) {
       // An expired access token may still have a live refresh cookie. Retry once to revoke it.
       if (apiErrorStatus(error) !== 401 || generation !== sessionGeneration) return
       const refreshed = await refreshAccessToken(sentToken ? bearer(sentToken) : null).catch(() => null)
       if (!refreshed || generation !== sessionGeneration) return
-      await authApi.logout().catch(() => undefined)
+      await send().catch(() => undefined)
     }
   }
 
@@ -269,13 +294,15 @@ export const useAuthStore = defineStore('auth', () => {
     const version = getAuthSessionVersion()
     const generation = sessionGeneration
     const signingOutUserId = currentUser.value?.id ?? null
+    // Another tab signed in after the user chose to sign out here: only this tab leaves its own session.
+    const superseded = watchSignIns()
 
     const hasSession = () => isAuthenticated.value || getAccessToken() !== null
     if (hasSession()) {
-      await requestServerLogout(generation)
+      await requestServerLogout(generation, superseded)
       // An in-place password change rotated the token without switching sessions: revoke the rotated session too.
       if (generation === sessionGeneration && version !== getAuthSessionVersion() && hasSession()) {
-        await requestServerLogout(generation)
+        await requestServerLogout(generation, superseded)
       }
     }
 
@@ -285,8 +312,9 @@ export const useAuthStore = defineStore('auth', () => {
       return false
     }
     // Whether the session ended here or expired concurrently (without a new sign-in starting), honour the explicit
-    // sign-out by clearing the remembered email and notifying other tabs unless another tab claimed another account.
-    forgetSignedOutAccount(signingOutUserId)
+    // sign-out by clearing the remembered email and notifying other tabs unless another tab signed in meanwhile.
+    if (superseded()) endedSessionEmail.value = null
+    else forgetSignedOutAccount(signingOutUserId)
     return true
   }
 

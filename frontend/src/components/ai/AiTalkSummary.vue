@@ -91,32 +91,12 @@
           said to be nothing when the chat could only be ended for it. -->
         <section
           v-if="memory && (memory.length || forgotOne || (error && !loading))"
-          ref="memorySectionRef"
           class="ai-summary-section"
           :aria-labelledby="`${baseId}-memory`"
           data-testid="ai-summary-memory"
         >
-          <h3 :id="`${baseId}-memory`" ref="memoryTitleRef" class="card-title" tabindex="-1">
-            {{ t('aiHelper.memoryTitle') }}
-          </h3>
-          <ul v-if="memory.length" class="row-list">
-            <li v-for="note in memory" :key="note.id" data-testid="ai-memory-note">
-              <span class="row-list-copy">{{ noteText(note) }}</span>
-              <span class="row-list-actions">
-                <button
-                  class="btn btn-secondary btn-sm"
-                  type="button"
-                  :aria-label="t('aiHelper.memoryForgetLabel', { note: noteText(note) })"
-                  @click="forget(note)"
-                >
-                  {{ t('aiHelper.memoryForget') }}
-                </button>
-              </span>
-            </li>
-          </ul>
-          <p v-else class="field-hint">{{ t('aiHelper.memoryEmpty') }}</p>
-          <p v-if="memoryError" class="field-error" role="alert">{{ memoryError }}</p>
-          <p class="field-hint">{{ t('aiHelper.memoryFootnote') }}</p>
+          <h3 :id="`${baseId}-memory`" class="card-title">{{ t('aiHelper.memoryTitle') }}</h3>
+          <AiMemoryNotes :memory="memory" :error="memoryError" @forget="forget" />
         </section>
         <section class="ai-summary-section" :aria-labelledby="`${baseId}-conversation`">
           <h3 :id="`${baseId}-conversation`" class="card-title">{{ t('aiHelper.conversation') }}</h3>
@@ -154,16 +134,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import { goalTitle } from '@/components/plan/planFormat'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { aiTalkBundle } from '@/plugins/aiTalkMessages'
-import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import type { XiaomeiMemoryNote, XiaomeiSummary } from '@/types/ai'
 
+import AiMemoryNotes from './AiMemoryNotes.vue'
 import AiNotice from './AiNotice.vue'
 import AiResultLabel from './AiResultLabel.vue'
 import XiaomeiAvatar from './XiaomeiAvatar.vue'
@@ -194,35 +173,18 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ talkAgain: []; retry: []; report: []; forget: [note: XiaomeiMemoryNote] }>()
 
-const { t } = useLocalMessages({ aiHelper: aiTalkBundle, plan: planSummaryMessages })
+const { t } = useLocalMessages({ aiHelper: aiTalkBundle })
 const baseId = useId()
 const { canSpeak: canListen, speak } = useMandarinReadAloud()
 const tips = computed(() => summaryNaturalTips(props.entries))
 const rootEl = ref<HTMLElement | null>(null)
 /** Once a note was forgotten here, the section stays, saying there is nothing left, rather than vanishing. */
 const forgotOne = ref(false)
-const memorySectionRef = ref<HTMLElement | null>(null)
-const memoryTitleRef = ref<HTMLElement | null>(null)
 
 onMounted(() => revealResult(rootEl.value))
 
-/** A note as the learner reads it: the plan's goal named as on the plan pages, "(your plan)" after it. */
-function noteText(note: XiaomeiMemoryNote): string {
-  if (!note.planReason) return note.text ?? ''
-  return t('aiHelper.memoryPlanNote', { goal: goalTitle(t, note.text, note.planReason) })
-}
-
 function forget(note: XiaomeiMemoryNote): void {
-  const index = props.memory?.findIndex((item) => item.id === note.id) ?? 0
   forgotOne.value = true
   emit('forget', note)
-  void nextTick(() => {
-    const remaining = memorySectionRef.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []
-    if (remaining.length) {
-      remaining[Math.min(Math.max(0, index), remaining.length - 1)]?.focus({ preventScroll: true })
-    } else {
-      memoryTitleRef.value?.focus({ preventScroll: true })
-    }
-  })
 }
 </script>

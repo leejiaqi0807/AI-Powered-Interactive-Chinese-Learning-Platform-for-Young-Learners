@@ -73,7 +73,7 @@ public class LearnerNotifications {
     public static Notification dailyGoalReminderDraft(long xpToGo) {
         return NotificationService.draft(NotificationType.DAILY_GOAL_REMINDER,
                 "Daily goal reminder",
-                "You're " + xpToGo + " XP away from today's goal.",
+                "You're " + xpToGo + " XP away from your daily goal.",
                 null, null, HOME_PATH);
     }
 
@@ -85,23 +85,40 @@ public class LearnerNotifications {
                 null, null, REVISION_PATH);
     }
 
+    /** The day's goal is reached: a reminder of it still unread is no longer true. */
+    public void dailyGoalReached(User learner) {
+        notificationService.safeWithdrawReminder(learner.getId(), NotificationType.DAILY_GOAL_REMINDER);
+    }
+
+    /** Nothing is left to review: a reminder of it still unread is no longer true. It is sent once a week, so it stays until then. */
+    public void revisionListCleared(User learner) {
+        notificationService.safeWithdrawReminder(learner.getId(), NotificationType.MISTAKES_TO_REVIEW);
+    }
+
     /** "You reached Rank 3": the learner's XP passed the threshold of {@code rank}. Opens Progress. */
     public void rankReached(User learner, int rank) {
         notificationService.safeCreateNotification(learner, rankReachedDraft(rank));
     }
 
     /**
-     * "New in Practice", once per set (publishing it again after an unpublish says nothing new): to the learners who
-     * earned XP in the last {@value #ACTIVE_DAYS} days, today included. Opens the set on its Practice tab.
+     * "New in Practice", once per set (publishing it again after an unpublish says nothing new, unless the first time
+     * was a slip, see {@link #newPracticeSetUndone}, and then only to those who have not read of it): to the learners
+     * who earned XP in the last {@value #ACTIVE_DAYS} days, today included. Opens the set on its Practice tab.
      */
     public void newPracticeSet(PracticeType type, PracticeActivityContent set) {
         Long setId = set.getId();
         String setTitle = set.getTitle();
         var activeSince = clock.startOf(clock.today().minusDays(ACTIVE_DAYS - 1L));
         notificationService.safeCreateNotifications(
-                (afterId, slice) -> pointsTransactionRepository.findActiveLearnerIdsSinceAfter(activeSince, afterId, slice),
+                (afterId, slice) -> pointsTransactionRepository.findActiveLearnerIdsSinceAfter(
+                        activeSince, type.referenceType(), setId, afterId, slice),
                 () -> newPracticeSetDraft(type, setId, setTitle),
                 type.referenceType() + ":" + setId);
+    }
+
+    /** The set was published by mistake and is a draft again: learners who have not read of it yet need not. */
+    public void newPracticeSetUndone(PracticeType type, Long setId) {
+        notificationService.withdrawUnread(type.referenceType(), setId);
     }
 
     /** "New lesson": an admin published a lesson in a class that was already live; the learners who joined it are told. */

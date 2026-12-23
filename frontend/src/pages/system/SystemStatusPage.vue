@@ -114,7 +114,7 @@ import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { useRequestFailure } from '@/composables/useResource'
 import { systemMessages } from '@/plugins/systemMessages'
 import { useAuthStore } from '@/stores/auth'
-import { normalizeAppRoute, signedInDestination } from '@/utils/appRoute'
+import { needsAccount, normalizeAppRoute, signedInDestination } from '@/utils/appRoute'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
@@ -311,7 +311,7 @@ async function tryAgain(): Promise<void> {
         if (started !== visit) return
       }
       const destination =
-        refusedPath.value && !auth.isAuthenticated
+        !auth.isAuthenticated && needsAccount(refusedPath.value)
           ? signInRoute.value
           : signedInDestination(refusedPath.value, auth.roles)
       const failure = await router.replace(destination)

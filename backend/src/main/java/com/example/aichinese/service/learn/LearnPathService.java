@@ -282,7 +282,8 @@ public class LearnPathService {
                         questionCounts.getOrDefault(stop.lesson().getId(), 0L).intValue(),
                         stop.lesson().getXpReward(),
                         RewardRules.CHECKPOINT_PASS_PERCENT,
-                        stop.state()))
+                        stop.state(),
+                        stop.state() == StopState.LOCKED ? blockingUnit(stop) : null))
                 .orElse(null);
         boolean locked = unitViews.stream().allMatch(unit -> unit.state() == UnitState.LOCKED);
         return new LearnPathResponse.Level(level, units.get(0).unit().getHskLevel(), locked, optionalReview, unitViews, checkpoint);
@@ -324,11 +325,7 @@ public class LearnPathService {
         // The road shows the bonus chests too; the counts are of lessons only.
         List<StopNode> road = node.roadStops();
         UnitState state = node.state();
-        Integer unlockAfterUnit = state == UnitState.LOCKED ? road.stream().findFirst()
-                .map(StopNode::unlockAfter)
-                .filter(after -> after.getLessonKind() != LearnLessonKind.CHECKPOINT)
-                .map(after -> after.getUnit().getPosition())
-                .orElse(null) : null;
+        Integer unlockAfterUnit = state == UnitState.LOCKED && !road.isEmpty() ? blockingUnit(road.getFirst()) : null;
         return new LearnPathResponse.Unit(
                 unit.getId(),
                 unit.getPosition(),
@@ -340,6 +337,12 @@ public class LearnPathService {
                 node.completedCount(),
                 unlockAfterUnit,
                 road.stream().map(stop -> toStop(stop, nextId)).toList());
+    }
+
+    /** The number of the unit to finish before a stop opens, or null when an earlier level's checkpoint comes first. */
+    private static Integer blockingUnit(StopNode stop) {
+        LearnLesson after = stop.unlockAfter();
+        return after == null || after.getLessonKind() == LearnLessonKind.CHECKPOINT ? null : after.getUnit().getPosition();
     }
 
     private static LearnPathResponse.Stop toStop(StopNode stop, Long nextId) {

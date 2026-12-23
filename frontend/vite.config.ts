@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => {
       restoreMocks: true,
       unstubGlobals: true,
       unstubEnvs: true,
+      // A page journey takes about a second, but can pass the default 5 seconds while every core is busy.
+      testTimeout: 15_000,
     },
     build: {
       // Cache startup dependencies separately and load shared controls together. Pages and the video SDK stay lazy.

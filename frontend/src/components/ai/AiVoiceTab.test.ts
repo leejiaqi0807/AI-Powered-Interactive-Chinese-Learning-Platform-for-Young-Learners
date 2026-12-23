@@ -571,10 +571,10 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
 
     expect(wrapper.get('[data-testid="ai-record-stop"]').text()).toBe('Stop')
     expect(wrapper.get('[data-testid="ai-recorder-status"]').text()).toBe(
-      'Recording… 0:03 · say 谢谢 now. The recording stays on this device until you check it.',
+      'Recording… 0:03 / 1:00 · say 谢谢 now. The recording stays on this device until you check it.',
     )
     // The clock is not read out every second.
-    expect(wrapper.get('[data-testid="ai-recorder-status"] [aria-hidden="true"]').text()).toBe('0:03')
+    expect(wrapper.get('[data-testid="ai-recorder-status"] [aria-hidden="true"]').text()).toBe('0:03 / 1:00')
 
     await wrapper.get('[data-testid="ai-record-stop"]').trigger('click')
     await flushPromises()
@@ -740,6 +740,36 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
       expect(api.deletePracticeCheck).toHaveBeenCalledTimes(1)
     },
   )
+
+  it('says the recording stopped at its limit, so a cut reading is noticed before it is checked', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('navigator', {
+      mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) },
+    })
+    vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
+    const wrapper = await mountVoice()
+    const status = () => wrapper.get('[data-testid="ai-recorder-status"]').text()
+    expect(status()).toBe('Up to 1 minute. The recording stays on this device until you check it.')
+    await wrapper.get('[data-testid="ai-record"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(wrapper.find('[data-testid="ai-record"]').exists()).toBe(true)
+    expect(status()).toBe(
+      'The recording stopped at 1 minute, the longest it can be. Play it to check that nothing is missing.',
+    )
+  })
+
+  it('takes a check that was deleted in another tab off the list', async () => {
+    api.deletePracticeCheck.mockRejectedValueOnce({ response: { status: 404 } })
+    const wrapper = await mountVoice()
+    await wrapper.get('.ai-check-item button').trigger('click')
+    api.practiceChecks.mockResolvedValueOnce(pageOf([], 0, 0, 5))
+    await buttonNamed(wrapper.get('.overlay-panel'), 'Delete').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.overlay-panel--drawer').exists()).toBe(false)
+    expect(wrapper.find('.ai-check-item').exists()).toBe(false)
+    expect(wrapper.emitted('toast')?.at(-1)).toEqual(['Check deleted.', undefined])
+  })
 
   it('goes back one page without double-fetching when deleting the only check on the last page (page 3)', async () => {
     api.deletePracticeCheck.mockResolvedValue(null)

@@ -53,9 +53,14 @@
         <IconGlyph name="mail" :size="18" />
         <p class="home-notice-copy">
           {{
-            t(unconfirmedEmail.deliveryAvailable ? 'studentHome.confirmEmail' : 'studentHome.emailUnavailable', {
-              email: unconfirmedEmail.email,
-            })
+            t(
+              !unconfirmedEmail.deliveryAvailable
+                ? 'studentHome.emailUnavailable'
+                : unconfirmedEmail.linkOpen
+                  ? 'studentHome.confirmEmail'
+                  : 'studentHome.confirmEmailNewLink',
+              { email: unconfirmedEmail.email },
+            )
           }}
         </p>
         <p v-if="sendError" class="field-error" role="alert">{{ sendError }}</p>
@@ -69,7 +74,7 @@
           data-testid="send-again"
           @click="sendAgain"
         >
-          {{ t('studentHome.sendAgain') }}
+          {{ t(unconfirmedEmail.linkOpen ? 'studentHome.sendAgain' : 'studentHome.sendLink') }}
         </button>
       </div>
 

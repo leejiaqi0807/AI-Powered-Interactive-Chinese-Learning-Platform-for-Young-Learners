@@ -86,7 +86,8 @@ export const adminPracticeLibraryMessages = {
     answerPinyin: 'Pinyin of answer {number}',
     questionPromptFor: 'Question {number}',
     questionExplanationFor: 'Explanation (shown after answering), question {number}',
-    extraTiles: 'Extra tiles that don’t belong, separated by spaces. Only the word order you enter counts as right.',
+    extraTiles:
+      'Extra tiles that don’t belong, separated by spaces. The word order you enter counts as right, and so do a few common equivalents (八点我上课 for 我八点上课).',
     sentenceTiles: 'Chinese, tiles separated by spaces: 我 去 图书馆',
     lookAlike: 'Look-alike words typed the same way, separated by spaces',
     lookAlikeFor: 'Look-alike words, word {number}',
@@ -189,7 +190,7 @@ export const adminPracticeLibraryMessages = {
     questionPromptFor: 'Soalan {number}',
     questionExplanationFor: 'Penerangan (ditunjukkan selepas menjawab), soalan {number}',
     extraTiles:
-      'Jubin tambahan yang bukan sebahagian ayat, dipisahkan dengan ruang. Hanya susunan yang anda masukkan dikira betul.',
+      'Jubin tambahan yang bukan sebahagian ayat, dipisahkan dengan ruang. Susunan yang anda masukkan dikira betul, begitu juga beberapa susunan setara yang lazim (八点我上课 bagi 我八点上课).',
     sentenceTiles: 'Bahasa Cina, jubin dipisahkan dengan ruang: 我 去 图书馆',
     lookAlike: 'Perkataan serupa yang ditaip sama, dipisahkan dengan ruang',
     lookAlikeFor: 'Perkataan serupa, perkataan {number}',
@@ -291,7 +292,8 @@ export const adminPracticeLibraryMessages = {
     answerPinyin: '答案 {number} 的拼音',
     questionPromptFor: '题目，第 {number} 题',
     questionExplanationFor: '说明（作答后显示），第 {number} 题',
-    extraTiles: '不属于句子的干扰词块，用空格分隔。只有你输入的语序算对。',
+    extraTiles:
+      '不属于句子的干扰词块，用空格分隔。你输入的语序算对，少数常见的等义语序也算对（例如“我八点上课”和“八点我上课”）。',
     sentenceTiles: '中文，词块之间用空格分隔：我 去 图书馆',
     lookAlike: '拼法相同的相似词，用空格分隔',
     lookAlikeFor: '相似词，第 {number} 个词',

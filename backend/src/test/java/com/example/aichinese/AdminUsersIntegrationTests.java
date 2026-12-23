@@ -7,6 +7,7 @@ import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
+import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
@@ -58,6 +59,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
     private static final String USERS = "/api/v1/admin/users";
     private static final String INVITES = "/api/v1/admin/admin-invites";
+    private static final String CLIENT_IP = "203.0.113.7";
     private static final Map<String, Object> REASON = Map.of("reason", "Asked by email to pause learning.");
 
     @Autowired
@@ -315,6 +317,25 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void acceptingAnInviteLiftsTheSignInPauseOfThatDevice() throws Exception {
+        String email = uniqueEmail("invite-lockout");
+        long inviteId = sendInvite(api.adminToken(), email).path("id").asLong();
+        String clientIp = nextClientIp();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(api.loginRequest(email, "Not-this-one-1").with(fromRemoteAddress(clientIp)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(api.jsonPost("/api/v1/auth/admin-invite/accept", null, Map.of(
+                        "token", knownInviteToken(inviteId), "fullName", "Farid Admin",
+                        "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD))
+                        .with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isOk());
+    }
+
     /** "Ask for a new invite" would be wrong advice: none can be sent to an address that has an account. */
     @Test
     void anInviteWhoseAddressSignedUpSaysSoInsteadOfAskingForANewOne() throws Exception {
@@ -460,7 +481,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             case "cancel" -> mockMvc.perform(api.authDelete(INVITES + "/" + id, admin)).andExpect(status().isOk());
             case "replace" -> sendInvite(admin, email);
             case "expire" -> jdbc.update("update admin_invites set expires_at = now() where id = ?", id);
-            case "accept" -> adminInviteService.accept(acceptance(knownInviteToken(id)));
+            case "accept" -> adminInviteService.accept(acceptance(knownInviteToken(id)), CLIENT_IP);
             case "legacy receipt" -> jdbc.update(
                     "update operation_receipts set request_hash = ?, result_json = ? where operation_id = ?",
                     SecureTokens.sha256Hex("[\"admin.invite\",\"" + email + "\"]"), Long.toString(id), key);
@@ -503,12 +524,12 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
         assertHttpError(() -> withEarlierRead(transactionManager,
                 () -> adminInviteRepository.findById(inviteId).orElseThrow(),
-                () -> adminInviteService.accept(acceptance(rawToken)),
+                () -> adminInviteService.accept(acceptance(rawToken), CLIENT_IP),
                 () -> {
                     switch (change) {
                         case "cancel" -> adminInviteService.cancel(admin, inviteId, null);
                         case "send again" -> adminInviteService.invite(admin, email, null, null);
-                        case "accept" -> adminInviteService.accept(acceptance(rawToken));
+                        case "accept" -> adminInviteService.accept(acceptance(rawToken), CLIENT_IP);
                         default -> throw new AssertionError(change);
                     }
                 }), 400, "This invite link is invalid or has expired. Ask an admin to send a new one.");
@@ -528,7 +549,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         assertHttpError(() -> withEarlierRead(transactionManager,
                 () -> adminInviteRepository.findById(inviteId).orElseThrow(),
                 () -> cancelOrRestore(operation, admin, inviteId),
-                () -> adminInviteService.accept(acceptance(rawToken))), 409, "This invite was already accepted.");
+                () -> adminInviteService.accept(acceptance(rawToken), CLIENT_IP)), 409, "This invite was already accepted.");
 
         assertThat(userRepository.existsByEmailIgnoreCase(email)).isTrue();
         assertThat(adminInviteRepository.findById(inviteId).orElseThrow().getCancelledAt()).isNull();
@@ -585,13 +606,13 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
         assertHttpError(() -> withRowLock(jdbc, "admin_invites",
                 pause -> withAfterMethod(adminInviteRepository, "markAccepted", pause,
-                        () -> adminInviteService.accept(acceptance(rawInviteToken))),
+                        () -> adminInviteService.accept(acceptance(rawInviteToken), CLIENT_IP)),
                 () -> {
                     if (competingFlow.equals("register")) {
                         authService.registerStudent(new RegisterStudentRequest(
-                                "Competing Student", email, USER_PASSWORD, USER_PASSWORD, null));
+                                "Competing Student", email, USER_PASSWORD, USER_PASSWORD, null), CLIENT_IP);
                     } else {
-                        accountEmailService.confirm(changeToken);
+                        accountEmailService.confirm(changeToken, CLIENT_IP);
                     }
                     return null;
                 }), 400, "Email is already registered.");
@@ -616,11 +637,26 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             String existingEmail = uniqueEmail("users-invite-mover");
             api.registerStudentAccount(existingEmail);
             accountEmailService.requestChange(principalFor(existingEmail), email, USER_PASSWORD, nextClientIp());
-            accountEmailService.confirm(knownEmailChangeToken(user(existingEmail).getId()));
+            accountEmailService.confirm(knownEmailChangeToken(user(existingEmail).getId()), nextClientIp());
         }
 
         assertThat(auditEntriesAbout("User", user(email).getId()).stream()
                 .anyMatch(entry -> entry.getActionType().equals("ADMIN_INVITE_CANCELLED"))).isEqualTo(open);
+    }
+
+    /** The list can still show an invite that has expired since: the reason is not that somebody changed it. */
+    @Test
+    void sendingAnExpiredInviteAgainSaysThatItHasExpired() throws Exception {
+        String email = uniqueEmail("users-invite-late");
+        String admin = api.adminToken();
+        JsonNode sent = api.data(mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email)))
+                .andExpect(status().isOk()).andReturn());
+        jdbc.update("update admin_invites set expires_at = ? where id = ?",
+                Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), sent.required("id").asLong());
+        mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email))
+                        .param("expectedSentAt", sent.required("sentAt").asText()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This invite has expired. Send a new invite."));
     }
 
     @Test

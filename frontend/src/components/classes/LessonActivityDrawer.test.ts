@@ -77,7 +77,7 @@ describe('LessonActivityDrawer', () => {
 
     expect(wrapper.get('h2').text()).toBe('Activity 1 · Flashcards')
     expect(wrapper.get('[data-testid="activity-type"]').text()).toBe('Flashcards (activity 1 of 3, fixed)')
-    expect(wrapper.text()).toContain('Cards · flip for pinyin and meaning')
+    expect(wrapper.text()).toContain('Cards · flip for the meaning')
     expect(wrapper.get('.lesson-rows-grid.is-head').text()).toBe('ChinesePinyinMeaning')
     // A new activity starts with one card to fill.
     expect(wrapper.findAll('.lesson-rows-grid:not(.is-head)')).toHaveLength(1)

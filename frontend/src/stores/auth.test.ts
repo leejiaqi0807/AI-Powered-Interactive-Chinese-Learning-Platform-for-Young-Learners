@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { CurrentUserResponse } from '@/types/api'
 import { AUTH_INVALIDATED_EVENT, getAccessToken, getAuthSessionVersion, setAccessToken } from '@/api/http'
@@ -590,6 +590,87 @@ describe('auth operation ownership', () => {
     await expect(pending).resolves.toBe(true)
     expect(auth.endedSessionEmail).toBeNull()
     expect(announcedUserId()).toBeNull()
+  })
+
+  describe('with another tab signing in at the same time', () => {
+    /** The browser's Web Locks: one holder at a time, in the order of the requests. */
+    beforeEach(() => {
+      let last: Promise<unknown> = Promise.resolve()
+      const request = (_name: string, task: () => Promise<unknown>) => {
+        const run = last.then(task)
+        last = run.catch(() => undefined)
+        return run
+      }
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } })
+      onTestFinished(() => {
+        Reflect.deleteProperty(navigator, 'locks')
+      })
+    })
+
+    const otherTab = () => {
+      setActivePinia(createPinia())
+      return useAuthStore()
+    }
+
+    it('sends the sign-in after the sign-out has been answered, so its cookie stays', async () => {
+      const signOut = deferred<void>()
+      mocks.logout.mockReturnValueOnce(signOut.promise)
+      mocks.login.mockResolvedValueOnce({ token: 'new-token' })
+      mocks.me.mockResolvedValueOnce({ ...studentUser, id: 2 })
+      window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 1, at: 1 }))
+      const leaving = signedIn().logout()
+      const arriving = otherTab().login('other@example.com', 'secret', false)
+      await flushPromises()
+      expect(mocks.login).not.toHaveBeenCalled()
+
+      signOut.resolve()
+      await Promise.all([leaving, arriving])
+      expect(mocks.login).toHaveBeenCalledOnce()
+      expect(announcedUserId()).toBe(2)
+    })
+
+    it('does not send a sign-out that would clear the cookie of a newer sign-in', async () => {
+      window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 1, at: 1 }))
+      const auth = signedIn()
+      const signIn = deferred<void>()
+      void navigator.locks.request('the sign-in of the other tab', () => signIn.promise)
+      const leaving = auth.logout()
+      window.localStorage.setItem(storageKeys.signInMarker, 'other tab')
+      signIn.resolve()
+
+      await expect(leaving).resolves.toBe(true)
+      expect(mocks.logout).not.toHaveBeenCalled()
+      expect(auth.isAuthenticated).toBe(false)
+      // The other tab announces its own session.
+      expect(announcedUserId()).toBe(1)
+    })
+
+    it.each([
+      ['before its profile fails', false],
+      ['while its clean-up waits', true],
+    ])('a sign-in that fails leaves the session another tab opened %s alone', async (_, waiting) => {
+      window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 1, at: 1 }))
+      const profile = deferred<CurrentUserResponse>()
+      mocks.login.mockResolvedValueOnce({ token: 'token' })
+      mocks.me.mockReturnValueOnce(profile.promise)
+      const auth = useAuthStore()
+      const refused = expect(auth.login('student@example.com', 'secret', false)).rejects.toThrow('Profile unavailable')
+      await flushPromises()
+
+      const otherSignIn = deferred<void>()
+      void navigator.locks.request('the sign-in of the other tab', () => otherSignIn.promise)
+      const otherTabSignsIn = () => window.localStorage.setItem(storageKeys.signInMarker, 'other tab')
+      if (!waiting) otherTabSignsIn()
+      profile.reject(new Error('Profile unavailable'))
+      await flushPromises()
+      if (waiting) otherTabSignsIn()
+      otherSignIn.resolve()
+
+      await refused
+      expect(mocks.logout).not.toHaveBeenCalled()
+      // Only a clean-up that began before the other tab signed in has announced the sign-out.
+      expect(announcedUserId()).toBe(waiting ? null : 1)
+    })
   })
 
   it('preserves another tab’s new login when another tab signs in during logout', async () => {

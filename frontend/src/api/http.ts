@@ -180,9 +180,13 @@ async function refreshOnce(version: number): Promise<string | null> {
   }
 }
 
-async function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
+/**
+ * Requests whose answer sets or clears the refresh cookie the tabs share (refresh, sign-in, sign-out) take turns, so a
+ * late answer to one never replaces the cookie of the one after it. `task` must not refresh the session itself.
+ */
+export async function withSessionCookie<T>(task: () => Promise<T>): Promise<T> {
   // Web Locks exist only in a secure context (HTTPS or localhost), and browsers with restricted site-storage
-  // permissions can throw or reject with SecurityError or NotSupportedError; fall back to single-tab refresh in both cases.
+  // permissions can throw or reject with SecurityError or NotSupportedError; the request then goes out at once.
   let locks: LockManager | undefined
   try {
     locks = navigator.locks as LockManager | undefined
@@ -249,7 +253,7 @@ export function refreshForRetry(authorization: string | null, signal?: GenericAb
 }
 
 async function renewAccessToken(version: number): Promise<string | null> {
-  const token = await withRefreshLock(() => refreshOnce(version)).catch((error: unknown) => {
+  const token = await withSessionCookie(() => refreshOnce(version)).catch((error: unknown) => {
     if (version !== authSessionVersion || apiErrorStatus(error) === 401) return null
     throw error
   })

@@ -136,7 +136,7 @@ import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastEvent } from '@/composables/useToast'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import type { PracticeCheck } from '@/types/ai'
-import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/format'
 
 import AiCheckScore from './AiCheckScore.vue'
@@ -217,6 +217,11 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
       openCheck.value = null
       void checksResource.reload()
       emit('toast', { text: t('aiHelper.checkDeleteUnconfirmed'), tone: 'info' }, undo)
+    } else if (apiErrorStatus(reason) === 404) {
+      // Deleted in another tab or on another device already.
+      openCheck.value = null
+      void checksResource.reload()
+      emit('toast', t('aiHelper.checkDeleted'))
     } else {
       failure.value = { reason, fallback: () => t('aiHelper.deleteError') }
     }

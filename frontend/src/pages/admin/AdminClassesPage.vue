@@ -158,7 +158,7 @@
       :subtitle="t('adminClasses.newClass.subtitle')"
       :busy="creating"
       test-id="new-class-dialog"
-      @close="newClassOpen = false"
+      @close="closeNewClass"
     >
       <form :id="newClassFormId" class="form-grid" novalidate @submit.prevent="createClass">
         <DataNotice :error="topicsError" @retry="reloadTopics" />
@@ -176,13 +176,7 @@
       </form>
       <template #footer>
         <!-- A press on a footer button keeps the focus in the title: its check on blur would move the footer mid-click. -->
-        <button
-          class="btn btn-secondary"
-          type="button"
-          :disabled="creating"
-          @mousedown.prevent
-          @click="newClassOpen = false"
-        >
+        <button class="btn btn-secondary" type="button" :disabled="creating" @mousedown.prevent @click="closeNewClass">
           {{ t('common.cancel') }}
         </button>
         <button
@@ -198,13 +192,14 @@
         </button>
       </template>
     </AppOverlay>
+    <ConfirmDialog v-bind="leaveDialog" tone="danger" />
 
     <AppToast :message="toast" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref, useId, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
@@ -218,12 +213,14 @@ import { useClassForm } from '@/components/admin/useClassForm'
 import ClassDetailsFields from '@/components/classes/ClassDetailsFields.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation, useQuerySync } from '@/composables/usePageNavigation'
@@ -312,6 +309,20 @@ const {
 watch(form, () => {
   createFailure.value = null
 })
+
+// Esc, a click beside the dialog or Back must not drop a long description without a question.
+const newClassDirty = computed(
+  () => newClassOpen.value && Object.values(form.value).some((value) => value !== null && value !== ''),
+)
+const { leaveDialog, askToLeave } = useEditorLeaveGuard((to) => to.name === 'admin-classes', newClassDirty, creating)
+
+function closeNewClass(): void {
+  const close = () => {
+    newClassOpen.value = false
+  }
+  if (newClassDirty.value) askToLeave(close)
+  else close()
+}
 
 function openNewClass(): void {
   submission.reset()

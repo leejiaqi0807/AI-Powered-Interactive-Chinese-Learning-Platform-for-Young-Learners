@@ -33,6 +33,7 @@ import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.DatabaseHealthProbe;
 import com.example.aichinese.service.account.CurrentAccount;
 
 /**
@@ -140,7 +141,7 @@ class AiProviderSettingsServiceTests {
         properties.setEnableRealProvider(true);
         return new AiProviderSettingsService(configs, AiTestSupport.availability(properties, rows, production, DNS),
                 AiTestSupport.cipher(), providerClient, auditLogService, currentAccount,
-                mock(SystemSettingRepository.class), limiter);
+                mock(SystemSettingRepository.class), limiter, mock(DatabaseHealthProbe.class));
     }
 
     private static AdminAiProvidersDto.UpdateRequest customOpenAi(String url) {

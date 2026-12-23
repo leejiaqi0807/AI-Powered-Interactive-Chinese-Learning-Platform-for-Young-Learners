@@ -1,6 +1,8 @@
 import { planApi } from '@/api/plan'
 import type { AppLanguage } from '@/types/api'
+import { hasServerMessage } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import type { BuildPlanPayload, GoalInput } from '@/types/plan'
 
 import { goalInput, goalSignature, type GoalDraft } from './goalDraft'
@@ -9,16 +11,23 @@ import { goalInput, goalSignature, type GoalDraft } from './goalDraft'
 export function planSubmission<T>() {
   const submission = retryableSubmission()
   let request: { id: string; payload: T } | undefined
+  function reset() {
+    request = undefined
+    submission.reset()
+  }
   return {
-    reset() {
-      request = undefined
-      submission.reset()
-    },
-    send<R>(key: unknown, payload: T, submit: (payload: T, id: string) => Promise<R>) {
-      return submission.send(key, (id) => {
-        if (request?.id !== id) request = { id, payload }
-        return submit(request.payload, id)
-      })
+    reset,
+    async send<R>(key: unknown, payload: T, submit: (payload: T, id: string) => Promise<R>) {
+      try {
+        return await submission.send(key, (id) => {
+          if (request?.id !== id) request = { id, payload }
+          return submit(request.payload, id)
+        })
+      } catch (reason) {
+        // This attempt is over. Its ID stays reserved for a while, so trying again needs a new one.
+        if (hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)) reset()
+        throw reason
+      }
     },
   }
 }

@@ -71,7 +71,7 @@
         <SetDoneCard
           v-else-if="completion"
           v-bind="completion"
-          :set="detail.data.value"
+          :set="{ ...detail.data.value, done: detail.data.value.done || selected.done }"
           :busy="restarting"
           :available="!!listed && !removedAfterCompletion"
           @again="practiseAgain"
@@ -90,7 +90,6 @@
 
     <ConfirmDialog
       v-bind="leaveDialog"
-      :title="t('practice.leaveTitle')"
       :message="t(leaveMessageKey)"
       :confirm-label="t('practice.leave')"
       :cancel-label="t('practice.keepGoing')"
@@ -191,6 +190,7 @@ const { leaveDialog } = useEditorLeaveGuard(
       (target.query.set === undefined ? defaultSet.value?.id : parseRecordId(target.query.set)) === selectedId.value),
   computed(() => !!player.value?.dirty),
   computed(() => !!player.value?.busy),
+  () => t('practice.leaveTitle'),
 )
 const detail = useRecordById(selectedId, (id) => practiceApi.set(props.type, id))
 onDataChange(['progress', 'resume'], () => {

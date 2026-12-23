@@ -14,9 +14,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 /** Claude Messages with an optional photo, effort level and server-side refusal fallback. */
 final class AnthropicMessages extends AiProtocol {
 
-    /** Room for adaptive thinking on top of {@code app.ai.max-output-tokens}, which bounds the visible answer. */
-    static final int THINKING_HEADROOM_TOKENS = 4096;
-
     /** The models that accept server-side refusal fallbacks; others are sent without them. */
     private static final Set<String> FALLBACK_MODELS = Set.of(
             "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5");
@@ -91,7 +88,8 @@ final class AnthropicMessages extends AiProtocol {
         if ("refusal".equals(stop)) {
             return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
-        if (expectJson && ("max_tokens".equals(stop) || "model_context_window_exceeded".equals(stop))) {
+        boolean cut = "max_tokens".equals(stop) || "model_context_window_exceeded".equals(stop);
+        if (cut && expectJson) {
             return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
         }
         JsonNode content = response.path("content");
@@ -111,6 +109,9 @@ final class AnthropicMessages extends AiProtocol {
                 }
                 text.append(fragment);
             }
+        }
+        if (cut) {
+            return cutTextResult(text.toString(), tokens);
         }
         return textResult(expectJson ? withoutCodeFence(text.toString()) : text.toString(), tokens);
     }

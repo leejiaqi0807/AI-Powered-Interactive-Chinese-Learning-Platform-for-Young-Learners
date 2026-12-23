@@ -303,11 +303,11 @@ public class DemoOpsSeeder implements CommandLineRunner {
         reports.stream()
                 .filter(report -> report.getStatus() == AiResponseReportStatus.RESOLVED)
                 .forEach(report -> audit(report.getReviewerUser(), AiResponseReportService.REVIEW_RESOLVED_ACTION,
-                        AiResponseReportService.TARGET_TYPE, report.getId(), null, null,
+                        AiResponseReportService.TARGET_TYPE, report.getId(), "#" + report.getId(), null,
                         "Admin resolved an AI report with a note to the student.", report.getReviewedAt()));
         audit(admin, PlatformSettingsService.SETTINGS_UPDATED_ACTION, PlatformSettingsService.TARGET_SYSTEM_SETTING,
                 null, null, null,
-                "Admin updated the AI notice, sensitive-word filter and AI safety check settings.",
+                "Admin changed the AI notice.",
                 clock.now().minusHours(4));
     }
 

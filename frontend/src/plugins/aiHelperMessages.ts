@@ -16,6 +16,10 @@ export const aiHelperMessages = {
   en: {
     checkAvailability: 'Check availability',
     practiceNote: 'Practice only · no XP',
+    leaveChatTitle: 'Leave your chat with Xiaomei?',
+    leaveChatMessage: 'It isn’t saved: the chat ends here without a summary.',
+    leaveChatConfirm: 'Leave chat',
+    keepTalking: 'Keep talking',
     requestsToday: '{used} of {limit} requests today',
     unavailableTitle: 'SparkBot and Xiaomei can’t answer right now.',
     checksUnavailableTitle: 'Pronunciation and handwriting checks are unavailable right now.',
@@ -55,6 +59,10 @@ export const aiHelperMessages = {
   ms: {
     checkAvailability: 'Semak ketersediaan',
     practiceNote: 'Latihan sahaja · tiada XP',
+    leaveChatTitle: 'Tinggalkan perbualan dengan Xiaomei?',
+    leaveChatMessage: 'Perbualan ini tidak disimpan dan akan tamat di sini tanpa ringkasan.',
+    leaveChatConfirm: 'Tinggalkan perbualan',
+    keepTalking: 'Teruskan berbual',
     requestsToday: '{used} daripada {limit} permintaan hari ini',
     unavailableTitle: 'SparkBot dan Xiaomei tidak dapat menjawab buat masa ini.',
     checksUnavailableTitle: 'Semakan sebutan dan tulisan tangan tidak tersedia buat masa ini.',
@@ -94,6 +102,10 @@ export const aiHelperMessages = {
   'zh-CN': {
     checkAvailability: '重新检查可用状态',
     practiceNote: '仅供练习 · 不获得 XP',
+    leaveChatTitle: '离开与小美的对话？',
+    leaveChatMessage: '对话不会保存，会在这里结束，也不会生成总结。',
+    leaveChatConfirm: '离开对话',
+    keepTalking: '继续聊',
     requestsToday: '今天已用 {used} / {limit} 次请求',
     unavailableTitle: 'SparkBot 和小美暂时无法回答。',
     checksUnavailableTitle: '发音和书写评测暂不可用。',

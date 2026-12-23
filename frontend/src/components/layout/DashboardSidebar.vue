@@ -120,7 +120,7 @@ const learner = computed(() => {
       ? t('dashboard.xpOnly', { xp: totalXp })
       : streak > 0
         ? t('dashboard.xpAndStreak', { xp: totalXp, streak })
-        : t('dashboard.xpNoStreak', { xp: totalXp })
+        : t(props.rewardSummary?.bestStreak ? 'dashboard.xpStreakEnded' : 'dashboard.xpNoStreak', { xp: totalXp })
   return {
     rank,
     title: t('dashboard.rankTitle', { rank: rank.level, title: t(rank.titleKey) }),

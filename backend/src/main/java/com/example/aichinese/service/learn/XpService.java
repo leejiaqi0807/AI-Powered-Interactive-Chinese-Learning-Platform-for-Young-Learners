@@ -102,13 +102,14 @@ public class XpService {
 
     // Reads
 
-    /** What the student sidebar shows: total XP and the current streak. */
+    /** What the student sidebar shows: total XP and the current streak (or that there was one). */
     @Transactional(readOnly = true)
     public RewardSummaryResponse rewardSummary(SecurityUserDetails currentUser) {
         StudentProfile student = accessService.requireStudent(currentUser);
         Instant now = clock.now();
         LocalDate day = clock.dayAt(now);
-        return new RewardSummaryResponse(student.getTotalPoints(), streak(student, day).current(), day,
+        StreakState streak = streak(student, day);
+        return new RewardSummaryResponse(student.getTotalPoints(), streak.current(), streak.best(), day,
                 clock.millisUntilNextDay(now));
     }
 
@@ -221,7 +222,8 @@ public class XpService {
         XpSession session = begin(accessService.requireStudent(currentUser));
         session.student().setDailyGoalXp(dailyGoalXp);
         XpResultResponse reached = session.finish();
-        return new DailyGoalChangeResponse(dailyGoalXp, reached.bonusXp(), reached.newBadges());
+        return new DailyGoalChangeResponse(dailyGoalXp, reached.bonusXp(), reached.newBadges(),
+                reached.rankUp());
     }
 
     private int todayXp(StudentProfile student, LocalDate today) {
@@ -325,6 +327,9 @@ public class XpService {
             int bonus = todayXp >= goal
                     ? awardOnce(SOURCE_DAILY_GOAL, today.toEpochDay(), RewardRules.DAILY_GOAL_BONUS_XP, "Daily goal reached")
                     : 0;
+            if (bonus > 0) {
+                learnerNotifications.dailyGoalReached(student.getUser());
+            }
             int streak = bonus > 0 ? extendStreak(today) : streak(student, today).current();
             int totalXp = student.getTotalPoints();
             if (totalXp >= RewardRules.XP_STARTER_THRESHOLD) {

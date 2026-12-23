@@ -113,6 +113,8 @@ describe('AdminDashboardPage', () => {
 
     const drafts = wrapper.get('[data-testid="admin-home-queue-class-drafts"]')
     expect(drafts.text()).toContain('No class drafts.')
+    // The link still leads to classes, not to an empty filtered list.
+    expect(drafts.get('a[aria-label="View all: Class drafts"]').attributes('href')).toBe('/admin/content')
     expect(drafts.find('.count-badge').exists()).toBe(false)
     expect(wrapper.get('[data-testid="admin-home-queue-reports"]').text()).toContain('Nothing waiting.')
   })

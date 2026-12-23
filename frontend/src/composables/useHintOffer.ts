@@ -39,7 +39,10 @@ export function useHintOffer(options: HintOfferOptions) {
     if (settings.value?.mode === 'AUTOMATIC' && !offered.value) schedule()
   }
 
-  watch([options.itemKey, options.open, settings], schedule, { immediate: true })
+  // The settings are read again now and then: only another mode or delay changes the offer on screen.
+  watch([options.itemKey, options.open, () => settings.value?.mode, () => settings.value?.delaySeconds], schedule, {
+    immediate: true,
+  })
   onBeforeUnmount(() => clearTimeout(timer))
 
   return { offered, poke }

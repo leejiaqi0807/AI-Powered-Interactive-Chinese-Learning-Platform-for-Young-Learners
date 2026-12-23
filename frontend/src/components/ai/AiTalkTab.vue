@@ -29,18 +29,16 @@
             :deployment-id="liveCall.deploymentId"
             :context="liveCall.context"
             :greeting="liveCall.greeting"
+            @waiting="liveCall.waiting = $event"
             @connected="liveCall.connected = true"
-            @ended="closeLiveVideo"
+            @ended="liveEnded"
             @failed="liveFailed"
             @utterance="addLiveTurn"
           />
         </div>
         <div class="ai-talk-live-controls">
           <span role="status">
-            <StatusPill
-              :label="t(liveCall.connected ? 'aiHelper.liveVideoConnected' : 'aiHelper.liveVideoLoading')"
-              :tone="liveCall.connected ? 'success' : 'outline'"
-            />
+            <StatusPill :label="liveCallLabel" :tone="liveCall.connected ? 'success' : 'outline'" />
           </span>
           <button ref="hangupButton" class="btn btn-secondary btn-sm" type="button" @click="closeLiveVideo">
             {{ t('aiHelper.liveVideoEnd') }}
@@ -211,6 +209,9 @@
             {{ t('aiHelper.send') }}
           </button>
         </div>
+        <p v-if="typing && hasMicMode && notHeard" class="ai-talk-hint" role="status" data-testid="ai-talk-not-heard">
+          {{ t('aiHelper.micNoSpeech') }}
+        </p>
         <button
           v-if="typing && hasMicMode"
           class="ai-talk-hint-action"
@@ -284,6 +285,28 @@
         <p v-if="!liveCall" :id="`${baseId}-end`" class="field-hint" data-testid="ai-talk-end-hint">
           {{ endHint }}
         </p>
+        <!-- Reached at any time, also while no reply can be sent: the notes are the learner's own. -->
+        <template v-if="!liveCall">
+          <button
+            ref="notesButton"
+            class="btn btn-link btn-sm ai-talk-memory-open"
+            type="button"
+            :aria-expanded="notesOpen"
+            :aria-controls="notesOpen ? `${baseId}-notes` : undefined"
+            data-testid="ai-talk-notes"
+            @click="toggleNotes"
+          >
+            {{ t(notesOpen ? 'aiHelper.memoryClose' : 'aiHelper.memoryOpen') }}
+          </button>
+          <div v-if="notesOpen" :id="`${baseId}-notes`" class="ai-talk-memory" data-testid="ai-talk-memory">
+            <AiMemoryNotes v-if="memory" :memory="memory" :error="memoryError" @forget="forgetNote" />
+            <p v-else-if="memoryError" class="field-error" role="alert">
+              {{ memoryError }}
+              <button class="btn btn-link btn-sm" type="button" @click="retryNotes">{{ t('common.retry') }}</button>
+            </p>
+            <p v-else class="field-hint" role="status">{{ t('common.loadingTitle') }}</p>
+          </div>
+        </template>
         <AiNotice :text="aiNotice" :live-video="hasLiveVideo" />
       </div>
     </aside>
@@ -341,6 +364,7 @@ import { formatClock } from '@/utils/format'
 import { redactAndTruncate } from '@/utils/personalDataRedactor'
 import { serverMessageOr } from '@/utils/serverMessages'
 
+import AiMemoryNotes from './AiMemoryNotes.vue'
 import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiResultLabel from './AiResultLabel.vue'
@@ -350,6 +374,7 @@ import XiaomeiLiveVideo from './XiaomeiLiveVideo.vue'
 import type { AiBlockedReason } from './aiHelper'
 import { useXiaomeiSummaryMemory } from './useXiaomeiSummaryMemory'
 import {
+  MICROPHONE_MISSING,
   XIAOMEI_SCENARIOS,
   buildLineReportTarget,
   buildSummaryReportTarget,
@@ -365,6 +390,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   used: []
+  /** Whether leaving AI Helper now would lose a chat that has no summary yet. */
+  chatting: [unfinished: boolean]
   reported: []
   toast: ToastEvent
 }>()
@@ -394,6 +421,7 @@ const liveCall = ref<{
   deploymentId: string
   context: string
   greeting: string
+  waiting: boolean
   connected: boolean
   recorded: boolean
 } | null>(null)
@@ -405,6 +433,8 @@ const slow = ref(false)
 const { failure, error } = useRequestFailure()
 const reportTarget = ref<TalkReportTarget | null>(null)
 const pendingScenario = ref<XiaomeiScenario | null>(null)
+const notesOpen = ref(false)
+const notesButton = ref<HTMLButtonElement | null>(null)
 let elapsedMs = 0
 let activeSince: number | null = null
 let nextId = 1
@@ -431,12 +461,13 @@ const {
   memoryError,
   reset: resetSummaryMemory,
   loadSummary,
+  openNotes,
   forgetNote,
 } = useXiaomeiSummaryMemory({
   getConversation: () => conversation,
   getContext: () => ({ scenario: scenario.value, turns: xiaomeiTurns(entries.value) }),
-  isEndedOnScreen: () => ended.value && onScreen,
-  hasSummaryView: () => ended.value && !isStale(),
+  showsNotes: () => (ended.value || notesOpen.value) && onScreen,
+  hasNotesView: () => (ended.value || notesOpen.value) && !isStale(),
   t,
   onUsed: () => {
     if (!isStale()) emit('used')
@@ -445,6 +476,17 @@ const {
     if (!isStale()) emit('toast', message, action)
   },
 })
+
+function toggleNotes(): void {
+  notesOpen.value = !notesOpen.value
+  if (notesOpen.value) void openNotes()
+}
+
+/** Trying again takes the button away with its error. */
+function retryNotes(): void {
+  void openNotes()
+  void restoreFocusIfDropped(() => notesButton.value)
+}
 
 const hasLiveVideo = computed(() => Boolean(props.tavusDeploymentId))
 const hasMicMode = computed(() => hasLiveVideo.value || speech.canListen)
@@ -472,6 +514,10 @@ const dialogue = computed(() => {
   }
   return { current, last, replies }
 })
+watch(
+  () => !ended.value && dialogue.value.replies > 0,
+  (unfinished) => emit('chatting', unfinished),
+)
 const canEnd = computed(() => dialogue.value.replies >= REPLIES_FOR_SUMMARY)
 // The summary is a text reply: once those are blocked, ending the chat only leads to what Xiaomei remembers.
 const endHint = computed(() => {
@@ -519,6 +565,7 @@ async function openLiveVideo(): Promise<void> {
     deploymentId,
     context: earlier.length ? `${context} Continue from these previous turns: ${JSON.stringify(earlier)}` : context,
     greeting: earlier.length ? '我们接着聊吧。' : currentScenario.value.opener.chinese,
+    waiting: false,
     connected: false,
     recorded: false,
   }
@@ -534,9 +581,22 @@ async function closeLiveVideo(): Promise<void> {
   replyControl?.focus({ preventScroll: true })
 }
 
-function liveFailed(code?: string): void {
+/** Hung up at the other end, for example at the longest call the service allows. */
+function liveEnded(): void {
   if (!liveCall.value) return
-  const key = code === 'MICROPHONE_BLOCKED_BY_PAGE' ? 'aiHelper.liveVideoMicBlocked' : 'aiHelper.liveVideoLoadError'
+  emit('toast', t('aiHelper.liveVideoEnded'))
+  void closeLiveVideo()
+}
+
+const LIVE_FAILURES: Partial<Record<string, string>> = {
+  MICROPHONE_BLOCKED_BY_PAGE: 'aiHelper.liveVideoMicBlocked',
+  [MICROPHONE_MISSING]: 'aiHelper.micDenied',
+}
+
+function liveFailed(code = ''): void {
+  if (!liveCall.value) return
+  const key =
+    LIVE_FAILURES[code] ?? (liveCall.value.connected ? 'aiHelper.liveVideoDropped' : 'aiHelper.liveVideoLoadError')
   failure.value = { reason: null, fallback: () => t(key) }
   if (!props.blocked) typedMode.value = true
   void closeLiveVideo()
@@ -639,6 +699,10 @@ async function retryMicrophone(): Promise<void> {
   }
 }
 
+const liveCallLabel = computed(() => {
+  if (liveCall.value?.connected) return t('aiHelper.liveVideoConnected')
+  return t(liveCall.value?.waiting ? 'aiHelper.liveVideoWaiting' : 'aiHelper.liveVideoLoading')
+})
 const micLabel = computed(() => {
   if (listening.value) return t('aiHelper.stopListening')
   return t(hasLiveVideo.value ? 'aiHelper.liveVideoStart' : 'aiHelper.speakReply')
@@ -677,6 +741,7 @@ function restart(key: XiaomeiScenario): void {
   elapsedMs = 0
   activeSince = null
   ended.value = false
+  notesOpen.value = false
   resetSummaryMemory()
   pendingScenario.value = null
   reportTarget.value = null
@@ -790,6 +855,7 @@ function endConversation(): void {
   speech.stopSpeaking()
   pauseActiveClock()
   minutes.value = Math.max(1, Math.round(elapsedMs / 60_000))
+  notesOpen.value = false
   ended.value = true
   void loadSummary(props.blocked !== null)
 }

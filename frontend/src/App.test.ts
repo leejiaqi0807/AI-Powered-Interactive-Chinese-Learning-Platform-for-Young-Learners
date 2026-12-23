@@ -1,6 +1,6 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -25,6 +25,39 @@ async function openWorkspace() {
   await wrapper.get('textarea').setValue('Private draft')
   return { auth, router, wrapper }
 }
+
+describe('App links', () => {
+  it('says so when the page of a clicked link cannot be loaded, and only then', async () => {
+    const { router, wrapper } = await openWorkspace()
+    const open = vi.fn()
+    vi.stubGlobal('location', { origin: window.location.origin, assign: open })
+    router.addRoute({ path: '/progress', component: () => Promise.reject(new Error('chunk is gone')) })
+    const toast = () => document.querySelector('[data-testid="toast"]')
+
+    // A page change of the app itself, or of a button, reports its own failure.
+    await router.push('/progress').catch(() => undefined)
+    await nextTick()
+    expect(toast()).toBeNull()
+
+    const link = document.createElement('a')
+    link.href = '/progress'
+    link.addEventListener('click', (event) => {
+      event.preventDefault()
+      void router.push('/progress').catch(() => undefined)
+    })
+    document.body.append(link)
+    link.click()
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/workspace')
+    expect(toast()?.textContent).toContain('We couldn’t open that page. Please try again.')
+    toast()!.querySelector('button')!.click()
+    expect(open).toHaveBeenCalledExactlyOnceWith(link.href)
+
+    link.remove()
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  })
+})
 
 describe('App session boundaries', () => {
   it('removes private content immediately even if navigation to sign-in stalls and then fails', async () => {

@@ -269,6 +269,14 @@
         <IconGlyph name="shield" :size="18" />
         <span>{{ t('account.adminDeleteNote') }}</span>
       </p>
+      <!-- The site footer, which has these links too, belongs to the landing page. -->
+      <nav :aria-label="t('account.aboutLabel')">
+        <ul class="account-links">
+          <li v-for="name in INFO_PAGES" :key="name">
+            <RouterLink class="btn btn-link" :to="{ name }">{{ routeTitle({ name }) }}</RouterLink>
+          </li>
+        </ul>
+      </nav>
     </template>
 
     <AccountEmailChangeDialog
@@ -307,12 +315,13 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { accountMessages } from '@/plugins/accountMessages'
 import { appLocale } from '@/plugins/i18n'
+import { routeTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
 import type { UserRole } from '@/types/api'
 import type { DailyGoalChange } from '@/types/learn'
@@ -342,6 +351,9 @@ const SYSTEMS = [
   [/CrOS/, 'ChromeOS'],
   [/Linux/, 'Linux'],
 ] as const
+
+/** Help and what learners agreed to, for someone who is signed in. */
+const INFO_PAGES = ['help', 'safety', 'privacy', 'terms', 'responsible-ai'] as const
 
 const { t } = useLocalMessages({ account: accountMessages })
 const withRewards = useGoalRewardText()
@@ -401,6 +413,16 @@ watch(
 watch(dailyGoalResource.data, (value) => {
   if (value && profile.dailyGoal === null) profile.dailyGoal = value.dailyGoalXp
 })
+
+/** A goal set on Home or in another tab: an unsaved choice here stays. */
+async function refreshDailyGoal(): Promise<void> {
+  const shown = dailyGoalResource.data.value?.dailyGoalXp
+  if (shown === undefined || !isLearner.value || savingProfile.value || goalToSave.value !== null) return
+  await dailyGoalResource.reload()
+  const latest = dailyGoalResource.data.value?.dailyGoalXp
+  if (latest !== undefined && profile.dailyGoal === shown) profile.dailyGoal = latest
+}
+onDataChange(['progress', 'resume'], refreshDailyGoal)
 
 function reloadAll(): void {
   void reload()
@@ -617,9 +639,10 @@ function onPasswordChanged(): void {
   // The replacement session has its own start time. A failed refresh must not show the previous date.
   void sessionResource.clearAndReload()
   // Changing the password retires any open email-change confirmation on the server (AuthService.changePassword).
+  const email = settings.value?.pendingEmail
   setPendingChange(null)
   pendingFailure.value = null
-  showToast(t('account.passwordChanged'))
+  showToast(email ? t('account.passwordChangedEmailCancelled', { email }) : t('account.passwordChanged'))
 }
 
 /** A pending change can get a new link or be cancelled; restoring focus when the pending row unmounts or re-enables. */

@@ -39,7 +39,12 @@ describe('ClassCatalogueCard', () => {
     expect(wrapper.get('[data-testid="class-card-description"]').text()).toBe(
       'Get around a Chinese city: tickets, directions and hotel check-in.',
     )
-    expect(wrapper.get('.class-catalogue-card-meta').text()).toBe('5 lessons · best after Unit 3')
+    expect(wrapper.get('.class-catalogue-card-meta').text()).toBe('5 lessons · Beginner · best after Unit 3')
+    expect(
+      mountCard(card({ videoSeconds: 90 }))
+        .get('.class-catalogue-card-meta')
+        .text(),
+    ).toBe('5 lessons · Beginner · about 52 min · best after Unit 3')
   })
 
   it('leaves the description out when the class has none', () => {

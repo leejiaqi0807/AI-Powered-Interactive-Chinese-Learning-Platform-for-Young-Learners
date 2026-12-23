@@ -65,6 +65,7 @@
         :back-to="{ name: 'student-classes' }"
         :back-label="t('nav.classes')"
         :on-retry="attemptId !== null ? resource.reload : undefined"
+        :reason="resource.errorReason.value"
       />
     </template>
   </div>

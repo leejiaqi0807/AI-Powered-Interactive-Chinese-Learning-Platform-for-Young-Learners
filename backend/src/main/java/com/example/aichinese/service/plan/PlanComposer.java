@@ -117,17 +117,27 @@ public final class PlanComposer {
         return deadline == null ? null : (int) Math.max(1, Math.ceilDiv(ChronoUnit.DAYS.between(today, deadline), 7));
     }
 
-    /** A self-selected level or a graded check. Only the latter contributes skill evidence. */
+    /**
+     * A self-selected level or a graded check. Only the latter contributes skill evidence. The path starts at the
+     * level, except in a plan that goes on with lessons below it (see {@link #onPathOf}).
+     */
     public record Placement(
             PlanSelfLevel selfLevel,
             MandarinLevel level,
             List<LevelCheckSkill> knownSkills,
             List<LevelCheckSkill> newSkills,
             int answered,
-            boolean checked) {
+            boolean checked,
+            int pathStartLevel) {
 
-        public int pathStartLevel() {
-            return Math.max(1, level.hsk());
+        public Placement(PlanSelfLevel selfLevel, MandarinLevel level, List<LevelCheckSkill> knownSkills,
+                List<LevelCheckSkill> newSkills, int answered, boolean checked) {
+            this(selfLevel, level, knownSkills, newSkills, answered, checked, Math.max(1, level.hsk()));
+        }
+
+        /** The same level on a path that began earlier. */
+        Placement startingAt(int earlierLevel) {
+            return new Placement(selfLevel, level, knownSkills, newSkills, answered, checked, earlierLevel);
         }
 
         /** The learner has a starting level above Pre-HSK. */
@@ -200,9 +210,23 @@ public final class PlanComposer {
      * began: a later check can place the learner above every published unit.
      */
     static boolean pathFinished(int pathStartLevel, PlanCatalogue.Catalogue catalogue, Candidates next) {
-        List<PlanCatalogue.Unit> path = catalogue.units().stream().filter(unit -> unit.level() >= pathStartLevel).toList();
-        return !path.isEmpty() && path.stream().allMatch(PlanCatalogue.Unit::done) && next.units().isEmpty()
+        return catalogue.units().stream().anyMatch(unit -> unit.level() >= pathStartLevel)
+                && !lessonsLeft(pathStartLevel, catalogue) && next.units().isEmpty()
                 && next.classes().stream().noneMatch(PlanClass::joined);
+    }
+
+    /**
+     * {@code placement} for the next plan of a learner whose plan began at {@code planStartLevel}: when no lesson is left
+     * to do from the placed level on, but there is below it on that plan's path, the next one begins there too.
+     */
+    static Placement onPathOf(int planStartLevel, Placement placement, PlanCatalogue.Catalogue catalogue) {
+        return !lessonsLeft(placement.pathStartLevel(), catalogue) && lessonsLeft(planStartLevel, catalogue)
+                ? placement.startingAt(planStartLevel) : placement;
+    }
+
+    /** Whether a published lesson from {@code pathStartLevel} on is still to do. */
+    private static boolean lessonsLeft(int pathStartLevel, PlanCatalogue.Catalogue catalogue) {
+        return catalogue.units().stream().anyMatch(unit -> unit.level() >= pathStartLevel && !unit.done());
     }
 
     /**
@@ -220,7 +244,8 @@ public final class PlanComposer {
             end = Math.max(end, firstIndex(units, unit -> matches(planGoal, unit.text())));
         }
         int nextLevel = units.get(start).level();
-        int reachedLevel = nextLevel > placement.pathStartLevel() ? nextLevel : placement.level().hsk();
+        int reachedLevel = nextLevel > placement.pathStartLevel()
+                ? nextLevel : Math.min(nextLevel, placement.level().hsk());
         int reach = firstIndex(units, unit -> unit.level() > reachedLevel);
         // At the highest available level include the entire remaining band.
         end = Math.max(end, reach >= 0 ? reach : units.size() - 1);
@@ -245,7 +270,7 @@ public final class PlanComposer {
             String text = classText(option);
             Set<PlanGoal> goals = goalsOf(goal, text);
             int uncovered = (int) goals.stream().filter(planGoal -> !covered.contains(planGoal)).count();
-            boolean theme = option.topicName() != null && option.topicName().equals(goal.reason().classTheme());
+            boolean theme = ofReason(goal, option);
             boolean focus = goal.focus().stream().anyMatch(skill -> startsAWord(skill.keywords(), text));
             fits.put(option.id(), new ClassFit(uncovered, theme,
                     goals.size() + uncovered + (theme ? 2 : 0) + (focus ? 1 : 0)));
@@ -261,15 +286,35 @@ public final class PlanComposer {
         return Stream.concat(joined, others).limit(MAX_CLASS_CANDIDATES).toList();
     }
 
-    /** The rule-based choice: the joined classes and the best other class (two when Learn leaves two goals open), capped at {@link #MAX_PLAN_CLASSES}. */
+    /**
+     * The rule-based choice: the joined classes and the best other class (two when Learn leaves two goals open), capped
+     * at {@link #MAX_PLAN_CLASSES}. A class is chosen for the goals still open after the ones before it, then for the
+     * theme of the reason, so two classes for the same goals do not leave out the one made for the reason.
+     */
     private static List<PlanClass> ruleClasses(Goal goal, Candidates candidates) {
-        long uncovered = goal.effectiveGoals().stream()
-                .filter(planGoal -> !candidates.covered().contains(planGoal)).count();
-        return Stream.concat(
-                        candidates.classes().stream().filter(PlanClass::joined),
-                        candidates.classes().stream().filter(option -> !option.joined()).limit(uncovered >= 2 ? 2 : 1))
-                .limit(MAX_PLAN_CLASSES)
-                .toList();
+        Set<PlanGoal> open = EnumSet.noneOf(PlanGoal.class);
+        open.addAll(goal.effectiveGoals());
+        open.removeAll(candidates.covered());
+        int otherClasses = open.size() >= 2 ? 2 : 1;
+        List<PlanClass> chosen = new ArrayList<>(candidates.classes().stream().filter(PlanClass::joined).toList());
+        chosen.forEach(joined -> open.removeAll(goalsOf(goal, classText(joined))));
+        // Best first, and of equals the first is taken.
+        List<PlanClass> others = new ArrayList<>(candidates.classes().stream().filter(option -> !option.joined()).toList());
+        Comparator<PlanClass> fit = Comparator
+                .<PlanClass>comparingLong(option -> goalsOf(goal, classText(option)).stream().filter(open::contains).count())
+                .thenComparing(option -> ofReason(goal, option));
+        for (int picked = 0; picked < otherClasses && !others.isEmpty(); picked++) {
+            PlanClass next = others.stream().max(fit).orElseThrow();
+            others.remove(next);
+            chosen.add(next);
+            open.removeAll(goalsOf(goal, classText(next)));
+        }
+        return chosen.stream().limit(MAX_PLAN_CLASSES).toList();
+    }
+
+    /** Whether the class is on the theme of the student's reason. */
+    private static boolean ofReason(Goal goal, PlanClass option) {
+        return option.topicName() != null && option.topicName().equals(goal.reason().classTheme());
     }
 
     // Compose
@@ -456,14 +501,16 @@ public final class PlanComposer {
 
     /**
      * The level the plan's units reach (never below where the student is now). SparkBot may suggest a more realistic,
-     * lower target, but never one below the student's level or above what the units teach.
+     * lower target, but never one below the student's level or above what the units teach, nor the level before the first
+     * unit, which is nothing to work towards.
      */
     private static MandarinLevel targetLevel(
             Placement placement, List<PlanCatalogue.Unit> units, Optional<AiDraft> draft) {
         MandarinLevel reached = units.isEmpty() ? placement.level() : MandarinLevel.forPathLevel(units.getLast().level());
         MandarinLevel ceiling = reached.compareTo(placement.level()) > 0 ? reached : placement.level();
         return draft.map(AiDraft::targetLevel)
-                .filter(suggested -> suggested.compareTo(placement.level()) >= 0 && suggested.compareTo(ceiling) <= 0)
+                .filter(suggested -> suggested != MandarinLevel.NEW_TO_MANDARIN
+                        && suggested.compareTo(placement.level()) >= 0 && suggested.compareTo(ceiling) <= 0)
                 .orElse(ceiling);
     }
 

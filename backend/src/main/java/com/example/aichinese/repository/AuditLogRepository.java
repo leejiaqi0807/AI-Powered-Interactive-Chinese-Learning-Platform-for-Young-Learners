@@ -65,6 +65,15 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             @Param("email") String email,
             @Param("anonymousLabel") String anonymousLabel);
 
+    /** What an admin wrote about the account (why it was deactivated) may name its owner. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+            update audit_logs set reason = regexp_replace(reason, :identifiers, '…', 1, 0, 'i')
+            where target_type = :targetType and target_id = :targetId and reason is not null
+            """, nativeQuery = true)
+    int anonymiseReason(@Param("targetType") String targetType, @Param("targetId") Long targetId,
+            @Param("identifiers") String identifiers);
+
     /**
      * Replaces every support-request audit target label for {@code requestIds} with {@code #<number>} in one statement.
      * Must run before those {@code SupportRequest} rows are deleted.

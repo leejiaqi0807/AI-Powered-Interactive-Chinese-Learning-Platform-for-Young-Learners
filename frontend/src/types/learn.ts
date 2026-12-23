@@ -116,6 +116,7 @@ export interface DailyGoal {
 export interface DailyGoalChange extends DailyGoal {
   readonly bonusXp?: number
   readonly newBadges?: readonly BadgeKey[]
+  readonly rankUp?: RankUp | null
 }
 
 // Learn path
@@ -152,6 +153,8 @@ export interface PathCheckpoint {
   readonly xpReward: number
   readonly passPercent: number
   readonly state: StopState
+  /** While locked by an unfinished unit: its number. */
+  readonly unlockAfterUnit?: number | null
 }
 
 export interface PathLevel {
@@ -329,7 +332,6 @@ type HintKind =
   | 'INITIALS'
   | 'TYPE_THIS'
   | 'PAIR'
-  | 'STROKE_COUNT'
   | 'STROKE_ORDER'
 
 /** An item's one hint; the interface writes its sentence from the kind and fields. */

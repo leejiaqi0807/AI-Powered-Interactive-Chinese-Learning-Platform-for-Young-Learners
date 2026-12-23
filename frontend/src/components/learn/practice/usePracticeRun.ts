@@ -44,6 +44,8 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
     isWriteOutcomeUnknown(reason) ? t('practice.saveUnconfirmed') : resolveApiError(reason, t('practice.saveFailed')),
   )
   watchPracticeError(errorReason)
+  /** The last request may have been saved although its answer never came. */
+  const outcomeUnknown = computed(() => !!errorReason.value && isWriteOutcomeUnknown(errorReason.value))
 
   function clearError(): void {
     failure.value = null
@@ -99,11 +101,9 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
       busy,
       keepRun: computed(() => locked.value || unconfirmedCompletion.value),
       dirty: computed(() => state.value === 'ready' && hasProgress()),
-      unconfirmed: computed(
-        () => unconfirmedCompletion.value || (!!errorReason.value && isWriteOutcomeUnknown(errorReason.value)),
-      ),
+      unconfirmed: computed(() => unconfirmedCompletion.value || outcomeUnknown.value),
     }
   }
 
-  return { busy, locked, unconfirmedCompletion, error, clearError, check, complete, navigation }
+  return { busy, locked, unconfirmedCompletion, outcomeUnknown, error, clearError, check, complete, navigation }
 }

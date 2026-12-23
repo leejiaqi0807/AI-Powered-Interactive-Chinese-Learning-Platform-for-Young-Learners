@@ -16,25 +16,23 @@ public interface LessonProgressRepository extends JpaRepository<LessonProgress, 
     Optional<LessonProgress> findByStudentIdAndLessonId(Long studentId, Long lessonId);
 
     /**
-     * Opened lessons that are still published and belong to a class the learner currently joined (published, or
-     * archived: joined learners keep read access).
+     * The lessons a learner can read now: published, in a class they are in (published, or archived: joined learners
+     * keep read access), whether or not they have worked in them yet.
      */
-    String VISIBLE_OPENED_LESSON_WHERE = """
-            where p.student.user.id = :userId
-              and l.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
+    String READABLE_LESSON = """
+            select l from Lesson l
+            join ClassEnrolment e on e.coursePackage = l.module.coursePackage and e.student.user.id = :userId
+            left join LessonProgress p on p.lesson = l and p.student = e.student
+            where l.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
               and l.revisionOf is null
               and l.module.coursePackage.contentStatus in (PUBLISHED, ARCHIVED)
-              and exists (
-                  select 1 from ClassEnrolment e
-                  where e.coursePackage = l.module.coursePackage and e.student = p.student
-              )
             """;
 
-    @Query("select l from LessonProgress p join p.lesson l " + VISIBLE_OPENED_LESSON_WHERE
-            + " order by p.updatedAt desc, p.id desc")
-    List<Lesson> findOpenedPublishedLessons(@Param("userId") Long userId, Pageable pageable);
+    /** The lesson worked in last comes first, then the lessons of the class joined last, in class order. */
+    @Query(READABLE_LESSON
+            + " order by p.updatedAt desc nulls last, e.joinedAt desc, e.id desc, l.module.sortOrder, l.unitPosition, l.id")
+    List<Lesson> findReadableLessons(@Param("userId") Long userId, Pageable pageable);
 
-    @Query("select l from LessonProgress p join p.lesson l " + VISIBLE_OPENED_LESSON_WHERE
-            + " and p.lesson.id = :lessonId")
-    Optional<Lesson> findOpenedPublishedLesson(@Param("userId") Long userId, @Param("lessonId") Long lessonId);
+    @Query(READABLE_LESSON + " and l.id = :lessonId")
+    Optional<Lesson> findReadableLesson(@Param("userId") Long userId, @Param("lessonId") Long lessonId);
 }

@@ -51,9 +51,9 @@ export const adminClassesMessages = {
     page: {
       noTheme: 'No theme yet',
       draftNotice: 'Learners can’t see this class yet.',
-      publishCondition: 'To publish it, add 2 units with 4–6 published lessons.',
+      publishCondition: 'To publish it, add 2 units with 4–6 published lessons in all, at least one in each unit.',
       archivedNotice:
-        'Archived. New learners can’t join it. Learners who joined keep its lessons and results. Restore it to edit.',
+        'Archived. New learners can’t join it. Learners who joined can still open its lessons and results. Restore it to edit.',
       publish: 'Publish class',
       delete: 'Delete class',
       archive: 'Archive',
@@ -127,7 +127,7 @@ export const adminClassesMessages = {
     archive: {
       title: 'Archive “{title}”?',
       message:
-        'New learners can’t join it. Learners who already joined keep its lessons and their results. You can restore it later.',
+        'New learners can’t join it. Learners who already joined can still open its lessons and results, but not study them further. You can restore it later.',
       confirm: 'Archive class',
       done: 'Class archived.',
       error: 'The class could not be archived.',
@@ -201,9 +201,10 @@ export const adminClassesMessages = {
     page: {
       noTheme: 'Belum ada tema',
       draftNotice: 'Pelajar belum boleh melihat kelas ini.',
-      publishCondition: 'Untuk menerbitkannya, tambah 2 unit dengan 4–6 pelajaran yang diterbitkan.',
+      publishCondition:
+        'Untuk menerbitkannya, tambah 2 unit dengan 4–6 pelajaran diterbitkan kesemuanya, sekurang-kurangnya satu dalam setiap unit.',
       archivedNotice:
-        'Diarkibkan. Pelajar baharu tidak boleh menyertainya. Pelajar yang telah menyertainya mengekalkan pelajaran dan keputusannya. Pulihkannya untuk menyunting.',
+        'Diarkibkan. Pelajar baharu tidak boleh menyertainya. Pelajar yang telah menyertainya masih boleh membuka pelajaran dan keputusannya. Pulihkannya untuk menyunting.',
       publish: 'Terbitkan kelas',
       delete: 'Padam kelas',
       archive: 'Arkibkan',
@@ -277,7 +278,7 @@ export const adminClassesMessages = {
     archive: {
       title: 'Arkibkan “{title}”?',
       message:
-        'Pelajar baharu tidak boleh menyertainya. Pelajar yang sudah menyertai mengekalkan pelajaran dan keputusan mereka. Anda boleh memulihkannya kemudian.',
+        'Pelajar baharu tidak boleh menyertainya. Pelajar yang sudah menyertai masih boleh membuka pelajaran dan keputusannya, tetapi tidak boleh meneruskannya. Anda boleh memulihkannya kemudian.',
       confirm: 'Arkibkan kelas',
       done: 'Kelas diarkibkan.',
       error: 'Kelas tidak dapat diarkibkan.',
@@ -349,8 +350,8 @@ export const adminClassesMessages = {
     page: {
       noTheme: '尚未设置主题',
       draftNotice: '学习者还看不到这个课堂。',
-      publishCondition: '要发布，需要 2 个单元，共 4–6 节已发布的课时。',
-      archivedNotice: '已归档。新学习者无法加入，已加入的学习者保留其中的课时和成绩。恢复后才能编辑。',
+      publishCondition: '要发布，需要 2 个单元，共 4–6 节已发布的课时，每个单元至少 1 节。',
+      archivedNotice: '已归档。新学习者无法加入，已加入的学习者仍可打开课时和自己的成绩。恢复后才能编辑。',
       publish: '发布课堂',
       delete: '删除课堂',
       archive: '归档',
@@ -421,7 +422,7 @@ export const adminClassesMessages = {
     },
     archive: {
       title: '归档“{title}”？',
-      message: '新学习者无法加入。已加入的学习者会保留它的课时和自己的成绩。之后可以恢复。',
+      message: '新学习者无法加入。已加入的学习者仍可打开课时、查看自己的成绩，但不能继续学习。之后可以恢复。',
       confirm: '归档课堂',
       done: '课堂已归档。',
       error: '无法归档课堂。',

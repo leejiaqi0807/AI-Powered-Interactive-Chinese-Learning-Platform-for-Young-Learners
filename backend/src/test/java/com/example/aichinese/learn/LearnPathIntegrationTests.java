@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -673,19 +674,34 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.levels[1].locked").value(false));
     }
 
-    /** A database seeded before the checkpoint questions named their unit gets the same units from the migration. */
+    /** A database seeded before the migrations gets the same units and titles for its checkpoints from them. */
     @Test
-    void theMigrationNamesTheUnitsTheSeederDoes() throws Exception {
+    void theMigrationsNameTheUnitsAndCheckpointsAsTheSeederDoes() throws Exception {
         String script = new ClassPathResource("db/migration/V12__checkpoint_question_unit.sql")
                 .getContentAsString(StandardCharsets.UTF_8);
         String backfill = script.substring(script.indexOf("UPDATE learn_questions"), script.lastIndexOf(';'));
+        String rename = new ClassPathResource("db/migration/V13__consistent_texts.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
         String units = "select id, source_unit_id from learn_questions where source_unit_id is not null order by id";
+        String titles = "select id, title from learn_lessons where lesson_kind = 'CHECKPOINT' order by id";
         new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
             List<Map<String, Object>> seeded = jdbc.queryForList(units);
             assertThat(seeded).hasSize(20);
+            List<Map<String, Object>> named = jdbc.queryForList(titles);
+            assertThat(jdbc.update("update learn_lessons set title = replace(title, 'HSK', 'Level')"
+                    + " where lesson_kind = 'CHECKPOINT'")).isEqualTo(2);
             jdbc.update("update learn_questions set source_unit_id = null");
             jdbc.update(backfill);
             assertThat(jdbc.queryForList(units)).isEqualTo(seeded);
+            jdbc.update("insert into notifications (user_id, title, message, notification_type, notification_status,"
+                    + " created_at, updated_at) select min(id), 'Daily goal reminder',"
+                    + " 'You''re 10 XP away from today''s goal.', 'DAILY_GOAL_REMINDER', 'UNREAD', now(6), now(6) from users");
+            List<String> updates = Arrays.stream(rename.split(";")).filter(part -> part.contains("UPDATE"))
+                    .map(part -> part.substring(part.indexOf("UPDATE"))).toList();
+            assertThat(updates).hasSize(3).allSatisfy(jdbc::update);
+            assertThat(jdbc.queryForList(titles)).isEqualTo(named);
+            assertThat(jdbc.queryForList("select message from notifications where notification_type = 'DAILY_GOAL_REMINDER'",
+                    String.class)).contains("You're 10 XP away from your daily goal.").noneMatch(text -> text.contains("today"));
             transaction.setRollbackOnly();
         });
     }
@@ -734,6 +750,74 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             namedJdbc.update(publish, Map.of("status", "PUBLISHED"));
         }
         mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath(count).value(10));
+    }
+
+    /** The unit that stores a level's checkpoint can leave the path. The gate to the next level stays. */
+    @Test
+    void aLevelKeepsItsCheckpointWhenItsLastUnitIsTakenOffThePath(@Autowired LearnPathService path) throws Exception {
+        String email = uniqueEmail("path-gate");
+        String token = api.registerStudent(email);
+        StudentProfile student = studentProfile(email);
+        List<LearnLesson> lessons = learnLessonRepository.findPathInOrder();
+        LearnLesson gate = lessons.stream().filter(lesson -> lesson.getLessonKind() == LearnLessonKind.CHECKPOINT)
+                .findFirst().orElseThrow();
+        LearnLesson next = lessons.stream().filter(lesson -> lesson.getUnit().getPathLevel() == 2).findFirst().orElseThrow();
+        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        List<LearnLesson> before = lessons.stream().filter(lesson -> lesson.getUnit().getPosition() <= 3).toList();
+        completionRepository.saveAll(before.subList(0, before.size() - 1).stream()
+                .map(lesson -> completion(student, lesson, yesterday)).toList());
+
+        String publish = "update learn_units set publish_status = :status where position = 4";
+        namedJdbc.update(publish, Map.of("status", "DRAFT"));
+        try {
+            mockMvc.perform(api.authGet(PATH, token))
+                    .andExpect(jsonPath("$.data.levels[0].units.length()").value(3))
+                    .andExpect(jsonPath("$.data.levels[0].checkpoint.state").value("LOCKED"))
+                    .andExpect(jsonPath("$.data.levels[0].checkpoint.unlockAfterUnit").value(3));
+            assertPlayerAccess(path, student, lessons);
+
+            complete(token, before.getLast());
+            mockMvc.perform(api.authGet(PATH, token))
+                    .andExpect(jsonPath("$.data.nextLesson").doesNotExist())
+                    .andExpect(jsonPath("$.data.levels[0].checkpoint.state").value("AVAILABLE"))
+                    .andExpect(jsonPath("$.data.levels[0].checkpoint.questionCount").value(8));
+            mockMvc.perform(api.authGet(LESSONS + next.getId(), token)).andExpect(status().isConflict());
+            mockMvc.perform(api.authGet("/api/v1/students/home", token))
+                    .andExpect(jsonPath("$.data.next.kind").value("CHECKPOINT"))
+                    .andExpect(jsonPath("$.data.next.lessonId").value(gate.getId()));
+            assertPlayerAccess(path, student, lessons);
+
+            JsonNode passed = complete(token, gate);
+            assertThat(passed.path("passed").asBoolean()).isTrue();
+            assertThat(passed.path("nextLesson").path("title").asText()).isEqualTo(next.getTitle());
+            assertPlayerAccess(path, student, lessons);
+        } finally {
+            namedJdbc.update(publish, Map.of("status", "PUBLISHED"));
+        }
+    }
+
+    /** Unit 7 joins the path after Level 3 was finished: its checkpoint names the unit that now comes first. */
+    @Test
+    void aCheckpointNamesTheUnitOfAnEarlierLevelThatBlocksIt() throws Exception {
+        String email = uniqueEmail("path-late-unit");
+        String token = api.registerStudent(email);
+        StudentProfile student = studentProfile(email);
+        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        completionRepository.saveAll(learnLessonRepository.findPathInOrder().stream()
+                .filter(lesson -> lesson.getUnit().getPosition() <= 10 && lesson.getUnit().getPosition() != 7
+                        && !(lesson.getUnit().getPosition() == 10 && lesson.getLessonKind() == LearnLessonKind.CHECKPOINT))
+                .map(lesson -> completion(student, lesson, yesterday)).toList());
+        String gate = "$.data.levels[2].checkpoint.";
+        mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath(gate + "state").value("AVAILABLE"));
+        String publish = "update learn_units set publish_status = :status where position = 7";
+        namedJdbc.update(publish, Map.of("status", "PUBLISHED"));
+        try {
+            mockMvc.perform(api.authGet(PATH, token))
+                    .andExpect(jsonPath(gate + "state").value("LOCKED"))
+                    .andExpect(jsonPath(gate + "unlockAfterUnit").value(7));
+        } finally {
+            namedJdbc.update(publish, Map.of("status", "DRAFT"));
+        }
     }
 
     /**

@@ -70,7 +70,8 @@ class OpenAiResponsesAiProviderClientTests {
             JsonNode body = JSON.readTree(sentBody.get());
             assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
             assertThat(body.path("instructions").textValue()).isEqualTo("Bounded beginner tutor instruction");
-            assertThat(body.path("max_output_tokens").numberValue()).isEqualTo(64);
+            // The default model thinks first, and its thinking counts as output.
+            assertThat(body.path("max_output_tokens").numberValue()).isEqualTo(64 + 4096);
             assertThat(body.path("store")).isEqualTo(BooleanNode.FALSE);
             var expectedInput = JSON.createArrayNode();
             if (expectJson) {
@@ -103,6 +104,24 @@ class OpenAiResponsesAiProviderClientTests {
 
             assertThat(result.success()).isFalse();
             assertThat(result.errorSummary()).isEqualTo(errorSummary);
+        }
+    }
+
+    @Test
+    void aChatAnswerCutAtTheOutputLimitSaysSo() throws Exception {
+        String response = """
+                {"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[
+                {"type":"message","content":[{"type":"output_text","text":"了 marks a comp "}]}]}
+                """;
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, response))) {
+            AiProviderResult result = generate(properties(server), prompt(false));
+            assertThat(result.success()).isTrue();
+            assertThat(result.text()).isEqualTo("了 marks a comp…");
+        }
+        // Nothing was written before the limit: there is no answer to show.
+        String empty = response.replace("了 marks a comp ", " ");
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, empty))) {
+            assertThat(generate(properties(server), prompt(false)).success()).isFalse();
         }
     }
 
@@ -166,6 +185,22 @@ class OpenAiResponsesAiProviderClientTests {
             assertThat(result.text()).isNull();
             // The admin's usage log names the status (a wrong key, the provider's own limit), never the body.
             assertThat(result.errorSummary()).isEqualTo("Provider answered with HTTP " + statusCode + ".");
+        }
+    }
+
+    /** An older model's own output limit can be close to the visible answer's, so it gets no room for thinking. */
+    @ParameterizedTest
+    @CsvSource({"gpt-4.1-mini, 64", "gpt-35-turbo, 64", "gpt-5-mini, 4160", "o4-mini, 4160"})
+    void onlyModelsThatThinkGetRoomForIt(String model, int limit) throws Exception {
+        AtomicReference<String> sentBody = new AtomicReference<>();
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> {
+            sentBody.set(requestBody(exchange));
+            respondJson(exchange, COMPLETED_RESPONSE);
+        })) {
+            AiProperties properties = properties(server);
+            properties.setModelName(model);
+            assertThat(generate(properties, prompt(false)).success()).isTrue();
+            assertThat(JSON.readTree(sentBody.get()).path("max_output_tokens").intValue()).isEqualTo(limit);
         }
     }
 

@@ -144,16 +144,16 @@ import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs } from '@/composables/useProgressRefresh'
+import { notifyOtherTabs, receiveProgressChange } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { ActivityOutcome, MatchWord } from '@/types/classes'
-import { hasServerMessage, resolveApiError } from '@/utils/apiError'
+import { resolveApiError } from '@/utils/apiError'
+import { activityOutdated } from '@/utils/classes'
 import { hasHan } from '@/utils/cjkText'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /**
  * Match each Chinese word with its meaning, or each question with its answer when the right column is Chinese too. The
@@ -215,7 +215,7 @@ const hintRequest = useResource(async () => {
   return isStale() ? null : answer
 }, false)
 watch(hintRequest.errorReason, (reason) => {
-  if (hasServerMessage(reason, SERVER_MESSAGE.ACTIVITY_CHANGED)) emit('stale', reason)
+  if (activityOutdated(reason)) emit('stale', reason)
 })
 const { data: hint, loading: hintLoading } = hintRequest
 const hintError = computed(() =>
@@ -230,7 +230,8 @@ onBeforeUnmount(() => {
   if (busy.value) emit('busy', false)
 })
 
-const answersInChinese = computed(() => props.meanings.some(hasHan))
+// A meaning may name one Chinese word ("polite form of 你") and still be a meaning.
+const answersInChinese = computed(() => props.meanings.every(hasHan))
 const hintText = computed(() => {
   const answer = hint.value
   if (!answer) return null
@@ -352,13 +353,17 @@ async function check(): Promise<void> {
       studentClassesApi.checkMatching(props.activityId, answers, props.revision, id),
     )
     if (session !== getAuthSessionVersion()) return
-    if (outcome.done) notifyOtherTabs('study')
+    if (outcome.done) {
+      notifyOtherTabs('study')
+      // Left while it was saving: the page now open may have loaded before the save.
+      if (isUnmounted()) receiveProgressChange('study')
+    }
     if (isUnmounted()) return
     results.value = Object.fromEntries(outcome.pairs.map((pair) => [pair.wordId, pair.correct]))
     if (outcome.done) emit('outcome', outcome)
   } catch (reason) {
     if (isStale()) return
-    if (hasServerMessage(reason, SERVER_MESSAGE.ACTIVITY_CHANGED)) {
+    if (activityOutdated(reason)) {
       emit('stale', reason)
       return
     }

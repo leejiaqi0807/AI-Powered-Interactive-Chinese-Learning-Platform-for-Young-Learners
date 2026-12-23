@@ -40,6 +40,8 @@ public interface SystemSettingRepository extends JpaRepository<SystemSetting, Lo
 
     boolean existsBySettingKey(String settingKey);
 
+    boolean existsBySettingKeyStartingWith(String prefix);
+
     @Query("select s.settingValue from SystemSetting s where s.settingKey = :key")
     Optional<String> findValueByKey(@Param("key") String key);
 

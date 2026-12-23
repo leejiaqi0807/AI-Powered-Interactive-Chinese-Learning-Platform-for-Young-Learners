@@ -17,6 +17,9 @@ abstract class AiProtocol {
     private static final AiProtocol MESSAGES = new AnthropicMessages();
     private static final AiProtocol COMPLETIONS = new ChatCompletions();
 
+    /** Room for a model's own thinking on top of {@code app.ai.max-output-tokens}, which bounds the visible answer. */
+    static final int THINKING_HEADROOM_TOKENS = 4096;
+
     static final String FILTERED_ERROR = "Provider response was filtered.";
     static final String INCOMPLETE_ERROR = "Provider response was incomplete.";
 
@@ -54,5 +57,10 @@ abstract class AiProtocol {
             return AiProviderResult.failure(AiGateway.EMPTY_REPLY_ERROR, tokens);
         }
         return AiProviderResult.success(text.strip(), tokens);
+    }
+
+    /** A chat answer that ran into the output limit is still worth reading. It ends with "…", so nobody takes it for whole. */
+    static AiProviderResult cutTextResult(String text, Integer tokens) {
+        return textResult(text == null || text.isBlank() ? text : text.strip() + "…", tokens);
     }
 }

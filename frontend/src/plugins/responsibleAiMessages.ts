@@ -34,6 +34,8 @@ export const responsibleAiMessages = {
     safetyTitle: 'Safety checks',
     safetyCopy:
       'The safety checks are on unless an admin turns them off. Your AI requests and the AI answers are screened against a list of unsafe words: a request that fails is not sent and an answer that fails is not shown.',
+    safetyLiveCalls:
+      'Live calls with Xiaomei run directly between your browser and Tavus, so this list does not screen them. You can end a call at any time.',
     reportTitle: 'Report an answer',
     reportCopy:
       'Use Report on any AI reply, quiz, story or score: choose a reason and add a note if you like. An admin reads every report and replies in AI Helper › Ask SparkBot › My reports.',
@@ -68,6 +70,8 @@ export const responsibleAiMessages = {
     safetyTitle: 'Semakan keselamatan',
     safetyCopy:
       'Semakan keselamatan dihidupkan melainkan pentadbir mematikannya. Permintaan AI anda dan jawapan AI disemak berdasarkan senarai perkataan tidak selamat: permintaan yang gagal tidak dihantar dan jawapan yang gagal tidak dipaparkan.',
+    safetyLiveCalls:
+      'Panggilan langsung dengan Xiaomei berlangsung terus antara pelayar anda dengan Tavus, jadi senarai ini tidak menyaringnya. Anda boleh menamatkan panggilan pada bila-bila masa.',
     reportTitle: 'Laporkan jawapan',
     reportCopy:
       'Gunakan Laporkan pada mana-mana balasan, kuiz, cerita atau skor AI: pilih sebab dan tambah nota jika mahu. Pentadbir membaca setiap laporan dan membalas dalam Pembantu AI › Tanya SparkBot › Laporan saya.',
@@ -96,6 +100,7 @@ export const responsibleAiMessages = {
     safetyTitle: '安全检查',
     safetyCopy:
       '安全检查默认开启，除非管理员将其关闭。你的 AI 请求和 AI 回答都会对照不安全词语列表进行筛查：未通过的请求不会发送，未通过的回答不会显示。',
+    safetyLiveCalls: '与小美的实时通话由你的浏览器直接连接 Tavus，不经过这份词语列表的筛查。你可以随时结束通话。',
     reportTitle: '举报回答',
     reportCopy:
       '任何 AI 回复、测验、故事或评分都可以使用“举报”：选择原因，并可添加备注。管理员会阅读每条举报，并在“AI 助手 › 问 SparkBot › 我的举报”中回复。',

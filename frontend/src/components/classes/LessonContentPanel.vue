@@ -118,7 +118,7 @@
           :aria-busy="removingVideo || undefined"
           :aria-label="t('lessonEditor.video.removeLabel', { title: editor.video.title })"
           :aria-describedby="videoError ? 'lesson-video-error' : undefined"
-          @click="writeVideo()"
+          @click="confirmingRemoval = true"
         >
           {{ t('lessonEditor.video.remove') }}
         </button>
@@ -164,13 +164,24 @@
         </template>
       </div>
     </section>
+    <ConfirmDialog
+      :open="confirmingRemoval"
+      :title="t('lessonEditor.video.removeTitle')"
+      :message="t('lessonEditor.video.removeMessage', { title: editor.video?.title ?? '' })"
+      :confirm-label="t('lessonEditor.video.remove')"
+      :cancel-label="t('lessonEditor.video.removeKeep')"
+      tone="danger"
+      @cancel="confirmingRemoval = false"
+      @confirm="removeVideo"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import FileField from '@/components/common/FileField.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -254,6 +265,15 @@ function addPhrase(): void {
 function removePhrase(index: number): void {
   keyPhrases.value.splice(index, 1)
   focusAfterRowEdit(phrasesGroup, addPhraseButton, index)
+}
+
+/** A question that was deleted can be put back; an uploaded file cannot, so removing it is asked first. */
+const confirmingRemoval = ref(false)
+async function removeVideo(): Promise<void> {
+  confirmingRemoval.value = false
+  await nextTick()
+  removeVideoButton.value?.focus()
+  await writeVideo()
 }
 
 async function writeVideo(file?: File, confirmedDuration?: number | null): Promise<void> {

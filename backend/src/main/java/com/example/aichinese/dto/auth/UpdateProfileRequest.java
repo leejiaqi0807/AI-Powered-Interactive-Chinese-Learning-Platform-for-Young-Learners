@@ -2,6 +2,7 @@ package com.example.aichinese.dto.auth;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
 import static com.example.aichinese.dto.DtoNormalization.strip;
+import static com.example.aichinese.dto.DtoNormalization.stripName;
 
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.util.LanguageCodes;
@@ -22,7 +23,7 @@ public record UpdateProfileRequest(
         String preferredLanguage) {
 
     public UpdateProfileRequest {
-        displayName = strip(displayName);
+        displayName = stripName(displayName);
         preferredLanguage = strip(preferredLanguage);
     }
 

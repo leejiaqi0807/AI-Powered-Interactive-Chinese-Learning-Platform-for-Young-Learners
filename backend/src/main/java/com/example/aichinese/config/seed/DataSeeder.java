@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -22,6 +23,7 @@ import com.example.aichinese.dto.auth.MaxUtf8Bytes;
 import com.example.aichinese.entity.Badge;
 import com.example.aichinese.entity.LearningCategory;
 import com.example.aichinese.entity.Role;
+import com.example.aichinese.entity.SystemSetting;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.RewardBadge;
@@ -34,6 +36,7 @@ import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.PlatformSettingsService.SettingDefinition;
+import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.util.LanguageCodes;
@@ -58,6 +61,7 @@ public class DataSeeder implements CommandLineRunner {
             .map(PlanReason::classTheme).filter(Objects::nonNull).toList();
 
     private static final int MIN_ADMIN_PASSWORD_LENGTH = 8;
+    private static final String DEFAULT_ADMIN_MARKER = "default_admin_created:";
     private static final Set<String> DISALLOWED_PROD_PASSWORDS = Set.of(
             "choose-a-strong-1",
             "demostudent123!",
@@ -166,7 +170,31 @@ public class DataSeeder implements CommandLineRunner {
                             + " characters and not a placeholder or demo value when the prod profile is active.");
         }
 
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+        // Created once per configured address. The admin may have moved to another e-mail address and password since,
+        // and a restart must not bring the first ones back as a second admin.
+        String marker = DEFAULT_ADMIN_MARKER + SecureTokens.sha256Hex(normalizedEmail);
+        if (systemSettingRepository.existsBySettingKey(marker)) {
+            return;
+        }
+        Optional<User> owner = userRepository.findByEmailWithRoles(normalizedEmail);
+        if (owner.isPresent()
+                && owner.get().getRoles().stream().noneMatch(role -> role.getName() == RoleName.ADMIN)) {
+            log.warn("DEFAULT_ADMIN_EMAIL belongs to an account that is not an administrator. No admin was created.");
+            return;
+        }
+        // A database from before the markers already has its first admin, whatever address that account has now.
+        boolean madeEarlier = !systemSettingRepository.existsBySettingKeyStartingWith(DEFAULT_ADMIN_MARKER)
+                && !userRepository.findActiveIdsByRoleName(RoleName.ADMIN).isEmpty();
+        SystemSetting created = new SystemSetting();
+        created.setSettingKey(marker);
+        created.setSettingValue("created");
+        systemSettingRepository.save(created);
+        if (owner.isPresent()) {
+            return;
+        }
+        if (madeEarlier) {
+            log.info("This platform already has an administrator, so no default admin was created."
+                    + " An administrator can invite others on the Users page.");
             return;
         }
 

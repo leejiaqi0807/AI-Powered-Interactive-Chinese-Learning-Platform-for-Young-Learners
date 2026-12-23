@@ -68,7 +68,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, onActivated, onDeactivated, ref, useId, watch } from 'vue'
 
 import { RouterLink, useRoute } from 'vue-router'
 
@@ -77,6 +77,7 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { useResource, useServerPage } from '@/composables/useResource'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { AI_REPORT_STATUS_KEYS, reportReasonKey } from '@/plugins/aiSafetyMessages'
@@ -85,7 +86,7 @@ import type { StudentAiResponseReportResponse } from '@/types/ai'
 import type { AiResponseReportStatus } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
-import { reportPrompt } from '@/utils/reportPrompt'
+import { reportAnswer, reportPrompt } from '@/utils/reportSnapshot'
 import { truncateText } from '@/utils/truncateText'
 
 /** The longest quote a report row shows, its ellipsis included. */
@@ -118,13 +119,25 @@ watch(source, () => {
   page.value = 0
   void resource.clearAndReload()
 })
+// The bell announces a review while this list waits on another tab or in the background. It must say the same.
+let hidden = false
+onDeactivated(() => {
+  hidden = true
+})
+onActivated(() => {
+  if (hidden && !resource.pending.value) void reload()
+  hidden = false
+})
+onDataChange(['resume'], () => {
+  if (!hidden) void reload()
+})
 
 const { t } = useLocalMessages({ aiHelper: aiHelperMessages, opsLabels: opsLabelMessages })
 const baseId = useId()
 
 /** The last line of what was asked (a conversation's newest turn), else of the answer: the quote that names a report. */
 function quotedLine(report: StudentAiResponseReportResponse): string {
-  const source = reportPrompt(report)?.trim() || report.aiResponseSnapshot?.trim() || ''
+  const source = reportPrompt(report)?.trim() || reportAnswer(report)?.trim() || ''
   const text = source.slice(source.lastIndexOf('\n') + 1).trim()
   return text.length > QUOTE_MAX_LENGTH ? `${truncateText(text, QUOTE_MAX_LENGTH - 1)}…` : text
 }

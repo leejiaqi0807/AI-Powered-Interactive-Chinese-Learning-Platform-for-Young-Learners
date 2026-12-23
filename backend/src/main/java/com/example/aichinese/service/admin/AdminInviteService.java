@@ -127,8 +127,11 @@ public class AdminInviteService {
         // A resend from the list must still target that pending link. A fresh invitation has no precondition.
         if (expectedSentAt != null) {
             requireSameLink(invite, expectedSentAt);
-            if (invite.getCancelledAt() != null || !invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+            if (invite.getCancelledAt() != null) {
                 throw new ResponseStatusException(CONFLICT, INVITE_CHANGED);
+            }
+            if (!invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+                throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
             }
         }
         invite.setEmail(email);
@@ -216,7 +219,7 @@ public class AdminInviteService {
      * accepted in (English when the request names none), like a sign-up.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LinkTokenResponse accept(AcceptAdminInviteRequest request) {
+    public LinkTokenResponse accept(AcceptAdminInviteRequest request, String clientIp) {
         AuthService.validatePasswords(request.password(), request.confirmPassword());
         AdminInvite invite = requireUsable(request.token());
         // Pre-encode before acquiring the invite update lock so BCrypt(12) never holds row write locks.
@@ -233,6 +236,7 @@ public class AdminInviteService {
 
         auditLogService.record(saved, "ADMIN_INVITE_ACCEPTED", AuditTarget.user(saved), null,
                 "The invited admin set a password; the admin account is active.");
+        authService.liftSignInPause(saved, clientIp);
         return new LinkTokenResponse(saved.getEmail());
     }
 

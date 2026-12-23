@@ -2,6 +2,7 @@ import { computed, readonly, ref } from 'vue'
 
 import { getAccessToken, getAuthSessionVersion } from '@/api/http'
 import { hintApi } from '@/api/learn'
+import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
 import type { HintMode, HintSettings } from '@/types/learn'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 
@@ -77,14 +78,16 @@ async function saveMode(mode: HintMode): Promise<HintSettings | null> {
     const saved = await hintApi.setMode(mode)
     if (!current()) return null
     rememberSettings(saved)
+    notifyOtherTabs('study')
     return saved
   } catch (reason) {
     if (!current()) return null
     const confirmed = await hintApi.settings().catch(() => null)
     if (!current()) return null
     if (confirmed) rememberSettings(confirmed)
-    if (confirmed?.mode === mode && isWriteOutcomeUnknown(reason)) return confirmed
-    throw reason
+    if (confirmed?.mode !== mode || !isWriteOutcomeUnknown(reason)) throw reason
+    notifyOtherTabs('study')
+    return confirmed
   } finally {
     if (activeSave.value === request) activeSave.value = undefined
   }
@@ -93,13 +96,15 @@ async function saveMode(mode: HintMode): Promise<HintSettings | null> {
 /**
  * The student's hint setting with the rule of their level, loaded once per sign-in and shared by every Practice
  * player; the Account page writes a changed setting back with `saveMode`. Another sign-in (a different student on
- * this browser) loads its own, and an answer for an earlier sign-in is dropped. A failed load leaves hints off for
- * this page (Practice works without them), sets `failed` for a page that says so, and tries again on the next use.
+ * this browser) loads its own, and an answer for an earlier sign-in is dropped. A mode saved, or a level changed, in
+ * another tab or on another device is read again here. A failed load leaves hints off for this page (Practice works
+ * without them), sets `failed` for a page that says so, and tries again on the next use.
  */
 export function useHintSettings() {
   const session = getAuthSessionVersion()
   syncSession(session)
   if (!settings.value) void fetchSettings(session)
+  onDataChange(['study', 'resume'], () => void reloadHintSettings())
 
   return {
     settings: readonlySettings,

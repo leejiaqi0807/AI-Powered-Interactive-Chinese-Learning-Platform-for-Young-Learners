@@ -124,12 +124,21 @@ class PlatformSettingsServiceTests {
                 eq("SYSTEM_SETTING"), isNull(), anyString())).thenReturn(change);
 
         PlatformSettingsService settings = service(new AiProperties());
-        settings.updateAiSettings(principal, new AdminAiSettingsUpdateRequest(UPDATED_AI_NOTICE, false, false),
+        var updated = settings.updateAiSettings(principal, new AdminAiSettingsUpdateRequest(UPDATED_AI_NOTICE, false, false),
                 settings.getAiSettings().revision());
 
         assertThat(disclaimer.getSettingValue()).isEqualTo(UPDATED_AI_NOTICE);
         assertThat(wordFilter.getSettingValue()).isEqualTo("false");
         assertThat(safetyCheck.getSettingValue()).isEqualTo("false");
+        verify(auditLogService).record(admin, PlatformSettingsService.SETTINGS_UPDATED_ACTION, "SYSTEM_SETTING", null,
+                "Admin changed the AI notice and switched the sensitive-word filter off and switched the AI safety check off.");
+
+        // The log names what changed, and nothing else.
+        settings.updateAiSettings(principal, new AdminAiSettingsUpdateRequest(UPDATED_AI_NOTICE, false, true),
+                updated.revision());
+        verify(auditLogService).record(admin, PlatformSettingsService.SETTINGS_UPDATED_ACTION, "SYSTEM_SETTING", null,
+                "Admin switched the AI safety check on.");
+        safetyCheck.setSettingValue("false");
 
         when(repository.findBySettingKeyIn(anyList())).thenReturn(List.of(disclaimer, wordFilter, safetyCheck));
         AdminAiSettingsResponse loaded = service(new AiProperties()).getAiSettings();
@@ -190,6 +199,7 @@ class PlatformSettingsServiceTests {
 
     private PlatformSettingsService service(AiProperties aiProperties) {
         return new PlatformSettingsService(repository, auditLogRepository, auditLogService, currentAccount, limiter,
-                AiTestSupport.availability(aiProperties), new com.example.aichinese.config.EmailProperties(false, null, null));
+                AiTestSupport.availability(aiProperties), new com.example.aichinese.config.EmailProperties(false, null, null),
+                new com.example.aichinese.config.UploadProperties());
     }
 }

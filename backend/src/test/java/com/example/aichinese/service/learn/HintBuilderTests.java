@@ -3,6 +3,7 @@ package com.example.aichinese.service.learn;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -171,6 +172,21 @@ class HintBuilderTests {
         // Three answers: once one is ruled out two are left, so there is no third rung.
         assertThat(ladder).extracting(HintDto.Step::kind).containsExactly("FIRST_SOUND", "RULE_OUT");
         assertThat(ladder.get(0).text()).isEqualTo("l");
+        // The deeper hint of a beginner says no less: the same sound, with an answer ruled out.
+        HintDto.Step deep = HintBuilder.single(ladder, 2);
+        assertThat(deep.kind()).isEqualTo("FIRST_SOUND");
+        assertThat(deep.text()).isEqualTo("l");
+        assertThat(deep.ruledOut()).containsExactly("一碗米饭");
+    }
+
+    /** "What does she want?": the recording begins with 我, not with the answer inside it. */
+    @Test
+    void listeningNamesNoFirstSoundWhenTheAnswerIsOnlyPartOfTheRecording() {
+        List<ChoiceOptionDto> options = List.of(new ChoiceOptionDto("茶", "chá"), new ChoiceOptionDto("咖啡", "kāfēi"),
+                new ChoiceOptionDto("水", "shuǐ"));
+        GradableItem item = new GradableItem(AnswerKind.CHOICE, null, "What does she want?", null, null, null,
+                "我要一杯咖啡。", options, List.of(), "咖啡", null);
+        assertThat(HintBuilder.ladder(item)).extracting(HintDto.Step::kind).containsExactly("RULE_OUT");
     }
 
     /** "The answer starts with m" fits mā, mǎ and mà alike, so such a clue is left out. */
@@ -188,6 +204,17 @@ class HintBuilderTests {
         GradableItem meaning = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null, "喝", "hē", null,
                 null, verbs, List.of(), "to drink", null);
         assertThat(HintBuilder.ladder(meaning)).extracting(HintDto.Step::kind).containsExactly("RULE_OUT");
+    }
+
+    /** A typed word in Revision: every look-alike starts with the same sound, so the hint leaves two of them. */
+    @Test
+    void theSharedSoundOfATypedWordsLookAlikesIsNoClue() {
+        GradableItem typed = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.HANZI, null, "谢谢", "xièxie",
+                "Thank you", null, Stream.of("谢", "谢谢", "写写", "歇歇").map(text -> new ChoiceOptionDto(text, null)).toList(),
+                List.of(), "谢谢", null);
+        List<HintDto.Step> ladder = HintBuilder.ladder(typed);
+        assertThat(ladder).extracting(HintDto.Step::kind).containsExactly("RULE_OUT", "TWO_LEFT");
+        assertThat(HintBuilder.single(ladder, 2).words()).containsExactly("谢", "谢谢");
     }
 
     @Test
@@ -259,6 +286,14 @@ class HintBuilderTests {
                 null, null, null, List.of(), List.of("我", "在", "２", "2", "楼", "层"), "我 在 2 楼", null);
         assertThat(item.isCorrect("我 在 ２ 楼")).isTrue();
         assertThat(HintBuilder.single(HintBuilder.ladder(item), 2).ruledOut()).containsExactly("层");
+    }
+
+    @Test
+    void sentenceHintsKeepTheTilesOfAnotherAcceptedWording() {
+        var item = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD, null, "食堂在哪儿？",
+                null, null, null, List.of(), List.of("哪儿", "去", "食堂", "是", "在"), "食堂 在 哪儿", null);
+        assertThat(item.isCorrect("哪儿 是 食堂")).isTrue();
+        assertThat(HintBuilder.single(HintBuilder.ladder(item), 2).ruledOut()).containsExactly("去");
     }
 
     @Test

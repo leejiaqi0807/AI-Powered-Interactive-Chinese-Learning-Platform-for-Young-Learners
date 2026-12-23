@@ -104,6 +104,11 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
     const wrapper = await mountPage()
     expect(dataSectionText(wrapper)).toContain('The AI text and photo service is currently unavailable.')
     expect(dataSectionText(wrapper)).toContain('Tavus receives the call audio and any recent messages')
+    // The word list only sees what passes our server.
+    const safety = (page: VueWrapper) => page.get('#responsible-ai-safety').text()
+    expect(safety(wrapper)).toContain('this list does not screen them')
+    mocks.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: null })
+    expect(safety(await mountPage())).not.toContain('Live calls')
   })
 
   it('keeps video separate from memory when only other AI features can use text', async () => {
@@ -171,7 +176,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
       const wrapper = await mountPage()
 
       expect(dataSectionText(wrapper)).toContain(
-        'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can ask her to forget them in any chat summary.',
+        'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can see and forget them in Talk with Xiaomei at any time.',
       )
       i18n.global.locale.value = 'ms'
       await flushPromises()

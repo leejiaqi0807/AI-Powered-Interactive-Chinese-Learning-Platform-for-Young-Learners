@@ -54,7 +54,7 @@ describe('StudentFindClassesPage', () => {
     ])
     const cards = wrapper.findAll('.class-catalogue-card')
     expect(cards.map((item) => item.get('.class-avatar').text())).toEqual(['EC', 'SP', 'TM'])
-    expect(cards[0]!.text()).toContain('5 lessons · best after Unit 3')
+    expect(cards[0]!.text()).toContain('5 lessons · Beginner · best after Unit 3')
     expect(cards[0]!.find('[data-testid="in-your-plan"]').exists()).toBe(false)
     expect(cards[1]!.get('[data-testid="in-your-plan"]').text()).toBe('In your plan')
     expect(cards[2]!.get('[data-testid="in-your-plan"]').text()).toBe('In your plan')

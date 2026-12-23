@@ -7,6 +7,14 @@ import { isTypedQuestion } from '@/utils/classes'
 
 const TYPING_SAVE_DELAY_MS = 700
 
+/**
+ * The attempt, its questions or its lesson changed since the page read them: sending the same again is refused again,
+ * and reading the attempt again shows what is left of it.
+ */
+export function attemptOutdated(status: number | null): boolean {
+  return status === 400 || status === 404 || status === 409
+}
+
 type TypedSaveResult = { ok: true } | { ok: false; failure: RequestFailure | null }
 
 interface UseQuizAttemptOptions {

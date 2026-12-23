@@ -166,6 +166,9 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     const wrapper = await mountPage()
 
     expect(mocks.confirmEmail).not.toHaveBeenCalled()
+    // The page takes the token out of its address: a reload after a successful change comes back like this.
+    expect(wrapper.get('h1').text()).toBe('Confirm your new email')
+    expect(wrapper.text()).toContain('If you have already opened it, sign in with your new address.')
     expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('Open the confirmation link')
     expect(wrapper.get('a').attributes('href')).toBe('/auth')
 

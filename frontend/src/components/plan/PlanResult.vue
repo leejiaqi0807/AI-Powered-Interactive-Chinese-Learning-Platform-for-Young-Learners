@@ -40,10 +40,10 @@
           </li>
         </ul>
       </div>
-      <div class="plan-result-list" data-testid="plan-result-learn">
+      <div v-if="toLearn.length" class="plan-result-list" data-testid="plan-result-learn">
         <h4 class="plan-result-sub">{{ learnHeading }}</h4>
         <ul class="plan-icon-list">
-          <li v-for="(item, index) in toLearn" :key="`${index}-${item}`">
+          <li v-for="(item, index) in toLearn.slice(0, LIST_LENGTH)" :key="`${index}-${item}`">
             <IconGlyph name="progress" :size="16" />{{ item }}
           </li>
         </ul>
@@ -104,7 +104,7 @@ import type { LearningPlan } from '@/types/plan'
 import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } from '@/utils/format'
 
 import PlanDailyGoal from './PlanDailyGoal.vue'
-import { goalTitle, paceDaily } from './planFormat'
+import { goalTitle, paceDaily, ruleOutcomes } from './planFormat'
 import { FOCUS_ICONS, LADDER, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
 import PlanReportLink from './PlanReportLink.vue'
 
@@ -187,18 +187,20 @@ const known = computed(() => {
     .map((step) => step.title)
 })
 
-const learnHeading = computed(() =>
-  props.plan.milestone
-    ? t('plan.result.learnMilestone')
-    : t('plan.result.learnFor', { for: t(`plan.reason.${props.plan.goal.reason}_for`) }),
+/** What the check found new, else SparkBot's list, else what the plan's steps teach. */
+const fromRules = computed(() =>
+  props.plan.level.newSkills.length || props.plan.goal.workOn.length ? null : ruleOutcomes(t, props.plan),
 )
-
-/** What the check found new, else SparkBot's list, else the goals themselves. */
 const toLearn = computed(() => {
+  if (fromRules.value) return fromRules.value.items
   const { newSkills } = props.plan.level
-  if (newSkills.length) return newSkills.slice(0, LIST_LENGTH).map((skill) => t(`plan.skillLearn.${skill}`))
-  if (props.plan.goal.workOn.length) return props.plan.goal.workOn.slice(0, LIST_LENGTH)
-  return props.plan.goal.goals.slice(0, LIST_LENGTH).map((goal) => t(`plan.outcome.${goal}`))
+  return newSkills.length ? newSkills.map((skill) => t(`plan.skillLearn.${skill}`)) : props.plan.goal.workOn
+})
+const learnHeading = computed(() => {
+  if (fromRules.value?.study) return t('plan.common.study')
+  return props.plan.milestone
+    ? t('plan.result.learnMilestone')
+    : t('plan.result.learnFor', { for: t(`plan.reason.${props.plan.goal.reason}_for`) })
 })
 
 /** What the daily time is for: Learn lessons, and the first class from its week, or optional classes after the milestone. */

@@ -317,6 +317,12 @@ html:has(.lesson-footer) {
   grid-template-columns: minmax(0, 1fr) 9rem minmax(0, 1.2fr) var(--control-height-sm);
 }
 
+/* One line high like the fields beside it, and as high as its text. */
+.lesson-answer-text {
+  min-height: var(--control-height-md);
+  resize: none;
+}
+
 .lesson-answer-row .choice {
   align-items: center;
   font-size: var(--type-caption-size);

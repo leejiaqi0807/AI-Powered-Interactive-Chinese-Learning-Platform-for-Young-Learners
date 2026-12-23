@@ -18,7 +18,7 @@ describe('PlanWeeks', () => {
     expect(heading).toBe('Your 10 weeks')
     expect(rows).toEqual([
       ['Wk 1', 'Review Unit 1 · Say hello + Mandarin for Campus Life'],
-      ['Wk 2–5', 'Unit 2 · Food and drink + your first class'],
+      ['Wk 2–5', 'Unit 2 · Food and drink + a class'],
       ['Wk 9–10', 'Review and practise for your goal'],
     ])
   })
@@ -36,10 +36,7 @@ describe('PlanWeeks', () => {
     const gone = { ...optional, position: 6, refId: 24, title: 'Old class', status: 'UNAVAILABLE' as const }
     const plan = learningPlan({ steps: [...base.steps, second, gone] })
 
-    expect(weekSchedule(plan).rows[1]).toEqual([
-      'Wk 2–5',
-      'Unit 2 · Food and drink + your first class + your next class',
-    ])
+    expect(weekSchedule(plan).rows[1]).toEqual(['Wk 2–5', 'Unit 2 · Food and drink + a class + another class'])
     // Named, each comes after the unit it is best taken after (here the unit before it in the plan).
     expect(weekSchedule(plan, 23).rows[1]).toEqual([
       'Wk 2–5',
@@ -72,7 +69,7 @@ describe('PlanWeeks', () => {
 
     expect(weekSchedule(plan).rows).toEqual([
       ['Wk 1', 'Review Unit 1 · Say hello + Mandarin for Campus Life'],
-      ['Wk 2–8', 'your first class'],
+      ['Wk 2–8', 'a class'],
       ['Wk 9–10', 'Review and practise for your goal'],
     ])
   })
@@ -101,7 +98,7 @@ describe('PlanWeeks', () => {
     expect(rows).toEqual([
       ['Wk 1', 'Review Unit 1 · Say hello + Mandarin for Campus Life'],
       ['Wk 2', 'Unit 2 · Food and drink'],
-      ['Later', 'your first class'],
+      ['Later', 'a class'],
     ])
   })
 
@@ -115,7 +112,7 @@ describe('PlanWeeks', () => {
       milestone: { date: '2026-06-21', text: null, stepPositions: [1, 3] },
     })
 
-    expect(weekSchedule(plan).rows.at(-1)).toEqual(['Later', 'Units 3–4 + your first class'])
+    expect(weekSchedule(plan).rows.at(-1)).toEqual(['Later', 'Units 3–4 + a class'])
   })
 
   it('keeps an optional class after the milestone even when its anchored unit sits in the milestone window', () => {
@@ -130,7 +127,7 @@ describe('PlanWeeks', () => {
     expect(weekSchedule(plan).rows).toEqual([
       ['Wk 1', 'Review Unit 1 · Say hello + Mandarin for Campus Life'],
       ['Wk 2', 'Unit 2 · Food and drink'],
-      ['Later', 'your first class'],
+      ['Later', 'a class'],
     ])
   })
 
@@ -154,7 +151,7 @@ describe('PlanWeeks', () => {
       ['Wk 1', 'Review Unit 1 · Say hello + Mandarin for Campus Life'],
       ['Wk 2–5', 'Unit 2 · Food and drink'],
       ['Wk 9–10', 'Review and practise for your goal'],
-      ['Later', 'your first class'],
+      ['Later', 'a class'],
     ])
   })
 })

@@ -1,5 +1,5 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
@@ -7,6 +7,7 @@ import { buttonNamed, chooseFile, deferred, fileWithSize } from '@/test/helpers'
 import { draftLesson, editorActivity, editorQuestion } from '@/test/lessonEditorFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { EditorQuestion, LessonEditor } from '@/types/adminClasses'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import * as videoMetadata from '@/utils/videoMetadata'
 
 const api = vi.hoisted(() => ({
@@ -315,7 +316,13 @@ describe('AdminLessonEditorPage', () => {
 
   it('shows the server’s reason when it refuses the draft', async () => {
     api.saveContent.mockRejectedValue({
-      response: { status: 400, data: { message: 'Pinyin is required for every key phrase.' } },
+      response: {
+        status: 400,
+        data: {
+          message: SERVER_MESSAGE.VALIDATION_FAILED,
+          fieldErrors: { 'keyPhrases.0.pinyin': ['Pinyin is required for every key phrase.'] },
+        },
+      },
     })
     const { wrapper } = await mountEditor()
 
@@ -590,6 +597,9 @@ describe('AdminLessonEditorPage', () => {
     api.removeVideo.mockReturnValueOnce(removed.promise)
     const { wrapper } = await mountEditor()
     await wrapper.get('button[aria-label="Remove the video Around the campus"]').trigger('click')
+    expect(api.removeVideo).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
     await wrapper.get('#lesson-title').setValue('New title')
     expect(saveDraftButton(wrapper).element.disabled).toBe(true)
     await saveDraftButton(wrapper).trigger('click')
@@ -611,6 +621,9 @@ describe('AdminLessonEditorPage', () => {
     const { wrapper, router } = await mountEditor()
 
     await wrapper.get('button[aria-label="Remove the video Around the campus"]').trigger('click')
+    expect(api.removeVideo).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
     const disabledTabs = wrapper.findAll('.route-tab[aria-disabled="true"]')
     expect(disabledTabs).toHaveLength(3)
 
@@ -645,6 +658,43 @@ describe('AdminLessonEditorPage', () => {
       'Add pinyin to every new word before you publish.',
     )
     expect(statusLine(wrapper).text()).toContain('Learners can’t see this lesson until you publish it.')
+  })
+
+  it('says that question changes were left out when learners took the quiz before they were published', async () => {
+    const edited = quiz()
+    api.get.mockResolvedValue(lesson(13, { hasUnpublishedChanges: true, quiz: edited }))
+    api.publish.mockResolvedValue(
+      lesson(13, {
+        quiz: {
+          ...edited,
+          questionsLocked: true,
+          questions: edited.questions.map((item) => (item.number === 1 ? { ...item, text: 'The old question' } : item)),
+        },
+      }),
+    )
+    const { wrapper } = await mountEditor()
+    const reveal = vi.fn()
+    Element.prototype.scrollIntoView = reveal
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    })
+    await wrapper.get('[data-testid="open-publish"]').trigger('click')
+    await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
+    await flushPromises()
+    // Publish is at the end of the page and the notice at its top.
+    expect(reveal.mock.contexts).toEqual([wrapper.get('.data-notice').element])
+    expect(wrapper.get('.data-notice').text()).toContain('Your question changes weren’t published.')
+    expect(wrapper.get('.data-notice').text()).toContain('copy the lesson as a new draft')
+    expect(statusLine(wrapper).exists()).toBe(false)
+  })
+
+  it('warns in the discard dialog that unsaved edits go too', async () => {
+    api.get.mockResolvedValue(lesson(13, { hasUnpublishedChanges: true }))
+    const { wrapper } = await mountEditor()
+    await wrapper.get('[data-testid="discard-changes"]').trigger('click')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).not.toContain('Your unsaved edits')
+    await wrapper.get('#lesson-title').setValue('Typed, not saved')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Your unsaved edits on this page')
   })
 
   it('discards the unpublished changes of a published lesson after asking', async () => {

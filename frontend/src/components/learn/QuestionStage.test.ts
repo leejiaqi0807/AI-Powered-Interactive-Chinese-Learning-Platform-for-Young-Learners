@@ -41,6 +41,14 @@ describe('QuestionStage', () => {
     expect(speech.utterance().text).toBe(choice.hanzi)
   })
 
+  it('does not ask to listen where the browser cannot read Mandarin aloud', () => {
+    const pinyin: QuestionView = { ...choice, type: 'PINYIN' }
+    stubSpeech([{ lang: 'yue-HK' }])
+    expect(mountStage(pinyin, null).get('.learn-question-pinyin').text()).toBe('Choose how it sounds.')
+    stubSpeech([{ lang: 'zh-CN' }])
+    expect(mountStage(pinyin, null).get('.learn-question-pinyin').text()).toBe('Listen first, then choose the sound.')
+  })
+
   it('gives the next question the focus when the button that went on took it away with it', async () => {
     const wrapper = mount(QuestionStage, {
       props: { question: choice, modelValue: null, locked: false, check: null },

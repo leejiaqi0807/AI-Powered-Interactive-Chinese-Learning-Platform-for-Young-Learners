@@ -63,7 +63,8 @@ public record LearnPathResponse(
             int questionCount,
             int xpReward,
             int passPercent,
-            StopState state) {
+            StopState state,
+            Integer unlockAfterUnit) {
     }
 
     @Schema(name = "LearnPathNextLesson")

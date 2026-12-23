@@ -52,16 +52,22 @@ describe('LessonQuestionDrawer', () => {
     await wrapper.get('textarea').setValue('What does 茶 mean?')
     const rows = wrapper.findAll('[data-testid="answer-row"]')
     for (const [index, [answer, feedback]] of [
-      ['Tea', 'chá = tea'],
+      ['Tea', ''],
       ['Noodles', 'That’s 面'],
       ['Rice', ' '],
     ].entries()) {
-      await itemAt(rows, index).get('input[aria-label^="Answer"]').setValue(answer)
+      await itemAt(rows, index).get('textarea[aria-label^="Answer"]').setValue(answer)
       await itemAt(rows, index)
         .get(`input[aria-label="Feedback for answer ${index + 1}"]`)
         .setValue(feedback)
     }
 
+    // Feedback is shown after a wrong pick only, so the right answer has none to write.
+    const feedbackField = (row: number) =>
+      itemAt(rows, row).get<HTMLInputElement>('input[aria-label^="Feedback"]').element
+    expect(feedbackField(0).disabled).toBe(true)
+    expect(feedbackField(0).placeholder).toBe('Use the explanation below')
+    expect(feedbackField(1).disabled).toBe(false)
     // The first answer is ticked to start with: it reads Right answer, the others Wrong.
     expect(rows.map((row) => row.get('.choice [aria-hidden="true"]').text())).toEqual([
       'Right answer',
@@ -75,7 +81,7 @@ describe('LessonQuestionDrawer', () => {
 
     expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
       options: [
-        { optionText: 'Tea', correctOption: true, feedback: 'chá = tea' },
+        { optionText: 'Tea', correctOption: true, feedback: null },
         { optionText: 'Noodles', correctOption: false, feedback: 'That’s 面' },
         { optionText: 'Rice', correctOption: false, feedback: null },
       ],
@@ -98,21 +104,33 @@ describe('LessonQuestionDrawer', () => {
     })
   })
 
+  it('shows and keeps the second line of an answer', async () => {
+    const wrapper = mountDrawer(question('B'))
+    // Queried again after a change: the Teleport stub renders the drawer's content anew.
+    const answer = () => wrapper.get('textarea[aria-label="Answer 1"]')
+    expect(answer().attributes('rows')).toBe('1')
+    await answer().setValue('你好\nnǐ hǎo')
+    expect(answer().attributes('rows')).toBe('2')
+    await wrapper.findAll('input[type="radio"]')[0]!.setValue(true)
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ options: [{ optionText: '你好\nnǐ hǎo' }, {}, {}] })
+  })
+
   it('requires text for the correct answer and for any answer with feedback', async () => {
     const wrapper = mountDrawer(null)
     await wrapper.get('textarea').setValue('Which one?')
     const form = wrapper.get('form')
-    await wrapper.get('input[aria-label="Answer 2"]').setValue('Distractor')
+    await wrapper.get('textarea[aria-label="Answer 2"]').setValue('Distractor')
     await form.trigger('submit')
     expect(wrapper.emitted('save')).toBeUndefined()
 
-    await wrapper.get('input[aria-label="Answer 1"]').setValue('Correct')
+    await wrapper.get('textarea[aria-label="Answer 1"]').setValue('Correct')
     await wrapper.get('input[aria-label="Feedback for answer 3"]').setValue('Try again')
-    await wrapper.get('input[aria-label="Answer 3"]').setValue('  ')
+    await wrapper.get('textarea[aria-label="Answer 3"]').setValue('  ')
     await form.trigger('submit')
     expect(wrapper.emitted('save')).toBeUndefined()
 
-    await wrapper.get('input[aria-label="Answer 3"]').setValue('Another option')
+    await wrapper.get('textarea[aria-label="Answer 3"]').setValue('Another option')
     await form.trigger('submit')
     expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({
       options: [
@@ -127,8 +145,8 @@ describe('LessonQuestionDrawer', () => {
     const instance = mount(LessonQuestionDrawer, { props: { question: null, busy: false, error: null } })
     const wrapper = new DOMWrapper(document.body)
     await wrapper.get('textarea').setValue('Which one?')
-    await wrapper.get('input[aria-label="Answer 1"]').setValue('ma\u0304')
-    const duplicate = wrapper.get<HTMLInputElement>('input[aria-label="Answer 3"]')
+    await wrapper.get('textarea[aria-label="Answer 1"]').setValue('ma\u0304')
+    const duplicate = wrapper.get<HTMLTextAreaElement>('textarea[aria-label="Answer 3"]')
     duplicate.element.focus()
     await duplicate.setValue(' mā ')
     expect(document.activeElement).toBe(duplicate.element)
@@ -191,8 +209,8 @@ describe('LessonQuestionDrawer', () => {
     const wrapper = mountDrawer(null)
     await wrapper.get('select').setValue(type)
     await wrapper.get('textarea').setValue('Which word do you hear?')
-    await wrapper.get('input[aria-label="Answer 1"]').setValue('Tea')
-    await wrapper.get('input[aria-label="Answer 2"]').setValue('Water')
+    await wrapper.get('textarea[aria-label="Answer 1"]').setValue('Tea')
+    await wrapper.get('textarea[aria-label="Answer 2"]').setValue('Water')
     const save = () => wrapper.get('[data-testid="question-save"]')
 
     const field = wrapper.findAll('.field').find((candidate) => candidate.text().startsWith(label))
@@ -249,17 +267,17 @@ describe('LessonQuestionDrawer', () => {
   it('requires at least 2 non-blank options for option-based questions and preserves custom options across TRUE_FALSE switches', async () => {
     const wrapper = mountDrawer(null)
     await wrapper.get('textarea').setValue('Which word means tea?')
-    await wrapper.get('input[aria-label="Answer 1"]').setValue('茶')
+    await wrapper.get('textarea[aria-label="Answer 1"]').setValue('茶')
     expect(wrapper.get('[data-testid="question-save"]').attributes('disabled')).toBeDefined()
 
-    await wrapper.get('input[aria-label="Answer 2"]').setValue('水')
+    await wrapper.get('textarea[aria-label="Answer 2"]').setValue('水')
     expect(wrapper.get('[data-testid="question-save"]').attributes('disabled')).toBeUndefined()
 
     await wrapper.get('select').setValue('TRUE_FALSE')
     expect(wrapper.findAll('[data-testid="answer-row"]')).toHaveLength(2)
 
     await wrapper.get('select').setValue('MULTIPLE_CHOICE')
-    expect(wrapper.get<HTMLInputElement>('input[aria-label="Answer 1"]').element.value).toBe('茶')
-    expect(wrapper.get<HTMLInputElement>('input[aria-label="Answer 2"]').element.value).toBe('水')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea[aria-label="Answer 1"]').element.value).toBe('茶')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea[aria-label="Answer 2"]').element.value).toBe('水')
   })
 })

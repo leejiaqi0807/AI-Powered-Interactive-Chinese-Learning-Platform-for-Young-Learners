@@ -633,6 +633,27 @@ describe('StudentPracticePage', () => {
     expect(done.text()).not.toContain('Get every item right')
   })
 
+  it('does not promise XP that another tab has earned since this run began', async () => {
+    api.sets
+      .mockResolvedValueOnce([summary(8, 'At the Café')])
+      .mockResolvedValue([{ ...summary(8, 'At the Café', true) }])
+    api.set.mockResolvedValue(foodListening('First', 1))
+    api.check.mockResolvedValue(answerCheck({ correct: false, correctAnswer: '面条' }))
+    api.complete.mockResolvedValue(
+      practiceResult({
+        type: 'LISTENING',
+        correctCount: 0,
+        itemCount: 1,
+        allCorrect: false,
+        xp: xpResult({ xpEarned: 0 }),
+      }),
+    )
+    const { wrapper } = await mountAt('/student/practice/listening')
+    await finishListeningItems(wrapper, 1, 'guess')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-done"]').text()).toContain('You earned this set’s XP before.')
+  })
+
   it('keeps a matching check available for retry if another tab refreshes the catalogue after a lost reply', async () => {
     api.sets.mockResolvedValueOnce([summary(5, 'Greetings')]).mockResolvedValue([summary(6, 'Food')])
     api.set.mockResolvedValue(flashcardSet({ type: 'MATCHING', matchingChoices: ['hello', 'thank you'] }))

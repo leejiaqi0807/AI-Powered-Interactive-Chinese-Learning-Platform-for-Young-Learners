@@ -36,7 +36,7 @@ public final class LearnAnswers {
     /**
      * The translations that say the same with the tiles of one exercise: the time phrase before or after the subject,
      * another place for 了, or a word Chinese may leave out without losing any of the English (是 before a date, 在, 就,
-     * a final 呢). A sentence that drops a meaning or stresses another word is not listed.
+     * a final 呢, 钱 after 块). A sentence that drops a meaning or stresses another word is not listed.
      */
     private static final List<List<String>> EQUAL_TRANSLATIONS = List.of(
             List.of("我昨天很忙", "昨天我很忙"),
@@ -55,6 +55,7 @@ public final class LearnAnswers {
             List.of("食堂在哪儿", "哪儿是食堂"),
             List.of("银行在哪儿", "哪儿是银行"),
             List.of("明天是十二号", "明天十二号"),
+            List.of("五块钱", "五块"),
             List.of("他在看书呢", "他在看书"),
             List.of("因为下雨所以我不去", "我因为下雨所以不去", "因为下雨我不去", "我因为下雨不去"),
             List.of("请把护照放在桌上", "请把护照放桌上", "护照请放在桌上"),
@@ -85,8 +86,13 @@ public final class LearnAnswers {
         if (response.isEmpty()) {
             return false;
         }
-        return response.equals(key) || (type == LearnQuestionType.TRANSLATE_BUILD
-                && TRANSLATIONS_BY_SENTENCE.getOrDefault(key, List.of()).contains(response));
+        return response.equals(key) || translations(type, expected).contains(response);
+    }
+
+    /** The other wordings accepted for a translated sentence, normalized; none for any other question. */
+    static List<String> translations(LearnQuestionType type, String expected) {
+        return type == LearnQuestionType.TRANSLATE_BUILD
+                ? TRANSLATIONS_BY_SENTENCE.getOrDefault(normalize(expected), List.of()) : List.of();
     }
 
     public static String normalize(String value) {

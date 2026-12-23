@@ -88,7 +88,7 @@ public class AuthService {
     private final String dummyPasswordHash = passwordEncoder.encode("timing-parity-placeholder");
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public LinkTokenResponse registerStudent(RegisterStudentRequest request) {
+    public LinkTokenResponse registerStudent(RegisterStudentRequest request, String clientIp) {
         validatePasswords(request.password(), request.confirmPassword());
         String email = request.email();
         AccountGuards.requireUnregisteredEmail(userRepository, email);
@@ -111,7 +111,17 @@ public class AuthService {
                     "The admin invite to this address was cancelled: the address now belongs to a learner account.");
         }
 
+        liftSignInPause(savedUser, clientIp);
         return new LinkTokenResponse(savedUser.getEmail());
+    }
+
+    /**
+     * Attempts on an address without an account count too. Once it has one, its owner is told to sign in with the
+     * password just chosen, which must work at once on that device (as after a reset).
+     */
+    public void liftSignInPause(User user, String clientIp) {
+        String email = user.getEmail();
+        AfterCommit.run(() -> loginAttemptLimiter.recordSuccess(email, clientIp));
     }
 
     /**
@@ -285,8 +295,7 @@ public class AuthService {
         refreshTokenService.invalidateSessions(user);
         // An e-mail change asked for with the old password must not go through after it was replaced.
         emailChangeTokenRepository.retireOpenTokensForUser(user.getId(), now);
-        String resetEmail = user.getEmail();
-        AfterCommit.run(() -> loginAttemptLimiter.recordSuccess(resetEmail, clientIp));
+        liftSignInPause(user, clientIp);
 
         auditUser(user, "PASSWORD_RESET_COMPLETED", "Password reset completed via valid token.");
     }

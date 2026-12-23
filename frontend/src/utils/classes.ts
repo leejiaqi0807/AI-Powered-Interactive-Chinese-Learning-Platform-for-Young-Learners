@@ -1,6 +1,7 @@
 import type { AdminClassPage, ClassDetailsForm, ClassDetailsPayload } from '@/types/adminClasses'
 import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
 import type { ClassActivityType, ClassCard } from '@/types/classes'
+import { apiErrorStatus } from '@/utils/apiError'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 
 /** A guide based on the recommended Learn unit, plus ten minutes per lesson for activities and the quiz. */
@@ -8,11 +9,13 @@ export function studyFacts(
   card: ClassCard | undefined,
   t: (key: string, args?: Record<string, number>) => string,
 ): string {
-  if (!card?.videoSeconds || card.videoSeconds < 0) return ''
+  if (!card) return ''
   const unit = card.bestAfterUnit
   const level = unit && unit <= 6 ? (unit <= 2 ? 'starter' : unit <= 4 ? 'beginner' : 'elementary') : null
-  const minutes = Math.ceil(card.videoSeconds / 60) + card.lessonCount * 10
-  return [level && t(`classCatalogue.level.${level}`), t('classCatalogue.studyTime', { minutes })]
+  // Without every video's length there is no honest estimate; the level does not depend on it.
+  const seconds = card.videoSeconds ?? 0
+  const minutes = seconds > 0 ? Math.ceil(seconds / 60) + card.lessonCount * 10 : null
+  return [level && t(`classCatalogue.level.${level}`), minutes !== null && t('classCatalogue.studyTime', { minutes })]
     .filter(Boolean)
     .join(' · ')
 }
@@ -113,4 +116,13 @@ export function isWebLink(value: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * An activity refused because it changed, or because its lesson was withdrawn or its class archived meanwhile. Sending
+ * the same again is refused again: the page offers to read it anew, and the way back.
+ */
+export function activityOutdated(reason: unknown): boolean {
+  const status = apiErrorStatus(reason)
+  return status === 404 || status === 409
 }

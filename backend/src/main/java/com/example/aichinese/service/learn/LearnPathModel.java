@@ -12,6 +12,7 @@ import com.example.aichinese.dto.learn.UnitState;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.enums.LearnLessonKind;
+import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.repository.LearnLessonRepository.PathEntry;
 
 /**
@@ -25,7 +26,8 @@ import com.example.aichinese.repository.LearnLessonRepository.PathEntry;
  *
  * <p>A unit is done when its lessons are. The level checkpoint is stored with the last unit of its level but is the
  * gate of the level, not part of that unit: it opens once every lesson of the level is done, the unit is done (and
- * earns Unit Champion) by then, and the checkpoint stays the path's next step until it is passed.
+ * earns Unit Champion) by then, and the checkpoint stays the path's next step until it is passed. When that last unit
+ * is taken off the path, the level's last published unit holds its checkpoint.
  */
 final class LearnPathModel {
 
@@ -36,8 +38,16 @@ final class LearnPathModel {
     /** Use the same ordered snapshot for both sides of a completion, without re-reading the path. */
     LearnPathModel(List<PathEntry> entries, Long newlyCompleted, int startLevel) {
         this.startLevel = startLevel;
-        var byUnit = entries.stream().collect(Collectors.groupingBy(
-                entry -> entry.unit().getId(), LinkedHashMap::new, Collectors.toList()));
+        var byUnit = entries.stream().filter(LearnPathModel::published).collect(Collectors.groupingBy(
+                entry -> entry.unit().getId(), LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
+        for (PathEntry checkpoint : entries) {
+            if (!published(checkpoint)) {
+                byUnit.values().stream()
+                        .filter(rows -> rows.getFirst().unit().getPathLevel().equals(checkpoint.unit().getPathLevel()))
+                        .reduce((earlier, later) -> later)
+                        .ifPresent(rows -> rows.add(checkpoint));
+            }
+        }
         List<UnitNode> nodes = new ArrayList<>();
         // A republished unit can put unfinished lessons before existing completions. Keep those
         // completions playable without letting them open new stops beyond a missing prerequisite.
@@ -76,6 +86,10 @@ final class LearnPathModel {
             nodes.add(new UnitNode(unit, stops, lessonCount, completedCount));
         }
         units = List.copyOf(nodes);
+    }
+
+    private static boolean published(PathEntry entry) {
+        return entry.unit().getPublishStatus() == PublishStatus.PUBLISHED;
     }
 
     List<UnitNode> units() {

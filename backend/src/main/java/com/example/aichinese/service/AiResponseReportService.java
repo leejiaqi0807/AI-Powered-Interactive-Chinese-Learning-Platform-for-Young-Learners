@@ -186,6 +186,7 @@ public class AiResponseReportService {
         boolean resolved = decision == AiResponseReportStatus.RESOLVED;
         auditLogService.record(reviewer, resolved ? REVIEW_RESOLVED_ACTION : REVIEW_DISMISSED_ACTION, target(report), null,
                 "Admin " + (resolved ? "resolved" : "dismissed") + " an AI report with a note to the student.");
+        notificationService.withdrawAdminTask(TARGET_TYPE, report.getId(), report.getStudentUser().getId());
         notificationService.safeCreateNotification(report.getStudentUser(), reviewedDraft(report, resolved));
         return toAdminResponse(report);
     }

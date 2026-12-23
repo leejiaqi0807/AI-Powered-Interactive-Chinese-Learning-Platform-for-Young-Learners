@@ -44,8 +44,8 @@ describe('useXiaomeiSummaryMemory', () => {
     const state = useXiaomeiSummaryMemory({
       getConversation: opts.conversation ?? (() => 1),
       getContext: () => ({ scenario: 'CAFE', turns: [{ speaker: 'STUDENT', text: '你好' }] }),
-      isEndedOnScreen: opts.endedOnScreen ?? (() => true),
-      hasSummaryView: () => true,
+      showsNotes: opts.endedOnScreen ?? (() => true),
+      hasNotesView: () => true,
       t: (key) => key,
       onUsed,
       onToast,

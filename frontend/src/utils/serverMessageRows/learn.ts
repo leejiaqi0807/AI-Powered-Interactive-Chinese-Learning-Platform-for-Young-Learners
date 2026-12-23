@@ -1,8 +1,17 @@
 import type { MessageRow } from './types'
 
+export const LESSON_INCOMPLETE_MESSAGE = 'Answer or skip every question before you finish the lesson.'
+export const LESSON_OFF_PATH_MESSAGE = 'This lesson is not on the learning path.'
 export const LESSON_LOCKED_MESSAGE = 'This lesson is still locked. Finish the lessons before it first.'
 export const QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE = 'This question is not part of the level check.'
 export const RESTART_LEVEL_CHECK_MESSAGE = 'Start the level check again.'
+export const CARD_REQUIRED_MESSAGE = 'Every card needs Chinese and a meaning.'
+export const PAIR_REQUIRED_MESSAGE = 'Every pair needs Chinese and a meaning.'
+export const PAIR_CHINESE_REPEATED_MESSAGE = 'Each pair needs different Chinese.'
+export const PAIR_MEANING_REPEATED_MESSAGE = 'Each pair needs a different meaning.'
+export const SENTENCE_REQUIRED_MESSAGE = 'Every sentence needs at least 2 tiles and a meaning.'
+export const WORD_REQUIRED_MESSAGE = 'Every word needs Chinese, pinyin and a meaning.'
+export const LOOK_ALIKES_REQUIRED_MESSAGE = 'Every word needs at least 2 look-alike words that are not the answer.'
 export const LISTENING_TEXT_REQUIRED_MESSAGE = 'Every listening question needs the Chinese that is read aloud.'
 export const RIGHT_ANSWER_REQUIRED_MESSAGE = 'Tick exactly one right answer.'
 
@@ -22,11 +31,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
   // Learn path and lesson player (LearnPathService)
   ['This lesson has no questions yet.', 'Pelajaran ini belum mempunyai soalan.', '这节课还没有题目。'],
   ['This unit is not on the learning path.', 'Unit ini tiada dalam laluan pembelajaran.', '这个单元不在学习路径上。'],
-  [
-    'This lesson is not on the learning path.',
-    'Pelajaran ini tiada dalam laluan pembelajaran.',
-    '这节课不在学习路径上。',
-  ],
+  [LESSON_OFF_PATH_MESSAGE, 'Pelajaran ini tiada dalam laluan pembelajaran.', '这节课不在学习路径上。'],
   [
     LESSON_LOCKED_MESSAGE,
     'Pelajaran ini masih dikunci. Selesaikan pelajaran sebelumnya dahulu.',
@@ -78,11 +83,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     'Tambah sekurang-kurangnya satu item pada set ini.',
     '请至少为这个练习组添加一项。',
   ],
-  [
-    'Every card needs Chinese and a meaning.',
-    'Setiap kad memerlukan teks Cina dan maksud.',
-    '每张卡片都需要中文和意思。',
-  ],
+  [CARD_REQUIRED_MESSAGE, 'Setiap kad memerlukan teks Cina dan maksud.', '每张卡片都需要中文和意思。'],
   [
     'Add at least 2 cards with different meanings.',
     'Tambah sekurang-kurangnya 2 kad dengan maksud yang berbeza.',
@@ -123,7 +124,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     '请填写每个汉字的笔画数，加起来要等于总笔画数。',
   ],
   [
-    'Every sentence needs at least 2 tiles and a meaning.',
+    SENTENCE_REQUIRED_MESSAGE,
     'Setiap ayat memerlukan sekurang-kurangnya 2 jubin dan maksud.',
     '每个句子至少需要 2 个词块和意思。',
   ],
@@ -134,21 +135,9 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     'Hanya latihan padanan mempunyai pasangan untuk disemak.',
     '只有配对练习可以检查配对。',
   ],
-  [
-    'Every pair needs Chinese and a meaning.',
-    'Setiap pasangan memerlukan teks Cina dan maksud.',
-    '每组配对都需要中文和意思。',
-  ],
-  [
-    'Each pair needs a different meaning.',
-    'Setiap pasangan memerlukan maksud yang berbeza.',
-    '每组配对的意思必须不同。',
-  ],
-  [
-    'Each pair needs different Chinese.',
-    'Setiap pasangan memerlukan teks Cina yang berbeza.',
-    '每组配对的中文必须不同。',
-  ],
+  [PAIR_REQUIRED_MESSAGE, 'Setiap pasangan memerlukan teks Cina dan maksud.', '每组配对都需要中文和意思。'],
+  [PAIR_MEANING_REPEATED_MESSAGE, 'Setiap pasangan memerlukan maksud yang berbeza.', '每组配对的意思必须不同。'],
+  [PAIR_CHINESE_REPEATED_MESSAGE, 'Setiap pasangan memerlukan teks Cina yang berbeza.', '每组配对的中文必须不同。'],
   [
     'Put the characters of a tracing set in one row.',
     'Masukkan semua aksara bagi set menyurih dalam satu baris.',
@@ -206,7 +195,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
   ['Checkpoints have no hints.', 'Titik semak tiada petunjuk.', '关卡没有提示。'],
   ['Hints are off in your settings.', 'Petunjuk dimatikan dalam tetapan anda.', '你已在设置中关闭了提示。'],
   [
-    'Answer or skip every question before you finish the lesson.',
+    LESSON_INCOMPLETE_MESSAGE,
     'Jawab atau langkau setiap soalan sebelum anda menamatkan pelajaran.',
     '请先回答或跳过每一道题，再完成本课。',
   ],
@@ -233,7 +222,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     '请为每个水平各添加一条规则：HSK 1、HSK 2 和 HSK 3。',
   ],
   [
-    'Every word needs Chinese, pinyin and a meaning.',
+    WORD_REQUIRED_MESSAGE,
     'Setiap perkataan memerlukan tulisan Cina, pinyin dan maksud.',
     '每个词都需要中文、拼音和意思。',
   ],
@@ -243,7 +232,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     '请用字母写拼音，例如 xièxie。',
   ],
   [
-    'Every word needs at least 2 look-alike words that are not the answer.',
+    LOOK_ALIKES_REQUIRED_MESSAGE,
     'Setiap perkataan memerlukan sekurang-kurangnya 2 perkataan serupa yang bukan jawapannya.',
     '每个词至少需要 2 个不是答案的相似词。',
   ],

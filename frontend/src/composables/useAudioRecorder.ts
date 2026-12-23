@@ -44,6 +44,8 @@ export function useAudioRecorder() {
   const previewUrl = useObjectUrl(() => recording.value)
   const isRecording = computed(() => status.value === 'recording')
   const isBusy = computed(() => isRecording.value || status.value === 'requesting')
+  /** The recording is as long as one may be: it stopped by itself. */
+  const reachedLimit = computed(() => (saved.value?.seconds ?? 0) >= MAX_RECORDING_SECONDS)
   const elapsed = ref(0)
   const elapsedSeconds = computed(() => (isRecording.value ? elapsed.value : (saved.value?.seconds ?? 0)))
 
@@ -185,6 +187,7 @@ export function useAudioRecorder() {
     previewUrl,
     isRecording,
     isBusy,
+    reachedLimit,
     start,
     stop,
     reset,

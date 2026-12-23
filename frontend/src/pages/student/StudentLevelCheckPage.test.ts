@@ -53,7 +53,7 @@ describe('StudentLevelCheckPage', () => {
   })
 
   it('starts at the plan’s level and says the plan stays when the level is the same', async () => {
-    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false, pathFinished: false })
     const { wrapper } = await mountPage()
 
     expect(api.next).toHaveBeenCalledWith('BEGINNER_1', [])
@@ -80,7 +80,7 @@ describe('StudentLevelCheckPage', () => {
 
   it('reads the hint rules again when a finished plan is kept at the new level', async () => {
     api.overview.mockResolvedValue({ plan: planSummary({ level: 'NEW_TO_MANDARIN', targetLevel: 'NEW_TO_MANDARIN' }) })
-    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false, pathFinished: false })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
     await wrapper.get('[data-testid="apply-placement"]').trigger('click')
@@ -92,7 +92,7 @@ describe('StudentLevelCheckPage', () => {
     'keeps %s until the learner accepts a different level',
     async (level) => {
       api.overview.mockResolvedValue({ plan: planSummary({ level, targetLevel: level }) })
-      api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: true })
+      api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: true, pathFinished: false })
       const { wrapper } = await mountPage()
       await answerOnce(wrapper)
       expect(wrapper.get('[data-testid="placement-result"]').text()).toContain('Keep your current level')
@@ -106,7 +106,7 @@ describe('StudentLevelCheckPage', () => {
   )
 
   it('says the target level is reached, offers a new goal, and confirms the level on the plan', async () => {
-    api.retake.mockResolvedValue({ level: 'BEGINNER_2', changed: true })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_2', changed: true, pathFinished: false })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
 
@@ -127,7 +127,7 @@ describe('StudentLevelCheckPage', () => {
 
   it('says the plan was rebuilt when the level went up but not yet to the target', async () => {
     api.overview.mockResolvedValue({ plan: planSummary({ level: 'NEW_TO_MANDARIN', targetLevel: 'BEGINNER_2' }) })
-    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: true })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: true, pathFinished: false })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
     await wrapper.get('[data-testid="apply-placement"]').trigger('click')
@@ -140,9 +140,9 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.find('[data-testid="retake-new-goal"]').exists()).toBe(false)
   })
 
-  it('says that a finished plan stays when the level went up', async () => {
+  it('says that the plan stays when the level went up and has no lesson of its own', async () => {
     api.overview.mockResolvedValue({ plan: planSummary({ level: 'NEW_TO_MANDARIN', targetLevel: 'BEGINNER_2' }) })
-    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false, pathFinished: false })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
     await wrapper.get('[data-testid="apply-placement"]').trigger('click')
@@ -153,17 +153,20 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.get('[data-testid="back-to-plan"]').attributes('href')).toBe('/student/progress/plan')
   })
 
-  it('offers no new goal at the target level when every lesson is done and the plan stays', async () => {
-    api.retake.mockResolvedValue({ level: 'BEGINNER_2', changed: false })
-    const { wrapper } = await mountPage()
-    await answerOnce(wrapper)
+  it.each([true, false])(
+    'offers a new goal on a kept plan only while lessons are left (finished: %s)',
+    async (done) => {
+      api.retake.mockResolvedValue({ level: 'BEGINNER_2', changed: false, pathFinished: done })
+      const { wrapper } = await mountPage()
+      await answerOnce(wrapper)
 
-    expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 2 (Survival)')
-    expect(wrapper.find('[data-testid="retake-new-goal"]').exists()).toBe(false)
-  })
+      expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 2 (Survival)')
+      expect(wrapper.find('[data-testid="retake-new-goal"]').exists()).toBe(!done)
+    },
+  )
 
   it('says where the learner is now when the level went down', async () => {
-    api.retake.mockResolvedValue({ level: 'NEW_TO_MANDARIN', changed: true })
+    api.retake.mockResolvedValue({ level: 'NEW_TO_MANDARIN', changed: true, pathFinished: false })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
 
@@ -175,7 +178,7 @@ describe('StudentLevelCheckPage', () => {
   it('finishes straight away when no question is published', async () => {
     api.next.mockReset()
     api.next.mockResolvedValue(checkDone())
-    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false, pathFinished: false })
 
     const { wrapper } = await mountPage()
 
@@ -221,6 +224,26 @@ describe('StudentLevelCheckPage', () => {
     expect(notifyOtherTabs).not.toHaveBeenCalled()
   })
 
+  it('asks on Back too, once a question is answered, and goes where the learner was going', async () => {
+    api.next.mockReset()
+    api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(
+      checkStep({
+        answeredCount: 1,
+        feedback: { correct: false, skipped: true, correctAnswer: 'Hello', explanation: null },
+      }),
+    )
+    const { wrapper, router } = await mountPage()
+    await answerOnce(wrapper)
+    await router.push({ name: 'student-home' })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-level-check')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Answers from this try aren’t saved.')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-home')
+    expect(api.retake).not.toHaveBeenCalled()
+  })
+
   it('keeps checking after “Keep going”', async () => {
     const { wrapper, router } = await mountPage()
 
@@ -234,7 +257,7 @@ describe('StudentLevelCheckPage', () => {
   })
 
   it('leaves the finished result without asking', async () => {
-    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false })
+    api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: false, pathFinished: false })
     const { wrapper, router } = await mountPage()
     await answerOnce(wrapper)
 
@@ -257,7 +280,7 @@ describe('StudentLevelCheckPage', () => {
     expect(close.element.disabled).toBe(true)
     await close.trigger('click')
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
-    pending.resolve({ level: 'BEGINNER_1', changed: false })
+    pending.resolve({ level: 'BEGINNER_1', changed: false, pathFinished: false })
     await flushPromises()
     expect(close.element.disabled).toBe(false)
   })
@@ -299,7 +322,9 @@ describe('StudentLevelCheckPage', () => {
         },
       }),
     )
-    api.retake.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ level: 'BEGINNER_2', changed: true })
+    api.retake
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ level: 'BEGINNER_2', changed: true, pathFinished: false })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
 
@@ -328,7 +353,7 @@ describe('StudentLevelCheckPage', () => {
       .mockRejectedValueOnce({
         response: { status: 409, data: { message: 'This plan update is in progress. Please try again shortly.' } },
       })
-      .mockResolvedValueOnce({ level: 'BEGINNER_2', changed: true })
+      .mockResolvedValueOnce({ level: 'BEGINNER_2', changed: true, pathFinished: false })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
     expect(wrapper.find('[data-testid="retake-restart"]').exists()).toBe(false)
@@ -375,7 +400,7 @@ describe('StudentLevelCheckPage', () => {
 
     setAccessToken('new-session-after-retake')
     wrapper.unmount()
-    pending.resolve({ level: 'BEGINNER_2', changed: true })
+    pending.resolve({ level: 'BEGINNER_2', changed: true, pathFinished: false })
     await flushPromises()
 
     expect(invalidateHintSettings).not.toHaveBeenCalled()
@@ -393,12 +418,14 @@ describe('StudentLevelCheckPage', () => {
 
       expect(wrapper.get('[data-testid="retake-restart"]').text()).toBe('Start level check again')
       api.next.mockResolvedValueOnce(checkStep())
+      // Another tab may have moved the plan to a new level: the check starts from the level it has now.
+      api.overview.mockResolvedValueOnce({ plan: planSummary({ level: 'BEGINNER_2' }) })
       await wrapper.get('[data-testid="retake-restart"]').trigger('click')
       await flushPromises()
 
       expect(api.retake).toHaveBeenCalledTimes(1)
-      expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [])
-      expect(api.overview).toHaveBeenCalledTimes(status === 409 ? 2 : 1)
+      expect(api.next).toHaveBeenLastCalledWith('BEGINNER_2', [])
+      expect(api.overview).toHaveBeenCalledTimes(2)
       expect(wrapper.find('[data-testid="question-stage"]').exists()).toBe(true)
     },
   )

@@ -164,7 +164,9 @@
           role="status"
           data-testid="deadline-passed"
         >
-          <IconGlyph name="calendar" :size="16" /><span>{{ t('plan.page.deadlinePassed') }}</span>
+          <IconGlyph name="calendar" :size="16" /><span>{{
+            t(data.goal.deadline === effectiveToday ? 'plan.page.deadlineToday' : 'plan.page.deadlinePassed')
+          }}</span>
         </p>
         <fieldset class="field-set" :disabled="rebuilding">
           <legend class="sr-only">{{ t('plan.page.update') }}</legend>

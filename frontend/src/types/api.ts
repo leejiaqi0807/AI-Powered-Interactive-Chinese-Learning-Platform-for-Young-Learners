@@ -122,6 +122,7 @@ export interface HealthStatusResponse {
 export interface RewardSummaryResponse {
   totalPoints: number
   currentStreak: number
+  bestStreak?: number
   platformDay?: string
   nextDayInMillis?: number
 }
@@ -146,6 +147,8 @@ export interface AiQuizGeneratorResponse {
 
 export interface PublicPlatformSettingsResponse {
   emailDeliveryAvailable?: boolean
+  /** The largest screenshot the support form takes. */
+  supportScreenshotMaxBytes?: number
   aiDisclaimerText: string
   /**
    * The providers (openai, anthropic, deepseek, openai-compatible) that the AI text and photo features which work now
@@ -154,6 +157,8 @@ export interface PublicPlatformSettingsResponse {
   aiProviders: string[]
   /** Xiaomei's text replies and summaries, independent of other AI features and live calls. */
   textConversationAvailable?: boolean
+  /** SparkBot writes the text of a learning plan, for which the goal is sent to a provider. */
+  learningPlanAvailable?: boolean
   /** The provider handwriting photos go to while the handwriting check works now; null while it does not. */
   handwritingProvider: string | null
   /** Whether pronunciation checks (the speech service) work now. */

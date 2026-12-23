@@ -757,6 +757,27 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.token").isString());
     }
 
+    /** Failed attempts on an address without an account must not keep out the account it then gets. */
+    @Test
+    void registeringLiftsTheSignInPauseOfTheDeviceThatRegistered() throws Exception {
+        String email = uniqueEmail("register-lockout");
+        String clientIp = nextClientIp();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(api.loginRequest(email, WRONG_PASSWORD).with(fromRemoteAddress(clientIp)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isTooManyRequests());
+
+        mockMvc.perform(api.jsonPost("/api/v1/auth/register/student", null, Map.of("fullName", "Late Learner",
+                        "email", email, "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD))
+                        .with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isOk());
+    }
+
     @Test
     void loginLockoutAuditRecordShouldNotStoreEmailOrIpAddress() throws Exception {
         String email = uniqueEmail("lockout-audit");

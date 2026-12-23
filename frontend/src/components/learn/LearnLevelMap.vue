@@ -172,7 +172,7 @@ function lockedMessage(stop: PathStop): string {
   if (stop.unlockAfter) return t('learn.finishToUnlock', { title: stop.unlockAfter })
   return props.unit.unlockAfterUnit !== null
     ? t('learn.finishUnitToUnlock', { number: props.unit.unlockAfterUnit })
-    : t('learn.stateLocked')
+    : t('learn.passEarlierCheckpoint')
 }
 
 // Only the open card needs a focus target.

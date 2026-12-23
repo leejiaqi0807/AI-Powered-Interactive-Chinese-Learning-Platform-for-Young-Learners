@@ -100,7 +100,9 @@
               <!-- The clock is for the eye: a screen reader is not told every second. -->
               <template v-if="recorder.isRecording.value">
                 {{ t('aiHelper.recordingNow') }}
-                <span aria-hidden="true">{{ formatClock(recorder.elapsedSeconds.value) }}</span>
+                <span aria-hidden="true"
+                  >{{ formatClock(recorder.elapsedSeconds.value) }} / {{ formatClock(MAX_RECORDING_SECONDS) }}</span
+                >
                 {{ recordingLine }}
               </template>
               <template v-else>{{ recorderStatus }}</template>
@@ -243,7 +245,7 @@ import FileField from '@/components/common/FileField.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/common/SegmentedControl.vue'
-import { useAudioRecorder, useRecordingPreview } from '@/composables/useAudioRecorder'
+import { MAX_RECORDING_SECONDS, useAudioRecorder, useRecordingPreview } from '@/composables/useAudioRecorder'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { useObjectUrl } from '@/composables/useObjectUrl'
@@ -418,7 +420,8 @@ const recordingLine = computed(() => {
 const recorderStatus = computed(() => {
   if (recorder.status.value === 'denied') return t('aiHelper.recorderDenied')
   if (recorder.status.value === 'error') return t('aiHelper.recorderFailed')
-  return t('aiHelper.recordingStaysHere')
+  if (recorder.reachedLimit.value) return t('aiHelper.recordingReachedLimit')
+  return `${t('aiHelper.recordingLength')} ${t('aiHelper.recordingStaysHere')}`
 })
 
 const checkingLine = computed(() => {

@@ -1,3 +1,9 @@
+server:
+  tomcat:
+    # Read the rest of a refused upload: the browser then gets the answer ("The file is too large…") instead of a reset
+    # connection, which looks like a lost one.
+    max-swallow-size: ${MAX_REQUEST_SIZE:201MB}
+
 spring:
   application:
     name: mandarin-spark-backend
@@ -114,6 +120,7 @@ app:
       soe-app-id: ${TENCENT_SOE_APP_ID:}
       ffmpeg-path: ${AI_FFMPEG_PATH:ffmpeg}
     timeout-seconds: ${AI_TIMEOUT_SECONDS:30}
+    # The visible answer; models that think first get 4096 tokens more for it.
     max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:1200}
     # Claude only: low, medium, high, xhigh or max; empty sends none.
     effort: ${AI_EFFORT:low}

@@ -128,7 +128,7 @@ describe('PrivacyPage AI provider paragraph', () => {
 
       const paragraphs = wrapper.findAll('#ai-provider p').map((paragraph) => paragraph.text())
       expect(paragraphs).toContain(
-        'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can ask her to forget them in any chat summary.',
+        'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can see and forget them in Talk with Xiaomei at any time.',
       )
       i18n.global.locale.value = 'zh-CN'
       await flushPromises()
@@ -146,6 +146,14 @@ describe('PrivacyPage AI provider paragraph', () => {
       expect(text(wrapper)).not.toContain('Xiaomei')
     },
   )
+
+  it('says a plan goal is sent only while SparkBot writes learning plans', async () => {
+    const sentence = 'When your learning plan is built or changed'
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], learningPlanAvailable: true })
+    expect(text(await mountPage())).toContain(sentence)
+    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], learningPlanAvailable: false })
+    expect(text(await mountPage())).not.toContain(sentence)
+  })
 
   it('discloses the live call provider independently of the text service', async () => {
     mocks.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'example' })

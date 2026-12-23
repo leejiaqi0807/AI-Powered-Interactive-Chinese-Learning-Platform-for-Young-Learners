@@ -31,7 +31,9 @@ import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.DatabaseHealthProbe;
 import com.example.aichinese.service.account.CurrentAccount;
+import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -79,6 +81,7 @@ public class AiProviderSettingsService {
     private final CurrentAccount currentAccount;
     private final SystemSettingRepository systemSettings;
     private final PublicAuthRequestLimiter limiter;
+    private final DatabaseHealthProbe healthProbe;
 
     /** The feature a path or query names; an unknown name is 404. */
     public static AiFeature feature(String name) {
@@ -99,7 +102,7 @@ public class AiProviderSettingsService {
         return new AdminAiProvidersDto.Response(availability.masterSwitchOn(), availability.serverDefaults(defaults), features);
     }
 
-    private static AdminAiProvidersDto.Feature featureResponse(AiFeatureConfig row, AiRoute route) {
+    private AdminAiProvidersDto.Feature featureResponse(AiFeatureConfig row, AiRoute route) {
         AiFeature feature = row.getFeature();
         boolean text = feature.kind().textProvider();
         boolean secretSet = row.getSecretCiphertext() != null;
@@ -122,6 +125,7 @@ public class AiProviderSettingsService {
                 !text && secretSet,
                 !text && secretSet ? row.getSecretHint() : null,
                 row.getDeploymentId(),
+                secretSet && cipher.decrypt(row.getSecretCiphertext()) == null,
                 status,
                 row.getUpdatedAt(),
                 row.getUpdatedByUser() == null ? null : row.getUpdatedByUser().getDisplayName());
@@ -156,6 +160,7 @@ public class AiProviderSettingsService {
         wanted.applyTo(row, cipher);
         row.setUpdatedByUser(editor);
         configs.saveAndFlush(row);
+        AfterCommit.run(healthProbe::expire);
         auditLogService.record(admin, UPDATE_ACTION,
                 new AuditLogService.AuditTarget(TARGET_TYPE, null, feature.name()), describe(feature, wanted));
         return overview();
@@ -214,6 +219,7 @@ public class AiProviderSettingsService {
         }
         if (!changed.isEmpty()) {
             configs.saveAllAndFlush(changed);
+            AfterCommit.run(healthProbe::expire);
             String names = changed.stream().map(row -> row.getFeature().name()).collect(Collectors.joining(", "));
             auditLogService.record(admin, APPLY_ALL_ACTION,
                     new AuditLogService.AuditTarget(TARGET_TYPE, null, from.name()),

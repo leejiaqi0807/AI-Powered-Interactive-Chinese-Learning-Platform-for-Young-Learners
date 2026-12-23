@@ -36,7 +36,14 @@ test('class and unit edits, lesson revisions, withdrawal and restoration preserv
   await unitChoice.selectOption(currentUnit)
   await name.fill('Temporary revision')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/admin/lessons/1/content*', (route) => route.abort('connectionreset'), { times: 1 })
+  // The page reads the lesson again as soon as the save is lost. Playwright can drop that request while it takes a
+  // one-time route away, so this route stays and lets later saves through.
+  let lost = false
+  await page.route('**/api/v1/admin/lessons/1/content*', (route) => {
+    if (lost) return route.continue()
+    lost = true
+    return route.abort('connectionreset')
+  })
   await save.click()
   await expect(name).toHaveValue('Temporary revision')
   await page.getByTestId('retry-save').click()

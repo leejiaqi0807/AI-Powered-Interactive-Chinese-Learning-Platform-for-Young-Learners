@@ -76,8 +76,8 @@ const props = defineProps<
   PracticeCompletion & {
     available: boolean
     /**
-     * The set as played: its XP, whether it was done (every item right once) before this run, so its XP was paid then,
-     * and a traced set's characters and strokes.
+     * The set as played: its XP, whether it is done (every item right once, also in another tab meanwhile), so its XP
+     * was paid then, and a traced set's characters and strokes.
      */
     set: PracticeSet
     /** Practise again is reading the set again. */
@@ -153,6 +153,7 @@ const subtitle = computed(() => {
   }
   if (result.type === 'TRACING') return result.allCorrect ? (props.recap ?? '') : ''
   if (result.type === 'MATCHING' && result.allCorrect) return props.recap ?? ''
+  if (revisionItemsAdded.value === 0 && props.tally?.unsure) return ''
   return revisionItemsAdded.value === 0
     ? t('practice.noNewRevisionItems')
     : t('practice.revisionItemsSaved', { count: revisionItemsAdded.value }, revisionItemsAdded.value)

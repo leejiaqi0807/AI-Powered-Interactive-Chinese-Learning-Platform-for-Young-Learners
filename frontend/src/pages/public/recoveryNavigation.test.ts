@@ -41,6 +41,19 @@ describe('Password recovery navigation', () => {
     expect(address()).toBe('')
   })
 
+  it('brings the visitor back to sign in with the address and the page they were going to', async () => {
+    const { router, wrapper } = await startSignIn()
+    await router.push('/auth?redirect=/student/classes/12&reason=expired')
+    await wrapper.get('a.auth-text-link').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/forgot-password?redirect=/student/classes/12')
+    await wrapper.get('#forgot-email').setValue('Lin@Example.com')
+    await wrapper.get('a.auth-text-link').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/auth?redirect=/student/classes/12')
+    expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('lin@example.com')
+  })
+
   it('leaves no email behind when recovery navigation is cancelled', async () => {
     const { router, wrapper, address } = await startSignIn()
     const removeGuard = router.beforeEach(() => false)

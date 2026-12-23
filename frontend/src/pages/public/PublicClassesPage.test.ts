@@ -62,7 +62,7 @@ describe('PublicClassesPage', () => {
     const first = wrapper.get('.class-catalogue-card')
     expect(first.get('.class-avatar').text()).toBe('SP')
     expect(first.get('.tag').text()).toBe('Travel')
-    expect(first.get('.class-catalogue-card-meta').text()).toBe('5 lessons · best after Unit 4')
+    expect(first.get('.class-catalogue-card-meta').text()).toBe('5 lessons · Beginner · best after Unit 4')
     expect(first.get('a').attributes('href')).toBe('/classes/1')
     expect(wrapper.text()).not.toMatch(/teacher|live session/i)
   })

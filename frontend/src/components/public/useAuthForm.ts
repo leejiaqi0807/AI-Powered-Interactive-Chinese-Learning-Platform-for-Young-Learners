@@ -33,7 +33,8 @@ export function useAuthForm<FieldError extends string = never>() {
     if (isUnmounted()) return
     signedInSession = getAuthSessionVersion()
     try {
-      await openSessionDestination(router, target)
+      // Back must not return to a form that sends someone signed in on again.
+      await openSessionDestination(router, target, true)
     } catch (reason) {
       if (isShown() && sameSession()) failure.value = { reason, navigation: true }
     }

@@ -77,11 +77,9 @@ final class HintBuilder {
                 pinyinList(item.pinyin()), null, null, List.of()));
     }
 
-    /** Tracing: how many strokes, then the order rules that hold for every character. */
-    static List<Step> tracingLadder(String characters, Integer strokeCount) {
-        return List.of(
-                new Step("STROKE_COUNT", List.of(characters), List.of(), null, strokeCount, List.of()),
-                new Step("STROKE_ORDER", List.of(), List.of(), null, null, List.of()));
+    /** Tracing: the order rules that hold for every character. The player already counts the strokes. */
+    static List<Step> tracingLadder() {
+        return List.of(new Step("STROKE_ORDER", List.of(), List.of(), null, null, List.of()));
     }
 
     /**
@@ -96,6 +94,10 @@ final class HintBuilder {
         Step selected = ladder.get(reached - 1);
         if (reached == 1) {
             return selected;
+        }
+        // A listening ladder rules an answer out after its clue. The deeper hint keeps both, as for the other choices.
+        if (selected.kind().equals("RULE_OUT")) {
+            selected = ladder.get(reached - 2);
         }
         List<String> ruledOut = ladder.subList(0, reached).stream()
                 .flatMap(rung -> rung.ruledOut().stream())
@@ -125,7 +127,7 @@ final class HintBuilder {
         Step clue = clue(item, answer, listening);
         // "Starts with m" helps nobody choose between mā, mǎ and mà. A listening clue comes before anything is ruled out.
         if (ruleOut != null && clue != null && fitsEveryAnswer(
-                clue, answer, options, listening ? wrong : wrong.subList(0, wrong.size() - 1))) {
+                item, clue, answer, listening ? wrong : wrong.subList(0, wrong.size() - 1))) {
             clue = null;
         }
         List<Step> rungs = new ArrayList<>(listening ? Arrays.asList(clue, ruleOut) : Arrays.asList(ruleOut, clue));
@@ -150,10 +152,12 @@ final class HintBuilder {
 
     /** A first sound or letter that the answer shares with every wrong one. */
     private static boolean fitsEveryAnswer(
-            Step clue, ChoiceOptionDto answer, List<ChoiceOptionDto> options, List<String> wrong) {
+            GradableItem item, Step clue, ChoiceOptionDto answer, List<String> wrong) {
+        // The choices of a typed word are look-alikes spelt with its letters (PracticeCatalog), and have no pinyin.
+        boolean spelledAlike = item.type() == LearnQuestionType.HANZI && answer.pinyin() == null;
         return switch (clue.kind()) {
-            case "FIRST_SOUND" -> wrong.stream().allMatch(text -> {
-                String pinyin = LearnAnswers.pinyinOf(options, text);
+            case "FIRST_SOUND" -> spelledAlike || wrong.stream().allMatch(text -> {
+                String pinyin = LearnAnswers.pinyinOf(item.options(), text);
                 List<String> syllables = Pinyin.syllables(
                         pinyin != null || HAN.matcher(text).find() ? pinyin : text);
                 return !syllables.isEmpty() && firstSound(syllables.getFirst()).equals(clue.text());
@@ -207,7 +211,7 @@ final class HintBuilder {
     }
 
     private static String soundSource(GradableItem item, ChoiceOptionDto answer, boolean listening) {
-        if (answer.pinyin() != null && !answer.pinyin().isBlank()) {
+        if (answer.pinyin() != null && !answer.pinyin().isBlank() && (!listening || startsRecording(item, answer))) {
             return answer.pinyin();
         }
         if (listening || item.type() == LearnQuestionType.HANZI) {
@@ -227,6 +231,12 @@ final class HintBuilder {
             return answer.text();
         }
         return null;
+    }
+
+    /** A practice question can ask about a longer recording ("What does she want?"): its answer is not what begins it. */
+    private static boolean startsRecording(GradableItem item, ChoiceOptionDto answer) {
+        return item.type() != null || item.audioText() == null
+                || LearnAnswers.normalize(item.audioText()).startsWith(LearnAnswers.normalize(answer.text()));
     }
 
     /**
@@ -301,9 +311,12 @@ final class HintBuilder {
         if (answer.size() < 2) {
             return List.of();
         }
-        // The player disables tiles by text. Keep spare copies and spellings accepted by the grader.
+        // The player disables tiles by text. Keep spare copies, spellings and other wordings accepted by the grader.
         Set<String> required = answer.stream().map(LearnAnswers::normalize).collect(Collectors.toSet());
-        List<String> extra = item.tiles().stream().filter(tile -> !required.contains(LearnAnswers.normalize(tile)))
+        List<String> accepted = LearnAnswers.translations(item.type(), item.answer());
+        List<String> extra = item.tiles().stream()
+                .filter(tile -> !required.contains(LearnAnswers.normalize(tile))
+                        && accepted.stream().noneMatch(sentence -> sentence.contains(LearnAnswers.normalize(tile))))
                 .distinct().toList();
         List<Step> rungs = new ArrayList<>();
         rungs.add(new Step("FIRST_TILE", List.of(answer.get(0)), List.of(), null, null, List.of()));

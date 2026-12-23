@@ -42,6 +42,11 @@ test('a published recording plays to the end and removing it from a draft leaves
   await page.getByTestId('publish-confirm').click()
   await expect(page.getByTestId('publish-dialog')).toBeHidden()
   await fileRow.getByRole('button').click()
+  // An uploaded file cannot be put back, so removing it is asked first.
+  await page.getByTestId('confirm-dialog-cancel').click()
+  await expect(fileRow).toContainText('Playback')
+  await fileRow.getByRole('button').click()
+  await page.getByTestId('confirm-dialog-confirm').click()
   await expect(fileRow).toHaveCount(0)
   await expect(page.getByTestId('open-publish')).toBeDisabled()
   await signOut(page, E2E_ACCOUNTS.admin)

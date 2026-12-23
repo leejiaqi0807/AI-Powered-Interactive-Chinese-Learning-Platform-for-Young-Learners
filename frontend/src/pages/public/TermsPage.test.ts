@@ -16,7 +16,7 @@ describe('TermsPage', () => {
       '4.Safe use',
       '5.Support and changes',
     ])
-    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 1 May 2026')
+    expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 28 November 2026')
   })
 
   it('asks for respect towards support and in AI chats, with nothing about classes, teachers or live sessions', () => {

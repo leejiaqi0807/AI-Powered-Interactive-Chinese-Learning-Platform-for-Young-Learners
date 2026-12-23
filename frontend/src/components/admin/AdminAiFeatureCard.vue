@@ -31,7 +31,12 @@
             {{ t(option.label) }}
           </label>
         </div>
-        <p v-if="draft.source !== 'CUSTOM'" class="field-hint">{{ t(sourceHint) }}</p>
+        <p v-if="draft.source !== 'CUSTOM'" class="field-hint" data-testid="ai-provider-source-hint">
+          {{ t(sourceHint) }}
+          <template v-if="keySaved && !keyUnreadable">{{
+            t('adminAi.providers.keyKept', { hint: savedHint })
+          }}</template>
+        </p>
       </fieldset>
 
       <div v-if="draft.source === 'CUSTOM'" :class="{ 'form-grid two': config.kind !== 'VIDEO' }">
@@ -220,6 +225,7 @@ import {
   type AdminAiFeatureUpdate,
   type AdminAiProviders,
   type AdminAiProviderTestResult,
+  type AiProviderFeature,
   type AiProviderSource,
 } from '@/types/ai'
 import { apiErrorStatus, apiFieldErrors, resolveApiError } from '@/utils/apiError'
@@ -357,7 +363,7 @@ function effectiveBaseUrl(provider: string, url: string): string {
 }
 
 /** The server can no longer decrypt the saved secret (JWT_SECRET changed): it must be entered again. */
-const keyUnreadable = computed(() => props.config.status.problem === 'KEY_UNREADABLE')
+const keyUnreadable = computed(() => props.config.secretUnreadable)
 
 // Bind a newly typed key to its destination just as the server does for saved keys.
 const draftBaseUrl = computed(() => effectiveBaseUrl(draft.provider, draft.apiBaseUrl))
@@ -377,17 +383,24 @@ const keyMustChange = computed(
 )
 const keyField = computed(() => (textLike.value ? 'apiKey' : 'secretKey'))
 const keySaved = computed(() => (textLike.value ? props.config.apiKeySet : props.config.secretKeySet))
+const savedHint = computed(() => (textLike.value ? props.config.apiKeyHint : props.config.secretKeyHint) ?? '')
 const keyNeeded = computed(() => !keySaved.value || keyUnreadable.value || keyMustChange.value)
 const keyHint = computed(() => {
   if (!keySaved.value) return t('adminAi.providers.keyNewHint')
   if (keyUnreadable.value) return t('adminAi.providers.keyUnreadable')
   if (keyMustChange.value) return t('adminAi.providers.keyAgain')
-  const hint = textLike.value ? props.config.apiKeyHint : props.config.secretKeyHint
-  return t('adminAi.providers.keySavedHint', { hint: hint ?? '' })
+  return t('adminAi.providers.keySavedHint', { hint: savedHint.value })
 })
 
+/** What learners get instead: nothing for most features, but plans and talking with Xiaomei go on without theirs. */
+const OFF_HINTS: Partial<Record<AiProviderFeature, string>> = {
+  LEARNING_PLAN: 'adminAi.providers.sourceOffPlanHint',
+  LIVE_VIDEO: 'adminAi.providers.sourceOffCallHint',
+}
 const sourceHint = computed(() =>
-  draft.source === 'OFF' ? 'adminAi.providers.sourceOffHint' : 'adminAi.providers.sourceDefaultHint',
+  draft.source === 'OFF'
+    ? (OFF_HINTS[props.config.feature] ?? 'adminAi.providers.sourceOffHint')
+    : 'adminAi.providers.sourceDefaultHint',
 )
 
 const providerLabel = (provider: string) => adminAiProviderLabel(provider, t)

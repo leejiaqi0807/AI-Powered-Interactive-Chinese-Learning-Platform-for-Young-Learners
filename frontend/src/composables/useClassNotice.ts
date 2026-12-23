@@ -2,6 +2,7 @@ import { onMounted } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { useToast } from '@/composables/useToast'
+import { isPlainClick } from '@/utils/plainClick'
 
 /** A confirmation a classes page leaves for the page it opens next. */
 interface ClassNotice {
@@ -24,7 +25,7 @@ export function queueClassNotice(notice: ClassNotice): void {
  * (Ctrl/Cmd/Shift/Alt-click or middle-click) does not leave a stale toast in the current tab.
  */
 export function queueClassNoticeOnPlainClick(event: MouseEvent, notice: ClassNotice): void {
-  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  if (!isPlainClick(event)) return
   queueClassNotice(notice)
 }
 

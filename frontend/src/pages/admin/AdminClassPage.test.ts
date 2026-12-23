@@ -104,7 +104,7 @@ describe('AdminClassPage', () => {
     expect(wrapper.get('.page-header p').text()).toBe('Daily life')
     const notice = wrapper.get('[data-testid="class-notice"]')
     expect(notice.text()).toBe(
-      'Learners can’t see this class yet. To publish it, add 2 units with 4–6 published lessons.',
+      'Learners can’t see this class yet. To publish it, add 2 units with 4–6 published lessons in all, at least one in each unit.',
     )
     const publish = wrapper.get<HTMLButtonElement>('[data-testid="publish-class"]')
     expect(publish.element.disabled).toBe(true)
@@ -152,7 +152,10 @@ describe('AdminClassPage', () => {
     api.publish.mockRejectedValue({
       response: {
         status: 400,
-        data: { message: 'To publish a class, give it 2 units with 4 to 6 published lessons.' },
+        data: {
+          message:
+            'To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.',
+        },
       },
     })
     const { wrapper } = await mountPage()
@@ -162,7 +165,7 @@ describe('AdminClassPage', () => {
     await flushPromises()
 
     expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe(
-      'To publish a class, give it 2 units with 4 to 6 published lessons.',
+      'To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.',
     )
     expect(wrapper.get('.page-header').text()).toContain('Draft')
   })
@@ -347,7 +350,7 @@ describe('AdminClassPage', () => {
     await wrapper.get('[data-testid="archive-class"]').trigger('click')
     expect(confirmDialog(wrapper).get('h2').text()).toBe('Archive “Mandarin for Campus Life”?')
     expect(confirmDialog(wrapper).text()).toContain(
-      'New learners can’t join it. Learners who already joined keep its lessons and their results. You can restore it later.',
+      'New learners can’t join it. Learners who already joined can still open its lessons and results, but not study them further. You can restore it later.',
     )
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
@@ -356,7 +359,7 @@ describe('AdminClassPage', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Class archived.')
     expect(wrapper.get('.page-header').text()).toContain('Archived')
     expect(wrapper.get('[data-testid="class-notice"]').text()).toBe(
-      'Archived. New learners can’t join it. Learners who joined keep its lessons and results. Restore it to edit.',
+      'Archived. New learners can’t join it. Learners who joined can still open its lessons and results. Restore it to edit.',
     )
     expect(wrapper.find('[data-testid="restore-class"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="add-unit"]').exists()).toBe(false)

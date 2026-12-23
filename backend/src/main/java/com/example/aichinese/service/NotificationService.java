@@ -131,11 +131,26 @@ public class NotificationService {
         });
     }
 
-    /** Called inside the transaction that also records the scheduled job's last processed recipient. */
+    /**
+     * Called inside the transaction that also records the scheduled job's last processed recipient. A reminder replaces
+     * the one before it that nobody has read: they say the same thing with an older number.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int persistReminderBatch(Map<Long, Notification> reminders) {
-        return reminders.isEmpty() ? 0 : persistBatch(reminders.keySet().stream().sorted().toList(),
-                user -> reminders.get(user.getId()));
+    public int persistReminderBatch(NotificationType type, Map<Long, Notification> reminders) {
+        if (reminders.isEmpty()) {
+            return 0;
+        }
+        List<Long> recipientIds = reminders.keySet().stream().sorted().toList();
+        List<User> recipients = userRepository.findWithReadLockByIdInOrderByIdAsc(recipientIds);
+        notificationRepository.deleteUnreadOfType(recipientIds, type);
+        return saveForActiveRecipients(recipients, user -> reminders.get(user.getId()));
+    }
+
+    /** Best-effort, once the caller's transaction commits: what this kind of reminder asked for is done. */
+    public void safeWithdrawReminder(Long userId, NotificationType type) {
+        AfterCommit.run(() -> runBestEffort(() -> notificationRepository.deleteUnreadOfType(List.of(userId), type),
+                exception -> log.warn("Withdrawing a {} notification failed for user id {}: {}",
+                        type, userId, ExceptionLogUtils.safeSummary(exception))));
     }
 
     /** Builds an unsaved notification so callers can supply distinct per-recipient texts to batch delivery. */
@@ -326,8 +341,24 @@ public class NotificationService {
                 batch -> ids.addAll(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, batch)));
         PaginationUtils.forEachBatch(reportIds, STATUS_BATCH_SIZE,
                 batch -> ids.addAll(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, batch)));
-        PaginationUtils.forEachBatch(List.copyOf(ids), STATUS_BATCH_SIZE, batch -> {
-            List<Long> locked = notificationRepository.lockIdsInOrder(batch, null);
+        deleteInOrder(List.copyOf(ids), null);
+    }
+
+    /** The admins need not look at a record any more. {@code learnerId}, whom it is about, keeps their own notices. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdrawAdminTask(String targetType, Long targetId, Long learnerId) {
+        notificationRepository.deleteUnreadOfOthers(targetType, targetId, learnerId);
+    }
+
+    /** Takes back everyone's unread notices about a record: what they announced did not last. Read ones stay. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdrawUnread(String targetType, Long targetId) {
+        deleteInOrder(notificationRepository.findIdsByTarget(targetType, List.of(targetId)), NotificationStatus.UNREAD);
+    }
+
+    private void deleteInOrder(List<Long> ids, NotificationStatus status) {
+        PaginationUtils.forEachBatch(ids, STATUS_BATCH_SIZE, batch -> {
+            List<Long> locked = notificationRepository.lockIdsInOrder(batch, status);
             if (!locked.isEmpty()) {
                 notificationRepository.deleteByIdIn(locked);
             }

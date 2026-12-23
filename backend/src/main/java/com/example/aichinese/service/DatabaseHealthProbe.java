@@ -82,6 +82,11 @@ public class DatabaseHealthProbe implements AutoCloseable {
         probeExecutor.shutdownNow();
     }
 
+    /** The AI settings were saved: the admin page that did it asks at once whether AI answers now. */
+    public synchronized void expire() {
+        expiresAtNanos = nanoClock.getAsLong();
+    }
+
     /** The cached result when it is fresh, otherwise one bounded probe shared by every concurrent caller. */
     public synchronized Snapshot check() {
         if (cached != null && expiresAtNanos - nanoClock.getAsLong() > 0) {

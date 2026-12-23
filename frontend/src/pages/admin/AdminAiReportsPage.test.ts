@@ -330,6 +330,23 @@ describe('AdminAiReportsPage', () => {
     expect(detail.text()).toContain('Dismissed by Admin Tan')
   })
 
+  it('forgets the note on a report that was deleted meanwhile, so leaving asks nothing', async () => {
+    api.reviewReport.mockRejectedValue({
+      response: { status: 404, data: { message: 'AI response report was not found.' } },
+    })
+    api.reports
+      .mockResolvedValueOnce(pageOf([OPEN_REPORT, RESOLVED_REPORT]))
+      .mockResolvedValueOnce(pageOf([RESOLVED_REPORT]))
+    const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai')
+    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('It is xièxie.')
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('AI response report was not found.')
+    await router.push('/admin/dashboard')
+    expect(router.currentRoute.value.path).toBe('/admin/dashboard')
+  })
+
   it('does not carry a note over to the report that opens on another page', async () => {
     api.reports
       .mockResolvedValueOnce(pageOf([OPEN_REPORT], 0, 11))

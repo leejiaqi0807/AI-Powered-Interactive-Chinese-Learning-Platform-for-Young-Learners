@@ -9,7 +9,11 @@
       <template v-else-if="goal.kind === 'checkpoint'">
         <p class="learn-rail-title">{{ t('learn.checkpointOverline', { hsk: goal.hskLevel }) }}</p>
         <p class="learn-rail-text">
-          {{ t('learn.checkpointGoal', { percent: goal.checkpoint.passPercent, hsk: goal.hskLevel + 1 }) }}
+          {{
+            goal.nextHsk
+              ? t('learn.checkpointGoal', { percent: goal.checkpoint.passPercent, hsk: goal.nextHsk })
+              : t('learn.checkpointGoalLast', { percent: goal.checkpoint.passPercent })
+          }}
         </p>
         <RouterLink
           class="btn btn-secondary btn-sm"
@@ -77,7 +81,7 @@ const { t } = useLocalMessages({ learn: learnBundle })
 
 type Goal =
   | { kind: 'lessons'; title: string; remaining: number }
-  | { kind: 'checkpoint'; checkpoint: PathCheckpoint; hskLevel: number }
+  | { kind: 'checkpoint'; checkpoint: PathCheckpoint; hskLevel: number; nextHsk: number | undefined }
   | { kind: 'unavailable' }
   | { kind: 'done' }
 
@@ -91,7 +95,7 @@ const goal = computed<Goal>(() => {
     return { kind: 'unavailable' }
   }
   let remaining = 0
-  for (const level of levels) {
+  for (const [index, level] of levels.entries()) {
     if (level.optionalReview) continue
     for (const unit of level.units) {
       if (!remaining && unit.id !== nextLesson?.unitId) continue
@@ -105,7 +109,9 @@ const goal = computed<Goal>(() => {
       return { kind: 'lessons', title: t('learn.reachCheckpoint'), remaining }
     }
     if (level.checkpoint?.state === 'AVAILABLE') {
-      return { kind: 'checkpoint', checkpoint: level.checkpoint, hskLevel: level.hskLevel }
+      // The path lists only levels with published units, so the level that opens may not be the next number.
+      const nextHsk = levels[index + 1]?.hskLevel
+      return { kind: 'checkpoint', checkpoint: level.checkpoint, hskLevel: level.hskLevel, nextHsk }
     }
   }
   return remaining ? { kind: 'lessons', title: t('learn.finishPath'), remaining } : { kind: 'done' }

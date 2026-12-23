@@ -170,6 +170,28 @@ describe('LessonQuizPanel', () => {
     ).toEqual(['', 'Keep', 'Edit'])
   })
 
+  it('adds the AI questions to the latest version after the lesson changed in another tab', async () => {
+    const wrapper = mountPanel()
+    const latest = lesson({ questions: questions(1) }, { updatedAt: 'changed-elsewhere' })
+    const saved = lesson({ questions: questions(2) }, { updatedAt: 'after-draft' })
+    api.addQuestion.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(saved)
+    api.get.mockResolvedValueOnce(latest)
+    generator.draft.mockResolvedValueOnce(draft(1))
+    await flushPromises()
+    await draftPanel(wrapper).get('[data-testid="quiz-draft-topic"]').setValue('Food')
+    await draftPanel(wrapper).get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('updated')).toEqual([[latest]])
+    await wrapper.setProps({ editor: latest })
+    expect(wrapper.get('[role="alert"]').text()).toContain('Questions awaiting confirmation: 1.')
+
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(api.addQuestion.mock.calls.map((call) => call[0].updatedAt)).toEqual(['lesson-version', 'changed-elsewhere'])
+    expect(wrapper.emitted('updated')?.at(-1)).toEqual([saved])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('retries just the unconfirmed AI questions using the same submission for a lost reply', async () => {
     const wrapper = mountPanel()
     const first = lesson({ questions: questions(1) }, { updatedAt: 'after-first' })
@@ -382,16 +404,16 @@ describe('LessonQuizPanel', () => {
 
   it('says that allowed hints have nothing to offer until a question has one', async () => {
     const without = mountPanel(lesson({ questions: questions(5), hintsAllowed: true }))
-    expect(without.text()).toContain('No question has a hint yet.')
+    expect(without.text()).toContain('No quiz question has a hint yet.')
     const [first, ...others] = questions(5)
     const withHint = mountPanel(
       lesson({ questions: [{ ...first!, hint: 'Think of food.' }, ...others], hintsAllowed: true }),
     )
-    expect(withHint.text()).not.toContain('No question has a hint yet.')
-    expect(mountPanel(lesson({ questions: questions(5) })).text()).not.toContain('No question has a hint yet.')
+    expect(withHint.text()).not.toContain('No quiz question has a hint yet.')
+    expect(mountPanel(lesson({ questions: questions(5) })).text()).not.toContain('No quiz question has a hint yet.')
     // Once a learner has started the quiz its questions stay as they are.
     const locked = mountPanel(lesson({ questions: questions(5), hintsAllowed: true, questionsLocked: true }))
-    expect(locked.text()).not.toContain('No question has a hint yet.')
+    expect(locked.text()).not.toContain('No quiz question has a hint yet.')
   })
 
   it('saves "Allow SparkBot hints" on the quiz, or makes the quiz with it, and says so', async () => {

@@ -1,7 +1,7 @@
 package com.example.aichinese.dto.auth;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
-import static com.example.aichinese.dto.DtoNormalization.strip;
+import static com.example.aichinese.dto.DtoNormalization.stripName;
 import static com.example.aichinese.util.TextUtils.normalizeEmail;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 
@@ -30,7 +30,7 @@ public record RegisterStudentRequest(
         String preferredLanguage) {
 
     public RegisterStudentRequest {
-        fullName = strip(fullName);
+        fullName = stripName(fullName);
         email = normalizeEmail(email);
         preferredLanguage = trimToNull(preferredLanguage);
     }

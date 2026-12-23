@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
+import { routerKey } from 'vue-router'
 
 import { i18n } from '@/plugins/i18n'
 import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
@@ -17,7 +18,8 @@ const router = vi.hoisted(() => ({
 
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
 vi.mock('@/api/services', () => ({ publicApi }))
-vi.mock('vue-router', async () => ({
+vi.mock('vue-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-router')>()),
   RouterLink: (await import('@/test/helpers')).routerLinkStub,
   useRoute: () => router.route,
   useRouter: () => router,
@@ -39,7 +41,7 @@ const TAB_STUBS = {
   AiTalkTab: {
     name: 'AiTalkTab',
     props: ['blocked', 'aiNotice', 'tavusDeploymentId'],
-    emits: ['toast', 'used', 'reported'],
+    emits: ['toast', 'used', 'reported', 'chatting'],
     template: '<div data-testid="talk-tab" :data-deployment-id="tavusDeploymentId">{{ blocked }}|{{ aiNotice }}</div>',
   },
   AiAskTab: {
@@ -471,6 +473,32 @@ describe('StudentAiHelperPage', () => {
     expect(reports.text()).toContain('Thanks — SparkBot now explains both.')
   })
 
+  it('reads My reports again on returning to Ask, and reads a pronunciation score in the page language', async () => {
+    router.route = reactive({ params: { tab: 'ask' }, query: {} })
+    const report = {
+      id: 5,
+      featureKey: 'PRACTICE_CHECK',
+      reasonCategory: 'INCORRECT_CONTENT',
+      promptSnapshot: 'Recording · 谢谢',
+      aiResponseSnapshot: '78 / 100 · Pronunciation check complete.',
+      status: 'PENDING_REVIEW',
+      createdAt: '2026-10-25T12:10:00Z',
+    }
+    api.reports.mockResolvedValue(pageOf([report]))
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="ai-my-reports"]').text()).toContain('Waiting for an admin')
+    api.reports.mockResolvedValue(pageOf([{ ...report, status: 'RESOLVED', reviewerNote: 'Rescored.' }]))
+    router.route.params.tab = 'talk'
+    await flushPromises()
+    router.route.params.tab = 'ask'
+    await flushPromises()
+    expect(api.reports).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="ai-my-reports"]').text()).toContain('Rescored.')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="ai-my-reports"]').text()).toContain('录音 · 谢谢')
+  })
+
   it('opens the specific reviewed answer and clears it when a different notification cannot be read', async () => {
     router.route = reactive({ params: { tab: 'ask' }, query: { report: '17' } })
     api.getReport
@@ -588,6 +616,48 @@ describe('StudentAiHelperPage', () => {
     router.route.params.tab = 'story'
     await flushPromises()
     expect(topic().element.value).toBe('A rainy day')
+  })
+
+  it('asks before leaving in the middle of a chat with Xiaomei, from any of its tabs', async () => {
+    type Guard = (to: object, from: object) => Promise<false | undefined>
+    let leave: Guard = async () => undefined
+    const push = vi.fn(async () => undefined)
+    const guarded = {
+      beforeEach: (guard: Guard) => {
+        leave = guard
+        return () => undefined
+      },
+      resolve: (path: string) => ({ fullPath: path }),
+      push,
+    }
+    router.route = reactive({ params: { tab: 'talk' }, query: {} })
+    const wrapper = mount(StudentAiHelperPage, {
+      global: { stubs: TAB_STUBS, provide: { [routerKey as symbol]: guarded } },
+    })
+    await flushPromises()
+    const here = { name: 'student-ai', fullPath: '/student/ai/talk', meta: { roles: ['STUDENT'] } }
+    const practice = { name: 'student-practice', fullPath: '/student/practice' }
+    expect(await leave(practice, here)).toBeUndefined()
+
+    wrapper.getComponent({ name: 'AiTalkTab' }).vm.$emit('chatting', true)
+    expect(await leave({ name: 'student-ai', fullPath: '/student/ai/quiz' }, here)).toBeUndefined()
+    router.route.params.tab = 'quiz'
+    await flushPromises()
+    expect(await leave(practice, here)).toBe(false)
+    await flushPromises()
+    const dialog = wrapper.get('[data-testid="confirm-dialog"]')
+    expect(dialog.text()).toContain('Leave your chat with Xiaomei?')
+
+    // The learner did not ask to leave when the service went away: the question says why it is asked.
+    expect(await leave({ name: 'maintenance', fullPath: '/maintenance' }, here)).toBe(false)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Can’t reach MandarinSpark.')
+    expect(await leave(practice, here)).toBe(false)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="confirm-dialog-cancel"]').text()).toBe('Keep talking')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(push).toHaveBeenCalledExactlyOnceWith('/student/practice')
   })
 
   it('confirms a report with a toast and refreshes My reports', async () => {

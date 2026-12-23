@@ -2,6 +2,7 @@ package com.example.aichinese.service;
 
 import static org.springframework.http.HttpStatus.CONFLICT;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.EmailProperties;
+import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.dto.ai.AdminAiSettingsResponse;
 import com.example.aichinese.dto.ai.AdminAiSettingsUpdateRequest;
 import com.example.aichinese.dto.system.PublicPlatformSettingsResponse;
@@ -71,6 +73,7 @@ public class PlatformSettingsService {
     private final AiUsageLimiter aiUsageLimiter;
     private final AiAvailabilityService aiAvailabilityService;
     private final EmailProperties emailProperties;
+    private final UploadProperties uploadProperties;
 
     @Transactional(readOnly = true)
     public AdminAiSettingsResponse getAiSettings() {
@@ -136,10 +139,12 @@ public class PlatformSettingsService {
                 stringSetting(AI_DISCLAIMER_TEXT),
                 providers,
                 routes.get(AiFeature.XIAOMEI_CONVERSATION).available(),
+                routes.get(AiFeature.LEARNING_PLAN).available(),
                 handwriting.available() ? handwriting.provider() : null,
                 routes.get(AiFeature.PRONUNCIATION_CHECK).available(),
                 routes.get(AiFeature.LIVE_VIDEO).deploymentId(),
-                emailProperties.enabled());
+                emailProperties.enabled(),
+                uploadProperties.getSupportScreenshotMaxFileSize().toBytes());
     }
 
     /** Applies to class content and AI input. */
@@ -170,8 +175,23 @@ public class PlatformSettingsService {
         upsertSetting(existing, SENSITIVE_WORD_FILTER, Boolean.toString(wanted.wordFilter()));
         upsertSetting(existing, AI_SAFETY_CHECK, Boolean.toString(wanted.safetyCheck()));
         AuditLog lastChange = auditLogService.record(admin, SETTINGS_UPDATED_ACTION, TARGET_SYSTEM_SETTING, null,
-                "Admin updated the AI notice, sensitive-word filter and AI safety check settings.");
+                describeChange(current, wanted));
         return aiSettingsResponse(wanted, lastChange);
+    }
+
+    /** "Admin changed the AI notice and switched the AI safety check off.": only what is different. */
+    private static String describeChange(EditableSettings current, EditableSettings wanted) {
+        List<String> changes = new ArrayList<>();
+        if (!current.notice().equals(wanted.notice())) {
+            changes.add("changed the AI notice");
+        }
+        if (current.wordFilter() != wanted.wordFilter()) {
+            changes.add("switched the sensitive-word filter " + (wanted.wordFilter() ? "on" : "off"));
+        }
+        if (current.safetyCheck() != wanted.safetyCheck()) {
+            changes.add("switched the AI safety check " + (wanted.safetyCheck() ? "on" : "off"));
+        }
+        return "Admin " + String.join(" and ", changes) + ".";
     }
 
     private void upsertSetting(Map<String, SystemSetting> existing, SettingDefinition definition, String value) {

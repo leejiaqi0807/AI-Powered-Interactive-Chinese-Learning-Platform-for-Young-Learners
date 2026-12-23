@@ -5,10 +5,10 @@
         v-if="state && state !== 'checking' && !showUnconfirmed && !mutationCompleted"
         ref="signInLink"
         class="btn btn-link auth-text-link"
-        to="/auth"
+        :to="accountPath ?? '/auth'"
       >
         <IconGlyph name="chevronLeft" :size="16" />
-        {{ t('recovery.backToSignIn') }}
+        {{ t(accountPath ? 'recovery.openAccount' : 'recovery.backToSignIn') }}
       </RouterLink>
     </template>
 
@@ -64,15 +64,18 @@
     </div>
 
     <div v-else-if="state === 'invalid'" ref="invalidSection" class="auth-form">
-      <RecoveryHeading
-        :icon="headingIcon"
-        :title="isInvite ? t('recovery.inviteExpiredTitle') : t('recovery.expiredTitle')"
-      />
+      <RecoveryHeading :icon="headingIcon" :title="invalidTitle" />
       <p class="callout is-warning" role="alert" data-testid="link-invalid">
         <IconGlyph name="alert" :size="18" />
         <span>{{ invalidMessage }}</span>
       </p>
-      <RouterLink v-if="!isInvite" class="btn btn-primary btn-lg btn-block" to="/forgot-password">
+      <!-- A new link ends the one in the inbox, which may still work when this page only lost its token. -->
+      <RouterLink
+        v-if="!isInvite"
+        class="btn btn-lg btn-block"
+        :class="token ? 'btn-primary' : 'btn-secondary'"
+        to="/forgot-password"
+      >
         {{ t('recovery.requestNewLink') }}
         <IconGlyph name="chevronRight" :size="18" />
       </RouterLink>
@@ -217,6 +220,7 @@ import { appLocale } from '@/plugins/i18n'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { meetsPasswordMinimum, passwordEncodingIssue } from '@/utils/password'
+import { workspacePathForRole } from '@/utils/role'
 import { firstQueryText } from '@/utils/routeQuery'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -228,10 +232,12 @@ const { t } = useLocalMessages({ auth: authMessages, recovery: recoveryMessages 
 // An admin invite opens this page with ?invite=…, a password reset with ?token=…
 const inviteToken = firstQueryText(route.query.invite)
 const token = inviteToken || firstQueryText(route.query.token)
-const isInvite = Boolean(inviteToken)
+const isInvite = Boolean(inviteToken) || (!token && firstQueryText(route.query.kind) === 'invite')
 
 void clearLinkTokens(router, 'reset-password', route.query)
 
+/** Someone signed in cannot open the sign-in page. */
+const accountPath = computed(() => (auth.activeRole ? workspacePathForRole(auth.activeRole, 'account') : null))
 const headingIcon = isInvite ? 'userPlus' : 'lock'
 /** The heading while the link is checked, on the form and once a write is unconfirmed. */
 const formTitle = computed(() => t(isInvite ? 'recovery.inviteTitle' : 'recovery.resetTitle'))
@@ -264,9 +270,13 @@ const invalidSection = ref<HTMLElement | null>(null)
 const signInLink = ref<{ $el: HTMLElement } | null>(null)
 const isUnmounted = useIsUnmounted()
 
+const invalidTitle = computed(() => {
+  if (!isInvite) return t(token ? 'recovery.expiredTitle' : 'recovery.resetTitle')
+  return t(token ? 'recovery.inviteExpiredTitle' : 'recovery.inviteTitle')
+})
 /** Why the link no longer works (state `invalid`). */
 const invalidMessage = computed(() => {
-  if (!token) return t('recovery.missingLink')
+  if (!token) return t(isInvite ? 'recovery.inviteMissingLink' : 'recovery.missingLink')
   if (isInvite && hasServerMessage(checkFailure.value, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) {
     return t('recovery.inviteEmailTaken')
   }

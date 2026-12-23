@@ -1,7 +1,10 @@
 <template>
   <AuthShell class="auth-recovery">
     <template #heading>
-      <RouterLink class="btn btn-link auth-text-link" :to="accountPath ?? '/auth'">
+      <RouterLink
+        class="btn btn-link auth-text-link"
+        :to="accountPath ?? { path: '/auth', query: { redirect: route.query.redirect } }"
+      >
         <IconGlyph name="chevronLeft" :size="16" />
         {{ t(accountPath ? 'recovery.openAccount' : 'recovery.backToSignIn') }}
       </RouterLink>
@@ -88,7 +91,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { authApi } from '@/api/services'
 import EmailPausedNotice from '@/components/common/EmailPausedNotice.vue'
@@ -96,7 +99,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
 import RecoveryHeading from '@/components/public/RecoveryHeading.vue'
-import { takeRecoveryEmail } from '@/components/public/recoveryEmail'
+import { setRecoveryEmail, takeRecoveryEmail } from '@/components/public/recoveryEmail'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
@@ -111,6 +114,7 @@ import { workspacePathForRole } from '@/utils/role'
 
 const { t } = useLocalMessages({ recovery: recoveryMessages })
 const auth = useAuthStore()
+const route = useRoute()
 const { mailPaused, pending: checking, reload } = usePublicPlatformSettings()
 const { toast, showToast, hideToast } = useToast()
 
@@ -128,6 +132,15 @@ const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
 
 const { error: emailError, validate: validateEmail } = useFieldCheck(normalizedEmail, (value) =>
   isPlausibleAccountEmail(value) ? null : 'common.emailInvalid',
+)
+
+// The sign-in form gets the address back, as it handed it over.
+watch(
+  () => route.name,
+  (name) => {
+    if (name === 'auth' && isPlausibleAccountEmail(normalizedEmail.value)) setRecoveryEmail(normalizedEmail.value)
+  },
+  { flush: 'sync' },
 )
 
 const submitLabel = computed(() => {

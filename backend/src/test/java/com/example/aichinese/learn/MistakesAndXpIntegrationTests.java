@@ -419,6 +419,24 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    /** The +5 of a goal lowered to today's XP can pass a rank, which the answer then names. */
+    @Test
+    void aLowerGoalSaysWhenItsBonusReachesANewRank() throws Exception {
+        String email = uniqueEmail("goal-rank");
+        String token = api.registerStudent(email);
+        LearnLesson lesson = learnLesson(FIRST_LESSON);
+        mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + lesson.getId() + "/complete", token,
+                Map.of("answers", rightAnswers(lesson)))).andExpect(status().isOk());
+        jdbc.update("update student_profiles set total_points = 97 where id = ?", studentProfile(email).getId());
+
+        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bonusXp").value(5))
+                .andExpect(jsonPath("$.data.rankUp.rank").value(2));
+        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 20)))
+                .andExpect(jsonPath("$.data.rankUp").doesNotExist());
+    }
+
     @Test
     void reachingTheGoalTheDayAfterExtendsTheStreakAndEarnsStreakExplorer() throws Exception {
         String email = uniqueEmail("streak");
@@ -473,7 +491,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         stored.setLastLearningDate(today.minusDays(2));
         dailyStreakRepository.save(stored);
         mockMvc.perform(api.authGet("/api/v1/students/rewards", token))
-                .andExpect(jsonPath("$.data.currentStreak").value(0));
+                .andExpect(jsonPath("$.data.currentStreak").value(0))
+                .andExpect(jsonPath("$.data.bestStreak").value(3));
         mockMvc.perform(api.authGet("/api/v1/students/progress/overview", token))
                 .andExpect(jsonPath("$.data.currentStreak").value(0))
                 .andExpect(jsonPath("$.data.bestStreak").value(3));

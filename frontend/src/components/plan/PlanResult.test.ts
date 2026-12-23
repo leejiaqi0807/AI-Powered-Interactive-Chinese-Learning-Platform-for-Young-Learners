@@ -192,6 +192,25 @@ describe('PlanResult', () => {
     expect(wrapper.find('[data-testid="plan-result-learn"]').exists()).toBe(true)
   })
 
+  it('lists only what the steps teach when the rules built the plan', () => {
+    const base = learningPlan()
+    const rules = { ...base, level: { ...base.level, newSkills: [] }, goal: { ...base.goal, workOn: [] } }
+    const learn = (plan: LearningPlan) => {
+      const card = mountResult(plan).get('[data-testid="plan-result-learn"]')
+      return [card.get('h4').text(), ...card.findAll('li').map((item) => item.text())]
+    }
+
+    expect(learn(rules)).toEqual([
+      'For your trip, you’ll learn to',
+      'Order food and drinks',
+      'Have a short everyday chat',
+    ])
+    expect(learn({ ...rules, steps: [planStep({ title: 'Discussing choices', goals: [] })] })).toEqual([
+      'What you’ll study',
+      'Discussing choices',
+    ])
+  })
+
   it('shows the real next lesson when a learner starts a plan after learning without one', () => {
     const wrapper = mountResult(
       learningPlan({

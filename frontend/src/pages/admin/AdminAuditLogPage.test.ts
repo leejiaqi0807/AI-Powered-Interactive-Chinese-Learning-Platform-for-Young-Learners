@@ -202,6 +202,14 @@ describe('AdminAuditLogPage', () => {
     })
   })
 
+  it('names a deleted account in the page language', async () => {
+    users.get.mockResolvedValue({ id: 9, fullName: 'Deleted account' })
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-audit-user-chip"]').text()).toContain('已删除的账号')
+  })
+
   it('lists exactly one account’s entries, names the account on a chip that removes the filter, and exports them', async () => {
     users.get.mockResolvedValue({ id: 9, fullName: 'Daniel Tan' })
     const file = { blob: new Blob(['id\r\n']), fileName: 'audit-log.csv' }

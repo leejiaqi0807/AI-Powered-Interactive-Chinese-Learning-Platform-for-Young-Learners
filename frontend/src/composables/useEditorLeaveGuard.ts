@@ -13,10 +13,12 @@ export function useEditorLeaveGuard(
   isEditorRoute: (route: RouteLocationNormalized) => boolean,
   dirty: Readonly<Ref<boolean>>,
   saving?: Readonly<Ref<boolean>>,
+  /** What the page asks when the user leaves it themselves. */
+  title = () => i18n.global.t('common.leaveTitle'),
 ) {
   // Drawers may also close locally, without a route change.
   const router = inject(routerKey, null)
-  const prompt = ref<{ target: LeaveTarget; status: 'ready' | 'pending' | 'failed' } | null>(null)
+  const prompt = ref<{ target: LeaveTarget; status: 'ready' | 'pending' | 'failed'; outage: boolean } | null>(null)
   let confirmedPath: string | null = null
   const pendingSaves = new Map<Promise<boolean>, () => boolean>()
 
@@ -33,8 +35,8 @@ export function useEditorLeaveGuard(
     }
   }
 
-  function askToLeave(target: LeaveTarget) {
-    prompt.value = { target, status: 'ready' }
+  function askToLeave(target: LeaveTarget, outage = false) {
+    prompt.value = { target, status: 'ready', outage }
   }
 
   const removeGuard = router?.beforeEach(async (to, from) => {
@@ -50,7 +52,7 @@ export function useEditorLeaveGuard(
       if (saved.includes(false)) return false
     }
     if (!pendingSaves.size && !dirty.value) return
-    askToLeave(to.fullPath)
+    askToLeave(to.fullPath, to.name === 'maintenance')
     return false
   })
 
@@ -92,7 +94,8 @@ export function useEditorLeaveGuard(
 
   const leaveDialog = computed(() => ({
     open: prompt.value !== null,
-    title: i18n.global.t('common.leaveTitle'),
+    // The user did not ask to leave when the service went away, so the question says why it is asked.
+    title: prompt.value?.outage ? i18n.global.t('common.leaveOutageTitle') : title(),
     confirmLabel: i18n.global.t('common.leaveConfirm'),
     cancelLabel: i18n.global.t('common.keepEditing'),
     busy: prompt.value?.status === 'pending',
@@ -103,5 +106,8 @@ export function useEditorLeaveGuard(
     onConfirm: leaveWithoutSaving,
   }))
 
-  return { leaveDialog, leaveTo, trackSave, askToLeave }
+  /** Where the question in the dialog leads. */
+  const leavingTo = computed(() => prompt.value?.target ?? null)
+
+  return { leaveDialog, leavingTo, leaveTo, trackSave, askToLeave }
 }

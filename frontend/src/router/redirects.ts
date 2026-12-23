@@ -18,6 +18,12 @@ export function sessionExpiredRedirect(
 }
 
 /**
+ * Pages that keep what a visitor typed or the token of an emailed link in memory only. They report a failed request
+ * themselves, beside the button that tries again, so an outage leaves them open.
+ */
+const KEEPS_ITS_FORM: ReadonlySet<unknown> = new Set(['auth', 'forgot-password', 'reset-password', 'confirm-email'])
+
+/**
  * The API answered 503 (SERVICE_UNAVAILABLE_EVENT). The returned function asks the health endpoint and opens the
  * maintenance page only when that does not answer UP either: a 503 about one feature (the service itself is up) leaves
  * the user on their page, with that page's own error. Requests that fail together share one check, and nothing happens
@@ -34,17 +40,15 @@ export function createMaintenanceCheck(
     const answer = await health().catch(() => null)
     const current = router.currentRoute.value
     if (answer?.status === 'UP' || current !== affectedRoute) return
-    // Keep the workspace address through recovery. Public URLs can contain one-time email tokens.
-    const destination = current.meta.roles?.length
-      ? { name: 'maintenance', query: { redirect: current.fullPath, reason: 'unavailable' } }
-      : { name: 'maintenance' }
+    // Keep the address through recovery. Only the pages left out above are opened with a one-time token.
+    const destination = { name: 'maintenance', query: { redirect: current.fullPath, reason: 'unavailable' } }
     // A failed navigation (the page's chunk could not be loaded either) leaves the user where they are.
     await router.replace(destination).catch(() => undefined)
   }
 
   return () => {
     const current = router.currentRoute.value
-    if (current.name === 'maintenance') return Promise.resolve()
+    if (current.name === 'maintenance' || KEEPS_ITS_FORM.has(current.name)) return Promise.resolve()
     // A page reached during the check should stay open unless it reports a failure of its own.
     affectedRoute = current
     pending ??= check().finally(() => {

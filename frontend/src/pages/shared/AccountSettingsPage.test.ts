@@ -5,8 +5,9 @@ import { nextTick, reactive } from 'vue'
 import type { AccountSettingsResponse } from '@/types/ops'
 import type { UserRole } from '@/types/api'
 import { getAuthSessionVersion, setAccessToken } from '@/api/http'
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { buttonNamed, deferred, routerLinkStub } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 
 const accountOpsApi = vi.hoisted(() => ({
@@ -132,6 +133,21 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.text()).toContain('Changing your password signs you out on your other devices.')
     expect(wrapper.text()).toContain('Danger zone')
     expect(wrapper.text()).toContain('Deleting your account is permanent.')
+  })
+
+  it('leads to Help and the policies, which have no other link once signed in', async () => {
+    const wrapper = mount(AccountSettingsPage, {
+      global: { stubs: { teleport: true, IconGlyph: true, RouterLink: routerLinkStub } },
+    })
+    await flushPromises()
+    const links = wrapper.get('nav[aria-label="Help and policies"]').findAll('a')
+    expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
+      ['Help', '{"name":"help"}'],
+      ['Safety centre', '{"name":"safety"}'],
+      ['Privacy Notice', '{"name":"privacy"}'],
+      ['Terms of Service', '{"name":"terms"}'],
+      ['Responsible AI guidance', '{"name":"responsible-ai"}'],
+    ])
   })
 
   it('shows the learner’s hint rule and saves a new hint mode straight away, with Undo', async () => {
@@ -701,6 +717,16 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get('[data-testid="account-change-password"]').attributes('disabled')).toBeUndefined()
   })
 
+  it('says that a waiting email change ended with the old password', async () => {
+    accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'new@example.com' }))
+    accountOpsApi.changePassword.mockResolvedValue({ token: 'fresh-token' })
+    const wrapper = await mountPage()
+    await submitPasswordChange(wrapper)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="account-email-pending"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('Your email change to new@example.com was cancelled.')
+  })
+
   it('changes the password, keeps this session with the new token and clears the form', async () => {
     accountOpsApi.changePassword.mockResolvedValue({ token: 'fresh-token' })
     const wrapper = await mountPage()
@@ -1012,14 +1038,36 @@ describe('AccountSettingsPage', () => {
     accountOpsApi.updateProfile.mockRejectedValueOnce({
       response: { status: 400, data: { message: 'Enter your name.' } },
     })
-    xpApi.setDailyGoal.mockResolvedValueOnce({ dailyGoalXp: 10, bonusXp: 5, newBadges: ['XP_STARTER'] })
+    xpApi.setDailyGoal.mockResolvedValueOnce({
+      dailyGoalXp: 10,
+      bonusXp: 5,
+      newBadges: ['XP_STARTER'],
+      rankUp: { rank: 2, rankXp: 100, nextRankXp: 200 },
+    })
     await wrapper.get('#account-name').setValue('Amira H.')
     await wrapper.get('[data-testid="account-goal-10"]').trigger('click')
     await wrapper.get('#account-profile-form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[data-testid="account-save-error"]').text()).toContain(
-      'Daily goal saved. You reached today’s goal: +5 XP. New badge: XP Starter',
+      'Daily goal saved. You reached today’s goal: +5 XP. You reached Rank 2 · Explorer. New badge: XP Starter',
     )
+  })
+
+  it('follows a daily goal set in another tab, unless another one is waiting to be saved here', async () => {
+    const wrapper = await mountPage()
+    const pressed = (goal: number) => wrapper.get(`[data-testid="account-goal-${goal}"]`).attributes('aria-pressed')
+    xpApi.dailyGoal.mockResolvedValue({ dailyGoalXp: 30 })
+    receiveProgressChange('progress')
+    await flushPromises()
+    expect(pressed(30)).toBe('true')
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[data-testid="account-goal-10"]').trigger('click')
+    xpApi.dailyGoal.mockClear()
+    receiveProgressChange('progress')
+    await flushPromises()
+    expect(xpApi.dailyGoal).not.toHaveBeenCalled()
+    expect(pressed(10)).toBe('true')
   })
 
   it('keeps an untouched profile quiet, including submission with Enter', async () => {

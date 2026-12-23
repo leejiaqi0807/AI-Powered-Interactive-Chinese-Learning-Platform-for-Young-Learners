@@ -106,6 +106,11 @@ describe('DashboardSidebar learner status card', () => {
     expect(card.text()).toContain('0 XP · no streak yet')
   })
 
+  it('does not deny a streak that ended', async () => {
+    const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: { ...summary(290, 0), bestStreak: 12 } })
+    expect(wrapper.get('[data-testid="sidebar-status"]').text()).toContain('290 XP · no current streak')
+  })
+
   it('moves to Rank 4 · Committed at 300 XP', async () => {
     const wrapper = await mountAt('/student/home', 'STUDENT', { rewardSummary: summary(300, 8) })
     expect(wrapper.get('.sidebar-status-title').text()).toBe('Rank 4 · Committed')

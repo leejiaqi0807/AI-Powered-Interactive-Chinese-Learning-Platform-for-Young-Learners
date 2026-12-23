@@ -487,7 +487,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
 
     private void confirmEmail(boolean signup, String raw) {
         if (signup) emailConfirmationService.confirm(raw);
-        else accountEmailService.confirm(raw);
+        else accountEmailService.confirm(raw, "203.0.113.123");
     }
 
     private void readEmailLink(boolean signup, String hash) {

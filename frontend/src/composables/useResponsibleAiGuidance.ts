@@ -49,7 +49,16 @@ export function useResponsibleAiGuidance(hasLiveVideo?: MaybeRefOrGetter<boolean
       title: t('responsibleAi.dataTitle'),
       paragraphs: aiDisclosureParagraphs('guidance', settings.value, t, locale.value, toValue(hasLiveVideo)),
     },
-    { id: 'responsible-ai-safety', title: t('responsibleAi.safetyTitle'), paragraphs: [t('responsibleAi.safetyCopy')] },
+    {
+      id: 'responsible-ai-safety',
+      title: t('responsibleAi.safetyTitle'),
+      paragraphs: [
+        t('responsibleAi.safetyCopy'),
+        ...((toValue(hasLiveVideo) ?? Boolean(settings.value?.liveVideoDeploymentId))
+          ? [t('responsibleAi.safetyLiveCalls')]
+          : []),
+      ],
+    },
     { id: 'responsible-ai-report', title: t('responsibleAi.reportTitle'), paragraphs: [t('responsibleAi.reportCopy')] },
   ])
 

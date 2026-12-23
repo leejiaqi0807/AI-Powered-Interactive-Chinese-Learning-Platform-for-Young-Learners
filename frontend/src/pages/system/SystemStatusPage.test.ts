@@ -413,6 +413,16 @@ describe('SystemStatusPage maintenance', () => {
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(route.query.redirect)
   })
 
+  it('returns a visitor to the public page they were on, without asking for an account', async () => {
+    route.query = { redirect: '/classes/12', reason: 'unavailable' }
+    health.mockResolvedValue({ status: 'UP' })
+    const wrapper = mountPage('maintenance')
+    expect(wrapper.get('h1').text()).toBe('Can’t reach MandarinSpark')
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/classes/12')
+  })
+
   it('keeps the requested page while a session check fails and returns there once the account is confirmed', async () => {
     route.query = { redirect: '/student/practice/listening?set=3' }
     health.mockResolvedValue({ status: 'UP' })

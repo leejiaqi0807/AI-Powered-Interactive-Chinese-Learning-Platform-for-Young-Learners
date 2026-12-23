@@ -6,6 +6,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,8 +87,9 @@ public class PracticeService {
     @Transactional(readOnly = true)
     public PracticeSetResponse set(SecurityUserDetails currentUser, PracticeType type, Long id) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        PracticeActivityContent set = published(type, id, null, false);
-        SetContent content = catalog.content(set);
+        PublishedSet published = published(type, id, null, false);
+        PracticeActivityContent set = published.set();
+        SetContent content = published.content();
         List<String> matchingChoices = type == PracticeType.MATCHING
                 ? PracticeCatalog.shuffled(content.items().stream().map(item -> item.data().meaning()).toList(), set.getId())
                 : List.of();
@@ -105,7 +107,7 @@ public class PracticeService {
                 content.characterStrokes(),
                 run.startedAt(),
                 run.signature(),
-                revision(set));
+                revision(content));
     }
 
     /**
@@ -126,12 +128,13 @@ public class PracticeService {
                 AnswerCheckResponse.class, () -> check(student, type, published(type, id, expectedRevision, true), answer));
     }
 
-    private AnswerCheckResponse check(StudentProfile student, PracticeType type, PracticeActivityContent set,
+    private AnswerCheckResponse check(StudentProfile student, PracticeType type, PublishedSet published,
             PracticeItemAnswerRequest answer) {
         if (type == PracticeType.FLASHCARDS || type == PracticeType.TRACING) {
             throw new ResponseStatusException(BAD_REQUEST, "This activity has no answers to check.");
         }
-        Item item = item(catalog.content(set), answer.itemKey());
+        PracticeActivityContent set = published.set();
+        Item item = item(published.content(), answer.itemKey());
         GradableItem question = item.gradable();
         if (isUncountedSkip(type, answer)) {
             return question.check(answer.answer());
@@ -162,9 +165,10 @@ public class PracticeService {
                 () -> checkPairs(student, published(PracticeType.MATCHING, id, expectedRevision, true), request));
     }
 
-    private MatchingCheckDto.Response checkPairs(StudentProfile student, PracticeActivityContent set,
+    private MatchingCheckDto.Response checkPairs(StudentProfile student, PublishedSet published,
             MatchingCheckDto.Request request) {
-        List<Item> items = catalog.content(set).items();
+        PracticeActivityContent set = published.set();
+        List<Item> items = published.content().items();
         Map<String, String> pairs = LearnAnswers.firstAnswers(request.answers(),
                 PracticeItemAnswerRequest::itemKey, PracticeItemAnswerRequest::answer);
         Set<String> meanings = items.stream().map(item -> LearnAnswers.normalize(item.data().meaning()))
@@ -228,13 +232,13 @@ public class PracticeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintDto.Step hint(
             SecurityUserDetails currentUser, PracticeType type, Long id, HintDto.Request request, String expectedRevision) {
-        PracticeActivityContent set = published(type, id, expectedRevision, true);
+        PublishedSet published = published(type, id, expectedRevision, true);
+        PracticeActivityContent set = published.set();
         StudentProfile locked = hintPolicyService.lockForHint(currentUser);
-        SetContent content = catalog.content(set);
-        Item item = item(content, request.itemKey());
+        Item item = item(published.content(), request.itemKey());
         List<HintDto.Step> ladder = switch (type) {
             case FLASHCARDS -> throw HintPolicyService.noFurtherHint();
-            case TRACING -> HintBuilder.tracingLadder(item.data().hanzi(), content.strokeCount());
+            case TRACING -> HintBuilder.tracingLadder();
             case MATCHING -> HintBuilder.pairLadder(item.gradable());
             case TYPING -> HintBuilder.typingLadder(item.gradable());
             case LISTENING, DRAG_DROP -> HintBuilder.ladder(item.gradable());
@@ -252,8 +256,7 @@ public class PracticeService {
     public TypingCandidatesDto.Response candidates(
             SecurityUserDetails currentUser, Long id, TypingCandidatesDto.Request request, String expectedRevision) {
         accessService.requireStudent(currentUser);
-        PracticeActivityContent set = published(PracticeType.TYPING, id, expectedRevision, false);
-        Item item = item(catalog.content(set), request.itemKey());
+        Item item = item(published(PracticeType.TYPING, id, expectedRevision, false).content(), request.itemKey());
         String typed = Pinyin.typed(request.pinyin());
         if (typed.isEmpty() || !typed.equals(Pinyin.typed(item.data().pinyin()))) {
             return new TypingCandidatesDto.Response(List.of());
@@ -276,9 +279,10 @@ public class PracticeService {
                 PracticeCompleteResponse.class, () -> complete(student, type, published(type, id, expectedRevision, true), request));
     }
 
-    private PracticeCompleteResponse complete(StudentProfile student, PracticeType type, PracticeActivityContent set,
+    private PracticeCompleteResponse complete(StudentProfile student, PracticeType type, PublishedSet published,
             PracticeCompleteRequest request) {
-        SetContent content = catalog.content(set);
+        PracticeActivityContent set = published.set();
+        SetContent content = published.content();
         Map<String, String> answers =
                 LearnAnswers.firstAnswers(request.answers(), PracticeItemAnswerRequest::itemKey, PracticeItemAnswerRequest::answer);
         int itemCount = content.items().size();
@@ -360,19 +364,25 @@ public class PracticeService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This item is not part of the set."));
     }
 
-    // Every edit, including child-only changes, stamps the parent in PracticeCatalog.save.
-    private static String revision(PracticeActivityContent set) {
-        return set.getUpdatedAt().toString();
+    /** Only the exercise itself matters: a new title or level, or an unpublish that is undone, does not end a run. */
+    private String revision(SetContent content) {
+        return receipts.fingerprint(Arrays.asList(
+                content.items().stream().map(item -> List.of(item.key(), item.data())).toList(),
+                content.strokeCount(), content.characterStrokes()));
     }
 
-    private PracticeActivityContent published(PracticeType type, Long id, String expectedRevision, boolean lockForGrading) {
-        PracticeActivityContent published = directory.find(type, id, lockForGrading)
-                .filter(set -> set.getContentStatus() == ContentStatus.PUBLISHED)
+    private record PublishedSet(PracticeActivityContent set, SetContent content) {
+    }
+
+    private PublishedSet published(PracticeType type, Long id, String expectedRevision, boolean lockForGrading) {
+        PracticeActivityContent set = directory.find(type, id, lockForGrading)
+                .filter(found -> found.getContentStatus() == ContentStatus.PUBLISHED)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This practice set is not available."));
-        if (expectedRevision != null && !revision(published).equals(expectedRevision)) {
+        SetContent content = catalog.content(set);
+        if (expectedRevision != null && !revision(content).equals(expectedRevision)) {
             throw new ResponseStatusException(CONFLICT, "This practice set changed. Open the latest version to try again.");
         }
-        return published;
+        return new PublishedSet(set, content);
     }
 
     /** The key of a Practice item's waiting mistake (one row per item and student). */

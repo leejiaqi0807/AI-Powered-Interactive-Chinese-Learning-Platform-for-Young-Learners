@@ -89,15 +89,26 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
 
         assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).singleElement().satisfies(reminder -> {
             assertThat(reminder.getTitle()).isEqualTo("Daily goal reminder");
-            assertThat(reminder.getMessage()).isEqualTo("You're 10 XP away from today's goal.");
+            assertThat(reminder.getMessage()).isEqualTo("You're 10 XP away from your daily goal.");
             assertThat(reminder.getTargetPath()).isEqualTo("/student/home");
         });
         assertThat(of(withoutPlan, NotificationType.DAILY_GOAL_REMINDER)).isEmpty();
         assertThat(of(raisedEmail, NotificationType.DAILY_GOAL_REMINDER)).singleElement()
-                .satisfies(reminder -> assertThat(reminder.getMessage()).isEqualTo("You're 15 XP away from today's goal."));
+                .satisfies(reminder -> assertThat(reminder.getMessage()).isEqualTo("You're 15 XP away from your daily goal."));
         // Once a day, whatever the restarts.
         assertThat(jobs.remindDailyGoalIfDue(at(today, LocalTime.of(21, 0)))).isZero();
         assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).hasSize(1);
+
+        // The next evening's reminder takes the place of an unread one, and reaching the goal takes it away.
+        jdbc.update("update points_transactions set created_at = created_at - interval 1 day where student_id = ?",
+                studentProfile(raisedEmail).getId());
+        forgetTheLastRuns();
+        assertThat(jobs.remindDailyGoalIfDue(at(today, LocalTime.of(19, 30)))).isPositive();
+        assertThat(of(raisedEmail, NotificationType.DAILY_GOAL_REMINDER)).singleElement()
+                .satisfies(reminder -> assertThat(reminder.getMessage()).isEqualTo("You're 30 XP away from your daily goal."));
+        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)))
+                .andExpect(status().isOk());
+        assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).isEmpty();
     }
 
     @Test
@@ -124,10 +135,30 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
             assertThat(reminder.getTargetPath()).isEqualTo("/student/practice/revision");
         });
         assertThat(of(fewEmail, NotificationType.MISTAKES_TO_REVIEW)).isEmpty();
-        // Once a week: later the same week nothing more, the next Monday again.
+        // Once a week: later the same week nothing more, the next Monday again, in place of the unread one.
         assertThat(jobs.remindMistakesIfDue(at(monday.plusDays(2), LocalTime.NOON))).isZero();
         assertThat(jobs.remindMistakesIfDue(at(monday.plusWeeks(1), LocalTime.of(10, 30)))).isPositive();
+        assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).hasSize(1);
+        jdbc.update("update notifications set notification_status = 'READ', read_at = now(6) where user_id = ?",
+                user(email).getId());
+        assertThat(jobs.remindMistakesIfDue(at(monday.plusWeeks(2), LocalTime.of(10, 30)))).isPositive();
         assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).hasSize(2);
+        // It is true while something is left to review: one wrong answer keeps it, an empty list withdraws it.
+        List<Map<String, Object>> right = jdbc.query("select id, answer from learning_mistakes where student_id = ?",
+                (row, number) -> Map.<String, Object>of("questionId", row.getLong("id"), "answer", row.getString("answer")),
+                studentProfile(email).getId());
+        assertThat(right).hasSize(5);
+        completeReview(token, List.of(Map.of("questionId", right.getFirst().get("questionId"), "answer", "still wrong")));
+        completeReview(token, right.subList(1, 5));
+        assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).hasSize(2);
+        completeReview(token, right.subList(0, 1));
+        assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).singleElement()
+                .satisfies(read -> assertThat(read.getReadAt()).isNotNull());
+    }
+
+    private void completeReview(String token, List<Map<String, Object>> answers) throws Exception {
+        mockMvc.perform(api.jsonPost("/api/v1/students/mistakes/review/complete", token, Map.of("answers", answers)))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -145,7 +176,8 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
         try {
             assertThatThrownBy(() -> runner.runBatches(key, day, atNoon, cursor -> {
                 long recipient = cursor == 0 ? first : second;
-                int count = notifications.persistReminderBatch(Map.of(recipient, LearnerNotifications.dailyGoalReminderDraft(10)));
+                int count = notifications.persistReminderBatch(NotificationType.DAILY_GOAL_REMINDER,
+                        Map.of(recipient, LearnerNotifications.dailyGoalReminderDraft(10)));
                 if (cursor == first) {
                     throw new IllegalStateException("interrupted page");
                 }
@@ -162,7 +194,8 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
                 start.await();
                 return runner.runBatches(key, day, atNoon, cursor -> {
                     assertThat(cursor).isEqualTo(first);
-                    int count = notifications.persistReminderBatch(Map.of(second, LearnerNotifications.dailyGoalReminderDraft(10)));
+                    int count = notifications.persistReminderBatch(NotificationType.DAILY_GOAL_REMINDER,
+                            Map.of(second, LearnerNotifications.dailyGoalReminderDraft(10)));
                     return new ScheduledJobRunner.Batch(count, null);
                 });
             };

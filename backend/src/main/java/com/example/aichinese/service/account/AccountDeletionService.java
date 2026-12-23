@@ -114,6 +114,7 @@ public class AccountDeletionService {
 
         Long userId = user.getId();
         String email = user.getEmail();
+        String identifiers = identifierPattern(user);
         boolean emailVerified = user.getEmailVerifiedAt() != null;
         List<Long> requestIds = removeSupportRequests(userId, email, emailVerified);
         if (emailVerified) {
@@ -123,7 +124,7 @@ public class AccountDeletionService {
         notificationService.deleteForAccount(userId, requestIds, reportIds);
         if (!reportIds.isEmpty()) {
             aiResponseReportRepository.deleteByStudentUserIdAndFeatureKey(userId, AiFeatureKey.LEARNING_PLAN);
-            aiResponseReportRepository.clearPersonalTextByStudentUserId(userId, reportIdentifierPattern(user));
+            aiResponseReportRepository.clearPersonalTextByStudentUserId(userId, identifiers);
         }
         emailChangeTokenRepository.deleteByUserId(userId);
         emailConfirmationTokenRepository.deleteByUserId(userId);
@@ -137,7 +138,7 @@ public class AccountDeletionService {
         aiChatSessionRepository.deleteByUserId(userId);
         LocalDateTime now = LocalDateTime.now();
         passwordResetTokenRepository.retireOpenTokensForUser(userId, now);
-        anonymiseAuditTrail(userId, email, emailVerified);
+        anonymiseAuditTrail(userId, email, identifiers, emailVerified);
 
         // Reloaded: the bulk deletes above cleared the persistence context.
         User account = userRepository.findById(userId).orElseThrow();
@@ -152,7 +153,7 @@ public class AccountDeletionService {
     }
 
     /** Match an address or display name literally. A short Latin name such as Li must leave "listen" intact. */
-    private static String reportIdentifierPattern(User user) {
+    private static String identifierPattern(User user) {
         String email = user.getEmail();
         String address = Pattern.quote(email);
         String name = TextUtils.trimToNull(user.getDisplayName());
@@ -199,12 +200,13 @@ public class AccountDeletionService {
 
     /**
      * Audit entries keep what happened and the account id while losing the account's e-mail (as actor) and name (as
-     * target label).
+     * target label, and in what an admin wrote about the account).
      */
-    private void anonymiseAuditTrail(Long userId, String email, boolean emailVerified) {
+    private void anonymiseAuditTrail(Long userId, String email, String identifiers, boolean emailVerified) {
         String anonymousEmail = AccountGuards.deletedAccountEmail(userId);
         auditLogRepository.anonymiseActorEmail(userId, anonymousEmail);
         auditLogRepository.anonymiseTargetLabel(AuditLogService.TARGET_USER, userId, DELETED_NAME);
+        auditLogRepository.anonymiseReason(AuditLogService.TARGET_USER, userId, identifiers);
         if (emailVerified) {
             auditLogRepository.anonymiseTargetLabelByEmail(AdminInviteService.TARGET_TYPE, email, anonymousEmail);
         }
