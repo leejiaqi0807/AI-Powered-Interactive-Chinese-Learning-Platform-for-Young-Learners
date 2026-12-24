@@ -105,7 +105,7 @@ class LearnPathContentTests {
         }
     }
 
-    /** The order {@code V12__checkpoint_question_unit.sql} gives the checkpoints of a database seeded before it. */
+    /** A checkpoint leaves out the questions about a unit that is not published, so each of them names its unit. */
     @Test
     void checkpointQuestionsNameTheUnitTheyAreAbout() {
         Map<Integer, List<Integer>> units = new HashMap<>();

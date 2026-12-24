@@ -314,7 +314,7 @@ public class XiaomeiMemoryService {
             if (note.getGoalFingerprint() != null) {
                 return fingerprint.equals(note.getGoalFingerprint()) || titleFingerprints.contains(note.getGoalFingerprint());
             }
-            // Pre-V3 notes could already have lost the title. Preserve a previous opt-out in ambiguous cases.
+            // A note without a fingerprint can have lost its title. Preserve a previous opt-out in ambiguous cases.
             if (note.getText() == null && note.getForgottenAt() != null) {
                 return true;
             }

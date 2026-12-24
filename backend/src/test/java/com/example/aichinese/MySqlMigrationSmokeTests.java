@@ -33,7 +33,7 @@ class MySqlMigrationSmokeTests {
     @Test
     void buildsTheSchemaWithItsReferenceData() {
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
+                .containsExactly("1");
         assertThat(count("select next_number from support_request_numbers where id = 1"))
                 .isGreaterThanOrEqualTo(1000L);
         // Learners and admins.
@@ -102,7 +102,8 @@ class MySqlMigrationSmokeTests {
                         "chk_ai_response_reports_review_consistency",
                         "chk_ai_response_reports_snapshot_source",
                         "chk_ai_practice_checks_scores",
-                        "fk_ai_feature_configs_updated_by");
+                        "fk_ai_feature_configs_updated_by",
+                        "fk_learn_questions_source_unit");
         // An admin's saved AI provider settings outlive the admin account that saved them.
         assertThat(jdbcTemplate.queryForObject("""
                 select delete_rule from information_schema.referential_constraints
@@ -151,6 +152,7 @@ class MySqlMigrationSmokeTests {
                         "idx_admin_invites_pending",
                         "idx_support_requests_status_updated",
                         "idx_support_requests_status_solved",
+                        "idx_support_requests_status_waiting",
                         "idx_support_requests_requester_email",
                         "idx_ai_usage_logs_feature_status",
                         "idx_refresh_tokens_family_active",
@@ -225,11 +227,8 @@ class MySqlMigrationSmokeTests {
         // "_schema_check" matches the database name provisioned for the least-privilege MySQL test user.
         try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {
             JdbcTemplate jdbc = schema.jdbc();
-            Flyway.configure().dataSource(schema.dataSource()).target("1").load().migrate();
-            seedOriginalSchema(jdbc, at);
-
             Flyway.configure().dataSource(schema.dataSource()).load().migrate();
-            assertUpgradedRecords(jdbc, at);
+            seedLearner(jdbc, at);
             assertColumnWidth(jdbc, "password_reset_tokens", "token_hash", 64);
             assertColumnWidth(jdbc, "tracing_exercises", "pinyin", 400);
             assertColumnWidth(jdbc, "tracing_exercises", "meaning", 700);
@@ -248,7 +247,7 @@ class MySqlMigrationSmokeTests {
                 """, Integer.class, table, column)).as("%s.%s", table, column).isEqualTo(expected);
     }
 
-    private static void seedOriginalSchema(JdbcTemplate jdbc, LocalDateTime at) {
+    private static void seedLearner(JdbcTemplate jdbc, LocalDateTime at) {
         jdbc.update("""
                 insert into users (id, active, created_at, updated_at, display_name, email, password_hash, session_version,
                     notify_review_queues)
@@ -259,78 +258,6 @@ class MySqlMigrationSmokeTests {
                     plan_setup_state, plan_skip_revision)
                 values (1, 0, ?, ?, 1, 20, 'AUTOMATIC', 'COMPLETED', 0)
                 """, at, at);
-        jdbc.update("""
-                insert into learning_mistakes (student_id, mistake_source, item_ref, source_title, answer_kind,
-                    question_kind, meaning, choices, answer, your_answer, wrong_count, last_wrong_at, sure_wrong,
-                    still_learning, created_at, updated_at)
-                values (1, 'LEARN', 'LEARN#2', 'Greetings', 'CHOICE', 'HANZI', 'Hello',
-                    '[{"text":"你好"},{"text":"再见"}]', '你好', '再见', 3, ?, true, false, ?, ?)
-                """, at, at, at);
-        jdbc.update("""
-                insert into xiaomei_memory_notes (student_user_id, plan_reason, forgotten_at, created_at, updated_at)
-                values (1, 'TRAVEL', ?, ?, ?)
-                """, at, at, at);
-        jdbc.update("""
-                insert into course_packages (id, created_at, updated_at, title, content_status)
-                values (20, ?, ?, 'Original class', 'PUBLISHED')
-                """, at, at);
-        jdbc.update("""
-                insert into class_enrolments (student_id, course_package_id, joined_at, created_at, updated_at)
-                values (1, 20, ?, ?, ?)
-                """, at, at, at);
-        jdbc.update("""
-                insert into learning_plans (student_id, version, active, confirmed, plan_reason, goal_picks, plan_pace,
-                    focus_skills, self_level, placed_level, head_start, known_skills, new_skills, level_check_answered,
-                    target_level, ai_assisted, starts_on, total_weeks, content_weeks, created_at, updated_at)
-                values (1, 1, true, true, 'TRAVEL', 'ORDER_FOOD', 'HOURS_1_TO_2', '', 'THE_BASICS', 'BEGINNER_1',
-                    false, '', '', 0, 'BEGINNER_2', false, ?, 5, 4, ?, ?)
-                """, at.toLocalDate(), at, at);
-        jdbc.update("""
-                insert into level_check_questions (id, prompt, skill, difficulty, mandarin_level, publish_status,
-                    answered_count, correct_count, created_at, updated_at)
-                values (41, 'Pick two', 'NUMBERS', 'EASY', 'BEGINNER_2', 'PUBLISHED', 7, 5, ?, ?)
-                """, at, at);
-        jdbc.update("""
-                insert into level_check_options (id, question_id, position, option_text, correct, created_at, updated_at)
-                values (42, 41, 1, '二', true, ?, ?), (43, 41, 2, '三', false, ?, ?)
-                """, at, at, at, at);
-        jdbc.update("""
-                insert into ai_response_reports (id, student_user_id, feature_key, status, reason_category,
-                    ai_response_snapshot, created_at, updated_at)
-                values (51, 1, 'CHAT_TUTOR', 'PENDING_REVIEW', 'OTHER', '你好', ?, ?)
-                """, at, at);
-    }
-
-    private static void assertUpgradedRecords(JdbcTemplate jdbc, LocalDateTime at) {
-        assertThat(jdbc.queryForObject("""
-                select count(*) from learning_mistakes
-                where student_id = 1 and item_ref = 'LEARN#2' and answer = '你好' and your_answer = '再见'
-                  and wrong_count = 3 and sure_wrong and last_wrong_at = ? and last_reviewed_at is null
-                """, Long.class, at)).isOne();
-        assertThat(jdbc.queryForObject("""
-                select count(*) from xiaomei_memory_notes
-                where student_user_id = 1 and plan_reason = 'TRAVEL' and forgotten_at = ?
-                  and note_text is null and goal_fingerprint is null
-                """, Long.class, at)).isOne();
-        assertThat(jdbc.queryForObject("""
-                select count(*) from class_enrolments
-                where student_id = 1 and course_package_id = 20 and joined_at = ? and join_request_id is null
-                """, Long.class, at)).isOne();
-        assertThat(jdbc.queryForObject("""
-                select count(*) from learning_plans where student_id = 1 and active and confirmed
-                  and self_level = 'THE_BASICS' and placed_level = 'BEGINNER_1' and target_level = 'BEGINNER_2'
-                  and path_start_level = 1 and starts_on = ?
-                """, Long.class, at.toLocalDate())).isOne();
-        assertThat(jdbc.queryForList("""
-                select o.option_text from level_check_options o join level_check_questions q on q.id = o.question_id
-                where q.id = 41 and q.mandarin_level = 'BEGINNER_2' and q.answered_count = 7 and q.correct_count = 5
-                  and ((o.id = 42 and o.correct) or (o.id = 43 and not o.correct))
-                order by o.position
-                """, String.class)).containsExactly("二", "三");
-        assertThat(jdbc.queryForObject("""
-                select count(*) from ai_response_reports
-                where id = 51 and item_ref is null and ai_response_snapshot = '你好' and status = 'PENDING_REVIEW'
-                """, Long.class)).isOne();
     }
 
     private static void assertAdminInviteConstraints(JdbcTemplate jdbc, LocalDateTime at, LocalDateTime expires) {

@@ -7,10 +7,8 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,10 +16,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.dto.learn.StopState;
 import com.example.aichinese.entity.LearnLesson;
@@ -54,9 +49,6 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
-
-    @Autowired
-    private PlatformTransactionManager transactionManager;
 
     @Test
     void perfectReviewsKeepTheDailyGoalReachableWithoutInflatingPathProgress() throws Exception {
@@ -680,38 +672,6 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(PATH, token))
                 .andExpect(jsonPath("$.data.levels[0].checkpoint.state").value("DONE"))
                 .andExpect(jsonPath("$.data.levels[1].locked").value(false));
-    }
-
-    /** A database seeded before the migrations gets the same units and titles for its checkpoints from them. */
-    @Test
-    void theMigrationsNameTheUnitsAndCheckpointsAsTheSeederDoes() throws Exception {
-        String script = new ClassPathResource("db/migration/V12__checkpoint_question_unit.sql")
-                .getContentAsString(StandardCharsets.UTF_8);
-        String backfill = script.substring(script.indexOf("UPDATE learn_questions"), script.lastIndexOf(';'));
-        String rename = new ClassPathResource("db/migration/V13__consistent_texts.sql")
-                .getContentAsString(StandardCharsets.UTF_8);
-        String units = "select id, source_unit_id from learn_questions where source_unit_id is not null order by id";
-        String titles = "select id, title from learn_lessons where lesson_kind = 'CHECKPOINT' order by id";
-        new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
-            List<Map<String, Object>> seeded = jdbc.queryForList(units);
-            assertThat(seeded).hasSize(20);
-            List<Map<String, Object>> named = jdbc.queryForList(titles);
-            assertThat(jdbc.update("update learn_lessons set title = replace(title, 'HSK', 'Level')"
-                    + " where lesson_kind = 'CHECKPOINT'")).isEqualTo(2);
-            jdbc.update("update learn_questions set source_unit_id = null");
-            jdbc.update(backfill);
-            assertThat(jdbc.queryForList(units)).isEqualTo(seeded);
-            jdbc.update("insert into notifications (user_id, title, message, notification_type, notification_status,"
-                    + " created_at, updated_at) select min(id), 'Daily goal reminder',"
-                    + " 'You''re 10 XP away from today''s goal.', 'DAILY_GOAL_REMINDER', 'UNREAD', now(6), now(6) from users");
-            List<String> updates = Arrays.stream(rename.split(";")).filter(part -> part.contains("UPDATE"))
-                    .map(part -> part.substring(part.indexOf("UPDATE"))).toList();
-            assertThat(updates).hasSize(3).allSatisfy(jdbc::update);
-            assertThat(jdbc.queryForList(titles)).isEqualTo(named);
-            assertThat(jdbc.queryForList("select message from notifications where notification_type = 'DAILY_GOAL_REMINDER'",
-                    String.class)).contains("You're 10 XP away from your daily goal.").noneMatch(text -> text.contains("today"));
-            transaction.setRollbackOnly();
-        });
     }
 
     /** With Unit 9 taken off the path, the Level 3 checkpoint asks only about Unit 10, so it can be passed on that alone. */
