@@ -170,8 +170,12 @@ describe('useMandarinSpeech', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
     const finished = vi.fn()
     speech.listen(finished)
+    FakeRecognition.started().hear('我想喝茶')
     FakeRecognition.started().onerror?.({ error })
     expect(finished).toHaveBeenCalledExactlyOnceWith(reported)
+    // What was heard stays for the reply.
+    expect(speech.heard.value).toBe('我想喝茶')
+    expect(speech.listening.value).toBe(false)
   })
 
   it('says it cannot listen when the browser has no speech recognition', () => {

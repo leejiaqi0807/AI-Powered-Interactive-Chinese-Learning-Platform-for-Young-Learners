@@ -8,6 +8,8 @@ test('joining from the public catalogue preserves the chosen class and the regis
   const name = 'Catalogue Learner'
   const email = 'catalogue.learner@example.test'
   await page.goto('/classes/1')
+  // While the class loads, the page has another heading.
+  await expect(page.getByTestId('pub-class-register')).toBeVisible()
   const title = await page.locator('h1').innerText()
   await page.getByTestId('pub-class-register').click()
   await page.getByLabel(/^Full name/).fill(name)

@@ -1,5 +1,6 @@
 package com.example.aichinese.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -18,8 +19,11 @@ import jakarta.persistence.LockModeType;
 
 public interface LearningPlanRepository extends JpaRepository<LearningPlan, Long> {
 
-    /** Projection of the learner's active plan goal: SparkBot's goal title (null for a rule-built plan) and its reason. */
-    record XiaomeiPlanGoal(String goalTitle, PlanReason reason) {
+    /**
+     * The goal of the learner's active plan: SparkBot's title for it, which is worded anew with every plan (null for a
+     * rule-built one), and what the learner chose.
+     */
+    record XiaomeiPlanGoal(String goalTitle, PlanReason reason, String reasonText, String goalPicks, String goalText) {
 
         public XiaomeiPlanGoal {
             goalTitle = TextUtils.trimToNull(goalTitle);
@@ -42,6 +46,11 @@ public interface LearningPlanRepository extends JpaRepository<LearningPlan, Long
 
     /** Only the goal used in Xiaomei conversations, looked up by the signed-in account. */
     Optional<XiaomeiPlanGoal> findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(Long userId);
+
+    /** The goals of all plans the learner has started. */
+    List<XiaomeiPlanGoal> findByStudentUserIdAndConfirmedTrue(Long userId);
+
+    boolean existsByIdAndStudentUserId(Long id, Long userId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<LearningPlan> findFirstLockedByStudentIdAndActiveTrueOrderByVersionDesc(Long studentId);

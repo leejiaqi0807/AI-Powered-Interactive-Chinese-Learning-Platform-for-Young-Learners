@@ -4,6 +4,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -16,6 +17,7 @@ import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.classes.AdminClassResponses.ContentRow;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.EnumLookups;
+import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
@@ -28,13 +30,14 @@ public class AdminClassList {
 
     private static final String CLASS_SELECT = """
             select 'CLASS' as type, c.id, c.title, c.id as class_id, null as class_title,
-                   c.content_status as status, c.updated_at
+                   c.content_status as status, c.updated_at, false as has_unpublished_changes
             from course_packages c
             """;
     private static final String LESSON_SELECT = """
             select 'LESSON' as type, l.id, l.title, c.id as class_id, c.title as class_title,
                    l.content_status as status,
-                   greatest(l.updated_at, coalesce(rev.updated_at, l.updated_at)) as updated_at
+                   greatest(l.updated_at, coalesce(rev.updated_at, l.updated_at)) as updated_at,
+                   rev.id is not null as has_unpublished_changes
             from course_packages c
             join learning_modules u on u.course_package_id = c.id
             join lessons l on l.module_id = u.id
@@ -48,6 +51,8 @@ public class AdminClassList {
             """;
 
     private final JdbcClient jdbc;
+    private final LessonRepository lessonRepository;
+    private final LessonRevisionDiff revisionDiff;
 
     /** A lesson's unpublished edits affect its place in the list while its published title stays visible. */
     @Transactional(readOnly = true)
@@ -78,7 +83,17 @@ public class AdminClassList {
                     """)
                     .paramSource(parameters).query(ContentRow.class).list();
         }
-        return new PageResponse<>(rows, request.getPageNumber(), request.getPageSize(), total);
+        return new PageResponse<>(withRealChanges(rows), request.getPageNumber(), request.getPageSize(), total);
+    }
+
+    /** A working copy can hold nothing to publish: it counts only while it differs in something learners would see. */
+    private List<ContentRow> withRealChanges(List<ContentRow> rows) {
+        List<Long> copied = rows.stream().filter(ContentRow::hasUnpublishedChanges).map(ContentRow::id).toList();
+        if (copied.isEmpty()) {
+            return rows;
+        }
+        Set<Long> changed = revisionDiff.changedLessonIds(lessonRepository.findByRevisionOfIdIn(copied));
+        return rows.stream().map(row -> changed.contains(row.id()) ? row : row.withoutChanges()).toList();
     }
 
     private static String filterValue(String value) {

@@ -1,5 +1,6 @@
 package com.example.aichinese.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +43,28 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     @EntityGraph(attributePaths = { "actorUser" })
     Optional<AuditLog> findFirstByActionTypeOrderByIdDesc(String actionType);
 
+    /** An address its account proved to be its own by opening a mailed link. */
+    record ConfirmedAddress(String email, LocalDateTime since) {
+    }
+
+    /** The addresses an account confirmed, in turn: each one was given up when the next one was confirmed. */
+    @Query("""
+            select new com.example.aichinese.repository.AuditLogRepository$ConfirmedAddress(a.actorEmail, a.createdAt)
+            from AuditLog a
+            where a.actorUser.id = :userId and a.actionType in ('EMAIL_CONFIRMED', 'EMAIL_CHANGED')
+            order by a.id asc
+            """)
+    List<ConfirmedAddress> findConfirmedAddresses(@Param("userId") Long userId);
+
+    /** Every address an account has acted with. */
+    @Query("select distinct a.actorEmail from AuditLog a where a.actorUser.id = :userId and a.actorEmail is not null")
+    List<String> findActorEmails(@Param("userId") Long userId);
+
+    /** Every name a record has had in the entries about it. */
+    @Query("select distinct a.targetLabel from AuditLog a"
+            + " where a.targetType = :targetType and a.targetId = :targetId and a.targetLabel is not null")
+    List<String> findTargetLabels(@Param("targetType") String targetType, @Param("targetId") Long targetId);
+
     // Account deletion: the only edit an entry ever gets is losing a deleted account's personal data.
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -59,10 +82,12 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     @Query("""
             update AuditLog a set a.targetLabel = :anonymousLabel
             where a.targetType = :targetType and collate(a.targetLabel as utf8mb4_0900_bin) = :email
+                and (:until is null or a.createdAt < :until)
             """)
     int anonymiseTargetLabelByEmail(
             @Param("targetType") String targetType,
             @Param("email") String email,
+            @Param("until") LocalDateTime until,
             @Param("anonymousLabel") String anonymousLabel);
 
     /** What an admin wrote about the account (why it was deactivated) may name its owner. */

@@ -80,7 +80,7 @@
                   :aria-label="t('adminClasses.units.moveEarlierLabel', { title: lesson.title })"
                   :disabled="classSaving || busy"
                   :data-testid="`move-earlier-${lesson.id}`"
-                  @click="moveEarlier(lesson.id)"
+                  @click="moveEarlier(lesson.id, lessonIndex - 1)"
                 >
                   <IconGlyph name="chevronUp" :size="16" />
                 </button>
@@ -126,7 +126,7 @@
       :title="t(dialogKeys.title)"
       :busy="busy"
       test-id="unit-dialog"
-      @close="textDialog = null"
+      @close="closeDialog"
     >
       <form :id="baseId" class="form-grid" novalidate @submit.prevent="confirmText">
         <div class="field">
@@ -153,7 +153,7 @@
       </form>
       <template #footer>
         <!-- A press on a footer button keeps the focus in the field: its check on blur would move the footer mid-click. -->
-        <button type="button" class="btn btn-secondary" :disabled="busy" @mousedown.prevent @click="textDialog = null">
+        <button type="button" class="btn btn-secondary" :disabled="busy" @mousedown.prevent @click="closeDialog">
           {{ t('common.cancel') }}
         </button>
         <button
@@ -187,8 +187,10 @@ import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
+import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { retryableSubmission } from '@/utils/retryableSubmission'
+import { holdsFields, versionedSave } from '@/utils/versionedSave'
 
 import { contentStatusTone } from './adminDisplay'
 
@@ -204,8 +206,11 @@ const props = defineProps<{
   updatedAt: string
   editable: boolean
   classSaving?: boolean
+  /** Reads the class again after a refusal. True when it was changed elsewhere: the page shows and says that. */
+  showLatest: () => Promise<boolean>
 }>()
 const emit = defineEmits<{
+  reload: []
   updated: [page: AdminClassPage]
   lessonCreated: [lessonId: number]
   notice: [message: string]
@@ -243,6 +248,11 @@ const DIALOG_KEYS = {
 }
 
 const creation = retryableSubmission()
+const unitIn = (page: AdminClassPage, unitId: number) => page.units.find(({ id }) => id === unitId)
+const renaming = versionedSave<AdminClassPage, { unitId: number; title: string }>(
+  () => adminClassesApi.classPage(props.classId),
+  (page, { unitId, title }) => holdsFields(unitIn(page, unitId) ?? {}, { title }),
+)
 const busy = ref(false)
 const textDialog = ref<TextDialog | null>(null)
 const textValue = ref('')
@@ -262,8 +272,17 @@ watch(textValue, () => {
   failure.value = null
 })
 
+let unconfirmed = false
+/** What was sent without an answer may be stored all the same: the list behind the dialog then shows it. */
+function closeDialog(): void {
+  textDialog.value = null
+  if (unconfirmed) emit('reload')
+}
+
 function openDialog(dialog: TextDialog): void {
   creation.reset()
+  renaming.reset()
+  unconfirmed = false
   textDialog.value = dialog
   textValue.value = dialog.kind === 'rename' ? dialog.unit.title : ''
   resetTextError()
@@ -271,20 +290,32 @@ function openDialog(dialog: TextDialog): void {
 }
 
 const { failure: moveFailure, error: moveError } = useRequestFailure()
+// What it said was about the version before.
+watch(
+  () => props.updatedAt,
+  () => {
+    moveFailure.value = null
+  },
+)
+
+const overtaken = async (reason: unknown): Promise<boolean> =>
+  apiErrorStatus(reason) === 409 && (await props.showLatest())
 
 /** The lesson keeps the focus on its new row, so it can be moved on with the same key; the first one has only Edit. */
-async function moveEarlier(lessonId: number): Promise<void> {
+async function moveEarlier(lessonId: number, index: number): Promise<void> {
   if (busy.value || props.classSaving || !props.editable) return
   const isStale = guardRequest()
   busy.value = true
   moveFailure.value = null
   try {
-    const page = await adminClassesApi.moveLessonEarlier(lessonId, props.updatedAt)
+    const page = await adminClassesApi.moveLessonEarlier(props.classId, lessonId, index, props.updatedAt)
     if (isStale()) return
     emit('updated', page)
     emit('notice', t('adminClasses.units.lessonMoved'))
   } catch (reason) {
-    if (!isStale()) moveFailure.value = { reason, fallback: () => t('adminClasses.units.moveError') }
+    if (!isStale() && !(await overtaken(reason)) && !isStale()) {
+      moveFailure.value = { reason, fallback: () => t('adminClasses.units.moveError') }
+    }
   } finally {
     if (!isUnmounted()) busy.value = false
   }
@@ -320,7 +351,13 @@ async function confirmText(): Promise<void> {
     }
     const page =
       dialog.kind === 'rename'
-        ? await adminClassesApi.renameUnit(dialog.unit.id, title, dialog.unit.updatedAt)
+        ? await renaming.send({ unitId: dialog.unit.id, title }, (own) =>
+            adminClassesApi.renameUnit(
+              dialog.unit.id,
+              title,
+              (own && unitIn(own, dialog.unit.id))?.updatedAt ?? dialog.unit.updatedAt,
+            ),
+          )
         : await creation.send(['unit', props.classId, title], (id) => adminClassesApi.addUnit(props.classId, title, id))
     if (isStale()) return
     emit('updated', page)
@@ -328,7 +365,11 @@ async function confirmText(): Promise<void> {
     textDialog.value = null
   } catch (reason) {
     if (isStale()) return
-    failure.value = { reason, fallback: () => t(DIALOG_KEYS[dialog.kind].error) }
+    if (isWriteOutcomeUnknown(reason)) unconfirmed = true
+    const changedElsewhere = await overtaken(reason)
+    if (isStale()) return
+    if (changedElsewhere) textDialog.value = null
+    else failure.value = { reason, fallback: () => t(DIALOG_KEYS[dialog.kind].error) }
   } finally {
     if (!isUnmounted()) busy.value = false
   }

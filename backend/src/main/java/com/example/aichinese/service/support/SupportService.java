@@ -85,9 +85,13 @@ public class SupportService {
     private static final String ADMIN_SUPPORT_PATH = "/admin/support";
     private static final String NOT_FOUND_MESSAGE = "Support request was not found.";
     private static final String CLOSED_TITLE = "Support request closed";
+    private static final String REOPENED_TITLE = "Support request reopened";
+    private static final String REPLIED_TITLE = "Support replied";
     private static final String SOLVED_REQUEST = "This request is solved. Reopen it first if you need to reply.";
-    /** The request left longest without a change comes first. */
-    private static final Sort WAITING_ORDER = Sort.by(Sort.Order.asc("updatedAt"), Sort.Order.asc("id"));
+    /** Whoever has waited longest for an answer comes first. */
+    private static final Sort OPEN_ORDER = Sort.by(Sort.Order.asc("waitingSince"), Sort.Order.asc("id"));
+    /** Answered requests wait for their requesters: the one left longest, which closes first, leads. */
+    private static final Sort ANSWERED_ORDER = Sort.by(Sort.Order.asc("updatedAt"), Sort.Order.asc("id"));
     private static final Sort SOLVED_ORDER = Sort.by(Sort.Order.desc("solvedAt"), Sort.Order.desc("id"));
 
     private final SupportRequestRepository requestRepository;
@@ -151,30 +155,45 @@ public class SupportService {
         return conversation(requireOwned(owner, number));
     }
 
-    // A follow-up returns an answered ticket to the queue. An old tab cannot revive a closed conversation,
-    // or overwrite a later staff decision. Replaying a lost acknowledgement just reads the current thread.
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    // A follow-up returns an answered ticket to the queue. One to a ticket that waits already joins it there: it keeps
+    // its place, and the admins know of it. An old tab cannot revive a closed conversation, or overwrite a later staff
+    // decision. Replaying a lost acknowledgement just reads the current thread.
+    // Support may have asked for a screenshot: it is staged outside the locks, as in a new request.
     public LearnerSupport.Conversation followUp(
-            SecurityUserDetails currentUser, int number, String body, UUID operationId, Long lastMessageId,
-            Instant expectedUpdatedAt) {
-        User owner = requireLearner(currentAccount.lock(currentUser));
-        SupportRequest request = requireOwned(owner, number);
-        refreshWithWriteLock(request);
-        receipts.run(operationId, owner.getId(), List.of("support.followUp", number, body), Long.class, () -> {
-            if (request.getStatus() != SupportRequestStatus.ANSWERED || isAutoCloseDue(request, LocalDateTime.now())) {
-                throw new ResponseStatusException(CONFLICT, "This request has changed. Refresh it before replying.");
-            }
-            // An additional staff answer can leave the status ANSWERED. Check it only for a new operation.
-            checkLastMessage(request.getId(), lastMessageId);
-            requireUnchanged(request, expectedUpdatedAt);
-            SupportMessage message = addMessage(request, owner, false, body, null);
-            receipts.attachToSupportRequest(operationId, request);
-            request.markWaiting();
-            notifyAdmins(request, () -> followUpDraft(request, owner.getDisplayName()));
-            return message.getId();
-        });
-        requestRepository.flush();
-        return conversation(request);
+            SecurityUserDetails currentUser, int number, String body, MultipartFile screenshot, UUID operationId,
+            Long lastMessageId, Instant expectedUpdatedAt) {
+        transactions.readOnly(() -> requireOwned(requireLearner(currentAccount.require(currentUser)), number));
+        try (var staged = stageScreenshot(screenshot, true)) {
+            var attachmentKey = staged == null ? List.of() : staged.fingerprint();
+            return transactions.writeReadCommitted(() -> {
+                User owner = requireLearner(currentAccount.lock(currentUser));
+                SupportRequest request = requireOwned(owner, number);
+                refreshWithWriteLock(request);
+                receipts.run(operationId, owner.getId(), List.of("support.followUp", number, body, attachmentKey), Long.class, () -> {
+                    if (request.getStatus() == SupportRequestStatus.SOLVED || isAutoCloseDue(request, LocalDateTime.now())) {
+                        throw new ResponseStatusException(CONFLICT, "This request has changed. Refresh it before replying.");
+                    }
+                    // An additional staff answer can leave the status ANSWERED. Check it only for a new operation, and
+                    // only against what the learner can read: nobody can answer a reply that never reached them.
+                    requireSeen(messageRepository.latestLearnerMessageId(request.getId()), lastMessageId);
+                    requireUnchanged(request, expectedUpdatedAt);
+                    UploadedFile attachment = staged == null ? null : fileStorageService.saveStagedUpload(staged, owner);
+                    SupportMessage message = addMessage(request, owner, false, body, attachment);
+                    receipts.attachToSupportRequest(operationId, request);
+                    withdrawReplyNotice(request);
+                    if (request.getStatus() == SupportRequestStatus.ANSWERED) {
+                        request.markWaiting();
+                        notifyAdmins(request, () -> followUpDraft(request, owner.getDisplayName()));
+                    } else {
+                        // Staff must read it before they answer or close: their open copies are out of date now.
+                        request.touch();
+                    }
+                    return message.getId();
+                });
+                requestRepository.flush();
+                return conversation(request);
+            });
+        }
     }
 
     /** Learners can withdraw a pending request or confirm that an answer helped. */
@@ -195,6 +214,8 @@ public class SupportService {
                 requireUnchanged(request, expectedUpdatedAt);
                 request.markSolved(SupportClosedBy.REQUESTER, LocalDateTime.now());
                 withdrawAdminNotices(request);
+                withdrawReplyNotice(request);
+                withdrawReopenedNotice(request);
                 auditLogService.record(owner, "SUPPORT_REQUEST_SOLVED", target(request), null,
                         "The learner closed request #" + number + ".");
             }
@@ -246,7 +267,11 @@ public class SupportService {
         String number = keyword == null ? null : keyword.replaceFirst("^#\\s*", "");
         return transactions.readOnly(() -> {
             PageRequest pageRequest = PaginationUtils.pageRequest(page, size)
-                    .withSort(status == SupportRequestStatus.SOLVED ? SOLVED_ORDER : WAITING_ORDER);
+                    .withSort(switch (status) {
+                        case OPEN -> OPEN_ORDER;
+                        case ANSWERED -> ANSWERED_ORDER;
+                        case SOLVED -> SOLVED_ORDER;
+                    });
             Map<SupportRequestStatus, Long> counts = counts(keyword, number);
             var requests = PaginationUtils.readPage(pageRequest, counts.get(status),
                     request -> requestRepository.findQueue(status, keyword, number, request));
@@ -366,12 +391,27 @@ public class SupportService {
         notificationService.withdrawAdminTask(TARGET_TYPE, request.getId(), requester == null ? null : requester.getId());
     }
 
+    /** The learner has answered or closed the request: a notice that asks them to read the reply is done with. */
+    private void withdrawReplyNotice(SupportRequest request) {
+        notificationRepository.deleteUnread(
+                List.of(request.getRequester().getId()), TARGET_TYPE, request.getId(), REPLIED_TITLE);
+    }
+
+    /** Answered or closed, the request is no longer "open again", waiting for a reply. */
+    private void withdrawReopenedNotice(SupportRequest request) {
+        if (request.getRequester() != null) {
+            notificationRepository.deleteUnread(
+                    List.of(request.getRequester().getId()), TARGET_TYPE, request.getId(), REOPENED_TITLE);
+        }
+    }
+
     private void publishAnswer(SupportRequest request) {
         request.recordSupportReply(LocalDateTime.now());
         withdrawAdminNotices(request);
+        withdrawReopenedNotice(request);
         if (request.getRequester() != null) {
             notificationService.safeCreateNotification(request.getRequester(),
-                    NotificationService.draft(NotificationType.SUPPORT_REQUEST, "Support replied",
+                    NotificationService.draft(NotificationType.SUPPORT_REQUEST, REPLIED_TITLE,
                             "Read the reply to request #" + request.getNumber() + " in Support.",
                             TARGET_TYPE, request.getId(), learnerPath(request)));
         }
@@ -424,7 +464,11 @@ public class SupportService {
 
     // The request row is locked. Check after receipt lookup so retrying a committed reply stays idempotent.
     private void checkLastMessage(Long requestId, Long lastMessageId) {
-        if (lastMessageId != null && !lastMessageId.equals(messageRepository.latestMessageId(requestId))) {
+        requireSeen(messageRepository.latestMessageId(requestId), lastMessageId);
+    }
+
+    private static void requireSeen(Long latestMessageId, Long lastMessageId) {
+        if (lastMessageId != null && !lastMessageId.equals(latestMessageId)) {
             throw new ResponseStatusException(CONFLICT, "There are new messages. Read them before continuing.");
         }
     }
@@ -446,6 +490,7 @@ public class SupportService {
         request.markSolved(SupportClosedBy.SUPPORT, LocalDateTime.now());
         requestRepository.flush();
         withdrawAdminNotices(request);
+        withdrawReopenedNotice(request);
         // The page promised the learner a reply and a notification. A visitor's request (often a repeat) ends quietly.
         if (waiting && request.getRequester() != null) {
             notificationService.safeCreateNotification(request.getRequester(), closedWithoutReplyDraft(request));
@@ -471,15 +516,21 @@ public class SupportService {
         }
         request.reopen(LocalDateTime.now());
         requestRepository.flush();
-        // An undone close must not leave the learner told that nobody will answer: the notice goes, or, once it was
-        // read, another one says that the request is open again. An answered request closed without a notice.
+        // An undone close must not leave the learner told that nobody will answer: the notice goes, and if the last one
+        // they read says so and they have not written since, another tells them that the request is open again. An
+        // answered request closed without one.
         User requester = request.getRequester();
-        if (requester != null
-                && notificationRepository.deleteUnread(requester.getId(), TARGET_TYPE, requestId, CLOSED_TITLE) == 0
-                && request.getStatus() == SupportRequestStatus.OPEN
-                && notificationRepository.existsByUserIdAndTargetTypeAndTargetIdAndTitle(
-                        requester.getId(), TARGET_TYPE, requestId, CLOSED_TITLE)) {
-            notificationService.safeCreateNotification(requester, reopenedDraft(request));
+        if (requester != null) {
+            notificationRepository.deleteUnread(List.of(requester.getId()), TARGET_TYPE, requestId, CLOSED_TITLE);
+            boolean toldItIsClosed = notificationRepository
+                    .findFirstByUserIdAndTargetTypeAndTargetIdAndTitleInOrderByIdDesc(
+                            requester.getId(), TARGET_TYPE, requestId, List.of(CLOSED_TITLE, REOPENED_TITLE))
+                    .filter(latest -> CLOSED_TITLE.equals(latest.getTitle()) && !messageRepository
+                            .existsByRequestIdAndFromSupportFalseAndCreatedAtAfter(requestId, latest.getCreatedAt()))
+                    .isPresent();
+            if (toldItIsClosed && request.getStatus() == SupportRequestStatus.OPEN) {
+                notificationService.safeCreateNotification(requester, reopenedDraft(request));
+            }
         }
         auditLogService.record(agent, "SUPPORT_REQUEST_REOPENED", target(request), null,
                 "Support reopened request #" + request.getNumber() + ".");
@@ -516,7 +567,7 @@ public class SupportService {
     /** The oldest requests waiting for support, for the admin dashboard. */
     @Transactional(readOnly = true)
     public List<SupportRequestSummaryResponse> oldestOpen(int limit) {
-        return requestRepository.findByStatusOrderByUpdatedAtAscIdAsc(
+        return requestRepository.findByStatusOrderByWaitingSinceAscIdAsc(
                         SupportRequestStatus.OPEN, PaginationUtils.pageRequest(0, limit)).stream()
                 .map(SupportService::toSummary)
                 .toList();
@@ -576,6 +627,7 @@ public class SupportService {
         request.setRequesterRole(requester == null ? SupportRequesterRole.VISITOR : SupportRequesterRole.STUDENT);
         request.setTopic(topic);
         request.setSubject(subject);
+        request.setWaitingSince(LocalDateTime.now());
         requestRepository.save(request);
         addMessage(request, requester, false, message, attachment);
         notifyAdminsOfNewRequest(request, requester == null ? "A visitor (" + email + ")" : requester.getDisplayName());
@@ -632,7 +684,7 @@ public class SupportService {
 
     /** Support opened a request again that the learner knows as closed. */
     public static Notification reopenedDraft(SupportRequest request) {
-        return NotificationService.draft(NotificationType.SUPPORT_REQUEST, "Support request reopened",
+        return NotificationService.draft(NotificationType.SUPPORT_REQUEST, REOPENED_TITLE,
                 "Request #" + request.getNumber() + " is open again. We will let you know here when support replies.",
                 TARGET_TYPE, request.getId(), learnerPath(request));
     }
@@ -685,6 +737,7 @@ public class SupportService {
                 request.getRequesterRole(),
                 request.getCreatedAt(),
                 request.getUpdatedAt(),
+                request.getStatus() == SupportRequestStatus.OPEN ? request.getWaitingSince() : null,
                 request.getClosesAt(),
                 request.getSolvedAt(),
                 request.getClosedBy());

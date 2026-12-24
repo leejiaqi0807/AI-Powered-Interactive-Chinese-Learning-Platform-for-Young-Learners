@@ -1,6 +1,14 @@
+import { AxiosError } from 'axios'
 import { describe, expect, it } from 'vitest'
 
-import { expectRequests, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
+import { http } from '@/api/http'
+import {
+  axiosHttpError,
+  axiosResponse,
+  expectRequests,
+  installAxiosCapture,
+  restoreAxiosAdapterAfterEach,
+} from '@/test/axiosCapture'
 
 import { adminClassesApi, adminQuizDraftApi, lessonEditorApi } from './adminClasses'
 
@@ -16,6 +24,28 @@ describe('admin class authoring API', () => {
     const calls = installAxiosCapture()
     await adminClassesApi.saveDetails(7, DETAILS, 'revision', UPDATED_AT)
     expect(calls[0]?.params).toEqual({ expectedRevision: 'revision', expectedUpdatedAt: UPDATED_AT })
+  })
+
+  it('reads a class again when the answer to a change is lost, and takes what was saved', async () => {
+    let saved: { status: string; units: { lessons: { id: number }[] }[] } | null = null
+    http.defaults.adapter = async (config) => {
+      if (config.method !== 'get') throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config, {})
+      if (!saved) throw axiosHttpError(config, 404, { success: false, message: 'Class was not found.' })
+      return axiosResponse(config, 200, { success: true, message: 'OK', data: saved })
+    }
+    const lost = { message: 'Network Error' }
+    const lessons = [{ id: 12 }, { id: 11 }]
+
+    saved = { status: 'PUBLISHED', units: [{ lessons }] }
+    await expect(adminClassesApi.publish(7, UPDATED_AT)).resolves.toBe(saved)
+    await expect(adminClassesApi.restore(7, UPDATED_AT)).resolves.toBe(saved)
+    await expect(adminClassesApi.moveLessonEarlier(7, 12, 0, UPDATED_AT)).resolves.toBe(saved)
+    // What was not saved stays an error.
+    await expect(adminClassesApi.archive(7, UPDATED_AT)).rejects.toMatchObject(lost)
+    await expect(adminClassesApi.moveLessonEarlier(7, 11, 0, UPDATED_AT)).rejects.toMatchObject(lost)
+    await expect(adminClassesApi.remove(7, UPDATED_AT)).rejects.toMatchObject(lost)
+    saved = null
+    await expect(adminClassesApi.remove(7, UPDATED_AT)).resolves.toBeUndefined()
   })
 
   it('maps the classes list, the class page, its units and lessons', async () => {

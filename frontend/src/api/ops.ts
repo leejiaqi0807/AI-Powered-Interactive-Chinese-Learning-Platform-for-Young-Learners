@@ -88,12 +88,19 @@ export const supportApi = {
       params: { lastMessageId, operationId, expectedUpdatedAt },
     })
   },
-  followUp(number: number, body: string, lastMessageId: number, operationId: string, expectedUpdatedAt: string) {
-    return apiPost<LearnerConversation>(
-      `/users/me/support/${number}/replies`,
-      { body },
-      { params: { lastMessageId, operationId, expectedUpdatedAt } },
-    )
+  followUp(
+    number: number,
+    reply: { body: string; screenshot: File | null },
+    lastMessageId: number,
+    operationId: string,
+    expectedUpdatedAt: string,
+  ) {
+    const form = new FormData()
+    form.append('body', reply.body)
+    if (reply.screenshot) form.append('screenshot', reply.screenshot)
+    return apiPost<LearnerConversation>(`/users/me/support/${number}/replies`, form, {
+      params: { lastMessageId, operationId, expectedUpdatedAt },
+    })
   },
   create(request: NewSupportRequest, operationId?: string) {
     const form = new FormData()

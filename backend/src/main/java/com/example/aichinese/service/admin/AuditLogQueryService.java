@@ -45,7 +45,7 @@ public class AuditLogQueryService {
     // Keep historical labels. For an unlabelled user event show the current name, but never link a deleted account.
     private static final String ENTRY = """
             select a.id, a.actionType, actor.id, actor.displayName, a.actorEmail,
-                   coalesce(a.targetLabel, target.displayName),
+                   coalesce(a.targetLabel, target.displayName), target.email,
                    case when target.deletedAt is null then target.id else null end,
                    a.reason, a.description, a.createdAt
             """;
@@ -101,10 +101,12 @@ public class AuditLogQueryService {
 
     String renderCsv(List<AuditEntryResponse> rows) {
         CsvWriter csv = new CsvWriter()
-                .row(List.of("Time", "Action", "Category", "Actor", "Actor email", "Target", "Reason", "Description"));
+                .row(List.of("Time", "Action", "Category", "Actor", "Actor email", "Target", "Target email", "Reason",
+                        "Description"));
         for (AuditEntryResponse row : rows) {
             csv.row(Arrays.asList(clock.platformOffsetDateTimeOf(row.createdAt()), row.actionType(), row.category(),
-                    row.actorName(), row.actorEmail(), row.targetLabel(), row.reason(), row.description()));
+                    row.actorName(), row.actorEmail(), row.targetLabel(), row.targetEmail(), row.reason(),
+                    row.description()));
         }
         return csv.toString();
     }
@@ -124,6 +126,7 @@ public class AuditLogQueryService {
                   and (:email is null or locate(:email, lower(a.actorEmail)) > 0)
                   and (:keyword is null or locate(:event, lower(a.actionType)) > 0
                        or locate(:keyword, lower(coalesce(a.targetLabel, target.displayName))) > 0
+                       or locate(:keyword, collate(lower(target.email) as utf8mb4_0900_ai_ci)) > 0
                        or locate(:keyword, lower(a.actorEmail)) > 0
                        or locate(:keyword, lower(actor.displayName)) > 0
                        or a.actionType in :matchedActions

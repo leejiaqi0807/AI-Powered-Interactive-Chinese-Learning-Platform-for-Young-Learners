@@ -79,6 +79,12 @@
         {{ t('recovery.requestNewLink') }}
         <IconGlyph name="chevronRight" :size="18" />
       </RouterLink>
+      <!-- A deactivated account gets no new link either: support is its way on. -->
+      <I18nT v-if="!isInvite" keypath="recovery.moreHelp" tag="p" class="field-hint" data-testid="link-contact">
+        <template #link>
+          <RouterLink class="auth-notice-link" to="/help#contact">{{ t('shell.footerContact') }}</RouterLink>
+        </template>
+      </I18nT>
     </div>
 
     <!-- The check itself failed (offline, busy server): the link may well still work. -->
@@ -201,6 +207,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
+import { I18nT } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'

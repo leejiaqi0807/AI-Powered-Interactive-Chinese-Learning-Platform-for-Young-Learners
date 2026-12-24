@@ -4,8 +4,16 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -23,6 +31,7 @@ import com.example.aichinese.repository.AiChatSessionRepository;
 import com.example.aichinese.repository.AiPracticeCheckRepository;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AuditLogRepository;
+import com.example.aichinese.repository.AuditLogRepository.ConfirmedAddress;
 import com.example.aichinese.repository.EmailChangeTokenRepository;
 import com.example.aichinese.repository.EmailConfirmationTokenRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
@@ -55,7 +64,8 @@ import lombok.RequiredArgsConstructor;
  * notifications, support requests with their screenshots (plus unlinked public Help-page support requests and
  * unaccepted admin invites for that address when the account's e-mail is verified), pending e-mail changes and
  * confirmation links, SparkBot chat transcripts and practice checks, the learning goal in the learner's own words (and
- * what SparkBot wrote from it) and what Xiaomei remembered about the learner.
+ * what SparkBot wrote from it) and what Xiaomei remembered about the learner. Names and addresses the account had before
+ * go the same way.
  * Other people stop seeing the name too (the Privacy notice and the delete dialog promise it): the notifications admins
  * got about the account's AI reports and support requests are deleted, and the audit entries keep what happened but
  * lose the account's e-mail and name and the subjects of its support requests. Learning-plan AI reports are deleted,
@@ -113,13 +123,10 @@ public class AccountDeletionService {
         }
 
         Long userId = user.getId();
-        String email = user.getEmail();
         String identifiers = identifierPattern(user);
-        boolean emailVerified = user.getEmailVerifiedAt() != null;
-        List<Long> requestIds = removeSupportRequests(userId, email, emailVerified);
-        if (emailVerified) {
-            adminInviteRepository.deleteUnacceptedByEmail(email);
-        }
+        List<OwnAddress> addresses = ownAddresses(user);
+        List<Long> requestIds = removeSupportRequests(userId, addresses);
+        addresses.forEach(address -> adminInviteRepository.deleteUnacceptedByEmail(address.email(), address.until()));
         List<Long> reportIds = aiResponseReportRepository.findIdsByStudentUserId(userId);
         notificationService.deleteForAccount(userId, requestIds, reportIds);
         if (!reportIds.isEmpty()) {
@@ -138,7 +145,7 @@ public class AccountDeletionService {
         aiChatSessionRepository.deleteByUserId(userId);
         LocalDateTime now = LocalDateTime.now();
         passwordResetTokenRepository.retireOpenTokensForUser(userId, now);
-        anonymiseAuditTrail(userId, email, identifiers, emailVerified);
+        anonymiseAuditTrail(userId, identifiers, addresses);
 
         // Reloaded: the bulk deletes above cleared the persistence context.
         User account = userRepository.findById(userId).orElseThrow();
@@ -152,19 +159,44 @@ public class AccountDeletionService {
                 "The owner deleted the learner account; its personal data was removed.");
     }
 
-    /** Match an address or display name literally. A short Latin name such as Li must leave "listen" intact. */
-    private static String identifierPattern(User user) {
-        String email = user.getEmail();
-        String address = Pattern.quote(email);
-        String name = TextUtils.trimToNull(user.getDisplayName());
-        if (name == null) {
-            return address;
+    /**
+     * An address the account confirmed, and when it gave it up: what is sent from the address after that is somebody
+     * else's. {@code until} is null for the address the account still has.
+     */
+    private record OwnAddress(String email, LocalDateTime until) {
+    }
+
+    private List<OwnAddress> ownAddresses(User user) {
+        List<ConfirmedAddress> confirmed = auditLogRepository.findConfirmedAddresses(user.getId());
+        List<OwnAddress> addresses = new ArrayList<>();
+        for (int next = 1; next < confirmed.size(); next++) {
+            addresses.add(new OwnAddress(confirmed.get(next - 1).email(), confirmed.get(next).since()));
         }
+        if (user.getEmailVerifiedAt() != null) {
+            addresses.add(new OwnAddress(user.getEmail(), null));
+        }
+        return addresses;
+    }
+
+    /** Matches every name and address the account has had. */
+    private String identifierPattern(User user) {
+        Map<String, String> patterns = new HashMap<>();
+        Stream.concat(Stream.of(user.getDisplayName()),
+                        auditLogRepository.findTargetLabels(AuditLogService.TARGET_USER, user.getId()).stream())
+                .map(TextUtils::trimToNull).filter(Objects::nonNull)
+                .forEach(name -> patterns.put(name, namePattern(name)));
+        Stream.concat(Stream.of(user.getEmail()), auditLogRepository.findActorEmails(user.getId()).stream())
+                .forEach(address -> patterns.put(address, Pattern.quote(address)));
+        // A name may contain an address or another name, or be the part before the @. Match the longest first.
+        return patterns.keySet().stream().sorted(Comparator.comparingInt(String::length).reversed())
+                .map(patterns::get).collect(Collectors.joining("|"));
+    }
+
+    /** A name taken literally. A short Latin one such as Li must leave "listen" intact. */
+    private static String namePattern(String name) {
         String before = isLatinLetterOrDigit(name.codePointAt(0)) ? "(?<![\\p{Latin}\\p{N}])" : "";
         String after = isLatinLetterOrDigit(name.codePointBefore(name.length())) ? "(?![\\p{Latin}\\p{N}])" : "";
-        String displayName = before + Pattern.quote(name) + after;
-        // A display name may contain the email, or be the part before its @. Match the longer identifier first.
-        return name.length() > email.length() ? displayName + "|" + address : address + "|" + displayName;
+        return before + Pattern.quote(name) + after;
     }
 
     private static boolean isLatinLetterOrDigit(int codePoint) {
@@ -172,19 +204,19 @@ public class AccountDeletionService {
     }
 
     /**
-     * The account's own requests go with their messages and screenshots; when the account's address is verified,
-     * unlinked requests sent from that address on the public Help page (often "I can't sign in", written while signed
-     * out) are removed too. Unverified accounts never remove unlinked visitor requests.
+     * The account's own requests go with their messages and screenshots, and so do unlinked requests sent on the public
+     * Help page (often "I can't sign in", written while signed out) from an address it confirmed. An address nobody
+     * confirmed removes no visitor's request.
      */
-    private List<Long> removeSupportRequests(Long userId, String email, boolean emailVerified) {
-        List<Long> sentIds = emailVerified
-                ? supportRequestRepository.findIdsSentBy(userId, email)
-                : supportRequestRepository.findIdsByRequesterId(userId);
+    private List<Long> removeSupportRequests(Long userId, List<OwnAddress> addresses) {
+        Set<Long> sentIds = new TreeSet<>(supportRequestRepository.findIdsByRequesterId(userId));
+        addresses.forEach(address ->
+                sentIds.addAll(supportRequestRepository.findVisitorIdsSentFrom(address.email(), address.until())));
         // Locked before their messages are read. The account's lock already keeps support writes off its own requests,
         // but none guards a visitor's request: a support reply either committed first and goes with the request, or
         // waits for this lock and then finds the request gone (instead of adding a message the delete then trips over).
         List<Long> requestIds = new ArrayList<>(sentIds.size());
-        PaginationUtils.forEachBatch(sentIds, REQUEST_BATCH_SIZE,
+        PaginationUtils.forEachBatch(List.copyOf(sentIds), REQUEST_BATCH_SIZE,
                 batch -> requestIds.addAll(supportRequestRepository.lockIdsInOrder(batch)));
         List<UploadedFile> screenshots = new ArrayList<>();
         PaginationUtils.forEachBatch(requestIds, REQUEST_BATCH_SIZE, batch -> {
@@ -202,13 +234,12 @@ public class AccountDeletionService {
      * Audit entries keep what happened and the account id while losing the account's e-mail (as actor) and name (as
      * target label, and in what an admin wrote about the account).
      */
-    private void anonymiseAuditTrail(Long userId, String email, String identifiers, boolean emailVerified) {
+    private void anonymiseAuditTrail(Long userId, String identifiers, List<OwnAddress> addresses) {
         String anonymousEmail = AccountGuards.deletedAccountEmail(userId);
         auditLogRepository.anonymiseActorEmail(userId, anonymousEmail);
         auditLogRepository.anonymiseTargetLabel(AuditLogService.TARGET_USER, userId, DELETED_NAME);
         auditLogRepository.anonymiseReason(AuditLogService.TARGET_USER, userId, identifiers);
-        if (emailVerified) {
-            auditLogRepository.anonymiseTargetLabelByEmail(AdminInviteService.TARGET_TYPE, email, anonymousEmail);
-        }
+        addresses.forEach(address -> auditLogRepository.anonymiseTargetLabelByEmail(
+                AdminInviteService.TARGET_TYPE, address.email(), address.until(), anonymousEmail));
     }
 }

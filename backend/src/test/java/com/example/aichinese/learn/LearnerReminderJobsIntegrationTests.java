@@ -109,6 +109,17 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)))
                 .andExpect(status().isOk());
         assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).isEmpty();
+
+        // The day's bonus is paid now. A goal raised after it is reminded of, and reaching that one takes it away too.
+        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 20)))
+                .andExpect(status().isOk());
+        forgetTheLastRuns();
+        assertThat(jobs.remindDailyGoalIfDue(at(today, LocalTime.of(19, 30)))).isPositive();
+        assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).singleElement()
+                .satisfies(reminder -> assertThat(reminder.getMessage()).isEqualTo("You're 5 XP away from your daily goal."));
+        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)))
+                .andExpect(status().isOk());
+        assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).isEmpty();
     }
 
     @Test

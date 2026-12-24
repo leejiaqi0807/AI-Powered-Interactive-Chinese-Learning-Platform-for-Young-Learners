@@ -5,11 +5,25 @@ export function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
 }
 
-/** New contact addresses use a dotted domain, nonempty dot-separated parts and none of the marks a paste adds. */
-const EMAIL_PATTERN = /^[^@.,;:<>()[\]"\\]+(?:\.[^@.,;:<>()[\]"\\]+)*@[^@.,;:<>()[\]"\\]+(?:\.[^@.,;:<>()[\]"\\]+)+$/
+/** The longest name before the @, and the longest part of a domain. */
+const MAX_LOCAL_LENGTH = 64
+const MAX_DOMAIN_PART_LENGTH = 63
 
+/** New contact addresses use a dotted domain, nonempty dot-separated parts, none of the marks a paste adds and no emoji. */
+const EMAIL_PATTERN =
+  /^[^@.,;:<>()[\]"\\\uD800-\uDFFF]+(?:\.[^@.,;:<>()[\]"\\\uD800-\uDFFF]+)*@[^@.,;:<>()[\]"\\\uD800-\uDFFF]+(?:\.[^@.,;:<>()[\]"\\\uD800-\uDFFF]+)+$/
+
+/** What the server accepts: on public forms its answer does not say that the address is the problem. */
 export function isValidEmail(value: string): boolean {
-  return isPlausibleAccountEmail(value) && EMAIL_PATTERN.test(value)
+  if (!isPlausibleAccountEmail(value) || !EMAIL_PATTERN.test(value)) return false
+  const separator = value.indexOf('@')
+  return (
+    separator <= MAX_LOCAL_LENGTH &&
+    value
+      .slice(separator + 1)
+      .split('.')
+      .every((part) => part.length <= MAX_DOMAIN_PART_LENGTH && !part.startsWith('-') && !part.endsWith('-'))
+  )
 }
 
 /** Existing accounts may have a quoted local part or a single-label domain. The API validates their full syntax. */

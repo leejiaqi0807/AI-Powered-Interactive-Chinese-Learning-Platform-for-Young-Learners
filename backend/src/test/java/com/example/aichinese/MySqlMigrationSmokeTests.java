@@ -33,7 +33,7 @@ class MySqlMigrationSmokeTests {
     @Test
     void buildsTheSchemaWithItsReferenceData() {
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
-                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+                .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16");
         assertThat(count("select next_number from support_request_numbers where id = 1"))
                 .isGreaterThanOrEqualTo(1000L);
         // Learners and admins.
@@ -198,6 +198,8 @@ class MySqlMigrationSmokeTests {
                 .containsExactly("request_id", "id");
         assertThat(indexColumns("admin_invites", "idx_admin_invites_pending"))
                 .containsExactly("accepted_at", "cancelled_at", "expires_at");
+        assertThat(indexColumns("ai_response_reports", "idx_ai_response_reports_item"))
+                .containsExactly("student_user_id", "feature_key", "item_ref", "id");
         assertThat(indexColumns("served_hints", "idx_served_hints_student_run"))
                 .containsExactly("student_id", "run_id", "item_ref");
         assertThat(indexColumns("drag_drop_items", "idx_drag_drop_items_activity_order"))
@@ -292,6 +294,11 @@ class MySqlMigrationSmokeTests {
                 insert into level_check_options (id, question_id, position, option_text, correct, created_at, updated_at)
                 values (42, 41, 1, '二', true, ?, ?), (43, 41, 2, '三', false, ?, ?)
                 """, at, at, at, at);
+        jdbc.update("""
+                insert into ai_response_reports (id, student_user_id, feature_key, status, reason_category,
+                    ai_response_snapshot, created_at, updated_at)
+                values (51, 1, 'CHAT_TUTOR', 'PENDING_REVIEW', 'OTHER', '你好', ?, ?)
+                """, at, at);
     }
 
     private static void assertUpgradedRecords(JdbcTemplate jdbc, LocalDateTime at) {
@@ -320,6 +327,10 @@ class MySqlMigrationSmokeTests {
                   and ((o.id = 42 and o.correct) or (o.id = 43 and not o.correct))
                 order by o.position
                 """, String.class)).containsExactly("二", "三");
+        assertThat(jdbc.queryForObject("""
+                select count(*) from ai_response_reports
+                where id = 51 and item_ref is null and ai_response_snapshot = '你好' and status = 'PENDING_REVIEW'
+                """, Long.class)).isOne();
     }
 
     private static void assertAdminInviteConstraints(JdbcTemplate jdbc, LocalDateTime at, LocalDateTime expires) {

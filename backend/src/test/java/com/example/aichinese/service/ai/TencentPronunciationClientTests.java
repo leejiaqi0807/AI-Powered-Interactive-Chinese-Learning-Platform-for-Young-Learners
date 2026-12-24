@@ -89,9 +89,24 @@ class TencentPronunciationClientTests {
         assertThat(mapper.readValue(mapper.writeValueAsString(feedback), PronunciationFeedback.class)).isEqualTo(feedback);
     }
 
+    /** The page's own recording, stopped by a timer that was half a second late, keeps its tones and its quick answer. */
+    @Test
+    void assessesARecordingAMomentOverAMinuteAsOneOfAMinute() throws Exception {
+        when(decoder.pcm(RECORDING)).thenReturn(new byte[60 * PracticeAudioDecoder.BYTES_PER_SECOND + 16_000]);
+        when(socket.assess(any(), any(), eq(true), eq(30))).thenReturn(mapper.readTree("""
+                {"PronAccuracy":84.4,"PronFluency":0.8,"PronCompletion":0.75,"SuggestedScore":79.1,"Words":[]}
+                """));
+
+        assertThat(client.assess(credentials(), RECORDING, "你好").score()).isEqualTo(79);
+
+        var sent = ArgumentCaptor.forClass(byte[].class);
+        verify(socket).assess(any(), sent.capture(), eq(true), eq(30));
+        assertThat(sent.getValue()).hasSize(60 * PracticeAudioDecoder.BYTES_PER_SECOND);
+    }
+
     @Test
     void streamsLongUploadsInParagraphModeAndReportsCloudFailures() throws Exception {
-        byte[] longClip = new byte[60 * PracticeAudioDecoder.BYTES_PER_SECOND + Short.BYTES];
+        byte[] longClip = new byte[62 * PracticeAudioDecoder.BYTES_PER_SECOND + Short.BYTES];
         when(decoder.pcm(RECORDING)).thenReturn(longClip);
         when(socket.assess(any(), same(longClip), eq(false), eq(30)))
                 .thenThrow(new ExecutionException(new TencentSoeSocket.ServiceFailure(4105)));

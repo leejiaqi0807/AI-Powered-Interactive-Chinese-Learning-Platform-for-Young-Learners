@@ -118,6 +118,12 @@ public class ClassContentSupport {
         return lessonRepository.countPublishedInClass(coursePackage.getId());
     }
 
+    /** Whether a live class has as many published lessons as it can: one more must wait until another is archived. */
+    boolean isFull(CoursePackage coursePackage) {
+        return coursePackage.getContentStatus() == ContentStatus.PUBLISHED
+                && publishedLessonCount(coursePackage) >= ClassAuthoringService.MAX_LESSONS_TO_PUBLISH;
+    }
+
     /** The position of a new or moved lesson at the end of the unit. */
     int nextLessonPosition(LearningModule unit) {
         return Math.incrementExact(lessonRepository.lastPositionInUnit(unit.getId()));

@@ -335,6 +335,7 @@ describe('StudentClassPage', () => {
     expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('1 of 2 lessons done · Beginner')
     expect(wrapper.get('[data-testid="class-next"]').text()).toContain('Room Numbers · 3 of 4 steps done')
     expect(wrapper.get('[data-testid="continue-class"]').text()).toBe('Continue: Room Numbers')
+    expect(wrapper.get('[data-testid="continue-class"]').classes()).toContain('btn-wrap')
     expect(wrapper.get('[data-testid="continue-class"]').attributes('href')).toBe('/student/classes/7/lessons/12')
     expect(wrapper.text()).toContain('1 of 2 done')
     const rows = wrapper.findAll('a.student-class-lesson')
@@ -480,6 +481,16 @@ describe('StudentClassPage', () => {
     expect(wrapper.find('[data-testid="class-next"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(false)
     expect(wrapper.findAll('a.student-class-lesson')).toHaveLength(2)
+  })
+
+  it('leads on from a finished class to the other classes', async () => {
+    api.classPage.mockResolvedValue({ ...joined(), completedLessons: 2, nextStep: null })
+    const { wrapper } = await mountPage()
+
+    const next = wrapper.get('[data-testid="class-next"]')
+    expect(next.text()).toContain('You finished every lesson of this class.')
+    expect(next.get('a').text()).toBe('Find classes')
+    expect(next.get('a').attributes('href')).toBe('/student/classes/find')
   })
 
   it('does not claim all lessons are finished when a joined class has zero lessons', async () => {

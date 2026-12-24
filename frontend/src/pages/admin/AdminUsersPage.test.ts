@@ -50,7 +50,12 @@ const olivia: AdminUserListItem = {
   active: true,
   joinedAt: '2026-03-01T10:00:00',
 }
-const inviteForMei: AdminInvite = { id: 3, email: 'mei@example.com', sentAt: '2026-05-18T10:00:00' }
+const inviteForMei: AdminInvite = {
+  id: 3,
+  email: 'mei@example.com',
+  sentAt: '2026-05-18T10:00:00',
+  expiresAt: '2099-05-25T10:00:00',
+}
 
 function detailOf(user: AdminUserListItem, overrides: Partial<AdminUserDetail> = {}): AdminUserDetail {
   return {
@@ -78,6 +83,7 @@ function auditEntry(
     actorName: null,
     actorEmail: actor.email,
     targetLabel: 'Farah Aziz',
+    targetEmail: 'farah@example.com',
     targetUserId: 7,
     reason: null,
     description: null,
@@ -292,7 +298,7 @@ describe('AdminUsersPage', () => {
       'Farah Aziz will be signed out and can’t sign in until an admin reactivates the account.' +
         'Their progress, learning plan and class history are kept.',
     )
-    expect(dialog.text()).toContain('Saved to the audit log.')
+    expect(dialog.get('#admin-users-reason-hint').text()).toBe('Saved to the audit log. Email addresses are left out.')
     expect(wrapper.get('[data-testid="admin-users-reason"]').attributes('placeholder')).toBe(
       'e.g. Asked by email to pause the account',
     )
@@ -336,6 +342,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('lists the account’s own recent events, naming who acted only when it was someone else', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     usersApi.get.mockResolvedValue(
       detailOf(
         { ...farah, active: false },
@@ -498,24 +505,56 @@ describe('AdminUsersPage', () => {
     expect(wrapper.get('[data-testid="admin-users-impact"]').text()).toContain(line)
   })
   it.each([
-    ['en', 'Olivia Tan will be signed out and can’t sign in until an admin reactivates the account.'],
-    ['ms', 'Olivia Tan akan dilog keluar dan tidak boleh log masuk sehingga pentadbir mengaktifkan semula akaun itu.'],
-    ['zh-CN', 'Olivia Tan 将被退出登录，在管理员重新启用账号前无法登录。'],
-  ] as const)('explains only the access change for another administrator in %s', async (language, impact) => {
-    i18n.global.locale.value = language
+    [
+      'en',
+      'Olivia Tan will be signed out and can’t sign in until an admin reactivates the account.',
+      'Admin invites they sent that are still open are cancelled.',
+    ],
+    [
+      'ms',
+      'Olivia Tan akan dilog keluar dan tidak boleh log masuk sehingga pentadbir mengaktifkan semula akaun itu.',
+      'Jemputan pentadbir yang mereka hantar dan masih menunggu akan dibatalkan.',
+    ],
+    [
+      'zh-CN',
+      'Olivia Tan 将被退出登录，在管理员重新启用账号前无法登录。',
+      '对方发出的、尚未被接受的管理员邀请会一并取消。',
+    ],
+  ] as const)(
+    'says in %s what another administrator loses, their open invites too',
+    async (language, impact, invites) => {
+      i18n.global.locale.value = language
+      usersApi.list.mockResolvedValue(pageOf([olivia]))
+      usersApi.get.mockResolvedValue(detailOf(olivia))
+      const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=1')
+      expect(wrapper.get('[data-testid="admin-users-access-hint"]').text()).toBe(impact)
+      await wrapper.get('[data-testid="admin-users-deactivate"]').trigger('click')
+      expect(wrapper.get('[data-testid="admin-users-impact"]').text()).toBe(impact + invites)
+      expect(usersApi.deactivate).not.toHaveBeenCalled()
+    },
+  )
+
+  it('lists the pending invites again once an administrator is deactivated', async () => {
     usersApi.list.mockResolvedValue(pageOf([olivia]))
     usersApi.get.mockResolvedValue(detailOf(olivia))
+    usersApi.invites.mockResolvedValueOnce([inviteForMei])
+    usersApi.deactivate.mockResolvedValue(detailOf({ ...olivia, active: false }))
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=1')
-    expect(wrapper.get('[data-testid="admin-users-access-hint"]').text()).toBe(impact)
-    await wrapper.get('[data-testid="admin-users-deactivate"]').trigger('click')
-    expect(wrapper.get('[data-testid="admin-users-impact"]').text()).toBe(impact)
-    expect(usersApi.deactivate).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="admin-users-invites"]').text()).toContain(inviteForMei.email)
+
+    await submitAccessChange(wrapper, 'deactivate')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-users-invites"]').exists()).toBe(false)
   })
 
   it('keeps pending invites cancellable while sending and resending are paused', async () => {
     platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
     usersApi.invites.mockResolvedValue([inviteForMei])
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    // Only a setting on the server ends this pause, so the notice names it instead of asking to try later.
+    expect(wrapper.get('#invites-paused').text()).toContain(
+      'email is switched off on the server (SMTP_ENABLED is false)',
+    )
     expect(wrapper.get('[data-testid="admin-users-invite"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="admin-users-resend-invite"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="admin-users-cancel-invite"]').attributes('disabled')).toBeUndefined()
@@ -572,7 +611,7 @@ describe('AdminUsersPage', () => {
 
   it('says what no search matched and clears it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users', { attachTo: document.body })
 
     usersApi.list.mockResolvedValue(pageOf([]))
     await wrapper.get('[data-testid="admin-users-search"]').setValue('Zhao Min')
@@ -597,6 +636,8 @@ describe('AdminUsersPage', () => {
     await flushPromises()
     expect(listQueries().at(-1)).toEqual({ page: 0, size: 10 })
     expect(wrapper.findAll('[data-testid="admin-users-row"]')).toHaveLength(2)
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="admin-users-search"]').element)
+    wrapper.unmount()
   })
 
   it('opens the first match of a new search, and nobody from the last list while it loads', async () => {
@@ -667,6 +708,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('invites an admin and lists the invites waiting for a password', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     usersApi.invite.mockResolvedValue({})
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     expect(wrapper.find('[data-testid="admin-users-invites"]').exists()).toBe(false)
@@ -700,7 +742,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('cancels a pending invite at once, says its link no longer works, and lists the rest (X1.19)', async () => {
-    const farid: AdminInvite = { id: 4, email: 'farid.admin@example.com', sentAt: '2026-05-18T14:00:00' }
+    const farid = { ...inviteForMei, id: 4, email: 'farid.admin@example.com', sentAt: '2026-05-18T14:00:00' }
     usersApi.invites.mockResolvedValue([inviteForMei, farid])
     usersApi.cancelInvite.mockResolvedValue(null)
     usersApi.restoreInvite.mockResolvedValue(farid)
@@ -732,6 +774,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('sends a pending invite again, beside Cancel invite', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     usersApi.invites.mockResolvedValue([inviteForMei])
     usersApi.invite.mockResolvedValue({ ...inviteForMei, sentAt: '2026-05-19T09:00:00' })
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
@@ -748,6 +791,29 @@ describe('AdminUsersPage', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('New invitation link requested.')
     expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
     expect(wrapper.get('[data-testid="admin-users-invites"]').text()).toContain('requested 19 May, 9:00 AM')
+  })
+
+  it('keeps an invite nobody used in time, to send it again as a new one', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
+    const unused = { ...inviteForMei, expiresAt: '2026-05-25T10:00:00' }
+    usersApi.invites.mockResolvedValue([unused])
+    usersApi.invite.mockResolvedValue(inviteForMei)
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    const strip = () => wrapper.get('[data-testid="admin-users-invites"]')
+    expect(strip().get('strong').text()).toBe('Admin invite expired')
+    expect(strip().text()).toContain('mei@example.com · expired 25 May, 10:00 AM without being used')
+    // Its link is dead already: there is nothing to cancel.
+    expect(
+      strip()
+        .findAll('button')
+        .map((button) => button.text()),
+    ).toEqual(['Resend'])
+
+    usersApi.invites.mockResolvedValue([inviteForMei])
+    await strip().get('button').trigger('click')
+    await flushPromises()
+    expect(usersApi.invite).toHaveBeenCalledExactlyOnceWith(unused.email, expect.any(String), undefined)
+    expect(strip().get('strong').text()).toBe('Admin invite pending')
   })
 
   it('checks the link generation after a lost resend and finishes only a confirmed submission', async () => {

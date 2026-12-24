@@ -12,7 +12,7 @@ export const aiDisclosureMessages = {
     other: 'How long {provider} keeps requests, and whether it uses them for training, is set by its own terms.',
     off: 'The AI text and photo service is currently unavailable.',
     learningPlan:
-      'When your learning plan is built or changed, our server also sends your goal, including your own words, with your goal date, daily time, level result and the classes you joined.',
+      'When your learning plan is built or changed, our server also sends your goal, including your own words, with your goal date, daily time, the skills you want to improve, level result and the classes you joined.',
     textConversation:
       'For text replies and chat summaries, our server also sends any plan goal and notes Xiaomei remembers. You can see and forget them in Talk with Xiaomei at any time.',
     speech:
@@ -38,7 +38,7 @@ export const aiDisclosureMessages = {
       'Tempoh {provider} menyimpan permintaan, dan sama ada ia menggunakannya untuk latihan, ditentukan oleh termanya sendiri.',
     off: 'Perkhidmatan AI untuk teks dan foto tidak tersedia buat masa ini.',
     learningPlan:
-      'Apabila pelan pembelajaran anda dibina atau diubah, pelayan kami turut menghantar matlamat anda, termasuk kata-kata anda sendiri, bersama tarikh matlamat, masa harian, keputusan tahap dan kelas yang anda sertai.',
+      'Apabila pelan pembelajaran anda dibina atau diubah, pelayan kami turut menghantar matlamat anda, termasuk kata-kata anda sendiri, bersama tarikh matlamat, masa harian, kemahiran yang anda mahu tingkatkan, keputusan tahap dan kelas yang anda sertai.',
     textConversation:
       'Untuk balasan teks dan ringkasan perbualan, pelayan kami turut menghantar matlamat pelan dan nota yang masih diingati oleh Xiaomei. Anda boleh melihat dan memadamkannya dalam Berbual dengan Xiaomei pada bila-bila masa.',
     speech:
@@ -62,7 +62,7 @@ export const aiDisclosureMessages = {
     other: '{provider} 保存请求的时长以及是否将其用于训练，由其自身条款决定。',
     off: 'AI 文字和照片服务暂不可用。',
     learningPlan:
-      '生成或修改学习计划时，服务器还会发送你的目标（包括你自己写的内容）、目标日期、每日时间、水平结果和已加入的课堂。',
+      '生成或修改学习计划时，服务器还会发送你的目标（包括你自己写的内容）、目标日期、每日时间、想加强的技能、水平结果和已加入的课堂。',
     textConversation:
       '生成文字回复和聊天总结时，服务器还会发送小美仍记得的计划目标和聊天笔记。你可以随时在“和小美聊天”中查看这些内容，并让她忘记。',
     speech:

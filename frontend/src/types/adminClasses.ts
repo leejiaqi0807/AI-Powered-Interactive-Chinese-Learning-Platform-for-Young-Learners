@@ -21,6 +21,8 @@ export interface AdminContentRow {
   classTitle: string | null
   status: ContentStatus
   updatedAt: string
+  /** A live lesson with saved edits that learners do not see yet. */
+  hasUnpublishedChanges: boolean
 }
 
 export interface AdminContentQuery {
@@ -56,6 +58,8 @@ export interface AdminClassPage {
   bestAfterUnit: number | null
   status: ContentStatus
   lessonCount: number
+  /** The learners in the class now. */
+  learnersJoined: number
   units: AdminUnit[]
   /** The class has what publishing needs: 2 units with 4–6 published lessons. */
   canPublish: boolean
@@ -77,7 +81,11 @@ export type ClassDetailsForm = Omit<ClassDetailsPayload, 'description'> & { desc
 // Lesson editor (A3.14–A3.35)
 
 interface EditorVideo {
+  id: number
   title: string
+  /** A video from elsewhere; an uploaded recording has a stream of its own. */
+  externalUrl: string | null
+  streamPath: string | null
   durationSeconds: number | null
 }
 
@@ -122,6 +130,8 @@ export interface EditorQuiz {
   hintsAllowed: boolean
   /** Learners have taken the quiz, so its questions stay as they are to keep their results true. */
   questionsLocked: boolean
+  /** Question changes saved before the lock: they can’t go live here, and a copy of the lesson takes them over. */
+  correctionsWaiting: boolean
   questions: EditorQuestion[]
 }
 
@@ -152,6 +162,8 @@ export interface LessonEditor {
   hasUnpublishedChanges: boolean
   /** False while the class or the lesson is archived. */
   editable: boolean
+  /** The live class has all the published lessons it can have, and this one is not among them. */
+  classFull: boolean
   title: string
   keyPhrases: KeyPhrase[]
   video: EditorVideo | null

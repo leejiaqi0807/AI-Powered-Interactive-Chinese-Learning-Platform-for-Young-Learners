@@ -15,12 +15,12 @@
       >
         <template #actions>
           <RouterLink
-            class="btn"
+            class="btn btn-wrap"
             :class="lesson.archived ? 'btn-secondary' : 'btn-primary'"
             :to="nextAction.to"
             data-testid="lesson-next"
           >
-            <CjkText :text="nextAction.label" />
+            <span><CjkText :text="nextAction.label" /></span>
             <IconGlyph v-if="!lesson.archived" name="chevronRight" :size="16" />
           </RouterLink>
         </template>
@@ -159,8 +159,8 @@
         tone="empty"
         icon="archive"
         spacious
-        :title="t('studentClasses.lesson.unavailableTitle')"
-        :message="t('studentClasses.lesson.unavailableMessage')"
+        :title="t('classes.lessonUnavailableTitle')"
+        :message="t('classes.lessonUnavailableMessage')"
       >
         <template #actions>
           <RouterLink class="btn btn-primary" :to="classRoute">{{ t('classes.openClass') }}</RouterLink>
@@ -348,8 +348,8 @@ async function markWatched(): Promise<void> {
     if (lesson.value !== current || !stillMarking()) return
     const status = apiErrorStatus(reason)
     if (status === 404 || status === 409) {
-      showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
       await resource.clearAndReload()
+      if (stillMarking()) explainRefusedVideo()
       return
     }
     if (isWriteOutcomeUnknown(reason)) {
@@ -357,7 +357,7 @@ async function markWatched(): Promise<void> {
       const refreshed = lesson.value
       if (!refreshed || !stillMarking()) return
       if (refreshed.video?.id !== video.id || !refreshed.available || refreshed.archived) {
-        showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
+        explainRefusedVideo()
         return
       }
       if (refreshed.video.watched) {
@@ -371,15 +371,21 @@ async function markWatched(): Promise<void> {
   }
 }
 
+/** After the lesson was read again. A lesson that was withdrawn says so itself, in place of its video. */
+function explainRefusedVideo(): void {
+  if (!lesson.value?.available) return
+  const key = lesson.value.archived ? 'studentClasses.classPage.archivedBanner' : 'studentClasses.lesson.videoChanged'
+  showToast({ text: t(key), tone: 'info' })
+}
+
 /** The recording was refused: read the lesson again. The player keeps its error if the video itself is unchanged. */
 async function checkVideo(): Promise<void> {
   const id = lessonId.value
   const refused = lesson.value?.video?.streamPath
   if (id === null || !refused) return
   await resource.reload()
-  if (lessonId.value !== id || loadError.value || !lesson.value?.available) return
-  if (lesson.value.video?.streamPath === refused) return
-  showToast({ text: t('studentClasses.lesson.videoChanged'), tone: 'info' })
+  if (lessonId.value !== id || loadError.value || lesson.value?.video?.streamPath === refused) return
+  explainRefusedVideo()
 }
 
 function onReportSent(): void {

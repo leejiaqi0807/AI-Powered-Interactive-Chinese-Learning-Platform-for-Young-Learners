@@ -54,14 +54,14 @@
         </div>
       </li>
 
-      <!-- A class the learner already has runs alongside Learn. -->
+      <!-- A class the learner already has runs alongside Learn. A finished one stays there after they left it. -->
       <li
         v-for="step in joinedClasses"
         :key="`class-${step.refId}`"
         class="plan-road-joined"
         :data-testid="`plan-step-${step.position}`"
       >
-        <p class="page-eyebrow">{{ t('plan.path.yourClass') }}</p>
+        <p class="page-eyebrow">{{ step.joined ? t('plan.path.yourClass') : statusLabel(step) }}</p>
         <p class="plan-road-joined-title">
           <span :id="`${baseId}-joined-${step.refId}`"
             ><span class="sr-only">{{ t('plan.path.classPrefix') }} </span>{{ step.title }}</span
@@ -78,7 +78,7 @@
           :aria-describedby="`${baseId}-joined-${step.refId}`"
           :to="{ name: 'student-class', params: { classId: step.refId } }"
         >
-          {{ t('plan.path.openClass') }}
+          {{ t(step.joined ? 'plan.path.openClass' : 'plan.path.viewClass') }}
         </RouterLink>
       </li>
 
@@ -169,7 +169,7 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan, PlanStep } from '@/types/plan'
-import { formatList, formatWeekdayDate } from '@/utils/format'
+import { formatList, formatPlanDate } from '@/utils/format'
 
 import { goalTitle, unitsWord } from './planFormat'
 import { LEVEL_KEYS } from './planLabels'
@@ -190,11 +190,11 @@ const baseId = useId()
 const title = computed(() => goalTitle(t, props.plan.goal.title, props.plan.goal.reason))
 
 const goalMeta = computed(() => {
-  const { milestone, goal, level } = props.plan
-  if (milestone) return t('plan.path.goalNodeMilestone', { date: formatWeekdayDate(milestone.date, locale.value) })
+  const { milestone, goal, level, today } = props.plan
+  if (milestone) return t('plan.path.goalNodeMilestone', { date: formatPlanDate(milestone.date, today, locale.value) })
   const target = t(LEVEL_KEYS[level.target])
   return goal.deadline
-    ? t('plan.path.goalNodeDate', { date: formatWeekdayDate(goal.deadline, locale.value), level: target })
+    ? t('plan.path.goalNodeDate', { date: formatPlanDate(goal.deadline, today, locale.value), level: target })
     : t('plan.path.goalNodeNoDate', { level: target })
 })
 
@@ -205,7 +205,9 @@ const activeLearnSteps = computed(() =>
 )
 const current = computed(() => activeLearnSteps.value[0] ?? null)
 
-const joinedClasses = computed(() => props.plan.steps.filter((step) => step.joined))
+const joinedClasses = computed(() =>
+  props.plan.steps.filter((step) => step.joined || (step.kind === 'CLASS' && step.status === 'DONE')),
+)
 const optionalSteps = computed(() => optionalClassesInOrder(props.plan, props.picked))
 
 function branchMeta(step: PlanStep): string {
@@ -282,11 +284,14 @@ function learnTitle(step: PlanStep): string {
   return t('plan.path.learnUnit', { number: step.unitNumber, title: step.title })
 }
 
-/** The step's weeks. In a running plan a unit still to do is never planned for a week that has passed. */
+/**
+ * The weeks of a step. In a running plan a unit still to do is never planned for a week that has passed, and one that
+ * does not fit before a near goal date still ends with the plan, as in "Your weeks".
+ */
 function weeksLabel(step: PlanStep): string {
-  const earliest = props.live && step.status !== 'DONE' ? props.plan.weeks.current : 1
-  const from = Math.max(step.weekFrom, earliest)
-  const to = Math.max(step.weekTo, earliest)
+  const { current: now, total } = props.plan.weeks
+  const from = Math.max(step.weekFrom, props.live && step.status !== 'DONE' ? now : 1)
+  const to = Math.max(step.weekFrom <= total ? Math.min(step.weekTo, total) : step.weekTo, from)
   return from === to ? t('plan.path.week', { week: from }) : t('plan.path.weeks', { from, to })
 }
 

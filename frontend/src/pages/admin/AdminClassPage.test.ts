@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   remove: vi.fn(),
   addUnit: vi.fn(),
   addLesson: vi.fn(),
+  moveLessonEarlier: vi.fn(),
   topics: vi.fn(),
   path: vi.fn(),
 }))
@@ -57,6 +58,7 @@ function classPage(id: number, overrides: Partial<ClassPage> = {}): ClassPage {
     bestAfterUnit: 3,
     status: 'PUBLISHED',
     lessonCount: 5,
+    learnersJoined: 12,
     units: PUBLISHED_UNITS,
     canPublish: false,
     detailsRevision: 'class-revision',
@@ -168,6 +170,53 @@ describe('AdminClassPage', () => {
       'To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.',
     )
     expect(wrapper.get('.page-header').text()).toContain('Draft')
+  })
+
+  it('shows the latest version after another tab has changed the class, and the next try is about that one', async () => {
+    const before = draft({ units: PUBLISHED_UNITS, lessonCount: 5, canPublish: true })
+    const elsewhere = (title: string, updatedAt: string) => ({
+      ...before,
+      units: [{ ...PUBLISHED_UNITS[0]!, title }, PUBLISHED_UNITS[1]!],
+      updatedAt,
+    })
+    const refused = {
+      response: {
+        status: 409,
+        data: { message: 'This content has changed. Reload the page to review the latest version.' },
+      },
+    }
+    const explained = 'This class was changed in another tab or by another admin. You see the latest version now.'
+    api.classPage.mockResolvedValueOnce(before).mockResolvedValueOnce(elsewhere('First Talks', 'version-2'))
+    api.publish.mockRejectedValueOnce(refused)
+    const { wrapper } = await mountPage()
+
+    await wrapper.get('[data-testid="publish-class"]').trigger('click')
+    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="publish-class-dialog"]').exists()).toBe(false)
+    expect(wrapper.get('.data-notice').text()).toContain(explained)
+    expect(wrapper.text()).toContain('First Talks')
+
+    // The lesson list below asks the page to do the same, and a change that works settles what the page said.
+    api.classPage.mockResolvedValueOnce(elsewhere('Small Talk', 'version-3'))
+    api.moveLessonEarlier.mockRejectedValueOnce(refused).mockResolvedValueOnce(elsewhere('Small Talk', 'version-4'))
+    for (const [version, notice] of [
+      ['version-2', true],
+      ['version-3', false],
+    ] as const) {
+      await wrapper.get('[data-testid="move-earlier-12"]').trigger('click')
+      await flushPromises()
+      expect(api.moveLessonEarlier).toHaveBeenLastCalledWith(5, 12, 0, version)
+      expect(wrapper.find('.data-notice').exists()).toBe(notice)
+      expect(wrapper.text()).toContain('Small Talk')
+    }
+
+    api.publish.mockResolvedValueOnce(classPage(5, { title: 'Hawker Food Mandarin' }))
+    await wrapper.get('[data-testid="publish-class"]').trigger('click')
+    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.publish).toHaveBeenLastCalledWith(5, 'version-4')
+    expect(wrapper.get('.page-header').text()).toContain('Published')
   })
 
   it('saves dirty details before publishing, validates empty title, and aborts publish on saveDetails failure', async () => {
@@ -344,7 +393,7 @@ describe('AdminClassPage', () => {
     api.archive.mockResolvedValue(classPage(5, { status: 'ARCHIVED' }))
     const { wrapper } = await mountPage()
 
-    expect(wrapper.get('.page-header p').text()).toBe('Study or exchange · 5 lessons')
+    expect(wrapper.get('.page-header p').text()).toBe('Study or exchange · 5 lessons · 12 learners joined')
     expect(wrapper.find('[data-testid="class-notice"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="archive-class"]').classes()).toContain('btn-ghost')
     await wrapper.get('[data-testid="archive-class"]').trigger('click')
@@ -466,6 +515,42 @@ describe('AdminClassPage', () => {
       'latest',
       undefined,
     )
+  })
+
+  it.each(['details', 'publish'])('goes on after its own details save whose answer was lost (%s)', async (way) => {
+    const before = draft({ units: PUBLISHED_UNITS, lessonCount: 5, canPublish: true })
+    const stored = { ...before, description: 'First version.', detailsRevision: 'own', updatedAt: 'own-version' }
+    api.classPage.mockResolvedValueOnce(before).mockResolvedValueOnce(stored)
+    api.saveDetails
+      .mockRejectedValueOnce({ request: {} })
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockImplementationOnce(async (_id, payload: object) => ({ ...stored, ...payload, updatedAt: 'saved' }))
+    api.publish.mockResolvedValue({ ...stored, status: 'PUBLISHED' })
+    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    const description = wrapper.get<HTMLTextAreaElement>('form textarea')
+    await description.setValue('First version.')
+    if (way === 'publish') await wrapper.get('[data-testid="publish-class"]').trigger('click')
+    const save = async () => {
+      if (way === 'publish') await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
+      else await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+
+    await save()
+    const text = way === 'publish' ? 'First version.' : 'First version. And a second sentence.'
+    await description.setValue(text)
+    await save()
+    expect(api.saveDetails.mock.calls.slice(1).map((call) => call.slice(1))).toEqual([
+      [
+        expect.objectContaining({ description: text }),
+        'class-revision',
+        way === 'publish' ? before.updatedAt : undefined,
+      ],
+      [expect.objectContaining({ description: text }), 'own', way === 'publish' ? 'own-version' : undefined],
+    ])
+    expect(description.element.value).toBe(text)
+    expect(wrapper.text()).not.toContain('Another admin changed this class')
+    if (way === 'publish') expect(api.publish).toHaveBeenCalledExactlyOnceWith(5, 'saved')
   })
 
   it('does not overwrite newer edits reverted to the pre-save value while saveDetails is in flight', async () => {

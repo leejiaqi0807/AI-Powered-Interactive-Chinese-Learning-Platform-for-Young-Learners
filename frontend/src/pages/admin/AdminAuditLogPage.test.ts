@@ -31,6 +31,7 @@ function entry(overrides: Partial<AuditEntry> = {}): AuditEntry {
     actorName: 'Nur Admin',
     actorEmail: 'nur@example.com',
     targetLabel: 'Daniel Tan',
+    targetEmail: 'daniel@example.com',
     targetUserId: 9,
     reason: 'Repeated spam',
     description: null,
@@ -54,6 +55,7 @@ describe('AdminAuditLogPage', () => {
             actorName: null,
             actorEmail: null,
             targetLabel: 'Everyday Conversations',
+            targetEmail: null,
             targetUserId: null,
             reason: null,
           }),
@@ -73,7 +75,9 @@ describe('AdminAuditLogPage', () => {
     const newest = itemAt(rows, 0).text()
     const previous = itemAt(rows, 1).text()
     expect(newest).toContain('Account deactivated')
+    // Names are not unique, addresses are.
     expect(newest).toContain('Daniel Tan')
+    expect(newest).toContain('daniel@example.com')
     expect(newest).toContain('Nur Admin')
     expect(previous).toContain('Class published')
     expect(previous).toContain('Everyday Conversations')
@@ -264,7 +268,9 @@ describe('AdminAuditLogPage', () => {
   it('names the account by its number when its name cannot be loaded, and Clear filters removes it', async () => {
     users.get.mockRejectedValue({ response: { status: 404, data: { message: 'User was not found.' } } })
     overview.auditLog.mockResolvedValue(pageOf([]))
-    const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=42')
+    const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=42', {
+      attachTo: document.body,
+    })
 
     expect(overview.auditLog).toHaveBeenCalledWith({ userId: 42, page: 0, size: 10 })
     expect(wrapper.get('[data-testid="admin-audit-user-chip"]').text()).toBe('By or about account #42')
@@ -274,6 +280,8 @@ describe('AdminAuditLogPage', () => {
     await flushPromises()
     expect(overview.auditLog).toHaveBeenLastCalledWith({ page: 0, size: 10 })
     expect(router.currentRoute.value.query).toEqual({})
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="admin-audit-search"]').element)
+    wrapper.unmount()
   })
 
   it.each([
@@ -458,6 +466,16 @@ describe('AdminAuditLogPage', () => {
     expect(router.currentRoute.value.query).toEqual({})
   })
 
+  it('does not speak of filters while nothing is filtered: the log of a new platform is empty', async () => {
+    overview.auditLog.mockResolvedValue(pageOf([]))
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log')
+
+    expect(wrapper.get('.state-panel.is-empty').text()).toBe(
+      'No audit entries yetAccount events and what admins change appear here.',
+    )
+    expect(wrapper.find('[data-testid="admin-audit-clear"]').exists()).toBe(false)
+  })
+
   it('says no entry matched the filters when there is no search', async () => {
     overview.auditLog.mockResolvedValue(pageOf([]))
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?actor=nur@example.com')
@@ -477,6 +495,8 @@ describe('AdminAuditLogPage', () => {
     expect(router.currentRoute.value.query.entry).toBe('5')
     const drawer = wrapper.get('[data-testid="admin-audit-drawer"]')
     expect(drawer.text()).toContain('Nur Admin: Account deactivated')
+    // Two people can have this name.
+    expect(drawer.get('.kv-list').text()).toContain('daniel@example.com')
     expect(wrapper.get('[data-testid="admin-audit-reason"]').text()).toBe('Repeated spam')
     expect(wrapper.get('[data-testid="admin-audit-open-target"]').attributes('href')).toBe('/admin/users?user=9')
     expect(wrapper.get('[data-testid="admin-audit-open-target"]').text()).toBe('Open Daniel Tan')
@@ -493,6 +513,7 @@ describe('AdminAuditLogPage', () => {
       actionType: 'ADMIN_AI_PROVIDER_UPDATE',
       category: 'AI',
       targetLabel: 'CHAT_TUTOR',
+      targetEmail: null,
       targetUserId: null,
       reason: null,
       description: 'Admin set CHAT_TUTOR to CUSTOM (openai) with a new API key.',

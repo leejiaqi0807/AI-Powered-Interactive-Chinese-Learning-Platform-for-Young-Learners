@@ -125,7 +125,7 @@ public class SecurityConfig {
                                 objectMapper, corsAllowedOrigins.origins(), production),
                         CorsFilter.class)
                 .addFilterBefore(
-                        new JwtAuthenticationFilter(jwtService),
+                        new JwtAuthenticationFilter(jwtService, objectMapper),
                         UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

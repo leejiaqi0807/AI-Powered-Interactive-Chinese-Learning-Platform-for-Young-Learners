@@ -1,9 +1,13 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.LearningApiTestClient.PLAN;
+import static com.example.aichinese.support.LearningApiTestClient.SKIPPED_CHECK;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -48,9 +52,9 @@ import com.sun.net.httpserver.HttpExchange;
 
 /**
  * The AI Helper end to end against stub OpenAI Responses and Tencent assessment results: Ask SparkBot keeps its
- * turns and a report attaches the exact question and answer, Xiaomei replies with a tip and a summary, the quiz
- * and the story keep only what the page can show, and a recording or photo is scored, saved as a result only, and
- * counted in "N of 100 requests today". No real provider is called.
+ * turns and a report attaches the exact question and answer, a plan gets SparkBot's part, Xiaomei replies with a tip
+ * and a summary, the quiz and the story keep only what the page can show, and a recording or photo is scored, saved as
+ * a result only, and counted in "N of 100 requests today". No real provider is called.
  */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class AiProviderIntegrationTests extends ApiIntegrationTest {
@@ -203,9 +207,16 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].sessionId").doesNotExist());
         mockMvc.perform(api.authDelete(path, token).param("latestAnswerId", Long.toString(firstId)))
                 .andExpect(status().isConflict());
-        mockMvc.perform(api.jsonPost("/api/v1/ai/reports", token, Map.of(
-                        "featureKey", "CHAT_TUTOR", "reasonCategory", "OTHER", "chatMessageId", firstId)))
-                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet(path, token)).andExpect(jsonPath("$.data.items[*].reported", everyItem(is(false))));
+        Long reportId = api.report(token, Map.of("featureKey", "CHAT_TUTOR", "reasonCategory", "OTHER",
+                "chatMessageId", firstId));
+        // After a reload the answer still says so, and sending it again adds nothing.
+        mockMvc.perform(api.authGet(path, token))
+                .andExpect(jsonPath("$.data.items[0].reported").value(false))
+                .andExpect(jsonPath("$.data.items[1].chatMessageId").value(firstId))
+                .andExpect(jsonPath("$.data.items[1].reported").value(true));
+        assertThat(api.report(token, Map.of("featureKey", "CHAT_TUTOR", "reasonCategory", "INCORRECT_CONTENT",
+                "chatMessageId", firstId))).isEqualTo(reportId);
         for (int attempt = 0; attempt < 2; attempt++) {
             mockMvc.perform(api.authDelete(path, token).param("latestAnswerId", Long.toString(latestId)))
                     .andExpect(status().isOk());
@@ -213,11 +224,69 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(path, token)).andExpect(jsonPath("$.data.totalItems").value(0));
         mockMvc.perform(api.authGet(path, other)).andExpect(jsonPath("$.data.totalItems").value(1));
         mockMvc.perform(api.authGet("/api/v1/ai/reports", token))
+                .andExpect(jsonPath("$.data.totalItems").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(reportId))
                 .andExpect(jsonPath("$.data.items[0].promptSnapshot").value("Hello [EMAIL]"));
         mockMvc.perform(api.jsonPost("/api/v1/ai/chat/stream", token,
                         Map.of("message", "Hi", "sessionId", first.required("sessionId").asLong())))
                 .andExpect(status().isNotFound());
         assertThat(REQUESTS).hasSize(calls);
+    }
+
+    /** SparkBot was off when the plan was built. The same goal can bring its part in once it can really help. */
+    @Test
+    void aPlanBuiltWithoutSparkBotSaysWhenARebuildWouldAskIt() throws Exception {
+        String email = uniqueEmail("provider-plan");
+        String token = api.registerStudent(email);
+        Path key = credentialDirectory.resolve("openai-api-key.txt");
+        Files.writeString(key, "");
+        JsonNode byRules = api.startTravelPlan(token);
+        assertThat(byRules.required("aiAssisted").asBoolean()).isFalse();
+        assertThat(byRules.required("sparkBotCanHelp").asBoolean()).isFalse();
+
+        Files.writeString(key, "test-key");
+        assertThat(plan(token).required("sparkBotCanHelp").asBoolean()).isTrue();
+        // Not while the learner has no request left today.
+        Long userId = user(email).getId();
+        api.chat(token, Map.of("message", "How do I say hello?"));
+        jdbc.update("update ai_usage_quota_counters set day_count = 100 where user_id = ?", userId);
+        assertThat(plan(token).required("sparkBotCanHelp").asBoolean()).isFalse();
+        jdbc.update("update ai_usage_quota_counters set day_count = 1 where user_id = ?", userId);
+
+        JsonNode rebuilt = rebuildWithTheSameGoal(token);
+        assertThat(rebuilt.required("aiAssisted").asBoolean()).isTrue();
+        assertThat(rebuilt.required("sparkBotCanHelp").asBoolean()).isFalse();
+        assertThat(rebuilt.path("goal").path("summary").asText()).isEqualTo("You want to order food on your trip.");
+
+        // The safety check keeps these words from SparkBot, so asking again for the same goal would change nothing.
+        JsonNode unsent = api.startPlan(api.registerStudent(uniqueEmail("provider-plan-words")), Map.of("reason", "WORK",
+                "goalText", "Talk to teenagers about dadah", "pace", "HOURS_1_TO_2"), SKIPPED_CHECK);
+        assertThat(unsent.required("aiAssisted").asBoolean()).isFalse();
+        assertThat(unsent.required("sparkBotCanHelp").asBoolean()).isFalse();
+    }
+
+    @Test
+    void aReportedPlanStaysMarkedUntilItIsRebuilt() throws Exception {
+        String token = api.registerStudent(uniqueEmail("provider-plan-report"));
+        long planId = api.startTravelPlan(token).required("id").asLong();
+        assertThat(plan(token).required("reported").asBoolean()).isFalse();
+        Map<String, Object> request = Map.of("featureKey", "LEARNING_PLAN", "reasonCategory", "DOES_NOT_MATCH_INPUT",
+                "learningPlanId", planId, "promptSnapshot", "Travel", "aiResponseSnapshot", "You want to order food.");
+        Long reportId = api.report(token, request);
+        assertThat(plan(token).required("reported").asBoolean()).isTrue();
+        // The page writes the copies in the interface language: it is still the same plan.
+        assertThat(api.report(token, Map.of("featureKey", "LEARNING_PLAN", "reasonCategory", "OTHER", "learningPlanId", planId,
+                "promptSnapshot", "Percutian", "aiResponseSnapshot", "You want to order food."))).isEqualTo(reportId);
+        // Another learner's plan is not theirs to name. The text they send is all the report is about.
+        String other = api.registerStudent(uniqueEmail("provider-plan-report-other"));
+        assertThat(api.report(other, request)).isNotEqualTo(reportId);
+
+        JsonNode rebuilt = rebuildWithTheSameGoal(token);
+        assertThat(rebuilt.required("id").asLong()).isNotEqualTo(planId);
+        assertThat(rebuilt.required("reported").asBoolean()).isFalse();
+        mockMvc.perform(api.authGet("/api/v1/ai/reports", token))
+                .andExpect(jsonPath("$.data.totalItems").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(reportId));
     }
 
     @Test
@@ -503,6 +572,17 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.usedToday").value(0));
     }
 
+    private JsonNode plan(String token) throws Exception {
+        return api.data(mockMvc.perform(api.authGet(PLAN, token)).andExpect(status().isOk()).andReturn());
+    }
+
+    /** "Rebuild my plan" with the goal {@code startTravelPlan} built it for. */
+    private JsonNode rebuildWithTheSameGoal(String token) throws Exception {
+        return api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of("goal", Map.of("reason", "TRAVEL",
+                        "goals", List.of("ORDER_FOOD"), "pace", "HOURS_1_TO_2", "focus", List.of()))))
+                .andExpect(status().isOk()).andReturn());
+    }
+
     /** A photo of the character {@code targetText}, sent for a handwriting check. */
     private MockHttpServletRequestBuilder handwritingCheck(String token, String targetText) {
         return api.authMultipart(PRACTICE_CHECKS, token)
@@ -543,6 +623,11 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
             return """
                     {"status":"READABLE","score":88,"headline":"One small adjustment",\
                     "feedback":"The 女 component is wide.","tip":"Make 女 narrower to leave room for 子."}""";
+        }
+        if (body.contains("Help plan the Mandarin learning path")) {
+            return """
+                    {"goalTitle":"Travel","summary":"You want to order food on your trip.","workOn":["food words"],\
+                    "steps":[],"outcomes":["Order food"],"unrealistic":false}""";
         }
         if (body.contains("I like jasmine tea.")) {
             return """

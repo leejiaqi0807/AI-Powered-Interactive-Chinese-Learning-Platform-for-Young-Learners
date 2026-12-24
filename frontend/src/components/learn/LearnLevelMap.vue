@@ -160,7 +160,7 @@ const STATE_KEYS: Readonly<Record<StopState, string>> = {
   LOCKED: 'learn.stateLocked',
 }
 
-/** "Level 3, Initials 1, current"; a bonus chest or a unit review is not a numbered level. */
+/** "Lesson 3, Initials 1, current"; a bonus chest or a unit review is not a numbered lesson. */
 function levelLabel(stop: PathStop): string {
   const state = t(stop.current ? 'learn.stateCurrent' : STATE_KEYS[stop.state])
   if (stop.kind === 'BONUS') return t('learn.levelLabelBonus', { title: stop.title, state })

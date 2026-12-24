@@ -191,6 +191,19 @@ describe('useToast', () => {
     }
   })
 
+  it('leaves a keyboard the time to reach the action', () => {
+    vi.useFakeTimers()
+    const { result } = withSetup(useToast)
+    result.showToast('Deleted', makeAction())
+    vi.advanceTimersByTime(9_999)
+    expect(result.toast.value).toBe('Deleted')
+    vi.advanceTimersByTime(1)
+    expect(result.toast.value).toBeNull()
+    result.showToast('Saved')
+    vi.advanceTimersByTime(4000)
+    expect(result.toast.value).toBeNull()
+  })
+
   it('only lets the current toast control its timer', () => {
     vi.useFakeTimers()
     const { result } = withSetup(useToast)
@@ -198,15 +211,15 @@ describe('useToast', () => {
     const old = result.toastAction.value
     result.showToast('After', makeAction())
     old?.hold()
-    vi.advanceTimersByTime(4000)
+    vi.advanceTimersByTime(10_000)
     expect(result.toast.value).toBeNull()
     result.showToast('Held', makeAction())
     result.toastAction.value?.hold()
     old?.release()
-    vi.advanceTimersByTime(4000)
+    vi.advanceTimersByTime(10_000)
     expect(result.toast.value).toBe('Held')
     result.toastAction.value?.release()
-    vi.advanceTimersByTime(4000)
+    vi.advanceTimersByTime(10_000)
     expect(result.toast.value).toBeNull()
   })
 })

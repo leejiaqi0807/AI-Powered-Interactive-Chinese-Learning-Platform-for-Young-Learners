@@ -63,14 +63,15 @@
         </button>
       </template>
       <template #end>
-        <!-- After the last card the set counts as reviewed: its Next finishes it. -->
+        <!-- After the last card the set counts as reviewed: its Next finishes it, but not as the second half of a double
+             click on the card before. One button for all cards keeps the keyboard focus. -->
         <button
           type="button"
           class="btn btn-primary btn-lg"
           :disabled="busy"
           :aria-busy="busy"
           :data-testid="isLast ? 'activity-finish' : 'flashcard-next'"
-          @click="isLast ? finish() : go(index + 1)"
+          @click="isLast ? $event.detail !== 2 && finish() : go(index + 1)"
         >
           {{ t('classPlayer.flashcards.next') }}
         </button>

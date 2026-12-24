@@ -25,6 +25,7 @@
             </div>
           </form>
           <button
+            ref="refreshButton"
             class="btn btn-ghost btn-icon"
             type="button"
             :disabled="queue.pending.value"
@@ -60,7 +61,7 @@
                 data-testid="admin-support-item"
                 @click="selectRequest(request.id)"
               >
-                <span class="admin-meta">#{{ request.number }}</span>
+                <span class="admin-meta">{{ requestLead(request) }}</span>
                 <strong class="admin-select-title">{{ request.subject }}</strong>
                 <span class="admin-meta">{{ requestMeta(request) }}</span>
               </button>
@@ -231,7 +232,7 @@
             v-if="current.request.status !== 'SOLVED'"
             class="admin-section"
             novalidate
-            @submit.prevent="changeRequest('reply', current.request.id)"
+            @submit.prevent="trackSend(current.request.id, changeRequest('reply', current.request.id))"
           >
             <EmailPausedNotice
               v-if="replyPaused"
@@ -338,8 +339,14 @@ import { useToast } from '@/composables/useToast'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { adminSupportMessages } from '@/plugins/adminSupportMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
-import { SUPPORT_STATUSES, type SupportMessage, type SupportRequestSummary, type SupportStatus } from '@/types/ops'
-import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
+import {
+  SUPPORT_STATUSES,
+  type SupportMessage,
+  type SupportRequestDetail,
+  type SupportRequestSummary,
+  type SupportStatus,
+} from '@/types/ops'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime, formatFileSize, formatRelativeTime } from '@/utils/format'
 import { openFileDownload } from '@/utils/download'
@@ -493,9 +500,14 @@ function learnerLabel(): string {
   return t('roles.STUDENT').toLowerCase()
 }
 
+/** "#1047 · Safety concern": what the request is about helps to decide which one to open first. */
+function requestLead(request: SupportRequestSummary): string {
+  return `#${request.number}${NO_BREAK_SPACE}· ${t(SUPPORT_TOPIC_KEYS[request.topic])}`
+}
+
 function requestMeta(request: SupportRequestSummary): string {
   // "2 hr. ago" never breaks, and each "·" stays with the part before it, so no line starts with a separator.
-  const time = formatRelativeTime(request.updatedAt).replaceAll(' ', NO_BREAK_SPACE)
+  const time = formatRelativeTime(request.waitingSince ?? request.updatedAt).replaceAll(' ', NO_BREAK_SPACE)
   const name = request.requesterName ?? request.requesterEmail
   const meta =
     request.requesterRole === 'VISITOR'
@@ -532,7 +544,7 @@ const current = detail.data
 const { mailPaused, pending: checkingMail, reload: checkMail } = usePublicPlatformSettings()
 /** A visitor and a deactivated learner have no inbox to read a reply in while mail is off. */
 const replyPaused = computed(() => mailPaused.value && current.value?.readsInbox === false)
-const { draft: reply, clearDraft, leaveDialog } = useRecordDrafts('admin-support', () => selectedId.value)
+const { draft: reply, clearDraft, leaveDialog, trackSend } = useRecordDrafts('admin-support', () => selectedId.value)
 const pendingAction = computed<SupportAction | null>(() =>
   selectedId.value === null ? null : (pendingActions.get(selectedId.value) ?? null),
 )
@@ -574,11 +586,18 @@ function followOpenRequest(): void {
   if (!reply.value.trim()) refreshOpenRequest()
 }
 
+const refreshButton = ref<HTMLButtonElement | null>(null)
+
 /** What came in since: the queue, the open conversation and the sidebar's badge. */
-function refresh(): void {
-  void queue.reload()
+async function refresh(): Promise<void> {
+  const queueRead = queue.reload()
   refreshOpenRequest()
   notifyProgressChanged()
+  await queueRead
+  await restoreFocusIfDropped(
+    () => refreshButton.value,
+    () => !isUnmounted(),
+  )
 }
 
 /** An action and a load that are out already bring the latest request. */
@@ -680,25 +699,28 @@ const lastMessageId = computed(() => current.value?.messages.at(-1)?.id)
 /** Marking as solved has a toast of its own, with Undo. */
 const ACTION_TOASTS = { reply: 'replyRecorded', publish: 'replyPublished', reopen: 'reopenedToast' } as const
 
+/** True once it is done. A reply that the server has but could not deliver still needs the admin. */
 async function changeRequest(
   action: SupportAction,
   targetId: number,
   undoVersion?: string,
   messageId?: number,
-): Promise<void> {
+): Promise<boolean> {
   const expectedUpdatedAt = undoVersion ?? current.value?.request.updatedAt
-  if (!expectedUpdatedAt || (!undoVersion && current.value?.request.id !== targetId)) return
+  if (!expectedUpdatedAt || (!undoVersion && current.value?.request.id !== targetId)) return false
   const body = action === 'reply' ? reply.value.trim() : ''
-  if (selectedId.value === targetId && detail.pending.value) return
-  if (pendingActions.has(targetId) || (action === 'reply' && (!body || replyPaused.value))) return
+  if (selectedId.value === targetId && detail.pending.value) return false
+  if (pendingActions.has(targetId) || (action === 'reply' && (!body || replyPaused.value))) return false
   const hadDetailFocus = Boolean(detailRef.value?.contains(document.activeElement))
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   hideToast()
   const version = selectionVersion
   const authSession = getAuthSessionVersion()
+  const number = [current.value?.request, ...requests.value].find((request) => request?.id === targetId)?.number
   pendingActions.set(targetId, action)
   preserveErrorOnSelectionChange = false
   if (selectedId.value === targetId || action === 'reopen') actionFailure.value = null
+  let changed = false
   try {
     const { updated, acknowledged } =
       action === 'reply'
@@ -713,24 +735,17 @@ async function changeRequest(
         : action === 'publish'
           ? { updated: await adminSupportApi.publishReply(targetId, messageId!), acknowledged: true }
           : await updateStatus(targetId, action, authSession, expectedUpdatedAt)
+    changed = action !== 'reply' || !undelivered(updated)
     // The sidebar badge counts outlive this page: they catch up even when the admin has already moved on.
-    if (authSession !== getAuthSessionVersion()) return
+    if (authSession !== getAuthSessionVersion()) return changed
     notifyProgressChanged()
-    if (isUnmounted()) return
+    if (isUnmounted()) return changed
     // A reopened thread may already include messages sent after this receipt.
     if (selectedId.value === targetId && version !== selectionVersion) {
       void detail.reload()
-    } else if (selectedId.value === updated.request.id) {
-      detail.replace(updated)
-      const { number } = updated.request
-      if (action === 'solve' && acknowledged && updated.request.closedBy === 'SUPPORT') {
-        showToast(t('adminSupport.solvedToast', { number }), {
-          label: t('common.undo'),
-          run: () => void changeRequest('reopen', targetId, updated.request.updatedAt),
-        })
-      } else if (action !== 'solve' && !undoVersion) {
-        showToast(t(`adminSupport.${ACTION_TOASTS[action]}`, { number }))
-      }
+    } else {
+      if (selectedId.value === targetId) detail.replace(updated)
+      announce(action, updated, acknowledged, Boolean(undoVersion))
     }
     void queue.reload()
     if (action === 'reply' || action === 'solve') clearDraft(targetId)
@@ -738,11 +753,15 @@ async function changeRequest(
   } catch (failure) {
     const httpStatus = apiErrorStatus(failure)
     const stateDrift = httpStatus === 400 || httpStatus === 404 || httpStatus === 409
-    if (authSession !== getAuthSessionVersion()) return
+    if (authSession !== getAuthSessionVersion()) return changed
     if (stateDrift) notifyProgressChanged()
-    if (isUnmounted()) return
+    if (isUnmounted()) return changed
     if (version === selectionVersion && (selectedId.value === targetId || action === 'reopen')) {
       actionFailure.value = { reason: failure, fallback: () => t(`adminSupport.${action}Failed`) }
+    } else if (number !== undefined) {
+      // The request is no longer on screen: name it, or its requester would go on waiting without anyone knowing.
+      const reason = resolveApiError(failure, t(`adminSupport.${action}Failed`))
+      showToast({ text: t('adminSupport.failedElsewhere', { number, reason }), tone: 'error' })
     }
     if (stateDrift) reconcileStateDrift(targetId, httpStatus)
   } finally {
@@ -759,6 +778,28 @@ async function changeRequest(
       () => !isUnmounted() && selectedId.value === targetId && version === selectionVersion,
       { preventScroll: true },
     )
+  }
+  return changed
+}
+
+function undelivered({ messages }: SupportRequestDetail): boolean {
+  return messages.at(-1)?.deliveryStatus === 'UNCONFIRMED'
+}
+
+/** Says what an action did, by the request's number: the admin may have opened another one while it was sent. */
+function announce(action: SupportAction, updated: SupportRequestDetail, acknowledged: boolean, undo: boolean): void {
+  const { id, number, status, closedBy, updatedAt } = updated.request
+  if (action === 'solve') {
+    if (!acknowledged || status !== 'SOLVED' || closedBy !== 'SUPPORT') return
+    showToast(t('adminSupport.solvedToast', { number }), {
+      label: t('common.undo'),
+      run: () => void changeRequest('reopen', id, updatedAt),
+    })
+  } else if (action === 'reply' && selectedId.value !== id && undelivered(updated)) {
+    // Its status stands under the message, but that request is no longer on screen.
+    showToast({ text: t('adminSupport.replyUnconfirmed', { number }), tone: 'error' })
+  } else if (!undo) {
+    showToast(t(`adminSupport.${ACTION_TOASTS[action]}`, { number }))
   }
 }
 

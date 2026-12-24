@@ -156,7 +156,8 @@ public class CourseLibrarySeeder implements CommandLineRunner {
         question(seed, quiz, 4, MULTIPLE_CHOICE, scenario.prompt(), scenario.answer(), scenario.explanation(),
                 shuffled(phrases, random).stream().map(Word::chinese).toList());
         Word sentence = spec.phrases().stream().filter(p -> p.chinese().equals(gap.sentence())).findFirst().orElseThrow();
-        question(seed, quiz, 5, FILL_BLANK, "Type the missing Chinese characters. "
+        // Another word can fit the sentence as well, so the question says that it asks for the lesson's own.
+        question(seed, quiz, 5, FILL_BLANK, "Complete this key phrase from the lesson. Type the missing Chinese characters. "
                 + sentence.chinese().replace(gap.answer(), "___") + " (" + sentence.meaning() + ")",
                 gap.answer(), gloss(sentence), List.of());
     }

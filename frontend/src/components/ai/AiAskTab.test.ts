@@ -43,8 +43,14 @@ function mockAbortableStream() {
   }
 }
 
-function saved(chatMessageId: number) {
-  return { chatMessageId, question: 'Why 了?', answer: 'A change of state.', createdAt: '2026-01-05T10:00:00Z' }
+function saved(chatMessageId: number, reported = false) {
+  return {
+    chatMessageId,
+    question: 'Why 了?',
+    answer: 'A change of state.',
+    createdAt: '2026-01-05T10:00:00Z',
+    reported,
+  }
 }
 
 async function openHistory(wrapper: ReturnType<typeof mountAsk>) {
@@ -223,7 +229,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
     api.chatStream.mockResolvedValue({
       sessionId: null,
       chatMessageId: null,
-      aiResponse: 'AI tutor is currently unavailable. Please try again later.',
+      aiResponse: 'AI Helper is currently unavailable. Please try again later.',
       status: 'UNAVAILABLE',
     })
     const wrapper = mountAsk()
@@ -232,7 +238,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
 
     const answer = wrapper.get('.ai-message.is-bot .ai-answer')
     expect(answer.classes()).toContain('is-problem')
-    expect(answer.text()).toBe('AI tutor is currently unavailable. Please try again later.')
+    expect(answer.text()).toBe('AI Helper is currently unavailable. Please try again later.')
     // The question can be sent again without typing it once more.
     expect(wrapper.get('textarea').element.value).toBe('Hello?')
     expect(wrapper.find('.ai-message-actions').exists()).toBe(false)
@@ -369,6 +375,16 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(history().get('.ai-reported').text()).toBe('Reported')
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Unsent question')
     expect(wrapper.emitted('used')).toBeUndefined()
+  })
+
+  it('says that a past answer was reported on an earlier visit instead of offering it again', async () => {
+    api.chatHistory.mockResolvedValue({ items: [saved(30), saved(29, true)], page: 0, totalPages: 1 })
+    const history = await openHistory(mountAsk())
+    const [open, reported] = history.findAll('details')
+    expect(open!.find('button').text()).toBe('Report')
+    expect(open!.find('.ai-reported').exists()).toBe(false)
+    expect(reported!.find('button').exists()).toBe(false)
+    expect(reported!.get('.ai-reported').text()).toBe('Reported')
   })
 
   it('requires a new confirmation after a concurrent answer and clears the current session but keeps a draft', async () => {

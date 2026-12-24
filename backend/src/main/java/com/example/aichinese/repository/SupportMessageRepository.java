@@ -1,5 +1,6 @@
 package com.example.aichinese.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +33,16 @@ public interface SupportMessageRepository extends JpaRepository<SupportMessage, 
 
     @Query("select max(m.id) from SupportMessage m where m.request.id = :requestId")
     Long latestMessageId(@Param("requestId") Long requestId);
+
+    boolean existsByRequestIdAndFromSupportFalseAndCreatedAtAfter(Long requestId, LocalDateTime time);
+
+    /** The last message the learner can read. A reply whose email is not confirmed is not in their thread. */
+    @Query("""
+            select max(m.id) from SupportMessage m
+            where m.request.id = :requestId
+              and (m.fromSupport = false or m.deliveryStatus in (ACCEPTED, IN_APP))
+            """)
+    Long latestLearnerMessageId(@Param("requestId") Long requestId);
 
     @Query("select attachment from SupportMessage m join m.attachment attachment where m.id = :messageId")
     Optional<UploadedFile> findAttachmentByMessageId(@Param("messageId") Long messageId);

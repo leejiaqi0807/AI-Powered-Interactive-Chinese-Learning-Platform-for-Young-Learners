@@ -27,7 +27,8 @@ export type FlashcardRating = 'GOT_IT' | 'STILL_LEARNING'
 /** When hints are offered: after being stuck, only on request, or never (Account page). */
 export type HintMode = 'AUTOMATIC' | 'ON_REQUEST' | 'OFF'
 export type HintTier = 'HSK1' | 'HSK2' | 'HSK3'
-export type PublishStatus = 'DRAFT' | 'PUBLISHED'
+export const PUBLISH_STATUSES = ['PUBLISHED', 'DRAFT'] as const
+export type PublishStatus = (typeof PUBLISH_STATUSES)[number]
 export type BadgeKey =
   | 'FIRST_STEPS'
   | 'STREAK_EXPLORER'
@@ -200,8 +201,15 @@ export interface QuestionAnswer {
   readonly audioFailed?: boolean
 }
 
+/** Today's review XP of a lesson finished before today: paid by this run, still to earn, or used up by other lessons. */
+export interface LessonReview {
+  readonly outcome: 'EARNED' | 'OPEN' | 'LIMIT_REACHED'
+  readonly xp: number
+  readonly dailyLimit: number
+}
+
 export interface LessonResult {
-  readonly dailyReviewRewarded?: boolean
+  readonly dailyReview?: LessonReview | null
   readonly kind: LessonKind
   readonly passed: boolean
   readonly passPercent: number | null
@@ -457,6 +465,8 @@ export interface LevelCheckQuestionRow {
   readonly updatedAt: string
   readonly id: number
   readonly prompt: string
+  readonly hanzi: string | null
+  readonly audioText: string | null
   readonly skill: LevelCheckSkill
   readonly difficulty: Difficulty
   readonly level: LevelCheckLevel
@@ -465,9 +475,7 @@ export interface LevelCheckQuestionRow {
 
 export interface LevelCheckQuestionDetail extends LevelCheckQuestionRow {
   readonly revision: string
-  readonly hanzi: string | null
   readonly pinyin: string | null
-  readonly audioText: string | null
   readonly answeredCount: number
   /** Null while nobody answered the question. */
   readonly correctPercent: number | null

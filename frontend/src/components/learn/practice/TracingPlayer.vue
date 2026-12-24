@@ -17,6 +17,7 @@
               : t('practice.strokesOf', { drawn: strokes.length, total: required }, required)
           }}
         </p>
+        <p class="field-hint tracing-keys" aria-hidden="true">{{ t('tracingPad.keyboard') }}</p>
       </div>
 
       <div class="practice-trace-board">

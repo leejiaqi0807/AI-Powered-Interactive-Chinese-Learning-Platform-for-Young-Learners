@@ -4,7 +4,9 @@ import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,6 +21,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -403,15 +408,18 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
         mockMvc.perform(get("/api/v1/public/classes/" + published.classId())).andExpect(status().isOk());
         // Editable again: a unit of the published class is renamed (and audited); it still has its 2 units.
-        mockMvc.perform(api.jsonPut(ADMIN + "/units/" + published.unitId(), admin, Map.of("title", "First steps")))
+        mockMvc.perform(api.jsonPut(ADMIN + "/units/" + published.unitId(), admin, Map.of("title", "Email: a note")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.units[0].title").value("First steps"));
+                .andExpect(jsonPath("$.data.units[0].title").value("Email: a note"));
         mockMvc.perform(api.jsonPost(classPath + "/units", admin, Map.of("title", "Unit 3")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("A class has 2 units."));
         assertThat(auditActionsAbout("CoursePackage", published.classId()))
                 .contains("ADMIN_CLASS_ARCHIVE", "ADMIN_CLASS_RESTORE", "ADMIN_CLASS_UNIT_RENAME")
                 .doesNotContain("ADMIN_CLASS_UNIT_ADD");
+        // The titles are quoted as they were typed.
+        assertThat(auditEntriesAbout("CoursePackage", published.classId())).extracting(AuditLog::getDescription)
+                .contains("Admin renamed the unit \"Unit 1\" of a published class to \"Email: a note\".");
     }
 
     /** A draft class goes with its units and lessons (with every part of them); a published class never does. */
@@ -462,7 +470,8 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     @Test
     void aLessonIsPublishedOnlyWhenComplete() throws Exception {
         String admin = api.adminToken();
-        Long classId = api.draftClass(admin, "Checklist class " + uniqueSuffix());
+        String classTitle = "Checklist class " + uniqueSuffix();
+        Long classId = api.draftClass(admin, classTitle);
         Long lessonId = api.draftLesson(admin, api.unit(admin, classId, "Unit 1"), "Checklist lesson");
         String lesson = ADMIN + "/lessons/" + lessonId;
 
@@ -528,8 +537,9 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Lesson published."))
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(false));
-        // A new draft lesson and its edits are not audited; publishing it is.
-        assertThat(auditActionsAbout("Lesson", lessonId)).containsExactly("ADMIN_LESSON_PUBLISH");
+        // A new draft lesson and its edits are not audited; publishing it is, with the class the lesson is in.
+        assertThat(auditEntriesAbout("Lesson", lessonId)).extracting(AuditLog::getActionType, AuditLog::getTargetLabel)
+                .containsExactly(tuple("ADMIN_LESSON_PUBLISH", "Checklist lesson · " + classTitle));
     }
 
     @Test
@@ -828,6 +838,95 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(move, student)).andExpect(status().isForbidden());
     }
 
+    /** The admin sees whether anyone uses the class, and how many an archive concerns. */
+    @Test
+    void theClassPageCountsTheLearnersInTheClass() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "Counted learners " + uniqueSuffix());
+        String classPath = ADMIN + "/classes/" + published.classId();
+        mockMvc.perform(api.authGet(classPath, admin)).andExpect(jsonPath("$.data.learnersJoined").value(0));
+        String student = api.registerStudent(uniqueEmail("counted-learner"));
+        api.join(student, published.classId());
+        api.join(api.registerStudent(uniqueEmail("counted-other")), published.classId());
+        mockMvc.perform(api.authGet(classPath, admin)).andExpect(jsonPath("$.data.learnersJoined").value(2));
+        mockMvc.perform(api.authPost(STUDENT + "/" + published.classId() + "/leave", student)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(classPath, admin)).andExpect(jsonPath("$.data.learnersJoined").value(1));
+    }
+
+    /** A notice about a lesson that was taken back leads nowhere, so the learners who have not read it lose it. */
+    @Test
+    void archivingALessonWithdrawsItsUnreadNotices() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "Withdrawn notice " + uniqueSuffix());
+        String email = uniqueEmail("withdrawn-notice");
+        api.join(api.registerStudent(email), published.classId());
+        long added = api.publishedLesson(admin, published.unitId(), "Published by mistake").required("lessonId").asLong();
+        assertThat(notificationsOf(email)).hasSize(1);
+        String classPath = ADMIN + "/classes/" + published.classId();
+        String before = api.data(mockMvc.perform(api.authGet(classPath, admin)).andReturn()).required("updatedAt").asText();
+        String archived = api.data(mockMvc.perform(api.authPost(ADMIN + "/lessons/" + added + "/archive", admin))
+                .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
+        assertThat(notificationsOf(email)).isEmpty();
+        // The answer names the version that was saved, for the Undo, and the class has a new one too.
+        mockMvc.perform(api.authGet(classPath, admin)).andExpect(jsonPath("$.data.updatedAt").value(not(before)));
+        mockMvc.perform(api.authPost(ADMIN + "/lessons/" + added + "/restore", admin).param("expectedUpdatedAt", archived))
+                .andExpect(status().isOk());
+    }
+
+    /** A live class takes 6 published lessons: the editor of one more says so before the admin has written it. */
+    @Test
+    void aLessonOfAFullClassWaitsUntilAnotherIsArchived() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "Full class " + uniqueSuffix());
+        long waiting = api.draftLesson(admin, published.unitId(), "One more");
+        String path = ADMIN + "/lessons/" + waiting;
+        int live = api.data(mockMvc.perform(api.authGet(ADMIN + "/classes/" + published.classId(), admin)).andReturn())
+                .required("lessonCount").asInt() - 1;
+        mockMvc.perform(api.authGet(path, admin)).andExpect(jsonPath("$.data.classFull").value(false));
+        for (int number = live + 1; number <= 6; number++) {
+            api.publishedLesson(admin, published.unitId(), "Lesson " + number);
+        }
+        api.readyLesson(admin, waiting);
+        mockMvc.perform(api.authGet(path, admin)).andExpect(jsonPath("$.data.classFull").value(true));
+        // It is no news for a lesson that is live already.
+        mockMvc.perform(api.authGet(ADMIN + "/lessons/" + published.lessonId(), admin))
+                .andExpect(jsonPath("$.data.classFull").value(false));
+        mockMvc.perform(api.authPost(path + "/publish", admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("A published class can have at most 6 published lessons."));
+
+        mockMvc.perform(api.authPost(ADMIN + "/lessons/" + published.lessonId() + "/archive", admin)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(path, admin)).andExpect(jsonPath("$.data.classFull").value(false));
+        mockMvc.perform(api.authPost(path + "/publish", admin)).andExpect(status().isOk());
+    }
+
+    /** The admin can watch the recording of the version the editor shows, before learners see it and while it is archived. */
+    @Test
+    void anAdminWatchesTheRecordingOfTheVersionInTheEditor() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "Watched video " + uniqueSuffix());
+        String lesson = ADMIN + "/lessons/" + published.lessonId();
+        String live = streamPath(admin, lesson);
+        mockMvc.perform(api.authGet(live, admin)).andExpect(status().isOk())
+                .andExpect(MockMvcResultMatchers.content().bytes(TestUploadFixtures.minimalMp4()));
+
+        api.uploadLessonVideo(admin, published.lessonId(), "Replacement");
+        String replacement = streamPath(admin, lesson);
+        assertThat(replacement).isNotEqualTo(live);
+        mockMvc.perform(api.authGet(replacement, admin)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(live, admin)).andExpect(status().isNotFound());
+        mockMvc.perform(api.authGet(replacement, api.registerStudent(uniqueEmail("watched-video"))))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(api.authPost(lesson + "/archive", admin)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(replacement, admin)).andExpect(status().isOk());
+    }
+
+    private String streamPath(String admin, String lesson) throws Exception {
+        return api.data(mockMvc.perform(api.authGet(lesson, admin))
+                .andExpect(jsonPath("$.data.video.externalUrl").doesNotExist()).andReturn())
+                .required("video").required("streamPath").asText();
+    }
+
     /** Once learners have submitted the quiz, its questions stay as they are; the hint switch still changes. */
     @Test
     void submittedAttemptsLockTheQuestionsButNotTheHintSwitch() throws Exception {
@@ -890,7 +989,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         long copyId = copy.path("lessonId").asLong();
         assertThat(copy.path("title")).isEqualTo(before.path("title"));
         assertThat(copy.path("keyPhrases")).isEqualTo(before.path("keyPhrases"));
-        assertThat(copy.path("video")).isEqualTo(before.path("video"));
+        assertThat(copy.at("/video/title")).isEqualTo(before.at("/video/title"));
         assertThat(copy.path("checklist")).isEqualTo(before.path("checklist"));
         assertThat(copy.at("/activities/2/pairs")).isEqualTo(before.at("/activities/2/pairs"));
         assertThat(copy.at("/quiz/questions").size()).isEqualTo(5);
@@ -948,9 +1047,15 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
     @Test
     void lockedQuestionEditsLeaveNoUnpublishedChangesOnTheClassPage() throws Exception {
         String admin = api.adminToken();
-        PublishedClass published = api.publishedClass(admin, "Stale copy " + uniqueSuffix());
+        String title = "Stale copy " + uniqueSuffix();
+        PublishedClass published = api.publishedClass(admin, title);
         String lesson = ADMIN + "/lessons/" + published.lessonId();
         String classPath = ADMIN + "/classes/" + published.classId();
+        // The Classes list says the same as the class page: an edit that waits is found without opening every class.
+        ResultMatcher waits = jsonPath("$.data.items[?(@.hasUnpublishedChanges == true)].id").value(contains(published.lessonId().intValue()));
+        ResultMatcher nothingWaits = jsonPath("$.data.items[?(@.hasUnpublishedChanges == true)]").isEmpty();
+        MockHttpServletRequestBuilder list = api.authGet(ADMIN + "/classes", admin).param("keyword", title);
+        mockMvc.perform(list).andExpect(nothingWaits);
         long questionId = api.data(mockMvc.perform(api.authGet(lesson, admin)).andReturn())
                 .required("quiz").path("questions").get(0).path("id").asLong();
         Map<String, Object> edit = new HashMap<>(LearningApiTestClient.quizQuestions().get(0));
@@ -960,15 +1065,99 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true));
         mockMvc.perform(api.authGet(classPath, admin))
                 .andExpect(jsonPath("$.data.units[0].lessons[0].hasUnpublishedChanges").value(true));
+        mockMvc.perform(list).andExpect(waits);
 
         // A learner submits the published quiz: its questions are locked, so the edit can no longer be published.
         String studentToken = api.registerStudent(uniqueEmail("stale-copy-student"));
         api.submitQuiz(studentToken, published.quizId(), true, "hǎo");
 
         mockMvc.perform(api.authGet(lesson, admin))
-                .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(false));
+                .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(false))
+                .andExpect(jsonPath("$.data.quiz.correctionsWaiting").value(true));
         mockMvc.perform(api.authGet(classPath, admin))
                 .andExpect(jsonPath("$.data.units[0].lessons[0].hasUnpublishedChanges").value(false));
+        mockMvc.perform(list).andExpect(nothingWaits);
+    }
+
+    /**
+     * A question corrected before anyone took the quiz, and overtaken by the first learner who did: whatever is saved or
+     * published after that keeps the correction, and the copy that is meant to correct the lesson has it.
+     */
+    @Test
+    void aCorrectionThatLearnersOvertookWaitsForTheCopyOfTheLesson() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "Overtaken correction " + uniqueSuffix());
+        String lesson = ADMIN + "/lessons/" + published.lessonId();
+        String corrected = "A corrected question " + uniqueSuffix();
+        JsonNode before = api.data(mockMvc.perform(api.authGet(lesson, admin)).andReturn());
+        Map<String, Object> edit = new HashMap<>(LearningApiTestClient.quizQuestions().get(0));
+        edit.put("questionText", corrected);
+        long quizId = api.data(mockMvc.perform(api.jsonPut(
+                        lesson + "/questions/" + before.at("/quiz/questions/0/id").asLong(), admin, edit))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.quiz.correctionsWaiting").value(false)).andReturn()).at("/quiz/id").asLong();
+        api.submitQuiz(api.registerStudent(uniqueEmail("overtaken-correction")), published.quizId(), true, "hǎo");
+
+        // An unrelated setting changed and changed back leaves nothing to publish, but not nothing.
+        for (boolean hints : List.of(false, true)) {
+            mockMvc.perform(api.jsonPut(lesson + "/quizzes/" + quizId, admin, Map.of("hintsAllowed", hints)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(!hints))
+                    .andExpect(jsonPath("$.data.quiz.correctionsWaiting").value(true));
+        }
+        // The other changes go live, a new video among them. The learners' question stays as they answered it.
+        mockMvc.perform(api.jsonPut(lesson + "/content", admin, Map.of(
+                        "title", "Renamed lesson", "keyPhrases", before.path("keyPhrases"))))
+                .andExpect(status().isOk());
+        api.uploadLessonVideo(admin, published.lessonId(), "Replacement");
+        mockMvc.perform(api.authPost(lesson + "/publish", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Renamed lesson"))
+                .andExpect(jsonPath("$.data.video.title").value("Replacement"))
+                .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(false))
+                .andExpect(jsonPath("$.data.checklist.missing").isEmpty())
+                .andExpect(jsonPath("$.data.quiz.correctionsWaiting").value(true))
+                .andExpect(jsonPath("$.data.quiz.questions[0].text").value(before.at("/quiz/questions/0/text").asText()));
+
+        // The copy takes the correction over, once.
+        mockMvc.perform(api.authPost(lesson + "/copy", admin).param("operationId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Renamed lesson"))
+                .andExpect(jsonPath("$.data.video.title").value("Replacement"))
+                .andExpect(jsonPath("$.data.quiz.questionsLocked").value(false))
+                .andExpect(jsonPath("$.data.quiz.questions[0].text").value(corrected))
+                .andExpect(jsonPath("$.data.quiz.questions.length()").value(5));
+        mockMvc.perform(api.authGet(lesson, admin))
+                .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(false))
+                .andExpect(jsonPath("$.data.quiz.correctionsWaiting").value(false));
+    }
+
+    /** With other changes still unpublished, only the correction leaves the working copy when the lesson is copied. */
+    @Test
+    void aCopyTakesTheOvertakenCorrectionAndLeavesTheOtherChanges() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "Copied correction " + uniqueSuffix());
+        String lesson = ADMIN + "/lessons/" + published.lessonId();
+        JsonNode before = api.data(mockMvc.perform(api.authGet(lesson, admin)).andReturn());
+        mockMvc.perform(api.authDelete(lesson + "/questions/" + before.at("/quiz/questions/4/id").asLong(), admin))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.jsonPut(lesson + "/content", admin, Map.of(
+                        "title", "A better title", "keyPhrases", before.path("keyPhrases"))))
+                .andExpect(status().isOk());
+        api.submitQuiz(api.registerStudent(uniqueEmail("copied-correction")), published.quizId(), true, "hǎo");
+
+        mockMvc.perform(api.authPost(lesson + "/copy", admin).param("operationId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("A better title"))
+                .andExpect(jsonPath("$.data.quiz.questions.length()").value(4));
+        mockMvc.perform(api.authGet(lesson, admin))
+                .andExpect(jsonPath("$.data.title").value("A better title"))
+                .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true))
+                .andExpect(jsonPath("$.data.quiz.correctionsWaiting").value(false))
+                .andExpect(jsonPath("$.data.quiz.questions.length()").value(5));
+        mockMvc.perform(api.authPost(lesson + "/publish", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.quiz.questions.length()").value(5));
     }
 
     /** An archived lesson closes for learners (they keep their progress) and is read-only until it is restored. */
@@ -980,6 +1169,9 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         api.submitQuiz(studentToken, published.quizId(), true, "hǎo");
         String lesson = ADMIN + "/lessons/" + published.lessonId();
         String studentLesson = STUDENT + "/lessons/" + published.lessonId();
+        long retake = api.startQuiz(studentToken, published.quizId()).required("attemptId").asLong();
+        JsonNode open = api.data(mockMvc.perform(api.authGet(studentLesson, studentToken)).andReturn());
+        String flashcards = STUDENT + "/activities/flashcards/" + open.at("/activities/0/id").asLong();
 
         mockMvc.perform(api.authPost(lesson + "/archive", admin))
                 .andExpect(status().isOk())
@@ -991,6 +1183,19 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(studentLesson, studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.available").value(false));
+        // Whoever is in its quiz, an activity or the video at that moment is told what happened to the lesson.
+        for (var request : List.of(
+                api.authPost(STUDENT + "/quizzes/" + published.quizId() + "/attempts", studentToken),
+                api.authGet(STUDENT + "/quiz-attempts/" + retake + "/state", studentToken),
+                api.authPost(STUDENT + "/quiz-attempts/" + retake + "/submit", studentToken),
+                api.authGet(flashcards, studentToken),
+                api.authPost(flashcards + "/complete", studentToken),
+                api.authGet(open.at("/video/streamPath").asText(), studentToken),
+                api.authPost(studentLesson + "/video/watched", studentToken).param("videoId", open.at("/video/id").asText()))) {
+            mockMvc.perform(request)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("This lesson is no longer available. Your progress is kept."));
+        }
         // Whoever submitted its quiz still finds the results from the class page.
         mockMvc.perform(api.authGet(STUDENT + "/" + published.classId(), studentToken))
                 .andExpect(jsonPath("$.data.units[0].lessons[0].id").value(published.lessonId()))

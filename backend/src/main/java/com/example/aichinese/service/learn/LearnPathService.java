@@ -238,13 +238,14 @@ public class LearnPathService {
                 && correct * 100L >= (long) RewardRules.CHECKPOINT_PASS_PERCENT * counted.size());
 
         LessonCompleteResponse.NextStop next = null;
-        boolean dailyReviewRewarded = false;
+        LessonCompleteResponse.DailyReview dailyReview = null;
         if (passed) {
             LearnLessonCompletion completion = recordCompletion(session.student(), lesson, accuracy, session.sessionTimestamp());
             if (stop.state() != StopState.DONE) {
                 session.award(XpService.SOURCE_LEARN_LESSON, lesson.getId(), lesson.getXpReward(), lesson.getTitle());
-            } else if (stop.countsAsLesson() && correct > 0 && correct == counted.size()) {
-                dailyReviewRewarded = session.rewardReview(lesson.getId(), completion.getFirstCompletedAt(), lesson.getTitle());
+            } else if (stop.countsAsLesson()) {
+                dailyReview = session.review(lesson.getId(), completion.getFirstCompletedAt(), lesson.getTitle(),
+                        correct > 0 && correct == counted.size());
             }
             session.finishedLessonOrSet();
             LearnPathModel after = stop.state() == StopState.DONE ? before : new LearnPathModel(entries, lesson.getId(), startLevel);
@@ -265,7 +266,7 @@ public class LearnPathService {
                 checkpoint ? RewardRules.CHECKPOINT_PASS_PERCENT : null,
                 accuracy,
                 next,
-                dailyReviewRewarded,
+                dailyReview,
                 xp);
     }
 
@@ -292,6 +293,11 @@ public class LearnPathService {
     private LearnQuestion lessonQuestion(Long lessonId, Long questionId) {
         return questionRepository.findByIdAndLessonId(questionId, lessonId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This question is not part of the lesson."));
+    }
+
+    /** The time a checkpoint takes follows from what it asks now: about a minute a question, five at least. */
+    public static int checkpointMinutes(int questions) {
+        return Math.max(5, questions);
     }
 
     /** A checkpoint tests its level as it is taught now: nothing from a unit an admin took off the path. */

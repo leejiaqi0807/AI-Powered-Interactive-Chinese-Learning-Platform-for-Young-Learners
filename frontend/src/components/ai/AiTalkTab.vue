@@ -654,6 +654,10 @@ const mic = useMicPermission(() => {
     if (!problem || problem === 'noSpeech') return sendHeard()
     const key = problem === 'denied' ? 'aiHelper.micDenied' : 'aiHelper.micUnavailable'
     failure.value = { reason: null, fallback: () => t(key) }
+    // What was heard before that need not be typed again.
+    const heard = speech.heard.value
+    speech.cancelListening()
+    if (heard) keepDraft(withinLimit(heard))
     chooseTyping()
   })
 })
@@ -758,6 +762,11 @@ function chooseScenario(key: XiaomeiScenario): void {
   pendingScenario.value = key
 }
 
+/** Recognition can exceed the input limit. Mask contacts while they are still complete. */
+function withinLimit(text: string): string {
+  return text.length > MAX_REPLY ? redactAndTruncate(text, MAX_REPLY) : text
+}
+
 function keepDraft(message: string): void {
   // A microphone retry may have an earlier, unsent draft of its own.
   if (!draft.value.trim()) draft.value = message
@@ -765,9 +774,7 @@ function keepDraft(message: string): void {
 }
 
 async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<void> {
-  const heardOrTyped = text.trim()
-  // Recognition can exceed the input limit. Mask contacts while they are still complete.
-  const message = heardOrTyped.length > MAX_REPLY ? redactAndTruncate(heardOrTyped, MAX_REPLY) : heardOrTyped
+  const message = withinLimit(text.trim())
   if (!message || isStale()) return
   if (!canSend.value) {
     if (via === 'voice' && props.blocked) keepDraft(message)

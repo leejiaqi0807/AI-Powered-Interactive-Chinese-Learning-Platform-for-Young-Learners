@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest'
 import { isPlausibleAccountEmail, isValidEmail } from './email'
 
 describe('isValidEmail', () => {
-  it.each(['mei@example.com', 'mei.ling+tag@mail.example.edu.my', 'a@b.co'])('accepts %s', (email) => {
+  it.each([
+    'mei@example.com',
+    'mei.ling+tag@mail.example.edu.my',
+    'a@b.co',
+    'mei-ling@my-school.edu.my',
+    '-mei-@example.com',
+    `${'m'.repeat(64)}@${'e'.repeat(63)}.com`,
+  ])('accepts %s', (email) => {
     expect(isValidEmail(email)).toBe(true)
   })
 
@@ -30,6 +37,11 @@ describe('isValidEmail', () => {
     '<mei@example.com>',
     'mei,ling@example.com',
     'mei(work)@example.com',
+    'mei@school-.com',
+    'mei@-school.com',
+    'mei😀@example.com',
+    `${'m'.repeat(65)}@example.com`,
+    `mei@${'e'.repeat(64)}.com`,
   ])('refuses %j, as the server would', (email) => {
     expect(isValidEmail(email)).toBe(false)
   })

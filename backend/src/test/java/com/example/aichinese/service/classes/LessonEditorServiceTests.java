@@ -334,10 +334,18 @@ class LessonEditorServiceTests {
                 "MATCH_WORD_IMAGE", "Match", null, 2, options, null, null, null, null, null, null)),
                 400, "A word and image question needs an image link.");
 
-        for (String badLink : List.of("javascript:alert(1)", "https://user:pass@cdn.example/a.mp3", "https://cdn.example:0/a.mp3")) {
+        for (String badLink : List.of("javascript:alert(1)", "https://user:pass@cdn.example/a.mp3", "https://cdn.example:0/a.mp3",
+                "https://user@cdn.example", "https://cdn.example\\@other.example/a.mp3", "https://cdn.example/a b.mp3",
+                "https:///a.mp3", "https://?a", "//cdn.example/a.mp3")) {
             assertHttpErrorContaining(() -> quizEditor.validateQuestion(new QuizQuestionRequest(
                     "LISTEN_CHOOSE", "Listen", null, 2, options, null, null, badLink, null, null, null)),
                     400, "Audio link must be a full http:// or https:// web address");
+        }
+        // Characters a browser keeps as they are in the address it shows.
+        for (String link : List.of("https://cdn.example/tea[1].mp3", "http://cdn.example:8080?fit=1|2&size={w}", "HTTPS://cdn.example/茶^.mp3",
+                "https://cdn.example/100%.mp3", "https://cdn.example/@tea.mp3#a:b")) {
+            assertThat(quizEditor.validateQuestion(new QuizQuestionRequest(
+                    "LISTEN_CHOOSE", "Listen", null, 2, options, null, null, link, null, null, null)).audioUrl()).isEqualTo(link);
         }
     }
 
@@ -423,7 +431,7 @@ class LessonEditorServiceTests {
                 new AdminClassResponses.QuestionOption(2L, alternative, false, null));
         var question = new AdminClassResponses.Question(1L, 1, QuizQuestionType.MULTIPLE_CHOICE, "Prompt",
                 2, "mā", null, null, null, null, options, false);
-        var quiz = new AdminClassResponses.Quiz(1L, false, locked, Collections.nCopies(5, question));
+        var quiz = new AdminClassResponses.Quiz(1L, false, locked, false, Collections.nCopies(5, question));
         return new LessonEditorAssembler.EditorContent(null, List.of(), List.of(), quiz).checklist().quizReady();
     }
 

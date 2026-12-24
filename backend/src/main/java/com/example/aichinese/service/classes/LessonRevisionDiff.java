@@ -90,6 +90,19 @@ class LessonRevisionDiff {
         return quizAttemptRepository.existsByQuizIdAndSubmittedTrue(publishedId);
     }
 
+    /**
+     * Whether the working copy holds question corrections that can no longer go live, because learners have taken the
+     * published quiz since. They are no unpublished changes, but they are kept: a copy of the lesson can use them.
+     */
+    boolean correctionsWaiting(Lesson revision) {
+        return content.quiz(revision.getId()).filter(this::correctionsWaiting).isPresent();
+    }
+
+    boolean correctionsWaiting(Quiz quiz) {
+        return quiz.getRevisionSourceId() != null && questionsLocked(quiz)
+                && !sameQuestions(content.questions(quiz.getRevisionSourceId()), content.questions(quiz.getId()));
+    }
+
     static boolean activityMetaOrTracingChanged(LessonActivity source, LessonActivity copy) {
         if (!Objects.equals(source.getTitle(), copy.getTitle())) {
             return true;

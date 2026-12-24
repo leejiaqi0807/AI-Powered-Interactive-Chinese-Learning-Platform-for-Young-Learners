@@ -12,6 +12,7 @@ import {
   formatList,
   formatNumber,
   formatPercent,
+  formatPlanDate,
   formatRelativeTime,
   formatShortDate,
   formatWeekdayDate,
@@ -185,7 +186,14 @@ describe('format date helpers', () => {
     expect(formatShortDate(null)).toBe('--')
   })
 
+  it('names the year of a time so long ago that its day alone could be taken for a recent one', () => {
+    vi.setSystemTime(new Date(2027, 4, 20, 12, 0))
+    expect(formatDateTime(new Date(2026, 11, 24, 9, 30))).toBe('24 Dec, 9:30 AM')
+    expect(formatDateTime(new Date(2026, 4, 21, 9, 30))).toBe('21 May 2026, 9:30 AM')
+  })
+
   it('formats valid date strings with default and custom options', () => {
+    vi.setSystemTime(new Date(2026, 4, 20, 12, 0))
     expect(formatDate(localNoonAsUtc)).toBe('20 May 2026')
     expect(formatDate(localNoonAsUtc, { month: 'long', year: 'numeric' })).toBe('May 2026')
     expect(formatDateTime(localNoonAsUtc)).toBe('20 May, 12:00 PM')
@@ -193,6 +201,7 @@ describe('format date helpers', () => {
 
   it('writes English dates in the house style: day before month, no comma inside the date, AM / PM', () => {
     const local = new Date(2026, 4, 18, 15, 5)
+    vi.setSystemTime(local)
     expect(formatShortDate(local)).toBe('18 May')
     expect(formatWeekdayDate(local)).toBe('Mon 18 May')
     expect(formatWeekdayLongDate(local)).toBe('Mon 18 May 2026')
@@ -206,6 +215,14 @@ describe('format date helpers', () => {
     expect(formatDate('2026-05-18')).toBe('18 May 2026')
     expect(formatWeekdayDate('2026-05-18')).toBe('Mon 18 May')
     expect(formatDate('2026-02-30')).toBe('--')
+  })
+
+  it('names the year of a plan’s date only when the day alone could be another year’s', () => {
+    expect(formatPlanDate('2026-07-18', '2026-05-18')).toBe('Sat 18 Jul')
+    // The turn of the year is no reason: 2 January is next week.
+    expect(formatPlanDate('2027-01-02', '2026-12-24')).toBe('Sat 2 Jan')
+    expect(formatPlanDate('2028-12-22', '2026-12-24')).toBe('Fri 22 Dec 2028')
+    expect(formatPlanDate('2025-05-18', '2026-05-20')).toBe('Sun 18 May 2025')
   })
 
   it('uses the active interface locale for dates and numbers', () => {

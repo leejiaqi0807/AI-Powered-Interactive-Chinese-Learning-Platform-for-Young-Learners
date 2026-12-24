@@ -56,6 +56,7 @@ function dashboard(): AdminDashboardResponse {
           requesterRole: 'VISITOR',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
+          waitingSince: new Date().toISOString(),
           closesAt: null,
           solvedAt: null,
           closedBy: null,
@@ -99,7 +100,7 @@ describe('AdminDashboardPage', () => {
     expect(reports.find('a[href="/admin/ai?report=9"]').exists()).toBe(true)
 
     const support = wrapper.get('[data-testid="admin-home-queue-support"]')
-    expect(support.text()).toContain('Visitor')
+    expect(support.text()).toContain('Visitor · Account & sign-in · ')
     expect(support.find('a[href="/admin/support?request=41"]').exists()).toBe(true)
   })
 

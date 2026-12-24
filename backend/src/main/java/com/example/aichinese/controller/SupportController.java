@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -62,15 +61,16 @@ public class SupportController {
                 supportService.learnerScreenshot(currentUser, number, messageId));
     }
 
-    @PostMapping("/{number}/replies")
+    @PostMapping(value = "/{number}/replies", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<LearnerSupport.Conversation> followUp(
             @AuthenticationPrincipal SecurityUserDetails currentUser, @PathVariable int number,
             @RequestParam UUID operationId, @RequestParam(required = false) Long lastMessageId,
             @RequestParam(required = false) Instant expectedUpdatedAt,
-            @Valid @RequestBody SupportReplyRequest reply) {
+            @ParameterObject @Valid @ModelAttribute SupportReplyRequest reply,
+            @RequestParam(value = "screenshot", required = false) MultipartFile screenshot) {
         rateLimiter.checkLearnerSupportAllowed(currentUser.getUserId());
-        return ApiResponse.success("Support request sent.",
-                supportService.followUp(currentUser, number, reply.body(), operationId, lastMessageId, expectedUpdatedAt));
+        return ApiResponse.success("Support request sent.", supportService.followUp(
+                currentUser, number, reply.body(), screenshot, operationId, lastMessageId, expectedUpdatedAt));
     }
 
     @PostMapping("/{number}/solve")

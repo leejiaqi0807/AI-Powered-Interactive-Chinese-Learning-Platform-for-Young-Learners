@@ -363,8 +363,8 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(csv.split("\r\n")).hasSize(expected.size() + 1);
-        assertThat(csv).contains(",Old name " + suffix + ",Asked to pause learning.,",
-                        ",Mira " + suffix + ",,User confirmed the email address.",
+        assertThat(csv).contains(",Old name " + suffix + "," + email + ",Asked to pause learning.,",
+                        ",Mira " + suffix + "," + email + ",,User confirmed the email address.",
                         ",AI_RESPONSE_REPORT_CREATE,")
                 .doesNotContain("Another account.");
     }
@@ -382,6 +382,36 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         userRepository.save(account);
     }
 
+    /** Two learners can have one name: the address finds what admins did to an account and says which one it was. */
+    @Test
+    void anAccountsAddressFindsTheEntriesAboutItAndTellsNamesakesApart() throws Exception {
+        String adminToken = api.adminToken();
+        String name = "Nur Aisyah " + uniqueSuffix();
+        String email = uniqueEmail("audit-namesake");
+        String namesake = uniqueEmail("audit-other-namesake");
+        for (String address : List.of(email, namesake)) {
+            api.registerStudentAccount(address);
+            Long id = user(address).getId();
+            rename(id, name);
+            mockMvc.perform(api.jsonPost("/api/v1/admin/users/" + id + "/deactivate", adminToken,
+                            Map.of("reason", "Asked to pause.")))
+                    .andExpect(status().isOk());
+        }
+
+        JsonNode found = api.data(mockMvc.perform(api.authGet(AUDIT, adminToken).param("keyword", email.toUpperCase(Locale.ROOT)))
+                .andExpect(status().isOk())
+                .andReturn()).path("items");
+        assertThat(found.findValuesAsText("actionType")).containsExactlyInAnyOrder("ACCOUNT_CREATED", "ADMIN_USER_DEACTIVATE");
+        assertThat(found.findValuesAsText("targetEmail")).containsOnly(email);
+
+        String csv = mockMvc.perform(api.authGet(AUDIT + "/export", adminToken)
+                        .param("keyword", name).param("actionType", "ADMIN_USER_DEACTIVATE"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(csv).contains("," + name + "," + email + ",Asked to pause.,",
+                "," + name + "," + namesake + ",Asked to pause.,");
+    }
+
     @Test
     void auditLogExportsTheFilteredEntriesAsCsv() throws Exception {
         String adminToken = api.adminToken();
@@ -396,7 +426,8 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", startsWith("text/csv")))
                 .andExpect(header().string("Content-Disposition", startsWith("attachment;")))
-                .andExpect(content().string(startsWith("\uFEFFTime,Action,Category,Actor,Actor email,Target,Reason,Description")))
+                .andExpect(content().string(startsWith(
+                        "\uFEFFTime,Action,Category,Actor,Actor email,Target,Target email,Reason,Description")))
                 // A reason a spreadsheet would run as a formula is written as plain text.
                 .andExpect(content().string(containsString(",'=1+1,")))
                 .andReturn();

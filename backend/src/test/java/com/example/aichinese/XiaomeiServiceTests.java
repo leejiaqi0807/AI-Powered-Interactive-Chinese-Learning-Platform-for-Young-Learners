@@ -138,7 +138,7 @@ class XiaomeiServiceTests {
         List<XiaomeiResponses.MemoryNote> notes =
                 List.of(new XiaomeiResponses.MemoryNote(1L, null, PlanReason.WORK));
         when(memory.remember(any(), any())).thenReturn(notes);
-        when(gateway.execute(any())).thenReturn(AiExecutionResult.unavailable("AI tutor is currently unavailable."));
+        when(gateway.execute(any())).thenReturn(AiExecutionResult.unavailable("AI Helper is currently unavailable."));
 
         XiaomeiResponses.Summary summary = service.summary(principal, conversation());
 

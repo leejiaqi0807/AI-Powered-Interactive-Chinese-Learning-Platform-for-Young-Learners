@@ -51,7 +51,7 @@
       :activity="drawer.activity"
       :busy="busy"
       :error="drawerError"
-      @close="drawer = null"
+      @close="closeDrawer"
       @save="save"
     />
   </section>
@@ -68,10 +68,12 @@ import { useRequestFailure } from '@/composables/useResource'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { ActivityPayload, EditorActivity, LessonEditor } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { ACTIVITY_ICONS } from '@/utils/classes'
+import { activityContent } from '@/utils/lessonEditor'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
+import { LessonOvertakenError, sendLessonChange } from './lessonChanges'
 import LessonActivityDrawer from './LessonActivityDrawer.vue'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
@@ -103,7 +105,9 @@ const busy = ref(false)
 /** The open drawer: its slot's type, and the activity it edits (null to add it). */
 const drawer = ref<{ type: ClassActivityType; activity: EditorActivity | null } | null>(null)
 const { failure, error: drawerError } = useRequestFailure((reason) =>
-  resolveApiError(reason, t('lessonEditor.activities.error')),
+  reason instanceof LessonOvertakenError
+    ? t('lessonEditor.concurrentEdit')
+    : resolveApiError(reason, t('lessonEditor.activities.error')),
 )
 
 const guardPanel = useLessonPanelGuard({
@@ -111,36 +115,78 @@ const guardPanel = useLessonPanelGuard({
   saving: busy,
   onSaving: (saving) => emit('saving', saving),
   onReset: () => {
+    readAgain = false
     drawer.value = null
     failure.value = null
     busy.value = false
   },
 })
 
+/** Contents of the open slot sent without an answer: a lesson that holds one was saved from here, not elsewhere. */
+const unconfirmed = new Set<string>()
+let unconfirmedType: ClassActivityType | undefined
+/** What was sent without an answer may be stored all the same: the slots show it once the lesson is read again. */
+let readAgain = false
+
 function open(type: ClassActivityType, activity: EditorActivity | null): void {
   if (!props.editor.editable || busy.value) return
   creation.reset()
+  // Until then, the same slot opened again still goes on from what was sent for it.
+  if (!readAgain || type !== unconfirmedType) unconfirmed.clear()
+  unconfirmedType = type
   drawer.value = { type, activity }
   failure.value = null
 }
 
+async function closeDrawer(): Promise<void> {
+  drawer.value = null
+  readAgain ||= unconfirmed.size > 0
+  if (!readAgain) return
+  const shown = props.editor
+  const { isCurrent } = guardPanel()
+  const latest = await lessonEditorApi.get(shown.lessonId).catch(() => null)
+  // An activity opened meanwhile is saved against the version it was opened from, or it would undo a change made
+  // elsewhere unseen. The lesson is then read again when that one closes.
+  if (!latest || !isCurrent() || busy.value || drawer.value || props.editor !== shown) return
+  readAgain = false
+  emit('updated', latest)
+}
+
 async function save(payload: ActivityPayload): Promise<void> {
   if (!props.editor.editable || !drawer.value || busy.value) return
-  const { activity } = drawer.value
+  const { type, activity } = drawer.value
   const current = props.editor
+  const slotOf = (lesson: LessonEditor) => lesson.activities.find((item) => item.type === type)
+  const slotContent = (lesson: LessonEditor) => activityContent(slotOf(lesson))
   const { signal, isCurrent } = guardPanel()
   if (!isCurrent()) return
   busy.value = true
   failure.value = null
   try {
-    const next = activity
-      ? await lessonEditorApi.updateActivity(current, activity.id, payload)
-      : await creation.send([current.lessonId, payload], (key) => lessonEditorApi.addActivity(current, payload, key))
+    const next = await sendLessonChange(
+      current,
+      {
+        send: (version) => {
+          const stored = slotOf(version) ?? activity
+          return stored
+            ? lessonEditorApi.updateActivity(version, stored.id, payload)
+            : creation.send([version.lessonId, payload], (key) => lessonEditorApi.addActivity(version, payload, key))
+        },
+        applied: (latest) => slotContent(latest) === activityContent(payload),
+        // The slot still holds what the drawer was opened with (this activity, or none), or what it has sent since.
+        stillApplies: (latest) =>
+          latest.editable &&
+          (slotContent(latest) === activityContent(activity) || unconfirmed.has(slotContent(latest))),
+      },
+      isCurrent,
+    )
     if (!isCurrent()) return
     emit('updated', next)
     emit('notice', t('lessonEditor.activities.saved'))
+    readAgain = false
     drawer.value = null
   } catch (reason) {
+    if (isWriteOutcomeUnknown(reason)) unconfirmed.add(activityContent(payload))
     if (isCurrent()) failure.value = { reason }
   } finally {
     if (!signal.aborted) busy.value = false

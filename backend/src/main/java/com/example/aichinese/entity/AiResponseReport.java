@@ -38,10 +38,19 @@ public class AiResponseReport extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
-    @Column(name = "reason_category", nullable = false, updatable = false, length = 40)
+    @Column(name = "reason_category", nullable = false, length = 40)
     private AiResponseReportReason reasonCategory;
 
-    @Column(name = "description", updatable = false, length = 1000)
+    /**
+     * What was reported: the id of the saved answer, check or plan, or a fingerprint of the two snapshots when only the
+     * page had the text. Null for an older report. The id stays here when the learner deletes the item, and no other item
+     * gets it.
+     */
+    @Column(name = "item_ref", updatable = false, length = 64,
+            columnDefinition = "varchar(64) character set ascii collate ascii_bin")
+    private String itemRef;
+
+    @Column(name = "description", length = 1000)
     private String description;
 
     @Lob

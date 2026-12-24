@@ -22,7 +22,8 @@ final class Pinyin {
 
     /**
      * "Xièxie" and "xie xie" both type as "xiexie"; "lǜ" as "lv". The text is composed first, so a "ü" written as "u"
-     * with a combining diaeresis (as some keyboards and pasted text give it) is still "v".
+     * with a combining diaeresis (as some keyboards and pasted text give it) is still "v". The round letters that
+     * pinyin fonts and textbooks print for a and g (U+0251, U+0261) are those letters.
      */
     static String typed(String value) {
         return letters(normalize(value));
@@ -32,7 +33,8 @@ final class Pinyin {
         if (value == null) {
             return "";
         }
-        String lower = Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace("u:", "v");
+        String lower = Normalizer.normalize(value, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT).replace("u:", "v")
+                .replace('\u0251', 'a').replace('\u0261', 'g');
         return Normalizer.normalize(UMLAUT.matcher(lower).replaceAll("v"), Normalizer.Form.NFD);
     }
 

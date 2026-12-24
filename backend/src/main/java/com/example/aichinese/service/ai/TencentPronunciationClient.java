@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,8 @@ public class TencentPronunciationClient {
     private static final Pattern OTHER_THAN_TEXT_AND_PAUSES = Pattern.compile("[^\\p{IsHan}，。！？；、,.!?;]");
     private static final int SENTENCE_MAX_CHARACTERS = 30;
     private static final int SINGLE_FRAME_MAX_SECONDS = 60;
+    /** The page ends a recording after a minute by a timer, which fires only once a second while its tab is hidden. */
+    private static final int LATE_STOP_SECONDS = 2;
     private static final int MAX_ISSUES = 3;
     private static final int MAX_CONCURRENT_ASSESSMENTS = 8;
     private static final long BULKHEAD_WAIT_SECONDS = 5L;
@@ -148,7 +151,7 @@ public class TencentPronunciationClient {
             return Assessment.failed(Failure.PROVIDER_FAILURE);
         }
         try {
-            byte[] pcm = decoder.pcm(upload);
+            byte[] pcm = withoutLateStop(decoder.pcm(upload));
             boolean recordingMode = pcm.length <= SINGLE_FRAME_MAX_SECONDS * PracticeAudioDecoder.BYTES_PER_SECOND;
             boolean paragraph = !recordingMode || reference.codePointCount(0, reference.length()) > SENTENCE_MAX_CHARACTERS;
             URI uri = signedUri(credentials, reference, paragraph, recordingMode, Instant.now().getEpochSecond(),
@@ -168,6 +171,13 @@ public class TencentPronunciationClient {
         } finally {
             assessmentBulkhead.release();
         }
+    }
+
+    /** A recording a moment over a minute is assessed as one of a minute: longer audio is relayed at playback speed. */
+    private static byte[] withoutLateStop(byte[] pcm) {
+        int minute = SINGLE_FRAME_MAX_SECONDS * PracticeAudioDecoder.BYTES_PER_SECOND;
+        return pcm.length > minute && pcm.length <= minute + LATE_STOP_SECONDS * PracticeAudioDecoder.BYTES_PER_SECOND
+                ? Arrays.copyOf(pcm, minute) : pcm;
     }
 
     private static Assessment executionFailure(ExecutionException exception) {

@@ -1,8 +1,12 @@
 import type { MessageRow } from './types'
 
 export const JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE = 'Join this class to open its lessons.'
+export const LESSON_NOT_FOUND_MESSAGE = 'Lesson was not found.'
+export const LESSON_UNAVAILABLE_MESSAGE = 'This lesson is no longer available. Your progress is kept.'
+export const CLASS_ARCHIVED_MESSAGE = 'This class is archived. You can still open its lessons and your results.'
 export const ACTIVITY_CHANGED_MESSAGE = 'This activity changed. Reload it to start again.'
 export const QUIZ_ATTEMPT_GONE_MESSAGE = 'Quiz attempt was not found.'
+export const QUIZ_QUESTIONS_LOCKED_MESSAGE = 'Quiz questions cannot be changed after learners have submitted attempts.'
 
 /** Backend messages of the classes module, translated like the rows in utils/serverMessages.ts. */
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
@@ -29,7 +33,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ],
   ['Class was not found.', 'Kelas tidak ditemui.', '找不到该课堂。'],
   ['Unit was not found.', 'Unit tidak ditemui.', '找不到该单元。'],
-  ['Lesson was not found.', 'Pelajaran tidak ditemui.', '找不到该课时。'],
+  [LESSON_NOT_FOUND_MESSAGE, 'Pelajaran tidak ditemui.', '找不到该课时。'],
   ['Activity was not found.', 'Aktiviti tidak ditemui.', '找不到该活动。'],
   ['Title is required.', 'Tajuk diperlukan.', '请填写标题。'],
   ['A class has 2 units.', 'Sebuah kelas mempunyai 2 unit.', '一个课堂有 2 个单元。'],
@@ -236,7 +240,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '课时测验正好有 5 道题。请先删除一道再添加。',
   ],
   [
-    'Quiz questions cannot be changed after learners have submitted attempts.',
+    QUIZ_QUESTIONS_LOCKED_MESSAGE,
     'Soalan kuiz tidak boleh diubah selepas pelajar menghantar cubaan.',
     '学习者提交作答后，测验题目不能再修改。',
   ],
@@ -255,14 +259,9 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ['This quiz attempt has not been submitted yet.', 'Cubaan kuiz ini belum dihantar.', '该测验作答尚未提交。'],
   ['This quiz attempt has already been submitted.', 'Cubaan kuiz ini sudah dihantar.', '该测验作答已提交。'],
   [
-    'Your answers changed. Reload the quiz to review them.',
-    'Jawapan anda telah berubah. Muat semula kuiz untuk menyemaknya.',
-    '答案已更改，请重新加载测验并核对已保存的答案。',
-  ],
-  [
-    'Your answers changed. Reload the quiz before submitting.',
-    'Jawapan anda telah berubah. Muat semula kuiz sebelum menghantar.',
-    '你的答案已更改。请刷新测验页面，核对后再提交。',
+    'This quiz or your saved answers changed. Reload to review them.',
+    'Kuiz ini atau jawapan tersimpan anda telah berubah. Muat semula untuk menyemaknya.',
+    '这个测验或你已保存的答案有变化，请重新加载后核对。',
   ],
   ['Answer every question before you submit.', 'Jawab setiap soalan sebelum menghantar.', '提交前请回答所有题目。'],
   ['Question does not belong to this quiz.', 'Soalan ini bukan daripada kuiz ini.', '该题目不属于这个测验。'],
@@ -295,7 +294,12 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '加入这个课堂后才能打开其课时。',
   ],
   [
-    'This class is archived. You can still open its lessons and your results.',
+    LESSON_UNAVAILABLE_MESSAGE,
+    'Pelajaran ini tidak lagi tersedia. Kemajuan anda disimpan.',
+    '这节课时已不可用，你的进度会保留。',
+  ],
+  [
+    CLASS_ARCHIVED_MESSAGE,
     'Kelas ini telah diarkibkan. Anda masih boleh membuka pelajarannya dan keputusan anda.',
     '该课堂已归档。你仍可以打开其课时并查看自己的成绩。',
   ],

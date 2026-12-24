@@ -26,6 +26,7 @@ const ROWS: AdminContentRow[] = [
     classTitle: null,
     status: 'PUBLISHED',
     updatedAt: '2026-05-18T10:00:00',
+    hasUnpublishedChanges: false,
   },
   {
     type: 'LESSON',
@@ -35,6 +36,7 @@ const ROWS: AdminContentRow[] = [
     classTitle: 'Chinese Culture and Festivals',
     status: 'DRAFT',
     updatedAt: '2026-05-17T09:00:00',
+    hasUnpublishedChanges: false,
   },
 ]
 
@@ -47,6 +49,7 @@ function created(id: number, title: string): AdminClassPage {
     bestAfterUnit: null,
     status: 'DRAFT',
     lessonCount: 0,
+    learnersJoined: 0,
     units: [],
     canPublish: false,
     detailsRevision: 'class-revision',
@@ -54,8 +57,8 @@ function created(id: number, title: string): AdminClassPage {
   }
 }
 
-function mountPage(path = '/admin/content') {
-  return mountAtRoute(AdminClassesPage, path)
+function mountPage(path = '/admin/content', options = {}) {
+  return mountAtRoute(AdminClassesPage, path, options)
 }
 
 type Page = Awaited<ReturnType<typeof mountPage>>['wrapper']
@@ -100,6 +103,14 @@ describe('AdminClassesPage', () => {
     await rows[1]!.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/admin/content/classes/6/lessons/31')
+  })
+
+  it('says which live lesson has edits that learners do not see yet', async () => {
+    const live: AdminContentRow = { ...ROWS[1]!, id: 32, status: 'PUBLISHED', hasUnpublishedChanges: true }
+    api.list.mockResolvedValue({ items: [live, ...ROWS], page: 0, size: 10, totalItems: 3, totalPages: 1 })
+    const { wrapper } = await mountPage()
+    const status = wrapper.findAll('[data-testid="admin-classes-row"]').map((row) => row.findAll('td')[3]!.text())
+    expect(status).toEqual([expect.stringMatching(/^Published\s*Unpublished changes$/), 'Published', 'Draft'])
   })
 
   it('puts New class at the right end of the tab row, and pages without a second count', async () => {
@@ -233,7 +244,7 @@ describe('AdminClassesPage', () => {
 
   it('says when a search finds nothing and offers Clear search (A3.02)', async () => {
     api.list.mockResolvedValueOnce(pageOf([], 0, 0))
-    const { wrapper, router } = await mountPage('/admin/content?q=Calligraphy')
+    const { wrapper, router } = await mountPage('/admin/content?q=Calligraphy', { attachTo: document.body })
 
     expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'Calligraphy' }))
     expect(wrapper.text()).toContain('No classes or lessons match “Calligraphy”')
@@ -247,6 +258,9 @@ describe('AdminClassesPage', () => {
     expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: undefined }))
     expect(router.currentRoute.value.query).toEqual({})
     expect(wrapper.findAll('[data-testid="admin-classes-row"]')).toHaveLength(2)
+    // The button went with the empty state.
+    expect(document.activeElement).toBe(wrapper.get('#admin-classes-search').element)
+    wrapper.unmount()
   })
 
   it('offers Clear filters when the type or status leaves nothing', async () => {
@@ -408,6 +422,18 @@ describe('AdminClassesPage', () => {
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/admin/users')
     expect(api.create).not.toHaveBeenCalled()
+  })
+
+  it('reads the list again when a new class is given up whose answer was lost', async () => {
+    api.create.mockRejectedValueOnce({ request: {} })
+    const { wrapper } = await submitClass()
+    await flushPromises()
+    const loads = api.list.mock.calls.length
+    await buttonNamed(dialog(wrapper), 'Cancel').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="new-class-dialog"]').exists()).toBe(false)
+    expect(api.list).toHaveBeenCalledTimes(loads + 1)
   })
 
   it('translates a class creation failure without losing the title or sending again', async () => {

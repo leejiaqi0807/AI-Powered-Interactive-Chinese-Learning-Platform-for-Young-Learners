@@ -23,7 +23,6 @@ export const systemMessages = {
     maintenanceTitle: 'Can’t reach MandarinSpark',
     maintenanceCopy: 'Check your connection and try again.',
     checking: 'Checking…',
-    stillUnavailable: 'Still unavailable. Try again in a few minutes.',
   },
   ms: {
     notFoundTitle: 'Halaman ini tidak dapat ditemui',
@@ -48,7 +47,6 @@ export const systemMessages = {
     maintenanceTitle: 'MandarinSpark tidak dapat dihubungi',
     maintenanceCopy: 'Semak sambungan anda dan cuba lagi.',
     checking: 'Sedang menyemak…',
-    stillUnavailable: 'Masih belum tersedia. Cuba lagi dalam beberapa minit.',
   },
   'zh-CN': {
     notFoundTitle: '找不到此页面',
@@ -73,6 +71,5 @@ export const systemMessages = {
     maintenanceTitle: '暂时无法连接 MandarinSpark',
     maintenanceCopy: '请检查网络连接后重试。',
     checking: '正在检查…',
-    stillUnavailable: '暂时还无法使用，请过几分钟再试。',
   },
 } as const

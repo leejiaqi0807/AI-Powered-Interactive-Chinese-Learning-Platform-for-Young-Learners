@@ -61,11 +61,7 @@ export const PLAN_MESSAGES: readonly MessageRow[] = [
 
   // E-mail confirmation of a new account (EmailConfirmationService)
   [EMAIL_ALREADY_CONFIRMED_MESSAGE, 'Alamat e-mel anda sudah disahkan.', '你的邮箱地址已经确认过了。'],
-  [
-    'This confirmation link has expired. Send a new one from Home.',
-    'Pautan pengesahan ini telah tamat tempoh. Hantar pautan baharu dari Laman Utama.',
-    '这个确认链接已过期。请在首页重新发送。',
-  ],
+  ['This confirmation link has expired.', 'Pautan pengesahan ini telah tamat tempoh.', '这个确认链接已过期。'],
   // "Send the link again": the two limits (FriendlyErrorMessageResolver lets both through).
   [
     'We just sent a link. Please wait a minute before asking for another one.',

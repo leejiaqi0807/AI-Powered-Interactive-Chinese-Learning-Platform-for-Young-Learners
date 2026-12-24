@@ -189,13 +189,14 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
     await resultOf(request.post(`${base}/units/${last.id}/publish`, { headers: admin }))
     expectedConsoleErrors.push(CONFLICT)
     await page.getByTestId('skip').click()
-    await expect(page.getByRole('alert')).toContainText('This lesson is still locked.')
+    // A listening question has an alert of its own where the browser has no Mandarin voice.
+    await expect(page.getByRole('alert').filter({ hasText: 'This lesson is still locked.' })).toBeVisible()
     await page.getByTestId('lesson-closed-back').click()
     await expect(page).toHaveURL('/student/learn')
     await expect(checkpoint).toContainText('Finish Unit 4 to unlock')
 
     // And the unit is taken off once more while its first lesson is open.
-    await page.getByRole('button', { name: /^Level 1, .+, current$/ }).click()
+    await page.getByRole('button', { name: /^Lesson 1, .+, current$/ }).click()
     await page
       .getByRole('dialog')
       .getByRole('link', { name: /^Start/ })
@@ -206,7 +207,7 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
     await resultOf(request.post(`${base}/units/${last.id}/unpublish`, { headers: admin }))
     expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 404\b/)
     await page.getByTestId('skip').click()
-    await expect(page.getByRole('alert')).toContainText('This lesson is not on the learning path.')
+    await expect(page.getByRole('alert').filter({ hasText: 'This lesson is not on the learning path.' })).toBeVisible()
     await page.getByTestId('lesson-closed-back').click()
     await expect(page).toHaveURL('/student/learn')
     await expect(checkpoint.getByTestId('checkpoint-start')).toBeVisible()
@@ -288,7 +289,7 @@ test('support reads a follow-up in the conversation it has open', async ({ page,
     request.post(`${mine}/${number}/replies`, {
       headers: learner,
       params: { operationId: randomUUID(), lastMessageId: thread.messages.at(-1).id },
-      data: { body: 'There is no keyboard on my screen.' },
+      multipart: { body: 'There is no keyboard on my screen.' },
     }),
   )
   await page.getByTestId('admin-support-refresh').click()
@@ -394,10 +395,10 @@ test('a rule-built plan is named after the learner’s own reason and lists only
 })
 
 test('a slow sign-out in one tab does not end the sign-in that follows it in another', async ({ page }) => {
-  // A second tab that was left on the sign-in form.
+  // A second tab that was left on the sign-in form. With an address typed in, it does not go on with the first sign-in.
   const other = await page.context().newPage()
   await other.goto('/auth')
-  await expect(other.getByTestId('login-submit')).toBeVisible()
+  await other.getByLabel(/^Email address/).fill(E2E_ACCOUNTS.admin.email)
   await signIn(page, E2E_ACCOUNTS.student, '/student/account')
 
   // The server ends the session at once. Only its answer, which clears the cookie the tabs share, is late.
@@ -418,6 +419,20 @@ test('a slow sign-out in one tab does not end the sign-in that follows it in ano
   await other.reload()
   await expect(other).toHaveURL('/admin/dashboard')
   await expect(other.getByRole('banner').getByRole('link', { name: 'Account: Platform Administrator' })).toBeVisible()
+})
+
+test('a page opened before signing up shows the new account without a reload', async ({ page }) => {
+  const other = await page.context().newPage()
+  await other.goto('/classes')
+  const header = other.getByRole('banner')
+  await expect(header.getByRole('link', { name: 'Create account' })).toBeVisible()
+  await page.bringToFront()
+  await registerStudent(page, 'Two Tabs', 'two-tabs')
+  await expect(page).toHaveURL('/student/setup')
+
+  await other.bringToFront()
+  await header.getByRole('link', { name: 'Open my home' }).click()
+  await expect(other).toHaveURL('/student/setup')
 })
 
 test('a screenshot over the limit is named as such, also when the page could not read the limit', async ({
@@ -450,8 +465,9 @@ test('a lesson withdrawn while its quiz and an activity are open leads out of bo
   request,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 404\b/)
+  expectedConsoleErrors.push(CONFLICT)
   const { lesson, lessonPath, activityPath } = await openLesson(page, request, 'Withdrawn Lesson', 'withdrawn')
+  const classPath = lessonPath.slice(0, lessonPath.indexOf('/lessons/'))
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const editor = `${API_BASE_URL}/admin/lessons/${lessonPath.split('/').at(-1)}`
   await page.goto('/student/quiz/' + lesson.quiz.id)
@@ -463,17 +479,17 @@ test('a lesson withdrawn while its quiz and an activity are open leads out of bo
   try {
     await resultOf(request.post(editor + '/archive', { headers: admin }))
     await page.getByRole('radio').first().click()
-    await page.getByTestId('quiz-reload').click()
-    await expect(page.getByRole('heading', { name: 'This quiz could not be loaded' })).toBeVisible()
-    await page.locator('main').getByRole('link', { name: 'Classes', exact: true }).click()
-    await expect(page).toHaveURL('/student/classes')
+    await expect(page.getByRole('heading', { name: 'This lesson is no longer available' })).toBeVisible()
+    await page.locator('main').getByRole('link', { name: 'Open class', exact: true }).click()
+    await expect(page).toHaveURL(classPath)
 
     const finish = activity.getByTestId('activity-finish')
     while (!(await finish.isVisible())) await activity.getByTestId('flashcard-next').click()
     await finish.click()
-    await expect(activity.getByRole('heading', { name: 'This activity could not be loaded' })).toBeVisible()
-    await activity.locator('main').getByRole('link', { name: 'Open lesson' }).click()
-    await expect(activity).toHaveURL(lessonPath)
+    await expect(activity.getByRole('heading', { name: 'This lesson is no longer available' })).toBeVisible()
+    await expect(activity.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+    await activity.locator('main').getByRole('link', { name: 'Open class', exact: true }).click()
+    await expect(activity).toHaveURL(classPath)
   } finally {
     await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) => request.post(editor + '/restore', { headers: auth }))
   }

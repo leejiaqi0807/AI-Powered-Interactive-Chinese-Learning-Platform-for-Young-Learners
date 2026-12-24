@@ -26,13 +26,18 @@
             <template v-if="questionParts.aside"><CjkText :text="questionParts.aside" />&nbsp;</template>
             {{ instruction }}
           </p>
-          <button v-if="question.audioUrl" type="button" class="btn btn-secondary btn-sm" @click="playAudio">
+          <button
+            v-if="question.audioUrl"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            @click="playAudio(question.audioUrl)"
+          >
             <IconGlyph name="audio" :size="16" />{{ t('classPlayer.quiz.playAudio') }}
           </button>
         </div>
       </div>
 
-      <DataNotice v-if="audioFailed" :error="t('classPlayer.quiz.audioError')" />
+      <DataNotice v-if="failedUrl" :error="t('classPlayer.quiz.audioError')" />
       <img
         v-if="question.imageUrl && !pictureFailed"
         :key="question.id"
@@ -161,7 +166,8 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
 import { getAuthSessionVersion } from '@/api/http'
-import { attemptOutdated, useQuizAttempt } from '@/components/classes/useQuizAttempt'
+import { useQuizAudio } from '@/components/classes/useQuizAudio'
+import { attemptOutdated, attemptOver, useQuizAttempt } from '@/components/classes/useQuizAttempt'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
@@ -173,12 +179,10 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { QuizResult, QuizSession } from '@/types/classes'
-import { hasServerMessage } from '@/utils/apiError'
 import { isTypedQuestion } from '@/utils/classes'
-import { restoreFocusIfDropped } from '@/utils/focus'
+import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
 import { isPlainKey, useQuestionShortcuts } from '@/utils/questionShortcut'
-import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /** A question that already says what to do ("Listen, then choose the phrase you hear.") needs no second line. */
 const SAYS_WHAT_TO_DO = /\b(choose|pick|select|type|write)\b/i
@@ -192,6 +196,8 @@ const ARROW_STEPS: ReadonlyMap<string, 1 | -1> = new Map<string, 1 | -1>([
 
 const props = defineProps<{
   session: QuizSession
+  /** The place of the question that opens first. */
+  startAt: number
   error: string | null
   conflict: boolean
   leaveOpen: boolean
@@ -210,7 +216,7 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ classPlayer: classPlayerMessages })
 
-const index = ref(0)
+const index = ref(props.startAt)
 const hints = ref<Record<number, string>>({})
 const navigating = ref(false)
 const submitting = ref(false)
@@ -222,7 +228,6 @@ const { failure: submitFailure, error: submitError, errorStatus: submitStatus } 
 const submitConflict = computed(() => attemptOutdated(submitStatus.value))
 const account = getAuthSessionVersion()
 let active = true
-let audio: HTMLAudioElement | null = null
 
 const ownsAttempt = (): boolean => active && account === getAuthSessionVersion()
 
@@ -231,7 +236,7 @@ const isLast = computed(() => index.value >= props.session.questions.length - 1)
 const questionHeading = ref<HTMLHeadingElement | null>(null)
 const questionPicture = ref<HTMLImageElement | null>(null)
 const pictureFailed = ref(false)
-const audioFailed = ref(false)
+const { failedUrl, play: playAudio, stop: stopAudio } = useQuizAudio()
 watch(question, () => {
   pictureFailed.value = false
 })
@@ -246,13 +251,17 @@ function retryPicture(): void {
   pictureFailed.value = false
 }
 
-// When Next becomes disabled or swaps to Submit on question transition, focus drops to document.body; move it to the new heading.
+function focusQuestion(): void {
+  questionHeading.value?.focus()
+}
+
+// A question takes the focus over from the control that opened it, which also brings its text into view. Next still
+// holds the focus at this point, although it is disabled until the question is answered: the browser drops it later.
+let openedFrom: Element | null = null
 watch(
   question,
-  (next, previous) => {
-    if (next && previous && (!document.activeElement || document.activeElement === document.body)) {
-      questionHeading.value?.focus()
-    }
+  () => {
+    if (focusStayedOrDropped(openedFrom)) focusQuestion()
   },
   { flush: 'post' },
 )
@@ -309,7 +318,7 @@ function warnBeforeUnload(event: BeforeUnloadEvent): void {
   event.returnValue = true
 }
 window.addEventListener('beforeunload', warnBeforeUnload)
-defineExpose({ pause, hasUnsaved, pausing })
+defineExpose({ pause, hasUnsaved, pausing, focusQuestion })
 
 const currentTypedAnswer = computed({
   get: () => (question.value ? (typed.value[question.value.id] ?? '') : ''),
@@ -363,14 +372,6 @@ const offer = useHintOffer({
 
 const hintContext = computed(() => `${props.session.quiz.lessonTitle} · ${question.value?.text ?? ''}`)
 
-function stopAudio(): void {
-  audioFailed.value = false
-  if (!audio) return
-  audio.onerror = null
-  audio.pause()
-  audio = null
-}
-
 function stopTimersAndAudio(): void {
   stopTypingTimer()
   stopAudio()
@@ -401,6 +402,7 @@ async function goTo(next: number): Promise<void> {
   if (busy.value || (next > index.value && !canGoOn.value)) return
   const current = question.value
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
+  openedFrom = document.activeElement
   navigating.value = true
   try {
     if (current && isTypedQuestion(current.type) && !(await saveTyped(current.id)).ok) {
@@ -429,7 +431,7 @@ async function showHint(questionId: number): Promise<void> {
     if (!ownsAttempt() || props.leaving) return
     hints.value[questionId] = hint.hint
   } catch (reason) {
-    if (ownsAttempt() && !props.leaving && isGone(reason)) emit('failure', { reason })
+    if (ownsAttempt() && !props.leaving && attemptOver(reason)) emit('failure', { reason })
     else if (ownsAttempt() && !props.leaving && question.value?.id === questionId && !isAnswered(questionId)) {
       hintFailure.value = { reason, fallback: () => t('classPlayer.hint.error') }
     }
@@ -443,29 +445,9 @@ function onHintReported(hintId: number): void {
   emit('toast', t('aiSafety.reportSent'))
 }
 
-async function playAudio(): Promise<void> {
-  const url = question.value?.audioUrl
-  if (!url || !ownsAttempt()) return
-  stopAudio()
-  let clip: HTMLAudioElement | null = null
-  const failed = () => {
-    if (ownsAttempt() && audio === clip) audioFailed.value = true
-  }
-  try {
-    clip = new Audio(url)
-    audio = clip
-    clip.onerror = failed
-    await clip.play()
-  } catch {
-    failed()
-  }
-}
-
-/** An attempt discarded elsewhere has nothing left to submit: the page closes it. */
-const isGone = (reason: unknown): boolean => hasServerMessage(reason, SERVER_MESSAGE.QUIZ_ATTEMPT_GONE)
-
+/** An attempt that is over has nothing left to submit: the page closes it. */
 function showSubmitFailure(failure: RequestFailure): void {
-  if (isGone(failure.reason)) emit('failure', failure)
+  if (attemptOver(failure.reason)) emit('failure', failure)
   else submitFailure.value = failure
 }
 

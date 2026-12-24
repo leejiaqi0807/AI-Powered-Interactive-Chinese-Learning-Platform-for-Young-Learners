@@ -391,13 +391,17 @@ html:has(.lesson-footer) {
   gap: var(--space-2);
 }
 
-/* "Allow SparkBot hints": its label and note on the left, its state and switch on the right. */
+/* "Allow SparkBot hints": its label with its state and switch, and its note across the card. */
 .lesson-quiz-setting {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-1) var(--space-4);
   min-width: 0;
+}
+
+.lesson-quiz-setting > .row-list-meta {
+  grid-column: 1 / -1;
 }
 
 .lesson-quiz-switch {
@@ -460,24 +464,6 @@ html:has(.lesson-footer) {
   list-style: none;
 }
 
-.lesson-preview-video {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-}
-
-.lesson-preview-video-tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: min(calc(var(--list-column) * 0.7), 100%);
-  aspect-ratio: 16 / 9;
-  border-radius: var(--radius-md);
-  background: var(--surface-sunken);
-  color: var(--text-secondary);
-}
-
 /* The lesson quiz card of the preview: its title and question count, Start quiz shown but not working here. */
 .lesson-preview-quiz {
   display: flex;
@@ -523,8 +509,7 @@ html:has(.lesson-footer) {
 }
 
 @media (forced-colors: active) {
-  .authoring-tile,
-  .lesson-preview-video-tile {
+  .authoring-tile {
     border: 1px solid CanvasText;
   }
 

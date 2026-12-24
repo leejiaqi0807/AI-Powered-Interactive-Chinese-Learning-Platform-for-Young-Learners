@@ -65,9 +65,16 @@ test('a learner and support exchange messages in the same ticket with email turn
   await expect(title).toContainText(subject)
   await expect(page.locator('.support-messages')).toContainText('tone marks')
   await page.locator('#ticket-body').fill('Can I also use numbers?')
+  await page.locator('#ticket-file').setInputFiles({
+    name: 'keyboard.png',
+    mimeType: 'image/png',
+    buffer: await page.locator('#ticket-body').screenshot(),
+  })
   await page.getByTestId('ticket-send').click()
   await expect(page.locator('.support-messages li')).toHaveCount(3)
-  await expect(page.getByTestId('ticket-send')).toBeHidden()
+  // While the request waits, the learner can add to it.
+  await expect(page.locator('#ticket-body')).toHaveValue('')
+  await expect(page.getByTestId('ticket-send')).toBeVisible()
   await page.reload()
   await expect(page.locator('.support-messages')).toContainText('use numbers')
   await expect(page.locator('.support-panel').last()).toContainText('Waiting for a reply')
@@ -81,7 +88,8 @@ test('a learner and support exchange messages in the same ticket with email turn
   await expect(page.locator('.support-messages li')).toHaveCount(3)
   await expect(page.getByTestId('ticket-close')).toHaveCount(0)
   const preview = page.waitForEvent('popup')
-  await page.getByTestId('ticket-screenshot').click()
+  await expect(page.getByTestId('ticket-screenshot')).toHaveCount(2)
+  await page.getByTestId('ticket-screenshot').last().click()
   const screenshot = await preview
   await expect(screenshot.locator('img')).toBeVisible()
   await screenshot.close()

@@ -20,6 +20,7 @@ import com.example.aichinese.entity.MatchingGame;
 import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
+import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ClassActivityType;
@@ -80,6 +81,7 @@ class LessonEditorAssembler {
                 lesson.getContentStatus(),
                 hasUnpublishedChanges,
                 editable,
+                lesson.getContentStatus() != ContentStatus.PUBLISHED && content.isFull(coursePackage),
                 shown.getTitle(),
                 parts.keyPhrases(),
                 parts.video(),
@@ -112,12 +114,21 @@ class LessonEditorAssembler {
     private EditorContent readEditorContent(Lesson lesson) {
         Long lessonId = lesson.getId();
         AdminClassResponses.Video video = content.video(lessonId)
-                .map(found -> new AdminClassResponses.Video(found.getTitle(), found.getDurationSeconds()))
+                .map(found -> videoView(lesson, found))
                 .orElse(null);
         List<LessonResponses.KeyPhrase> keyPhrases = content.keyPhraseViews(lessonId);
         List<AdminClassResponses.Activity> activities = content.activities(lessonId).stream().map(this::activityView).toList();
         AdminClassResponses.Quiz quiz = content.quiz(lessonId).map(this::quizView).orElse(null);
         return new EditorContent(video, keyPhrases, activities, quiz);
+    }
+
+    /** The stream follows the version the editor shows, so an admin can watch a recording before it is published. */
+    private static AdminClassResponses.Video videoView(Lesson version, RecordedLessonVideo video) {
+        Long lessonId = version.getRevisionOf() == null ? version.getId() : version.getRevisionOf().getId();
+        return new AdminClassResponses.Video(video.getId(), video.getTitle(), video.getExternalVideoUrl(),
+                video.getUploadedFile() == null ? null
+                        : "/api/v1/admin/lessons/" + lessonId + "/video/" + video.getId() + "/stream",
+                video.getDurationSeconds());
     }
 
     private AdminClassResponses.Activity activityView(LessonActivity activity) {
@@ -161,7 +172,8 @@ class LessonEditorAssembler {
                             .toList(),
                     question.isAiDraft()));
         }
-        return new AdminClassResponses.Quiz(quiz.getId(), quiz.isHintsAllowed(), locked, questionViews);
+        return new AdminClassResponses.Quiz(
+                quiz.getId(), quiz.isHintsAllowed(), locked, diff.correctionsWaiting(quiz), questionViews);
     }
 
     record EditorContent(

@@ -111,6 +111,11 @@
   margin-inline-start: auto;
 }
 
+/* A sentence in place of the tags wraps beside the button. */
+.progress-answers dd > .type-caption {
+  flex: 1 1 0;
+}
+
 .progress-skills-foot {
   display: flex;
   flex-wrap: wrap;

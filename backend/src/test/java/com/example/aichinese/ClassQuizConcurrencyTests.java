@@ -83,7 +83,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         api.answerQuiz(token, published.quizId(), false, "hǎo");
         mockMvc.perform(api.jsonPost(submit, token, Map.of("expectedAnswers", first)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Your answers changed. Reload the quiz before submitting."));
+                .andExpect(jsonPath("$.message").value("This quiz or your saved answers changed. Reload to review them."));
         var second = api.startQuiz(token, published.quizId()).required("answers");
         api.answerQuiz(token, published.quizId(), false, "other");
         mockMvc.perform(api.jsonPost(submit, token, Map.of("expectedAnswers", second)))
@@ -173,10 +173,12 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         PublishedClass published = api.publishedClass(adminToken, "Publish-first race " + uniqueSuffix());
         String email = uniqueEmail("publish-first-learner");
         String learnerToken = api.registerStudent(email);
+        // Written before the attempt began, the change reaches the learner with its publication.
+        editThirdQuestion(adminToken, published.lessonId(), "Which word means see you later?");
         long attemptId = api.answerQuiz(learnerToken, published.quizId(), true, "hǎo");
         var before = api.startQuiz(learnerToken, published.quizId());
+        assertThat(before.required("revised").asBoolean(true)).isFalse();
         String staleVersion = before.required("updatedAt").asText();
-        editThirdQuestion(adminToken, published.lessonId(), "Which word means see you later?");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
 
@@ -191,6 +193,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         assertThat(after.required("attemptId").asLong()).isEqualTo(attemptId);
         assertThat(after.required("updatedAt").asText()).isNotEqualTo(staleVersion);
         assertThat(after.required("answers")).hasSize(4);
+        assertThat(after.required("revised").asBoolean()).isTrue();
         for (int index : new int[]{0, 1, 3, 4}) {
             assertThat(after.required("questions").get(index)).isEqualTo(before.required("questions").get(index));
         }
@@ -205,6 +208,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
                 .andExpect(status().isConflict());
         mockMvc.perform(api.saveAnswer(learnerToken, attemptId, answer)
                 .param("expectedUpdatedAt", after.required("updatedAt").asText())).andExpect(status().isOk());
+        assertThat(api.startQuiz(learnerToken, published.quizId()).required("revised").asBoolean(true)).isFalse();
         mockMvc.perform(api.authPost(path + "/submit", learnerToken))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.correctCount").value(5));
     }

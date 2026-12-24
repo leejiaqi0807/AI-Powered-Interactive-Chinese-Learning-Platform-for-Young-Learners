@@ -15,7 +15,9 @@
       >
         <IconGlyph v-if="tab.icon" :name="tab.icon" :size="16" />
         <span class="route-tab-label" :data-label="tab.label">{{ tab.label }}</span>
-        <span v-if="tab.count" class="route-tab-count" :class="{ 'is-attention': tab.attention }">{{ tab.count }}</span>
+        <span v-if="tab.count" class="route-tab-count" :class="{ 'is-attention': tab.attention }">{{
+          formatNumber(tab.count)
+        }}</span>
       </component>
     </nav>
     <!-- Page-level actions or notes at the right end of the tab row. -->
@@ -28,6 +30,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+
+import { formatNumber } from '@/utils/format'
 
 import IconGlyph, { type IconName } from './IconGlyph.vue'
 

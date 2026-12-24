@@ -24,6 +24,8 @@ public record SupportRequestSummaryResponse(
         LocalDateTime createdAt,
         /** The last change (a new message or a status change). */
         LocalDateTime updatedAt,
+        /** While open: since when the requester has waited for an answer. */
+        LocalDateTime waitingSince,
         /** While answered: when the request closes by itself without a reply. */
         LocalDateTime closesAt,
         LocalDateTime solvedAt,
@@ -41,6 +43,7 @@ public record SupportRequestSummaryResponse(
                 + ", requesterRole=" + requesterRole
                 + ", createdAt=" + createdAt
                 + ", updatedAt=" + updatedAt
+                + ", waitingSince=" + waitingSince
                 + ", closesAt=" + closesAt
                 + ", solvedAt=" + solvedAt
                 + ", closedBy=" + closedBy + "]";

@@ -6,7 +6,7 @@
     data-testid="ai-check-result"
   >
     <header class="section-header">
-      <h2 :id="`${baseId}-result`" class="card-title">
+      <h2 :id="`${baseId}-result`" ref="heading" class="card-title" tabindex="-1">
         {{ t('aiHelper.yourScore') }} ·
         {{ check.type === 'RECORDING' && fileName ? t('aiHelper.audioFile') : t(practiceCheckKindKey(check.type)) }} ·
         <span lang="zh-CN">{{ check.targetText }}</span>
@@ -33,6 +33,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import type { PracticeCheck } from '@/types/ai'
+import { restoreFocusIfDropped } from '@/utils/focus'
 
 import AiCheckScore from './AiCheckScore.vue'
 import AiNotice from './AiNotice.vue'
@@ -54,6 +55,11 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const baseId = useId()
 const rootEl = ref<HTMLElement | null>(null)
+const heading = ref<HTMLElement | null>(null)
 
-onMounted(() => revealResult(rootEl.value))
+/** The form it replaces had the focus. The heading says the score is there. */
+onMounted(() => {
+  revealResult(rootEl.value)
+  void restoreFocusIfDropped(() => heading.value, undefined, { preventScroll: true })
+})
 </script>

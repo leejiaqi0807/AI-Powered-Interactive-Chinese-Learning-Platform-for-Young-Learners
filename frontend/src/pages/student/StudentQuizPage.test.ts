@@ -24,7 +24,7 @@ const api = vi.hoisted(() => ({
   discardAttempt: vi.fn(),
 }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
-const aiHelperApi = vi.hoisted(() => ({ report: vi.fn() }))
+const aiHelperApi = vi.hoisted(() => ({ report: vi.fn(), status: vi.fn() }))
 const queueClassNoticeOnPlainClick = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/classes', () => ({
@@ -75,6 +75,7 @@ const session: QuizSession = {
     },
   ],
   answers: [],
+  revised: false,
 }
 
 const choiceQuestion = itemAt(session.questions, 0)
@@ -96,6 +97,8 @@ const result: QuizResult = {
       questionId: 1,
       number: 1,
       text: choiceQuestion.text,
+      audioUrl: null,
+      imageUrl: null,
       yourAnswer: correctOption.text,
       correctAnswer: correctOption.text,
       correct: true,
@@ -106,6 +109,8 @@ const result: QuizResult = {
       questionId: 2,
       number: 2,
       text: 'Listen, then choose the phrase you hear.',
+      audioUrl: null,
+      imageUrl: null,
       yourAnswer: '你是老师吗？',
       correctAnswer: '你是学生吗？',
       correct: false,
@@ -146,8 +151,49 @@ function lesson(overrides: Partial<StudentLesson> = {}): StudentLesson {
   }
 }
 
-function mountQuiz(path = '/student/quiz/9') {
-  return mountAtRoute(StudentQuizPage, path)
+function mountQuiz(path = '/student/quiz/9', options?: { attachTo: HTMLElement }) {
+  return mountAtRoute(StudentQuizPage, path, options)
+}
+
+const LESSON_ARCHIVED = 'This lesson is no longer available. Your progress is kept.'
+const CLASS_ARCHIVED = 'This class is archived. You can still open its lessons and your results.'
+
+function refusal(status: number, message: string) {
+  return { response: { status, data: { message } } }
+}
+
+/** Opens the quiz and does something in it that the server refuses. */
+async function mountRefused(action: string, reason: unknown) {
+  api.saveAnswer.mockRejectedValue(reason)
+  api.submitQuiz.mockRejectedValue(reason)
+  api.hint.mockRejectedValue(reason)
+  api.attemptState.mockRejectedValue(reason)
+  api.discardAttempt.mockRejectedValue(reason)
+  if (action === 'submit') api.startQuiz.mockResolvedValue(answeredSession())
+  if (action === 'type') api.startQuiz.mockResolvedValue(typedSession())
+  if (action === 'hint') useMode('ON_REQUEST')
+  const mounted = await mountQuiz()
+  const { wrapper } = mounted
+
+  if (action === 'choose') await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
+  if (action === 'hint') await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
+  if (action === 'submit') await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+  if (action === 'type') {
+    await wrapper.get('#answer-1').setValue('我叫')
+    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+  }
+  if (action === 'reload') {
+    api.saveAnswer.mockRejectedValue({ response: { status: 409 } })
+    await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
+  }
+  if (action === 'discard') {
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+  }
+  await flushPromises()
+  return mounted
 }
 
 function mountListeningQuiz(play: () => Promise<void>) {
@@ -187,6 +233,7 @@ describe('StudentQuizPage', () => {
     Object.values(api).forEach((fn) => fn.mockReset())
     queueClassNoticeOnPlainClick.mockReset()
     aiHelperApi.report.mockReset()
+    aiHelperApi.status.mockReset().mockReturnValue(deferred().promise)
     setAccessToken(null)
     useMode('OFF')
     api.startQuiz.mockResolvedValue(session)
@@ -321,6 +368,7 @@ describe('StudentQuizPage', () => {
   })
 
   it('opens the lesson from an earlier result', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     api.quizResult.mockResolvedValue({ ...result, lessonStatus: 'COMPLETED', activitiesLeft: 0 })
     api.lesson.mockResolvedValue(lesson({ status: 'COMPLETED' }))
     const { wrapper } = await mountQuiz('/student/quiz/9?attempt=40')
@@ -432,6 +480,30 @@ describe('StudentQuizPage', () => {
     expect(router.currentRoute.value.name).toBe('student-class-lesson')
     expect(api.discardAttempt).not.toHaveBeenCalled()
     expect(api.submitQuiz).not.toHaveBeenCalled()
+  })
+
+  it('offers to leave without an unsaved edit at once, also while the edit is being saved again', async () => {
+    api.startQuiz.mockResolvedValue(typedSession())
+    const retry = deferred<SavedAnswer & { updatedAt: string }>()
+    api.saveAnswer.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(retry.promise)
+    const { wrapper } = await mountQuiz()
+    const box = wrapper.get('#answer-1')
+    await box.setValue('我叫')
+    await box.trigger('blur')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('This answer could not be saved. Try again.')
+
+    // The button takes the cursor out of the box, which saves the text once more.
+    await box.trigger('blur')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(api.saveAnswer).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Unsaved text will be lost.')
+    expect(wrapper.get('[data-testid="confirm-dialog-confirm"]').text()).toBe('Leave anyway')
+
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    retry.resolve({ updatedAt: 'v2', questionId: 1, optionId: null, answerText: '我叫' })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('waits for an option to save before leaving and stays if the save fails', async () => {
@@ -631,6 +703,52 @@ describe('StudentQuizPage', () => {
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flushPromises()
     expect(wrapper.get('h2').text()).toBe('Listen, then choose the phrase you hear.')
+  })
+
+  it('hands the focus on to the question that Next, Previous or Retake opens', async () => {
+    const questions = [...session.questions, { ...listeningQuestion, id: 3 }]
+    api.startQuiz.mockResolvedValue({ ...session, questions })
+    api.quizResult.mockResolvedValue(result)
+    const { wrapper } = await mountQuiz('/student/quiz/9?attempt=40', { attachTo: document.body })
+    async function press(name: string) {
+      buttonNamed(wrapper, name).element.focus()
+      await buttonNamed(wrapper, name).trigger('click')
+      await flushPromises()
+    }
+    await press('Retake quiz')
+    expect(document.activeElement).toBe(wrapper.get('h2').element)
+
+    await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
+    await flushPromises()
+    // The next question has no answer yet, so Next is disabled as soon as it opens.
+    await press('Next')
+    expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 2 of 3')
+    expect(buttonNamed(wrapper, 'Next').element.disabled).toBe(true)
+    expect(document.activeElement).toBe(wrapper.get('h2').element)
+
+    await press('Previous')
+    expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 1 of 3')
+    expect(document.activeElement).toBe(wrapper.get('h2').element)
+  })
+
+  it('leaves the focus alone when the quiz opens and when the learner moved it while an answer was saving', async () => {
+    const typed = itemAt(typedSession().questions, 0)
+    api.startQuiz.mockResolvedValue({ ...session, questions: [typed, listeningQuestion] })
+    const { wrapper } = await mountQuiz('/student/quiz/9', { attachTo: document.body })
+    expect(document.activeElement).toBe(document.body)
+
+    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    api.saveAnswer.mockReturnValueOnce(save.promise)
+    await wrapper.get('#answer-1').setValue('我叫')
+    const next = wrapper.get<HTMLButtonElement>('[data-testid="quiz-next"]')
+    next.element.focus()
+    await next.trigger('click')
+    const close = wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]')
+    close.element.focus()
+    save.resolve({ updatedAt: 'v2', questionId: 1, optionId: null, answerText: '我叫' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 2 of 2')
+    expect(document.activeElement).toBe(close.element)
   })
 
   it('keeps a choice pending until it is saved and permits retry after failure', async () => {
@@ -1016,6 +1134,26 @@ describe('StudentQuizPage', () => {
     expect(wrapper.find('[data-testid="quiz-option-101"]').exists()).toBe(true)
   })
 
+  it.each([
+    [LESSON_ARCHIVED, { available: false }],
+    [CLASS_ARCHIVED, { archived: true }],
+  ])('offers neither a retake nor an activity once a retake is refused: %s', async (message, change) => {
+    api.quizResult.mockResolvedValue(result)
+    api.startQuiz.mockRejectedValue(refusal(409, message))
+    const { wrapper } = await mountQuiz('/student/quiz/9?attempt=40', { attachTo: document.body })
+    expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Continue: Match the Answers')
+    api.lesson.mockResolvedValue(lesson(change))
+    const retake = buttonNamed(wrapper, 'Retake quiz')
+    retake.element.focus()
+    await retake.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toContain(message)
+    expect(wrapper.text()).not.toContain('Retake quiz')
+    expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Open lesson')
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="quiz-result"] h1').element)
+  })
+
   it('keeps the reload action for an answer conflict through audio failure and retry', async () => {
     const play = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined)
     api.saveAnswer.mockRejectedValueOnce({ response: { status: 409 } })
@@ -1215,6 +1353,20 @@ describe('StudentQuizPage', () => {
     expect(wrapper.find('[data-testid="quiz-option-101"]').exists()).toBe(true)
   })
 
+  it.each([
+    [404, 'Quiz was not found.', 'Quiz was not found.'],
+    [409, LESSON_ARCHIVED, 'This lesson is no longer available'],
+    [409, CLASS_ARCHIVED, CLASS_ARCHIVED],
+  ])('leads back to Classes without a retry when the quiz is refused with %i: %s', async (status, message, shown) => {
+    api.startQuiz.mockRejectedValue(refusal(status, message))
+    const { wrapper } = await mountQuiz()
+    const panel = wrapper.get('.state-panel')
+    expect(panel.text()).toContain(shown)
+    expect(panel.find('button').exists()).toBe(false)
+    expect(panel.get('a').text()).toBe('Classes')
+    expect(panel.get('a').attributes('href')).toBe('/student/classes')
+  })
+
   it('clears the discarded attempt and does not override a concurrent navigation when leaving finishes', async () => {
     const discard = deferred<void>()
     const nav = deferred<void>()
@@ -1239,30 +1391,7 @@ describe('StudentQuizPage', () => {
   it.each(['choose', 'type', 'submit', 'hint', 'reload'])(
     'closes an attempt that was discarded in another tab when the learner goes to %s',
     async (action) => {
-      const gone = { response: { status: 404, data: { message: 'Quiz attempt was not found.' } } }
-      api.saveAnswer.mockRejectedValue(gone)
-      api.submitQuiz.mockRejectedValue(gone)
-      api.hint.mockRejectedValue(gone)
-      api.attemptState.mockRejectedValue(gone)
-      if (action === 'submit') api.startQuiz.mockResolvedValue(answeredSession())
-      if (action === 'type') api.startQuiz.mockResolvedValue(typedSession())
-      if (action === 'hint') useMode('ON_REQUEST')
-      const { wrapper, router } = await mountQuiz()
-
-      if (action === 'choose') await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
-      if (action === 'hint') await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
-      if (action === 'submit') await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
-      if (action === 'type') {
-        await wrapper.get('#answer-1').setValue('我叫')
-        await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
-      }
-      if (action === 'reload') {
-        api.saveAnswer.mockRejectedValue({ response: { status: 409 } })
-        await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
-        await flushPromises()
-        await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
-      }
-      await flushPromises()
+      const { wrapper, router } = await mountRefused(action, refusal(404, 'Quiz attempt was not found.'))
 
       const discarded = wrapper.get('[data-testid="quiz-discarded"]')
       expect(discarded.text()).toContain('Attempt discarded')
@@ -1277,16 +1406,97 @@ describe('StudentQuizPage', () => {
     },
   )
 
+  it.each(['choose', 'type', 'submit', 'hint', 'reload', 'discard'])(
+    'closes an attempt whose lesson was archived when the learner goes to %s, and leads on to its class',
+    async (action) => {
+      const { wrapper, router } = await mountRefused(action, refusal(409, LESSON_ARCHIVED))
+
+      const panel = wrapper.get('.state-panel')
+      expect(panel.get('h2').text()).toBe('This lesson is no longer available')
+      expect(panel.text()).toContain('Your progress is kept.')
+      expect(wrapper.find('[data-testid="quiz-position"]').exists()).toBe(false)
+      expect(panel.find('button').exists()).toBe(false)
+      expect(panel.get('a').text()).toBe('Open class')
+      expect(panel.get('a').attributes('href')).toBe('/student/classes/7')
+
+      // The answers cannot be saved any more, so × asks nothing.
+      await wrapper.get('[data-testid="focus-close"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/student/classes/7/lessons/11')
+    },
+  )
+
+  it('closes an attempt of an archived class and leads to its lesson, which stays readable', async () => {
+    const { wrapper } = await mountRefused('choose', refusal(409, CLASS_ARCHIVED))
+    const panel = wrapper.get('.state-panel')
+    expect(panel.text()).toContain('This quiz could not be loaded')
+    expect(panel.text()).toContain(CLASS_ARCHIVED)
+    expect(panel.find('button').exists()).toBe(false)
+    expect(panel.get('a').text()).toBe('Open lesson')
+    expect(panel.get('a').attributes('href')).toBe('/student/classes/7/lessons/11')
+  })
+
+  it('says that a quiz was updated when the reload shows it, and opens the question to answer again', async () => {
+    const changed = 'This quiz or your saved answers changed. Reload to review them.'
+    const answers = [
+      { questionId: 1, optionId: 102, answerText: null },
+      { questionId: 2, optionId: 202, answerText: null },
+    ]
+    api.startQuiz.mockResolvedValue({ ...session, answers })
+    api.submitQuiz.mockRejectedValueOnce(refusal(409, changed))
+    const { wrapper } = await mountQuiz('/student/quiz/9', { attachTo: document.body })
+    await wrapper.get('[data-testid="quiz-next"]').trigger('click')
+    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain(changed)
+
+    // The published revision has another second question, which nobody has answered yet.
+    api.attemptState.mockResolvedValue({
+      ...session,
+      updatedAt: 'v4',
+      questions: [choiceQuestion, { ...listeningQuestion, id: 3, text: 'Which reply fits?' }],
+      answers: answers.slice(0, 1),
+    })
+    const reload = wrapper.get<HTMLButtonElement>('[data-testid="quiz-reload"]')
+    reload.element.focus()
+    await reload.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe(
+      'This quiz was updated. Your saved answers to unchanged questions are kept.',
+    )
+    expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 2 of 2')
+    expect(document.activeElement).toBe(wrapper.get('h2').element)
+    expect(document.activeElement?.textContent).toBe('Which reply fits?')
+
+    await buttonNamed(wrapper, 'Previous').trigger('click')
+    expect(wrapper.get('[data-testid="quiz-option-102"]').attributes('aria-checked')).toBe('true')
+  })
+
+  it('says that a quiz was updated when an attempt left open is resumed, and opens the question to answer again', async () => {
+    api.startQuiz.mockResolvedValue({
+      ...session,
+      questions: [choiceQuestion, { ...listeningQuestion, id: 3, text: 'Which reply fits?' }],
+      answers: [{ questionId: 1, optionId: 102, answerText: null }],
+      revised: true,
+    })
+    const { wrapper } = await mountQuiz()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe(
+      'This quiz was updated. Your saved answers to unchanged questions are kept.',
+    )
+    expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 2 of 2')
+  })
+
   it.each([
-    [404, 'Lesson was not found.'],
+    [404, 'Quiz was not found.'],
     [400, 'Question does not belong to this quiz.'],
-    [409, 'This class is archived. Its lessons are read-only.'],
+    [409, 'This quiz or your saved answers changed. Reload to review them.'],
   ])(
     'offers to read the attempt again after a refusal with %i, then the way out when that is refused',
     async (status, message) => {
-      const refusal = { response: { status, data: { message } } }
-      api.saveAnswer.mockRejectedValue(refusal)
-      api.attemptState.mockResolvedValueOnce(answeredSession()).mockRejectedValueOnce(refusal)
+      const refused = refusal(status, message)
+      api.saveAnswer.mockRejectedValue(refused)
+      api.attemptState.mockResolvedValueOnce({ ...answeredSession(), questions: session.questions })
+      api.attemptState.mockRejectedValueOnce(refused)
       const { wrapper } = await mountQuiz()
       await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
       await flushPromises()
@@ -1295,6 +1505,7 @@ describe('StudentQuizPage', () => {
       // The saved answers are back and the attempt goes on.
       expect(wrapper.get('[data-testid="quiz-option-101"]').attributes('aria-checked')).toBe('true')
       expect(wrapper.find('[data-testid="quiz-reload"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
 
       await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
       await flushPromises()
@@ -1302,7 +1513,9 @@ describe('StudentQuizPage', () => {
       await flushPromises()
       expect(wrapper.text()).toContain('This quiz could not be loaded')
       expect(wrapper.find('[data-testid="quiz-option-101"]').exists()).toBe(false)
-      expect(wrapper.get('a[href="/student/classes"]').text()).toBe('Classes')
+      expect(wrapper.get('a[href="/student/classes/7/lessons/11"]').text()).toBe('Open lesson')
+      // A quiz that is gone stays gone.
+      expect(wrapper.text().includes('Try again')).toBe(status !== 404)
     },
   )
 
@@ -1318,6 +1531,7 @@ describe('StudentQuizPage', () => {
     await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Continue: Classmate Phrases')
+    expect(wrapper.get('[data-testid="quiz-result-next"]').classes()).toContain('btn-wrap')
 
     details.resolve(lesson())
     await flushPromises()

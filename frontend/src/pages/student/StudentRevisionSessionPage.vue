@@ -60,6 +60,7 @@
             <dd>{{ result.left }}</dd>
           </div>
         </dl>
+        <p v-if="xpNote" class="type-caption" data-testid="review-xp-note">{{ xpNote }}</p>
         <p v-if="result.changed" role="status" class="type-caption">
           {{ t('learn.reviewChanged', { count: result.changed }, result.changed) }}
         </p>
@@ -197,7 +198,8 @@ import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
 import { useResource } from '@/composables/useResource'
-import { revisionSource } from '@/config/practiceActivities'
+import { revisionSessionInfo, revisionSource } from '@/config/practiceActivities'
+import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { learnBundle } from '@/plugins/learnMessages'
 import type { RevisionAnswer, QuestionAnswer } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
@@ -212,7 +214,7 @@ import '@/styles/learn-shared.css'
  * learner is stuck; leaving asks first once something is answered. The done screen leads with the XP, the items
  * cleared and those left for later; a review that passes a rank opens the rank-up dialog.
  */
-const { t } = useLocalMessages({ learn: learnBundle })
+const { t } = useLocalMessages({ learn: learnBundle, badges: learnBadgeMessages })
 const { toast, showToast, openPage } = usePageNavigation()
 
 const route = useRoute()
@@ -342,6 +344,17 @@ const nextReview = computed(() => {
 const doneTitle = computed(() => {
   const done = result.value
   return done && done.left === 0 && done.cleared > 0 ? t('learn.allFixed') : t('learn.reviewComplete')
+})
+
+/** The daily goal's part of the XP, or why the review earned none: paid once a day, for the first item cleared. */
+const xpNote = computed(() => {
+  const done = result.value
+  if (!done) return ''
+  if (done.xp.bonusXp > 0) return t('badges.goalBonusIncluded', { xp: done.xp.bonusXp })
+  if (done.xp.xpEarned > 0) return ''
+  return done.cleared > 0
+    ? t('learn.revisionXpEarned')
+    : t('common.revisionReward', { xp: revisionSessionInfo(done.left).xp })
 })
 
 /** Where the item came from: a flashcard still being learned, or the lesson or set and the answer given. */

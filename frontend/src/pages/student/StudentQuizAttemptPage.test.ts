@@ -6,8 +6,10 @@ import { mountAtRoute } from '@/test/routes'
 import type { QuizResult } from '@/types/classes'
 
 const api = vi.hoisted(() => ({ quizResult: vi.fn() }))
+const aiHelperApi = vi.hoisted(() => ({ status: vi.fn() }))
 
 vi.mock('@/api/classes', () => ({ studentClassesApi: api }))
+vi.mock('@/api/ai', () => ({ aiHelperApi }))
 
 import StudentQuizAttemptPage from './StudentQuizAttemptPage.vue'
 
@@ -34,6 +36,8 @@ function result(attemptId: number, correctCount: number): QuizResult {
         questionId: number,
         number,
         text: `Question ${number}`,
+        audioUrl: null,
+        imageUrl: null,
         yourAnswer: 'Hello',
         correctAnswer: correct ? 'Hello' : 'Goodbye',
         correct,
@@ -50,6 +54,7 @@ function result(attemptId: number, correctCount: number): QuizResult {
 describe('StudentQuizAttemptPage', () => {
   beforeEach(() => {
     api.quizResult.mockReset()
+    aiHelperApi.status.mockReset().mockResolvedValue({ features: { CHAT_TUTOR: true }, usedToday: 0, dailyLimit: 20 })
   })
 
   it('shows the attempt of its link: when it was sent, its score and the answers to review', async () => {

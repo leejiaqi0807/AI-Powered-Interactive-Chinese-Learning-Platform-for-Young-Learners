@@ -51,7 +51,9 @@
           @blur="validateNotice"
         />
         <div class="field-foot">
-          <p :id="`${baseId}-notice-hint`" class="field-hint">{{ t('adminAi.noticeHint') }}</p>
+          <p :id="`${baseId}-notice-hint`" class="field-hint">
+            {{ t('adminAi.noticeHint', { text: aiSafetyMessages.en.disclaimer }) }}
+          </p>
           <p class="field-hint field-counter">{{ form.aiNoticeText.length }} / {{ MAX_NOTICE }}</p>
         </div>
         <p v-if="noticeError" :id="`${baseId}-notice-error`" class="field-error" role="alert">{{ noticeError }}</p>
@@ -164,11 +166,12 @@ import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
-import { normalizeEditableAiNotice } from '@/plugins/aiSafetyMessages'
-import type { AdminAiSettingsUpdate } from '@/types/ai'
+import { aiSafetyMessages, normalizeEditableAiNotice } from '@/plugins/aiSafetyMessages'
+import type { AdminAiSettings, AdminAiSettingsUpdate } from '@/types/ai'
 import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime, formatNumber } from '@/utils/format'
+import { holdsFields, versionedSave } from '@/utils/versionedSave'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -253,6 +256,8 @@ function save(): void {
   void trackSave(saveSettings(original.revision))
 }
 
+const update = versionedSave<AdminAiSettings, AdminAiSettingsUpdate>(adminAiApi.settings, holdsFields)
+
 async function saveSettings(revision: string): Promise<boolean> {
   const isStale = guardRequest()
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
@@ -260,7 +265,8 @@ async function saveSettings(revision: string): Promise<boolean> {
   saving.value = true
   actionFailure.value = null
   try {
-    const updated = await adminAiApi.updateSettings({ ...form, aiNoticeText: form.aiNoticeText.trim() }, revision)
+    const payload = { ...form, aiNoticeText: form.aiNoticeText.trim() }
+    const updated = await update.send(payload, (own) => adminAiApi.updateSettings(payload, own?.revision ?? revision))
     if (isStale()) return false
     settingsResource.replace(updated)
     showToast(t('adminAi.saved'))

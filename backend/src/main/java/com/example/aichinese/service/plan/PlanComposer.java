@@ -168,7 +168,7 @@ public final class PlanComposer {
 
     /**
      * The Learn units the plan needs, the classes SparkBot may choose from, and the goals that need no class: a unit of
-     * the plan or one already finished teaches them.
+     * the plan, one already finished or one of a level the learner starts above teaches them.
      */
     public record Candidates(List<PlanCatalogue.Unit> units, List<PlanClass> classes, Set<PlanGoal> covered) {
     }
@@ -199,9 +199,10 @@ public final class PlanComposer {
         List<PlanCatalogue.Unit> units = learnUnits(goal, placement, catalogue.units().stream()
                 .filter(unit -> unit.level() >= placement.pathStartLevel()).toList());
         Set<PlanGoal> covered = EnumSet.noneOf(PlanGoal.class);
-        Stream.concat(units.stream(), catalogue.units().stream().filter(PlanCatalogue.Unit::done))
+        Stream.concat(units.stream(), catalogue.units().stream()
+                        .filter(unit -> unit.done() || unit.level() < placement.pathStartLevel()))
                 .forEach(unit -> covered.addAll(goalsOf(goal, unit.text())));
-        return new Candidates(units, rankedClasses(goal, covered, catalogue.classes()), covered);
+        return new Candidates(units, rankedClasses(goal, covered, units, catalogue.classes()), covered);
     }
 
     /**
@@ -232,19 +233,21 @@ public final class PlanComposer {
     /**
      * From the first unit not done to the furthest unit a goal needs, and at least into the level after the placed one
      * (a learner placed at HSK 1 works towards HSK 2), or to the placed level when the path has nothing after it. A
-     * learner who has finished the levels before the next unit gets the reach of one placed at that unit's level.
+     * learner who has finished the levels before the next unit gets the reach of one placed at that unit's level, and so
+     * does a beginner whose goals no unit ahead teaches: they would get a plan of a single unit.
      */
     private static List<PlanCatalogue.Unit> learnUnits(Goal goal, Placement placement, List<PlanCatalogue.Unit> units) {
         int start = firstIndex(units, unit -> !unit.done());
         if (start < 0) {
             return List.of();
         }
-        int end = start;
+        int furthest = -1;
         for (PlanGoal planGoal : goal.effectiveGoals()) {
-            end = Math.max(end, firstIndex(units, unit -> matches(planGoal, unit.text())));
+            furthest = Math.max(furthest, firstIndex(units, unit -> matches(planGoal, unit.text())));
         }
+        int end = Math.max(start, furthest);
         int nextLevel = units.get(start).level();
-        int reachedLevel = nextLevel > placement.pathStartLevel()
+        int reachedLevel = nextLevel > placement.pathStartLevel() || furthest < start
                 ? nextLevel : Math.min(nextLevel, placement.level().hsk());
         int reach = firstIndex(units, unit -> unit.level() > reachedLevel);
         // At the highest available level include the entire remaining band.
@@ -261,10 +264,11 @@ public final class PlanComposer {
      * Classes by how well they fit: joined classes first (up to two, whatever their score), then the others scoring at
      * least 2: 2 for a goal no Learn unit covers, 2 for the theme of the student's reason, 1 for any other goal
      * they match, 1 for the focus. A goal nothing else covers decides first, then the theme: words that several themes
-     * share ("meet", "canteen") must not put a campus class before the travel classes in a traveller's plan.
+     * share ("meet", "canteen") must not put a campus class before the travel classes in a traveller's plan. Of two that
+     * are level on both, the one this plan prepares for comes first ({@link #isForLater}).
      */
     private static List<PlanClass> rankedClasses(
-            Goal goal, Set<PlanGoal> covered, List<PlanClass> classes) {
+            Goal goal, Set<PlanGoal> covered, List<PlanCatalogue.Unit> units, List<PlanClass> classes) {
         Map<Long, ClassFit> fits = new HashMap<>();
         for (PlanClass option : classes) {
             String text = classText(option);
@@ -272,7 +276,7 @@ public final class PlanComposer {
             int uncovered = (int) goals.stream().filter(planGoal -> !covered.contains(planGoal)).count();
             boolean theme = ofReason(goal, option);
             boolean focus = goal.focus().stream().anyMatch(skill -> startsAWord(skill.keywords(), text));
-            fits.put(option.id(), new ClassFit(uncovered, theme,
+            fits.put(option.id(), new ClassFit(uncovered, theme, !isForLater(option, units),
                     goals.size() + uncovered + (theme ? 2 : 0) + (focus ? 1 : 0)));
         }
         Comparator<PlanClass> bestFirst = Comparator.comparing(option -> fits.get(option.id()), ClassFit.BEST_FIRST);
@@ -289,7 +293,8 @@ public final class PlanComposer {
     /**
      * The rule-based choice: the joined classes and the best other class (two when Learn leaves two goals open), capped
      * at {@link #MAX_PLAN_CLASSES}. A class is chosen for the goals still open after the ones before it, then for the
-     * theme of the reason, so two classes for the same goals do not leave out the one made for the reason.
+     * theme of the reason, so two classes for the same goals do not leave out the one made for the reason, then because
+     * this plan prepares for it.
      */
     private static List<PlanClass> ruleClasses(Goal goal, Candidates candidates) {
         Set<PlanGoal> open = EnumSet.noneOf(PlanGoal.class);
@@ -302,7 +307,8 @@ public final class PlanComposer {
         List<PlanClass> others = new ArrayList<>(candidates.classes().stream().filter(option -> !option.joined()).toList());
         Comparator<PlanClass> fit = Comparator
                 .<PlanClass>comparingLong(option -> goalsOf(goal, classText(option)).stream().filter(open::contains).count())
-                .thenComparing(option -> ofReason(goal, option));
+                .thenComparing(option -> ofReason(goal, option))
+                .thenComparing(option -> !isForLater(option, candidates.units()));
         for (int picked = 0; picked < otherClasses && !others.isEmpty(); picked++) {
             PlanClass next = others.stream().max(fit).orElseThrow();
             others.remove(next);
@@ -310,6 +316,11 @@ public final class PlanComposer {
             open.removeAll(goalsOf(goal, classText(next)));
         }
         return chosen.stream().limit(MAX_PLAN_CLASSES).toList();
+    }
+
+    /** Whether the class is best taken after a unit that comes later than the last one of the plan. */
+    private static boolean isForLater(PlanClass option, List<PlanCatalogue.Unit> units) {
+        return option.bestAfterUnit() != null && !units.isEmpty() && option.bestAfterUnit() > units.getLast().number();
     }
 
     /** Whether the class is on the theme of the student's reason. */
@@ -338,6 +349,10 @@ public final class PlanComposer {
 
         // Learn steps, with their weeks from the daily time.
         int capacity = goal.pace().planningMinutesPerWeek();
+        // A started week counts in full in the plan's weeks, but two days before the goal date are two days of study.
+        Integer weeksToDeadline = goal.weeksToDeadline(today);
+        long minutesToDeadline = goal.deadline() == null ? Long.MAX_VALUE
+                : ChronoUnit.DAYS.between(today, goal.deadline()) * capacity / 7;
         int minutes = 0;
         List<Step> learnSteps = new ArrayList<>();
         for (PlanCatalogue.Unit unit : units) {
@@ -350,17 +365,23 @@ public final class PlanComposer {
             }
             int weekTo = Math.max(1, Math.ceilDiv(minutes, capacity));
             int weekFrom = unit.done() ? weekTo : start / capacity + 1;
+            // What does not fit before the goal date comes after its week.
+            if (minutes > minutesToDeadline) {
+                weekTo = Math.max(weekTo, weeksToDeadline + 1);
+                weekFrom = start < minutesToDeadline ? weekFrom : Math.max(weekFrom, weeksToDeadline + 1);
+            }
             learnSteps.add(new Step(PlanStepKind.LEARN_UNIT, unit.id(), unit.title(),
                     reasons.get(new StepRef(PlanStepKind.LEARN_UNIT, unit.id())), goalsOf(goal, unit.text()), quickReview,
                     Math.min(weekFrom, MAX_WEEKS), Math.min(weekTo, MAX_WEEKS)));
         }
-        int contentWeeks = Math.clamp(Math.ceilDiv(minutes, capacity), 1, MAX_WEEKS);
+        int contentWeeks = Math.clamp(Math.max(Math.ceilDiv(minutes, capacity),
+                minutes > minutesToDeadline ? weeksToDeadline + 1 : 1), 1, MAX_WEEKS);
 
         Map<PlanClass, Long> anchors = classAnchors(goal, candidates, draft, learnSteps);
         List<Step> steps = withClasses(goal, learnSteps, anchors, reasons, contentWeeks);
 
         // Weeks and the deadline.
-        Schedule schedule = schedule(contentWeeks, goal.weeksToDeadline(today),
+        Schedule schedule = schedule(contentWeeks, weeksToDeadline,
                 draft.map(AiDraft::unrealistic).orElse(false));
 
         return new Composed(steps, targetLevel(placement, units, draft), contentWeeks,
@@ -477,8 +498,8 @@ public final class PlanComposer {
     }
 
     /**
-     * A class backs up its authored {@code bestAfterUnit} when that unit is in the plan, else the first Learn unit that
-     * shares one of its goals, else the first unit.
+     * A class backs up its authored {@code bestAfterUnit} when that unit is in the plan, and the last unit when it comes
+     * later. Any other class backs up the first Learn unit that shares one of its goals, else the first unit.
      */
     private static Long ruleAnchor(
             Goal goal, List<PlanCatalogue.Unit> units, List<Step> learnSteps, PlanClass option) {
@@ -489,6 +510,9 @@ public final class PlanComposer {
                     .findFirst();
             if (authored.isPresent()) {
                 return authored.get();
+            }
+            if (isForLater(option, units)) {
+                return units.getLast().id();
             }
         }
         Set<PlanGoal> classGoals = goalsOf(goal, classText(option));
@@ -501,17 +525,24 @@ public final class PlanComposer {
 
     /**
      * The level the plan's units reach (never below where the student is now). SparkBot may suggest a more realistic,
-     * lower target, but never one below the student's level or above what the units teach, nor the level before the first
-     * unit, which is nothing to work towards.
+     * lower target, but never one above what the units teach, nor one before the first unit, which is nothing to work
+     * towards: the placement stays as it was while the student moves on.
      */
     private static MandarinLevel targetLevel(
             Placement placement, List<PlanCatalogue.Unit> units, Optional<AiDraft> draft) {
-        MandarinLevel reached = units.isEmpty() ? placement.level() : MandarinLevel.forPathLevel(units.getLast().level());
-        MandarinLevel ceiling = reached.compareTo(placement.level()) > 0 ? reached : placement.level();
+        if (units.isEmpty()) {
+            return placement.level();
+        }
+        MandarinLevel floor = atLeast(placement.level(), units.getFirst());
+        MandarinLevel ceiling = atLeast(placement.level(), units.getLast());
         return draft.map(AiDraft::targetLevel)
-                .filter(suggested -> suggested != MandarinLevel.NEW_TO_MANDARIN
-                        && suggested.compareTo(placement.level()) >= 0 && suggested.compareTo(ceiling) <= 0)
+                .filter(suggested -> suggested.compareTo(floor) >= 0 && suggested.compareTo(ceiling) <= 0)
                 .orElse(ceiling);
+    }
+
+    private static MandarinLevel atLeast(MandarinLevel placed, PlanCatalogue.Unit unit) {
+        MandarinLevel taught = MandarinLevel.forPathLevel(unit.level());
+        return taught.compareTo(placed) > 0 ? taught : placed;
     }
 
     // Matching
@@ -546,9 +577,10 @@ public final class PlanComposer {
     }
 
 
-    private record ClassFit(int uncoveredGoals, boolean theme, int score) {
+    private record ClassFit(int uncoveredGoals, boolean theme, boolean fitsThePlan, int score) {
         static final Comparator<ClassFit> BEST_FIRST = Comparator.comparingInt(ClassFit::uncoveredGoals)
-                .thenComparing(ClassFit::theme).thenComparingInt(ClassFit::score).reversed();
+                .thenComparing(ClassFit::theme).thenComparing(ClassFit::fitsThePlan).thenComparingInt(ClassFit::score)
+                .reversed();
     }
 
     /** Unit and class primary keys belong to different tables. */

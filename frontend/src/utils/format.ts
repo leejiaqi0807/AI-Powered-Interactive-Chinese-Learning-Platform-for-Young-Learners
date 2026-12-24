@@ -259,9 +259,20 @@ export function formatWeekdayLongDate(value: DateValue, locale?: string): string
   return formatDate(value, WEEKDAY_LONG_DATE, locale)
 }
 
-/** "18 May, 3:05 PM" */
+/** From this many days on, a date without its year could be taken for the same day of another year. */
+const NAME_YEAR_FROM_DAYS = 300
+
+/** A date of a plan as seen on `today`: "Mon 18 May", or "Mon 18 May 2028" when it is far away. */
+export function formatPlanDate(value: string, today: string, locale?: string): string {
+  const far = Math.abs(daysBetween(today, value)) >= NAME_YEAR_FROM_DAYS
+  return far ? formatWeekdayLongDate(value, locale) : formatWeekdayDate(value, locale)
+}
+
+/** "18 May, 3:05 PM", or "18 May 2024, 3:05 PM" when it is far away. */
 export function formatDateTime(value: DateValue, locale?: string): string {
-  return formatDate(value, DATE_TIME, locale)
+  const date = parseDate(value)
+  const far = date && Math.abs(date.getTime() - Date.now()) >= NAME_YEAR_FROM_DAYS * DAY_MS
+  return far ? formatFullDateTime(date, locale) : formatDate(date, DATE_TIME, locale)
 }
 
 /** "18 May 2026, 3:05 PM" */

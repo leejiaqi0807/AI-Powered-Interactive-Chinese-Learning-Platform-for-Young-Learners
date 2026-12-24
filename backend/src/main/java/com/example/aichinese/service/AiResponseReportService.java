@@ -5,9 +5,11 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -32,6 +34,7 @@ import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.repository.AiChatMessageRepository;
 import com.example.aichinese.repository.AiResponseReportRepository;
+import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.CurrentAccount;
@@ -44,7 +47,7 @@ import lombok.RequiredArgsConstructor;
  * Reports of AI answers: a student reports an Ask SparkBot answer, a Xiaomei reply, a quiz, a story, a practice score
  * or a learning-plan note, and an admin resolves it (the answer was wrong and the admin acted) or dismisses it (the
  * answer was fine) with a note the student reads in My reports. Each report keeps its own copy of what was asked and
- * answered.
+ * answered. A student reports a saved answer, score or plan once, and any other text once until it is decided on.
  */
 @Service
 @RequiredArgsConstructor
@@ -75,6 +78,7 @@ public class AiResponseReportService {
 
     private final AiResponseReportRepository aiResponseReportRepository;
     private final AiChatMessageRepository aiChatMessageRepository;
+    private final LearningPlanRepository learningPlanRepository;
     private final AiPracticeCheckService practiceCheckService;
     private final CurrentAccount currentAccount;
     private final OperationReceipts receipts;
@@ -120,11 +124,43 @@ public class AiResponseReportService {
                     "AI response snapshot is required when no server-side AI chat message can be resolved.");
         }
         report.setAiResponseSnapshot(answer == null ? "-" : answer);
+        Long savedItem = savedItem(student.getId(), feature, request);
+        report.setItemRef(savedItem != null ? savedItem.toString()
+                : receipts.fingerprint(Arrays.asList(report.getPromptSnapshot(), report.getAiResponseSnapshot())));
+        AiResponseReport earlier = aiResponseReportRepository
+                .findFirstLockedByStudentUserIdAndFeatureKeyAndItemRefOrderByIdDesc(student.getId(), feature, report.getItemRef())
+                .orElse(null);
+        if (earlier != null && earlier.getStatus() == AiResponseReportStatus.PENDING_REVIEW) {
+            // After a lost reply the learner may have changed the reason or the note, so the newer ones count.
+            // Without a note, a second report leaves the first one's words alone.
+            if (report.getDescription() != null || earlier.getDescription() == null) {
+                earlier.setReasonCategory(reason);
+                earlier.setDescription(report.getDescription());
+            }
+            return earlier;
+        }
+        // The decision about a saved item stands. Another text can come up again after it, as an unchanged hint does.
+        if (earlier != null && savedItem != null) {
+            throw new ResponseStatusException(BAD_REQUEST, "You already reported this, and an admin has decided."
+                    + " Read the admin's note in AI Helper › Ask SparkBot › My reports.");
+        }
         AiResponseReport saved = aiResponseReportRepository.save(report);
         notifyAdmins(saved, student);
         auditLogService.safeRecord(student, "AI_RESPONSE_REPORT_CREATE", target(saved),
                 "Student reported an AI answer for review.");
         return saved;
+    }
+
+    /** The learner's saved answer, check or plan. Null for a text only the page has, and for a plan draft that is gone. */
+    private Long savedItem(Long studentId, AiFeatureKey feature, CreateAiResponseReportRequest request) {
+        return switch (feature) {
+            case CHAT_TUTOR -> request.chatMessageId();
+            case PRACTICE_CHECK -> request.practiceCheckId();
+            case LEARNING_PLAN -> Optional.ofNullable(request.learningPlanId())
+                    .filter(id -> learningPlanRepository.existsByIdAndStudentUserId(id, studentId))
+                    .orElse(null);
+            default -> null;
+        };
     }
 
     @Transactional(readOnly = true)

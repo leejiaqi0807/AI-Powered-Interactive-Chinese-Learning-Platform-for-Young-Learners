@@ -111,7 +111,7 @@ class AiProviderSettingsServiceTests {
         verifyNoInteractions(providerClient);
     }
 
-    /** One fixed sentence the page translates, and the provider's technical summary only when it did not answer. */
+    /** One fixed sentence the page translates, and the provider's technical summary only when it gave no usable answer. */
     @Test
     void testConnectionAnswersWithAFixedSentenceAndATechnicalDetail() {
         AiProviderSettingsService service = service(List.of(customRow("https://api.example.test/v1")), true);
@@ -123,9 +123,9 @@ class AiProviderSettingsServiceTests {
         assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(true,
                 "The provider answered. The connection works.", null));
         assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(false,
-                "The provider did not answer.", "Provider answered with HTTP 401."));
+                "The provider gave no usable answer. Check the API key, model and address.", "Provider answered with HTTP 401."));
         assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(false,
-                "The provider did not answer.", AiGateway.PROVIDER_FAILED_ERROR));
+                "The provider gave no usable answer. Check the API key, model and address.", AiGateway.PROVIDER_FAILED_ERROR));
         verify(limiter, times(3)).checkAiConnectionTestAllowed(1L);
     }
 

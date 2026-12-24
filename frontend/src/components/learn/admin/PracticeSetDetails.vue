@@ -31,6 +31,12 @@
           <dd>{{ set.hskLevel ? t('hsk.number', { level: set.hskLevel }) : '—' }}</dd>
           <dt>{{ t(ITEM_LABEL_KEYS[set.type]) }}</dt>
           <dd>{{ set.type === 'TRACING' ? (set.strokeCount ?? 0) : set.items.length }}</dd>
+          <template v-if="set.type === 'TRACING'">
+            <dt>{{ t('adminLearning.faintCharacter') }}</dt>
+            <dd>
+              {{ t(set.stage === 'INDEPENDENT' ? 'adminLearning.faintAfterHint' : 'adminLearning.faintFromStart') }}
+            </dd>
+          </template>
           <!-- Nobody plays a draft: it has no "Played by" (A4.17). -->
           <template v-if="set.status !== 'DRAFT'">
             <dt>{{ t('adminLearning.playedBy') }}</dt>
@@ -56,6 +62,7 @@
     <template v-if="set && !loading && !error" #footer>
       <!-- By the buttons, not on the page under the drawer's scrim, nor below a long history. -->
       <p v-if="actionError" class="field-error" role="alert">{{ actionError }}</p>
+      <p class="overlay-done" role="status">{{ saved ? t('adminLearning.activitySaved') : '' }}</p>
       <button
         v-for="(action, index) in ACTIONS[set.status]"
         :key="action"
@@ -97,7 +104,8 @@ import { setStatusKey } from '@/utils/learnLabels'
 
 /**
  * A Practice set's details (A4.10, A4.17): its level and size, who played it once it was published, its history (what
- * happened, who and when), and what can be done with it now; an action on it that fails says so here.
+ * happened, who and when), and what can be done with it now. By its buttons it says that a save led here, or why an
+ * action on the set failed.
  */
 defineProps<{
   set: AdminPracticeSetDetail | null
@@ -107,6 +115,8 @@ defineProps<{
   busy: boolean
   /** Why the last action on this set failed. */
   actionError: string | null
+  /** The set was just saved in the editor. */
+  saved: boolean
 }>()
 const emit = defineEmits<{
   close: []

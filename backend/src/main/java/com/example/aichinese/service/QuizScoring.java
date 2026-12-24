@@ -10,6 +10,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
 import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
+import com.example.aichinese.entity.enums.LearnQuestionType;
+import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.service.learn.LearnAnswers;
 import com.example.aichinese.util.TextUtils;
 
@@ -17,7 +19,8 @@ import com.example.aichinese.util.TextUtils;
  * Server-side quiz scoring (FRLRN07). Option-based questions are scored by the chosen option
  * id against the single correct option (the answers of a question are all different).
  * Typed questions (FILL_BLANK, REARRANGE_SENTENCE) compare text as Learn and Practice do ({@link LearnAnswers}):
- * case, width, whitespace and punctuation are ignored, pinyin tones are not.
+ * case, width, whitespace and punctuation are ignored, pinyin tones are not. A built sentence is also right in another
+ * order that says the same, as it is there.
  */
 public final class QuizScoring {
 
@@ -60,7 +63,9 @@ public final class QuizScoring {
             String expected = TextUtils.normalizeAnswerText(question.getCorrectAnswerText());
             return !expected.isEmpty() && expected.equals(TextUtils.normalizeAnswerText(answerText));
         }
-        return LearnAnswers.matches(question.getCorrectAnswerText(), answerText);
+        LearnQuestionType type = question.getQuestionType() == QuizQuestionType.REARRANGE_SENTENCE
+                ? LearnQuestionType.TRANSLATE_BUILD : null;
+        return LearnAnswers.isCorrect(type, question.getCorrectAnswerText(), answerText);
     }
 
     /** Whole percentage rounded down, so 79.6 % never meets an "at least 80 %" rule (SDD 5.5). */

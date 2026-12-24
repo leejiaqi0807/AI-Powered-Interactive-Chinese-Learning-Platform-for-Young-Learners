@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { CurrentUserResponse } from '@/types/api'
 import { AUTH_INVALIDATED_EVENT, getAccessToken, getAuthSessionVersion, setAccessToken } from '@/api/http'
-import { setLocale } from '@/plugins/i18n'
+import { i18n, setLocale } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { storageKeys } from '@/utils/storage'
 
@@ -533,7 +533,7 @@ describe('auth operation ownership', () => {
     )
   })
 
-  it('ignores another tab’s announcement while signed out, mid sign-in, or when it cannot be read', async () => {
+  it('ends no session for an announcement heard while signed out, mid sign-in, or that cannot be read', async () => {
     const invalidated = vi.fn()
     await withAuthInvalidated(invalidated, async () => {
       const auth = useAuthStore()
@@ -552,6 +552,119 @@ describe('auth operation ownership', () => {
       auth.followOtherTabSession(null)
 
       expect(invalidated).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('with a sign-in in another tab while this one shows no account', () => {
+    /** Another tab signs an account in, or signs out (null), and this one hears of it. */
+    function hear(userId: number | null, at = 1): void {
+      const announcement = JSON.stringify({ userId, at })
+      window.localStorage.setItem(storageKeys.sessionOwner, announcement)
+      useAuthStore().followOtherTabSession(announcement)
+    }
+
+    /** A tab opened before that sign-in: its own check found no session. */
+    async function visitorTab() {
+      mocks.refresh.mockResolvedValueOnce(null)
+      const auth = useAuthStore()
+      await auth.bootstrap()
+      mocks.refresh.mockClear()
+      return auth
+    }
+
+    it('takes the session over with the next page, but not with one that decides for itself', async () => {
+      const auth = await visitorTab()
+      hear(studentUser.id)
+
+      await auth.bootstrap(false)
+      expect(mocks.refresh).not.toHaveBeenCalled()
+      expect(auth.signedInElsewhere).toBe(studentUser.id)
+
+      await Promise.all([auth.bootstrap(), auth.bootstrap()])
+      expect(mocks.refresh).toHaveBeenCalledOnce()
+      expect(auth.currentUser).toEqual(studentUser)
+      expect(auth.signedInElsewhere).toBeNull()
+    })
+
+    it('shows the interface in the language of the account it takes over', async () => {
+      const auth = await visitorTab()
+      i18n.global.locale.value = 'en'
+      hear(studentUser.id)
+      mocks.me.mockResolvedValueOnce({ ...studentUser, preferredLanguage: 'ms' })
+      await auth.bootstrap()
+      expect(i18n.global.locale.value).toBe('ms')
+    })
+
+    it('stays signed out when that sign-in has ended again, and asks the server about it once at most', async () => {
+      const auth = await visitorTab()
+      hear(studentUser.id)
+      hear(null, 2)
+      // A late event: the sign-out above has replaced it.
+      auth.followOtherTabSession(JSON.stringify({ userId: studentUser.id, at: 1 }))
+      await auth.bootstrap()
+      expect(mocks.refresh).not.toHaveBeenCalled()
+
+      hear(studentUser.id, 3)
+      mocks.refresh.mockResolvedValueOnce(null)
+      await auth.bootstrap()
+      await auth.bootstrap()
+      expect(mocks.refresh).toHaveBeenCalledOnce()
+      expect(auth.isAuthenticated).toBe(false)
+    })
+
+    it('drops a session that another tab signs out of while it is being restored', async () => {
+      const auth = await visitorTab()
+      const hydration = deferred<CurrentUserResponse>()
+      mocks.me.mockReturnValueOnce(hydration.promise)
+      hear(studentUser.id)
+      const restoring = auth.bootstrap()
+      await flushPromises()
+
+      hear(null, 2)
+      hydration.resolve(studentUser)
+      await restoring
+
+      expect(auth.isAuthenticated).toBe(false)
+      expect(getAccessToken()).toBeNull()
+    })
+
+    it('tries again with the next page when the connection was lost', async () => {
+      const auth = await visitorTab()
+      hear(studentUser.id)
+      mocks.refresh.mockRejectedValueOnce(new Error('offline'))
+
+      await expect(auth.bootstrap()).rejects.toThrow('offline')
+      await auth.bootstrap()
+
+      expect(auth.currentUser).toEqual(studentUser)
+    })
+
+    it.each([
+      ['refused', false],
+      ['accepted', true],
+    ])('leaves its own sign-in alone, and counts the other one only when this one is %s', async (_case, accepted) => {
+      const auth = await visitorTab()
+      const answer = deferred<{ token: string }>()
+      mocks.login.mockReturnValueOnce(answer.promise)
+      const signingIn = auth.login('lin@example.com', 'password', false).catch(() => undefined)
+      await flushPromises()
+
+      hear(studentUser.id)
+      await auth.bootstrap()
+      expect(mocks.refresh).not.toHaveBeenCalled()
+
+      const lin = { ...studentUser, id: 2, email: 'lin@example.com' }
+      if (accepted) {
+        mocks.me.mockResolvedValueOnce(lin)
+        answer.resolve({ token: 'own-token' })
+      } else {
+        answer.reject(new Error('wrong password'))
+      }
+      await signingIn
+      await auth.bootstrap()
+
+      expect(auth.currentUser).toEqual(accepted ? lin : studentUser)
+      expect(mocks.refresh).toHaveBeenCalledTimes(accepted ? 0 : 1)
     })
   })
 

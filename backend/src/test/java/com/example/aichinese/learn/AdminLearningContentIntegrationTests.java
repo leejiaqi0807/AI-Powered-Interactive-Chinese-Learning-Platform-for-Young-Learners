@@ -3,12 +3,16 @@ package com.example.aichinese.learn;
 import static com.example.aichinese.support.ConcurrentTransactions.readCommitted;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
+import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -18,8 +22,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,12 +34,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.entity.AuditLog;
+import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.PointsTransaction;
+import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.ContentStatus;
+import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.entity.enums.PublishStatus;
+import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearnUnitRepository;
 import com.example.aichinese.repository.PointsTransactionRepository;
 import com.example.aichinese.service.learn.LearnClock;
@@ -51,6 +62,9 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private LearnUnitRepository unitRepository;
+
+    @Autowired
+    private LearnLessonCompletionRepository completionRepository;
 
     @Autowired
     private PointsTransactionRepository pointsTransactionRepository;
@@ -100,6 +114,9 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(PATH + "/units/" + unitFour.getId(), admin))
                 .andExpect(jsonPath("$.data.unit.lessonCount").value(6))
                 .andExpect(jsonPath("$.data.unit.bonusCount").value(0));
+        // Learners are told about a minute a question, so the drawer says the same of the checkpoint's 10.
+        mockMvc.perform(api.authGet(PATH + "/units/" + units.get(9).getId(), admin))
+                .andExpect(jsonPath("$.data.lessons[?(@.kind == 'CHECKPOINT')].minutes").value(contains(10)));
 
         String student = api.registerStudent(uniqueEmail("admin-path-student"));
         try {
@@ -123,6 +140,117 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         } finally {
             mockMvc.perform(api.authPost(unitThreePath + "/publish", admin)).andExpect(status().isOk());
         }
+    }
+
+    /**
+     * A new unit comes before the next lesson of whoever is further on, and gives those who had finished the path
+     * something to do. To everybody else it comes in turn, and below the level a learner started at it is optional.
+     */
+    @Test
+    void aNewUnitIsAnnouncedToTheLearnersWhoDoItNext() throws Exception {
+        String admin = api.adminToken();
+        List<LearnUnit> units = unitRepository.findAllByOrderByPositionAsc();
+        // These units are still to come, so nobody has done their lessons.
+        jdbc.update("update learn_units set publish_status = 'DRAFT' where position in (4, 7, 12)");
+        Map<String, String> learners = new HashMap<>();
+        learners.put("before unit 7", learnerWhoFinished(stop -> number(stop) < 7));
+        learners.put("in unit 9", learnerWhoFinished(stop -> number(stop) == 9));
+        learners.put("in unit 9, started at HSK 3", learnerWhoFinished(stop -> number(stop) == 9));
+        // The checkpoint of HSK 1 is stored with unit 4 and comes after it.
+        learners.put("at the checkpoint", learnerWhoFinished(stop -> number(stop) < 4));
+        learners.put("past the checkpoint", learnerWhoFinished(stop -> number(stop) < 4
+                || number(stop) == 4 && stop.getLessonKind() == LearnLessonKind.CHECKPOINT));
+        learners.put("done but for unit 12", learnerWhoFinished(stop -> number(stop) < 12));
+        learners.put("one review short of that", learnerWhoFinished(stop -> number(stop) < 11
+                || number(stop) == 11 && stop.getLessonKind() != LearnLessonKind.REVIEW));
+        String startedHigher = learners.get("in unit 9, started at HSK 3");
+        api.startTravelPlan(api.login(startedHigher, USER_PASSWORD));
+        assertThat(jdbc.update("update learning_plans set path_start_level = 3 where student_id = ?",
+                studentProfile(startedHigher).getId())).isOne();
+        try {
+            publishFirst(admin, units.get(11));
+            assertThat(toldAbout(units.get(11), learners)).containsExactly("done but for unit 12");
+            publishFirst(admin, units.get(3));
+            assertThat(toldAbout(units.get(3), learners)).containsExactlyInAnyOrder("before unit 7", "in unit 9",
+                    "past the checkpoint", "done but for unit 12", "one review short of that");
+            publishFirst(admin, units.get(6));
+            assertThat(toldAbout(units.get(6), learners)).containsExactlyInAnyOrder("in unit 9", "done but for unit 12",
+                    "one review short of that");
+        } finally {
+            restoreUnits();
+        }
+    }
+
+    /** The unread notice comes and goes with the unit. Whoever has read of it or finished it is not told again. */
+    @Test
+    void aUnitIsAnnouncedToTheLearnersItHoldsUpWhileItIsPublished() throws Exception {
+        String admin = api.adminToken();
+        LearnUnit unit = unitRepository.findAllByOrderByPositionAsc().get(6);
+        String unitPath = PATH + "/units/" + unit.getId();
+        String learner = learnerWhoFinished(stop -> number(stop) == 9);
+        try {
+            publishFirst(admin, unit);
+            assertThat(notificationsOf(learner)).singleElement().satisfies(notice -> {
+                assertThat(notice.getTitle()).isEqualTo("New in Learn");
+                assertThat(notice.getMessage()).isEqualTo(
+                        "Unit 7 “Actions and experience” was added to your path. Finish it before you go on.");
+                assertThat(notice.getTargetPath()).isEqualTo("/student/learn");
+            });
+            mockMvc.perform(api.authPost(unitPath + "/unpublish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(learner)).isEmpty();
+            mockMvc.perform(api.authPost(unitPath + "/publish", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(learner)).hasSize(1);
+
+            jdbc.update("update notifications set notification_status = 'READ', read_at = now(6) where target_type = 'LEARN_UNIT'");
+            String finished = learnerWhoFinished(stop -> number(stop) == 7 || number(stop) == 9);
+            String late = learnerWhoFinished(stop -> number(stop) == 9);
+            for (String change : List.of("/unpublish", "/publish")) {
+                mockMvc.perform(api.authPost(unitPath + change, admin)).andExpect(status().isOk());
+            }
+            assertThat(notificationsOf(learner)).hasSize(1);
+            assertThat(notificationsOf(finished)).isEmpty();
+            assertThat(notificationsOf(late)).hasSize(1);
+        } finally {
+            restoreUnits();
+        }
+    }
+
+    private static int number(LearnLesson stop) {
+        return stop.getUnit().getPosition();
+    }
+
+    /** A learner who finished these stops of the path, apart from the optional bonus chests. */
+    private String learnerWhoFinished(Predicate<LearnLesson> finished) throws Exception {
+        String email = uniqueEmail("unit-news");
+        api.registerStudentAccount(email);
+        StudentProfile student = studentProfile(email);
+        completionRepository.saveAll(learnLessonRepository.findPathInOrder().stream()
+                .filter(stop -> stop.getLessonKind() == LearnLessonKind.CHECKPOINT
+                        || stop.getLessonKind() != LearnLessonKind.BONUS
+                        && stop.getUnit().getPublishStatus() == PublishStatus.PUBLISHED)
+                .filter(finished)
+                .map(stop -> completion(student, stop, LocalDateTime.now())).toList());
+        return email;
+    }
+
+    /** Publishes a unit that is a draft from the seed: the log knows nothing about it. */
+    private void publishFirst(String admin, LearnUnit unit) throws Exception {
+        jdbc.update("delete from audit_logs where target_type = 'LEARN_UNIT' and target_id = ?", unit.getId());
+        jdbc.update("update learn_units set publish_status = 'DRAFT' where id = ?", unit.getId());
+        mockMvc.perform(api.authPost(PATH + "/units/" + unit.getId() + "/publish", admin)).andExpect(status().isOk());
+    }
+
+    private List<String> toldAbout(LearnUnit unit, Map<String, String> learners) {
+        return learners.keySet().stream().filter(label -> notificationsOf(learners.get(label)).stream()
+                .anyMatch(notice -> "LEARN_UNIT".equals(notice.getTargetType()) && unit.getId().equals(notice.getTargetId())))
+                .toList();
+    }
+
+    /** As the seed leaves them: every unit is published but 7 and 8. */
+    private void restoreUnits() {
+        jdbc.update("update learn_units set publish_status = if(position in (7, 8), 'DRAFT', 'PUBLISHED')");
+        jdbc.update("delete from notifications where target_type = 'LEARN_UNIT'");
+        jdbc.update("delete from audit_logs where target_type = 'LEARN_UNIT'");
     }
 
     @Test
@@ -420,6 +548,46 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 "INTERMEDIATE EASY", "INTERMEDIATE MEDIUM", "INTERMEDIATE HARD");
         assertThat(shown.stream().distinct()).containsExactlyElementsOf(order);
         assertThat(shown).isSortedAccordingTo(Comparator.comparingInt(order::indexOf));
+    }
+
+    /** Many questions ask the same: the list and the log tell them apart by their Chinese, which also finds them. */
+    @Test
+    void questionsWithOnePromptAreFoundAndToldApartByTheirChinese() throws Exception {
+        String admin = api.adminToken();
+        String prompt = "Fill in the GAP " + uniqueSuffix();
+        Map<String, Object> written = new HashMap<>(publishedQuestion(prompt));
+        written.put("hanzi", "我 ＿＿ 喝茶。");
+        written.put("status", "DRAFT");
+        Map<String, Object> spoken = new HashMap<>(publishedQuestion(prompt));
+        spoken.put("skill", "LISTENING");
+        spoken.put("audioText", "早上好");
+        Long writtenId = api.id(mockMvc.perform(api.jsonPost(BANK, admin, written)).andExpect(status().isOk()).andReturn());
+        Long spokenId = api.id(mockMvc.perform(api.jsonPost(BANK, admin, spoken)).andExpect(status().isOk()).andReturn());
+        try {
+            JsonNode both = api.data(mockMvc.perform(api.authGet(BANK, admin).param("q", prompt.toLowerCase(Locale.ROOT)))
+                    .andExpect(status().isOk()).andReturn()).path("items");
+            assertThat(both.valueStream().map(row -> row.path("hanzi").asText("") + row.path("audioText").asText("")))
+                    .containsExactly("我 ＿＿ 喝茶。", "早上好");
+            mockMvc.perform(api.authGet(BANK, admin).param("q", prompt).param("status", "DRAFT"))
+                    .andExpect(jsonPath("$.data.totalItems").value(1))
+                    .andExpect(jsonPath("$.data.items[0].id").value(writtenId));
+            mockMvc.perform(api.authGet(BANK, admin).param("q", "＿＿ 喝茶").param("size", "100"))
+                    .andExpect(jsonPath("$.data.items[*].id").value(hasItem(writtenId.intValue())))
+                    .andExpect(jsonPath("$.data.items[*].id").value(not(hasItem(spokenId.intValue()))));
+            mockMvc.perform(api.authGet(BANK, admin).param("q", "早上好").param("size", "100"))
+                    .andExpect(jsonPath("$.data.items[*].id").value(hasItem(spokenId.intValue())));
+            mockMvc.perform(api.authGet(BANK, admin).param("status", "archived"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Unknown status."));
+
+            mockMvc.perform(api.authPost(BANK + "/" + writtenId + "/publish", admin)).andExpect(status().isOk());
+            assertThat(List.of(writtenId, spokenId)).extracting(id -> auditEntriesAbout("LEVEL_CHECK_QUESTION", id).getFirst())
+                    .extracting(AuditLog::getTargetLabel)
+                    .containsExactly(prompt + " · 我 ＿＿ 喝茶。", prompt + " · 早上好");
+        } finally {
+            deleteLevelCheckQuestion(writtenId);
+            deleteLevelCheckQuestion(spokenId);
+        }
     }
 
     @Test
@@ -831,8 +999,11 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     () -> assertThat(library.publish(admin, PracticeType.LISTENING, id, null).status())
                             .isEqualTo(ContentStatus.PUBLISHED),
                     LISTENING + "/" + id + "/publish", token, "This set is already published.");
+            // Sets of two types can share a title, so the entries name the type.
             assertThat(auditEntriesAbout(PracticeType.LISTENING.referenceType(), id))
-                    .extracting(AuditLog::getActionType).containsExactly("PRACTICE_SET_PUBLISH", "PRACTICE_SET_CREATE");
+                    .extracting(AuditLog::getActionType, AuditLog::getDescription)
+                    .containsExactly(tuple("PRACTICE_SET_PUBLISH", "Admin published a listening set."),
+                            tuple("PRACTICE_SET_CREATE", "Admin created a listening set as a draft."));
         } finally {
             deletePracticeSet(PracticeType.LISTENING, id);
         }
@@ -929,6 +1100,194 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         }
     }
 
+    /**
+     * The first item has a mistake in the word or its meaning, whichever the learner is asked, and is corrected. The second
+     * is replaced altogether, so what the learner missed there stays on the list.
+     */
+    @Test
+    void correctingEitherSideOfAnItemTakesItOffTheRevisionList() throws Exception {
+        assertOnlyTheReplacedItemStays(PracticeType.FLASHCARDS, "香蕉",
+                List.of(pair("平果", "apple"), pair("香蕉", "banana")), List.of(pair("苹果", "apple"), pair("牛奶", "milk")));
+        assertOnlyTheReplacedItemStays(PracticeType.MATCHING, "香蕉",
+                List.of(pair("平果", "apple"), pair("香蕉", "banana")), List.of(pair("苹果", "apple"), pair("牛奶", "milk")));
+        assertOnlyTheReplacedItemStays(PracticeType.TYPING, "香蕉",
+                List.of(pair("苹果", "pear"), pair("香蕉", "banana")), List.of(pair("苹果", "apple"), pair("牛奶", "milk")));
+        assertOnlyTheReplacedItemStays(PracticeType.DRAG_DROP, "我喝水",
+                List.of(pair("我 吃 苹果", "I drink an apple."), pair("我 喝 水", "I drink water.")),
+                List.of(pair("我 吃 苹果", "I eat an apple."), pair("他 喝 茶", "He drinks tea.")));
+        // In Listening the word can be read aloud, asked about and answered: with English answers or with Chinese ones.
+        assertOnlyTheReplacedItemStays(PracticeType.LISTENING, "What does 水 mean?",
+                List.of(heard("What does 平果 mean?", "平果", "apple", "banana"), heard("What does 水 mean?", "水", "water", "milk")),
+                List.of(heard("What does 苹果 mean?", "苹果", "apple", "banana"), heard("What does 饭 mean?", "饭", "rice", "tea")));
+        // Two slips put right in one save.
+        assertOnlyTheReplacedItemStays(PracticeType.LISTENING, "What does 水 mean?",
+                List.of(heard("Which fruit is it?", "平果", "平果", "香焦"), heard("What does 水 mean?", "水", "water", "milk")),
+                List.of(heard("Which fruit is it?", "苹果", "苹果", "香蕉"), heard("What does 饭 mean?", "饭", "rice", "tea")));
+        assertOnlyTheReplacedItemStays(PracticeType.LISTENING, "What does 水 mean?",
+                List.of(heard("Which fruit is it?", "平果", "平果", "香蕉"), heard("What does 水 mean?", "水", "water", "milk")),
+                List.of(heard("Which fruit is it?", "苹果", "苹果", "香蕉"), heard("What does 饭 mean?", "饭", "rice", "tea")));
+    }
+
+    /** What was put right beside the question and the answer reaches the learners who have the item waiting. */
+    @Test
+    void anItemThatStaysTheSameExerciseIsAskedInRevisionAsItIsNow() throws Exception {
+        for (PracticeType type : List.of(PracticeType.FLASHCARDS, PracticeType.MATCHING, PracticeType.TYPING)) {
+            withMissedSet(type, List.of(word("谢谢", "xièxiè", "thank you"), word("水", "shuǐ", "water")), (edit, revision) -> {
+                edit.save(List.of(word("谢谢", "xièxie", "thank you"), word("水", "shuǐ", "water")));
+                assertThat(revision.verdict("thank you", type == PracticeType.TYPING ? "谢谢" : "thank you").path("pinyin").asText())
+                        .isEqualTo("xièxie");
+                assertThat(revision.questions()).hasSize(2);
+            });
+        }
+        // The wording and a wrong answer of a listening question, both in one save.
+        withMissedSet(PracticeType.LISTENING, List.of(heard("Wat does it mean?", "谢谢", "thank you", "sory"),
+                heard("What does 水 mean?", "水", "water", "milk")), (edit, revision) -> {
+            edit.save(List.of(heard("What does it mean?", "谢谢", "thank you", "sorry"),
+                    heard("What does 水 mean?", "水", "water", "milk")));
+            JsonNode asked = revision.question("谢谢");
+            assertThat(asked.path("prompt").asText()).isEqualTo("What does it mean?");
+            assertThat(asked.path("options").findValuesAsText("text")).containsExactlyInAnyOrder("thank you", "sorry");
+        });
+        // The meanings of the other cards are the wrong answers of a card.
+        for (PracticeType type : List.of(PracticeType.FLASHCARDS, PracticeType.MATCHING)) {
+            withMissedSet(type, List.of(word("看", "kàn", "to look"), word("见", "jiàn", "to loook")), (edit, revision) -> {
+                edit.save(List.of(word("看", "kàn", "to look"), word("见", "jiàn", "to see")));
+                assertThat(revision.questions()).singleElement().satisfies(asked ->
+                        assertThat(asked.path("options").findValuesAsText("text")).containsExactlyInAnyOrder("to look", "to see"));
+            });
+        }
+    }
+
+    /** Splitting the tiles makes no other exercise, so the learner's item is still found by the correction after it. */
+    @Test
+    void aSentenceSplitIntoOtherTilesIsStillCorrectedLater() throws Exception {
+        var tea = word("他 喝 茶", "tā hē chá", "He drinks tea.");
+        withMissedSet(PracticeType.DRAG_DROP, List.of(word("我 九点 起床", "wǒ jiǔdiǎn qǐchuang", "I get up at nine."), tea),
+                (edit, revision) -> {
+                    edit.save(List.of(word("我 九 点 起床", "wǒ jiǔ diǎn qǐchuáng", "I get up at nine."), tea));
+                    assertThat(revision.question("I get up at nine.").path("tiles").valueStream().map(JsonNode::asText))
+                            .contains("九", "点").doesNotContain("九点");
+                    assertThat(revision.verdict("I get up at nine.", "我 九 点 起床").path("pinyin").asText())
+                            .isEqualTo("wǒ jiǔ diǎn qǐchuáng");
+
+                    edit.save(List.of(word("我 八 点 起床", "wǒ bā diǎn qǐchuáng", "I get up at nine."), tea));
+                    assertThat(revision.questions()).singleElement().satisfies(asked ->
+                            assertThat(asked.path("meaning").asText()).isEqualTo("He drinks tea."));
+                });
+    }
+
+    @FunctionalInterface
+    private interface EditSet {
+        void save(List<Map<String, Object>> items) throws Exception;
+    }
+
+    @FunctionalInterface
+    private interface RevisionSteps {
+        void run(EditSet edit, Revision revision) throws Exception;
+    }
+
+    /** The Revision list of one learner, as its session asks the items. */
+    private final class Revision {
+        private static final String REVIEW = "/api/v1/students/mistakes/review";
+        private final String student;
+
+        private Revision(String student) {
+            this.student = student;
+        }
+
+        List<JsonNode> questions() throws Exception {
+            return api.data(mockMvc.perform(api.authGet(REVIEW, student)).andReturn()).required("questions").valueStream().toList();
+        }
+
+        /** The item that shows this word, meaning or audio. */
+        JsonNode question(String shown) throws Exception {
+            return questions().stream().filter(asked -> Stream.of("hanzi", "meaning", "audioText")
+                    .anyMatch(field -> shown.equals(asked.path(field).asText()))
+                    || asked.path("options").findValuesAsText("text").contains(shown)).findFirst().orElseThrow();
+        }
+
+        JsonNode verdict(String shown, String answer) throws Exception {
+            JsonNode result = api.data(mockMvc.perform(api.jsonPost(REVIEW + "/check", student,
+                    Map.of("questionId", question(shown).required("id").asLong(), "answer", answer))).andReturn());
+            assertThat(result.path("correct").asBoolean()).isTrue();
+            return result;
+        }
+    }
+
+    /** A learner misses every item of a published set; the steps edit it and look at the learner's Revision list. */
+    private void withMissedSet(PracticeType type, List<Map<String, Object>> items, RevisionSteps steps) throws Exception {
+        String admin = api.adminToken();
+        String student = api.registerStudent(uniqueEmail("library-corrected"));
+        String library = LIBRARY + "/" + type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        String title = "Corrected " + uniqueSuffix();
+        Long id = api.id(mockMvc.perform(api.jsonPost(library, admin, Map.of("title", title, "hskLevel", 1, "items", items)))
+                .andExpect(status().isOk()).andReturn());
+        try {
+            mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
+            missEveryItem(type, title, id, student);
+            steps.run(edited -> mockMvc.perform(api.jsonPut(library + "/" + id, admin,
+                    Map.of("title", title, "hskLevel", 1, "items", edited))).andExpect(status().isOk()), new Revision(student));
+        } finally {
+            deletePracticeSet(type, id);
+        }
+    }
+
+    private static Map<String, Object> word(String hanzi, String pinyin, String meaning) {
+        return Map.of("hanzi", hanzi, "pinyin", pinyin, "meaning", meaning, "distractors", "山 川");
+    }
+
+    private static Map<String, Object> pair(String hanzi, String meaning) {
+        return word(hanzi, "pīnyīn", meaning);
+    }
+
+    private static Map<String, Object> heard(String prompt, String audio, String right, String wrong) {
+        return Map.of("prompt", prompt, "audioText", audio, "correctIndex", 0,
+                "options", List.of(Map.of("text", right), Map.of("text", wrong)));
+    }
+
+    /** A learner misses every item of a published set, which is then edited; {@code left} is the word or question that waits. */
+    private void assertOnlyTheReplacedItemStays(PracticeType type, String left, List<Map<String, Object>> items,
+            List<Map<String, Object>> edited) throws Exception {
+        String admin = api.adminToken();
+        String student = api.registerStudent(uniqueEmail("library-misspelt"));
+        String slug = type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        String library = LIBRARY + "/" + slug;
+        String title = "Misspelt " + uniqueSuffix();
+        Long id = api.id(mockMvc.perform(api.jsonPost(library, admin, Map.of("title", title, "hskLevel", 1, "items", items)))
+                .andExpect(status().isOk()).andReturn());
+        try {
+            mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
+            missEveryItem(type, title, id, student);
+            mockMvc.perform(api.authGet("/api/v1/students/mistakes", student)).andExpect(jsonPath("$.data.practice").value(2));
+
+            mockMvc.perform(api.jsonPut(library + "/" + id, admin, Map.of("title", title, "hskLevel", 1, "items", edited)))
+                    .andExpect(status().isOk());
+
+            JsonNode waiting = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes", student)).andReturn())
+                    .requiredAt("/page/items");
+            assertThat(waiting).as(slug).hasSize(1);
+            assertThat(waiting.get(0).required(type == PracticeType.LISTENING ? "prompt" : "hanzi").asText()).isEqualTo(left);
+        } finally {
+            deletePracticeSet(type, id);
+        }
+    }
+
+    private void missEveryItem(PracticeType type, String title, Long id, String student) throws Exception {
+        String play = "/api/v1/students/practice/" + type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-') + "/sets/" + id;
+        var items = practiceCatalog.content(practiceSet(type, title)).items();
+        if (type == PracticeType.FLASHCARDS) {
+            mockMvc.perform(api.jsonPost(play + "/complete", student, Map.of("answers", items.stream()
+                            .map(card -> Map.of("itemKey", card.key(), "answer", "STILL_LEARNING")).toList())))
+                    .andExpect(status().isOk());
+            return;
+        }
+        for (var item : items) {
+            String wrong = type == PracticeType.DRAG_DROP ? "我" : wrongOption(item);
+            mockMvc.perform(api.jsonPost(play + "/check", student, Map.of("itemKey", item.key(), "answer", wrong)))
+                    .andExpect(jsonPath("$.data.correct").value(false));
+        }
+    }
+
     /** "New in Practice" goes to the learners who earned XP in the last 30 days, today included. */
     @Test
     void newInPracticeGoesToTheLearnersWhoEarnedXpInTheLast30Days() throws Exception {
@@ -947,6 +1306,9 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
 
         String setPath = LISTENING + "/" + id;
         try {
+            // A draft put away and fetched back is still new when it goes live.
+            mockMvc.perform(api.authPost(setPath + "/archive", admin)).andExpect(status().isOk());
+            mockMvc.perform(api.authPost(setPath + "/restore", admin)).andExpect(status().isOk());
             mockMvc.perform(api.authPost(setPath + "/publish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
@@ -960,6 +1322,15 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authPost(setPath + "/publish", admin)).andExpect(status().isOk());
             assertThat(notificationsOf(recent)).hasSize(1);
             assertThat(notificationsOf(lapsed)).isEmpty();
+            // Archiving it at once takes the publication back too, whether it is undone or restored and published.
+            for (List<String> way : List.of(List.of("unarchive"), List.of("restore", "publish"))) {
+                mockMvc.perform(api.authPost(setPath + "/archive", admin)).andExpect(status().isOk());
+                assertThat(notificationsOf(recent)).isEmpty();
+                for (String step : way) {
+                    mockMvc.perform(api.authPost(setPath + "/" + step, admin)).andExpect(status().isOk());
+                }
+                assertThat(notificationsOf(recent)).hasSize(1);
+            }
             // Whoever has read of it already is not told a second time.
             jdbc.update("update notifications set notification_status = 'READ', read_at = now(6)"
                     + " where target_type = ? and target_id = ?", PracticeType.LISTENING.referenceType(), id);
@@ -975,6 +1346,15 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             assertThat(notificationsOf(recent)).hasSize(1);
             mockMvc.perform(api.authPost(setPath + "/publish", admin)).andExpect(status().isOk());
             assertThat(notificationsOf(recent)).hasSize(1);
+
+            // An archived set opens no more, so an unread notice goes with it. The Undo of Archive is no news either.
+            jdbc.update("update notifications set notification_status = 'UNREAD', read_at = null"
+                    + " where target_type = ? and target_id = ?", PracticeType.LISTENING.referenceType(), id);
+            mockMvc.perform(api.authPost(setPath + "/archive", admin)).andExpect(status().isOk());
+            assertThat(notificationsOf(recent)).isEmpty();
+            mockMvc.perform(api.authPost(setPath + "/unarchive", admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("PUBLISHED"));
+            assertThat(notificationsOf(recent)).isEmpty();
             jdbc.update("delete from notifications where notification_type = 'NEW_PRACTICE_SET' and target_type = ? and target_id = ?",
                     PracticeType.LISTENING.referenceType(), id);
             mockMvc.perform(api.authPost(setPath + "/unpublish", admin)).andExpect(status().isOk());

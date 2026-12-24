@@ -16,6 +16,7 @@ export const lessonEditorMessages = {
       publishedMeta: '{unit} · learners keep seeing the published version until you publish your edits',
       classArchived: 'The class is archived. Restore it on the class page to edit this lesson.',
       archived: 'This lesson is archived. Learners can’t open it.',
+      classFull: 'This class already has 6 published lessons. Archive one before you publish this lesson.',
     },
     tabsLabel: 'Lesson sections',
     tabs: { content: 'Content', quiz: 'Quiz', preview: 'Preview' },
@@ -42,7 +43,7 @@ export const lessonEditorMessages = {
       removeKeep: 'Keep video',
       replace: 'Replace video',
       add: 'Add a video',
-      fileHint: 'MP4, WebM or MOV · up to {max}',
+      fileHint: 'MP4, WebM or MOV · up to {max}. Learners see the file name as the video’s title.',
       uploading: 'Uploading…',
       saved: 'Video saved.',
       removed: 'Video removed.',
@@ -71,13 +72,17 @@ export const lessonEditorMessages = {
       checkAiDrafts:
         'Check the AI draft (question {numbers}) before you publish: Keep it or Edit it. | Check the AI drafts (questions {numbers}) before you publish: Keep or Edit each one.',
       needsPinyin: 'To publish, add pinyin to every new word.',
+      phrasesIncomplete: 'To publish, finish every key phrase: Chinese, pinyin and meaning.',
       nothingNew: 'No changes to publish.',
+      correctionsWaiting: 'No changes to publish. The Quiz tab says how to use your question changes.',
       readOnlyClassArchived: 'Read-only while the class is archived',
       readOnlyArchived: 'Read-only: this lesson is archived',
       saveDraft: 'Save draft',
     },
     saved: 'Draft saved.',
     concurrentEdit: 'This lesson has changed. Copy your edits before reloading the page.',
+    changedElsewhere:
+      'This lesson was changed in another tab or by another admin. You see the latest version now. Check it, then try again.',
     reviewBeforePublishing: 'Review the latest lesson before publishing.',
     savedUnitMoved: 'Lesson moved to the new unit.',
     savedWithUnitMove: 'Draft saved. The lesson’s unit updated live.',
@@ -113,7 +118,8 @@ export const lessonEditorMessages = {
       questions: 'Questions',
       locked: 'Learners have taken this quiz, so its questions are locked to keep their results true.',
       lockedCorrect:
-        'Learners have taken this quiz, so its questions are locked to keep their results true. To correct one, copy the lesson: the copy follows it in the unit. Fix and publish the copy, then archive this lesson, or archive it first if the class already has 6 published lessons.',
+        'Learners have taken this quiz, so its questions are locked to keep their results true. To correct one, copy the lesson: the copy follows it in the unit. Fix and publish the copy, then archive this lesson, or archive it first if the class already has 6 published lessons. Learners who finished this lesson will have the copy to do as a new lesson.',
+      correctionsWaiting: 'The question changes you saved before are not live. The copy will have them.',
       openAnswers: 'Publishing clears saved answers only for questions you change or remove.',
       addQuestion: 'Add question',
       keep: 'Keep',
@@ -123,6 +129,7 @@ export const lessonEditorMessages = {
       deleteLabel: 'Delete question {number}',
       answer: 'Answer: {answer}',
       audio: 'Audio: {file}',
+      image: 'Picture: {file}',
       explanation: 'Explanation: {text}',
       emptyTitle: 'Add your first question',
       emptyMessage: 'A lesson quiz has {questions} questions, each with a correct answer.',
@@ -181,6 +188,8 @@ export const lessonEditorMessages = {
       wrong: 'Wrong',
       feedbackLabel: 'Feedback for answer {number}',
       correctAnswer: 'Right answer',
+      orderHint:
+        'The word order you enter counts as right. A time such as 明天, 星期六 or 九点 may also stand before or after 我, 你, 他 or another pronoun (九点我起床 for 我九点起床). Choose a sentence with no other natural order.',
       explanation: 'Explanation',
       explanationHint: 'Shown with the result, so learners learn from a wrong answer.',
       hint: 'Hint (optional)',
@@ -191,6 +200,8 @@ export const lessonEditorMessages = {
       saved: 'Question saved.',
       deleted: 'Question {number} deleted.',
       error: 'The question could not be saved.',
+      locked:
+        'Learners have just taken this quiz, so its questions are locked. Copy your text and close this window, then use “Copy as a new draft”.',
       true: 'True',
       false: 'False',
     },
@@ -220,7 +231,7 @@ export const lessonEditorMessages = {
       error: 'The lesson could not be published.',
       questionsLockedTitle: 'Your question changes weren’t published.',
       questionsLocked:
-        'Learners took this quiz first, so its questions are now locked. Any other changes are live. To correct a question, open the Quiz tab and copy the lesson as a new draft.',
+        'Learners took this quiz first, so its questions are now locked. Any other changes are live. Your question changes are kept: to use them, open the Quiz tab and copy the lesson as a new draft.',
     },
     discard: {
       title: 'Discard your changes?',
@@ -231,7 +242,8 @@ export const lessonEditorMessages = {
       error: 'The changes could not be discarded.',
     },
     archive: {
-      message: 'Learners can’t open it any more, though their progress is kept. You can restore it later.',
+      message:
+        'Learners can’t open it any more and it no longer counts in the class. Their results are kept. You can restore it later.',
       draftMessage: 'Learners can’t see this draft now. You can restore it later.',
       unsavedNote: 'Your unsaved edits on this page will be discarded.',
       messageWithUnsaved: '{message} {unsaved}',
@@ -239,6 +251,7 @@ export const lessonEditorMessages = {
       keep: 'Keep lesson',
       done: 'Lesson archived.',
       error: 'The lesson could not be archived.',
+      restoredPublished: 'Lesson restored as it was published. Your changes still wait for Publish.',
       restoreError: 'The lesson could not be restored.',
     },
     leave: {
@@ -262,6 +275,8 @@ export const lessonEditorMessages = {
       publishedMeta: '{unit} · pelajar terus melihat versi yang diterbitkan sehingga anda menerbitkan suntingan anda',
       classArchived: 'Kelas ini diarkibkan. Pulihkannya di halaman kelas untuk menyunting pelajaran ini.',
       archived: 'Pelajaran ini diarkibkan. Pelajar tidak boleh membukanya.',
+      classFull:
+        'Kelas ini sudah mempunyai 6 pelajaran yang diterbitkan. Arkibkan satu sebelum menerbitkan pelajaran ini.',
     },
     tabsLabel: 'Bahagian pelajaran',
     tabs: { content: 'Kandungan', quiz: 'Kuiz', preview: 'Pratonton' },
@@ -290,7 +305,7 @@ export const lessonEditorMessages = {
       removeKeep: 'Kekalkan video',
       replace: 'Ganti video',
       add: 'Tambah video',
-      fileHint: 'MP4, WebM atau MOV · sehingga {max}',
+      fileHint: 'MP4, WebM atau MOV · sehingga {max}. Pelajar melihat nama fail sebagai tajuk video.',
       uploading: 'Memuat naik…',
       saved: 'Video disimpan.',
       removed: 'Video dibuang.',
@@ -318,13 +333,18 @@ export const lessonEditorMessages = {
       checkAiDrafts:
         'Semak draf AI (soalan {numbers}) sebelum anda menerbitkan: Kekalkan atau Suntingnya. | Semak draf AI (soalan {numbers}) sebelum anda menerbitkan: Kekalkan atau Sunting setiap satu.',
       needsPinyin: 'Untuk menerbitkan, tambah pinyin pada setiap perkataan baharu.',
+      phrasesIncomplete: 'Untuk menerbitkan, lengkapkan setiap frasa utama: Bahasa Cina, pinyin dan maksud.',
       nothingNew: 'Tiada perubahan untuk diterbitkan.',
+      correctionsWaiting:
+        'Tiada perubahan untuk diterbitkan. Tab Kuiz menerangkan cara menggunakan perubahan soalan anda.',
       readOnlyClassArchived: 'Baca sahaja semasa kelas diarkibkan',
       readOnlyArchived: 'Baca sahaja: pelajaran ini diarkibkan',
       saveDraft: 'Simpan draf',
     },
     saved: 'Draf disimpan.',
     concurrentEdit: 'Pelajaran ini telah berubah. Salin suntingan anda sebelum memuat semula halaman.',
+    changedElsewhere:
+      'Pelajaran ini telah diubah dalam tab lain atau oleh pentadbir lain. Versi terkini dipaparkan sekarang. Semak, kemudian cuba lagi.',
     reviewBeforePublishing: 'Semak pelajaran terkini sebelum menerbitkannya.',
     savedUnitMoved: 'Pelajaran dipindahkan ke unit baharu.',
     savedWithUnitMove: 'Draf disimpan. Unit pelajaran dikemas kini serta-merta.',
@@ -360,7 +380,9 @@ export const lessonEditorMessages = {
       questions: 'Soalan',
       locked: 'Pelajar telah mengambil kuiz ini, jadi soalannya dikunci supaya keputusan mereka kekal tepat.',
       lockedCorrect:
-        'Pelajar telah mengambil kuiz ini, jadi soalannya dikunci supaya keputusan mereka kekal tepat. Untuk membetulkan soalan, salin pelajaran ini: salinannya berada selepas pelajaran ini dalam unit. Betulkan dan terbitkan salinan itu, kemudian arkibkan pelajaran ini, atau arkibkannya dahulu jika kelas sudah mempunyai 6 pelajaran yang diterbitkan.',
+        'Pelajar telah mengambil kuiz ini, jadi soalannya dikunci supaya keputusan mereka kekal tepat. Untuk membetulkan soalan, salin pelajaran ini: salinannya berada selepas pelajaran ini dalam unit. Betulkan dan terbitkan salinan itu, kemudian arkibkan pelajaran ini, atau arkibkannya dahulu jika kelas sudah mempunyai 6 pelajaran yang diterbitkan. Pelajar yang telah menamatkan pelajaran ini perlu membuat salinan itu sebagai pelajaran baharu.',
+      correctionsWaiting:
+        'Perubahan soalan yang anda simpan sebelum ini tidak diterbitkan. Salinan itu akan mengandunginya.',
       openAnswers:
         'Apabila diterbitkan, hanya jawapan tersimpan bagi soalan yang diubah atau dipadam akan dikosongkan.',
       addQuestion: 'Tambah soalan',
@@ -371,6 +393,7 @@ export const lessonEditorMessages = {
       deleteLabel: 'Padam soalan {number}',
       answer: 'Jawapan: {answer}',
       audio: 'Audio: {file}',
+      image: 'Gambar: {file}',
       explanation: 'Penerangan: {text}',
       emptyTitle: 'Tambah soalan pertama anda',
       emptyMessage: 'Kuiz pelajaran mempunyai {questions} soalan, setiap satu dengan jawapan betul.',
@@ -429,6 +452,8 @@ export const lessonEditorMessages = {
       wrong: 'Salah',
       feedbackLabel: 'Maklum balas untuk jawapan {number}',
       correctAnswer: 'Jawapan betul',
+      orderHint:
+        'Susunan yang anda masukkan dikira betul. Masa seperti 明天, 星期六 atau 九点 juga boleh berada sebelum atau selepas 我, 你, 他 atau kata ganti nama lain (九点我起床 bagi 我九点起床). Pilih ayat yang tiada susunan lain yang lazim.',
       explanation: 'Penerangan',
       explanationHint: 'Ditunjukkan bersama keputusan supaya pelajar belajar daripada jawapan salah.',
       hint: 'Petunjuk (pilihan)',
@@ -439,6 +464,8 @@ export const lessonEditorMessages = {
       saved: 'Soalan disimpan.',
       deleted: 'Soalan {number} dipadam.',
       error: 'Soalan tidak dapat disimpan.',
+      locked:
+        'Pelajar baru sahaja mengambil kuiz ini, jadi soalannya dikunci. Salin teks anda dan tutup tetingkap ini, kemudian gunakan “Salin sebagai draf baharu”.',
       true: 'Betul',
       false: 'Salah',
     },
@@ -468,7 +495,7 @@ export const lessonEditorMessages = {
       error: 'Pelajaran tidak dapat diterbitkan.',
       questionsLockedTitle: 'Perubahan soalan anda tidak diterbitkan.',
       questionsLocked:
-        'Pelajar telah mengambil kuiz ini terlebih dahulu, jadi soalannya kini dikunci. Perubahan lain telah diterbitkan. Untuk membetulkan soalan, buka tab Kuiz dan salin pelajaran sebagai draf baharu.',
+        'Pelajar telah mengambil kuiz ini terlebih dahulu, jadi soalannya kini dikunci. Perubahan lain telah diterbitkan. Perubahan soalan anda disimpan: untuk menggunakannya, buka tab Kuiz dan salin pelajaran sebagai draf baharu.',
     },
     discard: {
       title: 'Buang perubahan anda?',
@@ -481,7 +508,7 @@ export const lessonEditorMessages = {
     },
     archive: {
       message:
-        'Pelajar tidak boleh membukanya lagi, tetapi kemajuan mereka disimpan. Anda boleh memulihkannya kemudian.',
+        'Pelajar tidak boleh membukanya lagi dan ia tidak lagi dikira dalam kelas. Keputusan mereka disimpan. Anda boleh memulihkannya kemudian.',
       draftMessage: 'Pelajar tidak dapat melihat draf ini sekarang. Anda boleh memulihkannya kemudian.',
       unsavedNote: 'Suntingan yang belum disimpan pada halaman ini akan dibuang.',
       messageWithUnsaved: '{message} {unsaved}',
@@ -489,6 +516,8 @@ export const lessonEditorMessages = {
       keep: 'Kekalkan pelajaran',
       done: 'Pelajaran diarkibkan.',
       error: 'Pelajaran tidak dapat diarkibkan.',
+      restoredPublished:
+        'Pelajaran dipulihkan seperti yang diterbitkan. Perubahan anda masih menunggu untuk diterbitkan.',
       restoreError: 'Pelajaran tidak dapat dipulihkan.',
     },
     leave: {
@@ -513,6 +542,7 @@ export const lessonEditorMessages = {
       publishedMeta: '{unit} · 你发布修改之前，学习者看到的仍是已发布的版本',
       classArchived: '课堂已归档。在课堂页面恢复课堂后才能编辑这节课时。',
       archived: '这节课时已归档，学习者无法打开。',
+      classFull: '这个课堂已有 6 个已发布课时。请先归档一个，再发布这节课时。',
     },
     tabsLabel: '课时分区',
     tabs: { content: '内容', quiz: '测验', preview: '预览' },
@@ -539,7 +569,7 @@ export const lessonEditorMessages = {
       removeKeep: '保留视频',
       replace: '更换视频',
       add: '添加视频',
-      fileHint: 'MP4、WebM 或 MOV · 最大 {max}',
+      fileHint: 'MP4、WebM 或 MOV · 最大 {max}。学习者看到的视频标题就是文件名。',
       uploading: '正在上传…',
       saved: '视频已保存。',
       removed: '视频已移除。',
@@ -565,13 +595,16 @@ export const lessonEditorMessages = {
       questionsOver: '删除 {count} 道题才能发布。课时测验正好有 {total} 道题。',
       checkAiDrafts: '发布前请检查 AI 草稿（第 {numbers} 题）：保留或编辑。',
       needsPinyin: '要发布，请为每个新词添加拼音。',
+      phrasesIncomplete: '要发布，请补全每个重点短语的中文、拼音和释义。',
       nothingNew: '没有需要发布的修改。',
+      correctionsWaiting: '没有需要发布的修改。“测验”页说明了如何使用你对题目的修改。',
       readOnlyClassArchived: '课堂已归档，只能查看',
       readOnlyArchived: '这节课时已归档，只能查看',
       saveDraft: '保存草稿',
     },
     saved: '草稿已保存。',
     concurrentEdit: '课时已更改。请先复制你的修改，再刷新页面。',
+    changedElsewhere: '这节课时已在其他标签页或由其他管理员修改。现在显示的是最新版本，请核对后重试。',
     reviewBeforePublishing: '请核对最新课时内容后再发布。',
     savedUnitMoved: '课时已移动到新单元。',
     savedWithUnitMove: '草稿已保存，所属单元已立即更新。',
@@ -607,7 +640,8 @@ export const lessonEditorMessages = {
       questions: '题目',
       locked: '已有学习者做过这份测验，题目已锁定，以保证成绩准确。',
       lockedCorrect:
-        '已有学习者做过这份测验，题目已锁定，以保证成绩准确。如需更正题目，请复制本课时，副本会排在本课时之后。修改并发布副本后，再归档本课时；如果课堂已有 6 个已发布课时，请先归档本课时。',
+        '已有学习者做过这份测验，题目已锁定，以保证成绩准确。如需更正题目，请复制本课时，副本会排在本课时之后。修改并发布副本后，再归档本课时；如果课堂已有 6 个已发布课时，请先归档本课时。已完成本课时的学习者需要把副本当作新课时来学。',
+      correctionsWaiting: '你之前保存的题目修改没有发布，副本会包含这些修改。',
       openAnswers: '发布后，仅清除被修改或删除题目的未交卷答案。',
       addQuestion: '添加题目',
       keep: '保留',
@@ -617,6 +651,7 @@ export const lessonEditorMessages = {
       deleteLabel: '删除第 {number} 题',
       answer: '答案：{answer}',
       audio: '音频：{file}',
+      image: '图片：{file}',
       explanation: '解析：{text}',
       emptyTitle: '添加第一道题',
       emptyMessage: '课时测验有 {questions} 道题，每题都有正确答案。',
@@ -673,6 +708,8 @@ export const lessonEditorMessages = {
       wrong: '错误',
       feedbackLabel: '答案 {number} 的反馈',
       correctAnswer: '正确答案',
+      orderHint:
+        '你输入的语序算对；“明天”“星期六”“九点”这类时间放在“我”“你”“他”等代词之前或之后也都算对（例如“我九点起床”和“九点我起床”）。请选择没有其他自然语序的句子。',
       explanation: '解析',
       explanationHint: '与成绩一起显示，帮助学习者从错题中学习。',
       hint: '提示（可选）',
@@ -683,6 +720,7 @@ export const lessonEditorMessages = {
       saved: '题目已保存。',
       deleted: '第 {number} 题已删除。',
       error: '无法保存题目。',
+      locked: '刚刚有学习者做了这份测验，题目已锁定。请先复制你输入的内容并关闭此窗口，再使用“复制为新草稿”。',
       true: '对',
       false: '错',
     },
@@ -712,7 +750,7 @@ export const lessonEditorMessages = {
       error: '无法发布课时。',
       questionsLockedTitle: '题目的修改没有发布。',
       questionsLocked:
-        '已有学习者先完成了这个测验，题目已锁定。其他修改已经发布。要更正题目，请在“测验”页将课时复制为新草稿。',
+        '已有学习者先完成了这个测验，题目已锁定。其他修改已经发布。你对题目的修改仍然保留：如需使用，请在“测验”页将课时复制为新草稿。',
     },
     discard: {
       title: '放弃你的修改？',
@@ -723,7 +761,7 @@ export const lessonEditorMessages = {
       error: '无法放弃修改。',
     },
     archive: {
-      message: '学习者将无法再打开这节课时，但已有进度会保留。你之后可以恢复它。',
+      message: '学习者将无法再打开这节课时，它也不再计入课堂进度。学习者的成绩会保留。你之后可以恢复它。',
       draftMessage: '学习者目前看不到这份草稿。你之后可以恢复它。',
       unsavedNote: '当前页面尚未保存的修改将被放弃。',
       messageWithUnsaved: '{message}{unsaved}',
@@ -731,6 +769,7 @@ export const lessonEditorMessages = {
       keep: '保留课时',
       done: '课时已归档。',
       error: '无法归档课时。',
+      restoredPublished: '课时已按发布时的版本恢复，你的修改仍等待发布。',
       restoreError: '无法恢复课时。',
     },
     leave: {

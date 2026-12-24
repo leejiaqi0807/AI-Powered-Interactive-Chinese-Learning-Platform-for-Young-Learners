@@ -18,8 +18,23 @@
       spacious
       :title="t('account.loadErrorTitle')"
       :message="error"
-      @retry="reloadAll"
-    />
+    >
+      <!-- No other page of the workspace offers this, and it needs no settings: the session ends here in any case. -->
+      <template #actions>
+        <button class="btn btn-primary" type="button" @click="reloadAll">{{ t('common.retry') }}</button>
+        <button
+          class="btn btn-secondary"
+          type="button"
+          :disabled="signingOut"
+          :aria-busy="signingOut"
+          data-testid="account-sign-out"
+          @click="signOut('/')"
+        >
+          <IconGlyph name="logout" :size="16" />
+          {{ t('account.signOut') }}
+        </button>
+      </template>
+    </StatePanel>
 
     <template v-else>
       <div class="account-layout">
@@ -196,7 +211,9 @@
               <li>
                 <span class="row-list-copy">
                   <span class="row-list-title">{{ t('account.securityTitle') }}</span>
-                  <span class="row-list-meta">{{ t('account.securityHint') }}</span>
+                  <span class="row-list-meta">{{
+                    t(isLearner ? 'account.securityHintLearner' : 'account.securityHint')
+                  }}</span>
                 </span>
                 <span class="tag">{{
                   t(settings.emailDeliveryAvailable ? 'account.alwaysOn' : 'account.deliveryPaused')
@@ -238,7 +255,7 @@
                 :disabled="signingOut"
                 :aria-busy="signingOut"
                 data-testid="account-sign-out"
-                @click="signOut('/')"
+                @click="profileChanged ? askToLeave(() => void signOut('/')) : signOut('/')"
               >
                 <IconGlyph name="logout" :size="16" />
                 {{ t('account.signOut') }}
@@ -292,12 +309,13 @@
       :current-email="settings.email"
       @close="deleteDialogOpen = false"
     />
+    <ConfirmDialog v-bind="leaveDialog" :message="t('account.leaveMessage')" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, shallowRef, toRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { xpApi } from '@/api/learn'
@@ -306,10 +324,12 @@ import AccountDeleteDialog from '@/components/account/AccountDeleteDialog.vue'
 import AccountEmailChangeDialog from '@/components/account/AccountEmailChangeDialog.vue'
 import AccountPasswordCard from '@/components/account/AccountPasswordCard.vue'
 import AppToast from '@/components/common/AppToast.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import HintSettingsCard from '@/components/learn/HintSettingsCard.vue'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useGoalRewardText } from '@/composables/useGoalRewardText'
@@ -473,6 +493,13 @@ const goalToSave = computed(() => {
     : null
 })
 const profileChanged = computed(() => nameToSave.value !== null || goalToSave.value !== null)
+// The switches and hint settings below save at once, so a chosen goal looks saved too. Without a session there is
+// nothing left to save.
+const pageName = useRoute().name
+const { leaveDialog, askToLeave, trackSave } = useEditorLeaveGuard(
+  (target) => target.name === pageName,
+  computed(() => profileChanged.value && auth.isAuthenticated),
+)
 const profileFeedback = computed(() => {
   const { name, goal } = profileResult.value
   if ((!name || name.status === 'saved') && (!goal || goal.status === 'saved')) return []
@@ -514,6 +541,7 @@ async function saveDailyGoal(version: number, requested: number): Promise<DailyG
   return goal
 }
 
+/** Whoever opens another page meanwhile waits for the save, and stays when it failed. */
 async function saveProfile(): Promise<void> {
   if (changingPassword.value || savingProfile.value) return
   if (!checkName()) {
@@ -521,10 +549,13 @@ async function saveProfile(): Promise<void> {
     document.getElementById('account-name')?.focus()
     return
   }
+  if (profileChanged.value) await trackSave(writeProfile())
+}
 
+/** False when something is still to save. The end of the session, or of the page, leaves nothing to wait for. */
+async function writeProfile(): Promise<boolean> {
   const name = nameToSave.value
   const goal = goalToSave.value
-  if (!profileChanged.value) return
   if (!toastAction.value) hideToast()
   savingProfile.value = true
   const version = getAuthSessionVersion()
@@ -534,19 +565,19 @@ async function saveProfile(): Promise<void> {
     goal === null ? undefined : saveDailyGoal(version, goal),
   ])
   if (!isUnmounted()) savingProfile.value = false
-  if (!canUpdatePage(version)) return
+  if (!canUpdatePage(version)) return true
   const change = goalResult.status === 'fulfilled' ? goalResult.value : undefined
   profileResult.value = {
     name: name === null ? undefined : fieldResult(nameResult, profileResult.value.name),
     goal: goal === null ? undefined : fieldResult(goalResult, profileResult.value.goal, change),
   }
-  if (!profileFeedback.value.length && !profileChanged.value) {
-    showToast(withRewards(t('account.changesSaved'), change))
-  }
-  await restoreFocusIfDropped(
+  const saved = !profileFeedback.value.length && !profileChanged.value
+  if (saved) showToast(withRewards(t('account.changesSaved'), change))
+  void restoreFocusIfDropped(
     () => (saveProfileButton.value?.disabled ? document.getElementById('account-name') : saveProfileButton.value),
     () => canUpdatePage(version),
   )
+  return saved
 }
 
 // The admin's daily summary

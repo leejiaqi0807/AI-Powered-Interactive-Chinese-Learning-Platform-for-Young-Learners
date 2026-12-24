@@ -141,7 +141,7 @@ class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
         List<Long> ids = new ArrayList<>();
         for (String reason : List.of("OTHER", "INCORRECT_CONTENT", "UNCLEAR_EXPLANATION", "SCORE_SEEMS_WRONG")) {
             ids.add(api.id(mockMvc.perform(api.jsonPost("/api/v1/ai/reports", student,
-                            Map.of("featureKey", "HINT", "reasonCategory", reason, "aiResponseSnapshot", "A hint.")))
+                            Map.of("featureKey", "HINT", "reasonCategory", reason, "aiResponseSnapshot", "A hint: " + reason)))
                     .andExpect(status().isOk()).andReturn()));
         }
         mockMvc.perform(api.jsonPost("/api/v1/admin/ai/reports/" + ids.getLast() + "/review", admin,

@@ -23,7 +23,9 @@
             <div class="ai-message is-bot">
               <p class="ai-message-who">SparkBot <AiResultLabel /></p>
               <p class="ai-answer">{{ turn.answer || t('aiHelper.missingAnswer') }}</p>
-              <span v-if="reported.has(turn.chatMessageId)" class="ai-reported">{{ t('aiSafety.reported') }}</span>
+              <span v-if="turn.reported || reported.has(turn.chatMessageId)" class="ai-reported">{{
+                t('aiSafety.reported')
+              }}</span>
               <button v-else class="btn btn-ghost btn-sm" type="button" @click="emit('report', turn.chatMessageId)">
                 <IconGlyph name="flag" :size="16" />{{ t('aiSafety.report') }}
               </button>
@@ -78,6 +80,7 @@ import { apiErrorStatus } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/format'
 import AiResultLabel from './AiResultLabel.vue'
 
+/** `reported`: the answers reported on this visit; `turn.reported` covers the ones before it. */
 defineProps<{ reported: ReadonlySet<number> }>()
 const emit = defineEmits<{ close: []; report: [id: number]; cleared: [] }>()
 const { t } = useLocalMessages({ aiHelper: aiAskBundle })

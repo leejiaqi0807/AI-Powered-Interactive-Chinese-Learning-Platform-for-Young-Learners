@@ -279,6 +279,6 @@ test('public topics are identifiable and admin exports contain the selected reco
   await expect(page.getByTestId('admin-audit-row').first()).toBeVisible()
   expect(downloads).toEqual([])
   const audit = await csv()
-  expect(audit[0]).toBe('Time,Action,Category,Actor,Actor email,Target,Reason,Description')
+  expect(audit[0]).toBe('Time,Action,Category,Actor,Actor email,Target,Target email,Reason,Description')
   expect(audit.length).toBeGreaterThan(1)
 })

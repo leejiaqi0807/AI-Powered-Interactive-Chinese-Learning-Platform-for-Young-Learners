@@ -7,8 +7,9 @@ export type ToastMessage = string | { readonly text: string; readonly tone: 'inf
 
 export type ToastEvent = [message: ToastMessage, action?: Pick<ToastAction, 'label' | 'run'>]
 
-/** How long a toast stays on screen. */
+/** How long a toast stays on screen, and one with an action: a keyboard has a way to go to its button. */
 const TOAST_DURATION_MS = 4000
+const ACTION_TOAST_DURATION_MS = 10_000
 
 /** The action button of a toast (Undo after a reversible action), as `AppToast` receives it. */
 export interface ToastAction {
@@ -39,7 +40,8 @@ export function useToast() {
 
   function startCountdown(): void {
     clearTimeout(timer)
-    if (toast.value !== null) timer = setTimeout(hideToast, TOAST_DURATION_MS)
+    if (toast.value === null) return
+    timer = setTimeout(hideToast, toastAction.value ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS)
   }
 
   function showToast(...[message, action]: ToastEvent): void {

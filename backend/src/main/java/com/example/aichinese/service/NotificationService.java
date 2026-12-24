@@ -72,6 +72,9 @@ public class NotificationService {
         this.notificationRepository = notificationRepository;
         this.notificationTransactionTemplate = new TransactionTemplate(transactionManager);
         this.notificationTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // A new record has no older notice to replace. At REPEATABLE READ that empty delete would lock the index gap all
+        // new notices share, so two deliveries at the same moment would deadlock and one of them would be lost.
+        this.notificationTransactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.userRepository = userRepository;
     }
 
@@ -86,6 +89,7 @@ public class NotificationService {
             // reactivation or review updates), whereas batch broadcasts/reminders in deliverInChunks skip inactive accounts.
             User lockedRecipient = userRepository.findWithReadLockById(recipientId).orElse(null);
             if (lockedRecipient != null && lockedRecipient.getDeletedAt() == null) {
+                replaceUnread(List.of(recipientId), draft);
                 draft.setUser(lockedRecipient);
                 notificationRepository.save(draft);
             }
@@ -189,9 +193,21 @@ public class NotificationService {
             }
         }
         if (!items.isEmpty()) {
+            replaceUnread(items.stream().map(item -> item.getUser().getId()).toList(), items.getFirst());
             notificationRepository.saveAll(items);
         }
         return items.size();
+    }
+
+    /**
+     * A lesson edited three times in an hour, or a request answered twice, is one thing to look at: the notice replaces
+     * the one before it about the same record that nobody has read. Every notice of a batch is about the same record.
+     */
+    private void replaceUnread(List<Long> recipientIds, Notification notice) {
+        if (notice.getTargetId() != null) {
+            notificationRepository.deleteUnread(
+                    recipientIds, notice.getTargetType(), notice.getTargetId(), notice.getTitle());
+        }
     }
 
     /** Checks the target under its read lock before saving: deletion may have removed these notices since commit. */
@@ -354,6 +370,12 @@ public class NotificationService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void withdrawUnread(String targetType, Long targetId) {
         deleteInOrder(notificationRepository.findIdsByTarget(targetType, List.of(targetId)), NotificationStatus.UNREAD);
+    }
+
+    /** Takes back one learner's unread notices about the lessons of a class. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdrawUnreadOfClass(Long userId, String lessonType, Long classId) {
+        deleteInOrder(notificationRepository.findIdsAboutLessonsOfClass(userId, lessonType, classId), NotificationStatus.UNREAD);
     }
 
     private void deleteInOrder(List<Long> ids, NotificationStatus status) {

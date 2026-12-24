@@ -351,6 +351,21 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/learn')
   })
 
+  it.each([
+    [1, { xpEarned: 0 }, 'You already earned today’s Revision XP.'],
+    [0, { xpEarned: 0 }, 'First item cleared each day earns +10 XP'],
+    [1, { xpEarned: 10, bonusXp: 5 }, 'Includes +5 XP for reaching today’s goal.'],
+  ])('explains the XP of a review (%s cleared, %o)', async (cleared, xp, note) => {
+    api.check.mockResolvedValue(answerCheck())
+    api.complete.mockResolvedValue({ cleared, left: 2, xp: xpResult(xp) })
+    const wrapper = await mountPage()
+
+    await checkChoice(wrapper, 0)
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="review-xp-note"]').text()).toBe(note)
+  })
+
   it('opens the rank-up dialog a moment after a review that passed a rank', async () => {
     api.check.mockResolvedValue(answerCheck())
     api.complete.mockResolvedValue({

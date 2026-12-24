@@ -4,13 +4,21 @@
     <AdminAiTabs />
     <DataNotice :error="exportError" />
 
-    <ResourcePanel
-      v-if="summaryResource.loading.value || summaryResource.error.value"
+    <!-- Cards as high as the figures, so that the log under them does not move when they have loaded. -->
+    <div v-if="summaryResource.loading.value" class="admin-ai-totals is-loading" role="status">
+      <span class="sr-only">{{ t('adminAi.usageLoading') }}</span>
+      <div v-for="figure in 4" :key="figure" class="panel admin-figure" aria-hidden="true">
+        <span class="skeleton skeleton-line is-short" />
+        <span class="skeleton skeleton-line" />
+      </div>
+    </div>
+    <StatePanel
+      v-else-if="summaryResource.error.value"
       heading-tag="h2"
-      :resource="summaryResource"
-      :loading-title="t('adminAi.usageLoading')"
-      :loading-message="t('adminAi.usageLoadingHint')"
-      :error-title="t('adminAi.usageError')"
+      tone="error"
+      :title="t('adminAi.usageError')"
+      :message="summaryResource.error.value"
+      @retry="summaryResource.reload"
     />
     <dl v-else-if="summary" class="admin-ai-totals" :aria-label="t('adminAi.totalsLabel')">
       <div v-for="figure in figures" :key="figure.key" class="panel admin-figure">
@@ -22,7 +30,7 @@
       </div>
     </dl>
 
-    <div class="admin-ai-usage" :class="{ 'has-summary': Boolean(summary) }">
+    <div class="admin-ai-usage" :class="{ 'has-summary': summary || summaryResource.loading.value }">
       <section class="panel admin-table-card">
         <div class="section-header">
           <h2 :id="`${baseId}-log`" class="card-title">{{ t('adminAi.requestLog') }}</h2>
@@ -45,7 +53,7 @@
         <div class="admin-filters">
           <div class="field">
             <label class="field-label" :for="`${baseId}-feature`">{{ t('adminAi.feature') }}</label>
-            <select :id="`${baseId}-feature`" v-model="featureType" class="select">
+            <select :id="`${baseId}-feature`" ref="firstFilter" v-model="featureType" class="select">
               <option value="">{{ t('adminAi.allFeatures') }}</option>
               <option v-for="feature in AI_USAGE_FEATURES" :key="feature" :value="feature">
                 {{ aiFeatureLabel(feature, t) }}
@@ -72,6 +80,7 @@
 
         <ResourcePanel
           v-if="logResource.loading.value || logResource.error.value"
+          class="admin-ai-log-loading"
           :resource="logResource"
           :loading-title="t('adminAi.logLoading')"
           :loading-message="t('adminAi.logLoadingHint')"
@@ -267,10 +276,13 @@ usePageFilters([featureType, status, userRole], page, logResource, {
   },
 })
 
+const firstFilter = ref<HTMLSelectElement | null>(null)
+/** The button goes with the empty state, so the focus goes back to the filters. */
 function clearFilters(): void {
   featureType.value = ''
   status.value = ''
   userRole.value = ''
+  firstFilter.value?.focus()
 }
 
 function errorDetail(row: AdminAiUsageLogResponse): string | undefined {

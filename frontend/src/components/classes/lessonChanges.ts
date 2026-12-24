@@ -1,0 +1,52 @@
+import { lessonEditorApi } from '@/api/adminClasses'
+import type { LessonEditor } from '@/types/adminClasses'
+import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
+
+/** What this change replaces was changed elsewhere meanwhile: sending it again would undo that unseen. */
+export class LessonOvertakenError extends Error {
+  readonly response = { status: 409 }
+  readonly latest: LessonEditor
+
+  constructor(latest: LessonEditor) {
+    super('The lesson was changed elsewhere.')
+    this.name = 'LessonOvertakenError'
+    this.latest = latest
+  }
+}
+
+interface LessonChange {
+  /** Takes the ids from `version`: a working copy made elsewhere gives every part of the lesson a new one. */
+  send: (version: LessonEditor) => Promise<LessonEditor>
+  /**
+   * The lesson as read again has the change. After a lost answer it was saved from here; after a refusal (`refused`)
+   * another tab or admin has written, perhaps the same and perhaps the opposite.
+   */
+  applied: (latest: LessonEditor, refused: boolean) => boolean
+  /** What the change replaces is still as this page shows it. */
+  stillApplies: (latest: LessonEditor) => boolean
+}
+
+/**
+ * Sends one change of a lesson. The server refuses it (409) when anything in the lesson was changed in another tab or by
+ * another admin: the lesson is then read again, and the change is sent once more if it still applies to that version.
+ * It is read again too when the answer was lost, as the change may have been saved.
+ */
+export async function sendLessonChange(
+  lesson: LessonEditor,
+  { send, applied, stillApplies }: LessonChange,
+  isCurrent: () => boolean,
+): Promise<LessonEditor> {
+  try {
+    return await send(lesson)
+  } catch (reason) {
+    const refused = apiErrorStatus(reason) === 409
+    if ((!refused && !isWriteOutcomeUnknown(reason)) || !isCurrent()) throw reason
+    const latest = await lessonEditorApi.get(lesson.lessonId).catch(() => null)
+    if (!latest || !isCurrent()) throw reason
+    if (applied(latest, refused)) return latest
+    // The same version was refused for another reason, which the server has named.
+    if (!refused || latest.updatedAt === lesson.updatedAt) throw reason
+    if (!stillApplies(latest)) throw new LessonOvertakenError(latest)
+    return send(latest)
+  }
+}

@@ -429,6 +429,8 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                         tuple("SUPPORT_REQUEST_SOLVED", "#" + requestNumber));
         mockMvc.perform(api.authGet("/api/v1/admin/ai/reports/" + planReportId, adminToken))
                 .andExpect(status().isNotFound());
+        assertThat(jdbc.queryForObject("select item_ref from ai_response_reports where id = ?", String.class, hintReportId))
+                .as("a fingerprint of the words that were removed").isNull();
         mockMvc.perform(api.authGet("/api/v1/admin/ai/reports/" + hintReportId, adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.studentName").value("Deleted account"))
@@ -462,6 +464,63 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.aiResponseSnapshot").value("你好…。Listen to 一."))
                 .andExpect(jsonPath("$.data.reviewerNote").value("Thanks, …. Sent to …"))
                 .andExpect(jsonPath("$.data.status").value("RESOLVED"));
+    }
+
+    /**
+     * Names and addresses the account gave up earlier are its owner's too. A visitor's request goes with a former address
+     * when the account had confirmed it and still had it then: later the mailbox may be somebody else's.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void deletionRemovesFormerNamesAndAddresses(boolean firstConfirmed) throws Exception {
+        String first = uniqueEmail("former-first");
+        String second = uniqueEmail("former-second");
+        String last = uniqueEmail("former-last");
+        String token = api.registerStudent(first);
+        Long userId = user(first).getId();
+        String profile = "/api/v1/users/me/profile";
+        mockMvc.perform(api.jsonPut(profile, token, Map.of("displayName", "Suriani Tan"))).andExpect(status().isOk());
+        Long reportId = api.id(mockMvc.perform(api.jsonPost("/api/v1/ai/reports", token, Map.of(
+                        "featureKey", "HINT", "reasonCategory", "UNCLEAR_EXPLANATION",
+                        "aiResponseSnapshot", "Suriani Tan buys tea. Tanned.")))
+                .andExpect(status().isOk()).andReturn());
+        String detail = "/api/v1/admin/ai/reports/" + reportId;
+        mockMvc.perform(api.jsonPost(detail + "/review", api.adminToken(), Map.of(
+                        "status", "RESOLVED", "reviewerNote", "Wrote to " + first)))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.jsonPut(profile, token, Map.of("displayName", "Su"))).andExpect(status().isOk());
+        if (firstConfirmed) {
+            String confirmation = SecureTokens.newHexToken();
+            assertThat(jdbc.update("update email_confirmation_tokens set token_hash = ? where user_id = ? and used_at is null",
+                    SecureTokens.sha256Hex(confirmation), userId)).isOne();
+            mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-signup-email", null, Map.of("token", confirmation))
+                    .with(fromNewClient())).andExpect(status().isOk());
+        }
+        Long fromFirst = visitorRequest(first, "Suriani Tan here, I cannot sign in");
+        token = changeEmail(token, userId, second);
+        Long fromSecond = visitorRequest(second, "Still locked out");
+        token = changeEmail(token, userId, last);
+        Long fromSomebodyElse = visitorRequest(second, "This mailbox is mine now");
+
+        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", last))).andExpect(status().isOk());
+
+        assertThat(supportRequestRepository.findById(fromFirst).isPresent()).isEqualTo(!firstConfirmed);
+        assertThat(supportRequestRepository.findById(fromSecond)).isEmpty();
+        assertThat(supportRequestRepository.findById(fromSomebodyElse)).isPresent();
+        mockMvc.perform(api.authGet(detail, api.adminToken())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("… buys tea. Tanned."))
+                .andExpect(jsonPath("$.data.reviewerNote").value("Wrote to …"));
+        assertThat(auditEntriesAbout("User", userId)).isNotEmpty()
+                .noneMatch(entry -> mentions(auditText(entry), "Suriani Tan", "former-"));
+    }
+
+    /** Opens the link mailed to {@code newEmail}, which signs every session out, and signs in with it. */
+    private String changeEmail(String token, Long userId, String newEmail) throws Exception {
+        mockMvc.perform(api.jsonPost(EMAIL_CHANGE, token, Map.of("newEmail", newEmail, "currentPassword", USER_PASSWORD))
+                .with(fromNewClient())).andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-email", null, Map.of("token", knownEmailChangeToken(userId)))
+                .with(fromNewClient())).andExpect(status().isOk());
+        return api.login(newEmail, USER_PASSWORD);
     }
 
     /**

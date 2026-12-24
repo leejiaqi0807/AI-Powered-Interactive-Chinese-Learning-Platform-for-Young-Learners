@@ -73,13 +73,14 @@
 
     <FocusFooter v-if="!done" :tone="wrongCount ? 'wrong' : null">
       <template #start>
-        <!-- One button, Try again while a pair is wrong and Reset after: the focus stays on it. -->
+        <!-- One button, Try again while a pair is wrong and Reset after: the focus stays on it. A double click on Try
+             again must not reset the pairs that are right. -->
         <button
           type="button"
           class="btn btn-secondary btn-lg"
           :disabled="busy"
           :aria-disabled="busy || (!wrongCount && !pairedCount)"
-          @click="wrongCount ? tryAgain() : reset()"
+          @click="wrongCount ? tryAgain() : $event.detail !== 2 && reset()"
         >
           {{ wrongCount ? t('classPlayer.matching.tryAgain') : t('classPlayer.matching.reset') }}
         </button>

@@ -4,13 +4,22 @@ import java.io.IOException;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
+
+import com.example.aichinese.config.ApiErrorResponseWriter;
+import com.example.aichinese.exception.FriendlyErrorMessageResolver;
+import com.example.aichinese.util.ExceptionLogUtils;
+import com.example.aichinese.util.RequestIdHolder;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -30,6 +39,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final WebAuthenticationDetailsSource DETAILS_SOURCE = new WebAuthenticationDetailsSource();
 
     private final JwtService jwtService;
+    private final ObjectMapper objectMapper;
 
     static String extractBearerToken(HttpServletRequest request) {
         String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
@@ -50,7 +60,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain)
             throws ServletException, IOException {
-        authenticate(request);
+        try {
+            authenticate(request);
+        } catch (CannotCreateTransactionException | DataAccessResourceFailureException exception) {
+            // As GlobalExceptionHandler answers it: a session cannot be checked without the database.
+            log.error("Database unreachable [requestId={}]: {}",
+                    RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
+            ApiErrorResponseWriter.write(objectMapper, response, HttpStatus.SERVICE_UNAVAILABLE,
+                    FriendlyErrorMessageResolver.SERVER_UNAVAILABLE);
+            return;
+        }
         filterChain.doFilter(request, response);
     }
 

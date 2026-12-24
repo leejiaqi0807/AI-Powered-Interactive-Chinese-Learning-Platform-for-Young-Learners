@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
+import { useLocalSpeech } from './localSpeech'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -398,6 +399,8 @@ test('an admin editing the current question lets the learner restart without sco
 test('returning from a completed check to choose HSK 2 drops the answers and keeps the new start after reload', async ({
   page,
 }) => {
+  // A skipped listening question counts as an answer only if this browser could have played it.
+  await useLocalSpeech(page)
   await registerStudent(page, 'Amina Lee', 'change-placement')
   const next = await reachLevelPicker(page)
   const back = page.getByTestId('setup-secondary')
@@ -610,8 +613,8 @@ test('skipping midway leaves the standard path available and a later plan keeps 
   await startMyPath(page)
   await expect(home).toContainText(second)
   await page.goto('/student/learn')
-  await expect(page.getByRole('button', { name: 'Level 1, The four tones · 声调, done' })).toBeVisible()
-  await expect(page.getByRole('button', { name: `Level 2, ${second}, current` })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Lesson 1, The four tones · 声调, done' })).toBeVisible()
+  await expect(page.getByRole('button', { name: `Lesson 2, ${second}, current` })).toBeVisible()
 })
 
 test('a new learner can set the plan up later and gets Home without a plan', async ({ page }) => {
@@ -677,6 +680,8 @@ test('a rejected placement can restart from plan creation and a higher reassessm
   expectedConsoleErrors,
 }) => {
   expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+  // A skipped listening question counts as an answer only if this browser could have played it.
+  await useLocalSpeech(page)
   await registerStudent(page, 'Recheck Learner', 'recheck-learner')
   const next = await reachLevelPicker(page)
   await page.locator('[data-value="NOT_SURE"]').click()

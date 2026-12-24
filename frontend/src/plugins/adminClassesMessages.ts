@@ -54,6 +54,7 @@ export const adminClassesMessages = {
       publishCondition: 'To publish it, add 2 units with 4–6 published lessons in all, at least one in each unit.',
       archivedNotice:
         'Archived. New learners can’t join it. Learners who joined can still open its lessons and results. Restore it to edit.',
+      learnersJoined: '1 learner joined | {count} learners joined',
       publish: 'Publish class',
       delete: 'Delete class',
       archive: 'Archive',
@@ -61,6 +62,8 @@ export const adminClassesMessages = {
       restored: '“{title}” is restored and published.',
       restoredDraft: '“{title}” is restored as a draft.',
       restoreError: 'The class could not be restored.',
+      changedElsewhere:
+        'This class was changed in another tab or by another admin. You see the latest version now. Check it, then try again.',
       tabsLabel: 'Class sections',
       tabLessons: 'Lessons',
       tabDetails: 'Details',
@@ -205,6 +208,7 @@ export const adminClassesMessages = {
         'Untuk menerbitkannya, tambah 2 unit dengan 4–6 pelajaran diterbitkan kesemuanya, sekurang-kurangnya satu dalam setiap unit.',
       archivedNotice:
         'Diarkibkan. Pelajar baharu tidak boleh menyertainya. Pelajar yang telah menyertainya masih boleh membuka pelajaran dan keputusannya. Pulihkannya untuk menyunting.',
+      learnersJoined: '{count} pelajar menyertai',
       publish: 'Terbitkan kelas',
       delete: 'Padam kelas',
       archive: 'Arkibkan',
@@ -212,6 +216,8 @@ export const adminClassesMessages = {
       restored: '“{title}” telah dipulihkan dan diterbitkan.',
       restoredDraft: '“{title}” telah dipulihkan sebagai draf.',
       restoreError: 'Kelas tidak dapat dipulihkan.',
+      changedElsewhere:
+        'Kelas ini telah diubah dalam tab lain atau oleh pentadbir lain. Versi terkini dipaparkan sekarang. Semak, kemudian cuba lagi.',
       tabsLabel: 'Bahagian kelas',
       tabLessons: 'Pelajaran',
       tabDetails: 'Butiran',
@@ -352,6 +358,7 @@ export const adminClassesMessages = {
       draftNotice: '学习者还看不到这个课堂。',
       publishCondition: '要发布，需要 2 个单元，共 4–6 节已发布的课时，每个单元至少 1 节。',
       archivedNotice: '已归档。新学习者无法加入，已加入的学习者仍可打开课时和自己的成绩。恢复后才能编辑。',
+      learnersJoined: '{count} 名学习者已加入',
       publish: '发布课堂',
       delete: '删除课堂',
       archive: '归档',
@@ -359,6 +366,7 @@ export const adminClassesMessages = {
       restored: '已恢复并发布“{title}”。',
       restoredDraft: '已将“{title}”恢复为草稿。',
       restoreError: '无法恢复课堂。',
+      changedElsewhere: '这个课堂已在其他标签页或由其他管理员修改。现在显示的是最新版本，请核对后重试。',
       tabsLabel: '课堂分区',
       tabLessons: '课时',
       tabDetails: '详情',

@@ -6,7 +6,13 @@
       <section class="panel support-panel" aria-labelledby="requests-heading">
         <div class="support-heading">
           <h2 id="requests-heading" class="card-title">{{ t('inbox.history') }}</h2>
-          <button class="btn btn-ghost btn-sm support-refresh" type="button" :disabled="busy" @click="refresh">
+          <button
+            ref="refreshButton"
+            class="btn btn-ghost btn-sm support-refresh"
+            type="button"
+            :disabled="busy"
+            @click="refreshAll"
+          >
             {{ t('inbox.refresh') }}
           </button>
         </div>
@@ -107,7 +113,7 @@
           </p>
         </template>
         <form
-          v-show="!selected || conversation?.request.status === 'ANSWERED'"
+          v-show="!selected || (conversation && conversation.request.status !== 'SOLVED')"
           class="form-grid"
           @submit.prevent="submit"
         >
@@ -129,6 +135,7 @@
             <label for="ticket-body" class="field-label">{{ t('inbox.message') }}</label>
             <textarea
               id="ticket-body"
+              ref="messageField"
               v-model="body"
               class="textarea"
               required
@@ -138,23 +145,36 @@
               aria-describedby="ticket-privacy"
             />
           </div>
-          <div v-show="!selected" class="field">
+          <div class="field">
             <label id="ticket-file-label" for="ticket-file" class="field-label">{{
               screenshotMax === undefined
                 ? t('inbox.screenshot')
                 : t('inbox.screenshotLimit', { max: formatFileSize(screenshotMax, locale) })
             }}</label>
-            <FileField
-              id="ticket-file"
-              ref="upload"
-              labelled-by="ticket-file-label"
-              :file-label="screenshot?.name"
-              accept="image/png,image/jpeg"
-              :disabled="sending || !!selected"
-              :invalid="!!refusedFile"
-              :aria-describedby="refusedFile ? 'ticket-file-error' : undefined"
-              @change="updateScreenshot"
-            />
+            <div class="file-field-row">
+              <FileField
+                id="ticket-file"
+                ref="upload"
+                labelled-by="ticket-file-label"
+                :file-label="screenshot?.name"
+                accept="image/png,image/jpeg"
+                :disabled="sending"
+                :invalid="!!refusedFile"
+                :aria-describedby="refusedFile ? 'ticket-file-error' : undefined"
+                @change="updateScreenshot()"
+              />
+              <button
+                v-if="screenshot"
+                type="button"
+                class="btn btn-ghost btn-icon btn-sm"
+                :aria-label="t('inbox.removeScreenshot')"
+                :disabled="sending"
+                data-testid="ticket-file-remove"
+                @click="removeScreenshot"
+              >
+                <IconGlyph name="close" :size="16" />
+              </button>
+            </div>
             <p v-if="refusedFile" id="ticket-file-error" class="field-error" role="alert">
               {{ t(refusedFile.key, refusedFile.values()) }}
             </p>
@@ -162,7 +182,7 @@
           <p id="ticket-privacy" class="field-hint">{{ t('inbox.privacy') }}</p>
           <div class="form-actions">
             <button
-              v-if="canClose && canReply"
+              v-if="canReply"
               type="button"
               class="btn btn-secondary"
               data-testid="ticket-close"
@@ -181,20 +201,9 @@
             </button>
           </div>
         </form>
-        <div v-if="conversation && conversation.request.status !== 'ANSWERED' && body.trim()" class="field">
+        <div v-if="conversation?.request.status === 'SOLVED' && body.trim()" class="field">
           <label class="field-label" for="ticket-draft">{{ t('inbox.savedDraft') }}</label>
           <textarea id="ticket-draft" rows="4" class="textarea" :value="body" readonly />
-        </div>
-        <div v-if="canClose && !canReply" class="form-actions">
-          <button
-            type="button"
-            class="btn btn-secondary"
-            data-testid="ticket-close"
-            :disabled="busy"
-            @click="confirming = true"
-          >
-            {{ t('inbox.close') }}
-          </button>
         </div>
         <ConfirmDialog
           :open="confirming"
@@ -213,7 +222,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, reactive, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { supportApi } from '@/api/ops'
@@ -228,7 +237,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive, usePageNavigation } from '@/composables/usePageNavigation'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
-import { onDataChange } from '@/composables/useProgressRefresh'
+import { onDataChange, refreshNotifications } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useRecordGuard, useStaleGuard } from '@/composables/useStaleGuard'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
@@ -236,6 +245,7 @@ import { studentSupportMessages } from '@/plugins/studentSupportMessages'
 import type { LearnerConversation, SupportStatus, SupportTopic } from '@/types/ops'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { openFileDownload } from '@/utils/download'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime, formatFileSize } from '@/utils/format'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { parseRecordId } from '@/utils/recordId'
@@ -256,25 +266,27 @@ const conversation = thread.data
 const topic = ref<SupportTopic>('ACCOUNT')
 const subject = ref('')
 const upload = useTemplateRef<InstanceType<typeof FileField>>('upload')
-const screenshot = shallowRef<File | null>(null)
+/** The chosen screenshots, like the messages written with them: one per request, so none is sent with another. */
+const screenshots = shallowReactive(new Map<number, File>())
 // Key zero belongs to the new request form.
+const draftKey = computed(() => selected.value ?? 0)
+const screenshot = computed(() => screenshots.get(draftKey.value) ?? null)
 const {
   draft: body,
   clearDraft,
   leaveDialog,
+  trackSend,
 } = useRecordDrafts(
   'student-support',
-  () => selected.value ?? 0,
-  () => Boolean(subject.value.trim()) || Boolean(screenshot.value),
+  () => draftKey.value,
+  () => Boolean(subject.value.trim()) || screenshots.size > 0,
 )
 const creation = retryableSubmission()
 const { settings, reload: reloadSettings } = usePublicPlatformSettings()
 const screenshotMax = computed(() => settings.value?.supportScreenshotMaxBytes)
 /** A file the server would refuse is not kept, so the message written with it can still be sent. */
 const refusedFile = shallowRef<{ key: string; values: () => Record<string, string> } | null>(null)
-function updateScreenshot() {
-  const input = upload.value?.input
-  const file = input?.files?.[0]
+function updateScreenshot(file = upload.value?.input?.files?.[0]) {
   const issue = file ? uploadFileIssue(file, 'image', screenshotMax.value) : null
   refusedFile.value =
     file && issue
@@ -286,21 +298,54 @@ function updateScreenshot() {
           }),
         }
       : null
-  if (issue && input) input.value = ''
-  screenshot.value = file && !issue ? file : null
-  creation.reset()
+  if (issue && upload.value?.input) upload.value.input.value = ''
+  keepScreenshot(issue ? undefined : file)
+}
+/** Another file is another message, even with the same words. */
+function keepScreenshot(file?: File) {
+  if (file) screenshots.set(draftKey.value, file)
+  else screenshots.delete(draftKey.value)
+  if (selected.value) followUps.reset(selected.value)
+  else creation.reset()
+}
+/** The native field holds one file only: it is emptied, and the label goes on naming the file of the open form. */
+function emptyFileField() {
+  if (upload.value?.input) upload.value.input.value = ''
+  refusedFile.value = null
+}
+/** The field goes on with the focus of the button, which goes with the file. */
+function removeScreenshot() {
+  emptyFileField()
+  keepScreenshot()
+  upload.value?.input?.focus({ preventScroll: true })
 }
 const closure = retryableSubmission()
 const confirming = ref(false)
 const lastMessageId = computed(() => conversation.value?.messages.at(-1)?.id)
 const readable = computed(() => !thread.pending.value && !thread.error.value && !!lastMessageId.value)
-const canReply = computed(() => readable.value && conversation.value?.request.status === 'ANSWERED')
-const canClose = computed(() => readable.value && conversation.value?.request.status !== 'SOLVED')
+/** Until the request is closed the learner can add to it, waiting or answered, or close it. */
+const canReply = computed(() => readable.value && conversation.value?.request.status !== 'SOLVED')
 const followUps = retryableSubmission()
 const sending = ref(false)
 const opening = reactive(new Set<number>())
 const screenshotError = ref<number | null>(null)
 const busy = computed(() => sending.value || list.pending.value || thread.pending.value)
+const refreshButton = useTemplateRef<HTMLButtonElement>('refreshButton')
+const messageField = useTemplateRef<HTMLTextAreaElement>('messageField')
+/**
+ * Where the focus goes on after a button that was disabled while it worked: once everything is read, because a new
+ * request first has to open.
+ */
+let nextFocus: (() => HTMLElement | null) | null = null
+watch(
+  busy,
+  (isBusy) => {
+    if (isBusy || !nextFocus) return
+    void restoreFocusIfDropped(nextFocus, () => active.value, { preventScroll: true })
+    nextFocus = null
+  },
+  { flush: 'post' },
+)
 onDataChange(['resume'], () => {
   if (busy.value || confirming.value) return
   void list.reload()
@@ -311,13 +356,20 @@ const { failure, error } = useRequestFailure((reason, fallback) =>
   isWriteOutcomeUnknown(reason) ? (fallback ?? t('inbox.retry')) : resolveApiError(reason),
 )
 const guardSelection = useRecordGuard(selected, () => {
+  emptyFileField()
   screenshotError.value = null
   confirming.value = false
   failure.value = null
 })
 // A read can confirm a lost close response. Closing again after a staff reopen is a new operation.
 watch(conversation, (current) => {
-  if (current?.request.status === 'SOLVED') closure.reset(current.request.number)
+  if (current?.request.status !== 'SOLVED') return
+  closure.reset(current.request.number)
+  // A closed request takes no file, and its form no longer shows the one chosen for it. A typed message stays to copy.
+  screenshots.delete(current.request.number)
+  emptyFileField()
+  // The page says that the request is closed, which is why a message to it was refused.
+  failure.value = null
 })
 // Support can answer or close a request after the list was read: its row follows what the request says. Synchronous, so a
 // message sent here, which reads the list itself, still counts as being sent.
@@ -340,6 +392,11 @@ function statusText(status: SupportStatus) {
 function refresh() {
   void list.reload()
   if (selected.value) void thread.reload()
+}
+function refreshAll() {
+  failure.value = null
+  nextFocus = () => refreshButton.value
+  refresh()
 }
 
 async function openScreenshot(messageId: number) {
@@ -371,7 +428,7 @@ async function closeRequest() {
   const target = selected.value
   const messageId = lastMessageId.value
   const version = conversation.value?.request.updatedAt
-  if (!target || !messageId || !version || !canClose.value || busy.value) return
+  if (!target || !messageId || !version || !canReply.value || busy.value) return
   const stale = guardRequest()
   const current = guardSelection()
   sending.value = true
@@ -384,6 +441,7 @@ async function closeRequest() {
     )
     if (stale()) return
     applyReceipt(updated, current)
+    refreshNotifications()
     void list.reload()
   } catch (reason) {
     if (stale() || selected.value !== target) return
@@ -401,57 +459,80 @@ async function closeRequest() {
   }
 }
 
-async function submit() {
+const submit = () => trackSend(draftKey.value, send())
+
+/** False when the message is still to be sent. */
+async function send(): Promise<boolean> {
   const target = selected.value
   const message = body.value.trim()
-  if (sending.value || !message || (target ? !canReply.value : !subject.value.trim())) return
+  if (sending.value || !message || (target ? !canReply.value : !subject.value.trim())) return false
   const stale = guardRequest()
   const current = guardSelection()
   sending.value = true
+  nextFocus = () => messageField.value
   failure.value = null
   try {
+    const file = screenshot.value
+    // The limit did not load with the page. A connection cut by a file that is too large would look like a lost answer.
+    if (file && screenshotMax.value === undefined) {
+      await reloadSettings()
+      if (stale() || !current()) return false
+      if (uploadFileIssue(file, 'image', screenshotMax.value)) {
+        updateScreenshot(file)
+        return false
+      }
+    }
     if (target) {
       const messageId = lastMessageId.value
       const version = conversation.value?.request.updatedAt
-      if (!messageId || !version) return
+      if (!messageId || !version) return false
       const updated = await followUps.send(
         message,
-        (id) => supportApi.followUp(target, message, messageId, id, version),
+        (id) => supportApi.followUp(target, { body: message, screenshot: file }, messageId, id, version),
         target,
       )
-      if (stale()) return
+      if (stale()) return true
       clearDraft(target)
+      screenshots.delete(target)
+      if (current()) emptyFileField()
       applyReceipt(updated, current)
+      refreshNotifications()
       showToast(t('inbox.sent'))
     } else {
-      // The limit did not load with the page. A connection cut by a file that is too large would look like a lost answer.
-      if (screenshot.value && screenshotMax.value === undefined) {
-        await reloadSettings()
-        if (stale()) return
-        if (uploadFileIssue(screenshot.value, 'image', screenshotMax.value)) return updateScreenshot()
-      }
       const payload = {
         topic: topic.value,
         subject: subject.value.trim(),
         message,
-        screenshot: screenshot.value,
+        screenshot: file,
       }
       const result = await creation.send(payload, (id) => supportApi.create(payload, id))
-      if (stale()) return
+      if (stale()) return true
       clearDraft(0)
       subject.value = ''
-      if (upload.value?.input) upload.value.input.value = ''
-      screenshot.value = null
-      refusedFile.value = null
+      screenshots.delete(0)
+      if (current()) emptyFileField()
       page.value = 0
       showToast(t('inbox.received', { number: result.number }))
       if (active.value && current()) openPage({ name: 'student-support', query: { request: result.number } })
     }
     void list.reload()
+    return true
   } catch (reason) {
-    if (stale() || selected.value !== target) return
+    if (stale()) return false
+    if (selected.value !== target) {
+      // The form is no longer on screen: say which message did not go out, and that it waits there.
+      showToast({
+        text: t('inbox.notSent', {
+          request: target ? '#' + target : t('inbox.newRequest'),
+          reason: isWriteOutcomeUnknown(reason) ? t('inbox.retry') : resolveApiError(reason),
+        }),
+        tone: 'error',
+      })
+      return false
+    }
     failure.value = { reason }
     if (target && apiErrorStatus(reason) === 409) refresh()
+    return false
   } finally {
     if (!stale()) sending.value = false
   }

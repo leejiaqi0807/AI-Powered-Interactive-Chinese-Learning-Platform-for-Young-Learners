@@ -30,6 +30,20 @@ export function editorActivity(
   return { type, id: 40 + number, title, number, characters: [], pairs: [], cards: [], ...overrides }
 }
 
+/** An uploaded recording as the editor shows it. */
+export function editorVideo(
+  overrides: Partial<NonNullable<LessonEditor['video']>> = {},
+): NonNullable<LessonEditor['video']> {
+  return {
+    id: 8,
+    title: 'Around the campus',
+    externalUrl: null,
+    streamPath: '/api/v1/admin/lessons/13/video/8/stream',
+    durationSeconds: 340,
+    ...overrides,
+  }
+}
+
 export function draftLesson(overrides: Partial<LessonEditor> = {}): LessonEditor {
   const activityTypes = new Set(overrides.activities?.map((activity) => activity.type))
   const activitiesComplete = activityTypes.size === 3
@@ -45,6 +59,7 @@ export function draftLesson(overrides: Partial<LessonEditor> = {}): LessonEditor
     status: 'DRAFT',
     hasUnpublishedChanges: false,
     editable: true,
+    classFull: false,
     title: 'At the Hawker Stall',
     keyPhrases: [],
     video: null,

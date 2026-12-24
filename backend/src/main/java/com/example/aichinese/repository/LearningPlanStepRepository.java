@@ -13,8 +13,9 @@ public interface LearningPlanStepRepository extends JpaRepository<LearningPlanSt
 
     List<LearningPlanStep> findByPlanIdOrderByPositionAsc(Long planId);
 
-    /** Only a current catalogue class on this plan that the learner has not joined can be picked. */
-    @Query("select exists (select 1" + CoursePackageRepository.CATALOGUE_BASE + CoursePackageRepository.EXCLUDE_ENROLLED + """
+    /** Only a current catalogue class on this plan that the learner has not joined or finished can be picked. */
+    @Query("select exists (select 1" + CoursePackageRepository.CATALOGUE_BASE + CoursePackageRepository.EXCLUDE_ENROLLED
+            + CoursePackageRepository.LESSON_TO_DO + """
             and p.id = :classId and exists (
                 select 1 from LearningPlanStep step
                 where step.plan.id = :planId and step.stepKind = CLASS and step.refId = p.id
@@ -22,12 +23,18 @@ public interface LearningPlanStepRepository extends JpaRepository<LearningPlanSt
             """)
     boolean canPickClass(@Param("planId") Long planId, @Param("studentId") Long studentId, @Param("classId") Long classId);
 
-    /** Class badges on the catalogue belong to the same active plan as the learner's overview. */
+    /**
+     * Class badges on the catalogue belong to the same active plan as the learner's overview. A finished class gets none:
+     * its step is done, so the plan does not ask the learner to join it again.
+     */
     @Query("""
             select s.refId from LearningPlanStep s
             where s.stepKind = CLASS and s.plan.id = (
                 select p.id from LearningPlan p where p.student.id = :studentId and p.active = true
                 order by p.version desc limit 1)
+              and exists (select 1
+            """ + CoursePackageRepository.CATALOGUE_BASE + CoursePackageRepository.LESSON_TO_DO + """
+                  and p.id = s.refId)
             order by s.position
             """)
     List<Long> findActiveClassIds(@Param("studentId") Long studentId);

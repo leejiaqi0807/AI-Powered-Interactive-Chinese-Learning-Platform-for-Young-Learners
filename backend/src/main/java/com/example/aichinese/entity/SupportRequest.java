@@ -65,6 +65,10 @@ public class SupportRequest extends BaseEntity {
     @Column(name = "last_support_reply_at")
     private LocalDateTime lastSupportReplyAt;
 
+    /** Since when the requester has waited for an answer: the queue's order. Null once support has answered. */
+    @Column(name = "waiting_since")
+    private LocalDateTime waitingSince;
+
     /** While ANSWERED: when the request closes by itself if nobody replies. */
     @Column(name = "closes_at")
     private LocalDateTime closesAt;
@@ -81,6 +85,7 @@ public class SupportRequest extends BaseEntity {
         status = SupportRequestStatus.OPEN;
         lastSupportReplyAt = null;
         closesAt = null;
+        waitFrom(LocalDateTime.now());
         // A pending reply can leave an already open ticket otherwise unchanged.
         touch();
     }
@@ -88,6 +93,7 @@ public class SupportRequest extends BaseEntity {
     /** A delivered reply can finish after the request was solved. Keep its time without reopening the request. */
     public void recordSupportReply(LocalDateTime at) {
         lastSupportReplyAt = at;
+        waitingSince = null;
         if (status != SupportRequestStatus.SOLVED) {
             status = SupportRequestStatus.ANSWERED;
             closesAt = at.plus(AUTO_CLOSE_AFTER);
@@ -107,6 +113,7 @@ public class SupportRequest extends BaseEntity {
         if (lastSupportReplyAt == null) {
             status = SupportRequestStatus.OPEN;
             closesAt = null;
+            waitFrom(now);
         } else {
             status = SupportRequestStatus.ANSWERED;
             LocalDateTime previousDeadline = lastSupportReplyAt.plus(AUTO_CLOSE_AFTER);
@@ -114,5 +121,12 @@ public class SupportRequest extends BaseEntity {
         }
         solvedAt = null;
         closedBy = null;
+    }
+
+    /** Nobody loses their place in the queue: a requester who is waiting already goes on waiting. */
+    private void waitFrom(LocalDateTime now) {
+        if (waitingSince == null) {
+            waitingSince = now;
+        }
     }
 }

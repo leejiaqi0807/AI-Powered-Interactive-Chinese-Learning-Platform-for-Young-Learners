@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.learn.DailyGoalChangeResponse;
 import com.example.aichinese.dto.learn.DailyGoalResponse;
+import com.example.aichinese.dto.learn.LessonCompleteResponse.DailyReview;
 import com.example.aichinese.dto.learn.ProgressOverviewResponse.XpSource;
 import com.example.aichinese.dto.learn.RewardSummaryResponse;
 import com.example.aichinese.dto.learn.TodayResponse;
@@ -286,14 +287,25 @@ public class XpService {
             xpEarned += awardOnce(sourceType, sourceId, xp, title);
         }
 
-        /** The student lock serializes the daily cap across simultaneous finishes of different lessons. */
-        boolean rewardReview(Long lessonId, LocalDateTime firstCompletedAt, String title) {
-            if (!firstCompletedAt.isBefore(clock.startOf(sessionDay)) || !reviewsAvailable(student, sessionDay)) {
-                return false;
+        /**
+         * Pays a perfect replay of a lesson first finished before today, or says why it paid nothing. Null for a lesson
+         * that has no review XP today: finished today, or paid already. The student lock serializes the daily cap across
+         * simultaneous finishes of different lessons.
+         */
+        DailyReview review(Long lessonId, LocalDateTime firstCompletedAt, String title, boolean perfect) {
+            String source = reviewSource(sessionDay);
+            if (!firstCompletedAt.isBefore(clock.startOf(sessionDay))
+                    || pointsTransactionRepository.existsByStudentIdAndSourceTypeAndSourceId(student.getId(), source, lessonId)) {
+                return null;
             }
-            int earned = awardOnce(reviewSource(sessionDay), lessonId, RewardRules.DAILY_REVIEW_XP, title);
-            xpEarned += earned;
-            return earned > 0;
+            DailyReview.Outcome outcome = DailyReview.Outcome.LIMIT_REACHED;
+            if (reviewsAvailable(student, sessionDay)) {
+                outcome = perfect ? DailyReview.Outcome.EARNED : DailyReview.Outcome.OPEN;
+            }
+            if (outcome == DailyReview.Outcome.EARNED) {
+                award(source, lessonId, RewardRules.DAILY_REVIEW_XP, title);
+            }
+            return new DailyReview(outcome, RewardRules.DAILY_REVIEW_XP, RewardRules.DAILY_REVIEW_LIMIT);
         }
 
         /** A lesson or set was finished: First Steps and Lesson Finisher are checked on finish. */
@@ -324,10 +336,10 @@ public class XpService {
             LocalDate today = sessionDay;
             int goal = student.getDailyGoalXp();
             int todayXp = todayXp(student, today);
-            int bonus = todayXp >= goal
-                    ? awardOnce(SOURCE_DAILY_GOAL, today.toEpochDay(), RewardRules.DAILY_GOAL_BONUS_XP, "Daily goal reached")
-                    : 0;
-            if (bonus > 0) {
+            int bonus = 0;
+            if (todayXp >= goal) {
+                bonus = awardOnce(SOURCE_DAILY_GOAL, today.toEpochDay(), RewardRules.DAILY_GOAL_BONUS_XP, "Daily goal reached");
+                // Also without the bonus, which is paid once a day: the goal may have been raised and reached again.
                 learnerNotifications.dailyGoalReached(student.getUser());
             }
             int streak = bonus > 0 ? extendStreak(today) : streak(student, today).current();

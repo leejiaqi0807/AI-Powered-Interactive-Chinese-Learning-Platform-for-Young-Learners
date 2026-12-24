@@ -2,6 +2,7 @@ package com.example.aichinese.exception;
 
 import static com.example.aichinese.dto.ApiResponse.failure;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,12 +17,14 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
@@ -48,6 +51,8 @@ import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.RequestIdHolder;
 
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
 
@@ -167,10 +172,37 @@ public class GlobalExceptionHandler {
                 .body(failure(FriendlyErrorMessageResolver.CONFLICT));
     }
 
+    /**
+     * The database cannot be reached. After a 503 the web app asks the health check, which says so too, and opens its
+     * maintenance page.
+     */
+    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
+    public ResponseEntity<ApiResponse<Void>> handleDatabaseUnreachable(RuntimeException exception) {
+        log.error("Database unreachable [requestId={}]: {}",
+                RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
+        ExceptionLogUtils.debugOrigin(log, exception);
+        return jsonError(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(failure(FriendlyErrorMessageResolver.SERVER_UNAVAILABLE));
+    }
+
     /** Client closed the connection mid-stream (video seeking, aborted SSE): nothing can be written back. */
     @ExceptionHandler(AsyncRequestNotUsableException.class)
     public ResponseEntity<Void> handleClientDisconnect(AsyncRequestNotUsableException exception) {
         log.debug("Client disconnected before response finished [requestId={}]: {}",
+                RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
+        return null;
+    }
+
+    /**
+     * A connection the learner closed during a chat answer, in the words of Windows: Spring does not recognise them and
+     * passes on the plain I/O error, in an asynchronous dispatch. Any other I/O error is a fault of the server.
+     */
+    @ExceptionHandler(IOException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInputOutput(IOException exception, HttpServletRequest request) {
+        if (request.getDispatcherType() != DispatcherType.ASYNC) {
+            return handleGenericException(exception);
+        }
+        log.debug("Client disconnected before the answer was complete [requestId={}]: {}",
                 RequestIdHolder.currentOrDash(), ExceptionLogUtils.safeSummary(exception));
         return null;
     }

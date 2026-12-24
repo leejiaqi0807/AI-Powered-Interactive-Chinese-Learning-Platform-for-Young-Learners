@@ -77,11 +77,11 @@ public class PracticeService {
     private final StudentLearningAccessService accessService;
     private final LearnClock clock;
 
-    /** In list order (by level), so the set the page opens first and the next set offered follow the list shown. */
+    /** In the order they are suggested ({@link PracticeSetDirectory}): the page opens the first one not done yet. */
     @Transactional(readOnly = true)
     public PracticeSetsResponse sets(SecurityUserDetails currentUser, PracticeType type) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        return new PracticeSetsResponse(directory.studentSets(type, student.getId()));
+        return new PracticeSetsResponse(directory.studentSets(type, student));
     }
 
     @Transactional(readOnly = true)
@@ -316,7 +316,7 @@ public class PracticeService {
         completion.setUpdatedAt(session.sessionTimestamp());
         completionRepository.saveAndFlush(completion);
 
-        PracticeCompleteResponse.NextSet nextSet = directory.nextSet(type, student.getId(), set).orElse(null);
+        PracticeCompleteResponse.NextSet nextSet = directory.nextSet(type, student, set).orElse(null);
         return new PracticeCompleteResponse(type, correctCount, itemCount, allCorrect, nextSet, session.finish());
     }
 
@@ -387,7 +387,11 @@ public class PracticeService {
 
     /** The key of a Practice item's waiting mistake (one row per item and student). */
     public static String mistakeRef(PracticeType type, PracticeActivityContent set, Item item) {
-        return type.name() + "#" + set.getId() + "#" + item.key();
+        return mistakeRef(type, set, item.key());
+    }
+
+    static String mistakeRef(PracticeType type, PracticeActivityContent set, String itemKey) {
+        return type.name() + "#" + set.getId() + "#" + itemKey;
     }
 
     /** What a run of a set is signed for, and its items' served hints start with ({@code PRACTICE#LISTENING#3#}). */

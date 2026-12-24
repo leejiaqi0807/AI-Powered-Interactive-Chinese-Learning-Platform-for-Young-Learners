@@ -190,6 +190,20 @@ input:is([type='checkbox'], [type='radio']):not(.switch, .sr-only):checked:disab
   box-shadow: inset 0 var(--border-width-focus) var(--focus-ring-color);
 }
 
+/* In focus mode the top bar covers the middle of that line, so it is drawn over the bar. */
+#main-content.focus-main:focus-visible {
+  box-shadow: none;
+}
+
+#main-content.focus-main:focus-visible::after {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: var(--z-sticky);
+  height: var(--border-width-focus);
+  background: var(--focus-ring-color);
+  content: '';
+}
+
 :is(.focus-title, .focus-headline, .practice-done-title)[tabindex='-1']:focus-visible {
   position: relative;
   outline: none;
@@ -1315,6 +1329,23 @@ a.sidebar-status:hover {
   text-underline-offset: 4px;
 }
 
+/* Beside a writing pad, for whoever uses it with the keys. */
+.tracing-keys {
+  display: none;
+}
+
+/* With several characters this column is taller than the pad. The keys keep their place there: a mouse press that takes
+   the focus from the pad would otherwise move the button away from under itself. */
+.practice-trace:has(.is-scrollable) .tracing-keys {
+  display: block;
+  visibility: hidden;
+}
+
+:is(.practice-trace, .class-tracing):has(canvas:focus-visible) .tracing-keys {
+  display: block;
+  visibility: visible;
+}
+
 .field-hint .btn-link {
   min-height: var(--space-6);
   font-size: inherit;
@@ -1368,6 +1399,13 @@ a.sidebar-status:hover {
 
 .btn-block {
   width: 100%;
+}
+
+/* A button that names a lesson, a set or an activity: a long title takes more lines instead of running out of it. */
+.btn-wrap {
+  padding-block: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* An action group: 12 apart, the primary last, all on one row and the same height. */
@@ -1434,13 +1472,15 @@ a.sidebar-status:hover {
   min-width: 0;
 }
 
-/* A checkbox inside a field (.choice) keeps its regular weight. */
+/* A checkbox inside a field (.choice) keeps its regular weight. A label can name an e-mail address, which has no spaces
+   to break at. */
 .field > label:not(.choice),
 .field-label {
   color: var(--text-primary);
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-snug);
+  overflow-wrap: anywhere;
 }
 
 .required-mark {
@@ -1565,6 +1605,14 @@ a.sidebar-status:hover {
 /* A search field is cleared by the page's own "Clear search", so the browser's × is not shown twice. */
 .input[type='search']::-webkit-search-cancel-button {
   display: none;
+}
+
+/* A file field and the button that takes the chosen file off again. A long name is cut, so the button stays in reach. */
+.file-field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 /* FileField: our own button and file name, in the app's language (the native control follows the browser's). */
@@ -2285,6 +2333,7 @@ a.sidebar-status:hover {
 }
 
 .toast-action {
+  flex: none;
   min-height: 28px;
   padding: 0 var(--space-3);
   border: 0;
@@ -2294,6 +2343,7 @@ a.sidebar-status:hover {
   font-weight: var(--font-weight-strong);
   text-decoration: underline;
   text-underline-offset: 3px;
+  white-space: nowrap;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
@@ -2758,9 +2808,16 @@ a.sidebar-status:hover {
   margin-right: auto;
 }
 
-/* Why an action failed: a full line above the footer's buttons, always in view however long the body is. */
-.overlay-footer > .field-error {
+/* What an action did, or why it failed: a full line above the footer's buttons, in view however long the body is. */
+.overlay-footer > :is(.field-error, .overlay-done:not(:empty)) {
   flex: 1 1 100%;
+}
+
+.overlay-done {
+  margin: 0;
+  color: var(--color-success-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
 }
 
 @keyframes overlay-scrim-in {

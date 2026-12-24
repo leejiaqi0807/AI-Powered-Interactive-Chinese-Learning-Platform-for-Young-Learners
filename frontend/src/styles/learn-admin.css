@@ -89,6 +89,12 @@
   gap: var(--space-2);
 }
 
+/* The list is at the foot of a long page. While it loads, its panel is as high as eight rows, so that the page does not
+   get shorter and move the search field away from the reader. */
+.state-panel.is-compact.admin-questions-loading {
+  min-height: 36rem;
+}
+
 /* Practice library */
 
 .admin-library-col-type {
@@ -186,6 +192,11 @@
 .admin-learning-options {
   display: grid;
   gap: var(--space-2);
+}
+
+/* What follows a grid of fields keeps the distance the fields have. */
+.admin-learning-form .field-set > .form-grid ~ .field {
+  margin-top: var(--space-2);
 }
 
 .admin-learning-options > .btn,

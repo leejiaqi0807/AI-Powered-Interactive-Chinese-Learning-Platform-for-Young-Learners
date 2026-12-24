@@ -16,6 +16,8 @@ export interface AiChatTurn {
   readonly createdAt: string
   readonly question: string | null
   readonly answer: string | null
+  /** The student has reported this answer. */
+  readonly reported: boolean
 }
 
 export interface AiChatResponse {
@@ -186,6 +188,8 @@ export interface PracticeCheck {
   feedback?: string | null
   tips: string[]
   checkedAt: string
+  /** The student has reported this score. */
+  reported: boolean
 }
 
 export interface PracticeCheckResult {
@@ -207,8 +211,9 @@ export const AI_REPORT_SNAPSHOT_LIMIT = 4000
 export type AiReportAttachment =
   | { featureKey: 'CHAT_TUTOR'; chatMessageId: number }
   | { featureKey: 'PRACTICE_CHECK'; practiceCheckId: number }
+  | { featureKey: 'LEARNING_PLAN'; learningPlanId: number; promptSnapshot: string; aiResponseSnapshot: string }
   | {
-      featureKey: Exclude<AiFeatureKey, 'QUIZ_DRAFT' | 'CHAT_TUTOR' | 'PRACTICE_CHECK'>
+      featureKey: Exclude<AiFeatureKey, 'QUIZ_DRAFT' | 'CHAT_TUTOR' | 'PRACTICE_CHECK' | 'LEARNING_PLAN'>
       promptSnapshot?: string
       aiResponseSnapshot: string
     }
@@ -368,7 +373,7 @@ export interface AdminAiFeatureUpdate extends AiProviderFields {
 /**
  * "Test connection": whether a tiny prompt got an answer. `message` is one fixed English sentence (translated by the
  * server-message catalogue); `detail` is the provider's technical summary ("Provider answered with HTTP 401."), only
- * when the provider did not answer, shown as sent.
+ * when the provider gave no usable answer, shown as sent.
  */
 export interface AdminAiProviderTestResult {
   ok: boolean

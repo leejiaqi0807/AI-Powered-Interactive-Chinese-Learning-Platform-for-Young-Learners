@@ -295,6 +295,7 @@ import {
   PAIR_CHINESE_REPEATED_MESSAGE,
   PAIR_MEANING_REPEATED_MESSAGE,
   PAIR_REQUIRED_MESSAGE,
+  PINYIN_LETTERS_REQUIRED_MESSAGE,
   RIGHT_ANSWER_REQUIRED_MESSAGE,
   SENTENCE_REQUIRED_MESSAGE,
   WORD_REQUIRED_MESSAGE,
@@ -356,7 +357,7 @@ const tracing = useTracingSetFields(
   props.existing,
   serverRule,
 )
-const snapshot = () => JSON.stringify([form, tracing.strokeCount, tracing.characterStrokes])
+const snapshot = () => JSON.stringify([form, tracing.strokeCount, tracing.characterStrokes, tracing.faintAfterHint])
 const initial = snapshot()
 const dirty = computed(() =>
   props.existing ? snapshot() !== initial : Boolean(form.title) || form.hskLevel !== 1 || hasEnteredContent(),
@@ -440,7 +441,11 @@ function removeItem(index: number): void {
 const pendingType = ref<PracticeType | null>(null)
 
 function hasEnteredContent(): boolean {
-  return JSON.stringify(form.items) !== JSON.stringify([emptyItem(type.value)]) || tracing.strokeCount !== null
+  return (
+    JSON.stringify(form.items) !== JSON.stringify([emptyItem(type.value)]) ||
+    tracing.strokeCount !== null ||
+    tracing.faintAfterHint
+  )
 }
 
 function changeType(event: Event): void {
@@ -473,6 +478,9 @@ const invalid = (item: number, field: string) =>
 
 const words = (text: string | null) => (text ?? '').split(/\s+/u).filter(Boolean)
 
+/** As Pinyin.typed on the server: full-width and tone-marked letters count, Chinese and digits don't. */
+const hasPinyinLetters = (pinyin: string) => /[a-z]/i.test(pinyin.normalize('NFKD'))
+
 /** The first row the server would refuse, so that its field can be shown. Rules about the whole set stay with it. */
 function wordProblem(): FormError | null {
   const seen = { hanzi: new Set<string>(), meaning: new Set<string>() }
@@ -499,6 +507,7 @@ function wordProblem(): FormError | null {
         break
       case 'TYPING': {
         if (missing) return problem(missing, WORD_REQUIRED_MESSAGE)
+        if (!hasPinyinLetters(word.pinyin ?? '')) return problem('pinyin', PINYIN_LETTERS_REQUIRED_MESSAGE)
         const decoys = new Set(words(word.distractors).map(learnAnswerKey).filter(Boolean))
         if (decoys.size < 2 || decoys.has(hanzi)) return problem('distractors', LOOK_ALIKES_REQUIRED_MESSAGE)
       }

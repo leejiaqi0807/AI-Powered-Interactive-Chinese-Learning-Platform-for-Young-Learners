@@ -28,6 +28,7 @@ import { RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 
 import AppToast from '@/components/common/AppToast.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import { onOtherTabSignIn } from '@/composables/useOtherTabSignIn'
 import { useToast } from '@/composables/useToast'
 import { applyDocumentTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
@@ -41,6 +42,16 @@ const router = useRouter()
 const workspaceClosed = computed(() => {
   const roles = route.meta.roles
   return roles?.length && !roles.some((role) => auth.roles.includes(role))
+})
+
+/** The sign-in page decides for itself (AuthPage), and "No access" leads through it to the page that was refused. */
+const LEADS_TO_SIGN_IN: ReadonlySet<unknown> = new Set(['auth', 'unauthorized'])
+
+// Another tab signed in: a page for visitors shows that account from then on, without a reload. A protected page has
+// just ended the session of its own account, and the sign-in page it leads to says so.
+onOtherTabSignIn(() => {
+  if (route.meta.roles?.length || LEADS_TO_SIGN_IN.has(route.name)) return
+  void auth.bootstrap().catch(() => undefined)
 })
 
 // A failed initial lazy import leaves no layout to display an error. A later navigation can still use the current page.
@@ -64,11 +75,47 @@ onBeforeUnmount(
 
 const { toast, toastAction, showToast } = useToast()
 let clickedLink: string | undefined
-function rememberLink({ target }: MouseEvent): void {
-  clickedLink = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]')?.href : undefined
+/** What the last two presses were on. A button that is still disabled gets a press, but no click. */
+let pressed: Element | null = null
+let pressedBefore: Element | null = null
+function controlOf(target: EventTarget | null): Element | null {
+  const control =
+    target instanceof Element ? target.closest('a[href], button, input, label, select, summary, [role="button"]') : null
+  // A label and the box it belongs to are one control.
+  return control instanceof HTMLLabelElement ? (control.control ?? control) : control
 }
-window.addEventListener('click', rememberLink, true)
-onBeforeUnmount(() => window.removeEventListener('click', rememberLink, true))
+function rememberPress(event: Event): void {
+  pressedBefore = pressed
+  pressed = controlOf(event.target)
+}
+/**
+ * The second half of a double click must not press what the first half has put in the button's place: the next step's
+ * button, a result nobody has read yet, or a row behind the drawer that just closed. Presses that follow in quick
+ * succession count again.
+ */
+function rememberClick(event: MouseEvent): void {
+  const control = controlOf(event.target)
+  // Behind a row that was removed, the next one moves up to the same button.
+  const replaced = control !== pressedBefore || control?.hasAttribute('data-row-remove')
+  if (event.detail === 2 && replaced) {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    return
+  }
+  clickedLink = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]')?.href : undefined
+}
+/** An Enter key held down repeats, and would press what has the focus by then: Continue below a result nobody has read. */
+function ignoreHeldEnter(event: KeyboardEvent): void {
+  if (event.repeat && event.key === 'Enter' && controlOf(event.target)) event.preventDefault()
+}
+window.addEventListener('pointerdown', rememberPress, true)
+window.addEventListener('click', rememberClick, true)
+window.addEventListener('keydown', ignoreHeldEnter, true)
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', rememberPress, true)
+  window.removeEventListener('click', rememberClick, true)
+  window.removeEventListener('keydown', ignoreHeldEnter, true)
+})
 
 function reloadPage(): void {
   // Reload the same document (including the intended destination) to retry cached failed imports.

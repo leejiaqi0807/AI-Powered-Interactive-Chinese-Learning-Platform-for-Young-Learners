@@ -444,7 +444,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(save(admin, "CHAT_TUTOR", 1, customOpenAi("sk-wrong-key-0000"))).andExpect(status().isOk());
         mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", admin))
                 .andExpect(jsonPath("$.data.ok").value(false))
-                .andExpect(jsonPath("$.data.message").value("The provider did not answer."))
+                .andExpect(jsonPath("$.data.message").value("The provider gave no usable answer. Check the API key, model and address."))
                 .andExpect(jsonPath("$.data.detail").value("Provider answered with HTTP 401."));
         assertThat(jdbc.queryForObject("select count(*) from ai_usage_logs", Long.class)).isEqualTo(usageRows);
         mockMvc.perform(api.authPost(PROVIDERS + "/PRONUNCIATION_CHECK/test", admin)).andExpect(status().isBadRequest());

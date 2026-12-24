@@ -186,6 +186,59 @@ describe('PracticeSetEditor', () => {
     )
   })
 
+  it('lets a new tracing set, and no other type, keep the faint character back until a hint', async () => {
+    const wrapper = await newTracingSet('好', '6')
+    const faint = wrapper.get<HTMLSelectElement>('[data-testid="editor-faint"]')
+    expect(Array.from(faint.element.options, (option) => option.text)).toEqual(['From the start', 'After a hint'])
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(payload().stage).toBe('GUIDED')
+
+    saveSet.mockClear()
+    await faint.setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(payload().stage).toBe('INDEPENDENT')
+
+    expect(mountEditor().find('[data-testid="editor-faint"]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['GUIDED', 'From the start', 'INDEPENDENT'],
+    ['SCAFFOLDED', 'From the start', 'INDEPENDENT'],
+    [null, 'From the start', 'INDEPENDENT'],
+    ['INDEPENDENT', 'After a hint', 'GUIDED'],
+  ] as const)(
+    'shows a stored %s set as "%s" and changes its stage only by that choice',
+    async (stage, shown, other) => {
+      const wrapper = mountEditor(tracingSet({ stage }))
+      const faint = wrapper.get<HTMLSelectElement>('[data-testid="editor-faint"]')
+      expect(faint.element.selectedOptions[0]!.text).toBe(shown)
+      await wrapper.get('[data-testid="editor-title"]').setValue('Updated')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(payload().stage).toBe(stage)
+
+      saveSet.mockClear()
+      await faint.setValue(stage !== 'INDEPENDENT')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(payload().stage).toBe(other)
+    },
+  )
+
+  it('asks before a changed choice of the faint character is dropped', async () => {
+    const wrapper = mountEditor(tracingSet())
+    await wrapper.get('[data-testid="editor-faint"]').setValue(true)
+    await buttonNamed(wrapper, 'Cancel').trigger('click')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(true)
+    expect(wrapper.emitted('close')).toBeUndefined()
+
+    const untouched = mountEditor(tracingSet({ stage: 'INDEPENDENT' }))
+    await buttonNamed(untouched, 'Cancel').trigger('click')
+    expect(untouched.emitted('close')).toHaveLength(1)
+  })
+
   it('keeps a missing level on an existing activity when only the title is edited', async () => {
     const wrapper = mountEditor(tracingSet({ hskLevel: null }))
     const level = wrapper.get<HTMLSelectElement>('select[id$="-level"]')
@@ -253,6 +306,15 @@ describe('PracticeSetEditor', () => {
       ],
       'Every word needs at least 2 look-alike words that are not the answer.',
     ],
+    [
+      'TYPING',
+      [
+        // Full-width letters are letters for the server too.
+        ['茶', 'ｃｈá', 'tea', '查 察'],
+        ['水', '水', 'water', '睡 税'],
+      ],
+      'Write the pinyin in letters, for example xièxie.',
+    ],
   ] as const)('shows which %s item the server would refuse', async (type, rows, message) => {
     const wrapper = mountEditor({
       ...tracingSet(),
@@ -275,6 +337,7 @@ describe('PracticeSetEditor', () => {
 
   it('keeps tracing content until a type switch is confirmed and then clears only the items', async () => {
     const wrapper = await newTracingSet('好', '61')
+    await wrapper.get('[data-testid="editor-faint"]').setValue(true)
     await wrapper.get('input[id$="-strokes"]').trigger('blur')
     const type = wrapper.get('[data-testid="editor-type"]')
     await type.setValue('LISTENING')
@@ -287,6 +350,9 @@ describe('PracticeSetEditor', () => {
     expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('Write it')
     expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeUndefined()
     await type.setValue('TRACING')
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="editor-faint"]').element.selectedOptions[0]!.text).toBe(
+      'From the start',
+    )
     expect(wrapper.get<HTMLInputElement>('input[id$="-strokes"]').element.value).toBe('')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })

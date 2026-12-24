@@ -513,7 +513,7 @@ describe('AdminAiProvidersPage', () => {
   it('translates a failed test and adds the provider’s technical detail as sent', async () => {
     api.testProvider.mockResolvedValue({
       ok: false,
-      message: 'The provider did not answer.',
+      message: 'The provider gave no usable answer. Check the API key, model and address.',
       detail: 'Provider answered with HTTP 401.',
     })
     const { wrapper } = await mountPage()
@@ -521,17 +521,23 @@ describe('AdminAiProvidersPage', () => {
 
     await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-test"]').trigger('click')
     await flushPromises()
-    expect(line.text()).toBe('The provider did not answer. Technical detail: Provider answered with HTTP 401.')
+    expect(line.text()).toBe(
+      'The provider gave no usable answer. Check the API key, model and address. Technical detail: Provider answered with HTTP 401.',
+    )
     expect(line.get('[data-testid="ai-provider-test-detail"]').attributes('lang')).toBe('en')
 
     i18n.global.locale.value = 'ms'
     document.documentElement.lang = 'ms'
     await flushPromises()
-    expect(line.text()).toBe('Penyedia tidak menjawab. Butiran teknikal: Provider answered with HTTP 401.')
+    expect(line.text()).toBe(
+      'Penyedia tidak memberikan jawapan yang boleh digunakan. Semak kunci API, model dan alamat. Butiran teknikal: Provider answered with HTTP 401.',
+    )
     i18n.global.locale.value = 'zh-CN'
     document.documentElement.lang = 'zh-CN'
     await flushPromises()
-    expect(line.text()).toBe('服务提供方没有回复。 技术详情：Provider answered with HTTP 401.')
+    expect(line.text()).toBe(
+      '服务提供方没有给出可用的回复。请检查 API 密钥、模型和地址。 技术详情：Provider answered with HTTP 401.',
+    )
   })
 
   it('gives the focus back to Test connection once the test is done', async () => {

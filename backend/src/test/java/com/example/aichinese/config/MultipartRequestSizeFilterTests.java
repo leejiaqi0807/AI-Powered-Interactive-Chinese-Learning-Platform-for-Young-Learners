@@ -56,6 +56,7 @@ class MultipartRequestSizeFilterTests {
         uploads.setSupportScreenshotMaxFileSize(limit);
 
         assertRouteLimit(SUPPORT_PATH, limit);
+        assertRouteLimit(SUPPORT_PATH + "/1042/replies", limit);
     }
 
     @ParameterizedTest

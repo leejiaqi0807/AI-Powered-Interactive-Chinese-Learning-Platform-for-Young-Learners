@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -27,6 +28,7 @@ import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.ContentStatus;
+import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.LearningModuleRepository;
@@ -68,6 +70,7 @@ public class ClassAuthoringService {
     private final CoursePackageRepository coursePackageRepository;
     private final LearningModuleRepository learningModuleRepository;
     private final LessonRepository lessonRepository;
+    private final ClassEnrolmentRepository enrolments;
     private final ContentSafetyService contentSafetyService;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -295,8 +298,9 @@ public class ClassAuthoringService {
     }
 
     /**
-     * Copies a lesson, as its editor shows it, into a new draft right after it. The questions of a quiz that learners have
-     * taken stay locked, so a mistake in one is corrected in a copy, which is published in place of the lesson.
+     * Copies a lesson into a new draft right after it. The questions of a quiz that learners have taken stay locked, so a
+     * mistake in one is corrected in a copy, which is published in place of the lesson. Corrections saved before the
+     * questions were locked move into the copy.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor copyLesson(SecurityUserDetails currentUser, Long lessonId, UUID operationId) {
@@ -309,9 +313,14 @@ public class ClassAuthoringService {
         ClassAuthoringAccess.requireNotArchived(locked.coursePackage());
         Lesson lesson = locked.lesson();
         List<Lesson> order = lessonsOfUnit(lesson);
-        Lesson copy = revisions.copyAsDraft(content.revisionOf(lesson).orElse(lesson), content.nextLessonPosition(lesson.getModule()));
+        Optional<Lesson> revision = content.revisionOf(lesson);
+        Lesson copy = revisions.copyAsDraft(revision.orElse(lesson), content.nextLessonPosition(lesson.getModule()));
         order.add(order.indexOf(lesson) + 1, copy);
         placeInOrder(order);
+        revision.filter(revisionDiff::correctionsWaiting).ifPresent(waiting -> {
+            revisions.releaseCorrections(waiting);
+            lesson.touch();
+        });
         locked.coursePackage().touch();
         return copy.getId();
     }
@@ -365,6 +374,7 @@ public class ClassAuthoringService {
                 coursePackage.getBestAfterUnit(),
                 coursePackage.getContentStatus(),
                 (int) lessons.stream().filter(lesson -> lesson.getContentStatus() != ContentStatus.ARCHIVED).count(),
+                coursePackage.getContentStatus() == ContentStatus.DRAFT ? 0 : enrolments.countLearners(coursePackage.getId()),
                 unitViews,
                 canPublish(coursePackage, lessons),
                 detailsRevision(coursePackage),

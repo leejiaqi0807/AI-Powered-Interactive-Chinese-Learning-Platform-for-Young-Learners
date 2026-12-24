@@ -46,7 +46,10 @@ public class XiaomeiMemoryNote extends BaseEntity {
     @Column(name = "plan_reason", length = 20)
     private PlanReason planReason;
 
-    /** Account-specific digest of the normalized plan title, independent of the current display name. */
+    /**
+     * Account-specific digest of what the learner chose as the plan's goal, independent of SparkBot's title for it and of
+     * the display name. Older notes hold one of the title until the next memory write.
+     */
     @Column(name = "goal_fingerprint", length = 64)
     private String goalFingerprint;
 

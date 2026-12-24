@@ -49,6 +49,13 @@ export const useAuthStore = defineStore('auth', () => {
    * in): the sign-in page that follows starts with it. Kept in memory only; a sign-out forgets it.
    */
   const endedSessionEmail = ref<string | null>(null)
+  /** The account of that session, also while its address is not offered (it waits for an e-mail change). */
+  const endedAccountId = ref<number | null>(null)
+  /**
+   * The account another tab signed in while this tab shows none: the browser has a session this tab has not taken over
+   * yet. The page on screen does so by itself (composables/useOtherTabSignIn.ts), or else the next page opened here.
+   */
+  const signedInElsewhere = ref<number | null>(null)
 
   // Scoped to the Pinia store instance so separate apps or test runs never share in-flight promises.
   let bootstrapped = false
@@ -66,6 +73,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (currentUser.value) {
       const changing = safeGetItem(storageKeys.emailChange) === emailChangeMark(currentUser.value)
       endedSessionEmail.value = changing ? null : currentUser.value.email
+      endedAccountId.value = currentUser.value.id
     }
     currentUser.value = null
     loading.value = false
@@ -89,15 +97,23 @@ export const useAuthStore = defineStore('auth', () => {
     forgetSignedOutAccount(userId)
   }
 
+  function forgetEndedSession(): void {
+    endedSessionEmail.value = null
+    endedAccountId.value = null
+  }
+
   /** A delayed response can arrive after a different account claimed the shared browser session. */
   function forgetSignedOutAccount(userId: number | null): void {
-    endedSessionEmail.value = null
+    forgetEndedSession()
     const owner = sessionOwner()
     if (owner === undefined || owner === userId) announceSessionOwner(null)
   }
 
   async function runRestore(): Promise<void> {
-    // The refresh cookie restores a session; refreshAccessToken() serialises it across tabs.
+    // The refresh cookie restores a session; refreshAccessToken() serialises it across tabs. A sign-in announced from
+    // now on may come too late for this answer, so it stays waiting.
+    const followed = signedInElsewhere.value !== null
+    signedInElsewhere.value = null
     const version = getAuthSessionVersion()
     const token = await refreshAccessToken()
     if (version !== getAuthSessionVersion()) return
@@ -118,12 +134,15 @@ export const useAuthStore = defineStore('auth', () => {
     const owner = sessionOwner()
     if (owner !== undefined && owner !== user.id) {
       clearSession()
-      if (owner === null) endedSessionEmail.value = null
+      if (owner === null) forgetEndedSession()
       return
     }
     currentUser.value = user
+    signedInElsewhere.value = null
     sessionGeneration += 1
     bootstrapped = true
+    // As in the tab that signed in. A session that was there before keeps the language of this browser.
+    if (followed) applyPreferredLanguage(user.preferredLanguage)
   }
 
   async function restoreSession(): Promise<void> {
@@ -137,7 +156,9 @@ export const useAuthStore = defineStore('auth', () => {
     return restoreInFlight
   }
 
-  async function bootstrap(): Promise<void> {
+  /** Restores the browser's session once per tab, and again when another tab has signed in since (`followOtherTab`). */
+  async function bootstrap(followOtherTab = true): Promise<void> {
+    if (followOtherTab && signedInElsewhere.value !== null && !loading.value) bootstrapped = false
     if (bootstrapped) return
     return restoreSession()
   }
@@ -183,7 +204,8 @@ export const useAuthStore = defineStore('auth', () => {
         throw new Error('The session changed in another tab.')
       }
       currentUser.value = user
-      endedSessionEmail.value = null
+      forgetEndedSession()
+      signedInElsewhere.value = null
       announceSessionOwner(user.id)
 
       // FRAUTH07: an explicit sign-in switches the interface to the account's preferred language.
@@ -313,7 +335,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
     // Whether the session ended here or expired concurrently (without a new sign-in starting), honour the explicit
     // sign-out by clearing the remembered email and notifying other tabs unless another tab signed in meanwhile.
-    if (superseded()) endedSessionEmail.value = null
+    if (superseded()) forgetEndedSession()
     else forgetSignedOutAccount(signingOutUserId)
     return true
   }
@@ -324,7 +346,8 @@ export const useAuthStore = defineStore('auth', () => {
    * still shows the previous account ends its session: otherwise its next refresh would act as whoever signed in
    * elsewhere while it shows (and writes for) this account. The same account signing in again changes nothing. A
    * sign-out there (or an account change, announced the same way) forgets the address here too, as a sign-out in this
-   * tab does; another account signing in leaves it for the sign-in page.
+   * tab does; another account signing in leaves it for the sign-in page. A tab that shows no account (any more) can take
+   * over the session of a sign-in there: see `signedInElsewhere`.
    */
   function followOtherTabSession(announcement: string | null): void {
     const userId = sessionOwner(announcement)
@@ -336,7 +359,8 @@ export const useAuthStore = defineStore('auth', () => {
       // The invalidation event ends the session synchronously (main.ts), which keeps the address of the account.
       invalidateAuthSession(getAuthSessionVersion())
     }
-    if (userId === null) endedSessionEmail.value = null
+    if (userId === null) forgetEndedSession()
+    signedInElsewhere.value = currentUser.value ? null : userId
   }
 
   return {
@@ -344,6 +368,8 @@ export const useAuthStore = defineStore('auth', () => {
     currentUser,
     loading,
     endedSessionEmail,
+    endedAccountId,
+    signedInElsewhere,
     roles,
     activeRole,
     bootstrap,

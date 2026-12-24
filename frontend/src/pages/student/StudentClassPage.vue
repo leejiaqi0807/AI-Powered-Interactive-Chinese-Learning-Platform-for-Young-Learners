@@ -87,18 +87,25 @@
           </div>
           <div v-if="page.nextStep" class="btn-group">
             <RouterLink
-              class="btn btn-primary"
+              class="btn btn-primary btn-wrap"
               :to="classLessonRoute(page.summary.id, page.nextStep.lessonId)"
               data-testid="continue-class"
             >
-              <CjkText
-                :text="
-                  nextNotStarted
-                    ? t('studentClasses.classPage.start', { title: page.nextStep.lessonTitle })
-                    : t('classes.continueNamed', { title: page.nextStep.lessonTitle })
-                "
-              />
+              <span>
+                <CjkText
+                  :text="
+                    nextNotStarted
+                      ? t('studentClasses.classPage.start', { title: page.nextStep.lessonTitle })
+                      : t('classes.continueNamed', { title: page.nextStep.lessonTitle })
+                  "
+                />
+              </span>
               <IconGlyph name="chevronRight" :size="16" />
+            </RouterLink>
+          </div>
+          <div v-else class="btn-group">
+            <RouterLink class="btn btn-primary" :to="{ name: 'student-classes-find' }">
+              {{ t('classCatalogue.tabs.find') }}
             </RouterLink>
           </div>
         </section>
@@ -197,7 +204,7 @@ import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyOtherTabs, onDataChange, refreshNotifications } from '@/composables/useProgressRefresh'
 import { usePageActive } from '@/composables/usePageNavigation'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useRecordGuard } from '@/composables/useStaleGuard'
@@ -358,7 +365,11 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
     }
     if (!isCurrent()) return
     notifyOtherTabs('study')
-    if (!isJoin) leaveOpen.value = false
+    if (!isJoin) {
+      leaveOpen.value = false
+      // Unread notices about its lessons went with it.
+      refreshNotifications()
+    }
     if (pageActive.value) {
       queueClassNotice(
         isJoin

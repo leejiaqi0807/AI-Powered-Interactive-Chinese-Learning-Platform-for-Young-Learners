@@ -69,6 +69,15 @@ final class FixedWindowCounter {
         return updated.count;
     }
 
+    /** How long the open window of a key still counts its requests. */
+    Duration timeLeft(String key) {
+        WindowRecord existing = windows.getIfPresent(key);
+        Instant now = clock.instant();
+        return existing == null || !existing.isOpenAt(now, window)
+                ? Duration.ZERO
+                : Duration.between(now, existing.windowStartedAt.plus(window));
+    }
+
     void invalidate(String key) {
         windows.invalidate(key);
     }

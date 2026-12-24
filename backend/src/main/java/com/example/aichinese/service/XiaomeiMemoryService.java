@@ -6,6 +6,7 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -14,6 +15,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -25,6 +28,7 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.XiaomeiMemoryNote;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.repository.LearningPlanRepository;
+import com.example.aichinese.repository.LearningPlanRepository.XiaomeiPlanGoal;
 import com.example.aichinese.repository.XiaomeiMemoryNoteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.CurrentAccount;
@@ -271,16 +275,31 @@ public class XiaomeiMemoryService {
     private Goal activeGoal(User user) {
         return planRepository.findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(user.getId())
                 .map(plan -> new Goal(user.getId(), plan.reason(), usableFact(plan.goalTitle(), user.getDisplayName()),
-                        goalFingerprint(user.getId(), plan.goalTitle())))
+                        digestOfChoice(user.getId(), plan), digestsOfTitles(user.getId(), plan)))
                 .orElse(null);
     }
 
-    private static String goalFingerprint(Long userId, String title) {
+    /** The goal is what the learner chose, whatever title a rebuilt plan gives it. */
+    private static String digestOfChoice(Long userId, XiaomeiPlanGoal plan) {
+        String picks = Arrays.stream(plan.goalPicks().split(",")).sorted().collect(Collectors.joining(","));
+        return SecureTokens.sha256Hex(Stream.of("goal", userId, plan.reason(), picks, key(plan.reasonText()), key(plan.goalText()))
+                .map(part -> Objects.toString(part, "")).collect(Collectors.joining("\n")));
+    }
+
+    /** Older notes know their goal by the title it had then, perhaps in an earlier plan for the same choice. */
+    private Set<String> digestsOfTitles(Long userId, XiaomeiPlanGoal active) {
+        String choice = digestOfChoice(userId, active);
+        return Stream.concat(Stream.of(active), planRepository.findByStudentUserIdAndConfirmedTrue(userId).stream()
+                        .filter(plan -> choice.equals(digestOfChoice(userId, plan))))
+                .map(plan -> digestOfTitle(userId, plan.goalTitle())).collect(Collectors.toSet());
+    }
+
+    private static String digestOfTitle(Long userId, String title) {
         return SecureTokens.sha256Hex(userId + ":" + Objects.toString(key(title), ""));
     }
 
-    /** The title safe to show may change with the profile. The goal's identity follows the plan. */
-    private record Goal(Long userId, PlanReason reason, String title, String fingerprint) {
+    /** The title safe to show may change with the profile and the plan. The goal's identity follows the learner's choice. */
+    private record Goal(Long userId, PlanReason reason, String title, String fingerprint, Set<String> titleFingerprints) {
         String prompt() {
             return goalForPrompt(title, reason);
         }
@@ -293,13 +312,13 @@ public class XiaomeiMemoryService {
                 return false;
             }
             if (note.getGoalFingerprint() != null) {
-                return fingerprint.equals(note.getGoalFingerprint());
+                return fingerprint.equals(note.getGoalFingerprint()) || titleFingerprints.contains(note.getGoalFingerprint());
             }
             // Pre-V3 notes could already have lost the title. Preserve a previous opt-out in ambiguous cases.
             if (note.getText() == null && note.getForgottenAt() != null) {
                 return true;
             }
-            return fingerprint.equals(goalFingerprint(userId, note.getText()));
+            return titleFingerprints.contains(digestOfTitle(userId, note.getText()));
         }
     }
 

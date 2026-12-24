@@ -43,7 +43,7 @@
         :data-testid="hasSetLink ? 'unavailable-set' : undefined"
       >
         <template v-if="defaultSet" #actions>
-          <RouterLink class="btn btn-primary" :to="practiceSetRoute(type, defaultSet.id)">
+          <RouterLink class="btn btn-primary btn-wrap" :to="practiceSetRoute(type, defaultSet.id)">
             {{ t('practice.openAlternativeSet', { title: defaultSet.title }) }}
           </RouterLink>
         </template>
@@ -188,8 +188,9 @@ const { leaveDialog } = useEditorLeaveGuard(
     target.params.type === route.params.type &&
     (target.query.set === route.query.set ||
       (target.query.set === undefined ? defaultSet.value?.id : parseRecordId(target.query.set)) === selectedId.value),
-  computed(() => !!player.value?.dirty),
-  computed(() => !!player.value?.busy),
+  // An answer on its way is open work: a link asks at once, also when the connection hangs.
+  computed(() => !!player.value?.dirty || !!player.value?.busy),
+  undefined,
   () => t('practice.leaveTitle'),
 )
 const detail = useRecordById(selectedId, (id) => practiceApi.set(props.type, id))

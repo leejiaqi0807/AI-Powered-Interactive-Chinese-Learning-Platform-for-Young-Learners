@@ -57,6 +57,8 @@ export function useEditorLeaveGuard(
   })
 
   function warnOnUnload(event: BeforeUnloadEvent): void {
+    // Asked and answered: the page opens as a fresh document.
+    if (confirmedPath !== null) return
     if (dirty.value || saving?.value || pendingSaves.size) event.preventDefault()
   }
 

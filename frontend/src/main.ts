@@ -5,7 +5,7 @@ import { AUTH_INVALIDATED_EVENT, SERVICE_UNAVAILABLE_EVENT } from './api/http'
 import { systemApi } from './api/services'
 import App from './App.vue'
 import { clearClassNotice, reconcileClassNoticeNavigation } from './composables/useClassNotice'
-import { openSessionDestination } from './composables/usePageNavigation'
+import { openSessionDestination, reopenFailedPages } from './composables/usePageNavigation'
 import { receiveProgressChange } from './composables/useProgressRefresh'
 import { i18n } from './plugins/i18n'
 import { router } from './router'
@@ -20,6 +20,7 @@ const pinia = createPinia()
 const auth = useAuthStore(pinia)
 
 router.beforeEach((to) => resolveNavigation(to, auth))
+reopenFailedPages(router)
 
 // Defense in depth: if another tab signs out or a background 401 invalidates the session while a protected
 // route's lazy chunk is still downloading, catch it right before commit instead of mounting DashboardLayout unauthenticated.
@@ -43,7 +44,8 @@ window.addEventListener(AUTH_INVALIDATED_EVENT, () => {
   }
 })
 
-// A sign-in or sign-out in another tab: a tab still showing the previous account ends its session (stores/auth.ts).
+// A sign-in or sign-out in another tab: a tab still showing the previous account ends its session, and one without an
+// account can take the new session over (stores/auth.ts).
 window.addEventListener('storage', (event) => {
   if (event.key === storageKeys.sessionOwner) auth.followOtherTabSession(event.newValue)
   if (event.key === storageKeys.progressMarker && event.newValue && auth.currentUser) {

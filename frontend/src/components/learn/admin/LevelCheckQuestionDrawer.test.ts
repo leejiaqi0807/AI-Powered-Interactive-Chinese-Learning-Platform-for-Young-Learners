@@ -60,6 +60,52 @@ describe('LevelCheckQuestionDrawer', () => {
     expect(api.saveQuestion).not.toHaveBeenCalled()
   })
 
+  it('goes on after its own save whose answer was lost, and tells of a new question without an answer', async () => {
+    api.question
+      .mockResolvedValueOnce(question)
+      .mockResolvedValueOnce({ ...question, prompt: 'First?', revision: 'own' })
+    api.saveQuestion
+      .mockRejectedValueOnce({ request: {} })
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockResolvedValueOnce({ ...question, prompt: 'First? Or second?' })
+    const wrapper = await mountDrawer()
+    for (const prompt of ['First?', 'First? Or second?']) {
+      await wrapper.get('[data-testid="question-prompt"]').setValue(prompt)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+    expect(
+      api.saveQuestion.mock.calls.map(([, payload, { expectedRevision }]) => [payload.prompt, expectedRevision]),
+    ).toEqual([
+      ['First?', 'first-read'],
+      ['First? Or second?', 'first-read'],
+      ['First? Or second?', 'own'],
+    ])
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+
+    api.saveQuestion.mockReset().mockRejectedValue({ request: {} })
+    const created = await mountDrawer(null)
+    await created.get('[data-testid="question-prompt"]').setValue('New?')
+    for (const [index, input] of created.findAll('input[aria-label^="Answer"]').entries())
+      await input.setValue('A' + index)
+    await created.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.saveQuestion).toHaveBeenCalledOnce()
+    await buttonNamed(created, 'Cancel').trigger('click')
+    await created.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    expect(created.emitted('close')).toEqual([[true]])
+
+    // An edit without an answer as well: the list behind the drawer may be out of date.
+    api.question.mockReset().mockResolvedValue(question)
+    const edited = await mountDrawer()
+    await edited.get('[data-testid="question-prompt"]').setValue('Third?')
+    await edited.get('form').trigger('submit')
+    await flushPromises()
+    await buttonNamed(edited, 'Cancel').trigger('click')
+    await edited.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    expect(edited.emitted('close')).toEqual([[true]])
+  })
+
   it('loads an existing question when it mounts', async () => {
     const wrapper = await mountDrawer()
     expect(api.question).toHaveBeenCalledWith(1)

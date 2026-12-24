@@ -68,9 +68,9 @@ function sayStep(page: Page): Locator {
   return page.getByRole('region', { name: 'Listen, then say it' })
 }
 
-/** A level of the Learn map: "Level 3, Initials 1 · b p m f and more, current". */
+/** A lesson of the Learn map: "Lesson 3, Initials 1 · b p m f and more, current". */
 function mapLevel(scope: Page | Locator, number: number, title: string, state: string): Locator {
-  return scope.getByRole('button', { name: `Level ${number}, ${title}, ${state}`, exact: true })
+  return scope.getByRole('button', { name: `Lesson ${number}, ${title}, ${state}`, exact: true })
 }
 
 test.describe('Home and Learn', () => {
@@ -303,9 +303,9 @@ test.describe('Home and Learn', () => {
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await passRankUp(page, xpBefore, earned)
     await expect(page).toHaveURL(/\/student\/learn$/)
-    await expect(toast(page, 'Lesson complete')).toContainText(
-      `Lesson complete: +${earned} XP. “${LOCKED_LESSON}” is unlocked.`,
-    )
+    // The bonus for the daily goal, if the lesson reached it, is named between the XP and what unlocked.
+    await expect(toast(page, 'Lesson complete')).toContainText(`Lesson complete: +${earned} XP.`)
+    await expect(toast(page, 'Lesson complete')).toContainText(`“${LOCKED_LESSON}” is unlocked.`)
     const levels = page.getByRole('region', { name: UNIT_1 }).getByRole('list', { name: 'Lessons of Unit 1' })
     await expect(mapLevel(levels, 3, NEXT_LESSON, 'done')).toBeVisible()
     await expect(mapLevel(levels, 4, LOCKED_LESSON, 'current')).toBeVisible()

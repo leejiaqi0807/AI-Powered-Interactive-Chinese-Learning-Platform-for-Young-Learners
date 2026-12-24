@@ -931,6 +931,12 @@
   flex: 1 1 20rem;
 }
 
+/* The line about the review wraps beside its button. */
+.practice-review-actions .practice-revision-call {
+  flex: 1 1 0;
+  text-align: end;
+}
+
 .practice-revision-list {
   display: grid;
   gap: var(--space-3);

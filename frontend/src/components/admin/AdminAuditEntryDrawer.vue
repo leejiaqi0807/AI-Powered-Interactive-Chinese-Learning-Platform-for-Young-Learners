@@ -25,11 +25,16 @@
         </dd>
         <template v-if="entry.targetLabel">
           <dt>{{ t('adminAudit.kvTarget') }}</dt>
-          <dd>{{ auditTargetLabel(t, entry) }}</dd>
+          <dd>
+            <span class="admin-cell-title">
+              {{ auditTargetLabel(t, entry) }}
+              <span v-if="entry.targetEmail">{{ entry.targetEmail }}</span>
+            </span>
+          </dd>
         </template>
         <template v-if="entry.reason">
           <dt>{{ t('adminAudit.kvReason') }}</dt>
-          <dd data-testid="admin-audit-reason">{{ entry.reason }}</dd>
+          <dd class="admin-reason" data-testid="admin-audit-reason">{{ entry.reason }}</dd>
         </template>
         <dt>{{ t('adminAudit.time') }}</dt>
         <dd>{{ formatFullDateTime(entry.createdAt) }}</dd>
@@ -47,7 +52,7 @@
     </template>
     <template v-if="entry?.targetUserId" #footer>
       <RouterLink
-        class="btn btn-secondary"
+        class="btn btn-secondary admin-audit-open"
         :to="{ name: 'admin-users', query: { user: entry.targetUserId } }"
         data-testid="admin-audit-open-target"
       >

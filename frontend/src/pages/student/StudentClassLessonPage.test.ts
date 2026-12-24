@@ -245,6 +245,7 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.get('.class-avatar').text()).toBe('MC')
     expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('In progress · 2 of 4 steps')
     expect(wrapper.get('[data-testid="lesson-next"]').text()).toBe('Continue: Match the Answers')
+    expect(wrapper.get('[data-testid="lesson-next"]').classes()).toContain('btn-wrap')
     expect(wrapper.get('.lesson-video-row').text()).toContain('Meeting a classmate')
     expect(wrapper.get('.lesson-video-row').text()).toContain('6:15')
     expect(wrapper.text()).toContain('你叫什么名字？')
@@ -585,8 +586,38 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.text()).toContain('The lesson changed. Check the current video before continuing.')
   })
 
+  it.each([
+    { response: { status: 409, data: { message: 'This lesson is no longer available. Your progress is kept.' } } },
+    new Error('lost response'),
+  ])('says only that the lesson is unavailable when it was archived before its video was marked', async (reason) => {
+    api.lesson
+      .mockResolvedValueOnce(lesson({ video: externalVideo }))
+      .mockResolvedValueOnce(lesson({ available: false, video: null }))
+    api.markVideoWatched.mockRejectedValueOnce(reason)
+    const { wrapper } = await mountLesson()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.state-panel h2').text()).toBe('This lesson is no longer available')
+    expect(wrapper.get('.state-panel').text()).toContain('It was archived. Your progress is kept.')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it('says that the class was archived when its video can no longer be marked', async () => {
+    api.lesson
+      .mockResolvedValueOnce(lesson({ video: externalVideo }))
+      .mockResolvedValueOnce(lesson({ video: externalVideo, archived: true }))
+    const message = 'This class is archived. You can still open its lessons and your results.'
+    api.markVideoWatched.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+    const { wrapper } = await mountLesson()
+    await wrapper.get('.lesson-video-row button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe(message)
+    expect(wrapper.text()).not.toContain('The lesson changed.')
+  })
+
   it('says when the video did not load, retries it, and the file itself failing is the same state', async () => {
-    api.videoBlob.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(new Blob(['video']))
+    const retried = deferred<Blob>()
+    api.videoBlob.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(retried.promise)
     const { wrapper } = await mountLesson()
 
     await wrapper.get('[data-testid="video-play"]').trigger('click')
@@ -597,6 +628,13 @@ describe('StudentClassLessonPage', () => {
     await wrapper.get('[data-testid="video-retry"]').trigger('click')
     await flushPromises()
     expect(api.videoBlob).toHaveBeenCalledTimes(2)
+    // It plays once it is all here, so the line says how far that is.
+    expect(wrapper.get('.lesson-video-message').text()).toBe('Loading the video…')
+    api.videoBlob.mock.calls[1]![2](35)
+    await flushPromises()
+    expect(wrapper.get('.lesson-video-message').text()).toMatch(/^Loading the video…\s*35%$/)
+    retried.resolve(new Blob(['video']))
+    await flushPromises()
     expect(wrapper.find('[data-testid="video-error"]').exists()).toBe(false)
 
     await wrapper.get('video').trigger('error')

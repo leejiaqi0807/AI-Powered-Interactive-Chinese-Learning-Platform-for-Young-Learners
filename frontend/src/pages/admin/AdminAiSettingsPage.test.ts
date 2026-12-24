@@ -145,6 +145,29 @@ describe('AdminAiSettingsPage', () => {
     expect(api.updateSettings).toHaveBeenCalledTimes(1)
   })
 
+  it('goes on after its own save whose answer was lost', async () => {
+    api.settings
+      .mockResolvedValueOnce(SETTINGS)
+      .mockResolvedValueOnce({ ...SETTINGS, revision: 'own', aiNoticeText: 'First.' })
+    api.updateSettings
+      .mockRejectedValueOnce({ request: {} })
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockResolvedValueOnce({ ...SETTINGS, revision: 'saved', aiNoticeText: 'First. Second.' })
+    const wrapper = await mountPage()
+    for (const text of ['First.', 'First. Second.']) {
+      await wrapper.get('textarea').setValue(text)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+    expect(api.updateSettings.mock.calls.map(([payload, revision]) => [payload.aiNoticeText, revision])).toEqual([
+      ['First.', SETTINGS.revision],
+      ['First. Second.', SETTINGS.revision],
+      ['First. Second.', 'own'],
+    ])
+    expect(wrapper.text()).toContain('Settings saved.')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('First. Second.')
+  })
+
   it('retries the last-change lookup without replacing a local settings draft', async () => {
     const wrapper = await mountPage()
     await wrapper.get('textarea').setValue('Still editing.')
@@ -191,6 +214,16 @@ describe('AdminAiSettingsPage', () => {
     await flushPromises()
     expect(wrapper.get('.admin-ai-settings-foot').text()).toContain('Mira')
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('New notice.')
+  })
+
+  it('tells the admin that only the default notice is translated', async () => {
+    const wrapper = await mountPage()
+    const notice = wrapper.get('textarea')
+    const hint = () => wrapper.get(`[id="${notice.attributes('aria-describedby')}"]`).text()
+    expect(hint()).toContain('Only the default text (“AI can make mistakes.”) is translated; your own wording appears')
+    i18n.global.locale.value = 'ms'
+    await flushPromises()
+    expect(hint()).toContain('Hanya teks lalai (“AI can make mistakes.”) diterjemahkan')
   })
 
   it('does not save an empty notice', async () => {

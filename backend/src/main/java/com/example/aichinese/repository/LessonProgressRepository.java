@@ -15,6 +15,8 @@ public interface LessonProgressRepository extends JpaRepository<LessonProgress, 
 
     Optional<LessonProgress> findByStudentIdAndLessonId(Long studentId, Long lessonId);
 
+    boolean existsByStudentId(Long studentId);
+
     /**
      * The lessons a learner can read now: published, in a class they are in (published, or archived: joined learners
      * keep read access), whether or not they have worked in them yet.

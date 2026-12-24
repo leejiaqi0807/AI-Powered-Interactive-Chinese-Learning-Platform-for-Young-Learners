@@ -18,9 +18,12 @@
           </button>
         </div>
         <p v-if="quiz?.questionsLocked" class="callout">
-          <IconGlyph name="lock" :size="18" /><span>{{
-            t(editor.editable ? 'lessonEditor.quiz.lockedCorrect' : 'lessonEditor.quiz.locked')
-          }}</span>
+          <IconGlyph name="lock" :size="18" /><span
+            >{{ t(editor.editable ? 'lessonEditor.quiz.lockedCorrect' : 'lessonEditor.quiz.locked') }}
+            <strong v-if="editor.editable && quiz.correctionsWaiting" data-testid="corrections-waiting">{{
+              t('lessonEditor.quiz.correctionsWaiting')
+            }}</strong></span
+          >
           <button
             v-if="editor.editable"
             type="button"
@@ -48,6 +51,9 @@
               <strong class="row-list-title"><CjkText :text="question.text" /></strong>
               <span v-if="question.audioUrl" class="row-list-meta">
                 {{ t('lessonEditor.quiz.audio', { file: fileName(question.audioUrl) }) }}
+              </span>
+              <span v-if="question.imageUrl" class="row-list-meta">
+                {{ t('lessonEditor.quiz.image', { file: fileName(question.imageUrl) }) }}
               </span>
               <span v-if="question.options.length" class="lesson-question-options">
                 <span
@@ -175,12 +181,7 @@
         </div>
         <!-- The quiz's one setting. It is not a question, so it stays editable when the questions are locked. -->
         <div class="lesson-quiz-setting">
-          <div class="row-list-copy">
-            <label class="row-list-title" :for="`${baseId}-hints`">{{ t('lessonEditor.quiz.hints') }}</label>
-            <span :id="`${baseId}-hints-note`" class="row-list-meta">{{
-              t(hintsMissing ? 'lessonEditor.quiz.hintsMissing' : 'lessonEditor.quiz.hintsNote')
-            }}</span>
-          </div>
+          <label class="row-list-title" :for="`${baseId}-hints`">{{ t('lessonEditor.quiz.hints') }}</label>
           <span class="lesson-quiz-switch">
             <span aria-hidden="true">{{
               hintsChecked ? t('lessonEditor.quiz.hintsOn') : t('lessonEditor.quiz.hintsOff')
@@ -198,6 +199,9 @@
               @change="setHints($event.target as HTMLInputElement)"
             />
           </span>
+          <span :id="`${baseId}-hints-note`" class="row-list-meta">{{
+            t(hintsMissing ? 'lessonEditor.quiz.hintsMissing' : 'lessonEditor.quiz.hintsNote')
+          }}</span>
         </div>
         <p class="type-caption">
           {{ hintsChecked ? t('lessonEditor.quiz.hintsOnNote') : t('lessonEditor.quiz.hintsOffNote') }}
@@ -210,7 +214,7 @@
       :question="editingQuestion"
       :busy="busy"
       :error="drawerError"
-      @close="editingQuestion = undefined"
+      @close="closeQuestion"
       @save="saveQuestion"
     />
   </div>
@@ -230,12 +234,23 @@ import { classesMessages } from '@/plugins/classesMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { AiQuizGeneratorResponse } from '@/types/api'
 import type { EditorQuestion, LessonEditor, QuestionPayload } from '@/types/adminClasses'
-import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { questionTypeKey } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { QUIZ_SIZE, quizDraftToQuestionPayloads } from '@/utils/lessonEditor'
+import {
+  QUIZ_SIZE,
+  hasQuestion,
+  hasRoomForQuestion,
+  hasSameQuestion,
+  questionContent,
+  questionIn,
+  questionPayload,
+  quizDraftToQuestionPayloads,
+} from '@/utils/lessonEditor'
 import { retryableSubmission } from '@/utils/retryableSubmission'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
+import { LessonOvertakenError, sendLessonChange } from './lessonChanges'
 import LessonQuestionDrawer from './LessonQuestionDrawer.vue'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
@@ -279,7 +294,11 @@ const quizCreation = retryableSubmission()
 const manualQuestion = retryableSubmission()
 const draftQuestion = retryableSubmission()
 const pendingDraft = ref<QuestionPayload[] | null>(null)
-const questionError = (reason: unknown) => resolveApiError(reason, t('lessonEditor.question.error'))
+const questionError = (reason: unknown) => {
+  if (questionsLocked(reason)) return t('lessonEditor.question.locked')
+  if (reason instanceof LessonOvertakenError) return t('lessonEditor.concurrentEdit')
+  return resolveApiError(reason, t('lessonEditor.question.error'))
+}
 const { failure: draftFailure, error: draftError } = useRequestFailure(questionError)
 const retryDraftButton = ref<HTMLButtonElement | null>(null)
 const discardButton = ref<HTMLButtonElement | null>(null)
@@ -352,6 +371,7 @@ const guardPanel = useLessonPanelGuard({
   onReset: () => {
     resetDraft()
     quizCreation.reset()
+    readAgain = false
     editingQuestion.value = undefined
     drawerFailure.value = null
     savingHints.value = null
@@ -364,6 +384,8 @@ async function runBusyAction(
   work: (isCurrent: () => boolean) => Promise<void>,
   options: {
     failure?: Ref<{ reason: unknown } | null>
+    /** The answer was lost: what was sent may be stored all the same. */
+    unanswered?: () => void
     afterSuccess?: () => void
     focus?: () => HTMLElement | null | undefined
     preventScroll?: boolean
@@ -375,7 +397,9 @@ async function runBusyAction(
   try {
     await work(isCurrent)
   } catch (reason) {
+    if (questionsLocked(reason)) await showLock(reason, isCurrent)
     if (!isCurrent()) return
+    if (isWriteOutcomeUnknown(reason)) options.unanswered?.()
     if (options.failure) options.failure.value = { reason }
     else emit('error', reason, 'lessonEditor.quiz.error')
     return
@@ -392,7 +416,23 @@ async function runBusyAction(
   }
 }
 
-/** "meitian.mp3" for a link to an audio file; the server only stores full web addresses. */
+/** Learners took the quiz after this page read it. */
+function questionsLocked(reason: unknown): boolean {
+  return reason instanceof LessonOvertakenError
+    ? reason.latest.quiz?.questionsLocked === true
+    : hasServerMessage(reason, SERVER_MESSAGE.QUIZ_QUESTIONS_LOCKED)
+}
+
+/** The questions close at once, with the note that says how to correct them. */
+async function showLock(reason: unknown, isCurrent: () => boolean): Promise<void> {
+  const latest =
+    reason instanceof LessonOvertakenError
+      ? reason.latest
+      : await lessonEditorApi.get(props.editor.lessonId).catch(() => null)
+  if (latest && isCurrent()) emit('updated', latest)
+}
+
+/** "meitian.mp3" for a link to an audio file or picture; the server only stores full web addresses. */
 function fileName(url: string): string {
   try {
     return new URL(url).pathname.split('/').pop() || url
@@ -408,24 +448,29 @@ async function refreshAfterConflict(reason: unknown, lessonId: number, isCurrent
   if (fresh && isCurrent()) emit('updated', fresh)
 }
 
-/**
- * Gives the lesson its quiz. The server refuses a second one (409) when the quiz was made elsewhere, in another tab:
- * the quiz then shows, and the next action uses it. The refusal still reaches the caller, which says so.
- */
-async function addQuiz(current: LessonEditor, hints: boolean, isCurrent: () => boolean): Promise<LessonEditor> {
-  try {
-    const payload = { title: current.title, hintsAllowed: hints }
-    return await quizCreation.send([current.lessonId, payload], (key) => lessonEditorApi.addQuiz(current, payload, key))
-  } catch (reason) {
-    await refreshAfterConflict(reason, current.lessonId, isCurrent)
-    throw reason
-  }
+/** Gives the lesson its quiz, unless another tab gave it one meanwhile. */
+function addQuiz(current: LessonEditor, hints: boolean, isCurrent: () => boolean): Promise<LessonEditor> {
+  const payload = { title: current.title, hintsAllowed: hints }
+  return sendLessonChange(
+    current,
+    {
+      send: (version) =>
+        quizCreation.send([version.lessonId, payload], (key) => lessonEditorApi.addQuiz(version, payload, key)),
+      applied: (latest) => latest.quiz?.hintsAllowed === hints,
+      stillApplies: (latest) => latest.editable && !latest.quiz,
+    },
+    isCurrent,
+  )
 }
 
 /** Return the saved version so the first question uses the timestamp from creating its quiz. */
 async function ensureQuiz(current: LessonEditor, isCurrent: () => boolean): Promise<LessonEditor | null> {
   if (current.quiz) return current
-  const next = await addQuiz(current, false, isCurrent)
+  const next = await addQuiz(current, false, isCurrent).catch((reason: unknown) => {
+    // The question goes into the quiz that another tab made.
+    if (reason instanceof LessonOvertakenError && reason.latest.quiz) return reason.latest
+    throw reason
+  })
   if (!isCurrent()) return null
   if (!next.quiz) throw new Error('Missing quiz in lesson creation response')
   emit('updated', next)
@@ -449,20 +494,18 @@ async function setHints(input: HTMLInputElement): Promise<void> {
   savingHints.value = allowed
   await runBusyAction(
     async (isCurrent) => {
-      let next: LessonEditor
-      try {
-        next = existing
-          ? await lessonEditorApi.updateQuiz(current, existing.id, { hintsAllowed: allowed })
-          : await addQuiz(current, allowed, isCurrent)
-      } catch (reason) {
-        if (!isCurrent() || !isWriteOutcomeUnknown(reason)) throw reason
-        const fresh = await lessonEditorApi.get(current.lessonId).catch(() => null)
-        if (!isCurrent()) return
-        if (!fresh) throw reason
-        emit('updated', fresh)
-        if (fresh.quiz?.hintsAllowed !== allowed) throw reason
-        return
-      }
+      const next = existing
+        ? await sendLessonChange(
+            current,
+            {
+              send: (version) =>
+                lessonEditorApi.updateQuiz(version, (version.quiz ?? existing).id, { hintsAllowed: allowed }),
+              applied: (latest) => latest.quiz?.hintsAllowed === allowed,
+              stillApplies: (latest) => latest.editable && latest.quiz !== null,
+            },
+            isCurrent,
+          )
+        : await addQuiz(current, allowed, isCurrent)
       if (!isCurrent()) return
       emit('updated', next)
       emit('notice', t('lessonEditor.quiz.hintsSaved'))
@@ -471,11 +514,34 @@ async function setHints(input: HTMLInputElement): Promise<void> {
   )
 }
 
+/** Contents of the open question sent without an answer: a quiz that holds one was saved from here, not elsewhere. */
+const unconfirmedQuestions = new Set<string>()
+let unconfirmedId: number | undefined
+/** What was sent without an answer may be stored all the same: the list shows it once the lesson is read again. */
+let readAgain = false
+
 function openQuestion(question: EditorQuestion | null): void {
   if (working.value || !canEdit.value || (!question && full.value)) return
   manualQuestion.reset()
+  // Until then, the same question opened again still goes on from what was sent for it.
+  if (!readAgain || question?.id !== unconfirmedId) unconfirmedQuestions.clear()
+  unconfirmedId = question?.id
   editingQuestion.value = question
   drawerFailure.value = null
+}
+
+async function closeQuestion(): Promise<void> {
+  editingQuestion.value = undefined
+  readAgain ||= unconfirmedQuestions.size > 0
+  if (!readAgain) return
+  const shown = props.editor
+  const { isCurrent } = guardPanel()
+  const latest = await lessonEditorApi.get(shown.lessonId).catch(() => null)
+  // A question opened meanwhile is saved against the version it was opened from, or it would undo a change made
+  // elsewhere unseen. The lesson is then read again when that one closes.
+  if (!latest || !isCurrent() || working.value || editingQuestion.value !== undefined || props.editor !== shown) return
+  readAgain = false
+  emit('updated', latest)
 }
 
 async function saveQuestion(payload: QuestionPayload): Promise<void> {
@@ -483,29 +549,56 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
   if (question === undefined || busy.value || !canEdit.value) return
   const current = props.editor
   const targetNumber = question ? question.number : questions.value.length + 1
+  const content = questionContent(payload)
   drawerFailure.value = null
   await runBusyAction(
     async (isCurrent) => {
       let next: LessonEditor
       if (question) {
         // Saved by the admin: the server checks an AI draft too.
-        next = await lessonEditorApi.updateQuestion(current, question.id, payload)
+        next = await sendLessonChange(
+          current,
+          {
+            send: (version) =>
+              lessonEditorApi.updateQuestion(
+                version,
+                (questionIn(version, question, unconfirmedQuestions) ?? question).id,
+                payload,
+              ),
+            applied: (latest) => hasQuestion(latest, payload),
+            stillApplies: (latest) => hasSameQuestion(latest, question, unconfirmedQuestions),
+          },
+          isCurrent,
+        )
       } else {
         const target = await ensureQuiz(current, isCurrent)
         if (!target?.quiz || !isCurrent()) return
-        const quizId = target.quiz.id
-        next = await manualQuestion.send([current.lessonId, quizId, payload], (key) =>
-          lessonEditorApi.addQuestion(target, quizId, payload, key),
+        const created = target.quiz
+        next = await sendLessonChange(
+          target,
+          {
+            send: (version) => {
+              const quizId = (version.quiz ?? created).id
+              return manualQuestion.send([version.lessonId, quizId, payload], (key) =>
+                lessonEditorApi.addQuestion(version, quizId, payload, key),
+              )
+            },
+            applied: (latest) => hasQuestion(latest, payload),
+            stillApplies: hasRoomForQuestion,
+          },
+          isCurrent,
         )
       }
       if (!isCurrent()) return
       emit('updated', next)
       // X1.18: one confirmation for a new question and an edited one.
       emit('notice', t('lessonEditor.question.saved'))
+      readAgain = false
       editingQuestion.value = undefined
     },
     {
       failure: drawerFailure,
+      unanswered: () => unconfirmedQuestions.add(content),
       // Re-focuses the saved question's Edit button even if the 1st edit cloned ids or adding the 5th disabled Add.
       afterSuccess: () => {
         const focusNumber = Math.min(targetNumber, questions.value.length)
@@ -521,10 +614,24 @@ async function changeQuestion(question: EditorQuestion, action: 'delete' | 'keep
   if (working.value || !canEdit.value || quizId === undefined) return
   await runBusyAction(
     async (isCurrent) => {
-      const next =
-        action === 'delete'
-          ? await lessonEditorApi.deleteQuestion(props.editor, question.id)
-          : await lessonEditorApi.keepQuestion(props.editor, question.id)
+      const count = questions.value.length
+      const next = await sendLessonChange(
+        props.editor,
+        {
+          send: (version) => {
+            const { id } = questionIn(version, question) ?? question
+            return action === 'delete'
+              ? lessonEditorApi.deleteQuestion(version, id)
+              : lessonEditorApi.keepQuestion(version, id)
+          },
+          applied: (latest) =>
+            action === 'delete'
+              ? !hasQuestion(latest, questionPayload(question)) && (latest.quiz?.questions.length ?? 0) < count
+              : hasQuestion(latest, { ...questionPayload(question), aiDraft: false }),
+          stillApplies: (latest) => hasSameQuestion(latest, question),
+        },
+        isCurrent,
+      )
       if (!isCurrent()) return
       emit('updated', next)
       if (action === 'delete') emit('deleted', question, quizId)

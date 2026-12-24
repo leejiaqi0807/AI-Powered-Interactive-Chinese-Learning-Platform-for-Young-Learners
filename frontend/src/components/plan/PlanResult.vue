@@ -203,17 +203,14 @@ const learnHeading = computed(() => {
     : t('plan.result.learnFor', { for: t(`plan.reason.${props.plan.goal.reason}_for`) })
 })
 
-/** What the daily time is for: Learn lessons, and the first class from its week, or optional classes after the milestone. */
+/** What the daily time is for: Learn lessons, and the learner's class from its week, or optional classes after the milestone. */
 const dailyTimeFor = computed(() => {
   const classes = props.plan.steps.filter(
     (step) => step.kind === 'CLASS' && step.status !== 'UNAVAILABLE' && step.status !== 'ARCHIVED',
   )
-  const firstClass = classes[0]
-  if (!firstClass) return t('plan.result.weekLearn')
-  const hasOptionalClass = classes.some((step) => !step.joined)
-  return props.plan.milestone && hasOptionalClass
-    ? t('plan.result.weekAfterMilestone')
-    : t('plan.result.weekLearnClass', { week: firstClass.weekFrom })
+  if (props.plan.milestone && classes.some((step) => !step.joined)) return t('plan.result.weekAfterMilestone')
+  const joined = classes.find((step) => step.joined)
+  return joined ? t('plan.result.weekLearnClass', { week: joined.weekFrom }) : t('plan.result.weekLearn')
 })
 
 const week = computed(() => {

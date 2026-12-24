@@ -152,7 +152,7 @@
 
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { notificationsApi } from '@/api/services'
@@ -166,29 +166,32 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { unreadNotificationsKey } from '@/composables/navigationCounts'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { usePageActive } from '@/composables/usePageNavigation'
+import { usePageActive, useQuerySync } from '@/composables/usePageNavigation'
 import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
-import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { usePageFilters, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { appLocale } from '@/plugins/i18n'
 import { notificationsMessages } from '@/plugins/notificationsMessages'
 import type { NotificationResponse, NotificationStatus } from '@/types/api'
+import { apiErrorStatus } from '@/utils/apiError'
 import { normalizeAppRoute } from '@/utils/appRoute'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
 import { defaultRouteForRole } from '@/utils/role'
 import { localizeNotificationMessage } from '@/utils/notificationMessages'
+import { pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 import '@/styles/ops-account.css'
 
 /**
  * The notifications of a learner or an admin: All · Unread · Read with their counts, the rows by day (Today, Yesterday,
  * Earlier), each with a mark of what it is about (coloured while unread), [Mark as read] and [Open ›]. Marking one, or
  * all, as read happens at once and the toast offers Undo; opening a notification reads it on the way. The bell in the
- * header follows every change.
+ * header follows every change. The address keeps the filter and the page, for the way back from an opened notification.
  */
 type NotificationFilter = 'ALL' | NotificationStatus
 
+const FILTERS: readonly NotificationFilter[] = ['ALL', 'UNREAD', 'READ']
 const PAGE_SIZE = 20
 const UNREAD_BATCH_SIZE = 1000 // Maximum ids accepted by PATCH /notifications/unread.
 const DAY_KEYS = ['today', 'yesterday', 'earlier'] as const
@@ -210,17 +213,27 @@ const NOTIFICATION_KINDS: Readonly<Record<string, NotificationKind>> = {
   ADMIN_TASK: { icon: 'checklist', tone: 'amber' },
   SUPPORT_REQUEST: { icon: 'support', tone: 'blue' },
 }
+/** New lessons on the path have the type of those in a class; where the notice leads says which they are. */
+const LEARN_KIND: NotificationKind = { icon: 'learn', tone: 'green' }
 const OTHER_KIND: NotificationKind = { icon: 'bell', tone: 'neutral' }
+
+function kindOf({ type, targetPath }: NotificationResponse): NotificationKind {
+  if (type === 'LESSON_UPDATED' && targetPath === '/student/learn') return LEARN_KIND
+  return NOTIFICATION_KINDS[type] ?? OTHER_KIND
+}
 
 const { t } = useLocalMessages({ notifications: notificationsMessages })
 const role = useWorkspaceRole()
+const route = useRoute()
 const router = useRouter()
+const syncQuery = useQuerySync()
 const pageActive = usePageActive()
 const isUnmounted = useIsUnmounted()
 const { toast, toastAction, showToast, hideToast } = useToast()
 
-const filter = ref<NotificationFilter>('ALL')
-const page = ref(0)
+const addressFilter = (): NotificationFilter => queryOption(route.query.status, FILTERS) ?? 'ALL'
+const filter = ref(addressFilter())
+const page = ref(pageFromQuery(route.query.page))
 /** The notifications being marked as read: each row waits for its own request only. */
 const markingIds = reactive(new Set<number>())
 const markingAll = ref(false)
@@ -260,8 +273,23 @@ watch([syncPending, markAllBusy], ([needed, busy]) => {
   void resource.reload()
 })
 
+/** Marking all as read can still be answered while another page is opening: that address is not this page's to change. */
+function writeAddress(): void {
+  if (!pageActive.value) return
+  syncQuery({ query: { status: filter.value === 'ALL' ? undefined : filter.value, page: pageQuery(page.value) } })
+}
 // Reading the last item of a later Unread page leaves that page empty: it steps back a page.
-const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, { stepBackFromEmpty: true })
+const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, {
+  stepBackFromEmpty: true,
+  onPageChange: writeAddress,
+})
+usePageFilters([filter], page, resource, {
+  keys: ['status'],
+  onEdit: writeAddress,
+  restore() {
+    filter.value = addressFilter()
+  },
+})
 const unreadTotal = computed(() => unread.value?.unreadCount ?? 0)
 const rows = computed(() =>
   items.value.map((item) => ({
@@ -269,7 +297,7 @@ const rows = computed(() =>
     title: localizeNotificationMessage(item.title, appLocale.value),
     message: localizeNotificationMessage(item.message, appLocale.value),
     target: normalizeAppRoute(item.targetPath),
-    kind: NOTIFICATION_KINDS[item.type] ?? OTHER_KIND,
+    kind: kindOf(item),
   })),
 )
 
@@ -410,10 +438,8 @@ function selectPage(next: number): void {
 function selectFilter(value: NotificationFilter): void {
   if (filter.value === value) return
   navigationSequence++
-  filter.value = value
-  page.value = 0
   actionFailure.value = null
-  void resource.clearAndReload()
+  filter.value = value
 }
 
 /**
@@ -519,12 +545,11 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     if (version !== getAuthSessionVersion()) return false
     await refreshFeed()
     if (version !== getAuthSessionVersion()) return false
-    if (
-      !resource.error.value &&
-      resource.data.value?.items.some((row) => row.id === item.id && row.status === 'READ')
-    ) {
-      return true
-    }
+    // Read in another tab, taken back because what it asked for is done, or read here with the answer lost: the list of
+    // unread notices no longer has it. Either way nothing is left to mark.
+    const row = resource.data.value?.items.find(({ id }) => id === item.id)
+    const gone = filter.value === 'UNREAD' || apiErrorStatus(reason) === 404
+    if (!resource.error.value && (row ? row.status === 'READ' : gone)) return true
     actionFailure.value = { reason, fallback: () => t('notifications.markReadError') }
     return false
   } finally {
@@ -555,7 +580,10 @@ async function markAllRead(): Promise<void> {
     const ids = await notificationsApi.markAllRead()
     if (version !== getAuthSessionVersion()) return
     showStatus(ids, 'READ')
-    if (filter.value === 'UNREAD') page.value = 0
+    if (filter.value === 'UNREAD') {
+      page.value = 0
+      writeAddress()
+    }
     await refreshFeed()
     if (version !== getAuthSessionVersion()) return
     showToast(

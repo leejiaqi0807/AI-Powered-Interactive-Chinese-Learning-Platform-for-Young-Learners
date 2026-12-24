@@ -47,6 +47,11 @@ const TRANSLATION_CASES = [
     'zh-CN': '新的听力练习组已上线：“At the Café”。',
   },
   {
+    en: 'Unit 7 “Actions and experience” was added to your path. Finish it before you go on.',
+    ms: 'Unit 7 “Actions and experience” telah ditambah pada laluan anda. Selesaikannya sebelum anda meneruskan.',
+    'zh-CN': '你的学习路径新增了第 7 单元“Actions and experience”。请先完成它，再继续往下学。',
+  },
+  {
     en: '“Greetings” in Mandarin Foundations was updated with new content.',
     ms: '“Greetings” dalam Mandarin Foundations telah dikemas kini dengan kandungan baharu.',
     'zh-CN': '“Mandarin Foundations”中的“Greetings”已更新，加入了新内容。',

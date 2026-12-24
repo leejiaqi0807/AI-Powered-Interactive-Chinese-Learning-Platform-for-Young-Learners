@@ -448,6 +448,13 @@ public final class LearningApiTestClient {
         return objectMapper.readTree(payload);
     }
 
+    /** Reports an AI answer in a new submission and returns the report's id. */
+    public Long report(String studentToken, Map<String, ?> request) throws Exception {
+        return id(mockMvc.perform(jsonPost("/api/v1/ai/reports?operationId=" + UUID.randomUUID(), studentToken, request))
+                .andExpect(status().isOk())
+                .andReturn());
+    }
+
     // HTTP helpers
 
     public MockHttpServletRequestBuilder authGet(String path, String token) {
@@ -475,6 +482,13 @@ public final class LearningApiTestClient {
     public MockMultipartHttpServletRequestBuilder authMultipart(String path, String token) {
         MockMultipartHttpServletRequestBuilder builder = multipart(path);
         builder.header(HttpHeaders.AUTHORIZATION, bearer(token));
+        return builder;
+    }
+
+    /** A learner's follow-up in Support: a form, like a new request, so a screenshot can come with it. */
+    public MockMultipartHttpServletRequestBuilder supportFollowUp(String path, String token, String body) {
+        MockMultipartHttpServletRequestBuilder builder = authMultipart(path, token);
+        builder.param("body", body);
         return builder;
     }
 

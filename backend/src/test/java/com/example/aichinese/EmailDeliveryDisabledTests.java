@@ -111,7 +111,7 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
                 .path("messages").get(1).required("id").asLong();
         String followUp = own + "/" + number + "/replies?operationId=" + UUID.randomUUID();
         for (int i = 0; i < 2; i++) {
-            mockMvc.perform(api.jsonPost(followUp, token, Map.of("body", "Still stuck")))
+            mockMvc.perform(api.supportFollowUp(followUp, token, "Still stuck"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.request.status").value("OPEN"))
                     .andExpect(jsonPath("$.data.request.closesAt").doesNotExist())
@@ -119,16 +119,19 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.messages[2].fromSupport").value(false))
                     .andExpect(jsonPath("$.data.messages.length()").value(3));
         }
-        mockMvc.perform(api.jsonPost(own + "/" + number + "/replies?operationId=" + UUID.randomUUID(),
-                token, Map.of("body", "Again"))).andExpect(status().isConflict());
+        // While it waits, the learner can add to it.
+        mockMvc.perform(api.supportFollowUp(own + "/" + number + "/replies?operationId=" + UUID.randomUUID(),
+                        token, "It is lesson 3.")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("OPEN"));
         mockMvc.perform(api.authPost(staff + "/solve?lastMessageId=" + answered, admin))
                 .andExpect(status().isConflict());
         mockMvc.perform(api.jsonPost(staff + "/replies?lastMessageId=" + answered, admin, Map.of("body", "Stale")))
                 .andExpect(status().isConflict());
         mockMvc.perform(api.authGet(staff, admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.request.status").value("OPEN"))
-                .andExpect(jsonPath("$.data.messages.length()").value(3))
-                .andExpect(jsonPath("$.data.messages[2].body").value("Still stuck"));
+                .andExpect(jsonPath("$.data.messages.length()").value(4))
+                .andExpect(jsonPath("$.data.messages[2].body").value("Still stuck"))
+                .andExpect(jsonPath("$.data.messages[3].body").value("It is lesson 3."));
     }
 
     /** A deactivated learner can't open the inbox: like a visitor's, the answer waits until it can reach them. */

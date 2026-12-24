@@ -18,9 +18,13 @@ function mountFilters(total?: number) {
 
 describe('FilterChips', () => {
   it('shows All and each theme with its count', () => {
-    const chips = mountFilters(3).findAll('button')
+    const chips = mountFilters(1500).findAll('button')
 
-    expect(chips.map((chip) => chip.text().replace(/\s+/g, ' '))).toEqual(['All · 3', 'Travel · 2', 'Daily life · 1'])
+    expect(chips.map((chip) => chip.text().replace(/\s+/g, ' '))).toEqual([
+      'All · 1,500',
+      'Travel · 2',
+      'Daily life · 1',
+    ])
     expect(chips[0]!.attributes('aria-pressed')).toBe('true')
   })
 

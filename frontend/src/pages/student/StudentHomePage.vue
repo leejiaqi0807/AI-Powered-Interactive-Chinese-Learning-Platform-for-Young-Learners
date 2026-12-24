@@ -203,10 +203,11 @@ import { useToast } from '@/composables/useToast'
 import { revisionSessionInfo, practiceSetRoute } from '@/config/practiceActivities'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
+import type { PlanSummary } from '@/types/plan'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { formatWeekdayDate, ratioPercent, shiftDay } from '@/utils/format'
+import { formatPlanDate, ratioPercent, shiftDay } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /**
@@ -291,13 +292,16 @@ const goalLine = computed(() => {
   if (!summary) return ''
   const goal = goalTitle(t, summary.goalTitle, summary.reason)
   if (ended.value && summary.deadline) {
-    return t('studentHome.goalWasDue', { goal, date: formatWeekdayDate(summary.deadline, locale.value) })
+    return t('studentHome.goalWasDue', { goal, date: formatPlanDate(summary.deadline, summary.today, locale.value) })
   }
   if (summary.milestoneDate) {
-    return t('studentHome.goalMilestone', { goal, date: formatWeekdayDate(summary.milestoneDate, locale.value) })
+    return t('studentHome.goalMilestone', {
+      goal,
+      date: formatPlanDate(summary.milestoneDate, summary.today, locale.value),
+    })
   }
   if (!summary.deadline) return t('studentHome.goalNoDate', { goal })
-  return t('studentHome.goalBy', { goal, date: formatWeekdayDate(summary.deadline, locale.value) })
+  return t('studentHome.goalBy', { goal, date: formatPlanDate(summary.deadline, summary.today, locale.value) })
 })
 
 /** "Week 2 of 10 · on track": each number once, the plan's own words for where it stands. */
@@ -308,10 +312,12 @@ const goalStatus = computed(() => {
   return t(`studentHome.weekStatus.${summary.status}`, { week: summary.week, total: summary.totalWeeks })
 })
 
-/** Home's way into the plan: to look at it, or to change it when it is behind or has ended. */
+/** Home's way into the plan: to look at it, or to change it when it is behind, complete or has ended. */
 const goalAction = computed<{ label: string; to: RouteLocationRaw }>(() => {
   const editGoal = { name: 'student-plan', query: { edit: 'goal' } }
-  if (ended.value) return { label: t('plan.retake.setNewGoal'), to: editGoal }
+  // With the path finished there is no lesson to plan yet.
+  const complete = plan.value?.status === 'COMPLETE' && !plan.value.pathFinished
+  if (ended.value || complete) return { label: t('plan.retake.setNewGoal'), to: editGoal }
   if (plan.value?.status === 'BEHIND') return { label: t('studentHome.adjustPlan'), to: editGoal }
   return { label: t('plan.cards.viewPlan'), to: { name: 'student-plan' } }
 })
@@ -323,7 +329,9 @@ const planNotice = computed(() => {
   if (ended.value) return t('studentHome.ended')
   if (summary.status !== 'BEHIND') return null
   const days = summary.daysBehind
-  const moved = summary.deadline ? formatWeekdayDate(shiftDay(summary.deadline, MOVE_DATE_DAYS), locale.value) : null
+  const moved = summary.deadline
+    ? formatPlanDate(shiftDay(summary.deadline, MOVE_DATE_DAYS), summary.today, locale.value)
+    : null
   if (days > 0) {
     return moved
       ? t('studentHome.behindDate', { count: days, date: moved }, days)
@@ -345,10 +353,51 @@ function xiaomeiItem(first: boolean): TimelineItem {
   }
 }
 
+/** The practice set the plan suggests from the learner's focus. */
+function focusPracticeItem(practice: NonNullable<PlanSummary['practice']>): TimelineItem {
+  return {
+    key: 'practice',
+    when: t('studentHome.then'),
+    title: practiceSetTitle(t, practice.type, practice.title),
+    meta: t('plan.page.practice'),
+    action: { label: t('studentHome.practise'), to: practiceSetRoute(practice.type, practice.setId) },
+  }
+}
+
+/** A class of the plan that the learner has not joined. */
+function optionalClassItem(optional: NonNullable<PlanSummary['optionalClass']>): TimelineItem {
+  return {
+    key: 'class',
+    when: t('studentHome.optional'),
+    title: optional.title,
+    meta: optional.bestAfterUnit
+      ? t('studentHome.classBestAfter', { unit: optional.bestAfterUnit })
+      : t('studentHome.classFromWeek', { week: optional.weekFrom }),
+    action: optional.classId
+      ? { label: t('studentHome.viewClass'), to: { name: 'student-class', params: { classId: optional.classId } } }
+      : { label: t('studentHome.findClass'), to: { name: 'student-classes-find' } },
+  }
+}
+
+/**
+ * The plan's class is due once its unit is done (the next stop is past it: a checkpoint has the number of the unit
+ * before it), or from its week on. When the rest of the plan is done, only the class is left of it.
+ */
+const dueClass = computed(() => {
+  const summary = plan.value
+  const optional = summary?.optionalClass
+  if (!summary || !optional || ended.value) return null
+  const next = home.value?.next
+  const unitsDone = next ? next.unitNumber - (next.kind === 'CHECKPOINT' ? 0 : 1) : Infinity
+  const due = optional.bestAfterUnit ? unitsDone >= optional.bestAfterUnit : summary.week >= optional.weekFrom
+  return due || summary.status === 'COMPLETE' ? optional : null
+})
+
 /**
  * The first day with a plan: Then · a practice set of the focus, Anytime · Xiaomei, Optional · the plan's class.
- * Any other day: Then · Revision, Later · the next class lesson, Anytime · Xiaomei. The next lesson is the big card. When
- * the plan has only class lessons left (that card then shows a lesson outside it), the class comes first.
+ * Any other day: Then · Revision, Later · the next class lesson, Anytime · Xiaomei, and without a class to go on with,
+ * Optional · the plan's class once it is due. The next lesson is the big card. When the plan has only class lessons left
+ * (that card then shows a lesson outside it), the class comes first. With nothing else to do, a practice set.
  */
 const todayItems = computed<TimelineItem[]>(() => {
   const value = home.value
@@ -356,31 +405,9 @@ const todayItems = computed<TimelineItem[]>(() => {
   const items: TimelineItem[] = []
   const summary = plan.value
   if (value.firstTime && planRunning.value && summary) {
-    const practice = summary.practice
-    if (practice) {
-      items.push({
-        key: 'practice',
-        when: t('studentHome.then'),
-        title: practiceSetTitle(t, practice.type, practice.title),
-        meta: t('plan.page.practice'),
-        action: { label: t('studentHome.practise'), to: practiceSetRoute(practice.type, practice.setId) },
-      })
-    }
+    if (summary.practice) items.push(focusPracticeItem(summary.practice))
     if (xiaomeiAvailable.value) items.push(xiaomeiItem(true))
-    const optional = summary.optionalClass
-    if (optional) {
-      items.push({
-        key: 'class',
-        when: t('studentHome.optional'),
-        title: optional.title,
-        meta: optional.bestAfterUnit
-          ? t('studentHome.classBestAfter', { unit: optional.bestAfterUnit })
-          : t('studentHome.classFromWeek', { week: optional.weekFrom }),
-        action: optional.classId
-          ? { label: t('studentHome.viewClass'), to: { name: 'student-class', params: { classId: optional.classId } } }
-          : { label: t('studentHome.findClass'), to: { name: 'student-classes-find' } },
-      })
-    }
+    if (summary.optionalClass) items.push(optionalClassItem(summary.optionalClass))
   } else {
     const steps: Omit<TimelineItem, 'when'>[] = []
     const waiting = value.today.mistakesWaiting
@@ -411,6 +438,9 @@ const todayItems = computed<TimelineItem[]>(() => {
       ...steps.map((step, position) => ({ ...step, when: t(position ? 'studentHome.later' : 'studentHome.then') })),
     )
     if (xiaomeiAvailable.value) items.push(xiaomeiItem(false))
+    if (!value.nextClass && dueClass.value) items.push(optionalClassItem(dueClass.value))
+    const practice = planRunning.value ? summary?.practice : null
+    if (!steps.length && practice) items.unshift(focusPracticeItem(practice))
   }
   if (!items.length) items.push(practiceItem())
   return items

@@ -80,6 +80,8 @@ test('a placement question can be drafted, published and undone, and a withdrawn
   await page.getByTestId('unit-unpublish').click()
   await page.getByTestId('confirm-dialog-confirm').click()
   await page.getByTestId('unit-publish').click()
+  await expect(page.getByTestId('confirm-dialog')).toContainText('their later lessons stay locked')
+  await page.getByTestId('confirm-dialog-confirm').click()
   await expect(page.getByTestId('unit-unpublish')).toBeVisible()
   await page.reload()
   await expect(page.getByTestId('unit-row-1')).toContainText('Published')

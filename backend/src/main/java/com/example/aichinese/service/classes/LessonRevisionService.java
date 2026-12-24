@@ -45,7 +45,8 @@ import lombok.RequiredArgsConstructor;
  * to the published lesson part by part, so learners keep their completions, video progress and quiz attempts, then
  * deletes the copy. The questions of a quiz with a submitted attempt are never replaced (the editor locks them, and
  * publishing takes the class write lock to serialize with in-flight learner submits); changed questions of any
- * other quiz invalidate only their own saved answers. A working copy only
+ * other quiz invalidate only their own saved answers. Corrections that such an attempt has overtaken stay in the
+ * working copy until a new draft of the lesson takes them over or the admin discards them. A working copy only
  * adds or edits activities and the quiz.
  */
 @Service
@@ -107,11 +108,12 @@ public class LessonRevisionService {
         copy.setHintsAllowed(quiz.isHintsAllowed());
         copy.setRevisionSource(target.getRevisionOf() == null ? null : quiz);
         copy.setContentStatus(ContentStatus.DRAFT);
-        Quiz saved = quizRepository.save(copy);
-        // Edits that learners have since locked are no longer shown in the editor, so they are not copied either.
-        Long shown = quiz.getRevisionSourceId() != null && diff.questionsLocked(quiz) ? quiz.getRevisionSourceId() : quiz.getId();
-        for (QuizQuestion question : content.questions(shown)) {
-            copyQuestion(question, saved);
+        copyQuestions(quiz.getId(), quizRepository.save(copy));
+    }
+
+    private void copyQuestions(Long quizId, Quiz target) {
+        for (QuizQuestion question : content.questions(quizId)) {
+            copyQuestion(question, target);
         }
     }
 
@@ -179,8 +181,8 @@ public class LessonRevisionService {
     }
 
     /**
-     * Publishes the unpublished changes of a lesson: applies its working copy to it, then deletes the copy.
-     * Returns {@code true} when at least one learner-visible change was applied.
+     * Publishes the unpublished changes of a lesson: applies its working copy to it, then deletes the copy, unless it
+     * holds question corrections that cannot go live.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public Applied applyRevision(Lesson revision) {
@@ -200,8 +202,36 @@ public class LessonRevisionService {
         boolean settingChanged = applyHintSetting(revision, lesson);
         entityManager.flush();
 
-        deleteLessonTree(revision);
+        if (diff.correctionsWaiting(revision)) {
+            refill(revision, lesson);
+        } else {
+            deleteLessonTree(revision);
+        }
         return new Applied(changed, settingChanged);
+    }
+
+    /** A video or activity that was new in the working copy has moved to the lesson: the copy gets its own again. */
+    private void refill(Lesson revision, Lesson lesson) {
+        if (content.video(revision.getId()).isEmpty()) {
+            content.video(lesson.getId()).ifPresent(video -> copyVideo(video, revision));
+        }
+        List<Long> kept = content.activities(revision.getId()).stream().map(LessonActivity::getRevisionSourceId).toList();
+        for (LessonActivity activity : content.activities(lesson.getId())) {
+            if (!kept.contains(activity.getId())) {
+                copyActivityTo(activity, revision);
+            }
+        }
+    }
+
+    /** A new draft of the lesson has taken over the corrections that cannot go live: the working copy gives them up. */
+    void releaseCorrections(Lesson revision) {
+        if (!diff.hasChanges(revision)) {
+            deleteLessonTree(revision);
+            return;
+        }
+        Quiz quiz = content.quiz(revision.getId()).orElseThrow();
+        deleteQuestions(content.questions(quiz.getId()));
+        copyQuestions(quiz.getRevisionSourceId(), quiz);
     }
 
     /** A replacement must take the active slot only after the previous video has released it. */

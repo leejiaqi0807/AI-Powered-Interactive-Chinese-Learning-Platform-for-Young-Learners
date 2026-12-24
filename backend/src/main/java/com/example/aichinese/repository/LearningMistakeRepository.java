@@ -19,11 +19,31 @@ import com.example.aichinese.entity.enums.MistakeSource;
 
 public interface LearningMistakeRepository extends JpaRepository<LearningMistake, Long> {
 
-    /** Takes items off every learner's Revision list whose recorded answer is no longer right. */
+    /** Takes items off every learner's Revision list whose recorded question or answer is no longer right. */
     @Modifying(flushAutomatically = true)
     @Query("update LearningMistake m set m.clearedAt = :now, m.updatedAt = :now"
             + " where m.itemRef in :itemRefs and m.clearedAt is null")
     int clearWaiting(@Param("itemRefs") Collection<String> itemRefs, @Param("now") LocalDateTime now);
+
+    /** Asks a waiting item on every learner's Revision list as its set has it now. What the learners did stays. */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update LearningMistake m set m.prompt = :prompt, m.hanzi = :hanzi, m.pinyin = :pinyin, m.meaning = :meaning,
+                m.audioText = :audioText, m.choices = :choices, m.answer = :answer, m.explanation = :explanation,
+                m.updatedAt = :now
+            where m.itemRef = :itemRef and m.clearedAt is null
+            """)
+    int refreshWaiting(
+            @Param("itemRef") String itemRef,
+            @Param("prompt") String prompt,
+            @Param("hanzi") String hanzi,
+            @Param("pinyin") String pinyin,
+            @Param("meaning") String meaning,
+            @Param("audioText") String audioText,
+            @Param("choices") String choices,
+            @Param("answer") String answer,
+            @Param("explanation") String explanation,
+            @Param("now") LocalDateTime now);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select m from LearningMistake m where m.student.id = :studentId and m.itemRef = :itemRef")

@@ -31,8 +31,10 @@ const api = vi.hoisted(() => ({
   next: vi.fn(),
   dailyGoal: vi.fn(),
   setDailyGoal: vi.fn(),
+  report: vi.fn(),
 }))
 
+vi.mock('@/api/ai', () => ({ aiHelperApi: { report: api.report } }))
 vi.mock('@/api/plan', () => ({
   planApi: {
     options: api.options,
@@ -203,8 +205,9 @@ describe('StudentSetupPage', () => {
     expect(wrapper.text()).toContain('31 / 200')
     await primary(wrapper)
 
-    // Neither a date nor "No date" yet: Continue waits.
+    // Neither a date nor "No date" yet: Continue waits, and the footer says for what.
     expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('.focus-footer').text()).toContain('Pick a target date or choose “No date” to continue.')
 
     // 1–2 hours is chosen to start with; the four bands come from the server.
     expect(wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_1_TO_2"]').attributes('aria-pressed')).toBe(
@@ -639,6 +642,23 @@ describe('StudentSetupPage', () => {
     expect(api.pickClass).toHaveBeenCalledWith(23, { basePlanId: learningPlan().id, draftOnly: true })
     expect(wrapper.get('[data-testid="pick-class-23"]').text()).toBe('Picked')
     expect(wrapper.find('[data-testid="pick-error"]').exists()).toBe(false)
+  })
+
+  it('remembers a report sent from the result on the path, where the same plan could be reported again', async () => {
+    api.report.mockResolvedValue({ id: 4 })
+    const { wrapper } = await mountPage()
+    await buildTravelPlan(wrapper)
+    await wrapper.get('[data-testid="plan-result"] [data-testid="plan-report"]').trigger('click')
+    await wrapper.get('[data-testid="ai-report-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.report).toHaveBeenCalledWith(
+      expect.objectContaining({ featureKey: 'LEARNING_PLAN', learningPlanId: learningPlan().id }),
+      expect.any(String),
+    )
+
+    await primary(wrapper)
+    expect(wrapper.get('[data-testid="path-ai"] [data-testid="plan-reported"]').text()).toBe('Reported')
+    expect(wrapper.find('[data-testid="plan-report"]').exists()).toBe(false)
   })
 
   it('says a plan built from rules is built from the answers, with no AI label or Pick this first', async () => {

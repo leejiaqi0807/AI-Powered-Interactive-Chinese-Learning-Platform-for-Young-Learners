@@ -165,7 +165,7 @@ class XiaomeiMemoryServiceTests {
 
     private void activePlan(String goalTitle, PlanReason reason) {
         when(plans.findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(USER_ID))
-                .thenReturn(Optional.of(new XiaomeiPlanGoal(goalTitle, reason)));
+                .thenReturn(Optional.of(new XiaomeiPlanGoal(goalTitle, reason, null, "NOT_SURE", null)));
     }
 
     private void storedNotes(XiaomeiMemoryNote... stored) {

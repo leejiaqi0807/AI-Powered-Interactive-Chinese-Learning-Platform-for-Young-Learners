@@ -77,22 +77,30 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
 
         LearnLesson first = lessons.getFirst();
         String finish = LESSONS + first.getId() + "/complete";
+        // Each result without review XP says why: a perfect run would still pay it, it is paid, or the day's limit is reached.
         mockMvc.perform(api.jsonPost(finish, token, Map.of("answers", skipAll(rightAnswers(first)))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0))
+                .andExpect(jsonPath("$.data.dailyReview.outcome").value("OPEN"))
+                .andExpect(jsonPath("$.data.dailyReview.xp").value(10));
         String submission = finish + "?operationId=" + UUID.randomUUID();
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(api.jsonPost(submission, token, Map.of("answers", rightAnswers(first))))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.dailyReviewRewarded").value(true))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.dailyReview.outcome").value("EARNED"))
                     .andExpect(jsonPath("$.data.xp.xpEarned").value(10));
         }
-        assertThat(complete(token, first).path("xp").path("xpEarned").asInt()).isZero();
+        JsonNode again = complete(token, first);
+        assertThat(again.path("xp").path("xpEarned").asInt()).isZero();
+        assertThat(again.required("dailyReview").isNull()).isTrue();
         mockMvc.perform(api.authGet(today, token)).andExpect(jsonPath("$.data.dailyReview.title").value(SECOND));
         complete(token, lessons.get(1));
         JsonNode third = complete(token, lessons.get(2)).path("xp");
         assertThat(third.path("goalReached").asBoolean()).isTrue();
         assertThat(third.path("bonusXp").asInt()).isEqualTo(5);
         assertThat(third.path("currentStreak").asInt()).isEqualTo(1);
-        assertThat(complete(token, lessons.get(3)).path("xp").path("xpEarned").asInt()).isZero();
+        JsonNode fourth = complete(token, lessons.get(3));
+        assertThat(fourth.path("xp").path("xpEarned").asInt()).isZero();
+        assertThat(fourth.at("/dailyReview/outcome").asText()).isEqualTo("LIMIT_REACHED");
+        assertThat(fourth.at("/dailyReview/dailyLimit").asInt()).isEqualTo(3);
         mockMvc.perform(api.authGet(today, token)).andExpect(jsonPath("$.data.dailyReview").doesNotExist())
                 .andExpect(jsonPath("$.data.todayXp").value(35));
         mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath("$.data.completedLessons").value(4));

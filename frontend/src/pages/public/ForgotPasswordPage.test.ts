@@ -65,6 +65,10 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     await flushPromises()
     expect(wrapper.get(SUBMIT).attributes('disabled')).toBeDefined()
     await send(wrapper)
+    mocks.platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
+    await wrapper.get('#forgot-paused button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#forgot-paused').text()).toContain('Still unavailable. Try again in a few minutes.')
     await wrapper.get('#forgot-paused button').trigger('click')
     await flushPromises()
     expect(mocks.forgotPassword).not.toHaveBeenCalled()
@@ -134,6 +138,22 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.get(SUBMIT).text()).toBe('Send the link again')
     expect(wrapper.get(SUBMIT).classes()).toContain('btn-secondary')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('')
+  })
+
+  it('offers support beside every sent link, as a deactivated account gets none and the page may not say so', async () => {
+    const wrapper = mountPage()
+    const contact = () => wrapper.find('[data-testid="forgot-contact"]')
+    expect(contact().exists()).toBe(false)
+    await wrapper.get('#forgot-email').setValue('mei@example.com')
+    await send(wrapper)
+
+    expect(contact().text()).toBe('No email after a few minutes? Contact us')
+    expect(contact().get('a').attributes('href')).toBe('/help#contact')
+    // It stays when the link cannot be sent once more.
+    mocks.forgotPassword.mockRejectedValueOnce({ response: { status: 429, data: {} } })
+    await send(wrapper)
+    expect(wrapper.find('#forgot-send-error').exists()).toBe(true)
+    expect(contact().exists()).toBe(true)
   })
 
   it('confirms "Send the link again" with a toast', async () => {

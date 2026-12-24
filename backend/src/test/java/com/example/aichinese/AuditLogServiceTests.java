@@ -3,6 +3,7 @@ package com.example.aichinese;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -55,6 +56,22 @@ class AuditLogServiceTests {
                 .contains("Authorization: [REDACTED]")
                 .doesNotContain("SuperSecret123", "abc123", "sk-live", "bearer-token", "reset-token")
                 .hasSizeLessThanOrEqualTo(MAX_AUDIT_DESCRIPTION_LENGTH);
+    }
+
+    /** The rule for credentials would turn "by email: pause" into "by email=[REDACTED]". */
+    @Test
+    void whatAnAdminWroteIsKeptAsTypedWithoutAddresses() {
+        User target = actor();
+        service.record(actor(), ACTION_TYPE, AuditLogService.AuditTarget.user(target),
+                "Asked by email: pause it until March. Shares the password: used by ali@example.com too.", "Deactivated.");
+        assertThat(savedAuditLog().getReason())
+                .isEqualTo("Asked by email: pause it until March. Shares the password: used by [EMAIL] too.");
+
+        clearInvocations(auditLogRepository);
+        String description = "Admin added the unit \"Email: a note to a teacher\" to a published class.";
+        service.recordContent(actor(), ACTION_TYPE, new AuditLogService.AuditTarget("CoursePackage", TARGET_ID, "Campus"),
+                description);
+        assertThat(savedAuditLog().getDescription()).isEqualTo(description);
     }
 
     @Test

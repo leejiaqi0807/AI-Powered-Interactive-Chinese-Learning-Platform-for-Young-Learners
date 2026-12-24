@@ -156,13 +156,17 @@ public final class LessonResponses {
     public sealed interface AttemptState permits QuizSession, QuizResult {
     }
 
-    /** A started (or resumed) attempt: answers are saved one by one until it is submitted. */
+    /**
+     * A started (or resumed) attempt: answers are saved one by one until it is submitted. {@code revised}: the quiz was
+     * published again since the attempt began, and questions that changed have no answer (any more).
+     */
     public record QuizSession(
             Long attemptId,
             LocalDateTime updatedAt,
             QuizIntro quiz,
             List<QuizQuestion> questions,
-            List<SavedAnswer> answers) implements AttemptState {
+            List<SavedAnswer> answers,
+            boolean revised) implements AttemptState {
     }
 
     /** The attempt timestamp also covers changes to its answers. */
@@ -176,13 +180,16 @@ public final class LessonResponses {
     }
 
     /**
-     * One question of a submitted attempt with the student's answer, the right answer and the explanation;
-     * {@code optionFeedback} is the feedback of the answer the student picked when it was wrong ("That's 面"), else null.
+     * One question of a submitted attempt with its recording or picture, the student's answer, the right answer and the
+     * explanation; {@code optionFeedback} is the feedback of the answer the student picked when it was wrong ("That's
+     * 面"), else null.
      */
     public record ReviewedQuestion(
             Long questionId,
             int number,
             String text,
+            String audioUrl,
+            String imageUrl,
             String yourAnswer,
             String correctAnswer,
             boolean correct,
@@ -194,6 +201,8 @@ public final class LessonResponses {
             return "ReviewedQuestion[questionId=" + questionId
                     + ", number=" + number
                     + ", text=" + text
+                    + ", audioUrl=" + audioUrl
+                    + ", imageUrl=" + imageUrl
                     + ", yourAnswer=" + redactLength(yourAnswer)
                     + ", correctAnswer=" + correctAnswer
                     + ", correct=" + correct

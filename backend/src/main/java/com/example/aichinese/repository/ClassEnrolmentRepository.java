@@ -25,6 +25,10 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
 
     Optional<ClassEnrolment> findByStudentIdAndCoursePackageId(Long studentId, Long coursePackageId);
 
+    /** The learners in the class now; those who have left it or deleted their account are not. */
+    @Query("select count(e) from ClassEnrolment e where e.coursePackage.id = :classId and e.student.user.deletedAt is null")
+    long countLearners(@Param("classId") Long classId);
+
     @Query(VISIBLE_CLASSES + "order by e.joinedAt desc, e.id desc")
     List<CoursePackage> findVisibleClasses(@Param("studentId") Long studentId);
 
@@ -34,7 +38,7 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
     @Query("select count(e) from ClassEnrolment e join e.coursePackage p " + VISIBLE_TO_MEMBER)
     long countVisibleClasses(@Param("studentId") Long studentId);
 
-    /** Same order as My classes and its lessons. Restrict Home to a single, unfinished, writable lesson. */
+    /** For Home, when no class of the plan has a lesson left: the first unfinished one, in the order of My classes. */
     @Query("""
             select c.id, c.title, l.id, l.title
             from ClassEnrolment e join e.coursePackage c

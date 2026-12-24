@@ -38,12 +38,14 @@ public final class FriendlyErrorMessageResolver {
 
     /**
      * Specific, user-actionable messages that must reach the user verbatim for any 4xx status (5xx responses always
-     * return the generic server error): account state, the learner's own hints-off setting, the daily AI quota and the
-     * two limits of "Send the link again" (a one-minute interval and a rolling one-day cap).
+     * return the generic server error): account state, the learner's own hints-off setting, the pause after wrong
+     * passwords, the daily AI quota and the two limits of "Send the link again" (a one-minute interval and a rolling
+     * one-day cap).
      */
     private static final List<String> EXPLICIT_PASSTHROUGH_HINTS = List.of(
             "account is currently unavailable",
             "hints are off in your settings",
+            "too many wrong passwords",
             "daily ai request limit reached",
             "we just sent a link. please wait a minute before asking for another one",
             "you have reached the confirmation link limit");

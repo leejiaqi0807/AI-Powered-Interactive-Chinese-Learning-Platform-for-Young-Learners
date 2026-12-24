@@ -31,7 +31,7 @@ test('the AI endpoints say the AI is unavailable instead of making up an answer'
     expect(response.status(), path).toBe(200)
     return ((await response.json()) as { data: Record<string, unknown> }).data
   }
-  const unavailable = 'AI tutor is currently unavailable. Please try again later.'
+  const unavailable = 'AI Helper is currently unavailable. Please try again later.'
 
   const status = await request.get(`${API_BASE_URL}/ai/status`, { headers })
   expect(status.status()).toBe(200)
@@ -225,18 +225,18 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await quiz.getByRole('button', { name: 'Check answers' }).click()
     await expect(quiz.getByText('1 of 1 correct. Nice work!')).toBeVisible()
 
-    // Only the quiz works here: another mode names itself as unavailable, without the outage line.
+    // Only the quiz works here: another mode names itself as unavailable.
     await page.getByRole('navigation', { name: 'AI Helper sections' }).getByRole('link', { name: 'Story' }).click()
     const banner = page.getByTestId('ai-blocked')
     await expect(banner).toContainText('Story is unavailable right now.')
     await expect(banner).toContainText('Lessons, practice and lesson quizzes still work.')
-    await expect(banner).not.toContainText('try again in a few minutes')
   })
 
   test('every AI Helper tab says the AI helpers are unavailable and offers nothing to send', async ({ page }) => {
     await signInAmira(page)
     // S9.12: with every AI feature away (the e2e backend keeps AI off), each tab's banner says so and what still
-    // works, with the way to Practice. A single mode that is away names itself instead (see the Quick quiz test).
+    // works, with the way to Practice, and promises no time to try again. A single mode that is away names itself
+    // instead (see the Quick quiz test).
     const AWAY = 'SparkBot and Xiaomei can’t answer right now.'
     const CHECKS_AWAY = 'Pronunciation and handwriting checks are unavailable right now.'
     const TABS = [
@@ -279,8 +279,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     for (const { tab, path, section, action, away } of TABS) {
       await tabs.getByRole('link', { name: tab }).click()
       await expect(page).toHaveURL(new RegExp(`/student/ai/${path}$`))
-      await expect(banner).toContainText(away)
-      await expect(banner).toContainText('Lessons, practice and lesson quizzes still work.')
+      await expect(banner).toContainText(away + ' Lessons, practice and lesson quizzes still work.')
       await expect(banner.getByRole('link', { name: 'Go to Practice' })).toBeVisible()
       const panel = page.getByRole('region', { name: section })
       await expect(panel).toBeVisible()
@@ -392,7 +391,8 @@ test.describe('Notifications, AI Helper, and Progress', () => {
                 fluency: 79,
                 completeness: 100,
                 issues: [{ text: '山', kind: 'TONE_MISMATCH', expectedTone: 1, detectedTone: 4 }],
-                toneComparisons: [{ text: '山', expectedTone: 1, detectedTone: 4 }],
+                // Provider answers have one comparison per character: enough of them to need the strip's own scrolling.
+                toneComparisons: Array.from({ length: 12 }, () => ({ text: '山', expectedTone: 1, detectedTone: 4 })),
               },
             }
           : { feedback: 'The 女 component is wide.', tips: ['Make 女 narrower to leave room for 子.'] }),
@@ -434,6 +434,8 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await expect.poll(() => spoken.at(-1)).toBe('山')
     await result.getByRole('button', { name: 'Stop', exact: true }).click()
     await expect(result).toContainText('Aim for tone 1. This sounded like tone 4.')
+    const overflow = await page.locator('html').evaluate((root) => root.scrollWidth - root.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(1)
     await result.getByRole('button', { name: 'Try again' }).click()
     await modes.getByRole('button', { name: 'Handwriting' }).click()
     await panel.getByRole('textbox', { name: 'Target text' }).fill('好')

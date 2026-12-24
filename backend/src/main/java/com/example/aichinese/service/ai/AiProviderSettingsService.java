@@ -62,7 +62,9 @@ public class AiProviderSettingsService {
     private static final String STALE_REVISION_MESSAGE =
             "These AI provider settings changed while you were editing. Reload the page to see the saved values.";
     private static final String TEST_ANSWERED_MESSAGE = "The provider answered. The connection works.";
-    private static final String TEST_NO_ANSWER_MESSAGE = "The provider did not answer.";
+    /** True of a refused key, a wrong model or address, a timeout and an empty reply: the detail says which. */
+    private static final String TEST_NO_ANSWER_MESSAGE =
+            "The provider gave no usable answer. Check the API key, model and address.";
 
     private static final String NOT_FOR_THIS_FEATURE = "This setting does not apply to this feature.";
     private static final String HINT_PREFIX = "…";

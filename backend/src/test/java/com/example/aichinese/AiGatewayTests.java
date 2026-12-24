@@ -379,6 +379,22 @@ class AiGatewayTests {
         assertThat(gateway.execute(call).userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
     }
 
+    /** Waiting does not help with a question the provider declines: the learner has to word it differently. */
+    @Test
+    void anAnswerTheProviderDeclinedIsWithheldNotAnOutage() {
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.failure("Provider response was filtered.", 8));
+
+        for (AiGateway.AiCall<?> call : List.of(tutorCall("Hi"), xiaomeiJsonCall())) {
+            var result = gateway.execute(call);
+            assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
+            assertThat(result.userMessage()).isEqualTo(AiGateway.BLOCKED_OUTPUT_MESSAGE);
+        }
+        assertThat(loggedEntries(2)).allSatisfy(entry -> {
+            assertThat(entry.errorSummary()).isEqualTo("Provider response was filtered.");
+            assertThat(entry.tokenCount()).isEqualTo(8);
+        });
+    }
+
     /**
      * The chat stream interrupts its worker when it closes, which cuts the provider call short: the request is still
      * logged with the interrupt set aside (database I/O would fail on it), and the caller still sees the interrupt.
@@ -498,11 +514,14 @@ class AiGatewayTests {
 
         assertThat(english.systemInstruction())
                 .contains("young adult Mandarin beginners (aged 18 to 25) in Malaysia", "HSK 1-2", "politely decline",
-                        "never claim to be a teacher", "never give official grades", "clear, simple English")
+                        "never claim to be a teacher", "never give official grades", "clear, simple English",
+                        // The pages show a reply as written, so its marks would be read as part of it.
+                        "Write every text as plain text: no Markdown, asterisks, headings, bullet marks or tables.")
                 .doesNotContainIgnoringCase("child")
                 .doesNotContain("Xiaomei");
         assertThat(malay.systemInstruction()).contains("Bahasa Melayu");
-        assertThat(chinese.systemInstruction()).contains("Write explanations in simple Simplified Chinese", "valid JSON only");
+        assertThat(chinese.systemInstruction()).contains("Write explanations in simple Simplified Chinese", "valid JSON only",
+                "Write every text as plain text");
         assertThat(xiaomei.systemInstruction()).contains("you are Xiaomei (小美)", "one or two short sentences",
                 "Never ask for the learner's full name");
     }

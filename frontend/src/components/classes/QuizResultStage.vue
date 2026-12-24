@@ -37,7 +37,7 @@
       <template v-if="resultNote" #default>{{ resultNote }}</template>
       <template #end>
         <RouterLink
-          class="btn btn-primary btn-lg"
+          class="btn btn-primary btn-lg btn-wrap"
           :to="resultNext.to"
           data-testid="quiz-result-next"
           @click="finishLesson"
@@ -95,7 +95,7 @@ onMounted(() => {
 watch(
   () => props.starting,
   (starting, wasStarting) => {
-    if (wasStarting && !starting) void restoreFocusIfDropped(() => retakeButton.value)
+    if (wasStarting && !starting) void restoreFocusIfDropped(() => retakeButton.value ?? scoreHeading.value)
   },
 )
 

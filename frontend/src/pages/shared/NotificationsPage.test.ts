@@ -53,8 +53,8 @@ function feedPage(items: NotificationResponse[], page = 0, total = items.length,
   return { ...pageOf(items, page, total, size), counts: { read: stored.length - unread, unread } }
 }
 
-async function mountPage(attachTo?: HTMLElement) {
-  router = await testRouter(auth.activeRole === 'ADMIN' ? '/admin/notifications' : '/student/notifications')
+async function mountPage(attachTo?: HTMLElement, query = '') {
+  router = await testRouter((auth.activeRole === 'ADMIN' ? '/admin/notifications' : '/student/notifications') + query)
   vi.spyOn(router, 'push')
   const wrapper = mount(
     {
@@ -110,7 +110,32 @@ describe('NotificationsPage', () => {
     })
   })
 
+  it('keeps the filter and the page for the way back, and starts over from the menu', async () => {
+    stored = Array.from({ length: 45 }, (_, index) => notification(index + 1))
+    const wrapper = await mountPage()
+    const address = () => router.currentRoute.value.fullPath
+    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('.pagination-pages button:last-child').trigger('click')
+    await flushPromises()
+    expect(address()).toBe('/student/notifications?status=UNREAD&page=2')
+    expect(rows(wrapper)[0]!.text()).toContain('Daily goal reached 21')
+
+    // The menu names no filter and no page.
+    await router.push('/student/notifications')
+    await flushPromises()
+    expect(notificationsApi.page).toHaveBeenLastCalledWith({ status: undefined, page: 0, size: 20 })
+    expect(chip(wrapper, 'all')).toBe('All · 45')
+    wrapper.unmount()
+
+    const back = await mountPage(undefined, '?status=UNREAD&page=3')
+    expect(notificationsApi.page).toHaveBeenLastCalledWith({ status: 'UNREAD', page: 2, size: 20 })
+    expect(back.get('[data-testid="notifications-filter-unread"]').attributes('aria-pressed')).toBe('true')
+    expect(address()).toBe('/student/notifications?status=UNREAD&page=3')
+  })
+
   it('shows each notification with its date, the Unread pill and its own actions', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     const wrapper = await mountPage()
 
     const unread = row(wrapper, 0)
@@ -164,6 +189,16 @@ describe('NotificationsPage', () => {
     expect(today!.get('.notifications-type').attributes('aria-hidden')).toBe('true')
   })
 
+  it('marks a new unit of the path with the icon of Learn, not of a class', async () => {
+    stored = [
+      notification(1, { type: 'LESSON_UPDATED', targetPath: '/student/learn' }),
+      notification(2, { type: 'LESSON_UPDATED', targetPath: '/student/classes/1/lessons/2' }),
+    ]
+    const wrapper = await mountPage()
+    const icons = wrapper.findAll('.notifications-type icon-glyph-stub').map((icon) => icon.attributes('name'))
+    expect(icons).toEqual(['learn', 'classes'])
+  })
+
   it('moves notifications to the next date group at local midnight while the page stays open', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: new Date(2026, 4, 18, 23, 59, 50) })
     stored = [notification(1), notification(2, { createdAt: '2026-05-17T12:00:00' })]
@@ -179,6 +214,7 @@ describe('NotificationsPage', () => {
   })
 
   it('shows the stored English titles and messages in the interface language and follows a language switch', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     stored = [
       notification(1, {
         title: 'An admin replied to your AI report',
@@ -340,6 +376,20 @@ describe('NotificationsPage', () => {
     expect(chip(wrapper, 'all')).toBe('All · 2')
     expect(chip(wrapper, 'read')).toBe('Read · 1')
     expect(notificationsApi.markUnread).toHaveBeenCalledExactlyOnceWith([1])
+  })
+
+  it('says nothing on the Unread filter when a read was saved and only its answer was lost', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
+    await flushPromises()
+    notificationsApi.markAsRead.mockImplementationOnce(async () => {
+      setStatus([1], 'READ')
+      throw new Error('response lost')
+    })
+    await row(wrapper, 0).get('[data-testid="notification-mark-read"]').trigger('click')
+    await flushPromises()
+    expect(rows(wrapper)).toHaveLength(0)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('keeps a row read on the Unread filter in place until the filter changes', async () => {
@@ -613,7 +663,7 @@ describe('NotificationsPage', () => {
     await flushPromises()
 
     expect(notificationsApi.markUnread.mock.calls).toEqual([[ids.slice(0, 1000)], [[1001]]])
-    expect(chip(wrapper, 'unread')).toBe(fails ? 'Unread · 1000' : 'Unread · 1001')
+    expect(chip(wrapper, 'unread')).toBe(fails ? 'Unread · 1,000' : 'Unread · 1,001')
     expect(wrapper.find('.data-notice').exists()).toBe(fails)
   })
 
@@ -810,6 +860,20 @@ describe('NotificationsPage', () => {
     await flushPromises()
 
     expect(rows(wrapper)).toHaveLength(2)
+  })
+
+  it('lets a notice go that was taken back while it was on screen', async () => {
+    const wrapper = await mountPage()
+    notificationsApi.markAsRead.mockImplementationOnce(async () => {
+      // Another admin answered the request: nobody needs the notice any more.
+      stored = stored.filter((row) => row.id !== 1)
+      throw { response: { status: 404, data: { message: 'Notification was not found.' } } }
+    })
+    await row(wrapper, 0).get('[data-testid="notification-mark-read"]').trigger('click')
+    await flushPromises()
+    expect(rows(wrapper)).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('Notification was not found.')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
   it('shows an error notice and clears busy state when marking one notification as read fails', async () => {

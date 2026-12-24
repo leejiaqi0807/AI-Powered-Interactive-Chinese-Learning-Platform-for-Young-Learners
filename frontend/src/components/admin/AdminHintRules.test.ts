@@ -121,6 +121,26 @@ describe('AdminHintRules', () => {
     expect(adminAiApi.saveHintPolicy).toHaveBeenCalledTimes(1)
   })
 
+  it('goes on after its own save whose answer was lost', async () => {
+    const own = POLICY.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: 20 } : level))
+    adminAiApi.hintPolicy
+      .mockResolvedValueOnce({ levels: POLICY, revision: 'old' })
+      .mockResolvedValueOnce({ levels: own, revision: 'own' })
+    adminAiApi.saveHintPolicy
+      .mockRejectedValueOnce({ request: {} })
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockImplementationOnce(async (levels: HintPolicyLevel[]) => ({ levels, revision: 'saved' }))
+    const wrapper = await mountRules()
+    for (const seconds of [20, 45]) {
+      await wrapper.get('tbody tr select').setValue(seconds)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+    expect(adminAiApi.saveHintPolicy.mock.calls.map(([, revision]) => revision)).toEqual(['old', 'old', 'own'])
+    expect(wrapper.emitted('saved')).toHaveLength(1)
+    expect(wrapper.get<HTMLSelectElement>('tbody tr select').element.value).toBe('45')
+  })
+
   it('shows an error alert and keeps edits enabled when saving fails', async () => {
     adminAiApi.saveHintPolicy.mockRejectedValue(new Error('Save failed'))
     const wrapper = await mountRules()

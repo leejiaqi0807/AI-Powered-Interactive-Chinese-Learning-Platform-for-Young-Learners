@@ -1,22 +1,9 @@
-import type { Page } from '@playwright/test'
-
 import { E2E_ACCOUNTS } from './accounts'
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, signIn, test } from './support'
+import { CONNECTION_RESET, expect, signIn, test, vary } from './support'
 
 test.use({ actionTimeout: 8500 })
 
-// Vary only the stated fields of a real response. These are browser-state tests,
-// not evidence that MySQL contained an empty catalogue or a completed skills history.
-async function vary(page: Page, path: string, values: Record<string, unknown>) {
-  await page.route('**/api/v1/' + path, async (route) => {
-    const response = await route.fetch()
-    expect(response.ok()).toBe(true)
-    const result = await response.json()
-    expect(result.data).toBeTruthy()
-    await route.fulfill({ response, json: { ...result, data: { ...result.data, ...values } } })
-  })
-}
 const empty = { items: [], page: 0, totalItems: 0, totalPages: 0 }
 
 test('an empty class catalogue distinguishes failed membership from having joined all classes', async ({

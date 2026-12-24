@@ -23,6 +23,22 @@ describe('PlanWeeks', () => {
     ])
   })
 
+  it('names a class the learner finished and left, and keeps the first slot for the next one', () => {
+    const base = learningPlan()
+    const [hello, finished, food, optional] = base.steps
+    const left = { ...finished!, status: 'DONE' as const, joined: false }
+    const second = { ...optional!, position: 5, refId: 23, title: 'Shopping and Prices' }
+    const steps = [hello!, food!, { ...left, position: 3 }, optional!, second]
+    expect(weekSchedule({ ...base, steps }).rows[1]).toEqual([
+      'Wk 2–5',
+      'Unit 2 · Food and drink + Mandarin for Campus Life + a class + another class',
+    ])
+    expect(weekSchedule({ ...base, steps }, 23).rows[1]).toEqual([
+      'Wk 2–5',
+      'Unit 2 · Food and drink + Mandarin for Campus Life, then Shopping and Prices, then Travel Mandarin',
+    ])
+  })
+
   it('leaves archived classes out of the weekly workload', () => {
     const base = learningPlan()
     const steps = base.steps.map((step) => (step.joined ? { ...step, status: 'ARCHIVED' as const } : step))

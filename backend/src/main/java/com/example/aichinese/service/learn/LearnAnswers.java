@@ -51,23 +51,58 @@ public final class LearnAnswers {
             List.of("我们七点见", "七点我们见", "七点见"),
             List.of("你明天有空吗", "明天你有空吗"),
             List.of("我们一起看电影吧", "一起看电影吧"),
-            List.of("我住在宿舍", "我在宿舍住"),
+            List.of("我住在宿舍", "我在宿舍住", "我住宿舍"),
             List.of("食堂在哪儿", "哪儿是食堂"),
             List.of("银行在哪儿", "哪儿是银行"),
             List.of("明天是十二号", "明天十二号"),
             List.of("五块钱", "五块"),
-            List.of("他在看书呢", "他在看书"),
+            List.of("他在看书呢", "他在看书", "他看书呢"),
             List.of("因为下雨所以我不去", "我因为下雨所以不去", "因为下雨我不去", "我因为下雨不去"),
-            List.of("请把护照放在桌上", "请把护照放桌上", "护照请放在桌上"),
+            List.of("请把护照放在桌上", "请把护照放桌上", "护照请放在桌上", "护照请放桌上"),
             List.of("空调已经修好了", "空调修好了"),
             List.of("如果你不方便我们就改天见", "你如果不方便我们就改天见",
                     "如果你不方便我们改天见", "你如果不方便我们改天见"),
-            List.of("请在周五之前提交报告", "请周五之前提交报告", "周五之前请提交报告", "报告请在周五之前提交"),
+            List.of("请在周五之前提交报告", "请周五之前提交报告", "在周五之前请提交报告", "周五之前请提交报告",
+                    "报告请在周五之前提交", "报告请周五之前提交"),
             List.of("由于天气原因会议推迟了", "会议由于天气原因推迟了"),
             List.of("只有互相合作才能按时完成项目", "只有互相合作项目才能按时完成"));
     private static final Map<String, List<String>> TRANSLATIONS_BY_SENTENCE = EQUAL_TRANSLATIONS.stream()
             .flatMap(equal -> equal.stream().map(sentence -> Map.entry(sentence, equal)))
             .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+
+    // Any other sentence may name its time before or after its subject too: 九点我起床 says the same as 我九点起床. The rule
+    // knows pronouns and clear time words only, and leaves alone what belongs to one of them (我的朋友, 九点以前).
+    private static final String PRONOUN = "(?>[我你他她它咱]们|大家|[我你您他她它])";
+    private static final String NUMBER = "[\\d零〇一二两三四五六七八九十]++";
+    private static final String YEAR = "[今明去前后]年";
+    /** 下周, 这个月, 八月; a day in it is a time of its own. */
+    private static final String PERIOD = "(?:[上下这]个?(?:星期|周)(?![一二三四五六日天末])|[上下这]个月"
+            + "|" + NUMBER + "月(?!" + PRONOUN + "?" + NUMBER + "[号日]))";
+    /** 明天, 今晚, 下周六, 每个周末, 三月八号, but not the start of 周一三五, 周一到五, 每周三次 or 八号楼. */
+    private static final String DAY = "(?:[今明昨前后每]天|[今明昨]晚|[今明]早|(?:每个?|[上下这]个?)?(?:星期|周)(?:末"
+            + "|[一二三四五六日天](?![次天]|[到至]?[二三四五六日](?![点个十])))"
+            + "|(?:" + NUMBER + "月)?" + NUMBER + "[号日](?![楼线门院房]))";
+    private static final String PART_OF_DAY = "(?:[早晚]上|[上中下]午)";
+    /** 九点, 9点30分, 三点一刻, but not the start of 九点多 or 三点十五, nor the 一点 of 我一点也不累 ("at all"). */
+    private static final String CLOCK_TIME = "(?!一点(?!钟|半|[一三]刻|" + NUMBER + "分)(?:儿|一点|.*[都也不没]))"
+            + NUMBER + "点(?:钟|半|[一三]刻|" + NUMBER + "分)?+"
+            + "(?![\\d零〇]|[二三四五]?十|[多整差时]|正(?!在)|左右|不到|过" + NUMBER + ")";
+    private static final String TIME_WORD = "(?:" + onOneSide(YEAR) + "|" + onOneSide(PERIOD) + "|" + onOneSide(DAY)
+            + "|" + onOneSide(PART_OF_DAY) + "|现在|刚才|平时|最近|" + CLOCK_TIME + ")";
+    /** One or more in a row (今天晚上, 每天七点半), each complete: not the start of 今天的课, 周五前 or 今天和明天. */
+    private static final String TIME = "(?:" + TIME_WORD + "(?!的|[以之]?[前后](?!天)|(?:[和跟与到至]|或者?|还是)" + TIME_WORD
+            + "))++";
+    /** The wish 大家周末愉快 and the greeting 大家早上好 are no sentences about a time. */
+    private static final Pattern PRONOUN_WITH_TIME = Pattern.compile("^(" + TIME + ")?+(" + PRONOUN + ")(" + TIME + ")?+"
+            + "((?!(?:好|愉快|快乐)$).+)$");
+    /**
+     * A sentence whose pronoun only begins the subject: 今天我妈妈很忙, 今天我们三个人去, 今天我和他都去. The time cannot follow that
+     * pronoun. In 我们明天学校见 the pronoun is the whole subject, whatever comes after the time.
+     */
+    private static final Pattern LONGER_SUBJECT = Pattern.compile("^" + TIME + PRONOUN + "(?:的|最好的|家(?!里)|老家|大家|[这那][里儿]"
+            + "|[爸妈父母爷奶哥姐弟妹叔伯姑舅姨妻孩班国俩仨]|[表堂][哥姐弟妹]|外[公婆]|阿姨|丈夫|太太|先生|爱人|亲戚|老[公婆师板]"
+            + "|儿子|女[儿朋]|男朋|朋友|同[学事屋]|室友|邻居|学[生校]|校长|经理|大学|公司"
+            + "|(?!一个人)(?:几|" + NUMBER + ")[个位]|[和跟与].*(?:都|很(?!多)))");
 
     private LearnAnswers() {
     }
@@ -86,10 +121,22 @@ public final class LearnAnswers {
         if (response.isEmpty()) {
             return false;
         }
-        return response.equals(key) || translations(type, expected).contains(response);
+        return response.equals(key) || translations(type, expected).contains(response)
+                || (type == LearnQuestionType.TRANSLATE_BUILD && !LONGER_SUBJECT.matcher(key).find()
+                        && pronounFirst(response).equals(pronounFirst(key)));
     }
 
-    /** The other wordings accepted for a translated sentence, normalized; none for any other question. */
+    /** Pronoun, time and the rest apart, in this order wherever the pronoun stands; any other sentence as it is. */
+    private static String pronounFirst(String sentence) {
+        return PRONOUN_WITH_TIME.matcher(sentence).replaceFirst("$2 $1$3 $4");
+    }
+
+    /** Times of one kind are listed on one side of the subject: 周六周日我们都休息, never 周六我们周日都休息. */
+    private static String onOneSide(String times) {
+        return times + "(?!" + PRONOUN + times + ")";
+    }
+
+    /** The other wordings listed for a translated sentence, normalized; none for any other question. */
     static List<String> translations(LearnQuestionType type, String expected) {
         return type == LearnQuestionType.TRANSLATE_BUILD
                 ? TRANSLATIONS_BY_SENTENCE.getOrDefault(normalize(expected), List.of()) : List.of();

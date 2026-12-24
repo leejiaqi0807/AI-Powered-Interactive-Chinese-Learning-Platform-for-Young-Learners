@@ -12,7 +12,7 @@
       <IconGlyph name="alert" :size="16" />
       <span>
         <strong>{{ t('adminUsers.impactSignedOut', { name: user.fullName }) }}</strong>
-        <span v-if="user.role === 'STUDENT'">{{ t('adminUsers.impactKept') }}</span>
+        <span>{{ t(user.role === 'STUDENT' ? 'adminUsers.impactKept' : 'adminUsers.impactInvites') }}</span>
       </span>
     </div>
     <div class="field">

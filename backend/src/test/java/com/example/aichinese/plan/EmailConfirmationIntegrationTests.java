@@ -1,5 +1,6 @@
 package com.example.aichinese.plan;
 
+import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -15,8 +16,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.RequestBuilder;
+import org.springframework.web.util.UriComponents;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
 import com.example.aichinese.support.ApiIntegrationTest;
@@ -29,6 +32,7 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
 
     private static final String CONFIRM = "/api/v1/auth/confirm-signup-email";
     private static final String RESEND = "/api/v1/users/me/email-confirmation";
+    private static final String NEW_PASSWORD = "NewPassword456!";
 
     @Autowired
     private ApplicationEvents events;
@@ -58,6 +62,33 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Your email address is already confirmed."));
     }
 
+    /**
+     * The link of "Forgot password" went to the same mailbox, so a password set with it confirms the address too: Home
+     * stops asking, and the confirmation link is not needed any more. A reset that is refused confirms nothing.
+     */
+    @Test
+    void resettingThePasswordThroughTheMailedLinkConfirmsTheAddress() throws Exception {
+        String email = uniqueEmail("confirm-reset");
+        api.registerStudentAccount(email);
+        String confirmation = latestConfirmationToken(email);
+        mockMvc.perform(api.jsonPost("/api/v1/auth/forgot-password", null, Map.of("email", email)).with(fromNewClient()))
+                .andExpect(status().isOk());
+        String reset = tokenOf(latestLink(email));
+        mockMvc.perform(resetPassword(reset, "AnotherPassword123!"))
+                .andExpect(status().isBadRequest());
+        assertThat(user(email).getEmailVerifiedAt()).isNull();
+
+        mockMvc.perform(resetPassword(reset, NEW_PASSWORD)).andExpect(status().isOk());
+
+        assertThat(user(email).getEmailVerifiedAt()).isNotNull();
+        assertThat(auditEntriesAbout("User", user(email).getId())).extracting(AuditLog::getActionType)
+                .containsOnlyOnce("EMAIL_CONFIRMED");
+        mockMvc.perform(api.authGet("/api/v1/students/home", api.login(email, NEW_PASSWORD)))
+                .andExpect(jsonPath("$.data.email.confirmed").value(true))
+                .andExpect(jsonPath("$.data.email.linkOpen").value(false));
+        mockMvc.perform(confirm(confirmation)).andExpect(status().isBadRequest());
+    }
+
     @Test
     void anExpiredOrUnknownLinkIsRefused() throws Exception {
         String email = uniqueEmail("confirm-expired");
@@ -68,7 +99,7 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), user.getId())).isOne();
         mockMvc.perform(confirm(raw))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("This confirmation link has expired. Send a new one from Home."));
+                .andExpect(jsonPath("$.message").value("This confirmation link has expired."));
         mockMvc.perform(confirm("not-a-real-token"))
                 .andExpect(status().isBadRequest());
         assertThat(user(email).getEmailVerifiedAt()).isNull();
@@ -136,17 +167,32 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
     }
 
     private String latestConfirmationToken(String email) {
+        UriComponents url = latestLink(email);
+        assertThat(url.getPath()).endsWith("/confirm-email");
+        assertThat(url.getQueryParams().getFirst("kind")).isEqualTo("signup");
+        return tokenOf(url);
+    }
+
+    /** The link of the last e-mail sent to {@code email}. */
+    private UriComponents latestLink(String email) {
         String body = events.stream(EmailDeliveryRequested.class)
                 .filter(message -> email.equals(message.email()))
                 .map(EmailDeliveryRequested::body)
                 .toList().getLast();
         String link = body.lines().filter(line -> line.startsWith("http")).findFirst().orElseThrow();
-        var url = UriComponentsBuilder.fromUriString(link).build();
-        assertThat(url.getPath()).endsWith("/confirm-email");
-        assertThat(url.getQueryParams().getFirst("kind")).isEqualTo("signup");
+        return UriComponentsBuilder.fromUriString(link).build();
+    }
+
+    private static String tokenOf(UriComponents url) {
         String token = url.getQueryParams().getFirst("token");
         assertThat(token).isNotBlank();
         return token;
+    }
+
+    /** A new password typed twice; the second time always as {@link #NEW_PASSWORD}. */
+    private RequestBuilder resetPassword(String token, String password) throws Exception {
+        return api.jsonPost("/api/v1/auth/reset-password", null,
+                Map.of("token", token, "password", password, "confirmPassword", NEW_PASSWORD)).with(fromNewClient());
     }
 
     private void ageOpenLink(User user) {

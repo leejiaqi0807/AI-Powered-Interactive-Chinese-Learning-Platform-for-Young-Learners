@@ -203,6 +203,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { useToast } from '@/composables/useToast'
+import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { learnBundle } from '@/plugins/learnMessages'
 import type { PathLevel, PathUnit } from '@/types/learn'
 import { hskLevelName } from '@/utils/hsk'
@@ -215,7 +216,7 @@ import { takeFinishedLesson } from './finishedLesson'
  * them (with each level's checkpoint and the overview of the locked level after it), and the side column stays beside
  * them. Back from a lesson, a toast says what it earned and unlocked, and the map shows the new level open.
  */
-const { t, locale } = useLocalMessages({ learn: learnBundle })
+const { t, locale } = useLocalMessages({ learn: learnBundle, badges: learnBadgeMessages })
 const { toast, showToast } = useToast()
 
 const path = useResource(learnApi.path)
@@ -242,6 +243,7 @@ if (finished) {
       ? t(checkpoint ? 'learn.toastCheckpointXp' : 'learn.toastLessonXp', { xp })
       : t(checkpoint ? 'learn.toastCheckpoint' : 'learn.toastLesson'),
   ]
+  if (finished.xp.bonusXp > 0) parts.push(t('badges.goalBonusIncluded', { xp: finished.xp.bonusXp }))
   if (newlyUnlocked) parts.push(t('learn.toastUnlocked', { title: newlyUnlocked }))
   // A toast over the page, not a banner above it: the map keeps its height.
   showToast(parts.join(' '))

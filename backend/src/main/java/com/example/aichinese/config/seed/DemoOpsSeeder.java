@@ -29,6 +29,7 @@ import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.entity.enums.SupportClosedBy;
 import com.example.aichinese.entity.enums.SupportDeliveryStatus;
+import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportRequesterRole;
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.repository.AiResponseReportRepository;
@@ -186,6 +187,9 @@ public class DemoOpsSeeder implements CommandLineRunner {
      * last event.
      */
     private void save(SupportRequest request, String body) {
+        if (request.getStatus() == SupportRequestStatus.OPEN) {
+            request.setWaitingSince(request.getCreatedAt());
+        }
         request.setUpdatedAt(switch (request.getStatus()) {
             case OPEN -> request.getCreatedAt();
             case ANSWERED -> request.getLastSupportReplyAt();

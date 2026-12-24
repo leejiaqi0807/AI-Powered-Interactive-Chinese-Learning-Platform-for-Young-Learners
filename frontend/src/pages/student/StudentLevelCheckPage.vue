@@ -248,12 +248,17 @@ const outcome = computed(() => {
       canSetGoal: false,
     }
   }
-  const targetReached = rung > previous && rung >= ladderRung(before.targetLevel)
+  const target = ladderRung(before.targetLevel)
+  const targetReached = rung > previous && rung >= target
   return {
     title: t(rung > previous ? 'plan.retake.upTitle' : 'plan.retake.downTitle', { level }),
     // Without a lesson to plan from the new level on, the learner keeps the plan they have at that level.
     lead: t(
-      targetReached ? 'plan.retake.targetLead' : value.changed ? 'plan.retake.changedLead' : 'plan.retake.sameLead',
+      targetReached && rung === target
+        ? 'plan.retake.targetLead'
+        : value.changed
+          ? 'plan.retake.changedLead'
+          : 'plan.retake.sameLead',
     ),
     // A finished path stays until more lessons are published, so there is no new goal to set.
     canSetGoal: targetReached && !value.pathFinished,
