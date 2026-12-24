@@ -1,4 +1,5 @@
--- MandarinSpark schema. Flyway creates it in every profile and Hibernate validates the mappings.
+-- The whole MandarinSpark schema. Flyway creates it in every profile and Hibernate validates the mappings.
+-- Flyway refuses to start on a database whose V1 has changed: a later change belongs in a new file (V2__...), not here.
 -- Tables reference each other in both directions, so foreign-key checks are off during creation.
 
 SET FOREIGN_KEY_CHECKS = 0;
@@ -21,6 +22,8 @@ CREATE TABLE `admin_invites` (
   CONSTRAINT `chk_admin_invites_not_accepted_and_cancelled` CHECK (((`accepted_at` is null) or (`cancelled_at` is null)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- Messages follow the order they were added in, even when application clocks disagree. A question and its answer are
+-- added together, so one index serves the latest messages and the question before a reported answer.
 CREATE TABLE `ai_chat_messages` (
   `created_at` datetime(6) NOT NULL,
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -29,8 +32,7 @@ CREATE TABLE `ai_chat_messages` (
   `sender_role` varchar(30) NOT NULL,
   `message_text` longtext NOT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_ai_chat_messages_session_role_id` (`session_id`,`sender_role`,`id`),
-  KEY `idx_ai_chat_messages_session_created` (`session_id`,`created_at`),
+  KEY `idx_ai_chat_messages_session_id` (`session_id`,`id`),
   CONSTRAINT `fk_ai_chat_messages_session` FOREIGN KEY (`session_id`) REFERENCES `ai_chat_sessions` (`id`),
   CONSTRAINT `chk_ai_chat_messages_sender_role` CHECK (((`sender_role` collate utf8mb4_bin) in (_utf8mb4'USER',_utf8mb4'ASSISTANT')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -89,6 +91,9 @@ CREATE TABLE `ai_practice_checks` (
   CONSTRAINT `chk_ai_practice_checks_scores` CHECK ((`score` between 0 and 100))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- item_ref names the answer, check, plan or text a report is about: it stays marked as reported, and a second report of
+-- it finds the first. This is no foreign key: a report keeps its own copy of the text and outlives an item the learner
+-- deletes.
 CREATE TABLE `ai_response_reports` (
   `created_at` datetime(6) NOT NULL,
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -103,10 +108,12 @@ CREATE TABLE `ai_response_reports` (
   `reviewer_note` varchar(1000) DEFAULT NULL,
   `ai_response_snapshot` longtext,
   `prompt_snapshot` longtext,
+  `item_ref` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `fk_ai_response_reports_reviewer_user_id` (`reviewer_user_id`),
   KEY `idx_ai_response_reports_status_created_at` (`status`,`created_at`),
   KEY `idx_ai_response_reports_student_created` (`student_user_id`,`created_at`),
+  KEY `idx_ai_response_reports_item` (`student_user_id`,`feature_key`,`item_ref`,`id`),
   CONSTRAINT `fk_ai_response_reports_reviewer_user_id` FOREIGN KEY (`reviewer_user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `fk_ai_response_reports_student_user_id` FOREIGN KEY (`student_user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `chk_ai_response_reports_reason_category` CHECK (((`reason_category` collate utf8mb4_bin) in (_utf8mb4'INCORRECT_CONTENT',_utf8mb4'UNCLEAR_EXPLANATION',_utf8mb4'INAPPROPRIATE_CONTENT',_utf8mb4'SCORE_SEEMS_WRONG',_utf8mb4'DOES_NOT_MATCH_INPUT',_utf8mb4'OTHER'))),
@@ -205,6 +212,7 @@ CREATE TABLE `class_activity_completions` (
   CONSTRAINT `fk_class_activity_completions_student` FOREIGN KEY (`student_id`) REFERENCES `student_profiles` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- join_request_id matches a join with its readback. It is empty for a client that sends none.
 CREATE TABLE `class_enrolments` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `created_at` datetime(6) NOT NULL,
@@ -212,6 +220,7 @@ CREATE TABLE `class_enrolments` (
   `student_id` bigint NOT NULL,
   `course_package_id` bigint NOT NULL,
   `joined_at` datetime(6) NOT NULL,
+  `join_request_id` binary(16) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_class_enrolments_student_class` (`student_id`,`course_package_id`),
   KEY `idx_class_enrolments_class_id` (`course_package_id`),
@@ -392,6 +401,8 @@ CREATE TABLE `learn_lessons` (
   CONSTRAINT `fk_learn_lessons_unit` FOREIGN KEY (`unit_id`) REFERENCES `learn_units` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- A checkpoint asks about every unit of its level. source_unit_id names that unit, so that the checkpoint can leave out
+-- one that is not published.
 CREATE TABLE `learn_questions` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `created_at` datetime(6) NOT NULL,
@@ -406,9 +417,12 @@ CREATE TABLE `learn_questions` (
   `choices` text NOT NULL,
   `answer` varchar(300) NOT NULL,
   `explanation` varchar(500) DEFAULT NULL,
+  `source_unit_id` bigint DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_learn_questions_lesson` (`lesson_id`,`position`),
-  CONSTRAINT `fk_learn_questions_lesson` FOREIGN KEY (`lesson_id`) REFERENCES `learn_lessons` (`id`)
+  KEY `fk_learn_questions_source_unit` (`source_unit_id`),
+  CONSTRAINT `fk_learn_questions_lesson` FOREIGN KEY (`lesson_id`) REFERENCES `learn_lessons` (`id`),
+  CONSTRAINT `fk_learn_questions_source_unit` FOREIGN KEY (`source_unit_id`) REFERENCES `learn_units` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `learn_unit_phrases` (
@@ -452,6 +466,8 @@ CREATE TABLE `learning_categories` (
   UNIQUE KEY `idx_learning_categories_name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- your_answer holds a selected sentence (100), a space and all distractors (255). last_reviewed_at moves a skipped
+-- mistake back in the review queue without counting another wrong answer.
 CREATE TABLE `learning_mistakes` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `created_at` datetime(6) NOT NULL,
@@ -470,16 +486,18 @@ CREATE TABLE `learning_mistakes` (
   `choices` text NOT NULL,
   `answer` varchar(300) NOT NULL,
   `explanation` varchar(500) DEFAULT NULL,
-  `your_answer` varchar(300) DEFAULT NULL,
+  `your_answer` varchar(356) DEFAULT NULL,
   `wrong_count` int NOT NULL,
   `last_wrong_at` datetime(6) NOT NULL,
   `cleared_at` datetime(6) DEFAULT NULL,
   `sure_wrong` bit(1) NOT NULL,
   `still_learning` bit(1) NOT NULL,
+  `last_reviewed_at` datetime(6) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_learning_mistakes_student_item` (`student_id`,`item_ref`),
   KEY `idx_learning_mistakes_student_review_order` (`student_id`,`cleared_at`,`sure_wrong`,`last_wrong_at`,`id`),
   KEY `idx_learning_mistakes_cleared_student` (`cleared_at`,`student_id`),
+  KEY `idx_mistake_rotation` (`student_id`,`cleared_at`,`last_reviewed_at`,`sure_wrong` DESC,`last_wrong_at`,`id`),
   CONSTRAINT `fk_learning_mistakes_student` FOREIGN KEY (`student_id`) REFERENCES `student_profiles` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -515,6 +533,7 @@ CREATE TABLE `learning_plan_steps` (
   CONSTRAINT `fk_learning_plan_steps_plan` FOREIGN KEY (`plan_id`) REFERENCES `learning_plans` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- path_start_level is the first required level of the path when the plan was made. Earlier levels are optional review.
 CREATE TABLE `learning_plans` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `created_at` datetime(6) NOT NULL,
@@ -529,14 +548,14 @@ CREATE TABLE `learning_plans` (
   `deadline` date DEFAULT NULL,
   `plan_pace` enum('HOURS_1_TO_2','HOURS_2_PLUS','MINUTES_30_TO_60','UNDER_30_MIN') NOT NULL,
   `focus_skills` varchar(60) NOT NULL,
-  `self_level` enum('A_LITTLE','NEW_TO_MANDARIN','NOT_SURE','THE_BASICS') NOT NULL,
-  `placed_level` enum('BEGINNER_1','BEGINNER_2','NEW_TO_MANDARIN') NOT NULL,
+  `self_level` enum('A_LITTLE','NEW_TO_MANDARIN','NOT_SURE','THE_BASICS','ELEMENTARY','INTERMEDIATE') NOT NULL,
+  `placed_level` enum('BEGINNER_1','BEGINNER_2','NEW_TO_MANDARIN','ELEMENTARY','INTERMEDIATE') NOT NULL,
   `head_start` bit(1) NOT NULL,
   `known_skills` varchar(200) NOT NULL,
   `new_skills` varchar(200) NOT NULL,
   `level_checked_at` datetime(6) DEFAULT NULL,
   `level_check_answered` int NOT NULL,
-  `target_level` enum('BEGINNER_1','BEGINNER_2','NEW_TO_MANDARIN') NOT NULL,
+  `target_level` enum('BEGINNER_1','BEGINNER_2','NEW_TO_MANDARIN','ELEMENTARY','INTERMEDIATE') NOT NULL,
   `ai_assisted` bit(1) NOT NULL,
   `goal_title` varchar(80) DEFAULT NULL,
   `goal_summary` varchar(500) DEFAULT NULL,
@@ -549,6 +568,7 @@ CREATE TABLE `learning_plans` (
   `content_weeks` int NOT NULL,
   `confirmed` bit(1) NOT NULL,
   `picked_class_id` bigint DEFAULT NULL,
+  `path_start_level` int NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_learning_plans_student_version` (`student_id`,`version`),
   KEY `idx_learning_plans_student_active` (`student_id`,`active`),
@@ -622,6 +642,7 @@ CREATE TABLE `level_check_options` (
   CONSTRAINT `fk_level_check_options_question` FOREIGN KEY (`question_id`) REFERENCES `level_check_questions` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- The first question in each published level, difficulty and skill wins the selection tie.
 CREATE TABLE `level_check_questions` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `created_at` datetime(6) NOT NULL,
@@ -632,12 +653,12 @@ CREATE TABLE `level_check_questions` (
   `audio_text` varchar(200) DEFAULT NULL,
   `skill` enum('CHARACTERS','GRAMMAR','IDIOMS','LISTENING','NUMBERS','PINYIN','SENTENCES','VOCABULARY') NOT NULL,
   `difficulty` enum('EASY','HARD','MEDIUM') NOT NULL,
-  `mandarin_level` enum('BEGINNER_1','BEGINNER_2') NOT NULL,
+  `mandarin_level` enum('BEGINNER_1','BEGINNER_2','ELEMENTARY','INTERMEDIATE') NOT NULL,
   `publish_status` enum('DRAFT','PUBLISHED') NOT NULL,
   `answered_count` int NOT NULL,
   `correct_count` int NOT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_level_check_questions_pick` (`publish_status`,`mandarin_level`,`difficulty`)
+  KEY `idx_level_check_questions_pick` (`publish_status`,`mandarin_level`,`difficulty`,`skill`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `level_check_run_counts` (
@@ -1001,6 +1022,7 @@ CREATE TABLE `student_profiles` (
   CONSTRAINT `chk_student_profiles_daily_goal_xp` CHECK ((`daily_goal_xp` in (10,20,30)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- Messages follow the order they were added in, even when application clocks disagree.
 CREATE TABLE `support_messages` (
   `attachment_file_id` bigint DEFAULT NULL,
   `author_user_id` bigint DEFAULT NULL,
@@ -1010,11 +1032,11 @@ CREATE TABLE `support_messages` (
   `request_id` bigint NOT NULL,
   `updated_at` datetime(6) NOT NULL,
   `body` varchar(4000) NOT NULL,
-  `delivery_status` enum('PENDING','ACCEPTED','UNCONFIRMED') DEFAULT NULL,
+  `delivery_status` enum('PENDING','ACCEPTED','UNCONFIRMED','IN_APP') DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_support_messages_request_created` (`request_id`,`created_at`),
   KEY `fk_support_messages_author` (`author_user_id`),
   KEY `fk_support_messages_attachment` (`attachment_file_id`),
+  KEY `idx_support_messages_request_id` (`request_id`,`id`),
   CONSTRAINT `fk_support_messages_attachment` FOREIGN KEY (`attachment_file_id`) REFERENCES `uploaded_files` (`id`),
   CONSTRAINT `fk_support_messages_author` FOREIGN KEY (`author_user_id`) REFERENCES `users` (`id`),
   CONSTRAINT `fk_support_messages_request` FOREIGN KEY (`request_id`) REFERENCES `support_requests` (`id`),
@@ -1027,6 +1049,8 @@ CREATE TABLE `support_request_numbers` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- waiting_since keeps a request's place in the queue until it is answered, whatever else changes it (an undone close, a
+-- reply that could not be delivered, something the requester adds).
 CREATE TABLE `support_requests` (
   `closes_at` datetime(6) DEFAULT NULL,
   `created_at` datetime(6) NOT NULL,
@@ -1043,6 +1067,7 @@ CREATE TABLE `support_requests` (
   `request_status` enum('ANSWERED','OPEN','SOLVED') NOT NULL,
   `closed_by` enum('AUTO','REQUESTER','SUPPORT') DEFAULT NULL,
   `requester_language` varchar(10) DEFAULT NULL,
+  `waiting_since` datetime(6) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_support_requests_number` (`request_number`),
   KEY `idx_support_requests_requester_created` (`requester_user_id`,`created_at`),
@@ -1050,6 +1075,7 @@ CREATE TABLE `support_requests` (
   KEY `idx_support_requests_status_updated` (`request_status`,`updated_at`,`id`),
   KEY `idx_support_requests_status_solved` (`request_status`,`solved_at`,`id`),
   KEY `idx_support_requests_requester_email` (`requester_email`),
+  KEY `idx_support_requests_status_waiting` (`request_status`,`waiting_since`,`id`),
   CONSTRAINT `fk_support_requests_requester` FOREIGN KEY (`requester_user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -1170,6 +1196,7 @@ CREATE TABLE `video_progress` (
   CONSTRAINT `fk_video_progress_student` FOREIGN KEY (`student_id`) REFERENCES `student_profiles` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- goal_fingerprint identifies a forgotten goal even after a rename hides its title.
 CREATE TABLE `xiaomei_memory_notes` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `created_at` datetime(6) NOT NULL,
@@ -1178,6 +1205,7 @@ CREATE TABLE `xiaomei_memory_notes` (
   `note_text` varchar(80) DEFAULT NULL,
   `plan_reason` enum('EVERYDAY','JUST_FOR_ME','OTHER','STUDY','TRAVEL','WORK') DEFAULT NULL,
   `forgotten_at` datetime(6) DEFAULT NULL,
+  `goal_fingerprint` varchar(64) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_xiaomei_memory_notes_student` (`student_user_id`,`forgotten_at`),
   CONSTRAINT `fk_xiaomei_memory_notes_student_user` FOREIGN KEY (`student_user_id`) REFERENCES `users` (`id`),

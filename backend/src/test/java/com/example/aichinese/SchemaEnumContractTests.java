@@ -74,9 +74,6 @@ class SchemaEnumContractTests {
             "CONSTRAINT\\s+`?(\\w+)`?\\s+CHECK\\s*\\(",
             Pattern.CASE_INSENSITIVE);
 
-    private static final MandarinLevel[] V1_MANDARIN_LEVELS = {
-            MandarinLevel.BEGINNER_1, MandarinLevel.BEGINNER_2, MandarinLevel.NEW_TO_MANDARIN };
-
     private static final Map<String, Enum<?>[]> EXPECTED_ENUM_COLUMNS = Map.ofEntries(
             Map.entry("content_status", ContentStatus.values()),
             Map.entry("status_before_archive", ContentStatus.values()),
@@ -92,25 +89,22 @@ class SchemaEnumContractTests {
             Map.entry("request_topic", SupportTopic.values()),
             Map.entry("requester_role", SupportRequesterRole.values()),
             Map.entry("closed_by", SupportClosedBy.values()),
-            Map.entry("delivery_status", new SupportDeliveryStatus[] {
-                    SupportDeliveryStatus.PENDING, SupportDeliveryStatus.ACCEPTED, SupportDeliveryStatus.UNCONFIRMED }),
+            Map.entry("delivery_status", SupportDeliveryStatus.values()),
             Map.entry("lesson_kind", LearnLessonKind.values()),
             Map.entry("question_kind", LearnQuestionType.values()),
             Map.entry("publish_status", PublishStatus.values()),
             Map.entry("mistake_source", MistakeSource.values()),
             Map.entry("answer_kind", AnswerKind.values()),
             Map.entry("skill", LevelCheckSkill.values()),
-            Map.entry("mandarin_level", new LevelCheckLevel[] {
-                    LevelCheckLevel.BEGINNER_1, LevelCheckLevel.BEGINNER_2 }),
+            Map.entry("mandarin_level", LevelCheckLevel.values()),
             Map.entry("practice_type", PracticeType.values()),
             Map.entry("activity_type", ClassActivityType.values()),
             Map.entry("plan_setup_state", PlanSetupState.values()),
             Map.entry("plan_reason", PlanReason.values()),
             Map.entry("plan_pace", PlanPace.values()),
-            Map.entry("self_level", new PlanSelfLevel[] {
-                    PlanSelfLevel.A_LITTLE, PlanSelfLevel.NEW_TO_MANDARIN, PlanSelfLevel.NOT_SURE, PlanSelfLevel.THE_BASICS }),
-            Map.entry("placed_level", V1_MANDARIN_LEVELS),
-            Map.entry("target_level", V1_MANDARIN_LEVELS),
+            Map.entry("self_level", PlanSelfLevel.values()),
+            Map.entry("placed_level", MandarinLevel.values()),
+            Map.entry("target_level", MandarinLevel.values()),
             Map.entry("step_kind", PlanStepKind.values()),
             Map.entry("confidence", AnswerConfidence.values()),
             Map.entry("hint_mode", HintMode.values()),
@@ -153,41 +147,6 @@ class SchemaEnumContractTests {
         assertThat(checks).contains("chk_admin_invites_not_accepted_and_cancelled", "chk_ai_response_reports_snapshot_source");
         assertThat(practiceChecks).containsExactlyInAnyOrder(
                 "chk_ai_practice_checks_scores", "chk_ai_practice_checks_pronunciation");
-    }
-
-    @Test
-    void upgradedDeliveryColumnMatchesApplicationAndPreservesExistingOrdinals() throws IOException {
-        String sql = Files.readString(Path.of("src/main/resources/db/migration/V2__support_in_app.sql"));
-        assertThat(extractEnumValues(sql)).containsExactlyElementsOf(
-                Arrays.stream(SupportDeliveryStatus.values()).map(Enum::name).toList());
-    }
-
-    @Test
-    void upgradedPlanLevelsMatchApplicationAndPreserveExistingOrdinals() throws IOException {
-        String sql = Files.readString(Path.of("src/main/resources/db/migration/V8__plan_self_placement.sql"));
-        assertThat(sql).containsIgnoringCase("ALTER TABLE learning_plans");
-        Map<String, Enum<?>[]> levels = Map.of(
-                "self_level", PlanSelfLevel.values(),
-                "placed_level", MandarinLevel.values(),
-                "target_level", MandarinLevel.values());
-        Matcher column = ENUM_COLUMN.matcher(sql);
-        while (column.find()) {
-            String name = column.group(1).toLowerCase(Locale.ROOT);
-            Set<String> values = extractEnumValues(column.group(2));
-            assertValues(name, values, levels.get(name));
-            assertThat(values).as(name).startsWith(
-                    Arrays.stream(EXPECTED_ENUM_COLUMNS.get(name)).map(Enum::name).toArray(String[]::new));
-            columns.add(name);
-        }
-        assertThat(columns).containsExactlyInAnyOrderElementsOf(levels.keySet());
-    }
-
-    @Test
-    void upgradedQuestionBandsMatchApplicationAndPreserveExistingOrdinals() throws IOException {
-        String sql = Files.readString(Path.of("src/main/resources/db/migration/V9__extend_level_check.sql"));
-        assertThat(sql).containsIgnoringCase("ALTER TABLE level_check_questions").contains("mandarin_level");
-        assertThat(extractEnumValues(sql)).containsExactlyElementsOf(
-                Arrays.stream(LevelCheckLevel.values()).map(Enum::name).toList());
     }
 
     private void verifyTable(String statement) {

@@ -388,7 +388,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void aLegacyOptOutWithoutATitleIsPreservedUntilExplicitUndo() throws Exception {
-        String email = uniqueEmail("xiaomei-v2");
+        String email = uniqueEmail("xiaomei-older-note");
         api.startTravelPlan(api.registerStudent(email));
         var learner = principalFor(email);
         LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
@@ -396,7 +396,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         plan.setGoalTitle("Visit Beijing");
         planRepository.saveAndFlush(plan);
         Long id = memory.notes(learner).getFirst().id();
-        // V2 could clear the title on a rename, leaving only the reason and the time of Forget.
+        // An older note could lose its title on a rename, leaving only the reason and the time of Forget.
         jdbc.update("""
                 update xiaomei_memory_notes set note_text = null, goal_fingerprint = null, forgotten_at = ?
                 where id = ?
