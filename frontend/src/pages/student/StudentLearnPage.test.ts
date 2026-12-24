@@ -6,7 +6,7 @@ import type { learnApi, xpApi } from '@/api/learn'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
 import { mountAtRoute } from '@/test/routes'
-import { learnPath, lessonResult, pathStop, today } from '@/test/learnFixtures'
+import { learnPath, lessonResult, pathStop, today, xpResult } from '@/test/learnFixtures'
 import type { LearnPath, PathUnit } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
@@ -81,8 +81,8 @@ describe('StudentLearnPage (Learn level map)', () => {
   it('draws every lesson as a numbered level that names its place, title and state', async () => {
     const wrapper = await mountPage()
 
-    expect(wrapper.get('[data-testid="level-11"]').attributes('aria-label')).toBe('Level 1, Hello and goodbye, done')
-    expect(wrapper.get('[data-testid="level-13"]').attributes('aria-label')).toBe('Level 3, Your name, current')
+    expect(wrapper.get('[data-testid="level-11"]').attributes('aria-label')).toBe('Lesson 1, Hello and goodbye, done')
+    expect(wrapper.get('[data-testid="level-13"]').attributes('aria-label')).toBe('Lesson 3, Your name, current')
     expect(wrapper.get('[data-testid="level-11"] .learn-level-disc').text()).toBe('1')
     expect(wrapper.get('[data-testid="level-11"] .learn-level-label').text()).toBe('Hello and goodbye')
     // Done levels wear three stars; only the current one has the START tag, the halo and the panda.
@@ -98,7 +98,7 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(unit2.find('.learn-map-fog').exists()).toBe(true)
     expect(unit2.get('.learn-banner').text()).toContain('Unit 2')
     expect(unit2.text()).toContain('Finish Unit 1 to unlock')
-    expect(unit2.get('[data-testid="level-21"]').attributes('aria-label')).toBe('Level 1, Fruit, locked')
+    expect(unit2.get('[data-testid="level-21"]').attributes('aria-label')).toBe('Lesson 1, Fruit, locked')
     expect(unit2.get('[data-testid="level-23"]').attributes('aria-label')).toBe('Ordering (optional), locked')
     expect(unit2.get('[data-testid="level-23"] .learn-level-disc').text()).toBe('')
     expect(wrapper.find('[data-testid="guidebook-2"]').exists()).toBe(false)
@@ -554,6 +554,21 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect((await mountPage()).find('[data-testid="toast"]').exists()).toBe(false)
     // A toast, not a banner above the map: the map keeps its height.
     expect(wrapper.find('.data-notice').exists()).toBe(false)
+  })
+
+  it('names the daily goal’s bonus in the XP of the toast', async () => {
+    window.history.replaceState(
+      finishedLessonState(
+        lessonResult({
+          nextLesson: { title: 'Your name', unlockedNow: true },
+          xp: xpResult({ xpEarned: 10, bonusXp: 5 }),
+        }),
+      ),
+      '',
+    )
+    expect((await mountPage()).get('[data-testid="toast"]').text()).toBe(
+      'Lesson complete: +15 XP. Includes +5 XP for reaching today’s goal. “Your name” is unlocked.',
+    )
   })
 
   it('does not call a checkpoint that was not passed done', async () => {

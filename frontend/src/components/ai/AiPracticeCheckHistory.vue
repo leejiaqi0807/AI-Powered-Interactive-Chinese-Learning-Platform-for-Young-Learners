@@ -1,6 +1,6 @@
 <template>
-  <section class="panel ai-checks" :aria-labelledby="`${baseId}-recent`">
-    <h2 :id="`${baseId}-recent`" class="card-title">{{ t('aiHelper.recentChecks') }}</h2>
+  <section ref="sectionEl" class="panel ai-checks" :aria-labelledby="`${baseId}-recent`">
+    <h2 :id="`${baseId}-recent`" ref="heading" class="card-title" tabindex="-1">{{ t('aiHelper.recentChecks') }}</h2>
     <StatePanel
       v-if="listLoading"
       tone="loading"
@@ -90,7 +90,7 @@
       <AiCheckScore :check="openCheck" heading-tag="h4" />
       <p class="field-hint">{{ t('aiHelper.practiceScoreNote', { notice: aiNotice }) }}</p>
       <button
-        v-if="!reportedIds.has(openCheck.id)"
+        v-if="!openCheck.reported && !reportedIds.has(openCheck.id)"
         class="btn btn-ghost btn-sm ai-check-report"
         type="button"
         :disabled="deleting"
@@ -122,7 +122,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
 import AppOverlay from '@/components/common/AppOverlay.vue'
@@ -146,6 +146,7 @@ const PAGE_SIZE = 5
 
 defineProps<{
   viewingCheckId: number | null
+  /** The checks reported on this visit; `check.reported` covers the ones before it. */
   reportedIds: ReadonlySet<number>
   aiNotice: string
 }>()
@@ -158,6 +159,8 @@ const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const baseId = useId()
 const { isUnmounted, guardRequest } = useStaleGuard()
 
+const sectionEl = ref<HTMLElement | null>(null)
+const heading = ref<HTMLElement | null>(null)
 const checksPage = ref(0)
 const openCheck = ref<PracticeCheck | null>(null)
 const deleting = ref(false)
@@ -186,6 +189,14 @@ function showNewest(): void {
 
 defineExpose({ showNewest })
 
+/** The deleted check took its Open button along. From the next one it is not far to Undo either. */
+async function focusRow(index: number): Promise<void> {
+  await nextTick()
+  const buttons = sectionEl.value?.querySelectorAll<HTMLButtonElement>('.row-list-actions button') ?? []
+  const next = buttons[Math.min(index, buttons.length - 1)] ?? heading.value
+  next?.focus({ preventScroll: true })
+}
+
 async function deleteCheck(check: PracticeCheck): Promise<void> {
   if (deleting.value) return
   const isStale = guardRequest()
@@ -196,6 +207,7 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
     await aiHelperApi.deletePracticeCheck(check.id)
     if (isStale()) return
     const loaded = checksResource.data.value
+    const index = Math.max(0, loaded?.items.findIndex((item) => item.id === check.id) ?? 0)
     const remaining = loaded ? loaded.items.filter((item) => item.id !== check.id) : []
     const steppingBack = remaining.length === 0 && checksPage.value > 0
     const nextPage = steppingBack ? checksPage.value - 1 : checksPage.value
@@ -211,6 +223,7 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
     openCheck.value = null
     goToPage(nextPage)
     emit('toast', t('aiHelper.checkDeleted'), undo)
+    void focusRow(index)
   } catch (reason) {
     if (isStale()) return
     if (isWriteOutcomeUnknown(reason)) {

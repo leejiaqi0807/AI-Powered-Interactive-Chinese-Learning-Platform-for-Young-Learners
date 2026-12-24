@@ -59,6 +59,8 @@ export function learningPlan(overrides: Partial<LearningPlan> = {}): LearningPla
   return {
     id: 1,
     aiAssisted: true,
+    sparkBotCanHelp: false,
+    reported: false,
     goal: {
       title: 'Travel to Shanghai',
       summary: 'You want enough Mandarin for your trip: order food and ask for directions.',

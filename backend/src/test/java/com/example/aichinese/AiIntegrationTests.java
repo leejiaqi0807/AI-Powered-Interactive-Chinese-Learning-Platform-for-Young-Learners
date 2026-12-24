@@ -20,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -59,7 +60,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
     private static final String CHECKS_PATH = "/api/v1/ai/practice-checks";
     private static final String REPORTS_PATH = "/api/v1/ai/reports";
     private static final String ADMIN_REPORTS_PATH = "/api/v1/admin/ai/reports";
-    private static final String UNAVAILABLE_MESSAGE = "AI tutor is currently unavailable. Please try again later.";
+    private static final String UNAVAILABLE_MESSAGE = "AI Helper is currently unavailable. Please try again later.";
     private static final String PAYLOAD_TOO_LARGE_MESSAGE =
             "The file is too large. Please choose a smaller file and try again.";
     /** No chat-template control token survived the input sanitiser. */
@@ -192,7 +193,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
         assertThat(api.chatStream(studentToken, Map.of(
                         "message", "Can you help me say hello in Chinese?", "languagePreference", "en")))
                 .doesNotContain("event:delta")
-                .contains("AI tutor is currently unavailable", "event:complete", "\"status\":\"UNAVAILABLE\"");
+                .contains("AI Helper is currently unavailable", "event:complete", "\"status\":\"UNAVAILABLE\"");
     }
 
     @Test
@@ -404,6 +405,87 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isNotFound());
         mockMvc.perform(api.authGet(REPORTS_PATH + "/" + Long.MAX_VALUE, studentToken))
                 .andExpect(status().isNotFound());
+    }
+
+    /** The page forgets a reply, a quiz or a hint it reported once it is left, so the server has to recognise the text. */
+    @Test
+    void aSecondReportOfTheSameTextFindsTheFirstInsteadOfAnotherTaskForTheAdmins() throws Exception {
+        String studentToken = api.registerStudent(uniqueEmail("ai-report-twice"));
+        String adminToken = api.adminToken();
+        var quiz = Map.of("featureKey", "QUIZ_GENERATOR", "reasonCategory", "INCORRECT_CONTENT",
+                "promptSnapshot", "Numbers", "aiResponseSnapshot", "1. 三 [three / four] → four");
+        Map<String, Object> edited = new HashMap<>(quiz);
+        edited.put("reasonCategory", "OTHER");
+        Long first = api.report(studentToken, quiz);
+        long openTasks = aiReportsNavCount(adminToken);
+        int adminNotices = notificationsOf(ADMIN_EMAIL).size();
+
+        // The report that waits has the reason and the note the learner sent last. Sending it without a note takes nothing away.
+        String detail = ADMIN_REPORTS_PATH + "/" + first;
+        assertThat(api.report(studentToken, edited)).isEqualTo(first);
+        mockMvc.perform(api.authGet(detail, adminToken)).andExpect(jsonPath("$.data.reasonCategory").value("OTHER"));
+        edited.put("description", "The answer should be three.");
+        assertThat(api.report(studentToken, edited)).isEqualTo(first);
+        assertThat(api.report(studentToken, quiz)).isEqualTo(first);
+        mockMvc.perform(api.authGet(detail, adminToken))
+                .andExpect(jsonPath("$.data.reasonCategory").value("OTHER"))
+                .andExpect(jsonPath("$.data.description").value("The answer should be three."));
+        assertThat(aiReportsNavCount(adminToken)).isEqualTo(openTasks);
+        assertThat(notificationsOf(ADMIN_EMAIL)).hasSize(adminNotices);
+        assertThat(auditEntriesAbout("AI_RESPONSE_REPORT", first)).hasSize(1);
+
+        // A text that comes up unchanged after the decision is news again, and the first report keeps its answer.
+        mockMvc.perform(review(adminToken, first, "RESOLVED", "Corrected: 三 is three.")).andExpect(status().isOk());
+        edited.put("description", "It still says four.");
+        Long second = api.report(studentToken, edited);
+        assertThat(second).isNotEqualTo(first);
+        assertThat(api.report(studentToken, quiz)).isEqualTo(second);
+        mockMvc.perform(api.authGet(detail, adminToken))
+                .andExpect(jsonPath("$.data.description").value("The answer should be three."))
+                .andExpect(jsonPath("$.data.reviewerNote").value("Corrected: 三 is three."));
+
+        // A tone makes another text, and another learner speaks for themselves.
+        assertThat(api.report(studentToken, Map.of("featureKey", "HINT", "reasonCategory", "OTHER", "aiResponseSnapshot", "mā")))
+                .isNotEqualTo(api.report(studentToken,
+                        Map.of("featureKey", "HINT", "reasonCategory", "OTHER", "aiResponseSnapshot", "mǎ")));
+        assertThat(api.report(api.registerStudent(uniqueEmail("ai-report-twice-other")), quiz)).isNotEqualTo(first);
+    }
+
+    @Test
+    void aReportedScoreStaysMarkedInRecentChecksAndIsReportedOnce() throws Exception {
+        String email = uniqueEmail("ai-check-reported");
+        String token = api.registerStudent(email);
+        AiPracticeCheck other = savedCheck(user(email));
+        AiPracticeCheck check = savedHandwritingCheck(user(email), "The strokes of 谢 are clear.");
+        var request = Map.of("featureKey", "PRACTICE_CHECK", "reasonCategory", "SCORE_SEEMS_WRONG",
+                "practiceCheckId", check.getId());
+        mockMvc.perform(api.authGet(CHECKS_PATH, token)).andExpect(jsonPath("$.data.items[*].reported", everyItem(is(false))));
+
+        Long reportId = api.report(token, request);
+
+        String reported = "$.data.items[?(@.id == %d)].reported";
+        mockMvc.perform(api.authGet(CHECKS_PATH, token))
+                .andExpect(jsonPath(reported, check.getId()).value(true))
+                .andExpect(jsonPath(reported, other.getId()).value(false));
+        assertThat(api.report(token, request)).isEqualTo(reportId);
+        // The admin's decision is about this score, so it stays marked and a later report of it is refused.
+        mockMvc.perform(review(api.adminToken(), reportId, "DISMISSED", "The score fits the photo.")).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(CHECKS_PATH, token)).andExpect(jsonPath(reported, check.getId()).value(true));
+        mockMvc.perform(api.jsonPost(REPORTS_PATH, token, request))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("You already reported this, and an admin has decided."
+                        + " Read the admin's note in AI Helper › Ask SparkBot › My reports."));
+        // The Undo of Delete brings the check back with its mark.
+        mockMvc.perform(api.authDelete(CHECKS_PATH + "/" + check.getId(), token)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(CHECKS_PATH + "/" + check.getId() + "/restore", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reported").value(true));
+
+        practiceCheckRepository.deleteById(check.getId());
+        mockMvc.perform(api.authGet(REPORTS_PATH, token))
+                .andExpect(jsonPath("$.data.totalItems").value(1))
+                .andExpect(jsonPath("$.data.items[0].id").value(reportId))
+                .andExpect(jsonPath("$.data.items[0].promptSnapshot").value("Handwriting · 谢谢"));
     }
 
     @Test

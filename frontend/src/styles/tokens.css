@@ -131,9 +131,10 @@
 
   /* Typography: Onest for the whole interface. It carries every pinyin tone letter (ǐ ǒ ǚ included), so pinyin never
      falls back to another typeface. Chinese is Noto Serif SC Bold at 20px and up (--font-hanzi) and Noto Sans SC
-     below 20px (--font-cjk). */
+     below 20px (--font-cjk). Segoe UI stands before Noto Sans SC, which newer Windows installs too: without Onest its
+     apostrophes, quotation marks and dots would be as wide as a character. system-ui can be a Chinese font. */
   --font-body:
-    'Onest', 'Noto Sans SC', system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    'Onest', 'Segoe UI', 'Noto Sans SC', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-cjk: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Onest', sans-serif;
   --font-hanzi: 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
   --font-size-2xs: 0.6875rem; /* 11px */

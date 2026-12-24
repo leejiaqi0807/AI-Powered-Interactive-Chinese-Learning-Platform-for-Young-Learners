@@ -101,8 +101,9 @@ public final class PersonalDataRedactor {
         return TextUtils.trimToNull(TextUtils.safeTruncate(redacted, maxLength));
     }
 
-    static String redactEmails(String text, String replacement) {
-        return text.indexOf('@') < 0 && text.indexOf('＠') < 0
+    /** Leaves out nothing but e-mail addresses; {@code null} stays {@code null}. */
+    public static String redactEmails(String text, String replacement) {
+        return text == null || (text.indexOf('@') < 0 && text.indexOf('＠') < 0)
                 ? text : EMAIL_PATTERN.matcher(text).replaceAll(replacement);
     }
 }

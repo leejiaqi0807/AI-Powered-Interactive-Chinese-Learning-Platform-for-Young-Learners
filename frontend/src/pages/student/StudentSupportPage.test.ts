@@ -114,6 +114,25 @@ describe('My requests', () => {
     expect(router.currentRoute.value.path).toBe('/student/home')
   })
 
+  it.each([true, false])('waits for a message on its way before leaving (sent: %s)', async (succeeds) => {
+    const sending = deferred<ReturnType<typeof thread>>()
+    api.followUp.mockReturnValueOnce(sending.promise)
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    await wrapper.get('#ticket-body').setValue('More information')
+    await wrapper.get('form').trigger('submit')
+    void router.push('/student/home')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(router.currentRoute.value.path).toBe(path)
+
+    if (succeeds) sending.resolve(thread(101, 'OPEN'))
+    else sending.reject({ request: {} })
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe(succeeds ? '/student/home' : path)
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    if (!succeeds) expect(wrapper.get('[role="alert"]').text()).toContain('Try again')
+  })
+
   it('isolates drafts and ignores a late read after switching requests', async () => {
     const first = deferred()
     api.get.mockReturnValueOnce(first.promise)
@@ -257,6 +276,110 @@ describe('My requests', () => {
     expect(wrapper.text()).toContain('This request is closed.')
   })
 
+  it('sends the screenshot support asked for, and only with its own request', async () => {
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    api.followUp.mockResolvedValue(thread(101, 'OPEN'))
+    const input = wrapper.get('#ticket-file')
+    expect(input.isVisible()).toBe(true)
+    const screenshot = fileWithSize('screen.png', 'image/png', 1024)
+    await chooseFile(input, screenshot)
+    await wrapper.get('#ticket-body').setValue('It looks like this.')
+    await router.push(path + '?request=102')
+    await flushPromises()
+    expect(wrapper.get('.file-field-name').text()).toBe('No file chosen')
+    await router.push(path + '?request=101')
+    await flushPromises()
+    expect(wrapper.get('.file-field-name').text()).toBe('screen.png')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.followUp.mock.calls[0]!.slice(0, 2)).toEqual([101, { body: 'It looks like this.', screenshot }])
+    expect(wrapper.get('.file-field-name').text()).toBe('No file chosen')
+  })
+
+  it('takes a chosen screenshot off again, by its button or with the request', async () => {
+    api.solve.mockResolvedValue(thread(101, 'SOLVED'))
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101', {
+      attachTo: document.body,
+    })
+    const input = wrapper.get<HTMLInputElement>('#ticket-file')
+    const screenshot = fileWithSize('screen.png', 'image/png', 1024)
+    expect(wrapper.find('[data-testid="ticket-file-remove"]').exists()).toBe(false)
+    await chooseFile(input, screenshot)
+    await wrapper.get('button[aria-label="Remove screenshot"]').trigger('click')
+    expect(wrapper.get('.file-field-name').text()).toBe('No file chosen')
+    expect(wrapper.find('[data-testid="ticket-file-remove"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(input.element)
+
+    // A closed request shows no file any more, so leaving does not speak of one.
+    await chooseFile(input, screenshot)
+    await wrapper.get('[data-testid="ticket-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    await router.push('/student/home')
+    expect(router.currentRoute.value.path).toBe('/student/home')
+    wrapper.unmount()
+  })
+
+  it('goes on with the focus at the message once it is sent, and at Refresh once it is read', async () => {
+    api.create.mockResolvedValue({ number: 103 })
+    api.followUp.mockResolvedValueOnce(thread(103)).mockRejectedValueOnce({ response: { status: 500 } })
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path, { attachTo: document.body })
+    const message = wrapper.get<HTMLTextAreaElement>('#ticket-body')
+    const send = async () => {
+      await message.setValue('How do I change it?')
+      await wrapper.get('form').trigger('submit')
+      // The disabled button has dropped the focus.
+      ;(document.activeElement as HTMLElement).blur()
+      await flushPromises()
+    }
+
+    await wrapper.get('#ticket-subject').setValue('My name')
+    await send()
+    expect(wrapper.get('[data-testid="ticket-title"]').text()).toContain('Question 103')
+    expect(document.activeElement).toBe(message.element)
+    await send()
+    expect(document.activeElement).toBe(message.element)
+    await send()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(document.activeElement).toBe(message.element)
+
+    message.element.blur()
+    await wrapper.get('.support-refresh').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('.support-refresh').element)
+    wrapper.unmount()
+  })
+
+  it('lets the learner add to a request that still waits, or close it', async () => {
+    api.get.mockImplementation(async (number: number) => thread(number, 'OPEN'))
+    api.followUp.mockResolvedValue(thread(101, 'OPEN'))
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    expect(wrapper.get('form').isVisible()).toBe(true)
+    expect(wrapper.findAll('[data-testid="ticket-close"]')).toHaveLength(1)
+    await wrapper.get('#ticket-body').setValue('It is lesson 3.')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.followUp.mock.calls[0]!.slice(0, 2)).toEqual([101, { body: 'It is lesson 3.', screenshot: null }])
+    expect(wrapper.get<HTMLTextAreaElement>('#ticket-body').element.value).toBe('')
+    expect(wrapper.get('form').isVisible()).toBe(true)
+  })
+
+  it('names the request a message was for when it fails after another one was opened', async () => {
+    const sending = deferred()
+    api.followUp.mockReturnValueOnce(sending.promise)
+    const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    await wrapper.get('#ticket-body').setValue('More information')
+    await wrapper.get('form').trigger('submit')
+    await router.push(path + '?request=102')
+    await flushPromises()
+    sending.reject({ request: {} })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('#101: We couldn’t confirm delivery.')
+    await router.push(path + '?request=101')
+    await flushPromises()
+    expect(wrapper.get<HTMLTextAreaElement>('#ticket-body').element.value).toBe('More information')
+  })
+
   it('keeps a copyable draft when a follow-up loses a race with closure', async () => {
     const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
     api.followUp.mockRejectedValueOnce({ response: { status: 409 } })
@@ -264,11 +387,34 @@ describe('My requests', () => {
     await wrapper.get('#ticket-body').setValue('More information')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(api.followUp).toHaveBeenCalledWith(101, 'More information', 102, expect.any(String), createdAt)
+    expect(api.followUp).toHaveBeenCalledWith(
+      101,
+      { body: 'More information', screenshot: null },
+      102,
+      expect.any(String),
+      createdAt,
+    )
     expect(wrapper.get('form').isVisible()).toBe(false)
     expect(wrapper.get<HTMLTextAreaElement>('#ticket-draft').element.value).toBe('More information')
     expect(wrapper.get<HTMLTextAreaElement>('#ticket-draft').element.readOnly).toBe(true)
     expect(wrapper.text()).toContain('This request is closed.')
+    // The closed request explains the refusal.
+    expect(wrapper.find('.field-error').exists()).toBe(false)
+  })
+
+  it('clears a refusal once the learner has refreshed, as it asks them to', async () => {
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    api.followUp.mockRejectedValueOnce({
+      response: { status: 409, data: { message: 'There are new messages. Read them before continuing.' } },
+    })
+    await wrapper.get('#ticket-body').setValue('More information')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('.field-error').text()).toContain('There are new messages.')
+    await wrapper.get('.support-refresh').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.field-error').exists()).toBe(false)
+    expect(wrapper.get<HTMLTextAreaElement>('#ticket-body').element.value).toBe('More information')
   })
 
   it('keeps the draft while a newer answer loads and resubmits against the answer now shown', async () => {
@@ -290,7 +436,7 @@ describe('My requests', () => {
     await wrapper.get('form').trigger('submit')
     expect(api.followUp).toHaveBeenLastCalledWith(
       101,
-      'Here is more',
+      { body: 'Here is more', screenshot: null },
       103,
       expect.any(String),
       updated.request.updatedAt,

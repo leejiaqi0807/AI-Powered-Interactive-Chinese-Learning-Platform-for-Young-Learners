@@ -115,6 +115,7 @@ type LessonPublishBlocker =
   | { kind: 'questionsOver'; extra: number }
   | { kind: 'questionMedia'; numbers: number[] }
   | { kind: 'aiDrafts'; numbers: number[] }
+  | { kind: 'phrasesIncomplete' }
   | { kind: 'needsPinyin' }
   | { kind: 'nothingNew' }
 
@@ -126,9 +127,7 @@ export function lessonPublishBlocker(
 ): LessonPublishBlocker | null {
   if (!draft.title.trim()) return { kind: 'titleMissing' }
   const { checklist } = editor
-  const keyPhrasesReady = publishableContentDirty
-    ? draft.keyPhrases.length > 0 && draft.keyPhrases.every((phrase) => Boolean(phrase.chinese && phrase.meaning))
-    : checklist.keyPhrasesAdded
+  const keyPhrasesReady = publishableContentDirty ? draft.keyPhrases.length > 0 : checklist.keyPhrasesAdded
   const activityPart = missingActivityPart(editor, keyPhrasesReady, publishableContentDirty)
   const missing: LessonMissingPart[] = []
   if (!checklist.videoAdded) missing.push('video')
@@ -153,11 +152,102 @@ export function lessonPublishBlocker(
   }
   const drafts = uncheckedAiDraftQuestionNumbers(quiz)
   if (drafts.length) return { kind: 'aiDrafts', numbers: drafts }
+  // Rows without pinyin alone are left to the next check, which is about every new word of the lesson.
+  if (publishableContentDirty && draft.keyPhrases.some((phrase) => !phrase.chinese || !phrase.meaning)) {
+    return { kind: 'phrasesIncomplete' }
+  }
   if (!isLessonPinyinReady(editor, draft.keyPhrases, publishableContentDirty)) return { kind: 'needsPinyin' }
   if (editor.status === 'PUBLISHED' && !editor.hasUnpublishedChanges && !publishableContentDirty) {
     return { kind: 'nothingNew' }
   }
   return null
+}
+
+/** One more question fits into the lesson's quiz, or into the one it does not have yet. */
+export function hasRoomForQuestion(editor: LessonEditor): boolean {
+  const { quiz } = editor
+  return editor.editable && (!quiz || (!quiz.questionsLocked && quiz.questions.length < QUIZ_SIZE))
+}
+
+/** What a question asks and answers, whatever its id: a working copy gives every question a new one. */
+export function questionContent(question: QuestionPayload): string {
+  return JSON.stringify([
+    question.questionType,
+    question.questionText,
+    // The right option also names the answer; only a typed question has one of its own.
+    isTypedQuestion(question.questionType) ? question.correctAnswerText : null,
+    question.explanation || null,
+    question.hint || null,
+    question.audioUrl || null,
+    question.imageUrl || null,
+    question.options?.map((option) => [option.optionText, option.correctOption, option.feedback || null]),
+    question.aiDraft ?? false,
+  ])
+}
+
+export function hasQuestion(editor: LessonEditor, question: QuestionPayload): boolean {
+  const content = questionContent(question)
+  return editor.quiz?.questions.some((item) => questionContent(questionPayload(item)) === content) ?? false
+}
+
+/**
+ * The question as this version has it, under the id it has there: as it was read, or as one of the contents `sent` for it
+ * from here since.
+ */
+export function questionIn(
+  editor: LessonEditor,
+  question: EditorQuestion,
+  sent: ReadonlySet<string> = new Set(),
+): EditorQuestion | undefined {
+  const questions = editor.quiz?.questions
+  const contents = new Set([...sent, questionContent(questionPayload(question))])
+  return (
+    questions?.find(({ id }) => id === question.id) ??
+    questions?.find((item) => contents.has(questionContent(questionPayload(item))))
+  )
+}
+
+/** The title and rows of an activity, whatever its id. */
+export function activityContent(activity: Partial<EditorActivity> | null | undefined): string {
+  if (!activity) return ''
+  const words = [...(activity.pairs ?? []), ...(activity.cards ?? [])]
+  return JSON.stringify([
+    activity.title,
+    activity.characters?.map((row) => [row.character, row.pinyin, row.meaning || null]) ?? [],
+    words.map((row) => [row.chinese, row.pinyin, row.meaning]),
+  ])
+}
+
+function lessonContent({ title, unitId, keyPhrases, video, activities, quiz }: LessonEditor): string {
+  return JSON.stringify([
+    unitId,
+    lessonDraftFields({ title, keyPhrases }),
+    video && [video.title, video.externalUrl, video.durationSeconds],
+    CLASS_ACTIVITY_TYPES.map((type) => activityContent(activities.find((activity) => activity.type === type))),
+    quiz && [quiz.hintsAllowed, quiz.questions.map((question) => questionContent(questionPayload(question)))],
+  ])
+}
+
+/** Learners would get the same lesson from both versions, whatever the ids of its parts. */
+export function sameLessonContent(one: LessonEditor, other: LessonEditor): boolean {
+  return lessonContent(one) === lessonContent(other)
+}
+
+/**
+ * The quiz still has this question as it was read, or as it was `sent` from here since, so changing it replaces nothing
+ * that was written elsewhere.
+ */
+export function hasSameQuestion(
+  editor: LessonEditor,
+  question: EditorQuestion,
+  sent: ReadonlySet<string> = new Set(),
+): boolean {
+  const contents = new Set([...sent, questionContent(questionPayload(question))])
+  return (
+    editor.editable &&
+    !editor.quiz?.questionsLocked &&
+    (editor.quiz?.questions.some((item) => contents.has(questionContent(questionPayload(item)))) ?? false)
+  )
 }
 
 /** A question as the editor would send it again: Undo of a delete puts it back with this. */

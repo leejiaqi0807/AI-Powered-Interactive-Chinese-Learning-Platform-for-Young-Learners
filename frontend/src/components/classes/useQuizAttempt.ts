@@ -3,7 +3,9 @@ import { computed, reactive, ref, shallowReactive, shallowRef, type ComputedRef 
 import { studentClassesApi } from '@/api/classes'
 import type { RequestFailure } from '@/composables/useResource'
 import type { QuizAnswer, QuizSession } from '@/types/classes'
-import { isTypedQuestion } from '@/utils/classes'
+import { hasServerMessage } from '@/utils/apiError'
+import { isTypedQuestion, lessonClosed } from '@/utils/classes'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 const TYPING_SAVE_DELAY_MS = 700
 
@@ -13,6 +15,11 @@ const TYPING_SAVE_DELAY_MS = 700
  */
 export function attemptOutdated(status: number | null): boolean {
   return status === 400 || status === 404 || status === 409
+}
+
+/** Nothing more can be answered or submitted: the attempt was discarded elsewhere, or its lesson was archived. */
+export function attemptOver(reason: unknown): boolean {
+  return hasServerMessage(reason, SERVER_MESSAGE.QUIZ_ATTEMPT_GONE) || lessonClosed(reason)
 }
 
 type TypedSaveResult = { ok: true } | { ok: false; failure: RequestFailure | null }
@@ -122,7 +129,6 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
 
   async function persistTyped(questionId: number, value: string): Promise<TypedSaveResult> {
     if (!canPersist()) return { ok: false, failure: null }
-    options.onActionError(null)
     try {
       const change = value
         ? await studentClassesApi.saveAnswer(session.attemptId, { questionId, answerText: value }, version)
@@ -130,7 +136,10 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
       acknowledge(change)
       // A concurrent discard may fail. Keep the acknowledged value for the resumed attempt.
       savedTyped[questionId] = value
-      return canPersist() ? { ok: true } : { ok: false, failure: null }
+      if (!canPersist()) return { ok: false, failure: null }
+      // The last failure stands while the text is tried again: leaving meanwhile must say that it is not saved.
+      options.onActionError(null)
+      return { ok: true }
     } catch (reason) {
       if (!options.ownsAttempt()) return { ok: false, failure: null }
       // The server may have committed the write before the response was lost.

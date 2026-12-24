@@ -3,8 +3,8 @@ package com.example.aichinese.entity.enums;
 import java.util.List;
 
 /**
- * What a student wants to get better at (setup step 5, up to two). The plan adds practice for it: each focus maps to
- * a Practice type, or to Talk with Xiaomei for speaking. The keywords match the focus to classes by their titles,
+ * What a student wants to get better at (setup step 5, up to two). The plan adds practice for each: a set of its Practice
+ * type, or Talk with Xiaomei for speaking. The keywords match the focus to classes by their titles,
  * descriptions and themes, as {@link PlanGoal}'s do for goals.
  */
 public enum PlanFocus {

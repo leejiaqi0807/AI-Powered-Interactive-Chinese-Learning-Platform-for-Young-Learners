@@ -35,6 +35,7 @@ import type {
   PracticeSetSummary,
   PracticeType,
   ProgressOverview,
+  PublishStatus,
   QuestionAnswer,
   RevisionAnswer,
   RevisionList,
@@ -212,6 +213,13 @@ interface SaveOptions {
   expectedRevision?: string
 }
 
+interface LevelCheckQuestionQuery {
+  q?: string
+  status?: PublishStatus
+  page: number
+  size: number
+}
+
 interface PracticeLibraryQuery {
   q?: string
   type?: PracticeType | null
@@ -255,10 +263,8 @@ export const adminLearningApi = {
       (saved) => saved.unit.status === (published ? 'PUBLISHED' : 'DRAFT'),
     )
   },
-  questions(page: number, size: number) {
-    return apiGet<PageResponse<LevelCheckQuestionRow>>('/admin/learning-path/level-check-questions', {
-      params: { page, size },
-    })
+  questions(params: LevelCheckQuestionQuery) {
+    return apiGet<PageResponse<LevelCheckQuestionRow>>('/admin/learning-path/level-check-questions', { params })
   },
   question(id: number) {
     return apiGet<LevelCheckQuestionDetail>(`/admin/learning-path/level-check-questions/${id}`)

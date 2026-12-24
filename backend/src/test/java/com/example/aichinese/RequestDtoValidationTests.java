@@ -134,6 +134,7 @@ class RequestDtoValidationTests {
                 .isEqualTo("Mei Ling");
         assertThat(new AcceptAdminInviteRequest("token", pasted, "long-enough", "long-enough", null).fullName())
                 .isEqualTo("Mei Ling");
+        assertThat(new UpdateProfileRequest("Aisyah\tRahman", null).displayName()).isEqualTo("Aisyah Rahman");
         for (String name : List.of("A\u2028B", "A\u2029B", "A\uDC00B")) {
             assertViolationPathsContain(new RegisterStudentRequest(name, "a@example.com", "Strong1!", "Strong1!", "en"),
                     "fullName");
@@ -174,6 +175,7 @@ class RequestDtoValidationTests {
         CreateAiResponseReportRequest reportRequest = new CreateAiResponseReportRequest(
                 0L,
                 -3L,
+                -7L,
                 "CHAT_TUTOR",
                 "INCORRECT_CONTENT",
                 null,
@@ -181,7 +183,7 @@ class RequestDtoValidationTests {
                 "Response snapshot");
 
         assertViolationPathsContain(chatRequest, "sessionId");
-        assertViolationPathsContain(reportRequest, "chatMessageId", "practiceCheckId");
+        assertViolationPathsContain(reportRequest, "chatMessageId", "practiceCheckId", "learningPlanId");
     }
 
     @Test
@@ -259,6 +261,7 @@ class RequestDtoValidationTests {
                 ideographicWrapped("我要一杯咖啡"),
                 ideographicWrapped("en"));
         CreateAiResponseReportRequest aiReportRequest = new CreateAiResponseReportRequest(
+                null,
                 null,
                 null,
                 ideographicWrapped("CHAT_TUTOR"),

@@ -79,6 +79,20 @@
         {{ tracing.characterStrokesError }}
       </p>
     </div>
+    <div class="field">
+      <label class="field-label" :for="`${formId}-faint`">{{ t('adminLearning.faintCharacter') }}</label>
+      <select
+        :id="`${formId}-faint`"
+        v-model="faintAfterHint"
+        class="select"
+        :aria-describedby="`${formId}-faint-hint`"
+        data-testid="editor-faint"
+      >
+        <option :value="false">{{ t('adminLearning.faintFromStart') }}</option>
+        <option :value="true">{{ t('adminLearning.faintAfterHint') }}</option>
+      </select>
+      <p :id="`${formId}-faint-hint`" class="field-hint">{{ t('adminLearning.faintHint') }}</p>
+    </div>
   </fieldset>
 </template>
 
@@ -99,6 +113,7 @@ export function useTracingSetFields(
   serverRule: (message: string) => string,
 ) {
   const strokeCount = ref(existing?.strokeCount ?? null)
+  const faintAfterHint = ref(existing?.stage === 'INDEPENDENT')
   const submitted = ref(false)
   const characters = computed(() => tracingGlyphs(hanzi() ?? ''))
   const characterLimitError = computed(() => {
@@ -114,6 +129,7 @@ export function useTracingSetFields(
     (next, previous) => {
       if (hanzi() === null) {
         strokeCount.value = null
+        faintAfterHint.value = false
         submitted.value = false
       }
       const previousCharacters = previous ?? next
@@ -178,6 +194,12 @@ export function useTracingSetFields(
       Boolean(characterLimitError.value) || totalStrokesError.value !== null || characterStrokesError.value !== null,
   )
 
+  /** An independent set keeps the faint character back until a hint. Any other stage of a stored set stays as it is. */
+  function stage(): AdminPracticeSetDetail['stage'] {
+    if (faintAfterHint.value) return 'INDEPENDENT'
+    return existing && existing.stage !== 'INDEPENDENT' ? existing.stage : 'GUIDED'
+  }
+
   function setStrokeCount(value: string): void {
     strokeCount.value = value === '' ? null : Number(value)
   }
@@ -191,11 +213,12 @@ export function useTracingSetFields(
     submitted.value = true
     strokesChecked.value = true
     if (blocked.value) return null
-    return { strokeCount: strokeCount.value, characterStrokes: strokeValues.value }
+    return { stage: stage(), strokeCount: strokeCount.value, characterStrokes: strokeValues.value }
   }
 
   return reactive({
     strokeCount,
+    faintAfterHint,
     characters,
     characterStrokes,
     minTotalStrokes,
@@ -205,6 +228,9 @@ export function useTracingSetFields(
     characterStrokesError,
     blocked,
     setStrokeCount,
+    setFaintAfterHint(value: boolean) {
+      faintAfterHint.value = value
+    },
     setCharacterStroke,
     checkStrokes() {
       strokesChecked.value = true
@@ -224,11 +250,15 @@ const hanzi = defineModel<string | null>('hanzi', { required: true })
 const pinyin = defineModel<string | null>('pinyin', { required: true })
 const meaning = defineModel<string | null>('meaning', { required: true })
 
-defineProps<{
+const props = defineProps<{
   formId: string
   disabled: boolean
   tracing: TracingSetFieldsState
 }>()
+const faintAfterHint = computed({
+  get: () => props.tracing.faintAfterHint,
+  set: (value) => props.tracing.setFaintAfterHint(value),
+})
 
 const { t } = useLocalMessages({ adminLearning: adminPracticeLibraryBundle })
 </script>

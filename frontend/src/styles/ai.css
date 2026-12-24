@@ -5,6 +5,11 @@
   gap: var(--section-gap);
 }
 
+/* The line about the AI being off is longer on one tab: room for two rows on every tab keeps the page still. */
+.ai-helper-page > .callout {
+  min-height: calc(2lh + 2 * var(--space-3));
+}
+
 .ai-helper-requests {
   white-space: nowrap;
 }
@@ -27,6 +32,7 @@
   }
 
   .ai-helper-page > .callout {
+    min-height: calc(2lh + 2 * var(--space-2));
     padding-block: var(--space-2);
   }
 }

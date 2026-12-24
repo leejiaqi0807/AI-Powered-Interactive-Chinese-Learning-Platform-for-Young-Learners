@@ -246,6 +246,34 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    /** Unread news about the lessons of a class goes when the learner leaves it; what they have read stays. */
+    @Test
+    void leavingAClassTakesBackItsUnreadNotices() throws Exception {
+        PublishedClass left = api.publishedClass(api.adminToken(), "Left class " + uniqueSuffix());
+        PublishedClass kept = api.publishedClass(api.adminToken(), "Kept class " + uniqueSuffix());
+        String email = uniqueEmail("leave-notices");
+        String token = api.registerStudent(email);
+        Long userId = user(email).getId();
+        for (PublishedClass joined : List.of(left, kept)) {
+            api.join(token, joined.classId());
+            for (String state : List.of("UNREAD", "READ")) {
+                jdbc.update("""
+                        insert into notifications (user_id, notification_type, title, message, target_type, target_id,
+                            target_path, notification_status, read_at, created_at, updated_at)
+                        values (?, 'LESSON_UPDATED', 'Lesson updated', 'New material.', 'LESSON', ?, ?, ?,
+                            if(? = 'READ', now(6), null), now(6), now(6))
+                        """, userId, joined.lessonId(),
+                        "/student/classes/" + joined.classId() + "/lessons/" + joined.lessonId(), state, state);
+            }
+        }
+
+        mockMvc.perform(api.authPost(STUDENT + "/" + left.classId() + "/leave", token)).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForList("select target_id, notification_status from notifications where user_id = ? order by id",
+                userId).stream().map(row -> row.get("target_id") + " " + row.get("notification_status")))
+                .containsExactly(left.lessonId() + " READ", kept.lessonId() + " UNREAD", kept.lessonId() + " READ");
+    }
+
     @Test
     void classActivitiesUseThePublishedContentAndCountEachRunOnlyOnce() throws Exception {
         PublishedClass course = api.publishedClass(api.adminToken(), "Revision " + uniqueSuffix());
@@ -457,12 +485,17 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         String saved = api.data(mockMvc.perform(api.saveAnswer(learner, id, answer).param("expectedUpdatedAt", before))
                 .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
         assertThat(saved).isNotEqualTo(before);
-        mockMvc.perform(api.saveAnswer(learner, id, answer).param("expectedUpdatedAt", saved))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.updatedAt").value(saved));
+        // The same save again, as after a lost response: the page then still knows the version before it.
+        for (String known : List.of(saved, before)) {
+            mockMvc.perform(api.saveAnswer(learner, id, answer).param("expectedUpdatedAt", known))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.answerText").value("newer"))
+                    .andExpect(jsonPath("$.data.updatedAt").value(saved));
+        }
         mockMvc.perform(api.saveAnswer(learner, id, Map.of("questionId", questionId, "answerText", "older"))
                         .param("expectedUpdatedAt", before))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This quiz or your saved answers changed. Reload to review them."));
         String clear = path + "/answers/" + questionId;
         mockMvc.perform(api.authDelete(clear, learner).param("expectedUpdatedAt", before)).andExpect(status().isConflict());
         mockMvc.perform(api.authDelete(path, learner).param("expectedUpdatedAt", before)).andExpect(status().isConflict());
@@ -475,6 +508,9 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         String cleared = api.data(mockMvc.perform(api.authDelete(clear, learner).param("expectedUpdatedAt", saved))
                 .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
         assertThat(cleared).isNotEqualTo(saved);
+        mockMvc.perform(api.authDelete(clear, learner).param("expectedUpdatedAt", saved))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.updatedAt").value(cleared));
         mockMvc.perform(api.authDelete(path, learner).param("expectedUpdatedAt", cleared)).andExpect(status().isOk());
         mockMvc.perform(api.authGet(path + "/state", learner)).andExpect(status().isNotFound());
     }
@@ -566,6 +602,34 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.correctCount").value(3));
         mockMvc.perform(api.saveAnswer(studentToken, attemptId, firstAnswer)).andExpect(status().isConflict());
         mockMvc.perform(api.authDelete(typedAnswerPath, studentToken)).andExpect(status().isConflict());
+    }
+
+    /** The review repeats what a question was about, a recording or a picture, and only for the learner who answered it. */
+    @Test
+    void theReviewHasTheRecordingAndThePictureOfAQuestion() throws Exception {
+        PublishedClass course = api.publishedClass(api.adminToken(), "Review media " + uniqueSuffix());
+        String recording = "https://media.example.test/hello.mp3";
+        String picture = "https://media.example.test/goodbye.png";
+        jdbc.update("update quiz_questions set audio_url = ? where quiz_id = ? and sort_order = 1", recording, course.quizId());
+        jdbc.update("update quiz_questions set image_url = ? where quiz_id = ? and sort_order = 3", picture, course.quizId());
+        String learner = api.registerStudent(uniqueEmail("review-media"));
+        JsonNode submitted = api.submitQuiz(learner, course.quizId(), false, "hǎo");
+        assertThat(submitted.at("/questions/0/audioUrl").asText()).isEqualTo(recording);
+        String attempt = STUDENT + "/quiz-attempts/" + submitted.required("attemptId").asLong();
+        mockMvc.perform(api.authGet(attempt, learner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.questions[0].audioUrl").value(recording))
+                .andExpect(jsonPath("$.data.questions[0].imageUrl").doesNotExist())
+                .andExpect(jsonPath("$.data.questions[2].audioUrl").doesNotExist())
+                .andExpect(jsonPath("$.data.questions[2].imageUrl").value(picture));
+
+        String classmate = api.registerStudent(uniqueEmail("review-media-classmate"));
+        api.join(classmate, course.classId());
+        for (String path : List.of(attempt, attempt + "/state")) {
+            mockMvc.perform(api.authGet(path, classmate))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.data").doesNotExist());
+        }
     }
 
     /**

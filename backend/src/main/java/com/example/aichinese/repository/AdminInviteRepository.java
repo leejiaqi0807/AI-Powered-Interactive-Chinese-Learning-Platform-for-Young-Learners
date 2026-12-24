@@ -18,7 +18,7 @@ import jakarta.persistence.LockModeType;
 public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> {
 
     String PENDING = """
-            select new com.example.aichinese.dto.admin.AdminInviteResponse(i.id, i.email, i.updatedAt)
+            select new com.example.aichinese.dto.admin.AdminInviteResponse(i.id, i.email, i.updatedAt, i.expiresAt)
             from AdminInvite i
             where i.acceptedAt is null and i.cancelledAt is null and i.expiresAt > :now
               and not exists (select 1 from User u where u.email = i.email)
@@ -33,7 +33,10 @@ public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<AdminInvite> findLockedByEmailAndAcceptedAtIsNull(String email);
 
-    /** Invites that can still be accepted, the most recently sent first (sending again replaces the link). */
+    /**
+     * Invites that can still be accepted, the most recently sent first (sending again replaces the link). With an earlier
+     * {@code now} also those that have expired since then.
+     */
     @Query(PENDING + " order by i.updatedAt desc, i.id desc")
     List<AdminInviteResponse> findPending(@Param("now") LocalDateTime now);
 
@@ -43,10 +46,14 @@ public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> 
             + " where i.email = :email and i.acceptedAt is null and i.cancelledAt is null and i.expiresAt > :at")
     int cancelOpenForEmail(@Param("email") String email, @Param("at") LocalDateTime at);
 
-    /** Removes unaccepted invites for a verified deleted account's address so its email cannot linger or resurface. */
+    /**
+     * Removes unaccepted invites for a confirmed address of a deleted account, so it cannot linger or resurface. An
+     * invite sent after {@code until}, when the account gave the address up, is somebody else's.
+     */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("delete from AdminInvite i where i.email = :email and i.acceptedAt is null")
-    int deleteUnacceptedByEmail(@Param("email") String email);
+    @Query("delete from AdminInvite i"
+            + " where i.email = :email and i.acceptedAt is null and (:until is null or i.updatedAt < :until)")
+    int deleteUnacceptedByEmail(@Param("email") String email, @Param("until") LocalDateTime until);
 
     /**
      * Cancels an invite that is still waiting. A bulk update, so the invite's updated_at (when it was last sent) stays

@@ -10,6 +10,9 @@
       <p v-if="subtitle" class="practice-done-sub"><CjkText :text="subtitle" /></p>
       <strong v-if="earned > 0" class="tag is-strong">{{ t('practice.xpTag', { xp: earned }) }}</strong>
       <p v-else class="practice-done-sub">{{ xpNote }}</p>
+      <p v-if="result.xp.bonusXp > 0" class="practice-done-sub">
+        {{ t('badges.goalBonusIncluded', { xp: result.xp.bonusXp }) }}
+      </p>
       <NewBadges :badges="result.xp.newBadges" />
     </section>
 
@@ -30,11 +33,11 @@
       <div class="practice-footer-end">
         <RouterLink
           v-if="result.nextSet"
-          class="btn btn-primary"
+          class="btn btn-primary btn-wrap"
           :to="practiceSetRoute(result.type, result.nextSet.id)"
           data-testid="next-set"
         >
-          <CjkText :text="t('practice.nextSet', { title: result.nextSet.title })" />
+          <span><CjkText :text="t('practice.nextSet', { title: result.nextSet.title })" /></span>
         </RouterLink>
         <RouterLink
           v-else
@@ -58,6 +61,7 @@ import NewBadges from '@/components/learn/NewBadges.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { nextPracticeType, PRACTICE_ACTIVITIES, practiceSetRoute } from '@/config/practiceActivities'
+import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeResult, PracticeSet } from '@/types/learn'
 import { focusStayedOrDropped } from '@/utils/focus'
@@ -86,7 +90,7 @@ const props = defineProps<
 >()
 const emit = defineEmits<{ again: [] }>()
 
-const { t } = useLocalMessages({ practice: practiceMessages })
+const { t } = useLocalMessages({ practice: practiceMessages, badges: learnBadgeMessages })
 const titleId = useId()
 const heading = ref<HTMLHeadingElement | null>(null)
 

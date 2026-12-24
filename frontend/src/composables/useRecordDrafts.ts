@@ -22,6 +22,11 @@ export function useRecordDrafts(
     },
   })
   const dirty = computed(() => extraDirty() || [...drafts.values()].some((value) => value.trim()))
-  const { leaveDialog } = useEditorLeaveGuard((route) => route.name === pageName, dirty)
-  return { draft, leaveDialog, clearDraft: (id: number) => drafts.delete(id) }
+  const { leaveDialog, trackSave } = useEditorLeaveGuard((route) => route.name === pageName, dirty)
+  /** Leaving waits for a message on its way: one that fails (false) keeps its text here, with the reason. */
+  function trackSend(id: number, result: Promise<boolean>): Promise<void> {
+    const sent = drafts.get(id)
+    return trackSave(result, () => (drafts.get(id) ?? sent) === sent)
+  }
+  return { draft, leaveDialog, trackSend, clearDraft: (id: number) => drafts.delete(id) }
 }

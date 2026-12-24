@@ -9,6 +9,7 @@ import { itemAt } from '@/test/itemAt'
 import { draftLesson, editorQuestion } from '@/test/lessonEditorFixtures'
 import type { EditorQuestion, EditorQuiz, LessonEditor } from '@/types/adminClasses'
 import type { AiQuizGeneratorResponse } from '@/types/api'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 const api = vi.hoisted(() => ({
   get: vi.fn(),
@@ -47,7 +48,10 @@ function lesson(quiz: Partial<EditorQuiz> | null = {}, overrides: Partial<Lesson
   return draftLesson({
     lessonId: 11,
     title: 'University Life',
-    quiz: quiz === null ? null : { id: 3, hintsAllowed: false, questionsLocked: false, questions: [], ...quiz },
+    quiz:
+      quiz === null
+        ? null
+        : { id: 3, hintsAllowed: false, questionsLocked: false, correctionsWaiting: false, questions: [], ...quiz },
     ...overrides,
   })
 }
@@ -347,6 +351,224 @@ describe('LessonQuizPanel', () => {
     expect(wrapper.find('[data-testid="ai-draft-tag"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="keep-question"]').exists()).toBe(false)
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit question 5')
+  })
+
+  it('saves an edited question although the lesson was changed elsewhere, unless it was that question', async () => {
+    const wrapper = mountPanel(lesson({ questions: questions(5) }))
+    const edit = async () => {
+      await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+      await wrapper.get('[role="dialog"] textarea').setValue('My question?')
+      await wrapper.get('[role="dialog"] form').trigger('submit')
+      await flushPromises()
+    }
+    // A working copy made in another tab gives every question a new id.
+    api.updateQuestion.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(lesson())
+    api.get.mockResolvedValueOnce(lesson({ questions: questions(5, 300) }, { updatedAt: 'theirs' }))
+    await edit()
+    expect(api.updateQuestion.mock.calls.map((call) => [call[0].updatedAt, call[1]])).toEqual([
+      ['lesson-version', 101],
+      ['theirs', 301],
+    ])
+    expect(wrapper.emitted('notice')).toEqual([['Question saved.']])
+
+    const changed = questions(5).map((item) => (item.number === 2 ? { ...item, text: 'Their question?' } : item))
+    api.updateQuestion.mockReset().mockRejectedValue({ response: { status: 409 } })
+    api.get.mockResolvedValueOnce(lesson({ questions: changed }, { updatedAt: 'theirs again' }))
+    await edit()
+    expect(api.updateQuestion).toHaveBeenCalledOnce()
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('Copy your edits before reloading the page.')
+    expect(wrapper.get<HTMLTextAreaElement>('[role="dialog"] textarea').element.value).toBe('My question?')
+  })
+
+  it('goes on from its own save whose answer was lost, and shows it when the question is given up', async () => {
+    const wrapper = mountPanel(lesson({ questions: questions(5) }))
+    const save = async (text: string) => {
+      await wrapper.get('[role="dialog"] textarea').setValue(text)
+      await wrapper.get('[role="dialog"] form').trigger('submit')
+      await flushPromises()
+    }
+    // Neither the answer nor the lesson read again arrives. The save made a working copy, where every id is new.
+    api.updateQuestion.mockRejectedValueOnce({ request: {} })
+    api.get.mockRejectedValueOnce({ request: {} })
+    await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+    await save('My question?')
+    const mine = questions(5, 300).map((item) => (item.number === 2 ? { ...item, text: 'My question?' } : item))
+    const stored = lesson({ questions: mine }, { updatedAt: 'mine' })
+
+    api.updateQuestion.mockRejectedValueOnce({ response: { status: 409 } }).mockRejectedValueOnce({ request: {} })
+    api.get.mockResolvedValueOnce(stored)
+    await save('My better question?')
+    expect(api.updateQuestion.mock.calls.map((call) => [call[0].updatedAt, call[1], call[2].questionText])).toEqual([
+      ['lesson-version', 101, 'My question?'],
+      ['lesson-version', 101, 'My better question?'],
+      ['mine', 301, 'My better question?'],
+    ])
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+
+    api.get.mockResolvedValueOnce(stored)
+    await buttonNamed(wrapper.get('[role="dialog"]'), 'Cancel').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(wrapper.emitted('updated')).toEqual([[stored]])
+  })
+
+  it('takes over the lesson read again only once no question is open, whose save must notice a change elsewhere', async () => {
+    const wrapper = mountPanel(lesson({ questions: questions(5) }))
+    const cancel = () => buttonNamed(wrapper.get('[role="dialog"]'), 'Cancel').trigger('click')
+    api.updateQuestion.mockRejectedValueOnce({ request: {} })
+    api.get.mockRejectedValueOnce({ request: {} })
+    await wrapper.get('button[aria-label="Edit question 1"]').trigger('click')
+    await wrapper.get('[role="dialog"] textarea').setValue('My question?')
+    await wrapper.get('[role="dialog"] form').trigger('submit')
+    await flushPromises()
+
+    const reread = deferred<LessonEditor>()
+    api.get.mockReturnValueOnce(reread.promise)
+    await cancel()
+    await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+    const theirs = lesson({ questions: questions(5, 300) }, { updatedAt: 'theirs' })
+    reread.resolve(theirs)
+    await flushPromises()
+    expect(wrapper.emitted('updated')).toBeUndefined()
+
+    api.get.mockResolvedValueOnce(theirs)
+    await cancel()
+    await flushPromises()
+    expect(wrapper.emitted('updated')).toEqual([[theirs]])
+    // Shown now, nothing is left to read again.
+    api.get.mockClear()
+    await wrapper.get('button[aria-label="Edit question 3"]').trigger('click')
+    await cancel()
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('saves the same question opened again before the lesson was read again, unless somebody else has changed it', async () => {
+    const lost = { request: {} }
+    const refused = { response: { status: 409 } }
+    const wrapper = mountPanel(lesson({ questions: questions(5) }))
+    const save = async (text: string) => {
+      await wrapper.get('[role="dialog"] textarea').setValue(text)
+      await wrapper.get('[role="dialog"] form').trigger('submit')
+      await flushPromises()
+    }
+    const lostSaveThenReopen = async () => {
+      api.updateQuestion.mockRejectedValueOnce(lost)
+      // Neither the check nor the reading after Cancel arrives.
+      api.get.mockRejectedValueOnce(lost).mockRejectedValueOnce(lost)
+      await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+      await save('My question?')
+      await buttonNamed(wrapper.get('[role="dialog"]'), 'Cancel').trigger('click')
+      await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+    }
+    const stored = (text: string) =>
+      lesson(
+        { questions: questions(5, 300).map((item) => (item.number === 2 ? { ...item, text } : item)) },
+        {
+          updatedAt: 'stored',
+        },
+      )
+
+    await lostSaveThenReopen()
+    api.updateQuestion.mockRejectedValueOnce(refused)
+    api.get.mockResolvedValueOnce(stored('Their question?'))
+    await save('My better question?')
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('Copy your edits before reloading the page.')
+    api.get.mockResolvedValueOnce(lesson({ questions: questions(5) }))
+    await buttonNamed(wrapper.get('[role="dialog"]'), 'Cancel').trigger('click')
+    await flushPromises()
+
+    await lostSaveThenReopen()
+    const saved = stored('My better question?')
+    api.updateQuestion.mockRejectedValueOnce(refused).mockResolvedValueOnce(saved)
+    api.get.mockResolvedValueOnce(stored('My question?'))
+    await save('My better question?')
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(api.updateQuestion.mock.lastCall!.slice(0, 2)).toEqual([
+      expect.objectContaining({ updatedAt: 'stored' }),
+      301,
+    ])
+    expect(wrapper.emitted('updated')!.at(-1)).toEqual([saved])
+  })
+
+  it('names the quiz and its questions as the version read again has them', async () => {
+    const wrapper = mountPanel(lesson({ questions: questions(4) }))
+    const theirs = lesson({ id: 9, questions: questions(4, 300) }, { updatedAt: 'theirs' })
+    const refused = { response: { status: 409 } }
+    api.get.mockResolvedValue(theirs)
+    api.deleteQuestion.mockRejectedValueOnce(refused).mockResolvedValueOnce(lesson())
+    await wrapper.get('button[aria-label="Delete question 2"]').trigger('click')
+    await flushPromises()
+    expect(api.deleteQuestion).toHaveBeenLastCalledWith(theirs, 301)
+
+    api.updateQuiz.mockRejectedValueOnce(refused).mockResolvedValueOnce(lesson())
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(api.updateQuiz).toHaveBeenLastCalledWith(theirs, 9, { hintsAllowed: true })
+
+    api.addQuestion.mockRejectedValueOnce(refused).mockResolvedValueOnce(lesson())
+    await wrapper.get('[data-testid="add-question"]').trigger('click')
+    await wrapper.get('[role="dialog"] select').setValue('FILL_BLANK')
+    await wrapper.get('[role="dialog"] textarea').setValue('我＿＿茶。')
+    await wrapper.get('[role="dialog"] input.cjk-text').setValue('喝')
+    await wrapper.get('[role="dialog"] form').trigger('submit')
+    await flushPromises()
+    expect(api.addQuestion).toHaveBeenLastCalledWith(theirs, 9, expect.anything(), expect.any(String))
+    expect(wrapper.emitted('error')).toBeUndefined()
+  })
+
+  it('shows the lock and keeps the typed text when learners take the quiz while a question is edited', async () => {
+    const wrapper = mountPanel(lesson({ questions: questions(5) }))
+    const locked = lesson({ questions: questions(5), questionsLocked: true })
+    api.updateQuestion.mockRejectedValueOnce({
+      response: { status: 400, data: { message: SERVER_MESSAGE.QUIZ_QUESTIONS_LOCKED } },
+    })
+    api.get.mockResolvedValueOnce(locked)
+    await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+    await wrapper.get('[role="dialog"] textarea').setValue('A corrected question?')
+    await wrapper.get('[role="dialog"] form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.emitted('updated')).toEqual([[locked]])
+    await wrapper.setProps({ editor: locked })
+    expect(wrapper.find('[data-testid="copy-lesson"]').exists()).toBe(true)
+    const drawer = wrapper.get('[role="dialog"]')
+    expect(drawer.get('[role="alert"]').text()).toContain('its questions are locked')
+    expect(drawer.get('textarea').element.value).toBe('A corrected question?')
+    await drawer.get('form').trigger('submit')
+    expect(api.updateQuestion).toHaveBeenCalledOnce()
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('its questions are locked')
+  })
+
+  it('puts the first question into the quiz that another tab made', async () => {
+    const wrapper = mountPanel(lesson(null))
+    const theirs = lesson({ id: 9, questions: questions(1) }, { updatedAt: 'theirs' })
+    const saved = lesson({ id: 9, questions: questions(2) })
+    api.addQuiz.mockRejectedValueOnce({ response: { status: 409 } })
+    api.get.mockResolvedValueOnce(theirs)
+    api.addQuestion.mockResolvedValueOnce(saved)
+    await wrapper.get('[data-testid="add-first-question"]').trigger('click')
+    await wrapper.get('[role="dialog"] select').setValue('FILL_BLANK')
+    await wrapper.get('[role="dialog"] textarea').setValue('我＿＿茶。')
+    await wrapper.get('[role="dialog"] input.cjk-text').setValue('喝')
+    await wrapper.get('[role="dialog"] form').trigger('submit')
+    await flushPromises()
+    expect(api.addQuiz).toHaveBeenCalledOnce()
+    expect(api.addQuestion).toHaveBeenCalledWith(theirs, 9, expect.anything(), expect.any(String))
+    expect(wrapper.emitted('updated')).toEqual([[theirs], [saved]])
+  })
+
+  it('does not delete a question that was rewritten elsewhere', async () => {
+    const wrapper = mountPanel(lesson({ questions: questions(5) }))
+    const rewritten = questions(5).map((item) => (item.number === 2 ? { ...item, text: 'Their question?' } : item))
+    const latest = lesson({ questions: rewritten }, { updatedAt: 'theirs' })
+    api.deleteQuestion.mockRejectedValueOnce({ response: { status: 409 } })
+    api.get.mockResolvedValueOnce(latest)
+    await wrapper.get('button[aria-label="Delete question 2"]').trigger('click')
+    await flushPromises()
+    expect(api.deleteQuestion).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('deleted')).toBeUndefined()
+    // The page shows the latest lesson from it.
+    expect(wrapper.emitted('error')).toEqual([[expect.objectContaining({ latest }), 'lessonEditor.quiz.error']])
   })
 
   it('says when Keep fails and leaves the AI draft as it was', async () => {

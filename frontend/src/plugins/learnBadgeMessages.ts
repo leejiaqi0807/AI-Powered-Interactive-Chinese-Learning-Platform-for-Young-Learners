@@ -1,9 +1,10 @@
-/** Learner achievement badge names and earning rules, shared by Progress and NewBadges. */
+/** Badge names and earning rules, and the daily goal's bonus, shared by Progress and the results that earn them. */
 export const learnBadgeMessages = {
   en: {
     newBadge: 'New badge: {badge}',
     newRank: 'You reached Rank {rank} · {title}.',
     goalBonus: 'You reached today’s goal: +{xp} XP.',
+    goalBonusIncluded: 'Includes +{xp} XP for reaching today’s goal.',
     badgeFirstSteps: 'First Steps',
     badgeStreakExplorer: 'Streak Explorer',
     badgeXpStarter: 'XP Starter',
@@ -25,6 +26,7 @@ export const learnBadgeMessages = {
     newBadge: 'Lencana baharu: {badge}',
     newRank: 'Anda mencapai Pangkat {rank} · {title}.',
     goalBonus: 'Anda mencapai matlamat hari ini: +{xp} XP.',
+    goalBonusIncluded: 'Termasuk +{xp} XP kerana mencapai matlamat hari ini.',
     badgeFirstSteps: 'Langkah Pertama',
     badgeStreakExplorer: 'Penjelajah Rentetan',
     badgeXpStarter: 'Permulaan XP',
@@ -46,6 +48,7 @@ export const learnBadgeMessages = {
     newBadge: '新徽章：{badge}',
     newRank: '你升到了第 {rank} 段位 · {title}。',
     goalBonus: '今天的目标已达成：+{xp} XP。',
+    goalBonusIncluded: '其中 {xp} XP 是达成今天目标的奖励。',
     badgeFirstSteps: '第一步',
     badgeStreakExplorer: '连续探索者',
     badgeXpStarter: 'XP 新手',

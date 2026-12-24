@@ -71,9 +71,42 @@
       <p role="alert" data-testid="confirm-email-error">{{ errorMessage }}</p>
       <p v-if="state === 'failed' && !outcomeUnknown">{{ failedHint }}</p>
       <template v-if="state === 'failed' || outcomeUnknown">
-        <RouterLink v-if="signup && studentHomePath" class="btn btn-primary btn-lg" :to="studentHomePath">{{
-          homeCtaLabel
-        }}</RouterLink>
+        <template v-if="signup && studentHomePath">
+          <div
+            v-if="newLink"
+            class="callout"
+            :class="{ 'is-success': newLink.deliveryAvailable }"
+            role="status"
+            data-testid="confirm-email-sent"
+          >
+            <IconGlyph name="mail" :size="18" />
+            <span>{{
+              t(newLink.deliveryAvailable ? 'studentHome.linkSent' : 'studentHome.emailUnavailable', {
+                email: newLink.email,
+              })
+            }}</span>
+          </div>
+          <div v-else-if="sendError" class="callout is-danger" role="alert" data-testid="confirm-email-send-error">
+            <IconGlyph name="alert" :size="18" />
+            <span>{{ sendError }}</span>
+          </div>
+          <div class="btn-group">
+            <RouterLink class="btn btn-primary btn-lg" :to="studentHomePath">{{ homeCtaLabel }}</RouterLink>
+            <!-- Home offers this too, but a new learner gets there only after the plan setup. -->
+            <button
+              v-if="state === 'failed' && newLink?.deliveryAvailable !== false"
+              ref="sendButton"
+              class="btn btn-secondary btn-lg"
+              type="button"
+              :disabled="sending"
+              :aria-busy="sending"
+              data-testid="confirm-email-send"
+              @click="sendNewLink"
+            >
+              {{ t('studentHome.sendLink') }}
+            </button>
+          </div>
+        </template>
         <RouterLink
           v-else-if="!signup && accountPath && !outcomeUnknown"
           class="btn btn-primary btn-lg"
@@ -113,17 +146,22 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
+import { accountOpsApi } from '@/api/ops'
 import { authApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { clearLinkTokens, finishSessionEndNavigation } from '@/composables/usePageNavigation'
+import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
+import { studentHomeMessages } from '@/plugins/studentHomeMessages'
 import { useAuthStore } from '@/stores/auth'
-import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import type { EmailConfirmation } from '@/types/plan'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { defaultRouteForRole, workspacePathForRole } from '@/utils/role'
 import { firstQueryText } from '@/utils/routeQuery'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /**
  * Opens an e-mailed confirmation link: a changed address (Account; the server signs the account out everywhere) or,
@@ -136,7 +174,7 @@ const EMAIL_CHANGED_AUTH_ROUTE: RouteLocationRaw = { name: 'auth', query: { emai
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const { t } = useLocalMessages({ recovery: recoveryMessages })
+const { t } = useLocalMessages({ recovery: recoveryMessages, studentHome: studentHomeMessages })
 
 const token = firstQueryText(route.query.token)
 const signup = firstQueryText(route.query.kind) === 'signup'
@@ -152,8 +190,20 @@ const failure = shallowRef<unknown>()
 const cardRef = ref<HTMLElement | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
 
+const sending = ref(false)
+/** The answer to the learner's request for a new sign-up link. */
+const newLink = ref<EmailConfirmation | null>(null)
+const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
+  isWriteOutcomeUnknown(reason)
+    ? t('common.emailLinkUnconfirmed')
+    : resolveApiError(reason, t('studentHome.sendError')),
+)
+const sendButton = ref<HTMLButtonElement | null>(null)
+
 watch([() => auth.isAuthenticated, () => auth.activeRole], () => {
   unconfirmedSession.value = false
+  newLink.value = null
+  sendFailure.value = null
 })
 const failureTitle = computed(() => {
   if (outcomeUnknown.value) return t(signup ? 'recovery.signupConfirmTitle' : 'recovery.confirmTitle')
@@ -170,7 +220,10 @@ const errorMessage = computed(() => {
 
 const accountPath = computed(() => (auth.activeRole ? workspacePathForRole(auth.activeRole, 'account') : null))
 const homePath = computed(() => (auth.activeRole ? defaultRouteForRole(auth.activeRole) : null))
-const otherAccountSignedIn = computed(() => !signup && auth.isAuthenticated && !unconfirmedSession.value)
+/** Not the changed account itself: it can have signed in again in another tab, with its new address. */
+const otherAccountSignedIn = computed(
+  () => !signup && auth.isAuthenticated && !unconfirmedSession.value && auth.currentUser?.email !== newEmail.value,
+)
 const studentHomePath = computed(() => (auth.activeRole === 'STUDENT' ? homePath.value : null))
 const homeCtaLabel = computed(() => (auth.activeRole === 'ADMIN' ? t('nav.dashboard') : t('recovery.continueLearning')))
 const failedHint = computed(() => {
@@ -178,7 +231,7 @@ const failedHint = computed(() => {
   return studentHomePath.value ? t('recovery.signupFailedHintSignedIn') : t('recovery.signupFailedHint')
 })
 
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 async function checkChangedSession(version: number): Promise<void> {
   // A link may belong to another account. Only a definite refusal invalidates the current session.
@@ -221,6 +274,33 @@ async function confirmLink(): Promise<void> {
       () => !isUnmounted(),
     )
   }
+}
+
+/** A new link for the learner signed in here. An address that is confirmed by now turns this into the good outcome. */
+async function sendNewLink(): Promise<void> {
+  if (sending.value) return
+  const isStale = guardRequest()
+  sending.value = true
+  newLink.value = null
+  sendFailure.value = null
+  try {
+    const email = await accountOpsApi.resendEmailConfirmation()
+    if (!isStale()) newLink.value = email
+  } catch (reason) {
+    if (isStale()) return
+    if (auth.currentUser && hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED)) {
+      newEmail.value = auth.currentUser.email
+      state.value = 'done'
+    } else {
+      sendFailure.value = { reason }
+    }
+  } finally {
+    if (!isUnmounted()) sending.value = false
+  }
+  await restoreFocusIfDropped(
+    () => sendButton.value ?? cardRef.value?.querySelector<HTMLElement>('a'),
+    () => !isUnmounted(),
+  )
 }
 
 async function signOutTo(target: RouteLocationRaw): Promise<void> {

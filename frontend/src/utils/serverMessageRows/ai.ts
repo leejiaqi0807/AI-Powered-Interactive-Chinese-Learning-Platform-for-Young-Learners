@@ -77,6 +77,11 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ],
   ['AI response report was not found.', 'Laporan jawapan AI tidak ditemui.', '找不到该 AI 回答举报。'],
   ['This AI report is already closed.', 'Laporan AI ini sudah ditutup.', '该 AI 举报已关闭。'],
+  [
+    "You already reported this, and an admin has decided. Read the admin's note in AI Helper › Ask SparkBot › My reports.",
+    'Anda sudah melaporkan perkara ini dan pentadbir telah membuat keputusan. Baca nota pentadbir dalam Pembantu AI › Tanya SparkBot › Laporan saya.',
+    '你已经举报过这项内容，管理员也已作出决定。请在“AI 助手 › 问 SparkBot › 我的举报”中查看管理员的备注。',
+  ],
   ['Reviewer note is required.', 'Nota penyemak diperlukan.', '请填写审核备注。'],
   ['Invalid AI feature key.', 'Kunci ciri AI tidak sah.', 'AI 功能标识无效。'],
   ['Invalid AI feature filter.', 'Penapis ciri AI tidak sah.', 'AI 功能筛选条件无效。'],
@@ -216,7 +221,11 @@ export const AI_MESSAGES: readonly MessageRow[] = [
     'Penyedia menjawab. Sambungan berfungsi.',
     '服务提供方已回复，连接正常。',
   ],
-  ['The provider did not answer.', 'Penyedia tidak menjawab.', '服务提供方没有回复。'],
+  [
+    'The provider gave no usable answer. Check the API key, model and address.',
+    'Penyedia tidak memberikan jawapan yang boleh digunakan. Semak kunci API, model dan alamat.',
+    '服务提供方没有给出可用的回复。请检查 API 密钥、模型和地址。',
+  ],
   [
     'AI is switched off on the server (AI_ENABLE_REAL_PROVIDER is false).',
     'AI dimatikan pada pelayan (AI_ENABLE_REAL_PROVIDER ialah false).',

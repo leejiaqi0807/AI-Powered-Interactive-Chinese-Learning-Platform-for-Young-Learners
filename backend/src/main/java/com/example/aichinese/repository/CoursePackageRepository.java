@@ -40,6 +40,13 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
                    where enrolment.coursePackage = p and enrolment.student.id = :studentId
                ))
             """;
+    /** Keeps the lessons the learner has not completed. A class with none left is finished, also after leaving it. */
+    String LESSON_TO_DO = """
+               and not exists (
+                   select 1 from LessonProgress progress
+                   where progress.lesson = lesson and progress.student.id = :studentId and progress.completed = true
+               )
+            """;
     String CLASS_CARDS = """
             select new com.example.aichinese.dto.classes.ClassResponses$ClassCard(
                 p.id, p.title, p.description, topic.name, p.openBestAfterUnit, cast(count(lesson.id) as integer),
@@ -106,18 +113,33 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     record PlanClass(Long id, String title, String description, String topicName, Integer bestAfterUnit, boolean joined) {
     }
 
-    /** Preserve catalogue order for equally ranked classes. The plan needs membership instead of a lesson count. */
+    /**
+     * The classes a new plan can use: like a finished unit, a class with every lesson done has no place in it, whether
+     * the learner is still in it or not. Preserve catalogue order for equally ranked classes. The plan needs membership
+     * instead of a lesson count.
+     */
     @Query("""
             select p.id, p.title, p.description, topic.name, p.openBestAfterUnit,
                    exists (select 1 from ClassEnrolment e where e.coursePackage = p and e.student.id = :studentId)
-            """ + CATALOGUE_ROWS + GROUP_BY_CLASS + " order by p.createdAt desc, p.id desc")
+            """ + CATALOGUE_ROWS + LESSON_TO_DO + GROUP_BY_CLASS + " order by p.createdAt desc, p.id desc")
     List<PlanClass> findPlanClasses(@Param("studentId") Long studentId);
 
-    record OptionalClass(Long id, String title, Integer bestAfterUnit) {
+    /** A class of the plan the learner is not in, with the lessons they completed before they left it. */
+    record OptionalClass(Long id, String title, Integer bestAfterUnit, int lessonCount, int completedLessons) {
+
+        public boolean finished() {
+            return completedLessons >= lessonCount;
+        }
     }
 
-    @Query("select distinct p.id, p.title, p.openBestAfterUnit" + CATALOGUE_BASE + " and p.id in :ids")
-    List<OptionalClass> findOptionalClasses(@Param("ids") Collection<Long> ids);
+    @Query("""
+            select p.id, p.title, p.openBestAfterUnit, cast(count(lesson.id) as integer), cast(count(progress.id) as integer)
+            from CoursePackage p
+            """ + JOIN_LESSONS + """
+             left join LessonProgress progress on progress.lesson = lesson and progress.student.id = :studentId
+                 and progress.completed = true
+            """ + PUBLISHED_ONLY + " and p.id in :ids group by p.id")
+    List<OptionalClass> findOptionalClasses(@Param("studentId") Long studentId, @Param("ids") Collection<Long> ids);
 
     @Query(COUNT_CATALOGUE)
     long countCatalogue(@Param("studentId") Long studentId);

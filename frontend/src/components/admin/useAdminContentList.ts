@@ -1,32 +1,39 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { useContentTabCount, type ListedContentKey } from '@/components/admin/adminContentCounts'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
-import { CONTENT_STATUSES, type ContentStatus, type PageResponse } from '@/types/api'
+import type { ContentStatus, PageResponse } from '@/types/api'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 
-interface AdminContentListQuery<TType extends string> {
+interface AdminContentListQuery<TType extends string, TStatus extends string> {
   keyword?: string
   type?: TType
-  status?: ContentStatus
+  status?: TStatus
   page: number
   size: number
 }
 
-interface AdminContentListOptions<TType extends string, TItem> {
+interface AdminContentListOptions<TType extends string, TItem, TStatus extends string> {
+  /** Empty for a list without a Type filter. */
   types: readonly TType[]
-  tabKey: ListedContentKey
-  load: (query: AdminContentListQuery<TType>) => Promise<PageResponse<TItem>>
+  statuses: readonly TStatus[]
+  /** The tab that counts these rows, if one does. */
+  tabKey?: ListedContentKey
+  size?: number
+  load: (query: AdminContentListQuery<TType, TStatus>) => Promise<PageResponse<TItem>>
 }
 
 /**
  * URL-synced (`q`, `type`, `status`, `page`) list state shared by admin Content tabs (`AdminClassesPage`,
- * `AdminPracticeLibraryPage`) so Back navigation, reloads, tab counts, and filter resets stay consistent.
+ * `AdminLearningPathPage`, `AdminPracticeLibraryPage`) so Back navigation, reloads, tab counts, and filter resets stay
+ * consistent. The page marks its search box with `ref="searchField"`.
  */
-export function useAdminContentList<TType extends string, TItem>(options: AdminContentListOptions<TType, TItem>) {
+export function useAdminContentList<TType extends string, TItem, TStatus extends string = ContentStatus>(
+  options: AdminContentListOptions<TType, TItem, TStatus>,
+) {
   const route = useRoute()
   const syncQuery = useQuerySync()
 
@@ -37,7 +44,7 @@ export function useAdminContentList<TType extends string, TItem>(options: AdminC
     clear: clearSearch,
   } = useDebouncedSearch(firstQueryText(route.query.q))
   const type = shallowRef<TType | ''>(queryOption(route.query.type, options.types) ?? '')
-  const status = ref<ContentStatus | ''>(queryOption(route.query.status, CONTENT_STATUSES) ?? '')
+  const status = shallowRef<TStatus | ''>(queryOption(route.query.status, options.statuses) ?? '')
   const page = ref(pageFromQuery(route.query.page))
 
   const resource = useResource(() =>
@@ -46,7 +53,7 @@ export function useAdminContentList<TType extends string, TItem>(options: AdminC
       type: type.value || undefined,
       status: status.value || undefined,
       page: page.value,
-      size: 10,
+      size: options.size ?? 10,
     }),
   )
 
@@ -62,7 +69,7 @@ export function useAdminContentList<TType extends string, TItem>(options: AdminC
     })
   }
 
-  const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, {
+  const { items, displayedPage, totalItems, totalPages, goToPage } = useServerPage(resource, page, {
     stepBackFromEmpty: true,
     onPageChange: writeAddress,
   })
@@ -73,7 +80,7 @@ export function useAdminContentList<TType extends string, TItem>(options: AdminC
     restore() {
       restoreSearch(firstQueryText(route.query.q))
       type.value = queryOption(route.query.type, options.types) ?? ''
-      status.value = queryOption(route.query.status, CONTENT_STATUSES) ?? ''
+      status.value = queryOption(route.query.status, options.statuses) ?? ''
     },
   })
 
@@ -81,18 +88,22 @@ export function useAdminContentList<TType extends string, TItem>(options: AdminC
   /** Only the search box narrows the list: the empty state then offers "Clear search", not "Clear filters". */
   const searchOnly = computed(() => Boolean(keyword.value) && !type.value && !status.value)
 
-  useContentTabCount(options.tabKey, resource.data, filtered)
+  if (options.tabKey) useContentTabCount(options.tabKey, resource.data, filtered)
 
+  const searchField = useTemplateRef<HTMLInputElement>('searchField')
+  /** The button goes with the empty state it stands in, so the focus goes back to the search field. */
   function clearFilters(): void {
     clearSearch()
     type.value = ''
     status.value = ''
+    searchField.value?.focus()
   }
 
   return {
     resource,
     items,
     displayedPage,
+    totalItems,
     totalPages,
     goToPage,
     searchTerm,

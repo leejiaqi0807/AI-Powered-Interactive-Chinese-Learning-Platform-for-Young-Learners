@@ -9,8 +9,8 @@
       <section class="panel progress-skills" aria-labelledby="progress-skills-title" data-testid="skills">
         <div class="progress-card-head">
           <h2 id="progress-skills-title" class="card-title">{{ t('progress.skills') }}</h2>
-          <p v-if="weakest" class="type-caption">
-            {{ t('progress.skillsChange') }}
+          <p v-if="hasActivities" class="type-caption">
+            {{ t('progress.skillsCounted') }}<template v-if="weakest"> · {{ t('progress.skillsChange') }}</template>
           </p>
         </div>
         <ResourcePanel

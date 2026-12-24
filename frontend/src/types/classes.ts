@@ -255,6 +255,8 @@ export interface QuizSession {
   quiz: QuizIntro
   questions: QuizQuestion[]
   answers: SavedAnswer[]
+  /** The quiz was published again since the attempt began: questions that changed have no answer (any more). */
+  revised: boolean
 }
 
 export interface AttemptSummary {
@@ -267,6 +269,8 @@ interface ReviewedQuestion {
   questionId: number
   number: number
   text: string
+  audioUrl: string | null
+  imageUrl: string | null
   yourAnswer: string | null
   correctAnswer: string | null
   correct: boolean

@@ -1,6 +1,6 @@
 <template>
   <Teleport v-if="shown" to="body">
-    <div ref="overlay" class="overlay" :class="`overlay--${variant}`" @mousedown.self="requestClose">
+    <div ref="overlay" class="overlay" :class="`overlay--${variant}`" @mousedown.self="closeFromScrim">
       <section
         ref="panel"
         tabindex="-1"
@@ -142,6 +142,11 @@ const shown = computed(() => props.open && onScreen.value)
 
 function requestClose(): void {
   if (!props.busy) emit('close')
+}
+
+/** Not with the second half of the double click that opened it. */
+function closeFromScrim(event: MouseEvent): void {
+  if (event.detail < 2) requestClose()
 }
 
 /** The panel's own controls receive their keys before page shortcuts. Escape and Tab reach the focus trap. */

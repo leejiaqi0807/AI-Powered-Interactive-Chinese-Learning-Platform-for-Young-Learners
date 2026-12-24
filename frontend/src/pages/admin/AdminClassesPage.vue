@@ -23,6 +23,7 @@
             <IconGlyph class="input-icon" name="search" :size="16" />
             <input
               id="admin-classes-search"
+              ref="searchField"
               v-model="searchTerm"
               class="input"
               type="search"
@@ -94,6 +95,9 @@
                 </td>
                 <td>
                   <StatusPill :label="t(`adminClasses.statuses.${row.status}`)" :tone="contentStatusTone(row.status)" />
+                  <p v-if="row.hasUnpublishedChanges" class="admin-meta">
+                    {{ t('adminClasses.units.unpublishedChanges') }}
+                  </p>
                 </td>
                 <td class="admin-cell-date">{{ formatShortDate(row.updatedAt) }}</td>
                 <td class="col-actions">
@@ -228,6 +232,7 @@ import { useRequestFailure } from '@/composables/useResource'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminContentRow, AdminContentType } from '@/types/adminClasses'
 import { CONTENT_STATUSES } from '@/types/api'
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { formatShortDate } from '@/utils/format'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
@@ -257,6 +262,7 @@ const {
   clearFilters,
 } = useAdminContentList<AdminContentType, AdminContentRow>({
   types: TYPES,
+  statuses: CONTENT_STATUSES,
   tabKey: 'classes',
   load: adminClassesApi.list,
 })
@@ -316,9 +322,12 @@ const newClassDirty = computed(
 )
 const { leaveDialog, askToLeave } = useEditorLeaveGuard((to) => to.name === 'admin-classes', newClassDirty, creating)
 
+let unconfirmed = false
+/** A class whose answer was lost may be stored all the same: the list behind the dialog then shows it. */
 function closeNewClass(): void {
   const close = () => {
     newClassOpen.value = false
+    if (unconfirmed) void resource.reload()
   }
   if (newClassDirty.value) askToLeave(close)
   else close()
@@ -326,6 +335,7 @@ function closeNewClass(): void {
 
 function openNewClass(): void {
   submission.reset()
+  unconfirmed = false
   resetForm()
   createFailure.value = null
   loadFormOptions()
@@ -348,6 +358,7 @@ async function createClass(): Promise<void> {
     created = await submission.send(payload, (id) => adminClassesApi.create(payload, id))
   } catch (reason) {
     if (!isUnmounted() && sameSession()) {
+      if (isWriteOutcomeUnknown(reason)) unconfirmed = true
       createFailure.value = { reason, fallback: () => t('adminClasses.newClass.error') }
     }
     return

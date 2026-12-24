@@ -2,7 +2,7 @@
   <div class="class-focus-page class-activity-page">
     <AppToast :message="toast" />
     <FocusTopBar
-      :label="play ? play.lessonTitle : t('classes.loading')"
+      :label="play ? play.lessonTitle : t(loading ? 'classes.loading' : 'nav.classes')"
       :close-label="t('classPlayer.activity.leaveLabel')"
       :close-disabled="saving"
       :progress="progress"
@@ -17,6 +17,8 @@
         :back-to="lessonRoute"
         :back-label="t('common.openLesson')"
         :on-retry="reloadActivity"
+        :reason="failure?.reason"
+        :class-id="classId"
       />
       <template v-else-if="play">
         <DataNotice
@@ -110,7 +112,9 @@
           :message="loadError"
           :back-to="lessonRoute"
           :back-label="t('common.openLesson')"
-          :on-retry="isArchivedConflict ? undefined : resource.reload"
+          :on-retry="resource.reload"
+          :reason="resource.errorReason.value"
+          :class-id="classId"
         />
       </template>
     </div>
@@ -193,7 +197,6 @@ const needsEnrollment = computed(
     resource.errorStatus.value === 409 &&
     hasServerMessage(resource.errorReason.value, SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS),
 )
-const isArchivedConflict = computed(() => resource.errorStatus.value === 409 && !needsEnrollment.value)
 const loadError = resource.error
 const loading = computed(() => resource.loading.value || (needsEnrollment.value && !redirectFailed.value))
 

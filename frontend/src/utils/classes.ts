@@ -1,8 +1,9 @@
 import type { AdminClassPage, ClassDetailsForm, ClassDetailsPayload } from '@/types/adminClasses'
 import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
 import type { ClassActivityType, ClassCard } from '@/types/classes'
-import { apiErrorStatus } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage } from '@/utils/apiError'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 /** A guide based on the recommended Learn unit, plus ten minutes per lesson for activities and the quiz. */
 export function studyFacts(
@@ -118,9 +119,17 @@ export function isWebLink(value: string): boolean {
   }
 }
 
+/** True when an admin archived a lesson, or its whole class, while it was open: nothing in it can be done any more. */
+export function lessonClosed(reason: unknown): boolean {
+  return (
+    hasServerMessage(reason, SERVER_MESSAGE.LESSON_UNAVAILABLE) ||
+    hasServerMessage(reason, SERVER_MESSAGE.CLASS_ARCHIVED)
+  )
+}
+
 /**
  * An activity refused because it changed, or because its lesson was withdrawn or its class archived meanwhile. Sending
- * the same again is refused again: the page offers to read it anew, and the way back.
+ * the same again is refused again: the page offers the way back, and to read a changed activity anew.
  */
 export function activityOutdated(reason: unknown): boolean {
   const status = apiErrorStatus(reason)

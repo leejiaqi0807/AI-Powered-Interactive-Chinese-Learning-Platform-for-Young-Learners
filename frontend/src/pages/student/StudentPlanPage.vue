@@ -97,6 +97,11 @@
               }}</RouterLink>
             </span>
           </p>
+          <p v-else-if="data.progress.status === 'COMPLETE'" class="callout is-info" data-testid="plan-complete">
+            <IconGlyph name="info" :size="18" />
+            <span>{{ t('plan.page.planComplete') }}</span>
+            <button class="btn btn-link" type="button" @click="openUpdate">{{ t('plan.retake.setNewGoal') }}</button>
+          </p>
           <p v-else-if="data.progress.status === 'NO_LESSONS'" class="callout" data-testid="no-plan-lessons">
             {{ t('plan.cards.noLessonsHint') }}
             <RouterLink class="btn btn-link" to="/student/practice">{{ t('common.openPractice') }}</RouterLink>
@@ -125,12 +130,23 @@
             </ul>
           </section>
           <PlanOutcomes :plan="data" heading-tag="h2" />
-          <!-- Learners can report suggestions when SparkBot helped build the plan. -->
+          <!-- Learners can report suggestions when SparkBot helped build the plan, or ask for its help once it can give it. -->
           <div class="plan-ai-note" data-testid="plan-ai-note">
             <IconGlyph :name="data.aiAssisted ? 'magic' : 'info'" :size="14" />
             <p>
               {{ data.aiAssisted ? t('plan.page.aiNote') : t('plan.path.rulesNote') }}
               <PlanReportLink v-if="data.aiAssisted" :plan="data" @sent="showToast(t('aiSafety.reportSent'))" />
+              <template v-else-if="data.sparkBotCanHelp">
+                {{ t('plan.page.sparkBotCanHelp') }}
+                <button
+                  class="btn btn-link plan-report-link"
+                  type="button"
+                  data-testid="plan-ask-sparkbot"
+                  @click="openUpdate"
+                >
+                  {{ t('plan.page.rebuild') }}
+                </button>
+              </template>
             </p>
           </div>
         </aside>
@@ -284,6 +300,7 @@ import { useDeferredReload, useRequestFailure, useResource } from '@/composables
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { planPathBundle } from '@/plugins/planPathMessages'
+import type { LearningPlan } from '@/types/plan'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { formatDate } from '@/utils/format'
@@ -339,20 +356,25 @@ onDataChange(['day'], () => {
   if (updating.value && !rebuilding.value) void options.refresh()
 })
 
-/** The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it (S12.11). */
+/**
+ * The drawer opens on the plan's own goal: there is nothing to rebuild until the learner changes it (S12.11), unless the
+ * plan can start again.
+ */
 const baselineDraft = computed(() =>
   data.value ? draftFromPlan({ ...data.value, today: effectiveToday.value }) : null,
 )
 const goalChanged = computed(() => (baselineDraft.value ? !sameGoal(draft.value, baselineDraft.value) : false))
 /**
- * A plan whose Learn lessons are done, a lagging one, or one that new lessons came into can start again today with the
- * same goal: from the next lesson, with new weeks.
+ * A plan whose Learn lessons are done, a lagging one, one that new lessons came into, or one built without SparkBot once
+ * it can help can start again today with the same goal: from the next lesson, with new weeks.
  */
 const canStartAgain = computed(() => {
   if (!data.value) return false
   const { status, lessonsAdded } = data.value.progress
   const learnDone = status === 'COMPLETE' || status === 'CLASSES_LEFT'
-  return lessonsAdded || learnDone || (status === 'BEHIND' && data.value.weeks.current > 1)
+  return (
+    data.value.sparkBotCanHelp || lessonsAdded || learnDone || (status === 'BEHIND' && data.value.weeks.current > 1)
+  )
 })
 const dirty = computed(() => updating.value && (goalChanged.value || unconfirmed.value))
 const discardMessage = computed(() => t(unconfirmed.value ? 'plan.page.updateUnconfirmed' : 'plan.page.discardMessage'))
@@ -495,13 +517,19 @@ function rebuild(): void {
   void trackSave(saveGoal())
 }
 
+/** SparkBot was expected to help, but the rules built the plan again: it failed, or the day's requests just ran out. */
+function updatedText(updated: LearningPlan, sparkBotOffered: boolean): string {
+  const unanswered = !updated.aiAssisted && (sparkBotOffered || updated.sparkBotCanHelp)
+  return t(unanswered ? 'plan.page.updatedWithoutSparkBot' : 'plan.page.updated')
+}
+
 async function saveGoal(): Promise<boolean> {
   if (!data.value) return false
   rebuilding.value = true
   actionFailure.value = null
   const isStale = guardRequest()
   const target = draft.value
-  const base = data.value.id
+  const { id: base, sparkBotCanHelp: sparkBotOffered } = data.value
   const language = locale.value
   try {
     await whenSaved()
@@ -511,7 +539,7 @@ async function saveGoal(): Promise<boolean> {
     resource.replace(updated)
     notifyOtherTabs('study')
     updating.value = false
-    showToast(t('plan.page.updated'))
+    showToast(updatedText(updated, sparkBotOffered))
     return true
   } catch (reason) {
     if (isStale()) return false
@@ -524,7 +552,7 @@ async function saveGoal(): Promise<boolean> {
         notifyOtherTabs('study')
         updating.value = false
         const goalMatches = latest && sameGoal(target, draftFromPlan(latest))
-        showToast(t(goalMatches ? 'plan.page.updated' : 'plan.page.planReloaded'))
+        showToast(goalMatches ? updatedText(latest, sparkBotOffered) : t('plan.page.planReloaded'))
         return Boolean(goalMatches)
       }
     }

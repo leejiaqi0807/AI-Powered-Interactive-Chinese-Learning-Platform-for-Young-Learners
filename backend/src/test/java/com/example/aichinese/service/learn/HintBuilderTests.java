@@ -319,6 +319,10 @@ class HintBuilderTests {
         assertThat(Pinyin.typed("nu\u0308\u030c")).isEqualTo("nv");
         assertThat(Pinyin.typed("Lu\u0308")).isEqualTo("lv");
         assertThat(Pinyin.typed("ｘｉè　ｘｉｅ")).isEqualTo("xiexie");
+        // The round a and g of a pinyin font, with their tone marks.
+        assertThat(Pinyin.typed("ch\u0251\u0301")).isEqualTo("cha");
+        assertThat(Pinyin.typed("n\u01d0 h\u0251\u030co")).isEqualTo("nihao");
+        assertThat(Pinyin.typed("\u0261\u01d2u")).isEqualTo("gou");
         assertThat(Pinyin.typed("ＮÜ")).isEqualTo("nv");
         assertThat(Pinyin.syllables("duìbuqǐ")).containsExactly("dui", "bu", "qi");
         assertThat(Pinyin.syllables("shàngbān")).containsExactly("shang", "ban");

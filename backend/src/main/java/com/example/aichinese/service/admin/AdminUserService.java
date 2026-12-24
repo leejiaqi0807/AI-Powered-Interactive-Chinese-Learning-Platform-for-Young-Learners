@@ -54,6 +54,7 @@ public class AdminUserService {
     private final RefreshTokenService refreshTokenService;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final EmailChangeTokenRepository emailChangeTokenRepository;
+    private final AdminInviteService adminInviteService;
     private final CurrentAccount currentAccount;
 
     /** {@code keyword} matches the name or e-mail; {@code role} (STUDENT or ADMIN) and {@code active} narrow the list. */
@@ -70,7 +71,7 @@ public class AdminUserService {
         return toDetail(currentUser, requireUser(userId));
     }
 
-    /** Signs the account out now and blocks sign-in; the reason is audited. */
+    /** Signs the account out now, blocks sign-in and ends every link that still leads in; the reason is audited. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminUserDetailResponse deactivate(
             SecurityUserDetails currentUser, Long userId, String reason, Instant expectedUpdatedAt) {
@@ -94,6 +95,9 @@ public class AdminUserService {
         emailChangeTokenRepository.retireOpenTokensForUser(target.getId(), now);
         auditLogService.record(admin, ACTION_DEACTIVATE, AuditTarget.user(target), reason,
                 "Admin deactivated the account: signed out, sign-in blocked.");
+        if (target.requirePrimaryRole() == RoleName.ADMIN) {
+            adminInviteService.cancelSentBy(target, admin);
+        }
         userRepository.flush();
         return toDetail(currentUser, target);
     }

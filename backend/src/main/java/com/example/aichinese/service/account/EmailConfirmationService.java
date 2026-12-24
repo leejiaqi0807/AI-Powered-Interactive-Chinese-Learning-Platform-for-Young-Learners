@@ -9,6 +9,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,9 +27,11 @@ import com.example.aichinese.util.TextUtils;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Confirming a new student's e-mail address: a link is e-mailed at sign-up and can be sent again from Home (once a
- * minute, five times in any rolling one-day period). Opening it marks the address confirmed; learning is never blocked while it waits.
+ * Confirming a new student's e-mail address: a link is e-mailed at sign-up and can be sent again from Home or from the
+ * page of a link that failed (once a minute, five times in any rolling one-day period). Opening it marks the address
+ * confirmed; learning is never blocked while it waits.
  * Accounts that existed before, and changed addresses confirmed through Account, count as confirmed.
+ * A password reset through the mailed link confirms the address too.
  */
 @Service
 @RequiredArgsConstructor
@@ -53,7 +56,7 @@ public class EmailConfirmationService {
         }
     }
 
-    /** "Send the link again" on Home. READ_COMMITTED sees concurrent updates under the account lock without gap locks. */
+    /** "Send the link again". READ_COMMITTED sees concurrent updates under the account lock without gap locks. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public EmailConfirmationResponse resend(SecurityUserDetails currentUser) {
         User user = currentAccount.lock(currentUser);
@@ -87,14 +90,31 @@ public class EmailConfirmationService {
                 tokenRepository,
                 rawToken,
                 (user, token) -> TextUtils.sameEmail(user.getEmail(), token.getEmail()),
-                "This confirmation link has expired. Send a new one from Home.");
+                "This confirmation link has expired.");
         User user = claimed.user();
         if (user.getEmailVerifiedAt() == null) {
-            user.setEmailVerifiedAt(claimed.claimedAt());
-            auditLogService.safeRecord(user, "EMAIL_CONFIRMED", AuditLogService.TARGET_USER, user.getId(),
-                    "User confirmed the email address of their new account.");
+            markConfirmed(user, claimed.claimedAt(), "User confirmed the email address of their new account.");
         }
         return user.getEmail();
+    }
+
+    /**
+     * The password was reset through the link mailed to the account's address (a change of address retires that link), so
+     * its owner reads this mailbox: the address is confirmed as by the confirmation link, which is not needed any more.
+     * The caller holds the account's lock.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void confirmByPasswordReset(User user, LocalDateTime now) {
+        if (user.getEmailVerifiedAt() != null) {
+            return;
+        }
+        tokenRepository.retireOpenTokensForUser(user.getId(), now);
+        markConfirmed(user, now, "User confirmed their email address with a password reset link.");
+    }
+
+    private void markConfirmed(User user, LocalDateTime now, String description) {
+        user.setEmailVerifiedAt(now);
+        auditLogService.safeRecord(user, "EMAIL_CONFIRMED", AuditLogService.TARGET_USER, user.getId(), description);
     }
 
     public EmailConfirmationResponse status(User user) {

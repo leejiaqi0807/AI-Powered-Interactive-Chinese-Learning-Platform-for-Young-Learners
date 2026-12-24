@@ -255,16 +255,32 @@ describe('StudentClassActivityPage', () => {
   })
 
   it.each([
-    [404, 'Lesson was not found.'],
-    [409, 'This class is archived. Its lessons are read-only.'],
-  ])('leads out of an activity whose lesson or class was withdrawn meanwhile (%i)', async (status, message) => {
-    api.completeActivity.mockRejectedValueOnce({ response: { status, data: { message } } })
+    [409, 'This lesson is no longer available. Your progress is kept.', 'Open class', '/student/classes/1'],
+    [
+      409,
+      'This class is archived. You can still open its lessons and your results.',
+      'Open lesson',
+      '/student/classes/1/lessons/1',
+    ],
+    [404, 'Activity was not found.', 'Open lesson', '/student/classes/1/lessons/1'],
+  ])('leads out of an activity that was withdrawn meanwhile (%i: %s)', async (status, message, label, href) => {
+    const refused = { response: { status, data: { message } } }
+    function expectWayOut(wrapper: Awaited<ReturnType<typeof mountActivity>>['wrapper']) {
+      const panel = wrapper.get('.state-panel')
+      expect(panel.text()).toContain(message.slice(0, message.indexOf('.')))
+      expect(panel.find('button').exists()).toBe(false)
+      expect(panel.get('a').text()).toBe(label)
+      expect(panel.get('a').attributes('href')).toBe(href)
+    }
+    api.completeActivity.mockRejectedValueOnce(refused)
     const { wrapper } = await mountActivity()
     await reviewEveryCard(wrapper)
     expect(wrapper.find('[data-testid="activity-finish"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('This activity could not be loaded')
-    expect(wrapper.get('a[href="/student/classes/1/lessons/1"]').text()).toBe('Open lesson')
-    expect(buttonNamed(wrapper, 'Try again').exists()).toBe(true)
+    expectWayOut(wrapper)
+
+    // Opened again from its address, it says the same.
+    api.activity.mockRejectedValue(refused)
+    expectWayOut((await mountActivity()).wrapper)
   })
 
   it('reloads the new cards after publication without marking the old exercise done', async () => {
@@ -357,6 +373,7 @@ describe('StudentClassActivityPage', () => {
     const { wrapper } = await mountActivity()
 
     expect(wrapper.text()).toContain('This activity could not be loaded')
+    expect(wrapper.text()).not.toContain('Loading')
     await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
     expect(wrapper.get('h1').text()).toBe('Classmate Phrases')

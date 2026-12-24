@@ -28,8 +28,10 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 
 const auth = reactive({
   login: vi.fn(),
+  bootstrap: vi.fn(),
   loading: false,
   isAuthenticated: false,
+  currentUser: null as { email: string } | null,
   roles: [] as UserRole[],
   endedSessionEmail: null as string | null,
 })
@@ -52,6 +54,13 @@ function mountPage(attachTo?: HTMLElement): VueWrapper {
     global: { stubs: { AppBrand: true, IconGlyph: true, LanguageSwitcher: true } },
   })
 }
+
+/** The pause after too many wrong passwords. */
+const lockout = (retryAfter?: string) =>
+  apiError(429, {
+    data: { message: SERVER_MESSAGE.TOO_MANY_PASSWORDS },
+    ...(retryAfter && { headers: { 'retry-after': retryAfter } }),
+  })
 
 function apiError(status: number, extra: Record<string, unknown> = {}) {
   return { response: { status, data: {}, ...extra } }
@@ -86,9 +95,10 @@ async function submitRegistration(wrapper: VueWrapper): Promise<void> {
 }
 
 beforeEach(() => {
-  for (const mock of [auth.login, registerStudent, router.enter, router.replace]) {
+  for (const mock of [auth.login, auth.bootstrap, registerStudent, router.enter, router.replace]) {
     mock.mockReset()
   }
+  auth.bootstrap.mockResolvedValue(undefined)
   router.replace.mockImplementation(
     async (to: string | { name?: string; path?: string; query?: Record<string, string> }) => {
       if (typeof to === 'string' || to.name) return router.enter(to)
@@ -98,6 +108,7 @@ beforeEach(() => {
   )
   auth.loading = false
   auth.isAuthenticated = false
+  auth.currentUser = null
   auth.roles = []
   auth.endedSessionEmail = null
   route.path = '/auth'
@@ -282,7 +293,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
   })
 
   it('pauses sign-in for the minutes the server gives in Retry-After, keeping the ways out open', async () => {
-    auth.login.mockRejectedValue(apiError(429, { headers: { 'retry-after': '540' } }))
+    auth.login.mockRejectedValue(lockout('540'))
     const wrapper = mountPage()
 
     await signIn(wrapper)
@@ -304,8 +315,24 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     expect(wrapper.get('[data-testid="login-submit"]').attributes('disabled')).toBeUndefined()
   })
 
+  it('says that a request limit refused the sign-in, not failed attempts, and keeps the password', async () => {
+    auth.login.mockRejectedValue(
+      apiError(429, {
+        data: { message: 'You are doing that too often. Please wait a moment and try again.' },
+        headers: { 'retry-after': '540' },
+      }),
+    )
+    const wrapper = mountPage()
+    await signIn(wrapper)
+
+    expect(wrapper.find('[data-testid="auth-locked"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="auth-error"]').text()).toBe('You are doing that too often. Try again in 9 min.')
+    expect(wrapper.get<HTMLInputElement>('#login-password').element.value).not.toBe('')
+    expect(wrapper.get('[data-testid="login-submit"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('keeps a sign-in pause, and the typed address, after a look at Create account', async () => {
-    auth.login.mockRejectedValue(apiError(429, { headers: { 'retry-after': '540' } }))
+    auth.login.mockRejectedValue(lockout('540'))
     const wrapper = mountPage()
     await signIn(wrapper)
 
@@ -330,8 +357,8 @@ describe('AuthPage sign in (FRAUTH03)', () => {
   })
 
   it.each([
-    ['without Retry-After', apiError(429), 'Try again in 15 minutes'],
-    ['with a pause under a minute', apiError(429, { headers: { 'retry-after': '45' } }), 'Try again in 1 minute or'],
+    ['without Retry-After', lockout(), 'Try again in 15 minutes'],
+    ['with a pause under a minute', lockout('45'), 'Try again in 1 minute or'],
   ])('names the pause %s', async (_scenario, error, message) => {
     auth.login.mockRejectedValue(error)
     const wrapper = mountPage()
@@ -343,7 +370,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
 
   it('counts down visible minutes and opens sign-in at the exact Retry-After deadline', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    auth.login.mockRejectedValue(apiError(429, { headers: { 'retry-after': '65' } }))
+    auth.login.mockRejectedValue(lockout('65'))
     const wrapper = mountPage()
 
     await signIn(wrapper)
@@ -364,7 +391,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
   })
 
   it.each([
-    ['auth-locked', apiError(429)],
+    ['auth-locked', lockout()],
     ['auth-deactivated', apiError(403, { data: { message: DEACTIVATED } })],
   ])('keeps an earlier address’s refusal off the new address (%s)', async (banner, failure) => {
     const attempt = deferred<void>()
@@ -797,6 +824,43 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(registerStudent).toHaveBeenCalledOnce()
   })
 
+  it('opens the sign-in form for a taken address although another tab has signed in somebody else', async () => {
+    route.query = { tab: 'register' }
+    registerStudent.mockRejectedValue(EMAIL_TAKEN)
+    auth.bootstrap.mockImplementation(async () => {
+      auth.currentUser = { email: 'someone.else@example.com' }
+      auth.roles = ['STUDENT']
+      auth.isAuthenticated = true
+    })
+    const wrapper = mountPage()
+    await fillRegistration(wrapper)
+    await submitRegistration(wrapper)
+    expect(wrapper.get('#register-email-error').text()).toContain('This email is already registered.')
+
+    // A change of the address would send whoever is signed in to their workspace.
+    await wrapper.get('#auth-tab-signin').trigger('click')
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(wrapper.get('#auth-panel-signin').attributes('hidden')).toBeUndefined()
+  })
+
+  it('goes on with the account that another tab created and signed in, instead of calling its address taken', async () => {
+    route.query = { tab: 'register', redirect: '/student/classes/7' }
+    registerStudent.mockRejectedValue(EMAIL_TAKEN)
+    auth.bootstrap.mockImplementation(async () => {
+      auth.currentUser = { email: 'mei@example.com' }
+      auth.roles = ['STUDENT']
+      auth.isAuthenticated = true
+    })
+    const wrapper = mountPage()
+
+    await fillRegistration(wrapper)
+    await submitRegistration(wrapper)
+
+    expect(router.enter).toHaveBeenCalledExactlyOnceWith('/student/classes/7')
+    expect(auth.login).not.toHaveBeenCalled()
+    expect(wrapper.find('#register-email-error').exists()).toBe(false)
+  })
+
   it('shows a confirmed refusal and keeps the registration form', async () => {
     registerStudent.mockRejectedValue(apiError(429))
     const wrapper = mountPage()
@@ -878,7 +942,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   })
 
   it('ends the sign-in pause of an address once it is registered', async () => {
-    auth.login.mockRejectedValue(apiError(429, { headers: { 'retry-after': '540' } }))
+    auth.login.mockRejectedValue(lockout('540'))
     const wrapper = mountPage()
     await wrapper.get('#auth-tab-signin').trigger('click')
     await signIn(wrapper)

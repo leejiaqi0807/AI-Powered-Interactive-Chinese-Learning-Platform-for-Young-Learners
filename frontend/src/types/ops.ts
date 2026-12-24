@@ -55,6 +55,8 @@ export interface SupportRequestSummary {
   requesterRole: SupportRequesterRole
   createdAt: string
   updatedAt: string
+  /** While open: since when the requester has waited for an answer, which orders the queue. */
+  waitingSince: string | null
   closesAt: string | null
   solvedAt: string | null
   closedBy: 'REQUESTER' | 'SUPPORT' | 'AUTO' | null
@@ -136,6 +138,8 @@ export interface AuditEntry {
   actorName: string | null
   actorEmail: string | null
   targetLabel: string | null
+  /** The address of the account the entry is about: names are not unique. */
+  targetEmail: string | null
   /** The account the entry is about. */
   targetUserId: number | null
   reason: string | null
@@ -165,6 +169,8 @@ export interface AdminInvite {
   id: number
   email: string
   sentAt: string
+  /** The link works until then. */
+  expiresAt: string
 }
 
 // Admin dashboard, analytics and audit log

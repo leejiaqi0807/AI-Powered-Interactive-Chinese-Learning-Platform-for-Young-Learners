@@ -197,15 +197,19 @@
       </template>
 
       <!-- Result -->
-      <section v-else-if="step === 'result' && plan" class="focus-stage plan-wide" aria-labelledby="plan-result-title">
+      <section
+        v-else-if="step === 'result' && shownPlan"
+        class="focus-stage plan-wide"
+        aria-labelledby="plan-result-title"
+      >
         <h2 id="plan-result-title" class="focus-headline" tabindex="-1">{{ t('plan.setup.resultTitle') }}</h2>
-        <PlanResult :plan="plan" @reported="reported" @daily-goal="showToast" />
+        <PlanResult :plan="shownPlan" @reported="reported" @daily-goal="showToast" />
       </section>
 
       <!-- Path -->
       <PlanSetupPath
-        v-else-if="step === 'path' && plan"
-        :plan="plan"
+        v-else-if="step === 'path' && shownPlan"
+        :plan="shownPlan"
         :picked="picked"
         :pick-error="pickError"
         :starting="actionBusy"
@@ -260,7 +264,9 @@
         <span role="status">{{ footer.note }}</span>
       </template>
       <template #end>
+        <!-- Each step has a button of its own, so that a double click does not go through two steps. -->
         <button
+          :key="step"
           class="btn btn-primary btn-lg"
           type="button"
           data-testid="setup-primary"
@@ -434,6 +440,11 @@ const check = ref<{
   runToken: string
 } | null>(null)
 const plan = shallowRef<LearningPlan | null>(null)
+const reportedPlanId = ref<number | null>(null)
+/** The result and the path both offer "Report": sent from one of them, it shows on the other too. */
+const shownPlan = computed(
+  () => plan.value && { ...plan.value, reported: plan.value.reported || plan.value.id === reportedPlanId.value },
+)
 const closeRequested = ref(false)
 /** ×, "Set up later", Back and any other way out before the plan is built ask the same question. */
 const { leaveDialog, leavingTo } = useEditorLeaveGuard(
@@ -630,6 +641,8 @@ const footer = computed<{ primary: FooterAction; secondary?: FooterAction; note?
           resumeResultAfterDateFix.value && check.value ? 'checkDone' : 'level',
           options.refreshing.value || !deadlineReady(draft.value),
         ),
+        // The date looks optional beside a daily time that is chosen already.
+        note: deadlineReady(draft.value) ? undefined : t('plan.setup.dateNeeded'),
       }
     case 'level':
       return {
@@ -746,7 +759,7 @@ async function openHome(): Promise<void> {
     await router.push({ name: 'student-home' })
   } catch (reason) {
     if (isStale()) return
-    setupError.value = { message: () => resolveApiError(reason) }
+    setupError.value = { message: () => resolveApiError(reason, t('common.openPageError')) }
     await nextTick()
     if (!isStale()) setupErrorRef.value?.focus()
   }
@@ -953,6 +966,7 @@ function rebuild(): void {
 }
 
 function reported(): void {
+  reportedPlanId.value = plan.value?.id ?? null
   showToast(t('aiSafety.reportSent'))
 }
 </script>

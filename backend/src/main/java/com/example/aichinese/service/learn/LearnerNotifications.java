@@ -4,22 +4,25 @@ import java.util.Locale;
 
 import org.springframework.stereotype.Component;
 
+import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
+import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.PointsTransactionRepository;
 import com.example.aichinese.service.NotificationService;
 
 import lombok.RequiredArgsConstructor;
 
 /**
- * The learners' in-app notifications (S3.09): a rank reached, a new Practice set, an updated class lesson, the evening
- * daily-goal reminder and the weekly Revision reminder ({@link LearnerReminderJobs} sends the last two). Each is written
- * after the caller's transaction commits and never fails it ({@link NotificationService#safeCreateNotification}); the
- * texts are stored in English and translated by the notifications catalogue (serverMessageRows/notifications.ts).
+ * The learners' in-app notifications (S3.09): a rank reached, a new unit on the path, a new Practice set, an updated
+ * class lesson, the evening daily-goal reminder and the weekly Revision reminder ({@link LearnerReminderJobs} sends the
+ * last two). Each is written after the caller's transaction commits and never fails it
+ * ({@link NotificationService#safeCreateNotification}); the texts are stored in English and translated by the
+ * notifications catalogue (serverMessageRows/notifications.ts).
  */
 @Component
 @RequiredArgsConstructor
@@ -30,13 +33,16 @@ public class LearnerNotifications {
     /** Allow half a minute for each item on the Revision list. */
     private static final int MISTAKES_PER_MINUTE = 2;
     private static final String RANK_TARGET = "RANK";
+    private static final String UNIT_TARGET = "LEARN_UNIT";
     private static final String LESSON_TARGET = "LESSON";
+    private static final String LEARN_PATH = "/student/learn";
     private static final String PROGRESS_PATH = "/student/progress";
     private static final String HOME_PATH = "/student/home";
     private static final String REVISION_PATH = "/student/practice/revision";
 
     private final NotificationService notificationService;
     private final PointsTransactionRepository pointsTransactionRepository;
+    private final LearnLessonCompletionRepository completionRepository;
     private final ClassEnrolmentRepository enrolmentRepository;
     private final LearnClock clock;
 
@@ -46,6 +52,12 @@ public class LearnerNotifications {
                 "You reached Rank " + rank,
                 "You're now Rank " + rank + " · " + rankTitle(rank) + ". Rank " + (rank + 1) + " is next.",
                 RANK_TARGET, (long) rank, PROGRESS_PATH);
+    }
+
+    public static Notification newLearnUnitDraft(Long unitId, int number, String unitTitle) {
+        String message = "Unit " + number + " “" + unitTitle + "” was added to your path. Finish it before you go on.";
+        return NotificationService.draft(NotificationType.LESSON_UPDATED, "New in Learn", message,
+                UNIT_TARGET, unitId, LEARN_PATH);
     }
 
     public static Notification newPracticeSetDraft(PracticeType type, Long setId, String setTitle) {
@@ -101,8 +113,30 @@ public class LearnerNotifications {
     }
 
     /**
+     * "New in Learn": to the learners who are further on, whose next lesson now waits for the unit, and to those who had
+     * finished the path. Whoever has finished the unit before, or has read of it, hears nothing; everyone else comes to it
+     * in turn. Opens Learn.
+     */
+    public void newLearnUnit(LearnUnit unit) {
+        Long unitId = unit.getId();
+        int number = unit.getPosition();
+        int level = unit.getPathLevel();
+        String unitTitle = unit.getTitle();
+        notificationService.safeCreateNotifications(
+                (afterId, slice) -> completionRepository.findLearnerIdsPastUnitAfter(
+                        unitId, number, level, UNIT_TARGET, afterId, slice),
+                () -> newLearnUnitDraft(unitId, number, unitTitle),
+                UNIT_TARGET + ":" + unitId);
+    }
+
+    /** The unit is off the path again and holds nobody up: learners who have not read of it yet need not. */
+    public void learnUnitWithdrawn(Long unitId) {
+        notificationService.withdrawUnread(UNIT_TARGET, unitId);
+    }
+
+    /**
      * "New in Practice", once per set (publishing it again after an unpublish says nothing new, unless the first time
-     * was a slip, see {@link #newPracticeSetUndone}, and then only to those who have not read of it): to the learners
+     * was a slip, see {@link #practiceSetWithdrawn}, and then only to those who have not read of it): to the learners
      * who earned XP in the last {@value #ACTIVE_DAYS} days, today included. Opens the set on its Practice tab.
      */
     public void newPracticeSet(PracticeType type, PracticeActivityContent set) {
@@ -116,8 +150,8 @@ public class LearnerNotifications {
                 type.referenceType() + ":" + setId);
     }
 
-    /** The set was published by mistake and is a draft again: learners who have not read of it yet need not. */
-    public void newPracticeSetUndone(PracticeType type, Long setId) {
+    /** The set is archived, or a draft again because it went live by mistake: learners who have not read of it yet need not. */
+    public void practiceSetWithdrawn(PracticeType type, Long setId) {
         notificationService.withdrawUnread(type.referenceType(), setId);
     }
 
@@ -135,6 +169,16 @@ public class LearnerNotifications {
                 (afterId, slice) -> enrolmentRepository.findActiveLearnerIdsOfClassAfter(classId, afterId, slice),
                 () -> lessonUpdatedDraft(classId, classTitle, lessonId, lessonTitle),
                 LESSON_TARGET + ":" + lessonId);
+    }
+
+    /** An archived lesson no longer opens: learners who have not read of it yet need not. */
+    public void lessonWithdrawn(Long lessonId) {
+        notificationService.withdrawUnread(LESSON_TARGET, lessonId);
+    }
+
+    /** The learner left the class: what is new in its lessons, still unread, no longer concerns them. */
+    public void classLeft(User learner, Long classId) {
+        notificationService.withdrawUnreadOfClass(learner.getId(), LESSON_TARGET, classId);
     }
 
     /** The rank titles of Progress and the sidebar ("Rank 3 · Regular"); the champion title starts at Rank 5. */

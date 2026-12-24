@@ -137,7 +137,8 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         withRowLock(jdbc, "course_packages", readCommitted(transactions),
                 () -> lessonEditor.archive(admin, published.lessonId(), null),
                 () -> {
-                    assertHttpError(() -> quizzes.submit(learner, attemptId, null), 404);
+                    assertHttpError(() -> quizzes.submit(learner, attemptId, null), 409,
+                            "This lesson is no longer available. Your progress is kept.");
                     return null;
                 });
         lessonEditor.restore(admin, published.lessonId(), null);

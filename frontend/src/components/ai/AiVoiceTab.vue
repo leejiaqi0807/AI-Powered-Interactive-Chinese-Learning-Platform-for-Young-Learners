@@ -5,7 +5,7 @@
       :check="result.check"
       :file-name="result.fileName"
       :photo="photoUrl"
-      :reported="reportedIds.has(result.check.id)"
+      :reported="result.check.reported || reportedIds.has(result.check.id)"
       :ai-notice="aiNotice"
       @report="(check) => (reportingCheckId = check.id)"
       @try-again="tryAgain"
@@ -34,7 +34,7 @@
             </select>
             <p v-if="lessonsResource.error.value" class="field-error" role="alert">
               {{ lessonsResource.error.value }}
-              <button class="btn btn-link btn-sm" type="button" @click="lessonsResource.reload">
+              <button class="btn btn-link btn-sm" type="button" @click="refreshLessons">
                 {{ t('common.retry') }}
               </button>
             </p>
@@ -153,7 +153,7 @@
           <span :id="`${baseId}-file-label`" class="field-label">
             {{ t(mode.chooseLabelKey) }}
           </span>
-          <div class="ai-file-row">
+          <div class="file-field-row">
             <FileField
               :id="`${baseId}-file`"
               ref="fileField"
@@ -193,12 +193,16 @@
           <IconGlyph name="alert" :size="16" />
           <span>{{ error }}</span>
         </p>
+        <p v-if="lessonDropped" class="callout is-compact" role="status" data-testid="ai-lesson-dropped">
+          <IconGlyph name="info" :size="16" />
+          <span>{{ t('aiHelper.lessonDropped') }}</span>
+        </p>
 
         <p v-if="type === 'RECORDING' && typeAvailable" class="field-hint">{{ t('aiHelper.recordingDataNotice') }}</p>
 
         <div class="card-footer">
           <p v-if="checking" class="field-hint ai-check-status" role="status">{{ checkingLine }}</p>
-          <button class="btn btn-primary" type="submit" :disabled="!canCheck" :aria-busy="checking">
+          <button ref="submitButton" class="btn btn-primary" type="submit" :disabled="!canCheck" :aria-busy="checking">
             <IconGlyph v-if="!checking" name="send" :size="16" />
             {{ checking ? t('aiHelper.checking') : t(mode.submitKey) }}
           </button>
@@ -249,15 +253,18 @@ import { MAX_RECORDING_SECONDS, useAudioRecorder, useRecordingPreview } from '@/
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { useObjectUrl } from '@/composables/useObjectUrl'
-import { useRequestFailure, useResource } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
+import { useDeferredReload, useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastEvent } from '@/composables/useToast'
 import { aiVoiceBundle } from '@/plugins/aiVoiceMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiHelperStatus, PracticeCheck, PracticeCheckLesson, PracticeCheckType } from '@/types/ai'
+import { hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatClock, formatFileSize } from '@/utils/format'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { serverMessageOr } from '@/utils/serverMessages'
+import { SERVER_MESSAGE, serverMessageOr } from '@/utils/serverMessages'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 
 import AiNotice from './AiNotice.vue'
@@ -320,6 +327,7 @@ const checkTypeOptions = computed<SegmentedOption<PracticeCheckType>[]>(() => [
 const lessonId = ref<number | null>(null)
 const target = ref('')
 const targetInput = ref<HTMLInputElement | null>(null)
+const submitButton = ref<HTMLButtonElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
 const chosenFile = shallowRef<File | null>(null)
 const fileField = ref<{ input: HTMLInputElement | null } | null>(null)
@@ -348,6 +356,27 @@ const typeAvailable = computed(() =>
     : props.status?.features.HANDWRITING_CHECK === true,
 )
 const locked = computed(() => checking.value || recorder.isBusy.value)
+
+const lessonDropped = ref(false)
+/** A check may have been scored without its answer reaching this tab. Only the same check, lesson included, finds it. */
+const unconfirmed = computed(() => Boolean(failure.value?.reason) && isWriteOutcomeUnknown(failure.value?.reason))
+// Classes are joined and left in other tabs too. The lesson never blocks a check: once it is gone, it is let go.
+const refreshLessons = useDeferredReload(
+  lessonsResource,
+  computed(() => lessonId.value !== null && (locked.value || unconfirmed.value)),
+)
+onDataChange(['study', 'resume'], refreshLessons)
+watch(lessonsResource.data, (loaded) => {
+  if (loaded && lessonId.value !== null && !loaded.some((lesson) => lesson.id === lessonId.value)) dropLesson()
+})
+watch(lessonId, (chosen) => {
+  if (chosen !== null) lessonDropped.value = false
+})
+
+function dropLesson(): void {
+  lessonId.value = null
+  lessonDropped.value = true
+}
 
 /** The pronunciation check takes Chinese characters only, so it refuses a phrase with a name or a number ("我叫 Amira。"). */
 const NOT_ASSESSED = /(?!\p{Script=Han})[\p{L}\p{Nd}]/u
@@ -487,8 +516,9 @@ async function submit(): Promise<void> {
   mic.cancel()
   pausePreview()
   const fileName = chosenFile.value?.name ?? null
-  failure.value = null
   checking.value = true
+  failure.value = null
+  lessonDropped.value = false
   try {
     const fields = {
       type: kind,
@@ -512,13 +542,24 @@ async function submit(): Promise<void> {
     recorder.reset()
     historyRef.value?.showNewest()
   } catch (reason) {
-    if (!isStale()) {
-      failure.value = { reason, fallback: () => t('aiHelper.checkError') }
-      historyRef.value?.showNewest()
+    if (isStale()) return
+    if (lessonId.value !== null && hasServerMessage(reason, SERVER_MESSAGE.LESSON_NOT_FOUND)) {
+      dropLesson()
+      void lessonsResource.reload()
+      return
     }
+    failure.value = { reason, fallback: () => t('aiHelper.checkError') }
+    historyRef.value?.showNewest()
   } finally {
     if (!isUnmounted()) checking.value = false
     if (!isStale()) emit('used')
+    if (!result.value) {
+      void restoreFocusIfDropped(
+        () => (submitButton.value?.disabled ? targetInput.value : submitButton.value),
+        () => !isStale(),
+        { preventScroll: true },
+      )
+    }
   }
 }
 

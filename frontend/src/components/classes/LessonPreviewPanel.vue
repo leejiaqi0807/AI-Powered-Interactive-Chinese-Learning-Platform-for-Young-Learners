@@ -39,10 +39,7 @@
           <h3 class="card-title">{{ t('lessonEditor.tabs.content') }}</h3>
           <template v-if="editor.video">
             <h4 class="page-eyebrow">{{ t('lessonEditor.video.title') }}</h4>
-            <div class="lesson-preview-video">
-              <span class="lesson-preview-video-tile" aria-hidden="true"><IconGlyph name="video" :size="24" /></span>
-              <strong class="row-list-title">{{ editor.video.title }}</strong>
-            </div>
+            <LessonVideo :key="editor.video.id" :video="editor.video" preview @unavailable="emit('videoUnavailable')" />
           </template>
           <template v-if="editor.keyPhrases.length">
             <h4 class="page-eyebrow">{{ t('lessonEditor.phrases.title') }}</h4>
@@ -124,11 +121,17 @@ import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { LessonEditor } from '@/types/adminClasses'
 
 import KeyPhraseCards from './KeyPhraseCards.vue'
+import LessonVideo from './LessonVideo.vue'
+import '@/styles/classes.css'
 
 /**
  * Previews the learner-facing material in the current draft, including unsaved edits from the Content tab (A3.31).
  */
 const props = defineProps<{ editor: LessonEditor; contentRoute: RouteLocationRaw }>()
+const emit = defineEmits<{
+  /** The version shown is gone, and its recording with it. */
+  videoUnavailable: []
+}>()
 
 const { t } = useLocalMessages({ lessonEditor: lessonEditorMessages, classes: classesMessages })
 const headingId = useId()

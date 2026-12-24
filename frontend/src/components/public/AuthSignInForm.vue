@@ -302,11 +302,13 @@ async function submit(): Promise<void> {
 
 function handleLoginFailure(reason: unknown, password: string, previous: Element | null): void {
   const status = apiErrorStatus(reason)
+  // A limit on all requests of one network says so itself: nobody has mistyped anything.
+  const lockedOut = status === 429 && hasServerMessage(reason, SERVER_MESSAGE.TOO_MANY_PASSWORDS)
   // Keep the password on transient failures and never clear a newer edit.
-  if ((status === 401 || status === 403 || status === 429) && form.password === password) form.password = ''
+  if ((status === 401 || status === 403 || lockedOut) && form.password === password) form.password = ''
   if (status === 403 && hasServerMessage(reason, SERVER_MESSAGE.ACCOUNT_UNAVAILABLE)) {
     deactivated.value = true
-  } else if (status === 429) {
+  } else if (lockedOut) {
     pauseSignIn(retryAfterSeconds(reason) ?? DEFAULT_LOCK_SECONDS)
   } else {
     if (!isShown()) return

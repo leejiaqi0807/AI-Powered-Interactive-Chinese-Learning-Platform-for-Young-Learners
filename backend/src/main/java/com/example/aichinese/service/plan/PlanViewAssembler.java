@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -36,11 +37,13 @@ import com.example.aichinese.entity.enums.PlanGoal;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
+import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.ai.AiHelperStatusService;
 import com.example.aichinese.service.classes.StudentClassService;
@@ -75,7 +78,9 @@ class PlanViewAssembler {
     private final LearnLessonCompletionRepository completionRepository;
     private final PracticeCompletionRepository practiceCompletionRepository;
     private final AiUsageLogRepository aiUsageLogRepository;
+    private final AiResponseReportRepository aiResponseReportRepository;
     private final AiHelperStatusService aiStatus;
+    private final ContentSafetyService contentSafety;
     private final LearnClock clock;
 
     /** The stored steps, catalogue and progress for the learner's plan, read once per request. */
@@ -104,7 +109,7 @@ class PlanViewAssembler {
                 .collect(Collectors.toMap(card -> card.summary().id(), Function.identity()));
         classIds.removeAll(joined.keySet());
         var optional = classIds.isEmpty() ? List.<CoursePackageRepository.OptionalClass>of()
-                : classes.findOptionalClasses(classIds);
+                : classes.findOptionalClasses(student.getId(), classIds);
         LearnPathResponse path = learnPath.path(student, plan == null ? 1 : plan.getPathStartLevel());
         var units = path.levels().stream().flatMap(level -> level.units().stream())
                 .filter(unit -> unit.lessonCount() > 0)
@@ -120,9 +125,14 @@ class PlanViewAssembler {
         Live live = live(student, plan);
         List<PlanResponses.Step> steps = steps(live);
         PlanComposer.Goal goal = PlanCodec.goal(plan);
+        Long userId = student.getUser().getId();
+        boolean pathFinished = pathFinished(student, plan, live);
         return new PlanResponses.Plan(
                 plan.getId(),
                 plan.isAiAssisted(),
+                !plan.isAiAssisted() && !pathFinished && sparkBotCanHelp(goal, userId),
+                plan.isAiAssisted() && aiResponseReportRepository.existsByStudentUserIdAndFeatureKeyAndItemRef(
+                        userId, AiFeatureKey.LEARNING_PLAN, plan.getId().toString()),
                 new PlanResponses.Goal(goalTitle(plan), plan.getGoalSummary(), goal.reason(), goal.reasonText(),
                         goal.picks(), goal.effectiveGoals(), goal.ownWords(), goal.deadline(), goal.focus(),
                         PlanCodec.lines(plan.getWorkOn())),
@@ -143,7 +153,13 @@ class PlanViewAssembler {
                         (int) practiceCompletionRepository.countDoneSets(student.getId())),
                 live.today(),
                 pickedClass(plan, steps),
-                pathFinished(student, plan, live));
+                pathFinished);
+    }
+
+    /** Whether SparkBot can be asked about this goal now. The safety check may keep the learner's own words from it. */
+    private boolean sparkBotCanHelp(PlanComposer.Goal goal, Long userId) {
+        return aiStatus.canHelpWithPlan(userId)
+                && !contentSafety.blocksAiRequest(goal.reasonText()) && !contentSafety.blocksAiRequest(goal.ownWords());
     }
 
     /**
@@ -209,7 +225,7 @@ class PlanViewAssembler {
                 plan.getPlacedLevel(),
                 plan.getTargetLevel(),
                 optionalClass,
-                practice(student, PlanCodec.focus(plan)),
+                practice(student, PlanCodec.focus(plan)).findFirst().orElse(null),
                 live.today(),
                 pathFinished(student, plan, live));
     }
@@ -223,9 +239,8 @@ class PlanViewAssembler {
      */
     record OpenCheckpoint(LearnPathResponse.Level level, LearnPathResponse.Checkpoint checkpoint) {
 
-        /** About a minute a question, five at least. */
         int minutes() {
-            return Math.max(5, checkpoint.questionCount());
+            return LearnPathService.checkpointMinutes(checkpoint.questionCount());
         }
 
         /** The last unit of the level, which the checkpoint follows on the path. */
@@ -298,8 +313,8 @@ class PlanViewAssembler {
     }
 
     /**
-     * A joined class with its progress and next lesson (as My classes shows it), an optional class still in the
-     * catalogue, or one that left it.
+     * A joined class with its progress and next lesson (as My classes shows it), a class of the catalogue the learner is
+     * not in, or one that left it. A class they finished before leaving it stays done, until it gets more lessons.
      */
     private static PlanResponses.Step classStep(LearningPlanStep step, List<PlanGoal> goals, Live live) {
         ClassResponses.MyClassCard joined = live.joined().get(step.getRefId());
@@ -308,8 +323,10 @@ class PlanViewAssembler {
             if (option == null) {
                 return unavailable(step, goals);
             }
+            int done = option.finished() ? option.lessonCount() : 0;
             return new PlanResponses.Step(step.getPosition(), step.getStepKind(), step.getRefId(), option.title(),
-                    null, null, 0, 0, 0, PlanResponses.StepStatus.OPTIONAL, false, false,
+                    null, null, done, done, RewardRules.progressPercent(done, done),
+                    option.finished() ? PlanResponses.StepStatus.DONE : PlanResponses.StepStatus.OPTIONAL, false, false,
                     step.getWeekFrom(), step.getWeekTo(), option.bestAfterUnit(), step.getReason(), goals, null);
         }
         int lessons = joined.summary().lessonCount();
@@ -374,7 +391,8 @@ class PlanViewAssembler {
         int done = 0;
         int total = 0;
         for (PlanResponses.Step step : steps) {
-            if (step.kind() == PlanStepKind.LEARN_UNIT || step.joined()) {
+            // A finished class still counts once the learner has left it.
+            if (step.kind() == PlanStepKind.LEARN_UNIT || step.joined() || step.status() == PlanResponses.StepStatus.DONE) {
                 // An archived joined class is read-only so its unfinished lessons can never be completed: keep
                 // credit for lessons already finished without permanently blocking 100% / COMPLETE.
                 boolean archivedJoined = step.status() == PlanResponses.StepStatus.ARCHIVED;
@@ -414,9 +432,15 @@ class PlanViewAssembler {
             return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.CLASSES_LEFT, daysThisWeek, 0, lessonsAdded);
         }
         long elapsed = Math.max(0, ChronoUnit.DAYS.between(plan.getStartsOn(), today));
-        int expected = (int) Math.min(100, elapsed * 100 / plannedDays(plan));
+        long plannedDays = plannedDays(plan);
+        int expected = (int) Math.min(100, elapsed * 100 / plannedDays);
+        // Whoever has done as much as the days so far ask for has earned a rest day. The percentage is rounded, so no use here.
+        boolean trails = elapsed * total > done * plannedDays;
+        // All seven days count here: a new plan week alone does not put a learner who stays away back on track.
+        boolean missedDay = live.goalWeek().stream().anyMatch(day -> !day.goalReached()
+                && day.date().isBefore(today) && !day.date().isBefore(plan.getStartsOn()));
         PlanResponses.PlanStatus status;
-        if (daysBehind > 0) {
+        if (trails && missedDay) {
             status = PlanResponses.PlanStatus.BEHIND;
         } else if (elapsed == 0 && daysThisWeek == 0) {
             status = PlanResponses.PlanStatus.STARTS_TODAY;
@@ -426,7 +450,7 @@ class PlanViewAssembler {
                     ? PlanResponses.PlanStatus.ON_TRACK
                     : PlanResponses.PlanStatus.BEHIND;
         }
-        return new PlanResponses.Progress(percent, status, daysThisWeek, daysBehind, lessonsAdded);
+        return new PlanResponses.Progress(percent, status, daysThisWeek, trails ? daysBehind : 0, lessonsAdded);
     }
 
     /**
@@ -469,7 +493,10 @@ class PlanViewAssembler {
         return toDeadline > 0 ? toDeadline : plan.getTotalWeeks() * 7L;
     }
 
-    /** The first milestone until its day has passed; from then on the goal itself is what the plan works towards. */
+    /**
+     * The first milestone until its units are done or its day has passed; from then on the goal itself is what the plan
+     * works towards.
+     */
     private static PlanResponses.Milestone milestone(LearningPlan plan, List<PlanResponses.Step> steps, LocalDate today) {
         if (plan.getMilestoneWeek() == null) {
             return null;
@@ -483,15 +510,17 @@ class PlanViewAssembler {
         if (date.isBefore(today)) {
             return null;
         }
-        List<Integer> positions = steps.stream()
-                .filter(step -> step.kind() == PlanStepKind.LEARN_UNIT && step.weekTo() <= week)
-                .map(PlanResponses.Step::position)
-                .toList();
-        if (positions.isEmpty()) {
-            positions = steps.stream().filter(step -> step.kind() == PlanStepKind.LEARN_UNIT).limit(1)
-                    .map(PlanResponses.Step::position).toList();
+        List<PlanResponses.Step> units = steps.stream()
+                .filter(step -> step.kind() == PlanStepKind.LEARN_UNIT && step.weekTo() <= week).toList();
+        if (units.isEmpty()) {
+            units = steps.stream().filter(step -> step.kind() == PlanStepKind.LEARN_UNIT).limit(1).toList();
         }
-        return new PlanResponses.Milestone(date, plan.getMilestoneText(), positions);
+        if (!units.isEmpty() && units.stream().allMatch(step -> step.status() == PlanResponses.StepStatus.DONE
+                || step.status() == PlanResponses.StepStatus.UNAVAILABLE)) {
+            return null;
+        }
+        return new PlanResponses.Milestone(date, plan.getMilestoneText(),
+                units.stream().map(PlanResponses.Step::position).toList());
     }
 
     // This week
@@ -514,42 +543,36 @@ class PlanViewAssembler {
             openCheckpoint(live.path()).ifPresent(open -> tasks.add(new PlanResponses.WeekTask.LearnNext(
                     open.checkpoint().title(), open.minutes(), open.checkpoint().id(), LearnLessonKind.CHECKPOINT)));
         }
-        // Joined classes contribute to plan progress. Offer the first actionable one in road map order.
-        steps.stream()
-                .filter(step -> step.status() == PlanResponses.StepStatus.IN_MY_CLASSES && step.nextLesson() != null)
-                .findFirst()
-                .ifPresent(step -> tasks.add(new PlanResponses.WeekTask.ClassNext(
-                        step.nextLesson().title(), step.nextLesson().id(), step.title(), step.refId())));
-        PlanResponses.PracticeSuggestion practice = practice(student, focus);
-        if (practice != null) {
-            tasks.add(new PlanResponses.WeekTask.Practice(practice.title(), practice.type(), practice.setId()));
-        }
+        nextClass(live).ifPresent(card -> tasks.add(new PlanResponses.WeekTask.ClassNext(
+                card.nextStep().lessonTitle(), card.nextStep().lessonId(), card.summary().title(), card.summary().id())));
+        practice(student, focus).forEach(practice ->
+                tasks.add(new PlanResponses.WeekTask.Practice(practice.title(), practice.type(), practice.setId())));
         boolean talked = aiUsageLogRepository.existsByUserIdAndFeatureKeyAndStatusAndCreatedAtGreaterThanEqual(
                 student.getUser().getId(), AiFeatureKey.XIAOMEI_CONVERSATION, AiRequestStatus.SUCCESS, since);
         tasks.add(new PlanResponses.WeekTask.Xiaomei(talked, aiStatus.canStartConversation(student.getUser().getId())));
         return tasks;
     }
 
-    /** The first Practice set of the student's focus skills not done yet (none for speaking). */
-    private PlanResponses.PracticeSuggestion practice(StudentProfile student, List<PlanFocus> skills) {
-        for (PlanFocus focus : skills) {
-            PracticeType type = focus.practiceType();
-            if (type == null) {
-                continue;
-            }
-            Optional<PlanResponses.PracticeSuggestion> found = suggestion(student, type);
-            if (found.isEmpty() && focus == PlanFocus.READING) {
-                found = suggestion(student, PracticeType.MATCHING);
-            }
-            if (found.isPresent()) {
-                return found.get();
-            }
-        }
-        return null;
+    /** The joined class that takes the plan further: the first in road map order with a lesson left to do. */
+    static Optional<ClassResponses.MyClassCard> nextClass(Live live) {
+        return live.planSteps().stream()
+                .filter(step -> step.getStepKind() == PlanStepKind.CLASS)
+                .map(step -> live.joined().get(step.getRefId()))
+                .filter(card -> card != null && card.nextStep() != null)
+                .findFirst();
+    }
+
+    /** For each focus skill of the student, the first Practice set not done yet (none for speaking). */
+    private Stream<PlanResponses.PracticeSuggestion> practice(StudentProfile student, List<PlanFocus> skills) {
+        return skills.stream()
+                .filter(focus -> focus.practiceType() != null)
+                .map(focus -> suggestion(student, focus.practiceType()).or(() -> focus == PlanFocus.READING
+                        ? suggestion(student, PracticeType.MATCHING) : Optional.empty()))
+                .flatMap(Optional::stream);
     }
 
     private Optional<PlanResponses.PracticeSuggestion> suggestion(StudentProfile student, PracticeType type) {
-        return practiceSets.firstUnfinished(type, student.getId())
+        return practiceSets.firstUnfinished(type, student)
                 .map(set -> new PlanResponses.PracticeSuggestion(type, set.id(), set.title()));
     }
 }

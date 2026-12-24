@@ -195,9 +195,10 @@
   box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-primary-500);
 }
 
-/* Text as it was written (AI reports exchange, Support thread). */
+/* Text as it was written (AI reports exchange, Support thread, the reason of a deactivation). */
 .admin-ai-said p:not(.admin-meta),
-.admin-support-message-body {
+.admin-support-message-body,
+.admin-reason {
   margin: 0;
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
@@ -475,6 +476,17 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--grid-gap);
   margin: 0;
+}
+
+/* While they load, the figures and the ten rows of the log keep the room they will take. */
+.admin-ai-totals.is-loading > .admin-figure {
+  align-content: center;
+  gap: var(--space-3);
+  min-height: 7.75rem;
+}
+
+.state-panel.is-compact.is-loading.admin-ai-log-loading {
+  min-height: 36rem;
 }
 
 .admin-ai-usage {
@@ -830,6 +842,13 @@
   line-height: var(--line-height-normal);
 }
 
+/* The label is a person's name, which can be longer than the drawer is wide. */
+.btn.admin-audit-open {
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 @media (max-width: 75rem) {
   .admin-list-detail {
     --list-column: 280px;
@@ -845,6 +864,10 @@
   .admin-ai-totals,
   .admin-insights-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-ai-totals.is-loading > .admin-figure {
+    min-height: 6.625rem;
   }
 
   .admin-insights-grid > :first-child {

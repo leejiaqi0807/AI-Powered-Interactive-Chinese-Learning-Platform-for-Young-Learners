@@ -66,6 +66,19 @@ describe('AppOverlay', () => {
     expect(overlays).toEqual(['second-overlay', 'first-overlay'])
   })
 
+  it('closes on a press on the scrim, but not on the second half of the double click that opened it', () => {
+    const wrapper = mount(AppOverlay, {
+      props: { title: 'Delete account' },
+      global: { stubs: { teleport: true, IconGlyph: true } },
+    })
+    const press = (detail: number) =>
+      wrapper.get('.overlay').element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail }))
+    press(2)
+    expect(wrapper.emitted('close')).toBeUndefined()
+    press(1)
+    expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
   it('reclaims focus onto the overlay panel when busy disables the active button', async () => {
     const wrapper = mount(AppOverlay, {
       attachTo: document.body,

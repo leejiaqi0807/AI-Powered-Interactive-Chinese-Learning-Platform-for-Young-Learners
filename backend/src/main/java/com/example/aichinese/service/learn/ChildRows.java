@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -45,12 +44,17 @@ final class ChildRows {
         return aligned;
     }
 
+    /** Compared as answers are: a full stop or another split of the tiles makes no other exercise. */
     private static boolean sameExercise(PracticeItemDto a, PracticeItemDto b) {
         if (a.audioText() != null || b.audioText() != null) {
-            return Objects.equals(a.audioText(), b.audioText()) && validAnswer(a) && validAnswer(b)
-                    && a.options().get(a.correctIndex()).text().equals(b.options().get(b.correctIndex()).text());
+            return same(a.audioText(), b.audioText()) && validAnswer(a) && validAnswer(b)
+                    && same(a.options().get(a.correctIndex()).text(), b.options().get(b.correctIndex()).text());
         }
-        return Objects.equals(a.hanzi(), b.hanzi()) && Objects.equals(a.meaning(), b.meaning());
+        return same(a.hanzi(), b.hanzi()) && same(a.meaning(), b.meaning());
+    }
+
+    private static boolean same(String a, String b) {
+        return LearnAnswers.normalize(a).equals(LearnAnswers.normalize(b));
     }
 
     private static boolean validAnswer(PracticeItemDto item) {

@@ -18,6 +18,7 @@
             <IconGlyph class="input-icon" name="search" :size="16" />
             <input
               id="library-search"
+              ref="searchField"
               v-model="searchTerm"
               class="input"
               type="search"
@@ -86,13 +87,15 @@
                 @click="onRowClick(row)"
               >
                 <td class="admin-cell-strong">
+                  <!-- Like a button, it reacts to the space bar when that is let go, and once to an Enter key held down. -->
                   <span
                     v-if="row.status === 'ARCHIVED'"
                     role="button"
                     tabindex="0"
                     :aria-label="t('adminLearning.openActivity', { title: row.title })"
-                    @keydown.enter.prevent="openDetails(row)"
-                    @keydown.space.prevent="openDetails(row)"
+                    @keydown.enter.prevent="$event.repeat || openDetails(row)"
+                    @keydown.space.prevent
+                    @keyup.space="openDetails(row)"
                   >
                     <CjkText :text="row.title" />
                   </span>
@@ -180,6 +183,7 @@
       :error="details.error.value"
       :busy="busyKeys.has(setKeyString(openRow))"
       :action-error="detailsActionError"
+      :saved="savedInDrawer"
       @close="closeDetails()"
       @retry="details.reload"
       @edit="openEditor(details.data.value)"
@@ -189,7 +193,7 @@
       v-if="editor"
       :existing="editor.existing"
       :save-set="saveSet"
-      @close="editor = null"
+      @close="closeEditor"
       @inspect="inspectSavedVersion"
       @saved="onSaved"
     />
@@ -198,7 +202,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, shallowRef } from 'vue'
+import { nextTick, reactive, ref, shallowRef } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { adminLearningApi } from '@/api/learn'
@@ -224,9 +228,16 @@ import { useToast } from '@/composables/useToast'
 import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import { CONTENT_STATUSES } from '@/types/api'
-import type { AdminPracticeSetDetail, AdminPracticeSetRow, PracticeSetAction, PracticeType } from '@/types/learn'
-import { apiErrorStatus } from '@/utils/apiError'
+import type {
+  AdminPracticeSetDetail,
+  AdminPracticeSetRow,
+  PracticeSetAction,
+  PracticeSetPayload,
+  PracticeType,
+} from '@/types/learn'
+import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { holdsFields, versionedSave } from '@/utils/versionedSave'
 import { formatShortDate } from '@/utils/format'
 import { setStatusKey } from '@/utils/learnLabels'
 import '@/styles/admin-shared.css'
@@ -266,6 +277,7 @@ const {
   clearFilters,
 } = useAdminContentList<PracticeType, AdminPracticeSetRow>({
   types: PRACTICE_TYPES,
+  statuses: CONTENT_STATUSES,
   tabKey: 'practice',
   load: ({ keyword, ...filters }) => adminLearningApi.practiceSets({ q: keyword, ...filters }),
 })
@@ -281,6 +293,8 @@ const openRow = ref<SetKey | null>(null)
 const details = useResource(() => adminLearningApi.practiceSet(openRow.value!.type, openRow.value!.id), false)
 /** A failed action on the set in the open drawer, shown there: the drawer's scrim covers the page notice. */
 const { failure: detailsActionFailure, error: detailsActionError } = useRequestFailure()
+/** The drawer opened on a set that was just saved, and says so: its scrim covers the toast too. */
+const savedInDrawer = ref(false)
 /** The drawer is open on this set. */
 function inDrawer(set: SetKey): boolean {
   return openRow.value?.type === set.type && openRow.value.id === set.id
@@ -296,6 +310,7 @@ function closeDetails(): void {
   openRow.value = null
   details.replace(null)
   detailsActionFailure.value = null
+  savedInDrawer.value = false
 }
 
 /** Opens the drawer on a set; details already at hand (a save's answer, with its History) are not loaded again. */
@@ -304,25 +319,45 @@ function openDetails(set: SetKey, loaded: AdminPracticeSetDetail | null = null):
   openRow.value = { type: set.type, id: set.id }
   details.replace(loaded)
   detailsActionFailure.value = null
+  savedInDrawer.value = false
   if (!loaded) void details.reload()
 }
 
 // The editor
 
 const { isUnmounted, guardRequest } = useStaleGuard()
-const editor = shallowRef<{
-  existing: AdminPracticeSetDetail | null
-  creation: ReturnType<typeof retryableSubmission>
-} | null>(null)
+interface EditorSession {
+  readonly existing: AdminPracticeSetDetail | null
+  readonly creation: ReturnType<typeof retryableSubmission>
+  readonly update: ReturnType<typeof versionedSave<AdminPracticeSetDetail, PracticeSetPayload>>
+  /** The answer to a save was lost, which may be stored all the same: the list is read again on closing. */
+  unconfirmed: boolean
+}
+const editor = shallowRef<EditorSession | null>(null)
 
 function openEditor(existing: AdminPracticeSetDetail | null): void {
   if (toastAction.value) hideToast()
-  editor.value = { existing, creation: retryableSubmission() }
+  editor.value = {
+    existing,
+    creation: retryableSubmission(),
+    // The server works out the strokes of a single character itself.
+    update: versionedSave(
+      () => adminLearningApi.practiceSet(existing!.type, existing!.id),
+      (stored, { characterStrokes, ...sent }) =>
+        holdsFields(stored, characterStrokes.length ? { ...sent, characterStrokes } : sent),
+    ),
+    unconfirmed: false,
+  }
   closeDetails()
 }
 
-function inspectSavedVersion(set: AdminPracticeSetDetail): void {
+function closeEditor(): void {
+  if (editor.value?.unconfirmed) void library.reload()
   editor.value = null
+}
+
+function inspectSavedVersion(set: AdminPracticeSetDetail): void {
+  closeEditor()
   openDetails(set, set)
 }
 
@@ -338,7 +373,11 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
         ? await session.creation.send([type, payload], (operationId) =>
             adminLearningApi.savePracticeSet(type, null, payload, { operationId }),
           )
-        : await adminLearningApi.savePracticeSet(type, id, payload, { expectedRevision: session.existing?.revision })
+        : await session.update.send(payload, (own) =>
+            adminLearningApi.savePracticeSet(type, id, payload, {
+              expectedRevision: (own ?? session.existing)?.revision,
+            }),
+          )
     if (authSession !== getAuthSessionVersion()) return set
     if (id === null && (isUnmounted() || hasFilters.value)) {
       void reloadContentCounts({ only: 'practice' })
@@ -347,18 +386,27 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
     void library.reload()
     if (inDrawer(set)) details.replace(set)
     return set
+  } catch (reason) {
+    if (isWriteOutcomeUnknown(reason)) session.unconfirmed = true
+    throw reason
   } finally {
     if (key !== null) busyKeys.delete(key)
   }
 }
 
 /** Keep the current list position. A new draft can be outside the current filters or page. */
-function onSaved(set: AdminPracticeSetDetail): void {
+async function onSaved(set: AdminPracticeSetDetail): Promise<void> {
   const wasEditing = editor.value?.existing
   editor.value = null
   actionFailure.value = null
-  showToast(t('adminLearning.activitySaved'))
-  if (wasEditing || hasFilters.value || displayedPage.value > 0) openDetails(set, set)
+  if (!wasEditing && !hasFilters.value && displayedPage.value === 0) {
+    showToast(t('adminLearning.activitySaved'))
+    return
+  }
+  openDetails(set, set)
+  // Its live region has to be on the page first, or the sentence is not announced.
+  await nextTick()
+  savedInDrawer.value = inDrawer(set)
 }
 
 // Status changes run at once per set, without a question: each is easy to take back with the Undo in its toast.
@@ -408,7 +456,10 @@ async function runAction(
   const drawer = openRow.value
   busyKeys.add(key)
   actionFailure.value = null
-  if (fromDrawer) detailsActionFailure.value = null
+  if (fromDrawer) {
+    detailsActionFailure.value = null
+    savedInDrawer.value = false
+  }
   try {
     const updated = await adminLearningApi.changePracticeSet(target.type, target.id, action, target.updatedAt)
     if (isStale()) return

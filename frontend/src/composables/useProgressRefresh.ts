@@ -43,7 +43,10 @@ export function refreshPlatformDay(): void {
   changes.day.value += 1
 }
 
-/** The bell, clicked on the notifications page itself: there is no page to open, only the latest feed to read. */
+/**
+ * The bell, clicked on the notifications page itself: there is no page to open, only the latest feed to read. Also after
+ * something the user did that takes a notice away.
+ */
 export function refreshNotifications(): void {
   changes.notifications.value += 1
 }

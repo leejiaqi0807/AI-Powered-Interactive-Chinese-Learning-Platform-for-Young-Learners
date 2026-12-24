@@ -388,8 +388,12 @@ describe('AnswerPlayer', () => {
     })
 
     describe('audio that does not play', () => {
-      it.each(['no speech API', 'Cantonese only'])('shows the answer and counts no mistake with %s', async (device) => {
-        const speech = device === 'Cantonese only' ? stubSpeech([{ lang: 'zh-HK' }]) : null
+      it.each([
+        ['no speech API', null],
+        ['Cantonese only', 'zh-HK'],
+        ['English only', 'en-US'],
+      ])('shows the answer and counts no mistake with %s', async (_, lang) => {
+        const speech = lang ? stubSpeech([{ lang }]) : null
         api.check.mockResolvedValue(
           answerCheck({ correct: false, correctAnswer: '一杯茶', pinyin: 'yì bēi chá', meaning: 'a cup of tea' }),
         )
@@ -479,6 +483,38 @@ describe('AnswerPlayer', () => {
           'set-v1',
         )
         expect(wrapper.get('.practice-feedback-note').text()).toBe('It’s on your Revision list.')
+      })
+
+      it('waits for the browser to list its voices, and offers the speaker again when a Mandarin one comes later', async () => {
+        const synthesis = stubSpeech()
+        const wrapper = await mountPlayer(AnswerPlayer, listeningSet)
+        expect(wrapper.find('.learn-listen-play').exists()).toBe(true)
+
+        synthesis.setVoices([{ lang: 'en-US' }])
+        await flushPromises()
+        expect(wrapper.find('[data-testid="audio-failed"]').exists()).toBe(true)
+        expect(wrapper.find('.learn-listen-play').exists()).toBe(false)
+
+        synthesis.setVoices([{ lang: 'en-US' }, { lang: 'zh-CN' }])
+        await flushPromises()
+        expect(wrapper.find('[data-testid="audio-failed"]').exists()).toBe(false)
+        await wrapper.get('.learn-listen-play').trigger('click')
+        expect(synthesis.utterance().voice).toEqual({ lang: 'zh-CN' })
+      })
+
+      it('does not count a skip after an English voice read the word in silence before the voices were listed', async () => {
+        const synthesis = stubSpeech()
+        api.check.mockResolvedValue(answerCheck({ correct: false, correctAnswer: '一杯茶' }))
+        const wrapper = await mountPlayer(AnswerPlayer, listeningSet)
+        await wrapper.get('.learn-listen-play').trigger('click')
+        synthesis.utterance().onstart?.()
+        synthesis.utterance().onend?.()
+        synthesis.setVoices([{ lang: 'en-US' }])
+        await flushPromises()
+
+        await wrapper.get('[data-testid="skip"]').trigger('click')
+        await flushPromises()
+        expect(api.check.mock.lastCall?.[2]).toMatchObject({ answer: null, audioFailed: true })
       })
 
       it('does not take a line cut off by the next one for audio that failed', async () => {

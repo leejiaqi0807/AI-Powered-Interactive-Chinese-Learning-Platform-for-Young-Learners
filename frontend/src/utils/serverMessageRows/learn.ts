@@ -11,6 +11,7 @@ export const PAIR_CHINESE_REPEATED_MESSAGE = 'Each pair needs different Chinese.
 export const PAIR_MEANING_REPEATED_MESSAGE = 'Each pair needs a different meaning.'
 export const SENTENCE_REQUIRED_MESSAGE = 'Every sentence needs at least 2 tiles and a meaning.'
 export const WORD_REQUIRED_MESSAGE = 'Every word needs Chinese, pinyin and a meaning.'
+export const PINYIN_LETTERS_REQUIRED_MESSAGE = 'Write the pinyin in letters, for example xièxie.'
 export const LOOK_ALIKES_REQUIRED_MESSAGE = 'Every word needs at least 2 look-alike words that are not the answer.'
 export const LISTENING_TEXT_REQUIRED_MESSAGE = 'Every listening question needs the Chinese that is read aloud.'
 export const RIGHT_ANSWER_REQUIRED_MESSAGE = 'Tick exactly one right answer.'
@@ -226,11 +227,7 @@ export const LEARN_MESSAGES: readonly MessageRow[] = [
     'Setiap perkataan memerlukan tulisan Cina, pinyin dan maksud.',
     '每个词都需要中文、拼音和意思。',
   ],
-  [
-    'Write the pinyin in letters, for example xièxie.',
-    'Tulis pinyin dengan huruf, contohnya xièxie.',
-    '请用字母写拼音，例如 xièxie。',
-  ],
+  [PINYIN_LETTERS_REQUIRED_MESSAGE, 'Tulis pinyin dengan huruf, contohnya xièxie.', '请用字母写拼音，例如 xièxie。'],
   [
     LOOK_ALIKES_REQUIRED_MESSAGE,
     'Setiap perkataan memerlukan sekurang-kurangnya 2 perkataan serupa yang bukan jawapannya.',

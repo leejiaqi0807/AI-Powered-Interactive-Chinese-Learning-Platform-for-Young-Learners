@@ -12,6 +12,7 @@ import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.MistakeSource;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.entity.enums.PublishStatus;
 
 /** Path and query parameters of the Learn, Practice and Progress endpoints. */
 final class LearnParams {
@@ -35,10 +36,18 @@ final class LearnParams {
     }
 
     static ContentStatus optionalStatus(String value) {
+        return optionalStatus(ContentStatus.class, value);
+    }
+
+    static PublishStatus optionalPublishStatus(String value) {
+        return optionalStatus(PublishStatus.class, value);
+    }
+
+    private static <T extends Enum<T>> T optionalStatus(Class<T> statuses, String value) {
         if (value == null || value.isBlank()) {
             return null;
         }
-        return EnumLookups.tryFrom(ContentStatus.class, value)
+        return EnumLookups.tryFrom(statuses, value)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Unknown status."));
     }
 

@@ -1,6 +1,7 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
+import static com.example.aichinese.support.LearningApiTestClient.PLAN;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -27,6 +28,7 @@ import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.XiaomeiMemoryNoteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.XiaomeiMemoryService;
 import com.example.aichinese.service.ai.AiPromptBuilder;
 import com.example.aichinese.support.ApiIntegrationTest;
@@ -194,6 +196,8 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
 
         LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
                 studentProfile(email).getId()).orElseThrow();
+        Long before = notesOf(email).getFirst().getId();
+        plan.setGoalText("Two weeks in Shanghai");
         plan.setGoalTitle("Travel to Shanghai");
         planRepository.save(plan);
 
@@ -202,8 +206,58 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].text").value("Travel to Shanghai"))
                 .andExpect(jsonPath("$.data[0].planReason").value("TRAVEL"));
-        assertThat(notesOf(email)).singleElement()
-                .satisfies(note -> assertThat(note.getText()).isEqualTo("Travel to Shanghai"));
+        assertThat(notesOf(email)).singleElement().satisfies(note -> {
+            assertThat(note.getId()).isNotEqualTo(before);
+            assertThat(note.getText()).isEqualTo("Travel to Shanghai");
+        });
+    }
+
+    /** SparkBot words the title anew whenever it builds the plan, also for a goal that a plan made by rules had before. */
+    @Test
+    void aForgottenGoalStaysForgottenWhateverTitleARebuiltPlanGivesIt() throws Exception {
+        String email = uniqueEmail("xiaomei-rebuilt-goal");
+        String token = api.registerStudent(email);
+        api.startTravelPlan(token);
+        var learner = principalFor(email);
+        Long id = memory.notes(learner).getFirst().id();
+        assertThat(memory.forget(learner, id)).isEmpty();
+
+        LearningPlan plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
+                studentProfile(email).getId()).orElseThrow();
+        for (String title : List.of("Everyday Mandarin", "Mandarin for the road")) {
+            plan.setGoalTitle(title);
+            planRepository.saveAndFlush(plan);
+            assertThat(memory.chatContext(user(email))).isEmpty();
+            assertThat(memory.notes(learner)).isEmpty();
+        }
+        // A note of the time when the title told goals apart.
+        jdbc.update("update xiaomei_memory_notes set goal_fingerprint = ? where id = ?",
+                SecureTokens.sha256Hex(user(email).getId() + ":mandarin for the road"), id);
+        assertThat(memory.chatContext(user(email))).isEmpty();
+        assertThat(memory.notes(learner)).isEmpty();
+        plan.setGoalTitle("Everyday Mandarin");
+        planRepository.saveAndFlush(plan);
+        assertThat(memory.notes(learner)).isEmpty();
+        // Such a note is still known by the title of the plan before when the plan is built again.
+        jdbc.update("update xiaomei_memory_notes set goal_fingerprint = ? where id = ?",
+                SecureTokens.sha256Hex(user(email).getId() + ":everyday mandarin"), id);
+        mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of("basePlanId", plan.getId(), "goal",
+                Map.of("reason", "TRAVEL", "goals", List.of("ORDER_FOOD"), "pace", "HOURS_1_TO_2", "focus", List.of()))))
+                .andExpect(status().isOk());
+        LearningPlan rebuilt = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(
+                studentProfile(email).getId()).orElseThrow();
+        assertThat(rebuilt.getId()).isNotEqualTo(plan.getId());
+        plan = rebuilt;
+        plan.setGoalTitle("Mandarin for a week away");
+        planRepository.saveAndFlush(plan);
+        assertThat(memory.chatContext(user(email))).isEmpty();
+        assertThat(memory.notes(learner)).isEmpty();
+
+        // What the learner wants is another matter.
+        plan.setGoalText("Order food in Chengdu");
+        planRepository.saveAndFlush(plan);
+        assertThat(memory.notes(learner)).extracting(XiaomeiResponses.MemoryNote::text)
+                .containsExactly("Mandarin for a week away");
     }
 
     @Test
@@ -385,6 +439,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         }
 
         plan.setGoalTitle("Find a hotel in Shanghai");
+        plan.setGoalText("Find a hotel");
         planRepository.saveAndFlush(plan);
         assertThat(memory.chatContext(user(email))).contains("Find a hotel in Shanghai");
         assertThat(memory.notes(learner)).extracting(XiaomeiResponses.MemoryNote::text)

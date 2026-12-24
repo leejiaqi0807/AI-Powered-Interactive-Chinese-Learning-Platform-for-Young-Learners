@@ -10,9 +10,9 @@ import com.example.aichinese.util.PersonalDataRedactor;
  * Builds the bounded instructions sent to the AI provider.
  *
  * <p>The platform targets young adult Mandarin beginners (18&ndash;25) in Malaysia. Every
- * request carries the same scope rules: beginner level, short answers, Mandarin-learning
- * topics only, a polite refusal for unrelated requests, and no claim to be a teacher or to
- * give official grades. Explanations follow the learner's interface language
+ * request carries the same scope rules: beginner level, short answers in plain text (the pages
+ * show them as written), Mandarin-learning topics only, a polite refusal for unrelated requests,
+ * and no claim to be a teacher or to give official grades. Explanations follow the learner's interface language
  * ({@code en}, {@code ms} or {@code zh-CN}) while Chinese learning content always keeps
  * Simplified Chinese characters and Hanyu Pinyin. Talk with Xiaomei adds her persona; the
  * practice checks add how to score.</p>
@@ -28,6 +28,7 @@ public final class AiPromptBuilder {
             "Be concise, clear and respectful; address the learner as an adult.",
             "Keep the Chinese at beginner level (HSK 1-2 vocabulary and simple grammar) unless the learner asks about a specific word.",
             "Keep answers short: no more than about 120 words, or only the requested JSON fields.",
+            "Write every text as plain text: no Markdown, asterisks, headings, bullet marks or tables.",
             "Write Chinese in Simplified Chinese characters, add Hanyu Pinyin with tone marks and a short meaning.",
             "Only help with learning Mandarin Chinese (vocabulary, pronunciation, grammar, sentences, reading and everyday communication).",
             "If a request is unrelated to Mandarin learning, unsafe or inappropriate, politely decline in one sentence and suggest a Mandarin-learning alternative.",

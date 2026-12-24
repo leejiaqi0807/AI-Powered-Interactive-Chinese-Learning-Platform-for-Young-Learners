@@ -23,12 +23,14 @@ import com.example.aichinese.entity.DragDropActivity;
 import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.ListeningExercise;
 import com.example.aichinese.entity.MatchingGame;
+import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.entity.TypingExercise;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
@@ -41,10 +43,9 @@ import lombok.RequiredArgsConstructor;
 @Transactional(readOnly = true)
 public class PracticeSetDirectory {
 
-    private static final String STUDENT_ORDER = " order by a.hsk_level is null, a.hsk_level, a.id";
-
     private final EntityManager entityManager;
     private final JdbcClient jdbc;
+    private final LearningPlanRepository plans;
 
     private record Source(Class<? extends PracticeActivityContent> entity, String table, String itemCount) {
         String from() {
@@ -112,38 +113,47 @@ public class PracticeSetDirectory {
         return List.copyOf(query.list());
     }
 
-    List<PracticeSetsResponse.Summary> studentSets(PracticeType type, Long studentId) {
+    /**
+     * Where a set of this level stands among the ones suggested to a student at {@code :level}: that level and those above
+     * it first, nearest first, then the easier ones, nearest first as well, and a set without a level last. At HSK 1 it is
+     * the order of the levels. Every suggestion uses it, so Home, the plan and Practice name the same set.
+     */
+    private static String standing(String hskLevel) {
+        return "%1$s is null, coalesce(%1$s < :level, 0), coalesce(abs(%1$s - :level), 0)".formatted(hskLevel);
+    }
+
+    /** The level the student's plan placed them at; HSK 1 before that level and without a plan. */
+    private int level(StudentProfile student) {
+        return plans.findActivePlacement(student).map(placed -> Math.max(1, placed.hsk())).orElse(1);
+    }
+
+    List<PracticeSetsResponse.Summary> studentSets(PracticeType type, StudentProfile student) {
         Source source = SOURCES.get(type);
         String query = "select a.id, a.title, a.hsk_level, " + source.itemCount + " as item_count, a.xp_reward,"
                 + " (p.first_success is not null) as done, (p.first_success is null and p.activity_id is not null) as started"
-                + publishedWithProgress(type) + STUDENT_ORDER;
-        return jdbc.sql(query).param("student", studentId)
+                + publishedWithProgress(type) + " order by " + standing("a.hsk_level") + ", a.id";
+        return jdbc.sql(query).param("student", student.getId()).param("level", level(student))
                 .query(PracticeSetsResponse.Summary.class).list();
     }
 
     /** Prefer an unfinished set after the current one, then wrap. With every set done, offer only its successor. */
     Optional<PracticeCompleteResponse.NextSet> nextSet(
-            PracticeType type, Long studentId, PracticeActivityContent current) {
-        String candidates = """
-                select a.id, a.title, a.hsk_level, (p.first_success is not null) as done,
-                       (a.hsk_level is null, coalesce(a.hsk_level, 0), a.id) > (:noLevel, :level, :current) as later
-                """ + publishedWithProgress(type) + " and a.id <> :current";
-        return jdbc.sql("select id, title from (" + candidates + ") candidates" + """
-                 where done = 0 or later
-                 order by done, later desc, hsk_level is null, hsk_level, id
-                 limit 1
-                """)
-                .param("student", studentId).param("current", current.getId())
-                .param("noLevel", current.getHskLevel() == null)
-                .param("level", current.getHskLevel() == null ? 0 : current.getHskLevel())
+            PracticeType type, StudentProfile student, PracticeActivityContent current) {
+        String candidates = "select a.id, a.title, a.hsk_level, (p.first_success is not null) as done, ("
+                + standing("a.hsk_level") + ", a.id) > (" + standing(":currentLevel") + ", :current) as later"
+                + publishedWithProgress(type) + " and a.id <> :current";
+        return jdbc.sql("select id, title from (" + candidates + ") candidates where done = 0 or later"
+                        + " order by done, later desc, " + standing("hsk_level") + ", id limit 1")
+                .param("student", student.getId()).param("level", level(student))
+                .param("current", current.getId()).param("currentLevel", current.getHskLevel())
                 .query(PracticeCompleteResponse.NextSet.class).optional();
     }
 
-    /** The learning plan suggests the first unfinished set in the order of the student's Practice list. */
-    public Optional<PracticeCompleteResponse.NextSet> firstUnfinished(PracticeType type, Long studentId) {
+    /** The set the learning plan suggests: the one Practice opens, the first unfinished in the order of its list. */
+    public Optional<PracticeCompleteResponse.NextSet> firstUnfinished(PracticeType type, StudentProfile student) {
         return jdbc.sql("select a.id, a.title" + publishedWithProgress(type)
-                        + " and p.first_success is null" + STUDENT_ORDER + " limit 1")
-                .param("student", studentId)
+                        + " and p.first_success is null order by " + standing("a.hsk_level") + ", a.id limit 1")
+                .param("student", student.getId()).param("level", level(student))
                 .query(PracticeCompleteResponse.NextSet.class).optional();
     }
 

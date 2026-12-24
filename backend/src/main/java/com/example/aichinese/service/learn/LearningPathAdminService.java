@@ -25,6 +25,7 @@ import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.learn.AdminLearningPathResponse;
 import com.example.aichinese.dto.learn.LevelCheckQuestionDto;
 import com.example.aichinese.entity.LearnLesson;
+import com.example.aichinese.entity.LearnQuestion;
 import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.LevelCheckQuestion;
@@ -34,6 +35,7 @@ import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearnLessonRepository;
+import com.example.aichinese.repository.LearnQuestionRepository;
 import com.example.aichinese.repository.LearnUnitRepository;
 import com.example.aichinese.repository.LevelCheckOptionRepository;
 import com.example.aichinese.repository.LevelCheckQuestionRepository;
@@ -52,12 +54,14 @@ import lombok.RequiredArgsConstructor;
 /**
  * The admin Learning path page: the units of the platform's own path (publish or unpublish a unit; students never see
  * a draft unit) and the level check question bank. What learners can notice is audited: a unit or question published
- * or unpublished, and an edit of a published question; a draft question being written is not.
+ * or unpublished, and an edit of a published question; a draft question being written is not. Publishing a unit tells
+ * the learners whose next lesson it changes ("New in Learn").
  */
 @Service
 @RequiredArgsConstructor
 public class LearningPathAdminService {
 
+    private static final String UNIT_TARGET = "LEARN_UNIT";
     private static final String QUESTION_TARGET = "LEVEL_CHECK_QUESTION";
     private static final String QUESTION_PUBLISH = "LEVEL_CHECK_QUESTION_PUBLISH";
     private static final String QUESTION_UNPUBLISH = "LEVEL_CHECK_QUESTION_UNPUBLISH";
@@ -65,10 +69,12 @@ public class LearningPathAdminService {
 
     private final LearnUnitRepository unitRepository;
     private final LearnLessonRepository lessonRepository;
+    private final LearnQuestionRepository questionRepository;
     private final LearnLessonCompletionRepository completionRepository;
     private final LevelCheckQuestionRepository levelCheckQuestionRepository;
     private final LevelCheckOptionRepository levelCheckOptionRepository;
     private final AuditLogService auditLogService;
+    private final LearnerNotifications learnerNotifications;
     private final OperationReceipts receipts;
 
     // Units
@@ -103,6 +109,7 @@ public class LearningPathAdminService {
         return toDetail(requireUnit(unitRepository.findById(unitId)));
     }
 
+    /** Puts a unit on the path, which the learners it holds up are told, or takes it off, which takes their notice back. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminLearningPathResponse.UnitDetail setUnitStatus(SecurityUserDetails admin, Long unitId, PublishStatus target,
             Instant expectedUpdatedAt) {
@@ -116,17 +123,26 @@ public class LearningPathAdminService {
         unit.setPublishStatus(target);
         unitRepository.flush();
         auditLogService.record(admin, publish ? "LEARN_UNIT_PUBLISH" : "LEARN_UNIT_UNPUBLISH",
-                new AuditTarget("LEARN_UNIT", unit.getId(), unit.getTitle()), "Admin " + (publish ? "published" : "unpublished") + " Learn unit " + unit.getPosition()
+                new AuditTarget(UNIT_TARGET, unit.getId(), unit.getTitle()),
+                "Admin " + (publish ? "published" : "unpublished") + " Learn unit " + unit.getPosition()
                         + " \"" + unit.getTitle() + "\".");
+        if (publish) {
+            learnerNotifications.newLearnUnit(unit);
+        } else {
+            learnerNotifications.learnUnitWithdrawn(unitId);
+        }
         return toDetail(unit);
     }
 
     // Level check questions
 
+    /** {@code keyword} is looked for in what a question asks and in its Chinese; {@code status} narrows the list. */
     @Transactional(readOnly = true)
-    public PageResponse<LevelCheckQuestionDto.Row> questions(int page, int size) {
+    public PageResponse<LevelCheckQuestionDto.Row> questions(String keyword, PublishStatus status, int page, int size) {
+        String search = TextUtils.lowerCaseOrNull(keyword);
         return PageResponse.from(PaginationUtils.readPage(PaginationUtils.pageRequest(page, size),
-                levelCheckQuestionRepository::findAllForAdmin), LearningPathAdminService::toQuestionRow);
+                request -> levelCheckQuestionRepository.findAdminQuestions(search, status, request)),
+                LearningPathAdminService::toQuestionRow);
     }
 
     @Transactional(readOnly = true)
@@ -222,9 +238,12 @@ public class LearningPathAdminService {
         }
     }
 
+    /** Many questions ask the same ("Listen and choose"), so an entry also names the Chinese the question is about. */
     private void auditQuestion(SecurityUserDetails admin, String action, LevelCheckQuestion question, String description) {
-        auditLogService.record(admin, action,
-                new AuditTarget(QUESTION_TARGET, question.getId(), question.getPrompt()), description);
+        String prompt = question.getPrompt();
+        String chinese = question.getHanzi() == null ? question.getAudioText() : question.getHanzi();
+        String label = chinese == null || prompt.contains(chinese) ? prompt : prompt + " · " + chinese;
+        auditLogService.record(admin, action, new AuditTarget(QUESTION_TARGET, question.getId(), label), description);
     }
 
     private static void validateRequest(LevelCheckQuestionDto.Request request) {
@@ -290,9 +309,21 @@ public class LearningPathAdminService {
                                 lesson.getId(),
                                 lesson.getTitle(),
                                 lesson.getLessonKind(),
-                                lesson.getMinutes(),
+                                minutes(unit, lesson),
                                 lesson.getXpReward()))
                         .toList());
+    }
+
+    /** As learners are told. The questions of this unit count while it is a draft too: publishing it brings them. */
+    private int minutes(LearnUnit unit, LearnLesson stop) {
+        if (stop.getLessonKind() != LearnLessonKind.CHECKPOINT) {
+            return stop.getMinutes();
+        }
+        return LearnPathService.checkpointMinutes((int) questionRepository
+                .findByLessonIdOrderByPositionAscIdAsc(stop.getId()).stream().map(LearnQuestion::getSourceUnit)
+                .filter(source -> source == null || source.getId().equals(unit.getId())
+                        || source.getPublishStatus() == PublishStatus.PUBLISHED)
+                .count());
     }
 
     private static AdminLearningPathResponse.UnitRow toRow(
@@ -313,6 +344,8 @@ public class LearningPathAdminService {
         return new LevelCheckQuestionDto.Row(
                 question.getId(),
                 question.getPrompt(),
+                question.getHanzi(),
+                question.getAudioText(),
                 question.getSkill(),
                 question.getDifficulty(),
                 question.getMandarinLevel(),

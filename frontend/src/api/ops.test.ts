@@ -78,7 +78,8 @@ describe('ops API', () => {
     const calls = installAxiosCapture()
     await supportApi.list(2)
     await supportApi.get(1042)
-    await supportApi.followUp(1042, 'More detail', 17, 'follow-up', 'version1')
+    const screenshot = new File(['png'], 'screen.png', { type: 'image/png' })
+    await supportApi.followUp(1042, { body: 'More detail', screenshot }, 17, 'follow-up', 'version1')
     await supportApi.solve(1042, 19, 'close', 'version2')
     await adminSupportApi.reply(99, 'Answer', 'reply', 19, 'version3')
     expect(calls).toMatchObject([
@@ -100,6 +101,8 @@ describe('ops API', () => {
         params: { operationId: 'reply', lastMessageId: 19, expectedUpdatedAt: 'version3' },
       },
     ])
+    const form = calls[2]!.data as FormData
+    expect([form.get('body'), form.get('screenshot')]).toEqual(['More detail', screenshot])
   })
 
   it('sends a learner’s report of a problem as a multipart form', async () => {

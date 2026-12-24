@@ -2,11 +2,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
-import { deferred } from '@/test/helpers'
+import { buttonNamed, deferred } from '@/test/helpers'
 import { draftLesson, editorActivity } from '@/test/lessonEditorFixtures'
 import type { LessonEditor } from '@/types/adminClasses'
 
-const api = vi.hoisted(() => ({ addActivity: vi.fn(), updateActivity: vi.fn() }))
+const api = vi.hoisted(() => ({ get: vi.fn(), addActivity: vi.fn(), updateActivity: vi.fn() }))
 
 vi.mock('@/api/adminClasses', () => ({ lessonEditorApi: api }))
 
@@ -108,6 +108,114 @@ describe('LessonActivitiesPanel', () => {
         characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
       },
     )
+  })
+
+  it('saves an activity although the lesson was changed elsewhere, unless it was that activity', async () => {
+    const activity = editorActivity('MATCHING', 3, 'Campus Places')
+    const wrapper = mountPanel(draftLesson({ activities: [activity] }))
+    const save = async () => {
+      await wrapper.get('button[aria-label="Edit Campus Places"]').trigger('click')
+      await wrapper.get('[data-testid="activity-title"]').setValue('My places')
+      await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
+      await flushPromises()
+    }
+    api.updateActivity.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(draftLesson())
+    api.get.mockResolvedValueOnce(draftLesson({ updatedAt: 'theirs', activities: [{ ...activity, id: 90 }] }))
+    await save()
+    expect(api.updateActivity.mock.calls.map((call) => [call[0].updatedAt, call[1]])).toEqual([
+      ['lesson-version', activity.id],
+      ['theirs', 90],
+    ])
+    expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)
+
+    api.updateActivity.mockReset().mockRejectedValue({ response: { status: 409 } })
+    api.get.mockResolvedValueOnce(
+      draftLesson({ updatedAt: 'theirs again', activities: [{ ...activity, title: 'Their places' }] }),
+    )
+    await save()
+    expect(api.updateActivity).toHaveBeenCalledOnce()
+    expect(wrapper.get('[data-testid="activity-drawer"] [role="alert"]').text()).toContain(
+      'Copy your edits before reloading the page.',
+    )
+    expect(wrapper.get<HTMLInputElement>('[data-testid="activity-title"]').element.value).toBe('My places')
+  })
+
+  it('goes on from its own save whose answer was lost, also of an activity that was new', async () => {
+    const lost = { request: {} }
+    const refused = { response: { status: 409 } }
+    const wrapper = mountPanel(draftLesson())
+    const save = async (title: string) => {
+      await wrapper.get('[data-testid="activity-title"]').setValue(title)
+      await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
+      await flushPromises()
+    }
+    api.addActivity.mockRejectedValueOnce(lost).mockRejectedValueOnce(refused)
+    api.get.mockRejectedValueOnce(lost)
+    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
+    await save('Cards')
+    const added = { ...editorActivity('FLASHCARDS', 1, 'Cards'), cards: [] }
+    const stored = draftLesson({ updatedAt: 'mine', activities: [added] })
+    api.get.mockResolvedValueOnce(stored)
+    api.updateActivity.mockRejectedValueOnce(lost)
+    await save('Food cards')
+    expect(api.updateActivity).toHaveBeenCalledWith(stored, added.id, expect.objectContaining({ title: 'Food cards' }))
+    expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(true)
+
+    // Given up, the slots show what is stored.
+    api.get.mockResolvedValueOnce(stored)
+    await buttonNamed(wrapper.get('[data-testid="activity-drawer"]'), 'Cancel').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('updated')).toEqual([[stored]])
+  })
+
+  it('takes over the lesson read again only once no activity is open, whose save must notice a change elsewhere', async () => {
+    const wrapper = mountPanel(draftLesson())
+    const cancel = () => buttonNamed(wrapper.get('[data-testid="activity-drawer"]'), 'Cancel').trigger('click')
+    api.addActivity.mockRejectedValueOnce({ request: {} })
+    api.get.mockRejectedValueOnce({ request: {} })
+    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
+    await wrapper.get('[data-testid="activity-title"]').setValue('Cards')
+    await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
+    await flushPromises()
+
+    const reread = deferred<ReturnType<typeof draftLesson>>()
+    api.get.mockReturnValueOnce(reread.promise)
+    await cancel()
+    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
+    const theirs = draftLesson({ updatedAt: 'theirs', activities: [editorActivity('FLASHCARDS', 1, 'Their cards')] })
+    reread.resolve(theirs)
+    await flushPromises()
+    expect(wrapper.emitted('updated')).toBeUndefined()
+
+    api.get.mockResolvedValueOnce(theirs)
+    await cancel()
+    await flushPromises()
+    expect(wrapper.emitted('updated')).toEqual([[theirs]])
+  })
+
+  it('saves an activity whose slot is opened again before the lesson was read again', async () => {
+    const lost = { request: {} }
+    const wrapper = mountPanel(draftLesson())
+    const save = async (title: string) => {
+      await wrapper.get('[data-testid="activity-title"]').setValue(title)
+      await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
+      await flushPromises()
+    }
+    api.addActivity.mockRejectedValueOnce(lost).mockRejectedValueOnce({ response: { status: 409 } })
+    // Neither the check nor the reading after Cancel arrives.
+    api.get.mockRejectedValueOnce(lost).mockRejectedValueOnce(lost)
+    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
+    await save('Cards')
+    await buttonNamed(wrapper.get('[data-testid="activity-drawer"]'), 'Cancel').trigger('click')
+    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
+
+    const added = { ...editorActivity('FLASHCARDS', 1, 'Cards'), cards: [] }
+    const stored = draftLesson({ updatedAt: 'mine', activities: [added] })
+    api.get.mockResolvedValueOnce(stored)
+    api.updateActivity.mockResolvedValueOnce(stored)
+    await save('Food cards')
+    expect(api.updateActivity).toHaveBeenCalledWith(stored, added.id, expect.objectContaining({ title: 'Food cards' }))
+    expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)
   })
 
   it('keeps the drawer open with the reason when the save is refused', async () => {

@@ -6,7 +6,7 @@ import { hasInvalidRecordId } from '@/utils/recordId'
 
 /** The part of the auth store the navigation guard depends on (kept small so it can be unit tested). */
 export interface GuardAuthState {
-  bootstrap(): Promise<void> | void
+  bootstrap(followOtherTab: boolean): Promise<void> | void
   readonly isAuthenticated: boolean
   readonly roles: readonly UserRole[]
 }
@@ -41,14 +41,16 @@ export async function resolveNavigation(to: GuardRoute, auth: GuardAuthState): P
   if (hasInvalidRecordId(to.params)) return '/not-found'
 
   const requiredRoles = to.meta.roles ?? []
+  const signedOutPage = typeof to.name === 'string' && SIGNED_OUT_ROUTE_NAMES.has(to.name)
   try {
-    await auth.bootstrap()
+    // The sign-in page decides for itself when it goes on with the sign-in of another tab (AuthPage).
+    await auth.bootstrap(!signedOutPage)
   } catch {
     // A temporary failure leaves the account unconfirmed. Only protected pages need to wait.
     return requiredRoles.length ? { name: 'maintenance', query: { redirect: to.fullPath } } : true
   }
 
-  if (typeof to.name === 'string' && SIGNED_OUT_ROUTE_NAMES.has(to.name) && auth.isAuthenticated) {
+  if (signedOutPage && auth.isAuthenticated) {
     return signedInDestination(to.query.redirect, auth.roles)
   }
 

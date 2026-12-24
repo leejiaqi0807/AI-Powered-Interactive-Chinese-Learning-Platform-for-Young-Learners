@@ -3,7 +3,7 @@
  * lessons the MandarinSpark team makes. Every admin can edit every class; publishing needs no review.
  */
 import { AI_REQUEST_CONFIG } from '@/api/ai'
-import { apiDelete, apiGet, apiPost, apiPut, withOperationId, withUpdatedAt } from '@/api/request'
+import { apiDelete, apiGet, apiPost, apiPut, withOperationId, withUpdatedAt, writeWithReadback } from '@/api/request'
 import type { AiQuizGeneratorResponse, AppLanguage, PageResponse } from '@/types/api'
 import type {
   ActivityPayload,
@@ -17,6 +17,7 @@ import type {
   QuizPayload,
   QuizSettingsPayload,
 } from '@/types/adminClasses'
+import { apiErrorStatus } from '@/utils/apiError'
 import { activitySlug } from '@/utils/classes'
 
 /** A lesson video upload gets 30 minutes: a large file on a slow connection still finishes. */
@@ -27,6 +28,16 @@ const classPath = (classId: number) => `${CLASSES}/${classId}`
 const lessonPath = (lessonId: number) => `/admin/lessons/${lessonId}`
 
 type LessonTarget = Pick<LessonEditor, 'lessonId' | 'updatedAt'>
+
+/** One change of a class as a whole. When its answer is lost, the class itself says whether it was made. */
+function changeClass(classId: number, action: 'publish' | 'archive' | 'restore', updatedAt: string) {
+  return writeWithReadback(
+    () => apiPost<AdminClassPage>(`${classPath(classId)}/${action}`, undefined, withUpdatedAt(updatedAt)),
+    () => adminClassesApi.classPage(classId),
+    ({ status }) =>
+      action === 'publish' ? status === 'PUBLISHED' : (status === 'ARCHIVED') === (action === 'archive'),
+  )
+}
 
 export const adminClassesApi = {
   /** Classes and lessons, newest change first (Content › Classes). */
@@ -46,17 +57,25 @@ export const adminClassesApi = {
   },
   /** Only when the class can be published (`canPublish`: 2 units, 4–6 published lessons). */
   publish(classId: number, updatedAt: string) {
-    return apiPost<AdminClassPage>(`${classPath(classId)}/publish`, undefined, withUpdatedAt(updatedAt))
+    return changeClass(classId, 'publish', updatedAt)
   },
   archive(classId: number, updatedAt: string) {
-    return apiPost<AdminClassPage>(`${classPath(classId)}/archive`, undefined, withUpdatedAt(updatedAt))
+    return changeClass(classId, 'archive', updatedAt)
   },
   restore(classId: number, updatedAt: string) {
-    return apiPost<AdminClassPage>(`${classPath(classId)}/restore`, undefined, withUpdatedAt(updatedAt))
+    return changeClass(classId, 'restore', updatedAt)
   },
   /** A draft class that was never published, with its units and lessons. */
-  remove(classId: number, updatedAt: string) {
-    return apiDelete<null>(classPath(classId), withUpdatedAt(updatedAt))
+  async remove(classId: number, updatedAt: string): Promise<void> {
+    await writeWithReadback(
+      () => apiDelete<null>(classPath(classId), withUpdatedAt(updatedAt)).then(() => true),
+      () =>
+        adminClassesApi.classPage(classId).then(
+          () => false,
+          (reason: unknown) => apiErrorStatus(reason) === 404,
+        ),
+      (gone) => gone,
+    )
   },
   addUnit(classId: number, title: string, operationId?: string) {
     return apiPost<AdminClassPage>(`${classPath(classId)}/units`, { title }, withOperationId(operationId))
@@ -64,9 +83,13 @@ export const adminClassesApi = {
   renameUnit(unitId: number, title: string, updatedAt: string) {
     return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title }, withUpdatedAt(updatedAt))
   },
-  /** One place earlier in its unit; `updatedAt` is the class's. */
-  moveLessonEarlier(lessonId: number, updatedAt: string) {
-    return apiPost<AdminClassPage>(`/admin/lessons/${lessonId}/move-earlier`, undefined, withUpdatedAt(updatedAt))
+  /** One place earlier in its unit, to `index`; `updatedAt` is the class's. */
+  moveLessonEarlier(classId: number, lessonId: number, index: number, updatedAt: string) {
+    return writeWithReadback(
+      () => apiPost<AdminClassPage>(`/admin/lessons/${lessonId}/move-earlier`, undefined, withUpdatedAt(updatedAt)),
+      () => adminClassesApi.classPage(classId),
+      ({ units }) => units.some((unit) => unit.lessons[index]?.id === lessonId),
+    )
   },
   /** A new lesson starts as a draft; the answer is its editor. */
   addLesson(unitId: number, title: string, operationId?: string) {

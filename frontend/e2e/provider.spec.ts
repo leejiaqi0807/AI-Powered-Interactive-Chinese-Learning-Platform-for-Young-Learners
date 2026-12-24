@@ -512,7 +512,7 @@ test('the lesson-linked handwriting score can be reported from history and resto
   await form.locator('input.cjk-text').fill(target)
   const input = form.locator('input[type=file]')
   await input.setInputFiles(photo)
-  await form.locator('.ai-file-row > button').click()
+  await form.locator('.file-field-row > button').click()
   await expect(input).toHaveValue('')
   await expect(form.locator('button[type=submit]')).toBeDisabled()
   await input.setInputFiles(photo)

@@ -61,6 +61,15 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             @Param("afterId") Long afterId,
             Pageable pageable);
 
+    /** One learner's notifications about the lessons of a class. */
+    @Query("""
+            select n.id from Notification n join Lesson lesson on lesson.id = n.targetId
+            where n.user.id = :userId and n.targetType = :lessonType and lesson.module.coursePackage.id = :classId
+            order by n.id asc
+            """)
+    List<Long> findIdsAboutLessonsOfClass(
+            @Param("userId") Long userId, @Param("lessonType") String lessonType, @Param("classId") Long classId);
+
     /** Everyone's notifications about these records (they name the account that made them). */
     @Query("select n.id from Notification n where n.targetType = :targetType and n.targetId in :targetIds order by n.id asc")
     List<Long> findIdsByTarget(@Param("targetType") String targetType, @Param("targetIds") Collection<Long> targetIds);
@@ -102,11 +111,11 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             """)
     int markLockedUnread(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
 
-    /** Takes back a notice nobody has read yet; one that was read stays. */
+    /** Takes back a notice these users have not read yet; one that was read stays. */
     @Modifying(flushAutomatically = true)
-    @Query("delete from Notification n where n.user.id = :userId and n.targetType = :targetType and n.targetId = :targetId"
-            + " and n.title = :title and n.notificationStatus = UNREAD")
-    int deleteUnread(@Param("userId") Long userId, @Param("targetType") String targetType,
+    @Query("delete from Notification n where n.user.id in :userIds and n.targetType = :targetType"
+            + " and n.targetId = :targetId and n.title = :title and n.notificationStatus = UNREAD")
+    int deleteUnread(@Param("userIds") Collection<Long> userIds, @Param("targetType") String targetType,
             @Param("targetId") Long targetId, @Param("title") String title);
 
     /** The same for everyone but {@code exceptUserId}: the admins' notices about a record that needs nothing more. */
@@ -122,9 +131,12 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             + " and n.notificationStatus = UNREAD")
     int deleteUnreadOfType(@Param("userIds") Collection<Long> userIds, @Param("type") NotificationType type);
 
-    boolean existsByUserIdAndTargetTypeAndTargetIdAndTitle(Long userId, String targetType, Long targetId, String title);
+    /** The last of these notices about a record. */
+    Optional<Notification> findFirstByUserIdAndTargetTypeAndTargetIdAndTitleInOrderByIdDesc(
+            Long userId, String targetType, Long targetId, Collection<String> titles);
 
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    /** The persistence context is not cleared: whoever withdraws a notice goes on with the record it was about. */
+    @Modifying(flushAutomatically = true)
     @Query("delete from Notification n where n.id in :ids")
     int deleteByIdIn(@Param("ids") Collection<Long> ids);
 }

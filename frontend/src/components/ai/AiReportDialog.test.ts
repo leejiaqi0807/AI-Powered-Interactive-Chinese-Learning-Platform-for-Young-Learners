@@ -172,6 +172,19 @@ describe('AiReportDialog submission', () => {
     expect(wrapper.emitted('sent')).toHaveLength(1)
   })
 
+  it('says that an admin has decided on the answer already, and keeps the note that was not sent', async () => {
+    const message =
+      "You already reported this, and an admin has decided. Read the admin's note in AI Helper › Ask SparkBot › My reports."
+    api.report.mockRejectedValueOnce({ response: { status: 400, data: { message } } })
+    const wrapper = await mountForm()
+    await write('The tone is wrong too.')
+    await submit()
+
+    expect(inBody('[data-testid="ai-report-error"]').textContent?.trim()).toBe(message)
+    expect(inBody<HTMLTextAreaElement>('textarea').value).toBe('The tone is wrong too.')
+    expect(wrapper.emitted('sent')).toBeUndefined()
+  })
+
   it('uses a new submission when the learner edits the report after a connection failure', async () => {
     api.report.mockRejectedValueOnce({ request: {}, code: 'ERR_NETWORK' })
     await mountForm()

@@ -107,6 +107,7 @@ export const planSetupMessages = {
       noDateLineLong: 'No date: your plan follows your pace. You can add a date any time.',
     },
     setup: {
+      dateNeeded: 'Pick a target date or choose “No date” to continue.',
       title: 'Set up your learning plan',
       closeLabel: 'Leave the setup',
       skipSetup: 'Skip plan setup',
@@ -359,6 +360,7 @@ export const planSetupMessages = {
       noDateLineLong: 'Tiada tarikh: pelan anda mengikut rentak anda. Anda boleh menambah tarikh bila-bila masa.',
     },
     setup: {
+      dateNeeded: 'Pilih tarikh sasaran atau “Tiada tarikh” untuk meneruskan.',
       title: 'Sediakan pelan pembelajaran anda',
       closeLabel: 'Tinggalkan persediaan',
       skipSetup: 'Langkau persediaan pelan',
@@ -612,6 +614,7 @@ export const planSetupMessages = {
       noDateLineLong: '不设日期：计划按你的节奏进行。你随时可以加上日期。',
     },
     setup: {
+      dateNeeded: '请选择目标日期或“不设日期”，然后继续。',
       title: '设置你的学习计划',
       closeLabel: '离开设置',
       skipSetup: '跳过计划设置',

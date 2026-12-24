@@ -47,7 +47,7 @@
             <template v-if="user.deactivation">
               <dt>{{ t('adminUsers.reason') }}</dt>
               <dd class="admin-list-head" data-testid="admin-users-deactivation">
-                <span v-if="user.deactivation.reason">{{ user.deactivation.reason }}</span>
+                <span v-if="user.deactivation.reason" class="admin-reason">{{ user.deactivation.reason }}</span>
                 <span class="admin-meta">{{ deactivationLine }}</span>
               </dd>
             </template>

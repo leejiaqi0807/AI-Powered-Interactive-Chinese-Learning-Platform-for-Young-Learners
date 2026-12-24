@@ -35,12 +35,15 @@
           </template>
         </template>
         <template v-else>
-          <strong>{{ unavailableCopy.title }}</strong>
-          {{ ' ' }}{{ unavailableCopy.message }}
+          <strong>{{ unavailableTitle }}</strong>
+          {{ ' ' }}{{ t('aiHelper.unavailableMessage') }}
         </template>
         <time v-if="blocked === 'limit' && quotaReset" :datetime="status?.dailyQuotaResetsAt">
           {{ ' ' }}{{ t('aiHelper.limitReset', { time: formatDateTime(quotaReset, locale) }) }}
         </time>
+        <span v-if="checkedInVain" data-testid="ai-still-unavailable">
+          {{ ' ' }}{{ t('aiHelper.stillUnavailable') }}
+        </span>
       </div>
       <div class="callout-actions">
         <button
@@ -83,7 +86,7 @@
 <script setup lang="ts">
 import '@/styles/ai.css'
 
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { aiHelperApi } from '@/api/ai'
@@ -175,35 +178,38 @@ const blocked = computed<AiBlockedReason>(() => {
 })
 
 /**
- * Why the mode is unavailable: the checks, or every text feature, are out (an outage: try again later); or only this
- * mode's own feature, which an admin may have switched off (a neutral line naming the mode).
+ * What is unavailable: the checks, every text feature, or only this mode's own. The status says that a feature is
+ * switched off or not set up, never that a provider is down, so the line gives no time to try again.
  */
-const unavailableCopy = computed(() => {
+const unavailableTitle = computed(() => {
   const features = status.value?.features
-  if (tab.value === 'voice') {
-    return { title: t('aiHelper.checksUnavailableTitle'), message: t('aiHelper.unavailableMessage') }
-  }
+  if (tab.value === 'voice') return t('aiHelper.checksUnavailableTitle')
   const textAvailable = Object.entries(TABS).some(
     ([key, mode]) => key !== 'voice' && mode.features.some((feature) => features?.[feature]),
   )
-  if (!textAvailable) {
-    return { title: t('aiHelper.unavailableTitle'), message: t('aiHelper.unavailableMessage') }
-  }
-  return {
-    title: t('aiHelper.featureUnavailableTitle', { feature: t(TABS[tab.value].label) }),
-    message: t('aiHelper.featureUnavailableMessage'),
-  }
+  return textAvailable
+    ? t('aiHelper.featureUnavailableTitle', { feature: t(TABS[tab.value].label) })
+    : t('aiHelper.unavailableTitle')
 })
 
 const helperPage = ref<HTMLElement | null>(null)
 const availabilityButton = ref<HTMLButtonElement | null>(null)
 const checkingStatus = ref(false)
+/** The last check found everything as it was, which the line above says for as long as that lasts. */
+const checkedInVain = ref(false)
+watch([blocked, tavusDeploymentId], () => {
+  checkedInVain.value = false
+})
 /** Asks the AI status and the public settings again (the live call may have come back too). */
 async function checkAvailability(): Promise<void> {
   if (checkingStatus.value) return
+  const [wasBlocked, liveBefore] = [blocked.value, tavusDeploymentId.value]
   checkingStatus.value = true
+  checkedInVain.value = false
   await Promise.all([statusResource.reload(), reloadPublicSettings()])
   checkingStatus.value = false
+  checkedInVain.value =
+    !statusResource.error.value && blocked.value === wasBlocked && tavusDeploymentId.value === liveBefore
   await restoreFocusIfDropped(
     () => availabilityButton.value ?? helperPage.value?.querySelector<HTMLElement>('.route-tab[aria-current="page"]'),
   )

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.PageResponse;
@@ -63,10 +64,14 @@ public class AdminLearningPathController {
 
     @GetMapping("/level-check-questions")
     public ApiResponse<PageResponse<LevelCheckQuestionDto.Row>> questions(
+            @Size(max = 200, message = "Keyword must not exceed 200 characters.")
+            @RequestParam(value = "q", required = false) String q,
+            @Size(max = 40, message = "Status must not exceed 40 characters.")
+            @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ApiResponse.success("Level check questions retrieved successfully.",
-                learningPathAdminService.questions(page, size));
+                learningPathAdminService.questions(q, LearnParams.optionalPublishStatus(status), page, size));
     }
 
     @GetMapping("/level-check-questions/{questionId}")

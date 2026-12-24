@@ -25,6 +25,8 @@
         />
         <p v-else-if="state === 'loading'" class="lesson-video-message" role="status">
           <span class="spinner is-sm" aria-hidden="true" />{{ t('studentClasses.lesson.videoLoading') }}
+          <!-- For the eye: a screen reader is not told every percent. -->
+          <span v-if="loadedPercent" class="lesson-video-percent" aria-hidden="true">{{ loadedPercent }}%</span>
         </p>
         <p v-else-if="state === 'error'" class="lesson-video-message" role="alert" data-testid="video-error">
           <IconGlyph name="alert" :size="20" />{{
@@ -77,7 +79,7 @@
           <IconGlyph name="close" :size="16" />{{ t('studentClasses.lesson.closeVideo') }}
         </button>
       </div>
-      <p v-if="state === 'error'" class="lesson-video-help">
+      <p v-if="state === 'error' && !preview" class="lesson-video-help">
         {{ t(youtubeId ? 'studentClasses.lesson.keepLearning' : 'studentClasses.lesson.stillNotLoading') }}
         <button type="button" class="btn btn-link" data-testid="video-report" @click="emit('report')">
           {{ t('studentClasses.report.title') }}<IconGlyph name="chevronRight" :size="14" />
@@ -112,7 +114,13 @@
           }}
           <span class="sr-only">{{ t('common.opensInNewTab') }}</span>
         </a>
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="video.watched" @click="emit('watched')">
+        <button
+          v-if="!preview"
+          type="button"
+          class="btn btn-ghost btn-sm"
+          :disabled="video.watched"
+          @click="emit('watched')"
+        >
           {{ t(video.watched ? 'studentClasses.lesson.watched' : 'studentClasses.lesson.markWatched') }}
         </button>
       </div>
@@ -134,11 +142,14 @@ import { focusStayedOrDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
 import { playYoutube, youtubeVideoId } from '@/utils/youtube'
 
-type Video = NonNullable<StudentLesson['video']>
+type Video = Omit<NonNullable<StudentLesson['video']>, 'watched'> & { watched?: boolean }
 type PlayerState = 'closed' | 'loading' | 'playing' | 'paused' | 'error'
 
-/** Uploaded recordings and embedded videos report completion. Other links require learner confirmation. */
-const props = defineProps<{ video: Video }>()
+/**
+ * Uploaded recordings and embedded videos report completion. Other links require learner confirmation. An admin's
+ * preview only plays: there is nothing to mark as watched or to report.
+ */
+const props = defineProps<{ video: Video; preview?: boolean }>()
 const emit = defineEmits<{
   watched: []
   report: []
@@ -167,6 +178,8 @@ const rowMeta = computed(() =>
 )
 const state = ref<PlayerState>('closed')
 const url = ref<string | null>(null)
+/** How much of a recording is here: it starts once it is complete, which can take minutes on a slow line. */
+const loadedPercent = ref(0)
 const player = ref<HTMLVideoElement | null>(null)
 const primaryButton = ref<HTMLButtonElement | null>(null)
 const closeButton = ref<HTMLButtonElement | null>(null)
@@ -189,6 +202,7 @@ function release(): void {
   player.value?.pause()
   if (url.value) URL.revokeObjectURL(url.value)
   url.value = null
+  loadedPercent.value = 0
   measured.value = 0
   current.value = 0
 }
@@ -237,7 +251,9 @@ async function load(): Promise<void> {
       return
     }
     if (!path) return
-    const blob = await videoBlob(path, mine.signal)
+    const blob = await videoBlob(path, mine.signal, (percent) => {
+      if (download === mine) loadedPercent.value = percent
+    })
     if (download !== mine) return
     url.value = URL.createObjectURL(blob)
     state.value = 'paused'

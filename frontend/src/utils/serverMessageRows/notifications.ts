@@ -27,7 +27,7 @@ const PRACTICE_TYPE_ROWS: readonly MessageRow[] = (Object.keys(practiceTypeMessa
  */
 export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
   // Help & support (SupportService)
-  ['Support replied', 'Sokongan telah membalas', '客服已回复'],
+  ['Support replied', 'Sokongan telah membalas', '支持团队已回复'],
   [
     'Read the reply to request #{number} in Support.',
     'Baca balasan untuk permintaan #{number} dalam Sokongan.',
@@ -37,13 +37,13 @@ export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
   [
     'Support closed request #{number} without a new reply. Send a new request if you still need help.',
     'Sokongan menutup permintaan #{number} tanpa balasan baharu. Hantar permintaan baharu jika anda masih memerlukan bantuan.',
-    '客服关闭了请求 #{number}，没有新的回复。如果仍需要帮助，请提交新请求。',
+    '支持团队关闭了请求 #{number}，没有新的回复。如果仍需要帮助，请提交新请求。',
   ],
   ['Support request reopened', 'Permintaan sokongan dibuka semula', '支持请求已重新打开'],
   [
     'Request #{number} is open again. We will let you know here when support replies.',
     'Permintaan #{number} dibuka semula. Kami akan memaklumkan anda di sini apabila sokongan membalas.',
-    '请求 #{number} 已重新打开。客服回复后，我们会在这里通知你。',
+    '请求 #{number} 已重新打开。支持团队回复后，我们会在这里通知你。',
   ],
   ['Support follow-up', 'Susulan sokongan', '支持请求有新回复'],
   [
@@ -110,6 +110,12 @@ export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
   // Learners (LearnerNotifications, LearnerReminderJobs)
   ['You reached Rank {rank}', 'Anda mencapai Pangkat {rank}', '你升到了第 {rank} 段位'],
   ...RANK_ROWS,
+  ['New in Learn', 'Baharu dalam Belajar', '学习有新内容'],
+  [
+    'Unit {number} “{title}” was added to your path. Finish it before you go on.',
+    'Unit {number} “{title}” telah ditambah pada laluan anda. Selesaikannya sebelum anda meneruskan.',
+    '你的学习路径新增了第 {number} 单元“{title}”。请先完成它，再继续往下学。',
+  ],
   ['New in Practice', 'Baharu dalam Latihan', '练习有新内容'],
   ...PRACTICE_TYPE_ROWS,
   ['Lesson updated', 'Pelajaran dikemas kini', '课时已更新'],

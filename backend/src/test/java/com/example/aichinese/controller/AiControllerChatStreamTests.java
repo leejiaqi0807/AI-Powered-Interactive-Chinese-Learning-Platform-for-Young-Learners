@@ -124,11 +124,11 @@ class AiControllerChatStreamTests {
                 .containsSubsequence("event:delta", "你好 (nǐ hǎo)", "event:complete", "\"status\":\"SUCCESS\"");
 
         when(aiService.completeChat(any(), any())).thenReturn(
-                new AiChatResponse(null, null, "AI tutor is currently unavailable.", AiRequestStatus.UNAVAILABLE));
+                new AiChatResponse(null, null, "AI Helper is currently unavailable.", AiRequestStatus.UNAVAILABLE));
 
         assertThat(streamBody())
                 .doesNotContain("event:delta")
-                .contains("event:complete", "AI tutor is currently unavailable.", "\"status\":\"UNAVAILABLE\"");
+                .contains("event:complete", "AI Helper is currently unavailable.", "\"status\":\"UNAVAILABLE\"");
     }
 
     /** Only a failed write tells the server that the learner chose Stop, so a waiting stream keeps writing comments. */

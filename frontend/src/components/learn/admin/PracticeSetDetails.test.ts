@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { AdminPracticeSetDetail } from '@/types/learn'
 import { tracingSet } from '@/test/learnFixtures'
@@ -24,7 +24,7 @@ function mountDetails({
   busy = false,
 }: { set?: AdminPracticeSetDetail; busy?: boolean } = {}) {
   return mount(PracticeSetDetails, {
-    props: { set, loading: false, error: null, busy, actionError: null },
+    props: { set, loading: false, error: null, busy, actionError: null, saved: false },
     global: { stubs: { teleport: true } },
   })
 }
@@ -43,6 +43,8 @@ describe('PracticeSetDetails', () => {
       'HSK 1',
       'Strokes',
       '13',
+      'Faint character on the pad',
+      'From the start',
       'Played by',
       '1 learner',
     ])
@@ -52,6 +54,11 @@ describe('PracticeSetDetails', () => {
 
     await wrapper.get('[data-testid="set-restore"]').trigger('click')
     expect(wrapper.emitted('action')).toEqual([['restore']])
+  })
+
+  it('says when the pad of a tracing set shows the faint character, and nothing of it for other types', () => {
+    expect(mountDetails({ set: archivedTracingSet({ stage: 'INDEPENDENT' }) }).text()).toContain('After a hint')
+    expect(mountDetails({ set: archivedTracingSet({ type: 'FLASHCARDS' }) }).text()).not.toContain('Faint character')
   })
 
   it('offers Archive, Edit and Publish for a draft set and hides Played by', async () => {
@@ -68,6 +75,7 @@ describe('PracticeSetDetails', () => {
   })
 
   it('lists the history with who made each change, the platform team for a seeded one', () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     const wrapper = mountDetails()
 
     expect(wrapper.findAll('[data-testid="set-details-history"] .row-list-title').map((title) => title.text())).toEqual(

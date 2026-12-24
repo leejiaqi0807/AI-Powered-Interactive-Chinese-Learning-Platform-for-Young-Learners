@@ -76,7 +76,65 @@ describe('StudentHomePage', () => {
     const { wrapper } = await mountPage()
     const list = wrapper.get('[data-testid="home-today"]')
     expect(list.text()).not.toContain('Start talking')
-    expect(list.find('a[href="/student/practice"]').exists()).toBe(true)
+    expect(list.findAll('.home-timeline-item')).toHaveLength(1)
+    // The set the plan lists for this week; without one, all of Practice.
+    expect(list.get('a').attributes('href')).toMatch(/^\/student\/practice\/.*7$/)
+    expect(list.text()).toContain('Listening set: At the Café')
+
+    api.home.mockResolvedValue(
+      homeView({
+        textConversationAvailable: false,
+        today: FIRST_DAY,
+        firstTime: false,
+        plan: planSummary({ practice: null }),
+      }),
+    )
+    const plain = (await mountPage()).wrapper.get('[data-testid="home-today"]')
+    expect(plain.get('a').attributes('href')).toBe('/student/practice')
+  })
+
+  it('offers the plan’s class on a later day once its unit is done and no joined class is waiting', async () => {
+    const view = homeView({ today: today({ mistakesWaiting: 0 }) })
+    const optional = view.plan!.optionalClass!
+    const rows = async (overrides: Partial<HomeView>) => {
+      api.home.mockResolvedValue({ ...view, ...overrides })
+      const { wrapper } = await mountPage()
+      return wrapper.findAll('[data-testid="home-today"] .home-timeline-item').map((row) => row.text())
+    }
+    // Best after Unit 3: not while Unit 1 is the next one.
+    expect((await rows({})).join()).not.toContain('Travel Mandarin')
+    const past = await rows({ next: { ...view.next!, unitNumber: 4 } })
+    expect(past).toHaveLength(3)
+    expect(past[0]).toMatch(/^Then.*Listening set: At the Café/s)
+    expect(past[2]).toMatch(/^Optional.*Travel Mandarin.*View class/s)
+    // The checkpoint of a level has the number of its last unit, which is done.
+    const checkpoint = { ...view.next!, kind: 'CHECKPOINT' as const, unitNumber: 3 }
+    expect((await rows({ next: checkpoint })).join()).toContain('Travel Mandarin')
+    expect((await rows({ next: { ...checkpoint, unitNumber: 2 } })).join()).not.toContain('Travel Mandarin')
+    // Everything else in the plan is done.
+    expect((await rows({ plan: planSummary({ status: 'COMPLETE' }) })).join()).toContain('Travel Mandarin')
+    // With the path finished every unit is done.
+    expect((await rows({ next: null })).join()).toContain('Travel Mandarin')
+    // A class without a unit of its own is due from its week on.
+    const byWeek = (weekFrom: number) =>
+      rows({ plan: planSummary({ week: 2, optionalClass: { ...optional, bestAfterUnit: null, weekFrom } }) })
+    expect((await byWeek(3)).join()).not.toContain('Travel Mandarin')
+    expect((await byWeek(2)).join()).toContain('Travel Mandarin')
+    // The class they are in comes first, and a plan whose date has passed suggests nothing.
+    const joined = { classId: 7, classTitle: 'At school', lessonId: 38, lessonTitle: 'Meeting a classmate' }
+    expect((await rows({ next: { ...view.next!, unitNumber: 4 }, nextClass: joined })).join()).not.toContain(
+      'Travel Mandarin',
+    )
+    const over = planSummary({ deadline: '2026-05-01', today: '2026-05-18' })
+    expect((await rows({ next: { ...view.next!, unitNumber: 4 }, plan: over })).join()).not.toContain('Travel Mandarin')
+  })
+
+  it('names the year of a goal date that is far away', async () => {
+    api.home.mockResolvedValue(homeView({ plan: planSummary({ deadline: '2028-05-12' }) }))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="home-goal"] .home-strip-title').text()).toBe(
+      'Travel to Shanghai · by Fri 12 May 2028',
+    )
   })
 
   it('offers Xiaomei without text replies once the server names a live video deployment', async () => {
@@ -211,7 +269,7 @@ describe('StudentHomePage', () => {
     expect(wrapper.get('[data-testid="home-goal-status"]').text()).toBe('Week 3 of 10 · behind')
     expect(wrapper.get('[data-testid="home-goal"]').text()).not.toContain('study days')
     expect(wrapper.get('[data-testid="home-plan-notice"]').text()).toBe(
-      'You’re 2 study days behind. You can review your study days in Progress or move your goal date to Sat 25 Jul.',
+      'You missed your daily goal on 2 days this week. You can review your study days in Progress or move your goal date to Sat 25 Jul.',
     )
     const action = wrapper.get('[data-testid="home-goal-action"]')
     expect(action.text()).toBe('Adjust plan')
@@ -224,7 +282,7 @@ describe('StudentHomePage', () => {
   it.each([
     [
       planSummary({ status: 'BEHIND', daysBehind: 1, deadline: null }),
-      'You’re 1 study day behind. See your study days in Progress.',
+      'You missed your daily goal on 1 day this week. See your study days in Progress.',
     ],
     [
       planSummary({ status: 'BEHIND', daysBehind: 0 }),
@@ -769,6 +827,10 @@ describe('StudentHomePage', () => {
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('[data-testid="home-goal-status"]').text()).toContain('plan complete')
+    // What comes after a plan is the next one.
+    const action = wrapper.get('[data-testid="home-goal-action"]')
+    expect(action.text()).toBe('Set a new goal')
+    expect(action.attributes('href')).toBe('/student/progress/plan?edit=goal')
     expect(wrapper.get('[data-testid="home-today"] h2').text()).toBe('Today')
     expect(wrapper.get('[data-testid="home-next"] .page-eyebrow').text()).toContain('Next in Learn')
     expect(wrapper.find('[data-testid="home-plan-notice"]').exists()).toBe(false)

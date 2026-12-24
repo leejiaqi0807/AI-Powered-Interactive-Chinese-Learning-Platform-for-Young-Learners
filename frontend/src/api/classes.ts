@@ -25,9 +25,23 @@ import { activitySlug } from '@/utils/classes'
 const VIDEO_DOWNLOAD_TIMEOUT_MS = 10 * 60_000
 const API_PREFIX = /^\/api\/v1(?=\/|$)/
 
-/** The uploaded video behind a `streamPath` the server returned, fetched with the signed-in user's token. */
-export async function videoBlob(streamPath: string, signal?: AbortSignal): Promise<Blob> {
-  return (await apiDownload(streamPath.replace(API_PREFIX, ''), { timeout: VIDEO_DOWNLOAD_TIMEOUT_MS, signal })).blob
+/**
+ * The uploaded video behind a `streamPath` the server returned, fetched with the signed-in user's token. It plays once
+ * all of it is here, so `onProgress` tells how much that is, in percent.
+ */
+export async function videoBlob(
+  streamPath: string,
+  signal?: AbortSignal,
+  onProgress?: (percent: number) => void,
+): Promise<Blob> {
+  const download = await apiDownload(streamPath.replace(API_PREFIX, ''), {
+    timeout: VIDEO_DOWNLOAD_TIMEOUT_MS,
+    signal,
+    onDownloadProgress: ({ loaded, total }) => {
+      if (total) onProgress?.(Math.floor((loaded / total) * 100))
+    },
+  })
+  return download.blob
 }
 
 export const publicClassesApi = {

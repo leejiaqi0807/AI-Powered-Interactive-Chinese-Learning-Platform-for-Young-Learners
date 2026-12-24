@@ -228,16 +228,18 @@ import type {
   Difficulty,
   LevelCheckLevel,
   LevelCheckQuestionDetail,
+  LevelCheckQuestionPayload,
   LevelCheckSkill,
   PublishStatus,
 } from '@/types/learn'
 import { MAX_ANSWERS, MIN_ANSWERS, optionLabelProblem } from '@/utils/answerText'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DIFFICULTY_KEYS, LEVEL_HSK, SKILL_KEYS } from '@/utils/learnLabels'
 import { LISTENING_TEXT_REQUIRED_MESSAGE, RIGHT_ANSWER_REQUIRED_MESSAGE } from '@/utils/serverMessageRows/learn'
 import { QUESTION_CHANGED_MESSAGE } from '@/utils/serverMessageRows/ops'
 import { localizeServerMessage } from '@/utils/serverMessages'
+import { holdsFields, versionedSave } from '@/utils/versionedSave'
 
 /**
  * New or edited level check question: prompt, what it shows or reads aloud, skill, level, and answers with the right
@@ -245,7 +247,8 @@ import { localizeServerMessage } from '@/utils/serverMessages'
  */
 const props = defineProps<{ questionId: number | null }>()
 const emit = defineEmits<{
-  close: []
+  /** `unconfirmed`: the answer to a save was lost, which may be stored all the same. */
+  close: [unconfirmed: boolean]
   saved: [question: LevelCheckQuestionDetail, previousStatus: PublishStatus | null]
 }>()
 
@@ -254,6 +257,11 @@ const serverRule = (message: string) => localizeServerMessage(message, locale.va
 const formId = `question-${useId()}`
 const { isUnmounted, guardRequest } = useStaleGuard()
 const creation = retryableSubmission()
+const update = versionedSave<LevelCheckQuestionDetail, LevelCheckQuestionPayload>(
+  () => adminLearningApi.question(props.questionId!),
+  holdsFields,
+)
+let unconfirmed = false
 
 interface FormOption {
   text: string
@@ -298,8 +306,8 @@ const { leaveDialog, askToLeave } = useEditorLeaveGuard((route) => route.name ==
 
 function requestClose(): void {
   if (saving.value) return
-  if (dirty.value) askToLeave(() => emit('close'))
-  else emit('close')
+  if (dirty.value) askToLeave(() => emit('close', unconfirmed))
+  else emit('close', unconfirmed)
 }
 
 watch(existing.data, (question) => {
@@ -400,12 +408,15 @@ async function save(): Promise<void> {
     const saved =
       props.questionId === null
         ? await creation.send(payload, (operationId) => adminLearningApi.saveQuestion(null, payload, { operationId }))
-        : await adminLearningApi.saveQuestion(props.questionId, payload, {
-            expectedRevision: existing.data.value!.revision,
-          })
+        : await update.send(payload, (own) =>
+            adminLearningApi.saveQuestion(props.questionId, payload, {
+              expectedRevision: (own ?? existing.data.value!).revision,
+            }),
+          )
     if (!isStale()) emit('saved', saved, existing.data.value?.status ?? null)
   } catch (reason) {
     if (isStale()) return
+    if (isWriteOutcomeUnknown(reason)) unconfirmed = true
     if (props.questionId !== null && apiErrorStatus(reason) === 409) conflict.value = true
     else formError.value = { message: () => resolveApiError(reason, t('adminLearning.saveFailed')) }
   } finally {

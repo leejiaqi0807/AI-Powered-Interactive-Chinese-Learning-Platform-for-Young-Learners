@@ -552,6 +552,55 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ name: 'student-learn' }))
   })
 
+  it('offers another run at once while the lesson’s daily review XP can still be earned', async () => {
+    const { wrapper } = await finishOneQuestionLesson(
+      lessonResult({
+        accuracy: 50,
+        dailyReview: { outcome: 'OPEN', xp: 10, dailyLimit: 3 },
+        xp: xpResult({ xpEarned: 0 }),
+      }),
+    )
+    expect(wrapper.get('[data-testid="lesson-xp-note"]').text()).toBe(
+      'This lesson can still earn +10 XP today. Try it again and get every answer right.',
+    )
+
+    await wrapper.get('[data-testid="lesson-review-again"]').trigger('click')
+    await flushPromises()
+    expect(api.lesson).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="lesson-complete"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="question-stage"]').exists()).toBe(true)
+  })
+
+  it.each([
+    [
+      { outcome: 'LIMIT_REACHED', xp: 10, dailyLimit: 3 } as const,
+      'You’ve earned today’s XP for 3 daily reviews. You can earn more tomorrow.',
+    ],
+    [null, 'You earned this lesson’s XP the first time. Practising again keeps it fresh.'],
+  ])('says why a perfect repeat earned no XP', async (dailyReview, note) => {
+    const { wrapper } = await finishOneQuestionLesson(
+      lessonResult({ accuracy: 100, dailyReview, xp: xpResult({ xpEarned: 0 }) }),
+    )
+    expect(wrapper.get('[data-testid="lesson-xp-note"]').text()).toBe(note)
+    expect(wrapper.find('[data-testid="lesson-review-again"]').exists()).toBe(false)
+  })
+
+  it('says how much of the XP came from the daily review and how much from the daily goal', async () => {
+    const { wrapper } = await finishOneQuestionLesson(
+      lessonResult({
+        accuracy: 100,
+        dailyReview: { outcome: 'EARNED', xp: 10, dailyLimit: 3 },
+        xp: xpResult({ xpEarned: 10, bonusXp: 5, goalReached: true }),
+      }),
+    )
+    const done = wrapper.get('[data-testid="lesson-complete"]')
+    expect(done.get('.is-xp dd').text()).toBe('+15')
+    expect(done.findAll('.learn-done-note').map((note) => note.text())).toEqual([
+      'Perfect daily review · +10 XP',
+      'Includes +5 XP for reaching today’s goal.',
+    ])
+  })
+
   it('shows the new rank on the way to Revision too', async () => {
     const { wrapper, push } = await finishOneQuestionLesson(
       lessonResult({ accuracy: 50, xp: xpResult({ rankUp: { rank: 2, rankXp: 100, nextRankXp: 200 } }) }),

@@ -60,7 +60,8 @@
       </section>
     </section>
 
-    <section class="panel admin-table-card">
+    <!-- Waits for the units above it: arriving later, they would push it out of the window. -->
+    <section v-if="!path.loading.value" class="panel admin-table-card">
       <div class="section-header">
         <h2 id="level-check-title" class="card-title title-with-count">
           {{ t('adminLearning.levelCheckTitle') }}
@@ -69,7 +70,10 @@
             {{ t('common.questionCount', { count: formatNumber(questionTotal) }, questionTotal) }}
           </span>
         </h2>
-        <div v-if="questions.loading.value || questions.error.value || questionRows.length" class="btn-group">
+        <div
+          v-if="questions.loading.value || questions.error.value || questionRows.length || filtered"
+          class="btn-group"
+        >
           <button
             v-if="lastSavedId !== null && !questionRows.some((row) => row.id === lastSavedId)"
             class="btn btn-secondary"
@@ -93,14 +97,58 @@
         </div>
       </div>
       <DataNotice :error="questionActionError" />
+      <form class="admin-filters" role="search" @submit.prevent>
+        <div class="field is-search">
+          <label class="field-label" for="level-check-search">{{ t('common.search') }}</label>
+          <div class="input-with-icon">
+            <IconGlyph class="input-icon" name="search" :size="16" />
+            <input
+              id="level-check-search"
+              ref="searchField"
+              v-model="searchTerm"
+              class="input"
+              type="search"
+              maxlength="200"
+              autocomplete="off"
+              :placeholder="t('adminLearning.questionSearchPlaceholder')"
+              data-testid="question-search"
+            />
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="level-check-status">{{ t('adminLearning.status') }}</label>
+          <select id="level-check-status" v-model="statusFilter" class="select" data-testid="question-status">
+            <option value="">{{ t('adminLearning.statusAll') }}</option>
+            <option v-for="status in PUBLISH_STATUSES" :key="status" :value="status">
+              {{ t(setStatusKey(status)) }}
+            </option>
+          </select>
+        </div>
+      </form>
 
       <ResourcePanel
         v-if="questions.loading.value || questions.error.value"
+        class="admin-questions-loading"
         :resource="questions"
         :loading-title="t('adminLearning.questionsLoading')"
         :loading-message="t('adminLearning.questionsLoadingHint')"
         :error-title="t('adminLearning.questionsError')"
       />
+      <StatePanel
+        v-else-if="!questionRows.length && filtered"
+        tone="empty"
+        icon="search"
+        :title="
+          keyword ? t('adminLearning.noQuestionsMatchSearch', { term: keyword }) : t('adminLearning.noQuestionsMatch')
+        "
+        :message="searchOnly ? t('adminLearning.noQuestionsMatchSearchHint') : t('adminLearning.noQuestionsMatchHint')"
+      >
+        <template #actions>
+          <button class="btn btn-secondary" type="button" data-testid="questions-clear" @click="clearFilters">
+            {{ searchOnly ? t('common.clearSearch') : t('common.clearFilters') }}
+          </button>
+        </template>
+      </StatePanel>
       <StatePanel
         v-else-if="!questionRows.length"
         tone="empty"
@@ -151,7 +199,14 @@
                 data-testid="question-row"
                 @click="onQuestionRowClick(row.id)"
               >
-                <td class="admin-cell-strong"><CjkText :text="row.prompt" /></td>
+                <td>
+                  <span class="row-list-copy">
+                    <span class="admin-cell-strong"><CjkText :text="row.prompt" /></span>
+                    <span v-if="questionChinese(row)" class="row-list-meta cjk-text" lang="zh-CN">
+                      {{ questionChinese(row) }}
+                    </span>
+                  </span>
+                </td>
                 <td class="admin-cell-muted">{{ t(SKILL_KEYS[row.skill]) }}</td>
                 <td class="admin-cell-muted">{{ t(DIFFICULTY_KEYS[row.difficulty]) }}</td>
                 <td class="admin-cell-muted">{{ t('hsk.number', { level: LEVEL_HSK[row.level] }) }}</td>
@@ -165,7 +220,7 @@
                       type="button"
                       :disabled="publishingId !== null"
                       :aria-busy="publishingId === row.id"
-                      :aria-label="t('adminLearning.publishQuestionLabel', { question: row.prompt })"
+                      :aria-label="t('adminLearning.publishQuestionLabel', { question: questionName(row) })"
                       data-testid="publish-question"
                       @click.stop="setQuestionPublished(row, true)"
                     >
@@ -175,7 +230,7 @@
                       class="btn btn-secondary btn-sm"
                       type="button"
                       :disabled="publishingId !== null"
-                      :aria-label="t('adminLearning.openQuestion', { question: row.prompt })"
+                      :aria-label="t('adminLearning.openQuestion', { question: questionName(row) })"
                       @click.stop="openQuestion(row.id)"
                     >
                       {{ t('common.open') }}
@@ -200,13 +255,13 @@
       v-if="unitId !== null"
       :unit-id="unitId"
       @close="unitId = null"
-      @changed="onUnitChanged"
+      @changed="path.reload"
       @stale="path.reload"
     />
     <LevelCheckQuestionDrawer
       v-if="questionId !== undefined"
       :question-id="questionId"
-      @close="questionId = undefined"
+      @close="closeQuestion"
       @saved="onQuestionSaved"
     />
     <AppToast :message="toast" :action="toastAction" />
@@ -220,6 +275,7 @@ import { adminLearningApi } from '@/api/learn'
 import { syncContentCount } from '@/components/admin/adminContentCounts'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
+import { useAdminContentList } from '@/components/admin/useAdminContentList'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -233,10 +289,15 @@ import { unitRowMeta } from '@/components/learn/admin/unitLessons'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
-import type { LevelCheckQuestionDetail, LevelCheckQuestionRow, PublishStatus } from '@/types/learn'
+import {
+  PUBLISH_STATUSES,
+  type LevelCheckQuestionDetail,
+  type LevelCheckQuestionRow,
+  type PublishStatus,
+} from '@/types/learn'
 import { apiErrorStatus } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatBadgeCount, formatNumber } from '@/utils/format'
@@ -257,15 +318,37 @@ watch(path.data, (loaded) => {
   if (loaded) syncContentCount('units', loaded.unitCount)
 })
 
-const questionPage = ref(0)
-const questions = useResource(() => adminLearningApi.questions(questionPage.value, QUESTION_PAGE_SIZE))
+// The level check questions, kept in the address (q, status and page).
 const {
+  resource: questions,
   items: questionRows,
   displayedPage,
   totalItems: questionTotal,
   totalPages: questionPages,
   goToPage: goToQuestionPage,
-} = useServerPage(questions, questionPage)
+  searchTerm,
+  keyword,
+  status: statusFilter,
+  filtered,
+  searchOnly,
+  clearFilters,
+} = useAdminContentList<never, LevelCheckQuestionRow, PublishStatus>({
+  types: [],
+  statuses: PUBLISH_STATUSES,
+  size: QUESTION_PAGE_SIZE,
+  load: ({ keyword: q, status, page, size }) => adminLearningApi.questions({ q, status, page, size }),
+})
+
+/** Many questions share a prompt ("Listen and choose"): the Chinese it does not name tells them apart. */
+function questionChinese({ prompt, hanzi, audioText }: LevelCheckQuestionRow): string | null {
+  const chinese = hanzi ?? audioText
+  return chinese && !prompt.includes(chinese) ? chinese : null
+}
+
+function questionName(row: LevelCheckQuestionRow): string {
+  const chinese = questionChinese(row)
+  return chinese ? `${row.prompt} · ${chinese}` : row.prompt
+}
 
 // One unit, in a drawer
 
@@ -274,11 +357,6 @@ const unitId = ref<number | null>(null)
 function openUnit(id: number): void {
   if (toastAction.value) hideToast()
   unitId.value = id
-}
-
-function onUnitChanged(message: string): void {
-  showToast(message)
-  void path.reload()
 }
 
 // One level check question, in a drawer (a null id is a new question)
@@ -301,6 +379,11 @@ function openQuestion(id: number | null): void {
   if (publishingId.value !== null) return
   if (toastAction.value) hideToast()
   questionId.value = id
+}
+
+function closeQuestion(unconfirmed: boolean): void {
+  questionId.value = undefined
+  if (unconfirmed) void questions.reload()
 }
 
 /**

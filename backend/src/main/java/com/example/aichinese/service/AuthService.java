@@ -41,6 +41,7 @@ import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.JwtService;
 import com.example.aichinese.security.LoginAttemptLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.account.EmailConfirmationService;
@@ -267,8 +268,9 @@ public class AuthService {
     }
 
     /**
-     * Sets the new password from a valid link. Every session is signed out, and the sign-in pause of the address on
-     * the device that reset is lifted: the sign-in page offers the reset as the way out of that pause.
+     * Sets the new password from a valid link, which also confirms the address it was mailed to. Every session is signed
+     * out, and the sign-in pause of the address on the device that reset is lifted: the sign-in page offers the reset as
+     * the way out of that pause.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void resetPassword(ResetPasswordRequest request, String clientIp) {
@@ -298,6 +300,7 @@ public class AuthService {
         liftSignInPause(user, clientIp);
 
         auditUser(user, "PASSWORD_RESET_COMPLETED", "Password reset completed via valid token.");
+        emailConfirmationService.confirmByPasswordReset(user, now);
     }
 
     /**
@@ -312,6 +315,8 @@ public class AuthService {
         boolean nameChanged = request.displayName() != null && !request.displayName().equals(user.getDisplayName());
         boolean languageChanged = request.preferredLanguage() != null
                 && !request.preferredLanguage().equals(user.getPreferredLanguage());
+        // The entry keeps the name from before the change: account deletion looks for it in the texts that stay.
+        AuditTarget before = AuditTarget.user(user);
         if (nameChanged) {
             user.setDisplayName(request.displayName());
         }
@@ -319,7 +324,8 @@ public class AuthService {
             user.setPreferredLanguage(request.preferredLanguage());
         }
         if (nameChanged || languageChanged) {
-            auditUser(user, "PROFILE_UPDATED", "User updated their display name or preferred language.");
+            auditLogService.record(user, "PROFILE_UPDATED", before, null,
+                    "User updated their display name or preferred language.");
         }
         return currentUserResponse(user);
     }
@@ -420,7 +426,7 @@ public class AuthService {
     private void requireNotLockedOut(String email, String clientIp) {
         Duration retryAfter = loginAttemptLimiter.retryAfter(email, clientIp);
         if (!retryAfter.isZero()) {
-            throw new RetryLaterException("Too many failed attempts.", retryAfter);
+            throw new RetryLaterException("Too many wrong passwords. Please try again later.", retryAfter);
         }
     }
 

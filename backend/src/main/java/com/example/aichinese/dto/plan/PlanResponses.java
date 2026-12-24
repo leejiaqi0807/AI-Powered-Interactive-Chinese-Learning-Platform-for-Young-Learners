@@ -35,9 +35,9 @@ public final class PlanResponses {
     }
 
     /**
-     * STARTS_TODAY: the plan's first day, nothing done yet; BEHIND: a day of this plan week before today went without
-     * the daily goal, or progress is well under the time that has passed; CLASSES_LEFT: every Learn lesson is done and
-     * only lessons of joined classes remain, which have no pace to keep and no date to miss.
+     * STARTS_TODAY: the plan's first day, nothing done yet; BEHIND: progress is under the time that has passed, and either
+     * one of the last days before today went without the daily goal or it is well under; CLASSES_LEFT: every Learn lesson
+     * is done and only lessons of joined classes remain, which have no pace to keep and no date to miss.
      */
     public enum PlanStatus { STARTS_TODAY, ON_TRACK, BEHIND, CLASSES_LEFT, COMPLETE, NO_LESSONS }
 
@@ -81,14 +81,19 @@ public final class PlanResponses {
 
     /**
      * {@code today} is the platform's day the plan was read on (LearnClock): the page tells a goal date that has passed
-     * by it, as the server does, not by the browser's day. {@code pickedClassId} is the optional class the learner
-     * picked to take first, null when they have not picked one or the pick no longer applies (the class was joined or
-     * left the catalogue, or it is the only one left). {@code pathFinished}: nothing is left to learn on the path or in
-     * a joined class, so the plan is kept and a new goal waits until more is published.
+     * by it, as the server does, not by the browser's day. {@code sparkBotCanHelp}: the plan was built from rules, and
+     * a rebuild for the same goal would now ask SparkBot (it works, today's AI requests are not used up and the safety
+     * check lets the learner's words through). {@code reported}: the learner has reported what SparkBot wrote for this
+     * plan. {@code pickedClassId} is the optional class the learner picked to take first, null when they have not picked
+     * one or the pick no longer applies (the class was joined or left the catalogue, or it is the only one left).
+     * {@code pathFinished}: nothing is left to learn on the path or in a joined class, so the plan is kept and a new goal
+     * waits until more is published.
      */
     public record Plan(
             long id,
             boolean aiAssisted,
+            boolean sparkBotCanHelp,
+            boolean reported,
             Goal goal,
             Level level,
             Weeks weeks,
@@ -105,7 +110,8 @@ public final class PlanResponses {
 
         @Override
         public String toString() {
-            return "Plan[aiAssisted=" + aiAssisted + ", goal=" + goal + ", level=" + level + ", weeks=" + weeks
+            return "Plan[aiAssisted=" + aiAssisted + ", sparkBotCanHelp=" + sparkBotCanHelp + ", reported=" + reported
+                    + ", goal=" + goal + ", level=" + level + ", weeks=" + weeks
                     + ", progress=" + progress + ", pace=" + pace + ", steps=" + sizeOrZero(steps)
                     + ", outcomes=" + sizeOrZero(outcomes) + ", milestone=" + milestone
                     + ", thisWeek=" + sizeOrZero(thisWeek) + ", kept=" + kept + ", today=" + today
@@ -164,18 +170,20 @@ public final class PlanResponses {
 
     /**
      * {@code percent}: lessons done in the plan's Learn units and joined classes; {@code daysThisWeek}: days of this plan
-     * week with the daily goal reached; {@code daysBehind}: days of this plan week before today without it;
+     * week with the daily goal reached; {@code daysBehind}: days of this plan week before today without it, none while
+     * progress keeps up with the time that has passed;
      * {@code lessonsAdded}: the way to the plan's units leads through a unit published after the plan was built (or the
-     * plan has no lessons while the path does). Its lessons count once the plan is rebuilt.
+     * plan has no lessons while the path does). Its lessons count once the plan is rebuilt. A class the learner finished
+     * counts like a joined one after they left it.
      */
     public record Progress(int percent, PlanStatus status, int daysThisWeek, int daysBehind, boolean lessonsAdded) {
     }
 
     /**
      * One step with its live progress. A Learn unit has its number, Chinese title and next lesson; a class has whether
-     * the learner joined it, its next lesson once joined, and {@code bestAfterUnit}, the Learn unit the class is best
-     * taken after (the class's own setting, null when it has none). {@code reason} is SparkBot's "Why"; a rule-based
-     * plan explains the step with {@code goals}.
+     * the learner is in it (a finished one stays DONE after they left it), its next lesson once joined, and
+     * {@code bestAfterUnit}, the Learn unit the class is best taken after (the class's own setting, null when it has
+     * none). {@code reason} is SparkBot's "Why"; a rule-based plan explains the step with {@code goals}.
      */
     public record Step(
             int position,
@@ -310,9 +318,9 @@ public final class PlanResponses {
     }
 
     /**
-     * {@code milestoneDate}: the first milestone of an ambitious plan (null without one); {@code daysBehind}: days of
-     * this plan week before today without the daily goal ("You're 2 study days behind"); {@code today}: the platform's
-     * day the summary was read on (LearnClock), so Progress and Home judge expired plans the same way as the server.
+     * {@code milestoneDate}: the first milestone of an ambitious plan (null without one); {@code daysBehind}: as in
+     * {@link Progress}; {@code today}: the platform's day the summary was read on (LearnClock), so Progress and Home judge
+     * expired plans the same way as the server.
      */
     @Schema(name = "LearningPlanSummary")
     public record Summary(

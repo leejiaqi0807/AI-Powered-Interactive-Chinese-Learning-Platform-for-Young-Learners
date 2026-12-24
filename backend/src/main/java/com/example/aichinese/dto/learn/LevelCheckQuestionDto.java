@@ -33,6 +33,8 @@ public final class LevelCheckQuestionDto {
     public record Row(
             Long id,
             String prompt,
+            String hanzi,
+            String audioText,
             LevelCheckSkill skill,
             LevelCheckDifficulty difficulty,
             LevelCheckLevel level,

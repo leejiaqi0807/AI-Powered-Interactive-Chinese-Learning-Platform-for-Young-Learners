@@ -306,6 +306,24 @@ describe('StudentPracticePage', () => {
     expect(wrapper.find('[data-testid="skip"]').exists()).toBe(false)
   })
 
+  it('asks at once about a link pressed while an answer is on its way', async () => {
+    api.sets.mockResolvedValue([summary(8, 'At the Café')])
+    api.set.mockResolvedValue(foodListening())
+    const checking = deferred<ReturnType<typeof answerCheck>>()
+    api.check.mockReturnValue(checking.promise)
+    const { wrapper, router } = await mountAt('/student/practice/listening')
+    await wrapper.get('[data-testid="option-0"]').trigger('click')
+    await wrapper.get('[data-testid="answer-sure"]').trigger('click')
+    await router.push('/student/home')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Leave this set?')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    checking.resolve(answerCheck({ correctAnswer: '米饭', pinyin: 'mǐfàn', meaning: 'rice' }))
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/student/practice/listening')
+    expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Correct!')
+  })
+
   it('practises a set again only once it is read again, as a new run on the fresh copy', async () => {
     api.sets.mockResolvedValue([summary(8, 'At the Café')])
     api.set.mockResolvedValue(foodListening())
@@ -827,6 +845,7 @@ describe('StudentPracticePage', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="flashcards-player"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="unavailable-set"] a').attributes('href')).toContain('set=6')
+    expect(wrapper.get('[data-testid="unavailable-set"] a').classes()).toContain('btn-wrap')
     expect(api.set).toHaveBeenCalledOnce()
   })
 

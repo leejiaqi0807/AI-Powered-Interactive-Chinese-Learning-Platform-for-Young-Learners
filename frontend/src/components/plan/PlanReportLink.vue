@@ -38,13 +38,16 @@ import { PACES } from './planLabels'
 /**
  * "Report" beside a text SparkBot wrote for the plan (the goal summary, the first milestone, the path's reasons): the
  * learner's structured goal plus own words and SparkBot's texts are attached. `sent` lets the page confirm it with a toast.
+ * A plan is reported once: a rebuilt plan is a new one, with texts of its own.
  */
 const props = defineProps<{ plan: LearningPlan }>()
 const emit = defineEmits<{ sent: [] }>()
 
 const { t } = useLocalMessages({ plan: planPathBundle })
 const reporting = ref(false)
-const reported = ref(false)
+/** The plan reported from here; `plan.reported` covers an earlier visit. */
+const sentPlanId = ref<number | null>(null)
+const reported = computed(() => props.plan.reported || sentPlanId.value === props.plan.id)
 
 const reportable = computed(() => {
   const { goal, pace, steps, outcomes, milestone } = props.plan
@@ -91,21 +94,22 @@ const payload = computed<AiReportAttachment>(() => {
   ].filter((line): line is string => Boolean(line))
   return {
     featureKey: 'LEARNING_PLAN',
+    learningPlanId: props.plan.id,
     promptSnapshot: promptLines.join('\n'),
     aiResponseSnapshot: r.written.join('\n') || t(`plan.reason.${r.reason}`),
   }
 })
 
-const reportKey = computed(() => JSON.stringify(reportable.value))
-
-watch(reportKey, () => {
-  reported.value = false
-  reporting.value = false
-})
+watch(
+  () => props.plan.id,
+  () => {
+    reporting.value = false
+  },
+)
 
 function sent(): void {
   reporting.value = false
-  reported.value = true
+  sentPlanId.value = props.plan.id
   emit('sent')
 }
 </script>

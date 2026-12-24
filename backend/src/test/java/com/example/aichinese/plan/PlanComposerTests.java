@@ -138,6 +138,23 @@ class PlanComposerTests {
         assertThat(PlanComposer.candidates(other, BRAND_NEW, catalogue).classes()).containsExactly(campus);
     }
 
+    /** The goals that the levels below their start teach are behind the learner: they must not outweigh the reason. */
+    @Test
+    void aLearnerPlacedAboveTheirGoalsStillGetsTheClassForTheirReason() {
+        PlanClass campus = option(31L, "Mandarin for Campus Life",
+                "Campus scenarios: meeting classmates, the canteen and finding your way.", "Study or exchange", false);
+        PlanClass travel = option(32L, "Travel Mandarin", "Airport, hotel, metro and restaurant scenes.", "Travel", false);
+        PlanCatalogue.Catalogue catalogue = new PlanCatalogue.Catalogue(UNITS, List.of(campus, travel));
+        PlanComposer.Goal goal = goal(List.of(PlanGoal.INTRODUCE_MYSELF, PlanGoal.ORDER_FOOD, PlanGoal.ASK_DIRECTIONS),
+                null, PlanPace.HOURS_1_TO_2, List.of());
+
+        PlanComposer.Candidates candidates = PlanComposer.candidates(goal, STRONG, catalogue);
+        assertThat(candidates.covered()).containsExactlyInAnyOrderElementsOf(goal.effectiveGoals());
+        assertThat(candidates.classes()).first().isEqualTo(travel);
+        assertThat(PlanComposer.compose(goal, STRONG, candidates, Optional.empty(), TODAY).steps().stream()
+                .filter(step -> step.kind() == PlanStepKind.CLASS).map(PlanComposer.Step::refId)).containsExactly(32L);
+    }
+
     @Test
     void theRulesKeepTheClassForTheReasonWhenTwoOthersCoverTheSameGoals() {
         PlanClass meetings = option(41L, "First meetings in Mandarin", "Greet a teacher and ask questions.",
@@ -223,6 +240,34 @@ class PlanComposerTests {
         PlanComposer.Composed beginner = compose(goal, BRAND_NEW);
         assertThat(learnIds(beginner)).containsExactly(11L);
         assertThat(beginner.targetLevel()).isEqualTo(MandarinLevel.BEGINNER_1);
+    }
+
+    /** Not a plan of one unit that is complete after a few lessons, for a goal that only a class teaches. */
+    @Test
+    void aBeginnerWhoseGoalNoLearnUnitTeachesWorksThroughTheLevel() {
+        PlanComposer.Goal media = goal(List.of(PlanGoal.ENJOY_MEDIA), null, PlanPace.HOURS_1_TO_2, List.of());
+        assertThat(learnIds(compose(media, BRAND_NEW))).containsExactly(11L, 12L, 13L, 15L)
+                .isEqualTo(learnIds(compose(media, HEAD_START)));
+    }
+
+    /** Two days before the goal date are two days of study, although the week they start counts in full. */
+    @Test
+    void aGoalDateDaysAwayLeavesRoomForThoseDaysOnly() {
+        PlanComposer.Goal tomorrow = goal(List.of(PlanGoal.ASK_DIRECTIONS), TODAY.plusDays(1), PlanPace.HOURS_1_TO_2, List.of());
+        PlanComposer.Composed rushed = compose(tomorrow, BRAND_NEW);
+        assertThat(rushed.ambitious()).isTrue();
+        assertThat(rushed.milestoneWeek()).isEqualTo(1);
+        assertThat(rushed.totalWeeks()).isEqualTo(1);
+        assertThat(rushed.steps().getFirst().weekFrom()).isEqualTo(1);
+        assertThat(rushed.steps().getLast().weekFrom()).isEqualTo(2);
+        assertThat(rushed.steps()).allMatch(step -> step.weekFrom() <= step.weekTo());
+
+        // The same units fit in the whole week that a date seven days away gives.
+        PlanComposer.Composed week = compose(goal(List.of(PlanGoal.ASK_DIRECTIONS), TODAY.plusDays(7),
+                PlanPace.HOURS_1_TO_2, List.of()), BRAND_NEW);
+        assertThat(week.ambitious()).isFalse();
+        assertThat(week.milestoneWeek()).isNull();
+        assertThat(week.steps()).allMatch(step -> step.weekTo() == 1);
     }
 
     @Test
@@ -352,13 +397,30 @@ class PlanComposerTests {
                 .isEqualTo(MandarinLevel.BEGINNER_1);
     }
 
+    /** A plan after the first one starts above the old placement: a target reached long ago is nothing to work towards. */
     @Test
-    void ruleAnchorHonorsBestAfterUnitAndFallsBackWhenAbsent() {
-        // Neither class matches Unit 2 ("Food") by keyword, so only bestAfterUnit=2 anchors 201L after 12L while
-        // 202L (bestAfterUnit=99, absent from the plan) falls back after Unit 1 (11L).
+    void theTargetOfAFollowUpPlanLiesInWhatItStillTeaches() {
+        PlanCatalogue.Catalogue ahead = new PlanCatalogue.Catalogue(List.of(
+                new PlanCatalogue.Unit(31L, 6, 2, "Comparing", "比较", true, 0, "Comparing"),
+                new PlanCatalogue.Unit(32L, 9, 3, "Getting around town", "出行", false, 60, "Taking the metro"),
+                new PlanCatalogue.Unit(33L, 11, 4, "Planning a team project", "合作", false, 60, "Sharing the work")), List.of());
+        PlanComposer.Goal goal = goal(List.of(PlanGoal.TALK_ABOUT_WORK), null, PlanPace.HOURS_1_TO_2, List.of());
+        PlanComposer.Candidates candidates = PlanComposer.candidates(goal, STRONG, ahead);
+
+        for (var suggestion : Map.of("BEGINNER_2", MandarinLevel.INTERMEDIATE, "ELEMENTARY", MandarinLevel.ELEMENTARY).entrySet()) {
+            PlanComposer.AiDraft draft = PlanAdvisor.parse(
+                    Map.of("summary", "S", "targetLevel", suggestion.getKey(), "steps", List.of()), candidates);
+            assertThat(PlanComposer.compose(goal, STRONG, candidates, Optional.of(draft), TODAY).targetLevel())
+                    .as(suggestion.getKey()).isEqualTo(suggestion.getValue());
+        }
+    }
+
+    @Test
+    void aClassFollowsItsAuthoredUnitAndOneForLaterTheLastUnitOfThePlan() {
+        // The plan ends with Unit 2 ("Food"), which neither class matches by keyword: only bestAfterUnit decides.
         PlanCatalogue.Catalogue authored = new PlanCatalogue.Catalogue(CATALOGUE.units(), List.of(
                 new PlanClass(201L, "Chat & Work Class", "Short chats and work office conversation", "Work", 2, false),
-                new PlanClass(202L, "Missing Anchor Class", "Short chats and watch movies media", "Daily life", 99, false)));
+                new PlanClass(202L, "Class For Later", "Short chats and watch movies media", "Daily life", 99, false)));
         PlanComposer.Goal goal = goal(
                 List.of(PlanGoal.ORDER_FOOD, PlanGoal.SHORT_CHATS, PlanGoal.TALK_ABOUT_WORK),
                 null, PlanPace.HOURS_1_TO_2, List.of());
@@ -366,7 +428,27 @@ class PlanComposerTests {
         PlanComposer.Composed plan = PlanComposer.compose(goal, BRAND_NEW, candidates, Optional.empty(), TODAY);
 
         List<Long> order = plan.steps().stream().map(PlanComposer.Step::refId).toList();
-        assertThat(order).containsExactly(11L, 202L, 12L, 201L);
+        assertThat(order).containsExactly(11L, 12L, 201L, 202L);
+    }
+
+    @Test
+    void ofTwoClassesForTheReasonTheOneThisPlanPreparesForIsChosen() {
+        PlanClass later = new PlanClass(211L, "Shopping and Prices", "Bargain at the market.", "Travel", 5, false);
+        PlanClass now = new PlanClass(212L, "Travel Mandarin", "Airport, hotel and metro scenes.", "Travel", 2, false);
+        PlanCatalogue.Catalogue catalogue = new PlanCatalogue.Catalogue(UNITS, List.of(later, now));
+        PlanComposer.Goal goal = goal(List.of(PlanGoal.ORDER_FOOD), null, PlanPace.HOURS_1_TO_2, List.of());
+
+        // A beginner's plan ends with Unit 2, one placed at the second level works through Unit 5.
+        assertThat(classIds(goal, BRAND_NEW, catalogue)).containsExactly(212L);
+        assertThat(classIds(goal, STRONG, catalogue)).containsExactly(211L);
+
+        // Without another one for the reason, or for a goal nothing else covers, it is named all the same.
+        PlanCatalogue.Catalogue onlyLater = new PlanCatalogue.Catalogue(UNITS, List.of(later));
+        assertThat(classIds(goal, BRAND_NEW, onlyLater)).containsExactly(211L);
+        PlanClass film = new PlanClass(213L, "Chinese Through Film", "Film scenes and songs.", "Personal interest", 5, false);
+        PlanComposer.Goal media = goal(List.of(PlanGoal.ORDER_FOOD, PlanGoal.ENJOY_MEDIA), null,
+                PlanPace.HOURS_1_TO_2, List.of());
+        assertThat(classIds(media, BRAND_NEW, new PlanCatalogue.Catalogue(UNITS, List.of(now, film)))).containsExactly(213L);
     }
 
     @Test
@@ -431,6 +513,13 @@ class PlanComposerTests {
     private static PlanComposer.Composed compose(PlanComposer.Goal goal, PlanComposer.Placement placement) {
         return PlanComposer.compose(goal, placement, PlanComposer.candidates(goal, placement, CATALOGUE),
                 Optional.empty(), TODAY);
+    }
+
+    private static List<Long> classIds(
+            PlanComposer.Goal goal, PlanComposer.Placement placement, PlanCatalogue.Catalogue catalogue) {
+        return PlanComposer.compose(goal, placement, PlanComposer.candidates(goal, placement, catalogue),
+                        Optional.empty(), TODAY).steps().stream()
+                .filter(step -> step.kind() == PlanStepKind.CLASS).map(PlanComposer.Step::refId).toList();
     }
 
     private static List<Long> learnIds(PlanComposer.Composed plan) {

@@ -5,6 +5,7 @@
 .class-quiz-option-copy {
   display: grid;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* A row or card that is one link: its title is underlined when pointed at. */
@@ -65,7 +66,8 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   align-items: center;
   gap: var(--space-3);
   min-height: 68px;
-  padding: var(--space-3) var(--catalogue-inset);
+  /* Little enough for two lines of tags ("In your plan"), so the titles of a row stay level. */
+  padding: var(--space-1) var(--catalogue-inset);
   border-bottom: 1px solid var(--color-ink-a06);
   background:
     var(--pattern-grid-ink) 0 0 / 16px 16px,
@@ -366,6 +368,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 
 .student-class-next {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -612,6 +615,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   color: var(--text-on-dark);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-strong);
+}
+
+.lesson-video-percent {
+  font-variant-numeric: tabular-nums;
 }
 
 .lesson-video-stage.is-error .lesson-video-message {
@@ -1098,6 +1105,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 
 .quiz-review-line.is-muted {
   color: var(--text-secondary);
+}
+
+.quiz-review-play {
+  justify-self: start;
 }
 
 .quiz-review-ask {

@@ -11,6 +11,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
@@ -34,6 +35,7 @@ import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.PracticeCheckType;
 import com.example.aichinese.repository.AiPracticeCheckRepository;
+import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.LessonKeyPhraseRepository;
 import com.example.aichinese.repository.LessonProgressRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -76,6 +78,7 @@ public class AiPracticeCheckService {
     private final AiGateway gateway;
     private final FileStorageService fileStorageService;
     private final AiPracticeCheckRepository checkRepository;
+    private final AiResponseReportRepository reportRepository;
     private final LessonProgressRepository lessonProgressRepository;
     private final LessonKeyPhraseRepository keyPhraseRepository;
     /** Short transactions before and after the AI call, which runs outside any transaction. */
@@ -193,7 +196,7 @@ public class AiPracticeCheckService {
     }
 
     private PracticeCheckResponses.Result replay(Long actorId, ScoreReceipt prior) {
-        var check = prior.checkId() == null ? null : toResponse(requireOwnCheck(actorId, prior.checkId()));
+        var check = prior.checkId() == null ? null : toResponse(actorId, requireOwnCheck(actorId, prior.checkId()));
         return new PracticeCheckResponses.Result(prior.status(), prior.message(), check);
     }
 
@@ -208,22 +211,25 @@ public class AiPracticeCheckService {
         if (lessonId != null) {
             lessonProgressRepository.findReadableLesson(current.getId(), lessonId).ifPresent(check::setLesson);
         }
-        return new PracticeCheckResponses.Result(AiRequestStatus.SUCCESS, null, toResponse(checkRepository.save(check)));
+        return new PracticeCheckResponses.Result(AiRequestStatus.SUCCESS, null,
+                toResponse(checkRepository.save(check), false));
     }
 
     /** Recent checks: the student's checks that are not deleted, newest first. */
     @Transactional(readOnly = true)
     public PageResponse<PracticeCheckResponses.Check> list(SecurityUserDetails currentUser, int page, int size) {
-        return PageResponse.from(
-                PaginationUtils.readPage(PaginationUtils.pageRequest(page, size),
-                        request -> checkRepository.findByStudentUserIdAndDeletedAtIsNullOrderByCreatedAtDescIdDesc(
-                                currentUser.getUserId(), request)),
-                AiPracticeCheckService::toResponse);
+        Long studentId = currentUser.getUserId();
+        var checks = PaginationUtils.readPage(PaginationUtils.pageRequest(page, size),
+                request -> checkRepository.findByStudentUserIdAndDeletedAtIsNullOrderByCreatedAtDescIdDesc(studentId, request));
+        Set<String> reported = reportRepository.findReportedItemRefs(studentId, AiFeatureKey.PRACTICE_CHECK,
+                checks.map(check -> check.getId().toString()).getContent());
+        return PageResponse.from(checks, check -> toResponse(check, reported.contains(check.getId().toString())));
     }
 
     /**
      * Hides the check immediately and prevents new reports. After the {@link #UNDO_WINDOW}, the next save,
-     * delete or restore for this learner removes the row. Existing reports keep their own copy of the score.
+     * delete or restore for this learner removes the row. Existing reports keep their own copy of the score, and a
+     * restored check is still marked as reported.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(SecurityUserDetails currentUser, Long id) {
@@ -245,7 +251,7 @@ public class AiPracticeCheckService {
         AiPracticeCheck check = checkRepository.findByIdAndStudentUserId(id, student.getId())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, CHECK_NOT_FOUND));
         check.setDeletedAt(null);
-        return toResponse(check);
+        return toResponse(student.getId(), check);
     }
 
     /**
@@ -345,7 +351,12 @@ public class AiPracticeCheckService {
         return check;
     }
 
-    private static PracticeCheckResponses.Check toResponse(AiPracticeCheck check) {
+    private PracticeCheckResponses.Check toResponse(Long studentId, AiPracticeCheck check) {
+        return toResponse(check, reportRepository.existsByStudentUserIdAndFeatureKeyAndItemRef(
+                studentId, AiFeatureKey.PRACTICE_CHECK, check.getId().toString()));
+    }
+
+    private static PracticeCheckResponses.Check toResponse(AiPracticeCheck check, boolean reported) {
         Lesson lesson = check.getLesson();
         return new PracticeCheckResponses.Check(
                 check.getId(),
@@ -357,7 +368,8 @@ public class AiPracticeCheckService {
                 check.getHeadline(),
                 check.getFeedback(),
                 tips(check),
-                check.getCreatedAt());
+                check.getCreatedAt(),
+                reported);
     }
 
     /** The tips of a check, stored one per line; a blank line is no tip. */

@@ -44,7 +44,8 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
 
     private static final Pattern LESSON_VIDEO_PATH = Pattern.compile("/api/v1/admin/lessons/\\d+/video");
     private static final String AI_PRACTICE_CHECK_PATH = "/api/v1/ai/practice-checks";
-    private static final String SUPPORT_PATH = "/api/v1/users/me/support";
+    /** A new request, or a follow-up in one: either can carry a screenshot. */
+    private static final Pattern SUPPORT_PATH = Pattern.compile("/api/v1/users/me/support(?:/\\d+/replies)?");
     /**
      * Boundaries, part headers and small form fields sent with the file. Without this allowance a file
      * exactly at its documented limit (SDD 5.9) would be rejected because Content-Length covers the whole body.
@@ -131,7 +132,7 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
         if (LESSON_VIDEO_PATH.matcher(path).matches()) {
             return uploadProperties.getMaxVideoFileSize().toBytes();
         }
-        if (path.equals(SUPPORT_PATH)) {
+        if (SUPPORT_PATH.matcher(path).matches()) {
             return uploadProperties.getSupportScreenshotMaxFileSize().toBytes();
         }
         return null;

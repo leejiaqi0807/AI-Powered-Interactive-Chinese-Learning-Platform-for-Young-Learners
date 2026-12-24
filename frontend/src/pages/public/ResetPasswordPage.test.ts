@@ -457,6 +457,10 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     )
     expect(wrapper.find('form').exists()).toBe(false)
     expect(wrapper.text()).toContain('Request a new link')
+    // A deactivated account gets no new link: support is the way on.
+    const contact = wrapper.get('[data-testid="link-contact"]')
+    expect(contact.text()).toBe('Need more help? Contact us')
+    expect(contact.get('a').attributes('href')).toBe('/help#contact')
   })
 
   it('says why the link no longer works in the language the visitor switches to', async () => {

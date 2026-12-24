@@ -196,6 +196,7 @@ import { truncateText } from '@/utils/truncateText'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 import { probeVideoMetadata } from '@/utils/videoMetadata'
 
+import { LessonOvertakenError, sendLessonChange } from './lessonChanges'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
 const VIDEO_TITLE_MAX_LENGTH = 200
@@ -281,6 +282,12 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
   const { signal, isCurrent } = guardPanel()
   if (!isCurrent()) return
   const current = props.editor
+  // A working copy made elsewhere gives the same video another id.
+  const videoUnchanged = ({ editable, video }: LessonEditor) =>
+    editable &&
+    video?.title === current.video?.title &&
+    video?.durationSeconds === current.video?.durationSeconds &&
+    video?.externalUrl === current.video?.externalUrl
   const hadControlFocus =
     document.activeElement === removeVideoButton.value ||
     document.activeElement === videoFileField.value?.input ||
@@ -299,16 +306,36 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
         return
       }
       const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
-      next = await lessonEditorApi.saveVideo(current, { title, file, durationSeconds }, signal)
-    } else next = await lessonEditorApi.removeVideo(current)
+      next = await sendLessonChange(
+        current,
+        {
+          send: (version) => lessonEditorApi.saveVideo(version, { title, file, durationSeconds }, signal),
+          applied: (latest) => latest.video?.title === title && !videoUnchanged(latest),
+          stillApplies: videoUnchanged,
+        },
+        isCurrent,
+      )
+    } else {
+      next = await sendLessonChange(
+        current,
+        {
+          send: lessonEditorApi.removeVideo,
+          applied: (latest) => latest.video === null,
+          stillApplies: videoUnchanged,
+        },
+        isCurrent,
+      )
+    }
     if (!isCurrent()) return
     pendingVideo.value = null
     emit('updated', next)
     emit('notice', t(file ? 'lessonEditor.video.saved' : 'lessonEditor.video.removed'))
   } catch (reason) {
     if (isCurrent()) {
+      const overtaken = reason instanceof LessonOvertakenError
+      if (overtaken) emit('updated', reason.latest)
       const key = file ? 'lessonEditor.video.error' : 'lessonEditor.video.removeError'
-      failure.value = { reason, fallback: () => t(key) }
+      failure.value = { reason, fallback: () => t(overtaken ? 'lessonEditor.changedElsewhere' : key) }
     }
   } finally {
     if (!signal.aborted) {

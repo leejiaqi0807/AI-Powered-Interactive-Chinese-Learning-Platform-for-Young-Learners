@@ -100,6 +100,7 @@ export interface PlanStep {
   readonly completedCount: number
   readonly percent: number
   readonly status: StepStatus
+  /** A class the learner is in. One they finished and then left is DONE without it. */
   readonly joined: boolean
   readonly quickReview: boolean
   readonly weekFrom: number
@@ -147,6 +148,10 @@ type WeekTask =
 export interface LearningPlan {
   readonly id: number
   readonly aiAssisted: boolean
+  /** Built from rules, and a rebuild for the same goal would now ask SparkBot. */
+  readonly sparkBotCanHelp: boolean
+  /** The learner has reported what SparkBot wrote for this plan. */
+  readonly reported: boolean
   readonly goal: {
     readonly title: string | null
     readonly summary: string | null
@@ -218,7 +223,7 @@ export interface PlanSummary {
   readonly totalWeeks: number
   readonly percent: number
   readonly status: PlanStatus
-  /** Days of this plan week before today without the daily goal reached ("You're 2 study days behind"). */
+  /** Days of this plan week before today without the daily goal; 0 while the plan is ahead of the days passed. */
   readonly daysBehind: number
   readonly level: MandarinLevel
   readonly targetLevel: MandarinLevel

@@ -95,6 +95,15 @@ class QuizScoringTests {
     }
 
     @Test
+    void aBuiltSentenceIsRightInAnyOrderThatSaysTheSameAsInLearn() {
+        QuizQuestion sentence = question(QuizQuestionType.REARRANGE_SENTENCE, "我昨天很忙");
+        assertThat(QuizScoring.isCorrect(sentence, List.of(), null, "昨天 我 很 忙")).isTrue();
+        assertThat(QuizScoring.isCorrect(sentence, List.of(), null, "很忙我昨天")).isFalse();
+        assertThat(QuizScoring.isCorrect(question(QuizQuestionType.FILL_BLANK, "我昨天很忙"), List.of(), null, "昨天我很忙"))
+                .as("a gap has one answer").isFalse();
+    }
+
+    @Test
     void blankShortAnswerIsRejected() {
         QuizQuestion fillBlank = question(QuizQuestionType.FILL_BLANK, "hao");
 

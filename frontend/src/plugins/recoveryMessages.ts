@@ -16,6 +16,7 @@ export const recoveryMessages = {
     sentNewest: 'Only the newest link works. Older links expire.',
     sendAgain: 'Send the link again',
     sentAgain: 'New link requested. Check your inbox and spam folder.',
+    noEmail: 'No email after a few minutes? {link}',
     checkingLink: 'Checking your link…',
     checkFailedTitle: 'We couldn’t check your link',
     checkFailed: 'Your link could not be checked. Try again in a moment.',
@@ -43,6 +44,7 @@ export const recoveryMessages = {
     requestNewLink: 'Request a new link',
     expiredTitle: 'This reset link no longer works',
     expiredHint: 'The link was already used, replaced by a newer one, or is more than 60 minutes old.',
+    moreHelp: 'Need more help? {link}',
     missingLink:
       'Open the reset link from your email to choose a new password. If you have already done that, sign in with it.',
     inviteMissingLink: 'Open the link in your invitation email again to set up your account.',
@@ -58,7 +60,7 @@ export const recoveryMessages = {
       'This email already belongs to a MandarinSpark account, so the invite can’t be used. Ask the admin to invite another address, or change the email of that account first.',
     confirmTitle: 'Confirm your new email',
     signupConfirmationUncertain:
-      'We couldn’t confirm whether your email was verified. Open Home for this account to check its email status.',
+      'We couldn’t confirm whether your email was verified. Open Home for this account: it shows a notice only while your email still needs confirming.',
     emailChangeUncertain:
       'We couldn’t confirm whether your email was changed. Try signing in with the new address. If that works, the change is complete.',
     confirming: 'Confirming your new email address…',
@@ -78,8 +80,9 @@ export const recoveryMessages = {
     signupConfirmedTitle: 'Email confirmed',
     signupConfirmedCopy: 'Thanks! {email} is confirmed. Your learning carries on as before.',
     signupFailedHint:
-      'Sign in and check your email status on Home. Request a new link if confirmation is still needed.',
-    signupFailedHintSignedIn: 'Check your email status on Home. Request a new link if confirmation is still needed.',
+      'If you have already opened it, your email is confirmed. Otherwise, sign in: Home shows a notice where you can send a new link.',
+    signupFailedHintSignedIn:
+      'If you have already opened it, your email is confirmed. Otherwise, you can send a new link here.',
     continueLearning: 'Continue learning',
   },
   ms: {
@@ -97,6 +100,7 @@ export const recoveryMessages = {
     sentNewest: 'Hanya pautan terbaharu yang berfungsi. Pautan lama tamat tempoh.',
     sendAgain: 'Hantar pautan sekali lagi',
     sentAgain: 'Pautan baharu telah diminta. Semak peti masuk dan folder spam anda.',
+    noEmail: 'Tiada e-mel selepas beberapa minit? {link}',
     checkingLink: 'Menyemak pautan anda…',
     checkFailedTitle: 'Kami tidak dapat menyemak pautan anda',
     checkFailed: 'Pautan anda tidak dapat disemak. Cuba lagi sebentar lagi.',
@@ -124,6 +128,7 @@ export const recoveryMessages = {
     requestNewLink: 'Minta pautan baharu',
     expiredTitle: 'Pautan tetapan semula ini tidak lagi berfungsi',
     expiredHint: 'Pautan ini telah digunakan, digantikan dengan pautan baharu, atau berusia lebih daripada 60 minit.',
+    moreHelp: 'Perlukan bantuan lanjut? {link}',
     missingLink:
       'Buka pautan tetapan semula daripada e-mel anda untuk memilih kata laluan baharu. Jika anda sudah melakukannya, log masuk dengannya.',
     inviteMissingLink: 'Buka semula pautan dalam e-mel jemputan anda untuk menyediakan akaun anda.',
@@ -139,7 +144,7 @@ export const recoveryMessages = {
       'E-mel ini sudah dimiliki oleh akaun MandarinSpark, jadi jemputan ini tidak boleh digunakan. Minta pentadbir menjemput alamat lain, atau tukar e-mel akaun itu dahulu.',
     confirmTitle: 'Sahkan e-mel baharu anda',
     signupConfirmationUncertain:
-      'Kami belum dapat mengesahkan sama ada e-mel anda telah disahkan. Buka Laman Utama akaun ini untuk menyemak status e-mel.',
+      'Kami belum dapat mengesahkan sama ada e-mel anda telah disahkan. Buka Laman Utama akaun ini: notis hanya dipaparkan selagi e-mel anda masih perlu disahkan.',
     emailChangeUncertain:
       'Kami belum dapat mengesahkan sama ada e-mel anda telah ditukar. Cuba log masuk dengan alamat baharu. Jika berjaya, perubahan telah selesai.',
     confirming: 'Mengesahkan alamat e-mel baharu anda…',
@@ -160,9 +165,9 @@ export const recoveryMessages = {
     signupConfirmedTitle: 'E-mel disahkan',
     signupConfirmedCopy: 'Terima kasih! {email} telah disahkan. Pembelajaran anda diteruskan seperti biasa.',
     signupFailedHint:
-      'Log masuk dan semak status e-mel di Laman Utama. Minta pautan baharu jika pengesahan masih diperlukan.',
+      'Jika anda sudah membukanya, e-mel anda telah disahkan. Jika belum, log masuk: Laman Utama memaparkan notis untuk menghantar pautan baharu.',
     signupFailedHintSignedIn:
-      'Semak status e-mel di Laman Utama. Minta pautan baharu jika pengesahan masih diperlukan.',
+      'Jika anda sudah membukanya, e-mel anda telah disahkan. Jika belum, anda boleh menghantar pautan baharu di sini.',
     continueLearning: 'Teruskan belajar',
   },
   'zh-CN': {
@@ -178,6 +183,7 @@ export const recoveryMessages = {
     sentNewest: '只有最新的链接有效，较早的链接会失效。',
     sendAgain: '重新发送链接',
     sentAgain: '已请求新链接。请查看收件箱和垃圾邮件文件夹。',
+    noEmail: '几分钟后仍未收到邮件？{link}',
     checkingLink: '正在检查你的链接…',
     checkFailedTitle: '无法检查你的链接',
     checkFailed: '暂时无法检查你的链接，请稍后再试。',
@@ -203,6 +209,7 @@ export const recoveryMessages = {
     requestNewLink: '申请新链接',
     expiredTitle: '此重置链接已失效',
     expiredHint: '该链接已被使用、已被新链接取代，或已超过 60 分钟。',
+    moreHelp: '还需要帮助？{link}',
     missingLink: '请打开邮件中的重置链接来设置新密码。如果已经设置好了，请用新密码登录。',
     inviteMissingLink: '请重新打开邀请邮件中的链接来设置你的账号。',
     inviteTitle: '设置你的管理员账号',
@@ -215,7 +222,8 @@ export const recoveryMessages = {
     inviteEmailTaken:
       '该邮箱已属于一个 MandarinSpark 账号，因此无法使用此邀请。请让管理员邀请另一个地址，或先更改该账号的邮箱。',
     confirmTitle: '确认你的新邮箱',
-    signupConfirmationUncertain: '暂时无法确定邮箱是否验证成功。请前往这个账号的首页查看邮箱状态。',
+    signupConfirmationUncertain:
+      '暂时无法确定邮箱是否验证成功。请打开这个账号的首页：只有邮箱仍需确认时，首页才会显示提示。',
     emailChangeUncertain: '暂时无法确认邮箱是否已更改。请尝试用新邮箱登录。如果能登录，更改已生效。',
     confirming: '正在确认你的新邮箱地址…',
     confirmedTitle: '邮箱地址已更改',
@@ -231,8 +239,8 @@ export const recoveryMessages = {
     signupConfirming: '正在确认你的邮箱地址…',
     signupConfirmedTitle: '邮箱已确认',
     signupConfirmedCopy: '谢谢！{email} 已确认。你的学习照常继续。',
-    signupFailedHint: '请登录并在首页查看邮箱状态。若仍需确认，可申请新链接。',
-    signupFailedHintSignedIn: '请在首页查看邮箱状态。若仍需确认，可申请新链接。',
+    signupFailedHint: '如果你已经打开过这个链接，邮箱就已经确认了。否则请登录，首页会有提示，可以在那里发送新链接。',
+    signupFailedHintSignedIn: '如果你已经打开过这个链接，邮箱就已经确认了。否则，你可以在这里发送新链接。',
     continueLearning: '继续学习',
   },
 } as const

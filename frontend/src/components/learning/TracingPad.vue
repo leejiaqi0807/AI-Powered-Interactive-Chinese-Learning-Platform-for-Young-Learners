@@ -17,6 +17,7 @@
     @lostpointercapture="cancelStroke"
     @keydown="onKeydown"
   />
+  <!-- Whoever uses the pad with the keys reads them beside it (.tracing-keys). -->
   <p :id="keysId" class="sr-only">{{ t('tracingPad.keyboard') }}</p>
 </template>
 

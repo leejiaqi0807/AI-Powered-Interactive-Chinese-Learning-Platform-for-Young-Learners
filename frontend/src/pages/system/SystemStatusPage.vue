@@ -34,7 +34,7 @@
           <p class="system-note" role="status" data-testid="system-still-down">
             <template v-if="stillDown">
               <IconGlyph name="info" :size="16" />
-              <span>{{ t('system.stillUnavailable') }}</span>
+              <span>{{ t('common.stillUnavailable') }}</span>
             </template>
           </p>
         </template>

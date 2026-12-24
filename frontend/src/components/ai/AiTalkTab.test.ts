@@ -508,7 +508,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
   it('takes the reply back and keeps the typed text when SparkBot is unavailable', async () => {
     api.xiaomeiReply.mockResolvedValue({
       status: 'UNAVAILABLE',
-      message: 'AI tutor is currently unavailable. Please try again later.',
+      message: 'AI Helper is currently unavailable. Please try again later.',
       reply: null,
     })
     const wrapper = mountTalk()
@@ -517,7 +517,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
 
     expect(wrapper.findAll('.ai-transcript li')).toHaveLength(1)
     expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('你好')
-    expect(wrapper.get('.callout.is-danger').text()).toBe('AI tutor is currently unavailable. Please try again later.')
+    expect(wrapper.get('.callout.is-danger').text()).toBe('AI Helper is currently unavailable. Please try again later.')
   })
 
   it('ends the conversation with a summary from the whole conversation', async () => {
@@ -959,7 +959,7 @@ describe('AiTalkTab: what Xiaomei will remember (S7.14, S7.15)', () => {
   it('still lists the plan goal, named by its reason, when SparkBot cannot write the summary', async () => {
     api.xiaomeiSummary.mockResolvedValue({
       status: 'UNAVAILABLE',
-      message: 'AI tutor is currently unavailable. Please try again later.',
+      message: 'AI Helper is currently unavailable. Please try again later.',
       newExpressions: [],
       wordsUsed: [],
       memory: [{ id: 3, text: null, planReason: 'TRAVEL' }],
@@ -967,7 +967,7 @@ describe('AiTalkTab: what Xiaomei will remember (S7.14, S7.15)', () => {
     const wrapper = mountTalk()
     await endAfterTwoReplies(wrapper, '我很好')
 
-    expect(wrapper.get('[data-testid="ai-talk-summary"] [role="alert"]').text()).toContain('AI tutor is currently')
+    expect(wrapper.get('[data-testid="ai-talk-summary"] [role="alert"]').text()).toContain('AI Helper is currently')
     expect(notes(wrapper)).toEqual(['Travel (your plan)'])
   })
 
@@ -1112,6 +1112,18 @@ describe('AiTalkTab voice replies', () => {
     expect(api.xiaomeiReply.mock.lastCall?.[0].message).toBe('我今天很高兴')
     expect(wrapper.findAll('.ai-transcript li')).toHaveLength(3)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it.each(['network', 'service-not-allowed'])('keeps the words heard before listening failed (%s)', async (error) => {
+    const wrapper = mountTalk()
+    await wrapper.get('[data-testid="ai-talk-mic"]').trigger('click')
+    FakeRecognition.started().hear('我想点一杯热茶')
+    FakeRecognition.started().onerror?.({ error })
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBeTruthy()
+    expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('我想点一杯热茶')
+    expect(api.xiaomeiReply).not.toHaveBeenCalled()
   })
 
   it.each(['success', 'failure', 'cancel'])(

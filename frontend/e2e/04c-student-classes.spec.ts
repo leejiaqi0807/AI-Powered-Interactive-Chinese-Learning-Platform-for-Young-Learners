@@ -344,7 +344,9 @@ test.describe('Classes', () => {
     const rejected = page.waitForResponse(/\/quiz-attempts\/\d+\/submit$/)
     await submit.click()
     expect((await rejected).status()).toBe(409)
-    await expect(page.getByRole('alert')).toContainText('Your answers changed. Reload the quiz before submitting.')
+    await expect(page.getByRole('alert')).toContainText(
+      'This quiz or your saved answers changed. Reload to review them.',
+    )
     await page.getByRole('button', { name: 'Reload saved answers' }).click()
     await expect(page.getByRole('radio').nth(1)).toBeChecked()
     await page.getByRole('button', { name: 'Leave the quiz' }).click()

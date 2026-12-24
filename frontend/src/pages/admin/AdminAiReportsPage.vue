@@ -225,10 +225,10 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { pauseDuringNavigation } from '@/composables/usePageNavigation'
+import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
-import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { usePageFilters, useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { AI_REPORT_STATUS_KEYS, reportReasonKey } from '@/plugins/aiSafetyMessages'
@@ -241,6 +241,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import { reportAnswer, reportPrompt } from '@/utils/reportSnapshot'
+import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -270,15 +271,19 @@ const { t } = useLocalMessages({
 const baseId = useId()
 const route = useRoute()
 const router = useRouter()
+const syncQuery = useQuerySync()
 const { toast, showToast } = useToast()
 
-const page = ref(0)
+const page = ref(pageFromQuery(route.query.page))
 const reportsResource = useResource(() => adminAiApi.reports({ page: page.value, size: PAGE_SIZE }))
 // The sidebar's badge counts new reports after a return or a change in another tab; the queue follows it.
 onDataChange(['progress', 'resume'], reportsResource.reload)
 const { items, displayedPage, totalPages, goToPage } = useServerPage(reportsResource, page, {
   stepBackFromEmpty: true,
+  onPageChange: () => syncQuery({ query: { ...route.query, page: pageQuery(page.value) } }),
 })
+// The queue has no filter. Its page follows the address: "Reports" in the menu opens the first one again.
+usePageFilters([], page, reportsResource, { keys: [], restore: () => undefined, onEdit: () => undefined })
 const detailPanel = ref<HTMLElement | null>(null)
 const linkedId = computed(() => (route.name === 'admin-ai-reports' ? parseRecordId(route.query.report) : null))
 const selectedId = ref<number | null>(null)
@@ -311,7 +316,7 @@ const decisionLine = computed(() => {
     ? t(resolved ? 'adminAi.resolvedBy' : 'adminAi.dismissedBy', { name, time: formatDateTime(report.reviewedAt) })
     : t(resolved ? 'adminAi.resolvedByNoTime' : 'adminAi.dismissedByNoTime', { name })
 })
-const { draft: note, clearDraft, leaveDialog } = useRecordDrafts('admin-ai-reports', () => selectedId.value)
+const { draft: note, clearDraft, leaveDialog, trackSend } = useRecordDrafts('admin-ai-reports', () => selectedId.value)
 const noteField = ref<HTMLTextAreaElement | null>(null)
 /** Both decisions need the note, so its missing-note message names both, whichever was pressed. */
 const {
@@ -344,7 +349,7 @@ watch(
       return
     }
     pendingPageSwitch = false
-    select(id ?? items.value[0]?.id ?? null, { syncQuery: false })
+    select(id ?? items.value[0]?.id ?? null, { writeQuery: false })
   },
   { immediate: true },
 )
@@ -353,17 +358,17 @@ const selectFromPage = watch(items, (list) => {
     // Updating a row after a decision can change the old page before the requested one arrives.
     if (displayedPage.value !== page.value) return
     pendingPageSwitch = false
-    select(list[0]?.id ?? null, { syncQuery: true })
+    select(list[0]?.id ?? null)
     return
   }
   if (selectedId.value !== null && (selectedId.value === linkedId.value || selectedRow.value)) return
   // Keep any active decision error if a failed decision's reload shifted the closed report off this page.
-  select(list[0]?.id ?? null, { syncQuery: false, keepError: decisionError.value !== null })
+  select(list[0]?.id ?? null, { writeQuery: false, keepError: decisionError.value !== null })
 })
 pauseDuringNavigation(selectFromPage)
 
 /** Each report has its own draft. Validation errors only apply to the active editor. */
-function select(id: number | null, { syncQuery = true, keepError = false, userInitiated = false } = {}): void {
+function select(id: number | null, { writeQuery = true, keepError = false, userInitiated = false } = {}): void {
   if (id === selectedId.value) {
     if (userInitiated) focusDetail()
     return
@@ -373,19 +378,21 @@ function select(id: number | null, { syncQuery = true, keepError = false, userIn
   resetNoteError()
   if (!keepError) decisionFailure.value = null
   if (
-    syncQuery &&
+    writeQuery &&
     (userInitiated || route.query.report !== undefined) &&
     (id !== linkedId.value || expectedQueryId !== undefined)
   ) {
     expectedQueryId = id
     void router
-      .replace({ query: { ...route.query, report: id === null ? undefined : String(id) } })
+      .replace({
+        query: { ...route.query, page: pageQuery(page.value), report: id === null ? undefined : String(id) },
+      })
       .catch(() => undefined)
       .finally(() => {
         if (expectedQueryId !== id) return
         expectedQueryId = undefined
         if (!isUnmounted() && route.name === 'admin-ai-reports' && linkedId.value !== selectedId.value) {
-          select(linkedId.value ?? items.value[0]?.id ?? null, { syncQuery: false })
+          select(linkedId.value ?? items.value[0]?.id ?? null, { writeQuery: false })
         }
       })
   }
@@ -408,6 +415,25 @@ function goToReportPage(next: number): void {
   goToPage(next)
 }
 
+/** Stores the decision. `reviewed`: with this note; `saved`: how the report was read after a lost answer. */
+async function storeDecision(id: number, decision: Decision, isStale: () => boolean) {
+  const reviewerNote = note.value.trim()
+  let reviewed: AdminAiResponseReportResponse | null = null
+  let saved: AdminAiResponseReportResponse | null = null
+  try {
+    reviewed = await adminAiApi.reviewReport(id, decision, reviewerNote)
+  } catch (reason) {
+    if (!isStale() && isWriteOutcomeUnknown(reason)) {
+      saved = await adminAiApi.report(id).catch(() => null)
+      if (saved?.id === id && saved.status === decision && saved.reviewerNote === reviewerNote) reviewed = saved
+    }
+    // Deleted with its learner's account: the note has nowhere to go.
+    if (!isStale() && apiErrorStatus(reason) === 404) clearDraft(id)
+    if (!isStale() && !reviewed && selectedId.value === id) decisionFailure.value = { reason }
+  }
+  return { reviewed, saved }
+}
+
 async function decide(decision: Decision): Promise<void> {
   const report = selected.value
   if (report?.status !== 'PENDING_REVIEW' || deciding.has(report.id)) return
@@ -422,21 +448,13 @@ async function decide(decision: Decision): Promise<void> {
   }
   deciding.set(report.id, decision)
   try {
-    const reviewerNote = note.value.trim()
-    let reviewed: AdminAiResponseReportResponse | null = null
-    let saved: AdminAiResponseReportResponse | null = null
-    try {
-      reviewed = await adminAiApi.reviewReport(report.id, decision, reviewerNote)
-    } catch (reason) {
-      if (!isStale() && isWriteOutcomeUnknown(reason)) {
-        saved = await adminAiApi.report(report.id).catch(() => null)
-        if (saved?.id === report.id && saved.status === decision && saved.reviewerNote === reviewerNote)
-          reviewed = saved
-      }
-      // Deleted with its learner's account: the note has nowhere to go.
-      if (!isStale() && apiErrorStatus(reason) === 404) clearDraft(report.id)
-      if (!isStale() && !reviewed && selectedId.value === report.id) decisionFailure.value = { reason }
-    }
+    const stored = storeDecision(report.id, decision, isStale)
+    // Leaving waits for the decision, not for the queue that is read after it.
+    void trackSend(
+      report.id,
+      stored.then(({ reviewed }) => reviewed !== null),
+    )
+    const { reviewed, saved } = await stored
 
     // Another admin might have closed the report. Even after navigation, refresh the current session's badges.
     if (authSession !== getAuthSessionVersion()) return

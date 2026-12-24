@@ -93,7 +93,9 @@
         :updated-at="page.updatedAt"
         :editable="editable"
         :class-saving="saving"
-        @updated="showPage"
+        :show-latest="showLatest"
+        @reload="resource.reload"
+        @updated="showUnits"
         @lesson-created="openCreatedLesson"
         @notice="showToast"
       />
@@ -245,7 +247,9 @@ import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { classDetailsForm, classDetailsPayload } from '@/utils/classes'
 import { classThemeLabel } from '@/utils/classThemes'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { formatNumber } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
+import { versionedSave } from '@/utils/versionedSave'
 import '@/styles/class-authoring.css'
 
 const { t } = useLocalMessages({ adminClasses: adminClassesMessages })
@@ -291,8 +295,17 @@ const themeOptions = computed(() => {
 })
 
 let detailsBase: AdminClassPage | undefined
+/** Details saved from here, on a class that is otherwise as this page shows it: nothing unseen is published with them. */
+const detailsSave = versionedSave<AdminClassPage, string>(
+  () => adminClassesApi.classPage(classId.value!),
+  (stored, sent) =>
+    detailsSnapshotOf(stored) === sent &&
+    stored.status === page.value?.status &&
+    JSON.stringify(stored.units) === JSON.stringify(page.value.units),
+)
 const guardClass = useRecordGuard(classId, () => {
   detailsBase = undefined
+  detailsSave.reset()
   deletedTitle.value = null
   detailsConflict.value = false
   saving.value = false
@@ -315,8 +328,8 @@ watch(dialog, () => {
 const editable = computed(() => page.value !== null && page.value.status !== 'ARCHIVED')
 
 /**
- * "Study or exchange · 5 lessons"; a class without lessons yet shows its theme alone, and a draft not given a theme yet
- * says so (A3.47).
+ * "Study or exchange · 5 lessons · 12 learners joined"; a class without lessons yet shows its theme alone, and a draft not
+ * given a theme yet says so (A3.47). Nobody can join a draft.
  */
 const meta = computed(() => {
   const current = page.value
@@ -326,7 +339,15 @@ const meta = computed(() => {
     : current.status === 'DRAFT'
       ? t('adminClasses.page.noTheme')
       : null
-  return [theme, current.lessonCount ? t('common.lessonCount', current.lessonCount) : null].filter(Boolean).join(' · ')
+  return [
+    theme,
+    current.lessonCount ? t('common.lessonCount', current.lessonCount) : null,
+    current.status !== 'DRAFT'
+      ? t('adminClasses.page.learnersJoined', { count: formatNumber(current.learnersJoined) }, current.learnersJoined)
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 })
 
 const tabs = computed<RouteTab[]>(() => [
@@ -396,6 +417,29 @@ function showPage(next: AdminClassPage): void {
   resource.replace(next)
 }
 
+/** Units and lessons changed from the list below: what an earlier refusal said is settled. */
+function showUnits(next: AdminClassPage): void {
+  actionFailure.value = null
+  showPage(next)
+}
+
+/**
+ * After a refusal (409): another tab or admin has changed the class, so the page shows that version and says so. A dialog
+ * closes, because what it asked to confirm may no longer be true. False when the class is as this page shows it: the
+ * server had another reason, which it has named.
+ */
+async function showLatest(): Promise<boolean> {
+  const id = classId.value
+  if (id === null) return false
+  const isCurrent = guardClass()
+  const latest = await adminClassesApi.classPage(id).catch(() => null)
+  if (!latest || !isCurrent() || latest.updatedAt === page.value?.updatedAt) return false
+  showPage(latest)
+  dialog.value = null
+  actionFailure.value = { reason: null, fallback: () => t('adminClasses.page.changedElsewhere') }
+  return true
+}
+
 async function openCreatedLesson(lessonId: number): Promise<void> {
   const ownerClassId = classId.value
   if (ownerClassId === null) return
@@ -441,6 +485,8 @@ async function run(
     return isCurrent()
   } catch (reason) {
     if (!isCurrent()) return false
+    if (apiErrorStatus(reason) === 409 && !detailsConflict.value && (await showLatest())) return false
+    if (!isCurrent()) return false
     const failure = fromDialog && dialog.value !== null ? dialogFailure : actionFailure
     failure.value = { reason, fallback: () => t(errorKey) }
     return false
@@ -452,12 +498,15 @@ async function run(
 /** Keep the revision the form was filled from even when a separate unit or lesson refreshes the page. */
 async function writeDetails(id: number, isCurrent: () => boolean, expectedUpdatedAt?: string): Promise<void> {
   const submitted = detailsSnapshot.value
+  const payload = detailsPayload.value
   try {
-    const saved = await adminClassesApi.saveDetails(
-      id,
-      detailsPayload.value,
-      detailsBase?.detailsRevision ?? '',
-      expectedUpdatedAt,
+    const saved = await detailsSave.send(submitted, (own) =>
+      adminClassesApi.saveDetails(
+        id,
+        payload,
+        (own ?? detailsBase)?.detailsRevision ?? '',
+        expectedUpdatedAt && (own?.updatedAt ?? expectedUpdatedAt),
+      ),
     )
     if (isCurrent()) replaceFromDetailsSave(saved, detailsSnapshot.value === submitted)
   } catch (reason) {

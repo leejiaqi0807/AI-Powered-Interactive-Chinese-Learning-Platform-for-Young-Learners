@@ -38,6 +38,7 @@ import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.RewardRules;
 import com.example.aichinese.service.StoredFileDownload;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.learn.LearnerNotifications;
 
 import lombok.RequiredArgsConstructor;
 
@@ -62,6 +63,7 @@ public class StudentClassService {
     private final VideoProgressRepository videoProgressRepository;
     private final FileStorageService fileStorageService;
     private final OperationReceipts receipts;
+    private final LearnerNotifications learnerNotifications;
 
     // My classes and Find classes
 
@@ -160,6 +162,7 @@ public class StudentClassService {
             throw new ResponseStatusException(CONFLICT, "You joined this class again. Your new membership is unchanged.");
         }
         enrolmentRepository.delete(membership.existing());
+        learnerNotifications.classLeft(student.getUser(), classId);
     }
 
     // Class page

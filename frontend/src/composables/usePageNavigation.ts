@@ -139,6 +139,29 @@ window.addEventListener('vite:preloadError', ({ payload }) => {
   if (payload instanceof Error) failedPageLoads.add(payload)
 })
 
+function isFailedPageLoad(error: unknown): boolean {
+  return error instanceof Error && failedPageLoads.has(error)
+}
+
+/**
+ * The browser does not fetch code that failed to load a second time for the same document. Whoever tries the page again
+ * gets it as a fresh document, which can fetch what is missing. That needs a connection: without one, this page stays.
+ */
+export function reopenFailedPages(router: Router): void {
+  const failed = new Set<RouteLocationNormalized['name']>()
+  router.onError((error, to) => {
+    if (isFailedPageLoad(error)) failed.add(to.name)
+  })
+  const reopen = (to: RouteLocationNormalized) => {
+    if (!failed.has(to.name) || !navigator.onLine) return true
+    window.location.assign(router.resolve(to.fullPath).href)
+    // This document is on its way out: whoever waits for the page has nothing more to do.
+    return new Promise<boolean>(() => {})
+  }
+  // On entering a route: every page on screen that has a question or a save of its own has had its turn by then.
+  for (const route of router.getRoutes()) route.beforeEnter = [route.beforeEnter ?? [], reopen].flat()
+}
+
 /** A fresh document can fetch a failed route asset again after sign-in or sign-out has already taken effect. */
 export async function openSessionDestination(router: Router, target: RouteLocationRaw, replace = false): Promise<void> {
   const start = window.location.href
@@ -147,7 +170,7 @@ export async function openSessionDestination(router: Router, target: RouteLocati
     if (replace) await router.replace(target)
     else await router.push(target)
   } catch (error) {
-    if (!(error instanceof Error) || !failedPageLoads.has(error)) throw error
+    if (!isFailedPageLoad(error)) throw error
     if (window.location.href !== start || getAuthSessionVersion() !== sessionVersion) return
     const destination = new URL(router.resolve(target).href, start)
     if (destination.origin !== window.location.origin) throw error

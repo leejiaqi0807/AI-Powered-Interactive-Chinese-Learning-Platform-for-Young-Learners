@@ -30,13 +30,13 @@ export function supportsSpeechSynthesis(): boolean {
 }
 
 /**
- * An installed Mandarin voice, 'default' when the browser may load zh-CN on demand, or null if it cannot play
- * Mandarin. With only another Chinese voice installed, some browsers would silently substitute it for zh-CN.
+ * A Mandarin voice, 'default' while the browser has not listed any voice yet (it may still find one), or null if it
+ * cannot play Mandarin. A browser that lists only other voices would read Chinese with one of them: a Cantonese voice
+ * says something else, and an English one reports a start and an end without a sound.
  */
 export function mandarinVoice(): SpeechSynthesisVoice | 'default' | null {
   if (!supportsSpeechSynthesis()) return null
   let fallback: SpeechSynthesisVoice | null = null
-  let otherChinese = false
   let voices: SpeechSynthesisVoice[]
   try {
     voices = window.speechSynthesis.getVoices()
@@ -50,16 +50,14 @@ export function mandarinVoice(): SpeechSynthesisVoice | 'default' | null {
     if (explicitMandarin || regionalMandarin) {
       if (/-cn(?:-|$)/.test(tag)) return voice
       fallback ??= voice
-    } else if (/^(?:zh|yue)(?:-|$)/.test(tag)) {
-      otherChinese = true
     }
   }
-  return fallback ?? (otherChinese ? null : 'default')
+  return fallback ?? (voices.length ? null : 'default')
 }
 
 /**
- * Reads `text` aloud, cancelling earlier speech. Returns false for empty text, unavailable speech or a known Chinese
- * voice list without Mandarin. `onSpeaking` hears true on start and false at most once on end, failure or cancellation.
+ * Reads `text` aloud, cancelling earlier speech. Returns false for empty text, unavailable speech or a list of voices
+ * without Mandarin. `onSpeaking` hears true on start and false at most once on end, failure or cancellation.
  */
 export function speakChinese(text: string, slow = false, onSpeaking?: SpeechStateListener): boolean {
   if (!text.trim()) return false

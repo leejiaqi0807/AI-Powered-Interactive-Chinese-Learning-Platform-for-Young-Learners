@@ -20,7 +20,7 @@ public final class PracticeCheckResponses {
 
     /**
      * One scored check. A recording has {@code pronunciation}, its acoustic sub-scores and issues. {@code feedback} is
-     * the written comment and {@code tips} what to work on.
+     * the written comment and {@code tips} what to work on. {@code reported}: the student has reported this score.
      */
     public record Check(
             Long id,
@@ -32,7 +32,8 @@ public final class PracticeCheckResponses {
             String headline,
             String feedback,
             List<String> tips,
-            LocalDateTime checkedAt) {
+            LocalDateTime checkedAt,
+            boolean reported) {
 
         @Override
         public String toString() {
@@ -43,7 +44,8 @@ public final class PracticeCheckResponses {
                     + ", headline=" + redactLength(headline)
                     + ", feedback=" + redactLength(feedback)
                     + ", tips=" + sizeOrZero(tips)
-                    + ", checkedAt=" + checkedAt + "]";
+                    + ", checkedAt=" + checkedAt
+                    + ", reported=" + reported + "]";
         }
     }
 

@@ -28,9 +28,9 @@ export const studentHomeMessages = {
     } satisfies Record<PlanStatus, string>,
     adjustPlan: 'Adjust plan',
     behindDate:
-      'You’re 1 study day behind. You can review your study days in Progress or move your goal date to {date}. | You’re {count} study days behind. You can review your study days in Progress or move your goal date to {date}.',
+      'You missed your daily goal on 1 day this week. You can review your study days in Progress or move your goal date to {date}. | You missed your daily goal on {count} days this week. You can review your study days in Progress or move your goal date to {date}.',
     behindNoDate:
-      'You’re 1 study day behind. See your study days in Progress. | You’re {count} study days behind. See your study days in Progress.',
+      'You missed your daily goal on 1 day this week. See your study days in Progress. | You missed your daily goal on {count} days this week. See your study days in Progress.',
     behindPlanDate:
       'You’re behind your plan. You can review your study days in Progress or move your goal date to {date}.',
     behindPlanNoDate: 'You’re behind your plan. See your study days in Progress.',
@@ -115,8 +115,9 @@ export const studentHomeMessages = {
     } satisfies Record<PlanStatus, string>,
     adjustPlan: 'Laraskan pelan',
     behindDate:
-      'Anda ketinggalan {count} hari belajar. Semak hari belajar anda di Kemajuan atau alihkan tarikh matlamat anda ke {date}.',
-    behindNoDate: 'Anda ketinggalan {count} hari belajar. Semak hari belajar anda di Kemajuan.',
+      'Anda tidak mencapai matlamat harian pada {count} hari minggu ini. Semak hari belajar anda di Kemajuan atau alihkan tarikh matlamat anda ke {date}.',
+    behindNoDate:
+      'Anda tidak mencapai matlamat harian pada {count} hari minggu ini. Semak hari belajar anda di Kemajuan.',
     behindPlanDate:
       'Anda ketinggalan daripada pelan. Semak hari belajar anda di Kemajuan atau alihkan tarikh matlamat anda ke {date}.',
     behindPlanNoDate: 'Anda ketinggalan daripada pelan. Semak hari belajar anda di Kemajuan.',
@@ -199,8 +200,8 @@ export const studentHomeMessages = {
       NO_LESSONS: planSummaryMessages['zh-CN'].status.NO_LESSONS,
     } satisfies Record<PlanStatus, string>,
     adjustPlan: '调整计划',
-    behindDate: '你落后了 {count} 个学习日。你可以在学习进度中查看学习记录，也可以把目标日期改到 {date}。',
-    behindNoDate: '你落后了 {count} 个学习日。你可以在学习进度中查看学习记录。',
+    behindDate: '本周你有 {count} 天没有达到每日目标。你可以在学习进度中查看学习记录，也可以把目标日期改到 {date}。',
+    behindNoDate: '本周你有 {count} 天没有达到每日目标。你可以在学习进度中查看学习记录。',
     behindPlanDate: '你落后于计划。你可以在学习进度中查看学习记录，也可以把目标日期改到 {date}。',
     behindPlanNoDate: '你落后于计划。你可以在学习进度中查看学习记录。',
     ended: '你的目标日期已经过了。选一个新日期或新目标，计划会从你现在的进度继续。',

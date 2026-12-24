@@ -54,7 +54,7 @@ const en = {
   'admin-notifications': 'Notifications',
   'admin-account': 'Account',
   unauthorized: 'No access',
-  maintenance: 'Maintenance',
+  maintenance: 'Temporarily unavailable',
   'not-found': 'Page not found',
 }
 
@@ -110,7 +110,7 @@ const ms: Record<PageTitleKey, string> = {
   'admin-notifications': 'Pemberitahuan',
   'admin-account': 'Akaun',
   unauthorized: 'Tiada akses',
-  maintenance: 'Penyelenggaraan',
+  maintenance: 'Tidak tersedia buat sementara waktu',
   'not-found': 'Halaman tidak dijumpai',
 }
 
@@ -164,7 +164,7 @@ const zhCN: Record<PageTitleKey, string> = {
   'admin-notifications': '通知',
   'admin-account': '账号',
   unauthorized: '无权访问',
-  maintenance: '系统维护',
+  maintenance: '暂时无法使用',
   'not-found': '页面未找到',
 }
 

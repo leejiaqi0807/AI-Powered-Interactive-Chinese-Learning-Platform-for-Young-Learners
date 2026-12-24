@@ -197,4 +197,18 @@ test('Tracing keeps the first character and requires the second one before compl
   await page.getByTestId('practise-again').click()
   await expect(page.getByTestId('stroke-count')).toContainText('Character 1 of 2')
   await expect(done).toBeDisabled()
+
+  // Whoever reaches the pad with the keyboard reads beside it which keys draw.
+  const keys = tools.locator('.tracing-keys')
+  await expect(keys).toBeHidden()
+  await canvas.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(canvas).toBeFocused()
+  await expect(keys).toBeVisible()
+  await expect(keys).toContainText('Space or Enter starts or ends a stroke')
+  for (const key of ['Space', 'ArrowDown', 'ArrowDown', 'Space']) await page.keyboard.press(key)
+  await expect(page.getByTestId('stroke-count')).toContainText('1 of 4 strokes')
+  await page.keyboard.press('Tab')
+  await expect(keys).toBeHidden()
 })

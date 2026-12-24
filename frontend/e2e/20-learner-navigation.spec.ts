@@ -25,6 +25,16 @@ test('a temporary session rate limit preserves the signed-in learner and the exa
 test('a historical wrong answer carries its question into Ask without submitting it', async ({ page }) => {
   await signInAmira(page, '/student/quiz/1/attempts/8')
   await expect(page.getByTestId('quiz-result')).toContainText('60%')
+  await expect(page.locator('.quiz-review-item').first()).toBeVisible()
+  // The demo runs without an AI provider. Nothing leads to a question box that is closed.
+  await expect(page.locator('.quiz-review-ask')).toHaveCount(0)
+  await page.route('**/api/v1/ai/status', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.data.features.CHAT_TUTOR = true
+    await route.fulfill({ response, json: body })
+  })
+  await page.reload()
   const ask = page.locator('.quiz-review-ask').first()
   const prompt = new URL((await ask.getAttribute('href'))!, page.url()).searchParams.get('q')
   expect(prompt).toBeTruthy()

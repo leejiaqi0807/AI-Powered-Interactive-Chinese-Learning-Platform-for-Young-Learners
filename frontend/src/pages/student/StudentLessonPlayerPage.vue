@@ -79,6 +79,16 @@
         </RouterLink>
       </template>
       <template #end>
+        <!-- The review XP this run missed can be earned at once. -->
+        <button
+          v-if="result.dailyReview?.outcome === 'OPEN'"
+          class="btn btn-secondary btn-lg"
+          type="button"
+          data-testid="lesson-review-again"
+          @click="tryAgain"
+        >
+          {{ t('learn.tryAgain') }}
+        </button>
         <button
           class="btn btn-lg"
           :class="result.passed ? 'btn-primary' : 'btn-secondary'"
@@ -202,7 +212,7 @@ import { finishedLessonState } from './finishedLesson'
  * learner is stuck), the verdict straight after each answer (checked on the server), a last ungraded step to say a
  * phrase from the lesson aloud, and then the completion moment: the seal, the XP earned and accuracy, the streak, what
  * unlocked and any new badge. Continue goes back to the map and Open Revision to the missed questions, through the
- * rank-up dialog when the lesson passed a rank.
+ * rank-up dialog when the lesson passed a rank. Try again starts the lesson anew while its daily review can be earned.
  */
 const route = useRoute()
 const { t } = useLocalMessages({ learn: learnBundle })

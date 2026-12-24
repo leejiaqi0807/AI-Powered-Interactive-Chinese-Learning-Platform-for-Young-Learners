@@ -53,7 +53,28 @@ class TransactionalEmailDispatcherTests {
         Sent sent = delivered(dispatcher -> dispatcher.enqueuePasswordReset(recipient(language), LINK));
 
         assertThat(sent.subject()).isEqualTo("Password reset request");
-        assertThat(sent.body()).startsWith("We received a request to reset the password for your account.");
+        assertThat(sent.body()).startsWith("We received a request to reset the password for your MandarinSpark account.");
+    }
+
+    /** The sender has no name by default: a mail about "your account" that does not name the service looks forged. */
+    @ParameterizedTest
+    @ValueSource(strings = { "en", "ms", "zh-CN" })
+    void everyEmailNamesMandarinSpark(String language) {
+        User user = recipient(language);
+        List<Consumer<TransactionalEmailDispatcher>> accountMails = List.of(
+                dispatcher -> dispatcher.enqueuePasswordReset(user, LINK),
+                dispatcher -> dispatcher.enqueueEmailChangeConfirmation(user, "new@example.com", LINK),
+                dispatcher -> dispatcher.enqueueSignupConfirmation(user, LINK),
+                dispatcher -> dispatcher.enqueueAdminInvite("new.admin@example.com", user, LINK),
+                dispatcher -> dispatcher.enqueueReviewQueueDigest(user,
+                        List.of(new WaitingQueue(ReviewQueue.AI_REPORTS, 1, LINK))));
+        assertThat(accountMails).allSatisfy(mail -> assertThat(delivered(mail).body()).contains("MandarinSpark"));
+
+        var dispatcher = new TransactionalEmailDispatcher(mock(ApplicationEventPublisher.class),
+                (recipient, header, text) -> true, TEXTS);
+        assertThat(List.of(true, false)).allSatisfy(learner -> assertThat(
+                dispatcher.supportReply(EMAIL, language, 1042, "Subject", "Reply", LINK, learner).body())
+                .contains("MandarinSpark"));
     }
 
     /** The link goes to the new address, in the language of the account that asked. */

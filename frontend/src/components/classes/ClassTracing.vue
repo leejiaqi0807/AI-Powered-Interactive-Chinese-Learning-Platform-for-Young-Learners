@@ -24,6 +24,7 @@
         <span v-for="(character, position) in traced" :key="position" class="type-caption class-tracing-done">
           {{ t('classPlayer.tracing.traced', { character }) }}<IconGlyph name="check" :size="12" />
         </span>
+        <span class="field-hint tracing-keys" aria-hidden="true">{{ t('tracingPad.keyboard') }}</span>
       </div>
       <div class="class-tracing-pad">
         <TracingPad

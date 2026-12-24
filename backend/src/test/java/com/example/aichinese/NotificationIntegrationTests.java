@@ -2,6 +2,7 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.ConcurrentTransactions.readCommitted;
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
+import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.MAX_PAGE_SIZE;
@@ -104,6 +105,53 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         });
         assertThat(lookedUp.get()).isEqualTo(commit);
         assertThat(notificationsOf(email)).hasSize(commit ? 1 : 0);
+    }
+
+    /** Two lessons published at the same moment tell the same learners: neither delivery may lock the other one out. */
+    @Test
+    void noticesAboutTwoRecordsAreDeliveredAtTheSameTime() throws Exception {
+        String email = uniqueEmail("notices-at-once");
+        api.registerStudentAccount(email);
+        User learner = user(email);
+        withPausedOperation(
+                pause -> withAfterMethod(notificationRepository, "deleteUnread", pause,
+                        () -> notificationService.safeCreateNotification(learner, lessonNotice(Long.MAX_VALUE))),
+                () -> notificationService.safeCreateNotification(learner, lessonNotice(Long.MAX_VALUE - 1)));
+        assertThat(notificationsOf(email)).hasSize(2);
+    }
+
+    private static Notification lessonNotice(long lessonId) {
+        return NotificationService.draft(NotificationType.LESSON_UPDATED, "New lesson", "New material.", "LESSON", lessonId, null);
+    }
+
+    /** A lesson edited twice is one thing to look at: the bell counts it once, until the learner has read of it. */
+    @Test
+    void aRepeatedNoticeReplacesTheUnreadOneAboutTheSameRecord() throws Exception {
+        String email = uniqueEmail("notice-repeated");
+        String token = api.registerStudent(email);
+        User learner = user(email);
+        Supplier<Notification> aboutLesson = () -> NotificationService.draft(NotificationType.LESSON_UPDATED,
+                "Lesson updated", "New material.", "LESSON", 71L, "/student/classes/7/lessons/71");
+        Runnable broadcast = () -> notificationService.safeCreateNotifications(
+                (afterId, slice) -> afterId < learner.getId() ? List.of(learner.getId()) : List.of(), aboutLesson, "LESSON:71");
+        broadcast.run();
+        broadcast.run();
+        notificationService.safeCreateNotification(learner, aboutLesson.get());
+        assertThat(notificationsOf(email)).hasSize(1);
+
+        // News about another record, or of another kind, stays beside it.
+        notificationService.safeCreateNotification(learner, NotificationService.draft(NotificationType.LESSON_UPDATED,
+                "Lesson updated", "New material.", "LESSON", 72L, "/student/classes/7/lessons/72"));
+        notificationService.safeCreateNotification(learner, NotificationService.draft(NotificationType.LESSON_UPDATED,
+                "New lesson", "It was added.", "LESSON", 71L, "/student/classes/7/lessons/71"));
+        assertThat(notificationsOf(email)).hasSize(3);
+
+        // What was read is history: the next edit is news again.
+        mockMvc.perform(api.authPatch(NOTIFICATIONS + "/read-all", token)).andExpect(status().isOk());
+        broadcast.run();
+        assertThat(notificationsOf(email)).hasSize(4);
+        mockMvc.perform(api.authGet(NOTIFICATIONS + "/unread-count", token))
+                .andExpect(jsonPath("$.data.unreadCount").value(1));
     }
 
     @Test
@@ -254,7 +302,7 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
 
         Long reportId = aiResponseReportService.createReport(learner, new CreateAiResponseReportRequest(
-                null, null, "HINT", "INCORRECT_CONTENT", "Tone looks wrong.", "What is ma?", "Tone 2."), null).id();
+                null, null, null, "HINT", "INCORRECT_CONTENT", "Tone looks wrong.", "What is ma?", "Tone 2."), null).id();
         var createdSupport = supportService.create(learner, new CreateSupportRequest(
                 SupportTopic.LEARNING, "Audio button stuck", "Cannot replay audio."), null);
         Long requestId = supportRequestId(createdSupport.number());

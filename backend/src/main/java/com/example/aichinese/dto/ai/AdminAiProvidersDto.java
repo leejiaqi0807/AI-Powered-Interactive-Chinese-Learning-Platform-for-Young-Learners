@@ -98,7 +98,7 @@ public final class AdminAiProvidersDto {
 
     /**
      * The outcome of "Test connection". {@code message} is one fixed English sentence (translated by the page);
-     * {@code detail} is the technical summary when the provider did not answer (such as "Provider answered with HTTP
+     * {@code detail} is the technical summary when the provider gave no usable answer (such as "Provider answered with HTTP
      * 401."), shown untranslated, otherwise null. Never a secret or the provider's own words.
      */
     public record TestResponse(boolean ok, String message, String detail) {

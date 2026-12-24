@@ -35,6 +35,9 @@
     <template v-if="unit" #footer>
       <!-- By the buttons, not on the page under the drawer's scrim, nor below a long list. -->
       <p v-if="actionError" class="field-error" role="alert">{{ actionError }}</p>
+      <p class="overlay-done" role="status">
+        {{ changed ? t(`adminLearning.${changed}`, { title: unitTitle }) : '' }}
+      </p>
       <button class="btn btn-secondary" type="button" :disabled="busy" @click="emit('close')">
         {{ t('common.close') }}
       </button>
@@ -56,7 +59,7 @@
         :disabled="busy"
         :aria-busy="busy || undefined"
         data-testid="unit-publish"
-        @click="changeStatus(true)"
+        @click="confirming = true"
       >
         {{ t('adminLearning.publish') }}
       </button>
@@ -65,18 +68,18 @@
 
   <ConfirmDialog
     :open="confirming"
-    :title="t('adminLearning.unpublishUnitTitle', { title: unitTitle })"
-    :message="t('adminLearning.unpublishUnitMessage')"
-    :confirm-label="t('adminLearning.unpublishUnit')"
-    :cancel-label="t('adminLearning.keepPublished')"
+    :title="t(published ? 'adminLearning.unpublishUnitTitle' : 'adminLearning.publishUnitTitle', { title: unitTitle })"
+    :message="t(published ? 'adminLearning.unpublishUnitMessage' : 'adminLearning.publishUnitMessage')"
+    :confirm-label="t(published ? 'adminLearning.unpublishUnit' : 'adminLearning.publishUnit')"
+    :cancel-label="t(published ? 'adminLearning.keepPublished' : 'adminLearning.keepDraft')"
     :busy="busy"
-    @confirm="changeStatus(false)"
+    @confirm="changeStatus(!published)"
     @cancel="confirming = false"
   />
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 
 import { adminLearningApi } from '@/api/learn'
 import AppOverlay from '@/components/common/AppOverlay.vue'
@@ -95,13 +98,14 @@ import { unitDrawerMeta } from './unitLessons'
 
 /**
  * One unit of the admin Learning path, in a drawer (A4.02): its stops in order (kind, minutes, XP), whether learners see
- * it, and publish / unpublish (unpublishing asks first: learners lose the unit from their path); a change that fails says
- * so in the drawer. The page mounts it for one opening, so it reads its unit once.
+ * it, and publish / unpublish. Both ask first: a new unit comes before the next lesson of the learners who are further
+ * on, and one that is unpublished leaves everyone's path. The drawer stays open and says what a change did or why it
+ * failed. The page mounts it for one opening, so it reads its unit once.
  */
 const props = defineProps<{ unitId: number }>()
 const emit = defineEmits<{
   close: []
-  changed: [message: string]
+  changed: []
   stale: []
 }>()
 
@@ -113,6 +117,8 @@ const detail = useResource(() => adminLearningApi.unit(props.unitId))
 const busy = ref(false)
 const confirming = ref(false)
 const { failure: actionFailure, error: actionError } = useRequestFailure()
+/** What the last change did (its message). */
+const changed = ref<'unitPublished' | 'unitUnpublished' | null>(null)
 
 const unit = computed(() => detail.data.value?.unit ?? null)
 const published = computed(() => unit.value?.status === 'PUBLISHED')
@@ -160,12 +166,16 @@ async function changeStatus(publish: boolean): Promise<void> {
   busy.value = true
   const isStale = guardRequest()
   actionFailure.value = null
+  changed.value = null
   try {
     const updated = await adminLearningApi.setUnitPublished(props.unitId, publish, unit.value.updatedAt)
     if (isStale()) return
     detail.replace(updated)
-    const title = unitTitle.value
-    emit('changed', t(publish ? 'adminLearning.unitPublished' : 'adminLearning.unitUnpublished', { title }))
+    emit('changed')
+    // The drawer is inert under its confirmation, and an inert live region is not announced.
+    confirming.value = false
+    await nextTick()
+    changed.value = publish ? 'unitPublished' : 'unitUnpublished'
   } catch (reason) {
     if (isStale()) return
     actionFailure.value = { reason, fallback: () => t('adminLearning.saveFailed') }

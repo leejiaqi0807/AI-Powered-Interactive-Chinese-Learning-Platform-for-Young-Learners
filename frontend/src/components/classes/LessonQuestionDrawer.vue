@@ -59,7 +59,11 @@
           maxlength="1000"
           required
           :disabled="busy"
+          :aria-describedby="type === 'REARRANGE_SENTENCE' ? `${formId}-order-hint` : undefined"
         />
+        <p v-if="type === 'REARRANGE_SENTENCE'" :id="`${formId}-order-hint`" class="field-hint">
+          {{ t('lessonEditor.question.orderHint') }}
+        </p>
       </div>
       <div v-else class="lesson-rows-set" role="group" :aria-labelledby="`${formId}-options`">
         <div class="lesson-rows-head">

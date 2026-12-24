@@ -21,22 +21,23 @@ import jakarta.persistence.LockModeType;
 
 public interface SupportRequestRepository extends JpaRepository<SupportRequest, Long> {
 
+    /** What deleting an account removes: the requests sent while signed in to it. */
+    @Query("select r.id from SupportRequest r where r.requester.id = :userId")
+    List<Long> findIdsByRequesterId(@Param("userId") Long userId);
+
     /**
-     * What deleting a verified account removes: its own requests and the ones sent from its address through the public
-     * Help page. Addresses are stored in lowercase ({@code email}: the account's address); the indexed comparison finds
-     * candidates, then the binary comparison checks the exact mailbox spelling (accents included).
+     * What else it removes: the requests sent through the public Help page from an address the account confirmed, until
+     * it gave the address up ({@code until} is null for the address it still has). Addresses are stored in lowercase;
+     * the indexed comparison finds candidates, then the binary comparison checks the exact mailbox spelling (accents
+     * included).
      */
     @Query("""
             select r.id from SupportRequest r
-            where r.requester.id = :userId or (r.requester is null and r.requesterEmail = :email
-                and collate(r.requesterEmail as utf8mb4_0900_bin) = :email)
-            order by r.id asc
+            where r.requester is null and r.requesterEmail = :email
+                and collate(r.requesterEmail as utf8mb4_0900_bin) = :email
+                and (:until is null or r.createdAt < :until)
             """)
-    List<Long> findIdsSentBy(@Param("userId") Long userId, @Param("email") String email);
-
-    /** What deleting an unverified account removes: only requests created directly by the signed-in account. */
-    @Query("select r.id from SupportRequest r where r.requester.id = :userId order by r.id asc")
-    List<Long> findIdsByRequesterId(@Param("userId") Long userId);
+    List<Long> findVisitorIdsSentFrom(@Param("email") String email, @Param("until") LocalDateTime until);
 
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("select r.id from SupportRequest r where r.id = :id")
@@ -49,9 +50,9 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
 
     Optional<SupportRequest> findByRequesterIdAndNumber(Long requesterId, int number);
 
-    /** The requests of one status left longest without a change (the dashboard's short list). */
+    /** The open requests whose requesters have waited longest (the dashboard's short list). */
     @EntityGraph(attributePaths = { "requester" })
-    List<SupportRequest> findByStatusOrderByUpdatedAtAscIdAsc(SupportRequestStatus status, Pageable pageable);
+    List<SupportRequest> findByStatusOrderByWaitingSinceAscIdAsc(SupportRequestStatus status, Pageable pageable);
 
     /** A literal search: the request's number, its subject, or who sent it. A null {@code keyword} matches all. */
     String SEARCH = """

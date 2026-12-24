@@ -22,7 +22,9 @@ public record PlatformProperties(String defaultTimeZone) {
         try {
             return ZoneId.of(normalized).getId();
         } catch (DateTimeException exception) {
-            throw new IllegalArgumentException("APP_DEFAULT_TIME_ZONE must be a valid IANA time zone.", exception);
+            // Without the cause: the failed start prints the innermost message, and this one names the setting.
+            throw new IllegalArgumentException(
+                    "APP_DEFAULT_TIME_ZONE must be a valid IANA time zone, not \"" + normalized + "\".");
         }
     }
 }

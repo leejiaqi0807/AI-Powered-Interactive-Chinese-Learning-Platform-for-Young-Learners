@@ -6,8 +6,9 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -20,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.learn.AdminPracticeSetDetailResponse;
-import com.example.aichinese.dto.learn.PracticeItemDto;
+import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
@@ -35,8 +36,8 @@ import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.account.CurrentAccount;
+import com.example.aichinese.service.learn.PracticeCatalog.Item;
 import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
-import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -62,7 +63,7 @@ public class PracticeLibraryService {
     private static final String UNPUBLISH_ACTION = "PRACTICE_SET_UNPUBLISH";
     private static final String ARCHIVE_ACTION = "PRACTICE_SET_ARCHIVE";
     private static final String RESTORE_ACTION = "PRACTICE_SET_RESTORE";
-    /** A set published and unpublished within this time was published by mistake. */
+    /** A set taken back within this time was published by mistake. */
     private static final Duration SLIP = Duration.ofHours(1);
     private static final Set<String> STATUS_ACTIONS = Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION, RESTORE_ACTION);
 
@@ -101,7 +102,7 @@ public class PracticeLibraryService {
     private AdminPracticeSetDetailResponse createDraft(SecurityUserDetails admin, User author, PracticeType type,
             PracticeSetRequest request) {
         PracticeActivityContent set = catalog.create(type, request, author);
-        audit(admin, CREATE_ACTION, type, set, "Admin created the practice set \"" + set.getTitle() + "\" as a draft.");
+        audit(admin, CREATE_ACTION, type, set, "Admin created a " + kindOf(type) + " as a draft.");
         return toDetail(type, set);
     }
 
@@ -121,48 +122,74 @@ public class PracticeLibraryService {
         if (expectedRevision != null && !expectedRevision.equals(revision(type, set, current))) {
             throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
         }
+        // Read now: the edit writes to the same rows.
+        Map<String, GradableItem> before = questions(type, content);
         catalog.update(set, edited);
         entityManager.flush();
-        clearCorrectedMistakes(type, set, content, catalog.content(set));
+        correctWaitingMistakes(type, set, before, questions(type, catalog.content(set)));
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
-            audit(admin, UPDATE_ACTION, type, set,
-                    "Admin edited the published practice set \"" + set.getTitle() + "\".");
+            audit(admin, UPDATE_ACTION, type, set, "Admin edited a published " + kindOf(type) + ".");
         }
         return toDetail(type, set);
     }
 
+    /** The items as Revision asks them, by key; characters to trace are not asked there. */
+    private static Map<String, GradableItem> questions(PracticeType type, SetContent content) {
+        Map<String, GradableItem> questions = new LinkedHashMap<>();
+        for (Item item : content.items()) {
+            GradableItem question = type == PracticeType.FLASHCARDS
+                    ? PracticeCatalog.flashcardQuestion(content, item) : item.gradable();
+            if (question != null) {
+                questions.put(item.key(), question);
+            }
+        }
+        return questions;
+    }
+
     /**
-     * Another answer to the same question corrects it. A learner's waiting mistake holds the old answer and could only
-     * be cleared by repeating it, so it leaves the Revision list (without XP). Items replaced by other questions keep
-     * theirs, and so do those whose old answer is still accepted (a full stop added, tiles split differently).
+     * Brings an edit to the learners who have an item of the set on their Revision list. An item that is still the same
+     * exercise is asked as it is now: a tone mark, a wrong answer that was right as well or the explanation was put right.
+     * One whose question or answer was put right could only be cleared by repeating what was wrong, so it leaves the list
+     * (without XP). An item that was taken out or replaced altogether stays as the learner missed it.
      */
-    private void clearCorrectedMistakes(PracticeType type, PracticeActivityContent set, SetContent before, SetContent after) {
-        Map<Object, List<String>> answers = after.items().stream().collect(Collectors.groupingBy(
-                item -> question(type, item.data()), Collectors.mapping(PracticeLibraryService::answer, Collectors.toList())));
-        List<String> corrected = before.items().stream()
-                .filter(item -> {
-                    List<String> now = answers.get(question(type, item.data()));
-                    return now != null && now.stream().noneMatch(answer -> LearnAnswers.matches(answer, answer(item)));
-                })
-                .map(item -> PracticeService.mistakeRef(type, set, item)).toList();
+    private void correctWaitingMistakes(
+            PracticeType type, PracticeActivityContent set, Map<String, GradableItem> before, Map<String, GradableItem> after) {
+        List<GradableItem> added = after.keySet().stream().filter(key -> !before.containsKey(key)).map(after::get).toList();
+        List<String> corrected = new ArrayList<>();
+        before.forEach((key, old) -> {
+            String itemRef = PracticeService.mistakeRef(type, set, key);
+            GradableItem now = after.get(key);
+            if (now == null) {
+                if (added.stream().anyMatch(item -> corrects(type, item, old))) {
+                    corrected.add(itemRef);
+                }
+            } else if (!now.equals(old)) {
+                mistakeRepository.refreshWaiting(itemRef, now.prompt(), now.hanzi(), now.pinyin(), now.meaning(), now.audioText(),
+                        now.choicesJson(), now.answer(), now.explanation(), clock.serverNow());
+            }
+        });
         if (!corrected.isEmpty()) {
             mistakeRepository.clearWaiting(corrected, clock.serverNow());
         }
     }
 
-    /** The meaning is the answer of the activities that aren't checked (Flashcards). */
-    private static String answer(PracticeCatalog.Item item) {
-        GradableItem gradable = item.gradable();
-        return gradable == null ? item.data().meaning() : gradable.answer();
+    /**
+     * Another answer to the same question, or another question with the same answer (a misspelt word on a card). In a
+     * listening question the word can be in the audio, the wording and the answers at once: one part that stayed is enough.
+     */
+    private static boolean corrects(PracticeType type, GradableItem item, GradableItem old) {
+        boolean sameAnswer = item.isCorrect(old.answer());
+        return switch (type) {
+            case LISTENING -> sameAnswer || LearnAnswers.matches(item.audioText(), old.audioText())
+                    || LearnAnswers.matches(item.prompt(), old.prompt()) || wrongAnswers(item).equals(wrongAnswers(old));
+            case DRAG_DROP, TYPING -> LearnAnswers.matches(item.meaning(), old.meaning()) != sameAnswer;
+            case FLASHCARDS, MATCHING, TRACING -> LearnAnswers.matches(item.hanzi(), old.hanzi()) != sameAnswer;
+        };
     }
 
-    /** What the learner is asked, without the answer. */
-    private static Object question(PracticeType type, PracticeItemDto item) {
-        return switch (type) {
-            case LISTENING -> Arrays.asList(item.audioText(), item.prompt());
-            case DRAG_DROP, TYPING -> TextUtils.normalizeAnswerText(item.meaning());
-            case FLASHCARDS, MATCHING, TRACING -> TextUtils.normalizeAnswerText(item.hanzi());
-        };
+    private static Set<String> wrongAnswers(GradableItem question) {
+        return question.options().stream().map(ChoiceOptionDto::text).filter(text -> !question.isCorrect(text))
+                .map(LearnAnswers::normalize).collect(Collectors.toSet());
     }
 
     public AdminPracticeSetDetailResponse publish(SecurityUserDetails admin, PracticeType type, Long id,
@@ -174,9 +201,14 @@ public class PracticeLibraryService {
         if (set.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Restore this set instead of publishing it.");
         }
-        boolean firstPublication = !hasBeenLive(type, id);
+        return publishAndAnnounce(admin, type, set, "published");
+    }
+
+    private AdminPracticeSetDetailResponse publishAndAnnounce(
+            SecurityUserDetails admin, PracticeType type, PracticeActivityContent set, String verb) {
+        boolean firstPublication = !hasBeenLive(type, set.getId());
         AdminPracticeSetDetailResponse published =
-                changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "published");
+                changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, verb);
         if (firstPublication) {
             learnerNotifications.newPracticeSet(type, set);
         }
@@ -196,34 +228,31 @@ public class PracticeLibraryService {
         AdminPracticeSetDetailResponse draft =
                 changeStatus(admin, type, set, ContentStatus.DRAFT, UNPUBLISH_ACTION, "unpublished");
         if (!hasBeenLive(type, id)) {
-            learnerNotifications.newPracticeSetUndone(type, id);
+            learnerNotifications.practiceSetWithdrawn(type, id);
         }
         return draft;
     }
 
     /**
      * Whether learners could play the set before. Delivery records can disappear with a learner's account, so the audit
-     * log says: a set made here was live once it was published, unless that was taken back within the hour; a seeded
-     * one, without a creation entry, when anything has happened to it.
+     * log says: a set made here was live once it was published, unless it was unpublished or archived within the hour; a
+     * seeded one, without a creation entry, when anything has happened to it.
      */
     private boolean hasBeenLive(PracticeType type, Long id) {
         if (recentActions(type, id, Set.of(CREATE_ACTION), 1).isEmpty()) {
             return !recentStatusChanges(type, id, 1).isEmpty();
         }
-        // Newest first, so every publication that was taken back follows the entry that did it.
-        List<AuditLog> changes = auditLogRepository.findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
-                type.referenceType(), id, Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION), Pageable.unpaged());
-        for (int index = 0; index < changes.size(); index += 2) {
-            if (index + 1 == changes.size() || !tookBack(changes.get(index), changes.get(index + 1))) {
+        // Newest first, so every publication follows the entry that ended it.
+        AuditLog ended = null;
+        for (AuditLog change : auditLogRepository.findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
+                type.referenceType(), id, Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION), Pageable.unpaged())) {
+            if (PUBLISH_ACTION.equals(change.getActionType())
+                    && (ended == null || !ended.getCreatedAt().isBefore(change.getCreatedAt().plus(SLIP)))) {
                 return true;
             }
+            ended = change;
         }
         return false;
-    }
-
-    private static boolean tookBack(AuditLog unpublished, AuditLog published) {
-        return UNPUBLISH_ACTION.equals(unpublished.getActionType()) && PUBLISH_ACTION.equals(published.getActionType())
-                && unpublished.getCreatedAt().isBefore(published.getCreatedAt().plus(SLIP));
     }
 
     /** Archives a published set, or a draft the team no longer needs (it never has to go live for that). */
@@ -233,7 +262,10 @@ public class PracticeLibraryService {
         if (set.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "This set is already archived.");
         }
-        return changeStatus(admin, type, set, ContentStatus.ARCHIVED, ARCHIVE_ACTION, "archived");
+        AdminPracticeSetDetailResponse archived =
+                changeStatus(admin, type, set, ContentStatus.ARCHIVED, ARCHIVE_ACTION, "archived");
+        learnerNotifications.practiceSetWithdrawn(type, id);
+        return archived;
     }
 
     private List<String> recentStatusChanges(PracticeType type, Long id, int count) {
@@ -253,7 +285,8 @@ public class PracticeLibraryService {
 
     /**
      * The Undo of Archive: the set goes back to what it was before (published, or a draft), unlike Restore, which
-     * always makes a draft. Published again, it is audited as published; learners are not told of it again.
+     * always makes a draft. Published again, it is audited as published; learners are not told of it again, unless it
+     * was archived within the hour of its first publication, which took that and its announcement back.
      */
     public AdminPracticeSetDetailResponse unarchive(SecurityUserDetails admin, PracticeType type, Long id,
             Instant expectedUpdatedAt) {
@@ -262,9 +295,10 @@ public class PracticeLibraryService {
         // a set made here was still a draft, and a seeded one was published.
         List<String> recent = recentActions(type, id,
                 Set.of(CREATE_ACTION, PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION, RESTORE_ACTION), 2);
-        return recent.size() > 1 && !PUBLISH_ACTION.equals(recent.get(1))
-                ? changeStatus(admin, type, set, ContentStatus.DRAFT, RESTORE_ACTION, "undid the archiving of")
-                : changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "undid the archiving of");
+        if (recent.size() > 1 && !PUBLISH_ACTION.equals(recent.get(1))) {
+            return changeStatus(admin, type, set, ContentStatus.DRAFT, RESTORE_ACTION, "undid the archiving of");
+        }
+        return publishAndAnnounce(admin, type, set, "undid the archiving of");
     }
 
     private PracticeActivityContent requireArchived(PracticeType type, Long id, Instant expectedUpdatedAt) {
@@ -294,8 +328,13 @@ public class PracticeLibraryService {
             String verb) {
         set.setContentStatus(target);
         entityManager.flush();
-        audit(admin, action, type, set, "Admin " + verb + " the practice set \"" + set.getTitle() + "\".");
+        audit(admin, action, type, set, "Admin " + verb + " a " + kindOf(type) + ".");
         return toDetail(type, set);
+    }
+
+    /** "drag & drop set": sets of two types can share a title, which is all an entry's target says. */
+    private static String kindOf(PracticeType type) {
+        return type.name().toLowerCase(Locale.ROOT).replace("_", " & ") + " set";
     }
 
     private void audit(SecurityUserDetails admin, String action, PracticeType type, PracticeActivityContent set,

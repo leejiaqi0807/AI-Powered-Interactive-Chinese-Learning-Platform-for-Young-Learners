@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   axiosHttpError,
@@ -111,11 +111,18 @@ describe('class API wrappers', () => {
   it('downloads an uploaded lesson video blob, stripping /api/v1 and forwarding timeout and abort signal', async () => {
     const controller = new AbortController()
     const payload = new Blob(['mp4-bytes'], { type: 'video/mp4' })
-    const calls = installAxiosCapture((config) => axiosResponse(config, 200, payload))
+    const calls = installAxiosCapture((config) => {
+      config.onDownloadProgress?.({ loaded: 71, total: 200, bytes: 71, lengthComputable: true })
+      // Without a length there is nothing to compare with.
+      config.onDownloadProgress?.({ loaded: 90, bytes: 19, lengthComputable: false })
+      return axiosResponse(config, 200, payload)
+    })
 
-    const blob = await videoBlob('/api/v1/students/classes/lessons/11/video', controller.signal)
+    const onProgress = vi.fn()
+    const blob = await videoBlob('/api/v1/students/classes/lessons/11/video', controller.signal, onProgress)
 
     expect(blob).toBe(payload)
+    expect(onProgress).toHaveBeenCalledExactlyOnceWith(35)
     expect(calls).toMatchObject([
       {
         url: '/students/classes/lessons/11/video',

@@ -67,7 +67,7 @@ class DtoToStringRedactionTests {
     void supportDetailAndSummaryHideRequesterIdentitySubjectAndAttachmentFilename() {
         var summary = new SupportRequestSummaryResponse(
                 12L, 1042, SupportTopic.ACCOUNT, "Jane's login issue", SupportRequestStatus.OPEN,
-                "Jane Doe", "jane@example.com", SupportRequesterRole.STUDENT, AT, AT, null, null, null);
+                "Jane Doe", "jane@example.com", SupportRequesterRole.STUDENT, AT, AT, AT, null, null, null);
         var message = new SupportRequestDetailResponse.Message(
                 7L, false, "Jane Doe", "My IC number is on the photo.", AT, null,
                 new SupportRequestDetailResponse.Attachment("Jane_Doe_IC.png", 2048));
@@ -138,7 +138,7 @@ class DtoToStringRedactionTests {
         String privateText = "Jane Example";
         var chatQuiz = new AiQuizGeneratorRequest("Greetings", 3, privateText);
         var invite = new AcceptAdminInviteRequest(null, null, null, null, privateText);
-        var report = new CreateAiResponseReportRequest(null, null, privateText, privateText, null, null, null);
+        var report = new CreateAiResponseReportRequest(null, null, null, privateText, privateText, null, null, null);
         var decision = new ReviewAiResponseReportRequest(privateText, "Reviewed");
         var practice = new CreatePracticeCheckRequest(privateText, "你好", null, privateText);
         var audit = new AuditQueryParams(privateText, List.of(privateText), List.of(privateText), false, privateText, privateText,
@@ -247,7 +247,7 @@ class DtoToStringRedactionTests {
     void classAnswerDtosRedactLearnerSubmittedText() {
         var saved = new LessonResponses.SavedAnswer(1L, null, "Jane's personal free-text answer");
         var reviewed = new LessonResponses.ReviewedQuestion(
-                1L, 1, "Prompt", "Jane's submitted answer", "你好", false, "Explanation", null);
+                1L, 1, "Prompt", null, null, "Jane's submitted answer", "你好", false, "Explanation", null);
         var chosen = new ClassRequests.ChosenPair(2L, "Jane's chosen meaning");
 
         assertThat(saved.toString()).doesNotContain("Jane", "personal").contains("questionId=1");

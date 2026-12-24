@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { adminAiQuizDraft, draftLesson, editorActivity, editorQuestion } from '@/test/lessonEditorFixtures'
+import { adminAiQuizDraft, draftLesson, editorActivity, editorQuestion, editorVideo } from '@/test/lessonEditorFixtures'
 import { itemAt } from '@/test/itemAt'
 import type { EditorQuestion, LessonEditor } from '@/types/adminClasses'
+import type { KeyPhrase } from '@/types/classes'
 
 import {
   DEFAULT_QUESTION_POINTS,
@@ -10,7 +11,32 @@ import {
   normalizeKeyPhrases,
   questionPayload,
   quizDraftToQuestionPayloads,
+  sameLessonContent,
 } from './lessonEditor'
+
+describe('sameLessonContent', () => {
+  it('compares what learners get from two versions, whatever the ids of their parts', () => {
+    const phrase: KeyPhrase = { chinese: '茶', pinyin: 'chá', meaning: 'tea' }
+    const version = (firstId: number, meaning = 'tea', text = 'What is 茶?'): LessonEditor =>
+      draftLesson({
+        updatedAt: `version ${firstId}`,
+        keyPhrases: [{ ...phrase, meaning }],
+        video: editorVideo({ id: firstId, streamPath: `/video/${firstId}` }),
+        activities: [editorActivity('MATCHING', 3, 'Match', { id: firstId, pairs: [phrase] })],
+        quiz: {
+          id: firstId,
+          hintsAllowed: false,
+          questionsLocked: false,
+          correctionsWaiting: false,
+          questions: [editorQuestion({ id: firstId, text })],
+        },
+      })
+    expect(sameLessonContent(version(1), version(90))).toBe(true)
+    expect(sameLessonContent(version(1), version(1, 'green tea'))).toBe(false)
+    expect(sameLessonContent(version(1), version(1, 'tea', 'What is 水?'))).toBe(false)
+    expect(sameLessonContent(version(1), { ...version(1), video: null })).toBe(false)
+  })
+})
 
 describe('questionPayload', () => {
   it('sends a question back as it was, so Undo restores it unchanged, an unchecked AI draft as one', () => {
@@ -135,7 +161,7 @@ function readyLesson(overrides: Partial<LessonEditor> = {}): LessonEditor {
     status: 'PUBLISHED',
     title: 'University Life',
     keyPhrases: [{ chinese: '学习', pinyin: 'xuéxí', meaning: 'study' }],
-    video: { title: 'Campus tour', durationSeconds: 120 },
+    video: editorVideo({ title: 'Campus tour', durationSeconds: 120 }),
     activities: [
       editorActivity('FLASHCARDS', 1, 'Flashcards'),
       editorActivity('TRACING', 2, 'Tracing', {
@@ -152,6 +178,7 @@ function readyLesson(overrides: Partial<LessonEditor> = {}): LessonEditor {
       id: 3,
       hintsAllowed: true,
       questionsLocked: false,
+      correctionsWaiting: false,
       questions: Array.from({ length: 5 }, (_, index) => editorQuestion({ id: 10 + index, number: index + 1 })),
     },
     checklist: {
@@ -218,6 +245,7 @@ describe('lessonPublishBlocker', () => {
             id: 3,
             hintsAllowed: true,
             questionsLocked: false,
+            correctionsWaiting: false,
             questions: [editorQuestion(), editorQuestion({ id: 2, number: 2 })],
           },
           checklist: {
@@ -241,6 +269,7 @@ describe('lessonPublishBlocker', () => {
             id: 3,
             hintsAllowed: true,
             questionsLocked: false,
+            correctionsWaiting: false,
             questions: Array.from({ length: 5 }, (_, index) =>
               editorQuestion({ id: 10 + index, number: index + 1, aiDraft: index === 1 || index === 4 }),
             ),
@@ -258,6 +287,27 @@ describe('lessonPublishBlocker', () => {
         true,
       ),
     ).toEqual({ kind: 'needsPinyin' })
+  })
+
+  it('names an unfinished phrase row instead of parts that are there', () => {
+    const editor = readyLesson()
+    const [first] = editor.keyPhrases
+    const withRow = (row: Partial<KeyPhrase>) =>
+      lessonPublishBlocker(
+        editor,
+        { title: editor.title, keyPhrases: [first!, { chinese: '', pinyin: '', meaning: '', ...row }] },
+        true,
+      )
+    expect(withRow({ chinese: '茶' })).toEqual({ kind: 'phrasesIncomplete' })
+    expect(withRow({ chinese: '茶', pinyin: 'chá' })).toEqual({ kind: 'phrasesIncomplete' })
+    expect(withRow({ pinyin: 'chá', meaning: 'tea' })).toEqual({ kind: 'phrasesIncomplete' })
+    expect(withRow({ chinese: '茶', meaning: 'tea' })).toEqual({ kind: 'needsPinyin' })
+    expect(withRow({ chinese: '茶', pinyin: 'chá', meaning: 'tea' })).toBeNull()
+    // Without any phrase, they are what is missing.
+    expect(lessonPublishBlocker(editor, { title: editor.title, keyPhrases: [] }, true)).toMatchObject({
+      kind: 'missingParts',
+      parts: expect.arrayContaining(['phrases']) as string[],
+    })
   })
 
   it('keeps an incomplete matching activity blocked after an unrelated title edit', () => {

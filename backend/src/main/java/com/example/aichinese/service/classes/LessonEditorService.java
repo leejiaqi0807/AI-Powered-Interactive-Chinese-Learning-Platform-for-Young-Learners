@@ -2,6 +2,7 @@ package com.example.aichinese.service.classes;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -40,6 +41,7 @@ import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.OrderedRows;
+import com.example.aichinese.service.StoredFileDownload;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.learn.LearnerNotifications;
 
@@ -232,6 +234,16 @@ public class LessonEditorService {
                 return saved(target);
             });
         }
+    }
+
+    /** The recording of the version the editor shows, for the admin's own look at it: watching it records nothing. */
+    @Transactional(readOnly = true)
+    public StoredFileDownload streamVideo(Long lessonId, Long videoId) {
+        Lesson lesson = access.requireLesson(lessonId);
+        return content.video(content.revisionOf(lesson).orElse(lesson).getId())
+                .filter(video -> video.getId().equals(videoId) && video.getUploadedFile() != null)
+                .map(video -> fileStorageService.loadRecordedVideo(video.getUploadedFile()))
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recorded video was not found."));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -450,7 +462,7 @@ public class LessonEditorService {
             case ARCHIVED -> throw new ResponseStatusException(CONFLICT, LESSON_ARCHIVED);
         }
         access.recordLessonChange(locked.coursePackage(), lesson);
-        return assembler.view(locked.coursePackage(), lesson, lesson, false);
+        return assembler.view(locked.coursePackage(), lesson);
     }
 
     /** Drops the unpublished changes of a published lesson; learners never saw them. */
@@ -486,6 +498,7 @@ public class LessonEditorService {
         }
         lesson.setStatusBeforeArchive(lesson.getContentStatus());
         lesson.setContentStatus(ContentStatus.ARCHIVED);
+        learnerNotifications.lessonWithdrawn(lesson.getId());
         access.audit(admin, "ADMIN_LESSON_ARCHIVE", lesson, "Admin archived a lesson.");
         access.recordLessonChange(locked.coursePackage(), lesson);
         return assembler.view(locked.coursePackage(), lesson);
@@ -511,20 +524,20 @@ public class LessonEditorService {
     }
 
     private void requirePublishedCapacity(CoursePackage coursePackage) {
-        if (coursePackage.getContentStatus() == ContentStatus.PUBLISHED
-                && content.publishedLessonCount(coursePackage) >= ClassAuthoringService.MAX_LESSONS_TO_PUBLISH) {
+        if (content.isFull(coursePackage)) {
             throw new ResponseStatusException(CONFLICT, "A published class can have at most 6 published lessons.");
         }
     }
 
     /**
      * Marks the working copy as changed and answers with the editor. A working copy left with nothing to publish (only a
-     * move to another unit, which applies at once, or an edit undone) is dropped.
+     * move to another unit, which applies at once, or an edit undone) is dropped, unless question corrections wait in it.
      */
     private AdminClassResponses.LessonEditor saved(EditTarget target) {
         Lesson working = target.version();
         boolean isRevision = working.getRevisionOf() != null;
-        if (isRevision && !revisionDiff.hasChanges(working)) {
+        boolean changed = isRevision && revisionDiff.hasChanges(working);
+        if (isRevision && !changed && !revisionDiff.correctionsWaiting(working)) {
             revisions.deleteLessonTree(working);
             access.recordLessonChange(target.coursePackage(), target.lesson());
             return assembler.view(target.coursePackage(), target.lesson(), target.lesson(), false);
@@ -533,6 +546,6 @@ public class LessonEditorService {
             working.touch();
         }
         access.recordLessonChange(target.coursePackage(), target.lesson());
-        return assembler.view(target.coursePackage(), target.lesson(), working, isRevision);
+        return assembler.view(target.coursePackage(), target.lesson(), working, changed);
     }
 }

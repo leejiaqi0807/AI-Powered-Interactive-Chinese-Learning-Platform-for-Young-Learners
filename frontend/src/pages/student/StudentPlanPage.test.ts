@@ -83,6 +83,26 @@ describe('StudentPlanPage', () => {
     expect(joined.get('a').attributes('href')).toBe('/student/classes/21')
   })
 
+  it('keeps a finished class as done after the learner left it, and does not suggest it again', async () => {
+    const plan = learningPlan()
+    const finished = { status: 'DONE', joined: false, completedCount: 5, percent: 100, nextLesson: null }
+    api.plan.mockResolvedValue({
+      ...plan,
+      steps: plan.steps.map((step) => (step.joined ? { ...step, ...finished } : step)),
+    })
+    const { wrapper } = await mountPage()
+    const done = wrapper.get('[data-testid="plan-step-2"]')
+    expect(done.get('.page-eyebrow').text()).toBe('Done')
+    expect(done.text()).toContain('Mandarin for Campus Life')
+    expect(done.text()).toContain('100%')
+    expect(done.get('a').text()).toBe('View class')
+    expect(done.get('a').attributes('href')).toBe('/student/classes/21')
+    // The only suggestion left is the class the learner has not taken.
+    expect(wrapper.findAll('.plan-road-branch').map((branch) => branch.attributes('data-testid'))).toEqual([
+      'plan-step-4',
+    ])
+  })
+
   it('shows the goal, the stats, this week and the road from You to the goal', async () => {
     const { wrapper } = await mountPage()
 
@@ -270,6 +290,23 @@ describe('StudentPlanPage', () => {
     expect(tasks.text()).toContain('Class · Food and drink')
     expect(tasks.get('a[href="/student/classes/4/lessons/51"]').text()).toContain('Ordering tea')
     expect(tasks.text()).not.toContain('next lesson')
+  })
+
+  it('ends a unit that does not fit before a near goal date with the plan', async () => {
+    const base = learningPlan()
+    const unit = base.steps[2]!
+    api.plan.mockResolvedValue(
+      learningPlan({
+        weeks: { current: 1, total: 1, content: 1 },
+        steps: [
+          { ...unit, position: 1, weekFrom: 1, weekTo: 2 },
+          { ...unit, position: 2, refId: 13, unitNumber: 3, weekFrom: 2, weekTo: 4 },
+        ],
+      }),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="plan-step-1"]').text()).toMatch(/· Week 1(?!\d|–)/)
+    expect(wrapper.get('[data-testid="plan-step-2"]').text()).toContain('Weeks 2–4')
   })
 
   it('refreshes date options without discarding a draft, then catches up with another tab', async () => {
@@ -589,6 +626,11 @@ describe('StudentPlanPage', () => {
 
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('Plan complete')
     expect(wrapper.text()).not.toContain('plan ended')
+    const notice = wrapper.get('[data-testid="plan-complete"]')
+    expect(notice.text()).toContain('You finished every lesson in this plan.')
+    await notice.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(true)
   })
 
   it('counts the calendar from the platform’s day, which may be ahead of the browser’s', async () => {
@@ -798,6 +840,52 @@ describe('StudentPlanPage', () => {
       'Order food and drinks',
       'Have a short everyday chat',
     ])
+  })
+
+  it('rebuilds a plan made without SparkBot for the same goal once SparkBot can help', async () => {
+    const byRules = learningPlan({ aiAssisted: false, sparkBotCanHelp: true })
+    api.plan.mockResolvedValue(byRules)
+    api.updateGoal
+      .mockResolvedValueOnce(learningPlan({ id: 2, aiAssisted: false, sparkBotCanHelp: true }))
+      .mockResolvedValueOnce(learningPlan({ id: 3 }))
+    const { wrapper } = await mountPage()
+    const note = () => wrapper.get('[data-testid="plan-ai-note"]')
+    const rebuildSameGoal = async () => {
+      await note().get('[data-testid="plan-ask-sparkbot"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="rebuild"]').trigger('click')
+      await flushPromises()
+    }
+    expect(note().text()).toBe(
+      'Your plan was built from your answers using the course rules. You can now rebuild it with SparkBot’s help. Rebuild my plan',
+    )
+
+    // SparkBot fails to answer: the learner reads why its part is still missing, and can ask again.
+    await rebuildSameGoal()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe(
+      'Plan updated, but SparkBot didn’t answer this time. Your progress is kept.',
+    )
+    await rebuildSameGoal()
+    expect(api.updateGoal.mock.calls.map(([, , { basePlanId }]) => basePlanId)).toEqual([1, 2])
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Plan updated. Your progress is kept.')
+    expect(note().text()).toContain('SparkBot helped build this plan.')
+  })
+
+  it('says that SparkBot did not help when the day’s requests ran out meanwhile, and offers it no longer', async () => {
+    api.plan.mockResolvedValue(learningPlan({ aiAssisted: false, sparkBotCanHelp: true }))
+    api.updateGoal.mockResolvedValue(learningPlan({ id: 2, aiAssisted: false }))
+    const wrapper = await rebuildWithLongerPace()
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain('SparkBot didn’t answer this time')
+    expect(wrapper.find('[data-testid="plan-ask-sparkbot"]').exists()).toBe(false)
+  })
+
+  it('does not offer SparkBot for a plan made without it while it cannot help', async () => {
+    api.plan.mockResolvedValue(learningPlan({ aiAssisted: false }))
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="plan-ask-sparkbot"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="update-goal"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()
   })
 
   it('names what a plan built from rules studies when its units teach none of the goals', async () => {

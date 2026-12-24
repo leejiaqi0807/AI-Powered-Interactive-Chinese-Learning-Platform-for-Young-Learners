@@ -27,12 +27,12 @@ describe('speech', () => {
     expect(synthesis.utterance().rate).toBe(0.55)
   })
 
-  it('falls back to another Mandarin voice, then to the browser default when no Chinese voice is listed', () => {
+  it('falls back to another Mandarin voice, and to the browser default while no voice is listed yet', () => {
     synthesis.getVoices.mockReturnValueOnce([voices[0]!, voices[1]!])
     speakChinese('谢谢')
     expect(synthesis.utterance().voice).toBe(voices[1])
 
-    synthesis.getVoices.mockReturnValueOnce([voices[0]!])
+    synthesis.getVoices.mockReturnValueOnce([])
     speakChinese('谢谢')
     expect(synthesis.utterance().voice).toBeNull()
   })
@@ -55,7 +55,7 @@ describe('speech', () => {
     },
   )
 
-  it.each(['ZH_HK', 'zh-Hant-HK', 'zh-MO', 'yue', 'yue-HK', 'zh-yue'])(
+  it.each(['ZH_HK', 'zh-Hant-HK', 'zh-MO', 'yue', 'yue-HK', 'zh-yue', 'en-US'])(
     'does not offer or play %s as Mandarin, even as the browser default',
     (lang) => {
       synthesis.getVoices.mockReturnValue([{ lang }])
@@ -71,9 +71,7 @@ describe('speech', () => {
     synthesis.getVoices.mockReturnValueOnce([voices[0]!, voices[1]!])
     expect(mandarinVoice()).toBe(voices[1])
 
-    // No Chinese voice, or a list the browser has not filled in yet.
-    synthesis.getVoices.mockReturnValueOnce([voices[0]!])
-    expect(mandarinVoice()).toBe('default')
+    // The browser has not filled in its list yet.
     synthesis.getVoices.mockReturnValueOnce([])
     expect(mandarinVoice()).toBe('default')
   })

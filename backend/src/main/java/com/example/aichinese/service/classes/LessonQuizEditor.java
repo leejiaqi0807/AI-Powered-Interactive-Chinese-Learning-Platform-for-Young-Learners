@@ -250,15 +250,19 @@ class LessonQuizEditor {
     }
 
     /**
-     * A full http:// or https:// address with a host and no user name or password. Requests arrive stripped, and the URI
-     * parser refuses whitespace, backslashes and control characters.
+     * A full http:// or https:// address with a host and no user name or password, and no spaces, backslashes or control
+     * characters. The URI parser reads it only up to the path: after that it refuses characters such as [ and | which
+     * browsers accept and links copied from them contain.
      */
     static boolean isWebLink(String link) {
-        if (link == null) {
+        int authority = link == null ? -1 : link.indexOf("://");
+        if (authority < 0 || link.codePoints().anyMatch(character ->
+                character == '\\' || Character.isISOControl(character) || TextUtils.isSpace(character))) {
             return false;
         }
+        String origin = link.substring(0, authority + 3) + link.substring(authority + 3).split("[/?#]", 2)[0];
         try {
-            URI uri = new URI(link);
+            URI uri = new URI(origin);
             int port = uri.getPort();
             return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
                     && uri.getHost() != null

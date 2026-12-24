@@ -12,7 +12,9 @@ import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -60,7 +62,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     private static final String USERS = "/api/v1/admin/users";
     private static final String INVITES = "/api/v1/admin/admin-invites";
     private static final String CLIENT_IP = "203.0.113.7";
-    private static final Map<String, Object> REASON = Map.of("reason", "Asked by email to pause learning.");
+    private static final Map<String, Object> REASON = Map.of("reason", "Asked by email: pause learning until March.");
 
     @Autowired
     private AdminInviteRepository adminInviteRepository;
@@ -352,6 +354,40 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         // The admin who wonders where the invite went finds it with the new account.
         assertThat(auditEntriesAbout("User", userRepository.findByEmail(email).orElseThrow().getId()))
                 .extracting(AuditLog::getActionType).contains("ACCOUNT_CREATED", "ADMIN_INVITE_CANCELLED");
+    }
+
+    /**
+     * An admin who is deactivated leaves no way in: whoever they invited could otherwise become an admin and let them back
+     * in. An invite another admin has sent again since is that admin's.
+     */
+    @Test
+    void deactivatingAnAdminCancelsTheOpenInvitesTheySent() throws Exception {
+        String adminToken = api.adminToken();
+        String leaver = uniqueEmail("users-leaver");
+        adminInviteService.accept(acceptance(knownInviteToken(sendInvite(adminToken, leaver).path("id").asLong())), CLIENT_IP);
+        String leaverToken = api.login(leaver, USER_PASSWORD);
+        String open = uniqueEmail("users-leaver-open");
+        long openId = sendInvite(leaverToken, open).path("id").asLong();
+        String openLink = knownInviteToken(openId);
+        String sentAgain = uniqueEmail("users-leaver-again");
+        sendInvite(leaverToken, sentAgain);
+        sendInvite(adminToken, sentAgain);
+
+        mockMvc.perform(api.jsonPost(USERS + "/" + user(leaver).getId() + "/deactivate", adminToken, REASON))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(api.authGet(INVITES, adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].email", not(hasItem(open))))
+                .andExpect(jsonPath("$.data[*].email", hasItem(sentAgain)));
+        mockMvc.perform(inviteLink("accept", Map.of(
+                        "token", openLink, "fullName", "Friend Of The Leaver",
+                        "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
+                .andExpect(status().isBadRequest());
+        assertThat(userRepository.existsByEmailIgnoreCase(open)).isFalse();
+        assertThat(auditEntriesAbout("AdminInvite", openId))
+                .extracting(AuditLog::getActionType, AuditLog::getActorEmail)
+                .containsExactlyInAnyOrder(tuple("ADMIN_INVITE_SENT", leaver), tuple("ADMIN_INVITE_CANCELLED", ADMIN_EMAIL));
     }
 
     /** "Cancel invite" (A2.04): the invite leaves the pending list and its link stops working; it is audited. */
@@ -657,6 +693,25 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                         .param("expectedSentAt", sent.required("sentAt").asText()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This invite has expired. Send a new invite."));
+    }
+
+    /** The mail may never have arrived: an invite nobody used in time is listed for a month and can be sent again. */
+    @Test
+    void anInviteNobodyUsedInTimeStaysListedForAMonth() throws Exception {
+        String email = uniqueEmail("users-invite-unused");
+        String admin = api.adminToken();
+        long id = api.data(mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email)))
+                .andExpect(status().isOk()).andReturn()).required("id").asLong();
+        String listed = "$.data[?(@.email == '" + email + "')]";
+        for (int daysAgo : List.of(1, 31, 1)) {
+            jdbc.update("update admin_invites set expires_at = ? where id = ?",
+                    Timestamp.valueOf(LocalDateTime.now().minusDays(daysAgo)), id);
+            mockMvc.perform(api.authGet(INVITES, admin))
+                    .andExpect(jsonPath(listed).value(hasSize(daysAgo == 1 ? 1 : 0)));
+        }
+        mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email))).andExpect(status().isOk());
+        assertThat(Instant.parse(pendingInvite(admin, email).required("expiresAt").asText()))
+                .isAfter(Instant.now().plus(6, ChronoUnit.DAYS));
     }
 
     @Test

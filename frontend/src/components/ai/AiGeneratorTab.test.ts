@@ -51,6 +51,7 @@ const STORY = {
 
 function mountGenerator(kind: 'quiz' | 'story', blocked: 'limit' | 'unavailable' | null = null) {
   return mount(AiGeneratorTab, {
+    attachTo: document.body,
     props: { kind, blocked, aiNotice: 'AI can make mistakes.' },
     global: { stubs: { IconGlyph: true, teleport: true } },
   })
@@ -62,6 +63,7 @@ async function submitTopic(wrapper: ReturnType<typeof mountGenerator>, topic: st
 }
 
 beforeEach(() => {
+  document.body.innerHTML = ''
   Object.values(api).forEach((fn) => fn.mockReset())
 })
 
@@ -89,6 +91,28 @@ describe('Quick quiz', () => {
     expect(result.text()).toContain('米饭 (mǐfàn) is cooked rice.')
     expect(result.text()).toContain('茶 (chá) is tea.')
     expect(wrapper.emitted('used')).toHaveLength(1)
+  })
+
+  it('takes the focus on to the quiz, and back to the topic when none came', async () => {
+    const made = deferred<typeof QUIZ>()
+    const failed = deferred<typeof QUIZ>()
+    api.quiz.mockReturnValueOnce(made.promise).mockReturnValueOnce(failed.promise)
+    const wrapper = mountGenerator('quiz')
+    const topic = wrapper.get<HTMLInputElement>('.ai-maker-form input').element
+
+    await submitTopic(wrapper, 'Food')
+    // The disabled form has dropped the focus.
+    topic.blur()
+    made.resolve(QUIZ)
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="ai-quiz-result"]').element)
+
+    await submitTopic(wrapper, 'Tea')
+    ;(document.activeElement as HTMLElement).blur()
+    failed.reject(new Error('503'))
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).not.toBe('')
+    expect(document.activeElement).toBe(topic)
   })
 
   it('shows the making state while the request runs', async () => {

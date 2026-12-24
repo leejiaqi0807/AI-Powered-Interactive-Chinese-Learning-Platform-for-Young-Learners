@@ -59,6 +59,14 @@ describe('router role guard (FRAUTH11)', () => {
     expect(auth.bootstrap).toHaveBeenCalledOnce()
   })
 
+  it('follows the sign-in of another tab with every page but the sign-in page, which decides for itself', async () => {
+    const auth = authState()
+    await resolveNavigation(route('classes', '/classes'), auth)
+    await resolveNavigation(studentHome, auth)
+    await resolveNavigation(route('auth', '/auth'), auth)
+    expect(vi.mocked(auth.bootstrap).mock.calls).toEqual([[true], [true], [false]])
+  })
+
   it('keeps public pages available and preserves a protected destination when a session cannot be checked', async () => {
     const auth = authState({ bootstrap: vi.fn().mockRejectedValue(new Error('session check unavailable')) })
     await expect(resolveNavigation(route('help', '/help'), auth)).resolves.toBe(true)

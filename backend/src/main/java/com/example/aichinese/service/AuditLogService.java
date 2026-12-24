@@ -15,6 +15,7 @@ import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.ExceptionLogUtils;
+import com.example.aichinese.util.PersonalDataRedactor;
 import com.example.aichinese.util.RequestIdHolder;
 import com.example.aichinese.util.SensitiveDataRedactor;
 import com.example.aichinese.util.TextUtils;
@@ -81,6 +82,14 @@ public class AuditLogService {
                 actor, actor == null ? null : actor.getEmail(), actionType, target, reason, description));
     }
 
+    /** An entry about content, whose description quotes the titles admins gave: learners read these, so they stay as typed. */
+    @Transactional
+    public void recordContent(User actor, String actionType, AuditTarget target, String description) {
+        AuditLog auditLog = newAuditLog(actor, actor.getEmail(), actionType, target, null, null);
+        auditLog.setDescription(asTyped(description, MAX_AUDIT_DESCRIPTION_LENGTH));
+        auditLogRepository.save(auditLog);
+    }
+
     @Transactional
     public void record(SecurityUserDetails actor, String actionType, String targetType, Long targetId, String description) {
         record(actor, actionType, AuditTarget.of(targetType, targetId), description);
@@ -111,12 +120,20 @@ public class AuditLogService {
         auditLog.setTargetType(target.type());
         auditLog.setTargetId(target.id());
         auditLog.setTargetLabel(TextUtils.safeTruncate(TextUtils.trimToNull(target.label()), MAX_TARGET_LABEL_LENGTH));
-        auditLog.setReason(TextUtils.safeTruncate(
-                SensitiveDataRedactor.redactText(TextUtils.trimToNull(reason)), MAX_REASON_LENGTH));
+        auditLog.setReason(asTyped(reason, MAX_REASON_LENGTH));
         auditLog.setDescription(
                 TextUtils.safeTruncate(SensitiveDataRedactor.redactText(description), MAX_AUDIT_DESCRIPTION_LENGTH));
         auditLog.setRequestId(RequestIdHolder.get());
         return auditLog;
+    }
+
+    /**
+     * The words of an admin. The rule for credentials does not fit them: it would cut "Asked by email: pause the account"
+     * after the colon. Addresses are left out, because one of somebody else would outlive their account here.
+     */
+    private static String asTyped(String text, int maxLength) {
+        return TextUtils.safeTruncate(PersonalDataRedactor.redactEmails(
+                TextUtils.trimToNull(text), PersonalDataRedactor.EMAIL_PLACEHOLDER), maxLength);
     }
 
     /**

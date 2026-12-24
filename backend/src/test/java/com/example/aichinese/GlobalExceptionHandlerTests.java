@@ -3,6 +3,7 @@ package com.example.aichinese;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,17 +17,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.MethodValidationResult;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -48,6 +52,7 @@ import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.exception.GlobalExceptionHandler;
 import com.example.aichinese.util.RequestIdHolder;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Valid;
 import jakarta.validation.Validation;
@@ -134,7 +139,7 @@ class GlobalExceptionHandlerTests {
             "true, You have reached the confirmation link limit for the past day. Please try again later.",
             "false, AI request limit reached. Please wait a minute before trying again.",
             "false, Too many requests.",
-            "false, Too many failed attempts."
+            "true, Too many wrong passwords. Please try again later."
     })
     void onlySpecificRateLimitMessagesReachTheUser(boolean showMessage, String message) {
         ResponseEntity<ApiResponse<Void>> response = handler.handleResponseStatusException(
@@ -227,6 +232,21 @@ class GlobalExceptionHandlerTests {
                 HttpMethod.GET,
                 HttpMethod.POST);
         assertGenericClientError(response);
+    }
+
+    /** Upon a 503 the web app asks the health check and opens its maintenance page; a 500 would stay on the page. */
+    @Test
+    void anUnreachableDatabaseIsAnOutage() {
+        ExceptionHandlerMethodResolver resolver = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+        for (RuntimeException lost : List.of(
+                new CannotCreateTransactionException("Could not open JPA EntityManager for transaction"),
+                new CannotGetJdbcConnectionException("Connection is not available"),
+                new DataAccessResourceFailureException("Communications link failure 10.0.0.7:3306"))) {
+            assertThat(resolver.resolveMethodByThrowable(lost).getName()).isEqualTo("handleDatabaseUnreachable");
+            ResponseEntity<ApiResponse<Void>> response = handler.handleDatabaseUnreachable(lost);
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+            assertThat(body(response).message()).isEqualTo(FriendlyErrorMessageResolver.SERVER_UNAVAILABLE);
+        }
     }
 
     @Test
@@ -358,6 +378,18 @@ class GlobalExceptionHandlerTests {
     @Test
     void clientDisconnectReturnsNullWithoutErrorEnvelope() {
         assertThat(handler.handleClientDisconnect(new AsyncRequestNotUsableException("Broken pipe"))).isNull();
+    }
+
+    @Test
+    void anIoErrorOfAnAsynchronousDispatchIsADisconnectAndAnyOtherAServerFault() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        IOException aborted = new IOException("An established connection was aborted by the software in your host machine");
+
+        request.setDispatcherType(DispatcherType.ASYNC);
+        assertThat(handler.handleInputOutput(aborted, request)).isNull();
+
+        request.setDispatcherType(DispatcherType.REQUEST);
+        assertThat(handler.handleInputOutput(aborted, request).getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     private static void bindRequestPath(String path) {

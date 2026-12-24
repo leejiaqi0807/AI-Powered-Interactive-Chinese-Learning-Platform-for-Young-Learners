@@ -35,7 +35,7 @@ describe('HintSettingsCard', () => {
     expect(card.get('h2').text()).toBe('AI hints')
     expect(card.text()).toContain('SparkBot offers a hint when you’ve been stuck on a question for a while.')
     expect(wrapper.get('[data-testid="hint-rule"]').text()).toBe(
-      'At your level (HSK 1): offered after about 15 seconds. There are no hints in level checks. Changes save right away.',
+      'At your level (HSK 1): offered after about 15 seconds. There are no hints in level checks or checkpoints. Changes save right away.',
     )
     expect(wrapper.get('[data-testid="hint-mode-automatic"]').attributes('aria-pressed')).toBe('true')
   })
@@ -50,7 +50,7 @@ describe('HintSettingsCard', () => {
     [
       'ON_REQUEST',
       'SparkBot gives a hint only when you ask for one.',
-      'On questions with hints, you can ask for one from the start. There are no hints in level checks. Changes save right away.',
+      'On questions with hints, you can ask for one from the start. There are no hints in level checks or checkpoints. Changes save right away.',
       'AI hints: only when you ask.',
     ],
     [

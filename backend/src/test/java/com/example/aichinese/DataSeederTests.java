@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -19,6 +20,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -122,7 +124,8 @@ class DataSeederTests {
             assertThat(gap.type()).isEqualTo(QuizQuestionType.FILL_BLANK);
             assertThat(gap.options()).isEmpty();
             assertThat(gap.correctAnswerText()).isNotBlank();
-            assertThat(gap.text()).containsOnlyOnce("___").doesNotContain(gap.correctAnswerText());
+            assertThat(gap.text()).startsWith("Complete this key phrase from the lesson. ")
+                    .containsOnlyOnce("___").doesNotContain(gap.correctAnswerText());
             assertThat(questions.subList(0, 4)).as(lesson.title()).allSatisfy(question -> {
                 assertThat(question.type().isOptionBased()).isTrue();
                 assertThat(question.text()).doesNotContain(gap.correctAnswerText());
@@ -141,6 +144,32 @@ class DataSeederTests {
 
         library.run();
         assertThat(courses.findCatalogue(null, Pageable.unpaged()).getContent()).isEqualTo(catalogue);
+    }
+
+    /** Classes installed before the migration get the same words from it, a question an admin wrote does not. */
+    @Test
+    @Transactional
+    void theMigrationWordsTheGapQuestionsAsTheSeederDoes(@Autowired CoursePackageRepository courses,
+            @Autowired EntityManager entities, @Autowired ObjectMapper mapper) throws IOException {
+        new CourseLibrarySeeder(systemSettingRepository, courses, learningCategoryRepository, entities, mapper).run();
+        entities.flush();
+        var texts = entities.createNativeQuery(
+                "select question_text from quiz_questions where question_type = 'FILL_BLANK' order by id", String.class);
+        var seeded = texts.getResultList();
+        assertThat(seeded).hasSize(28);
+        assertThat(entities.createNativeQuery("update quiz_questions set question_text = replace(question_text,"
+                + " 'Complete this key phrase from the lesson. ', '') where question_type = 'FILL_BLANK'").executeUpdate())
+                .isEqualTo(28);
+        String own = "Type the missing Chinese characters. 我___茶。 (I drink tea.)";
+        assertThat(entities.createNativeQuery("update quiz_questions set question_text = :own, correct_answer_text = '喝'"
+                + " where question_type = 'FILL_BLANK' order by id limit 1").setParameter("own", own).executeUpdate()).isOne();
+
+        String script = new ClassPathResource("db/migration/V16__lesson_phrase_questions.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        String update = script.substring(script.indexOf("UPDATE"), script.lastIndexOf(';'));
+        assertThat(entities.createNativeQuery(update).executeUpdate()).isEqualTo(27);
+        assertThat(texts.getResultList().getFirst()).isEqualTo(own);
+        assertThat(texts.getResultList().subList(1, 28)).isEqualTo(seeded.subList(1, 28));
     }
 
     @Test

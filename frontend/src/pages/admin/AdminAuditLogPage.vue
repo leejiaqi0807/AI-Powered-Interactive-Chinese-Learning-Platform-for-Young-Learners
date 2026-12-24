@@ -33,6 +33,7 @@
             <IconGlyph class="input-icon" name="search" :size="16" />
             <input
               id="admin-audit-search"
+              ref="searchField"
               v-model="searchTerm"
               class="input"
               type="search"
@@ -152,6 +153,10 @@
                   <span class="admin-cell-title">
                     <strong>{{ auditActionLabel(t, entry.actionType) }}</strong>
                     <span v-if="entry.targetLabel">{{ auditTargetLabel(t, entry) }}</span>
+                    <!-- Two people can share a name. What someone did themselves has their address beside it. -->
+                    <span v-if="entry.targetEmail && entry.targetUserId !== entry.actorUserId">{{
+                      entry.targetEmail
+                    }}</span>
                   </span>
                 </td>
                 <td>
@@ -190,10 +195,10 @@
       <StatePanel
         v-else-if="!rangeError && action !== undefined"
         tone="empty"
-        icon="search"
+        :icon="hasFilters ? 'search' : 'audit'"
         spacious
-        :title="keyword ? t('adminAudit.emptyTitleSearch', { term: keyword }) : t('adminAudit.emptyTitle')"
-        :message="searchOnly ? t('adminAudit.emptyHintSearch') : t('adminAudit.emptyHint')"
+        :title="emptyTitle"
+        :message="emptyHint"
       >
         <template v-if="hasFilters" #actions>
           <button class="btn btn-secondary" type="button" data-testid="admin-audit-clear" @click="clearFilters">
@@ -216,7 +221,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, type LocationQueryRaw } from 'vue-router'
 
 import { adminOverviewApi, adminUsersApi } from '@/api/ops'
@@ -401,11 +406,14 @@ watch(actions.data, () => {
   })
 })
 
+const searchField = useTemplateRef<HTMLInputElement>('searchField')
+/** The button goes with the empty state it stands in, so the focus goes back to the search field. */
 function clearFilters(): void {
   clearSearch()
   clearActor()
   from.value = to.value = action.value = ''
   userId.value = null
+  searchField.value?.focus()
 }
 
 const hasOtherFilters = computed(() =>
@@ -413,6 +421,14 @@ const hasOtherFilters = computed(() =>
 )
 const hasFilters = computed(() => Boolean(keyword.value) || hasOtherFilters.value)
 const searchOnly = computed(() => Boolean(keyword.value) && !hasOtherFilters.value)
+const emptyTitle = computed(() => {
+  if (!hasFilters.value) return t('adminAudit.nothingYet')
+  return keyword.value ? t('adminAudit.emptyTitleSearch', { term: keyword.value }) : t('adminAudit.emptyTitle')
+})
+const emptyHint = computed(() => {
+  if (!hasFilters.value) return t('adminAudit.nothingYetHint')
+  return searchOnly.value ? t('adminAudit.emptyHintSearch') : t('adminAudit.emptyHint')
+})
 
 const chipName = useRecordById(userId, async (id) => (await adminUsersApi.get(id)).fullName)
 const userLabel = computed(() =>

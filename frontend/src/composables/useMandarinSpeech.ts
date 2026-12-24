@@ -89,7 +89,10 @@ export function useMandarinSpeech() {
   onScopeDispose(cancelListening)
   const voice = useMandarinReadAloud()
 
-  /** Starts listening; `heard` fills in as the student speaks. Returns false when the browser cannot listen. */
+  /**
+   * Starts listening; `heard` fills in as the student speaks, and keeps the words when listening fails. Returns false when
+   * the browser cannot listen.
+   */
   function listen(onFinish?: (error: RecognitionError | null) => void): boolean {
     if (!Recognition || recognition.value) return false
     // Opening the microphone intentionally silences any active read-aloud across the page.
@@ -115,7 +118,7 @@ export function useMandarinSpeech() {
     }
     function finish(problem: RecognitionError | null): void {
       if (recognition.value !== created) return
-      if (problem) abortRecognition(problem === 'noSpeech')
+      if (problem) abortRecognition(true)
       else recognition.value = null
       onFinish?.(problem)
     }

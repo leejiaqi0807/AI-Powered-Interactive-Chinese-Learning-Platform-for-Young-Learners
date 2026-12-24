@@ -125,6 +125,18 @@ describe('StudentLevelCheckPage', () => {
     expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/progress/plan?edit=goal')
   })
 
+  it('does not call a level above the target the target, and still offers a new goal', async () => {
+    api.retake.mockResolvedValue({ level: 'ELEMENTARY', changed: true, pathFinished: false })
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+
+    expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 3 (Conversational)')
+    expect(wrapper.get('[data-testid="level-check-lead"]').text()).toBe(
+      'We rebuilt your plan from your new level. Your progress is kept.',
+    )
+    expect(wrapper.find('[data-testid="retake-new-goal"]').exists()).toBe(true)
+  })
+
   it('says the plan was rebuilt when the level went up but not yet to the target', async () => {
     api.overview.mockResolvedValue({ plan: planSummary({ level: 'NEW_TO_MANDARIN', targetLevel: 'BEGINNER_2' }) })
     api.retake.mockResolvedValue({ level: 'BEGINNER_1', changed: true, pathFinished: false })

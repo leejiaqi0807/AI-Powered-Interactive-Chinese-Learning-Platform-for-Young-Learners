@@ -7,6 +7,7 @@ import { testRouter } from '@/test/routes'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 
 const api = vi.hoisted(() => ({
+  classPage: vi.fn(),
   addUnit: vi.fn(),
   renameUnit: vi.fn(),
   addLesson: vi.fn(),
@@ -38,6 +39,7 @@ function classPage(units: AdminUnit[]): AdminClassPage {
     bestAfterUnit: null,
     status: 'PUBLISHED',
     lessonCount: 2,
+    learnersJoined: 0,
     units,
     canPublish: false,
     detailsRevision: 'class-revision',
@@ -45,10 +47,13 @@ function classPage(units: AdminUnit[]): AdminClassPage {
   }
 }
 
-async function mountUnits(units: readonly AdminUnit[] = UNITS, editable = true) {
+/** The class is as shown here, so a refusal has a reason of its own. */
+const upToDate = async () => false
+
+async function mountUnits(units: readonly AdminUnit[] = UNITS, editable = true, showLatest = upToDate) {
   const router = await testRouter('/admin/content/classes/5')
   return mount(AdminClassUnits, {
-    props: { classId: 5, units, updatedAt: 'class-version', editable },
+    props: { classId: 5, units, updatedAt: 'class-version', editable, showLatest },
     global: { plugins: [router], stubs: { teleport: true } },
   })
 }
@@ -73,9 +78,35 @@ describe('AdminClassUnits', () => {
     api.moveLessonEarlier.mockResolvedValueOnce(moved)
     await move.trigger('click')
     await flushPromises()
-    expect(api.moveLessonEarlier).toHaveBeenLastCalledWith(12, 'class-version')
+    expect(api.moveLessonEarlier).toHaveBeenLastCalledWith(5, 12, 0, 'class-version')
     expect(wrapper.emitted('updated')).toEqual([[moved]])
     expect(wrapper.emitted('notice')).toEqual([['Lesson order saved.']])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('leaves it to the page to show and explain a version made elsewhere', async () => {
+    const showLatest = vi.fn(async () => true)
+    const wrapper = await mountUnits(UNITS, true, showLatest)
+    const refused = { response: { status: 409, data: { message: 'This content has changed.' } } }
+    api.moveLessonEarlier.mockRejectedValueOnce(refused)
+    await wrapper.get('[data-testid="move-earlier-12"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    api.renameUnit.mockRejectedValueOnce(refused)
+    await wrapper.get('button[aria-label="Rename First Conversations"]').trigger('click')
+    await wrapper.get('[data-testid="unit-dialog"] input').setValue('First Talks')
+    await wrapper.get('[data-testid="unit-dialog"] form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="unit-dialog"]').exists()).toBe(false)
+    expect(showLatest).toHaveBeenCalledTimes(2)
+
+    // Another failure stays until the class changes.
+    api.moveLessonEarlier.mockRejectedValueOnce({ response: { status: 400, data: {} } })
+    await wrapper.get('[data-testid="move-earlier-12"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('The lesson could not be moved.')
+    await wrapper.setProps({ updatedAt: 'class-version-2' })
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
@@ -90,6 +121,7 @@ describe('AdminClassUnits', () => {
         units: UNITS,
         updatedAt: 'class-version',
         editable: true,
+        showLatest: upToDate,
         onUpdated: (page: AdminClassPage) => void wrapper.setProps({ units: page.units }),
       },
       global: { plugins: [router], stubs: { teleport: true } },
@@ -213,6 +245,52 @@ describe('AdminClassUnits', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="unit-dialog"] [role="alert"]').text()).toBe('一个课堂有 2 个单元。')
     expect(api.addUnit).toHaveBeenCalledOnce()
+  })
+
+  it('asks for the class again when a unit is given up whose answer was lost', async () => {
+    api.addUnit.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountUnits([FIRST_UNIT])
+    const give = async (send: boolean) => {
+      await wrapper.get('[data-testid="add-unit"]').trigger('click')
+      await wrapper.get('[data-testid="unit-dialog"] input').setValue('Campus Life')
+      if (send) await wrapper.get('[data-testid="unit-dialog"] form').trigger('submit')
+      await flushPromises()
+      // A corrected title takes the message away, not what is known.
+      await wrapper.get('[data-testid="unit-dialog"] input').setValue('Campus')
+      await wrapper.get('[data-testid="unit-dialog"] button.btn-secondary').trigger('click')
+    }
+    await give(false)
+    expect(wrapper.emitted('reload')).toBeUndefined()
+    await give(true)
+    expect(wrapper.emitted('reload')).toHaveLength(1)
+    await give(false)
+    expect(wrapper.emitted('reload')).toHaveLength(1)
+  })
+
+  it('goes on from its own new name whose answer was lost', async () => {
+    const showLatest = vi.fn(async () => true)
+    const wrapper = await mountUnits(UNITS, true, showLatest)
+    const rename = async (title: string) => {
+      await wrapper.get('[data-testid="unit-dialog"] input').setValue(title)
+      await wrapper.get('[data-testid="unit-dialog"] form').trigger('submit')
+      await flushPromises()
+    }
+    const renamed = classPage([{ ...FIRST_UNIT, title: 'First Talks' }])
+    api.renameUnit
+      .mockRejectedValueOnce({ request: {} })
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockResolvedValueOnce(renamed)
+    api.classPage.mockResolvedValueOnce(classPage([{ ...FIRST_UNIT, title: 'First Talk', updatedAt: 'mine' }]))
+    await wrapper.get('button[aria-label="Rename First Conversations"]').trigger('click')
+    await rename('First Talk ')
+    await rename('First Talks')
+    expect(api.renameUnit.mock.calls).toEqual([
+      [70, 'First Talk', 'unit-version'],
+      [70, 'First Talks', 'unit-version'],
+      [70, 'First Talks', 'mine'],
+    ])
+    expect(wrapper.emitted('updated')).toEqual([[renamed]])
+    expect(showLatest).not.toHaveBeenCalled()
   })
 
   it('adds a lesson inside a unit and emits lessonCreated with its id', async () => {

@@ -2,7 +2,7 @@
 export const adminAuditMessages = {
   en: {
     filtersLabel: 'Filter the audit log',
-    searchPlaceholder: 'Event, target or name',
+    searchPlaceholder: 'Event, name or email',
     fromLabel: 'From',
     toLabel: 'To',
     actionLabel: 'Action',
@@ -27,6 +27,8 @@ export const adminAuditMessages = {
     loadingHint: 'Getting the entries.',
     loadError: 'The audit log could not be loaded',
     actionsLoadFailed: 'Action filters could not be loaded',
+    nothingYet: 'No audit entries yet',
+    nothingYetHint: 'Account events and what admins change appear here.',
     emptyTitle: 'No events match',
     emptyTitleSearch: 'No events match “{term}”',
     emptyHint: 'Try other dates, another action or a shorter search.',
@@ -45,7 +47,7 @@ export const adminAuditMessages = {
   },
   ms: {
     filtersLabel: 'Tapis log audit',
-    searchPlaceholder: 'Peristiwa, sasaran atau nama',
+    searchPlaceholder: 'Peristiwa, nama atau e-mel',
     fromLabel: 'Dari',
     toLabel: 'Hingga',
     actionLabel: 'Tindakan',
@@ -70,6 +72,8 @@ export const adminAuditMessages = {
     loadingHint: 'Mendapatkan entri.',
     loadError: 'Log audit tidak dapat dimuatkan',
     actionsLoadFailed: 'Penapis tindakan tidak dapat dimuatkan',
+    nothingYet: 'Belum ada entri audit',
+    nothingYetHint: 'Peristiwa akaun dan perubahan oleh pentadbir dipaparkan di sini.',
     emptyTitle: 'Tiada peristiwa yang sepadan',
     emptyTitleSearch: 'Tiada peristiwa sepadan dengan “{term}”',
     emptyHint: 'Cuba tarikh lain, tindakan lain atau carian yang lebih pendek.',
@@ -88,7 +92,7 @@ export const adminAuditMessages = {
   },
   'zh-CN': {
     filtersLabel: '筛选审计日志',
-    searchPlaceholder: '事件、对象或姓名',
+    searchPlaceholder: '事件、名称或邮箱',
     fromLabel: '开始日期',
     toLabel: '结束日期',
     actionLabel: '操作',
@@ -113,6 +117,8 @@ export const adminAuditMessages = {
     loadingHint: '正在获取记录。',
     loadError: '无法加载审计日志',
     actionsLoadFailed: '无法加载操作筛选项',
+    nothingYet: '暂无审计记录',
+    nothingYetHint: '账号事件和管理员所做的更改会显示在这里。',
     emptyTitle: '没有符合条件的事件',
     emptyTitleSearch: '没有符合“{term}”的事件',
     emptyHint: '请尝试其他日期、其他操作或更短的搜索词。',

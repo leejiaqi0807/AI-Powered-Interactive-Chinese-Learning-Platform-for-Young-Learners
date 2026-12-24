@@ -7,7 +7,7 @@ import java.time.Duration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.server.ResponseStatusException;
 
-/** HTTP 429 with a {@code Retry-After} header, so a client can say exactly how long to wait (sign-in lockout). */
+/** HTTP 429 with a {@code Retry-After} header, so a client can say how long to wait (sign-in lockout, request limits). */
 public class RetryLaterException extends ResponseStatusException {
 
     private final long retryAfterSeconds;

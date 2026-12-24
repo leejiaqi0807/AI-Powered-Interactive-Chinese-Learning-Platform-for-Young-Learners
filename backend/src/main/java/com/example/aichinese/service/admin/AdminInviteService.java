@@ -7,6 +7,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,6 +28,7 @@ import com.example.aichinese.entity.AdminInvite;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.AdminInviteRepository;
+import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
@@ -56,8 +59,10 @@ public class AdminInviteService {
 
     public static final String TARGET_TYPE = "AdminInvite";
     public static final String ACTION_CANCELLED = "ADMIN_INVITE_CANCELLED";
+    private static final String ACTION_SENT = "ADMIN_INVITE_SENT";
 
     private static final Duration INVITE_TTL = Duration.ofDays(7);
+    private static final Duration EXPIRED_LISTED = Duration.ofDays(30);
     private static final String INVALID_INVITE = "This invite link is invalid or has expired. Ask an admin to send a new one.";
     private static final String INVITE_NOT_FOUND = "This invite was not found.";
     private static final String INVITE_CHANGED = "This invite has changed. Check the latest invitation before trying again.";
@@ -72,12 +77,14 @@ public class AdminInviteService {
     private final TransactionalEmailDispatcher emailDispatcher;
     private final EmailProperties emailProperties;
     private final AuditLogService auditLogService;
+    private final AuditLogRepository auditLogRepository;
     private final CurrentAccount currentAccount;
     private final EntityManager entityManager;
 
+    /** The invites still open, and for some weeks those nobody used in time: the mail may never have arrived. */
     @Transactional(readOnly = true)
-    public List<AdminInviteResponse> pending() {
-        return inviteRepository.findPending(LocalDateTime.now());
+    public List<AdminInviteResponse> unaccepted() {
+        return inviteRepository.findPending(LocalDateTime.now().minus(EXPIRED_LISTED));
     }
 
     @Transactional(readOnly = true)
@@ -137,15 +144,16 @@ public class AdminInviteService {
         invite.setEmail(email);
         String rawToken = SecureTokens.newHexToken();
         invite.setTokenHash(SecureTokens.sha256Hex(rawToken));
-        invite.setExpiresAt(LocalDateTime.now().plus(INVITE_TTL));
+        // As precise as the column, so that a repeated request reads back what the first one was told.
+        invite.setExpiresAt(LocalDateTime.now().truncatedTo(ChronoUnit.MICROS).plus(INVITE_TTL));
         invite.setCancelledAt(null);
         // Flushed at once: a sent-again invite's sentAt (its updated_at, set on flush) must be this sending.
         inviteRepository.saveAndFlush(invite);
 
         emailDispatcher.enqueueAdminInvite(email, admin, emailProperties.passwordPageLink("invite", rawToken));
-        auditLogService.record(admin, "ADMIN_INVITE_SENT", new AuditTarget(TARGET_TYPE, invite.getId(), email), null,
+        auditLogService.record(admin, ACTION_SENT, new AuditTarget(TARGET_TYPE, invite.getId(), email), null,
                 "Admin requested an invitation email.");
-        return new AdminInviteResponse(invite.getId(), email, invite.getUpdatedAt());
+        return new AdminInviteResponse(invite.getId(), email, invite.getUpdatedAt(), invite.getExpiresAt());
     }
 
     /** Keeps the token so an admin can undo the cancellation before it expires. */
@@ -167,6 +175,25 @@ public class AdminInviteService {
     }
 
     /**
+     * An admin who loses access leaves no way in open: the pending invites they sent are cancelled with the account. An
+     * invite that another admin has sent again since is that admin's and stays.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void cancelSentBy(User sender, User admin) {
+        LocalDateTime now = LocalDateTime.now();
+        for (AdminInviteResponse invite : inviteRepository.findPending(now)) {
+            boolean theirs = auditLogRepository.findFirstByTargetTypeAndTargetIdAndActionTypeOrderByIdDesc(
+                            TARGET_TYPE, invite.id(), ACTION_SENT)
+                    .filter(sent -> sent.getActorUser() != null && sender.getId().equals(sent.getActorUser().getId()))
+                    .isPresent();
+            if (theirs && inviteRepository.markCancelled(invite.id(), now) > 0) {
+                auditLogService.record(admin, ACTION_CANCELLED, new AuditTarget(TARGET_TYPE, invite.id(), invite.email()),
+                        null, "The admin invite was cancelled: the admin who sent it was deactivated.");
+            }
+        }
+    }
+
+    /**
      * The Undo of "Cancel invite": the invite is pending again, with the link, the expiry and the sending time it had.
      * An invite that is not cancelled (never cancelled, or sent again meanwhile) stays as it is.
      */
@@ -178,7 +205,8 @@ public class AdminInviteService {
             throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
         }
         AccountGuards.requireUnregisteredEmail(userRepository, invite.getEmail());
-        AdminInviteResponse response = new AdminInviteResponse(invite.getId(), invite.getEmail(), invite.getUpdatedAt());
+        AdminInviteResponse response = new AdminInviteResponse(
+                invite.getId(), invite.getEmail(), invite.getUpdatedAt(), invite.getExpiresAt());
         if (inviteRepository.clearCancelled(invite.getId()) > 0) {
             auditLogService.record(admin, "ADMIN_INVITE_RESTORED",
                     new AuditTarget(TARGET_TYPE, response.id(), response.email()), null,

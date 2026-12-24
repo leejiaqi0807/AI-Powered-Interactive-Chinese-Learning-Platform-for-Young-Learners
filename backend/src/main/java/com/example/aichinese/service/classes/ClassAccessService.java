@@ -29,6 +29,7 @@ public class ClassAccessService {
 
     static final String CLASS_ARCHIVED_READ_ONLY =
             "This class is archived. You can still open its lessons and your results.";
+    private static final String LESSON_UNAVAILABLE = "This lesson is no longer available. Your progress is kept.";
 
     private final CoursePackageRepository coursePackageRepository;
     private final LessonRepository lessonRepository;
@@ -98,13 +99,13 @@ public class ClassAccessService {
 
     /**
      * A lesson the learner may work in now: its class joined and not archived (an archived class is read-only), the
-     * lesson published.
+     * lesson published. A lesson archived meanwhile is one they know, so the refusal says what happened to it.
      */
     @Transactional(readOnly = true)
     public StudentLesson requireOpenLesson(StudentProfile student, Long lessonId) {
         StudentLesson found = requireStudentLesson(student, lessonId);
         if (!ClassContentSupport.isLessonLive(found.lesson())) {
-            throw new ResponseStatusException(NOT_FOUND, ClassContentSupport.LESSON_NOT_FOUND);
+            throw new ResponseStatusException(CONFLICT, LESSON_UNAVAILABLE);
         }
         if (found.coursePackage().getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(CONFLICT, CLASS_ARCHIVED_READ_ONLY);

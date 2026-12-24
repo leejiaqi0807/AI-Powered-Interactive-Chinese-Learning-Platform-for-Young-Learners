@@ -11,6 +11,31 @@
           </strong>
           <StatusPill :label="t('classPlayer.result.incorrect')" tone="danger" icon="close" />
         </div>
+        <template v-if="question.imageUrl">
+          <p v-if="failedPictures.has(question.questionId)" class="field-error">
+            {{ t('classPlayer.quiz.imageError') }}
+          </p>
+          <img
+            v-else
+            class="class-quiz-image"
+            :src="question.imageUrl"
+            :alt="t('classPlayer.quiz.imageAlt')"
+            @error="failedPictures.add(question.questionId)"
+          />
+        </template>
+        <template v-if="question.audioUrl">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm quiz-review-play"
+            :aria-describedby="`${baseId}-q-${question.questionId}`"
+            @click="playAudio(question.audioUrl)"
+          >
+            <IconGlyph name="audio" :size="16" />{{ t('classPlayer.quiz.playAudio') }}
+          </button>
+          <p v-if="failedUrl === question.audioUrl" class="field-error" role="alert">
+            {{ t('classPlayer.quiz.audioError') }}
+          </p>
+        </template>
         <p class="quiz-review-line">
           {{ t('classPlayer.result.yourAnswer') }}
           <strong><CjkText :text="question.yourAnswer" /></strong>
@@ -25,6 +50,7 @@
         </p>
         <p v-if="question.explanation" class="quiz-review-line is-muted"><CjkText :text="question.explanation" /></p>
         <RouterLink
+          v-if="canAsk"
           class="btn btn-link quiz-review-ask"
           :aria-describedby="`${baseId}-q-${question.questionId}`"
           :to="{
@@ -41,13 +67,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, reactive, useId } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import { aiHelperApi } from '@/api/ai'
+import { useQuizAudio } from '@/components/classes/useQuizAudio'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { onDataChange } from '@/composables/useProgressRefresh'
+import { useResource } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { AI_QUESTION_LIMIT } from '@/types/ai'
 import type { QuizResult } from '@/types/classes'
@@ -56,8 +86,9 @@ import { redactAndTruncate } from '@/utils/personalDataRedactor'
 
 /**
  * The review of a lesson quiz attempt, under its result in focus mode and on an earlier attempt's page. Every wrong
- * answer is shown with what was right, the feedback on the answer picked (when the admin wrote one), the explanation
- * and a question for SparkBot; the right ones are named in the heading ("Questions 1–3 were correct.").
+ * answer is shown with the question's picture or recording, what was right, the feedback on the answer picked (when the
+ * admin wrote one), the explanation and, while SparkBot can answer, a question for it; the right ones are named in the
+ * heading ("Questions 1–3 were correct.").
  */
 const props = defineProps<{ result: QuizResult; title: string }>()
 
@@ -81,6 +112,19 @@ const wrong = computed(() =>
       }
     }),
 )
+
+const failedPictures = reactive(new Set<number>())
+const { failedUrl, play: playAudio } = useQuizAudio()
+
+const sparkBot = useResource(aiHelperApi.status, wrong.value.length > 0)
+onDataChange(['ai', 'day', 'resume'], () => {
+  if (wrong.value.length) void sparkBot.reload()
+})
+/** Asking leads to a closed box while SparkBot is off or today's requests are used up. Not known yet, it stays offered. */
+const canAsk = computed(() => {
+  const status = sparkBot.data.value
+  return !status || (status.features.CHAT_TUTOR && status.usedToday < status.dailyLimit)
+})
 
 /** "Questions 1–3 and 5 were correct.": runs of numbers in a row read as a range. */
 const correctSummary = computed(() => {

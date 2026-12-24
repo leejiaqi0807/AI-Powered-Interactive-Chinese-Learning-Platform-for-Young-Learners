@@ -23,11 +23,15 @@ public interface AiChatMessageRepository extends JpaRepository<AiChatMessage, Lo
     String QUESTION = "(select q.messageText from AiChatMessage q where q.session = a.session"
             + " and q.senderRole = USER and q.id < a.id order by q.id desc limit 1)";
     String OWN_ANSWERS = " from AiChatMessage a where a.senderRole = ASSISTANT and a.session.user.id = :studentId";
+    /** Whether the learner has reported the answer. */
+    String REPORTED = "exists (select 1 from AiResponseReport r where r.studentUser.id = :studentId"
+            + " and r.featureKey = CHAT_TUTOR and r.itemRef = cast(a.id as string))";
 
     @Query("select " + QUESTION + ", a.messageText" + OWN_ANSWERS + " and a.id = :answerId")
     Optional<AiReportSnapshot> findReportTurn(@Param("studentId") Long studentId, @Param("answerId") Long answerId);
 
-    @Query(value = "select a.id, a.createdAt, " + QUESTION + ", a.messageText" + OWN_ANSWERS + " order by a.id desc",
+    @Query(value = "select a.id, a.createdAt, " + QUESTION + ", a.messageText, " + REPORTED + OWN_ANSWERS
+            + " order by a.id desc",
             countQuery = "select count(a)" + OWN_ANSWERS)
     Page<AiChatTurn> findHistory(@Param("studentId") Long studentId, Pageable page);
 

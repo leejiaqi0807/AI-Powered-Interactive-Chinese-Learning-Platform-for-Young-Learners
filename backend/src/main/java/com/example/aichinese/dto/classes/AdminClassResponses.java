@@ -19,7 +19,8 @@ public final class AdminClassResponses {
 
     /**
      * One row of the Classes list: a class ({@code classId} is its own id and {@code classTitle} null) or a lesson
-     * (with its class). {@code updatedAt} of a lesson includes its unpublished changes.
+     * (with its class). {@code updatedAt} of a lesson includes its unpublished changes, which
+     * {@code hasUnpublishedChanges} names as on the class page.
      */
     public record ContentRow(
             String type,
@@ -28,7 +29,12 @@ public final class AdminClassResponses {
             Long classId,
             String classTitle,
             String status,
-            LocalDateTime updatedAt) {
+            LocalDateTime updatedAt,
+            boolean hasUnpublishedChanges) {
+
+        public ContentRow withoutChanges() {
+            return new ContentRow(type, id, title, classId, classTitle, status, updatedAt, false);
+        }
     }
 
     /** One lesson on the class page; {@code hasUnpublishedChanges}: a published lesson with saved, unpublished edits. */
@@ -41,7 +47,8 @@ public final class AdminClassResponses {
 
     /**
      * The class page, its units in order. {@code lessonCount} counts the lessons that are not archived.
-     * {@code canPublish}: a draft class with 2 units holding published lessons and 4 to 6 published lessons in all.
+     * {@code learnersJoined}: the learners in the class now. {@code canPublish}: a draft class with 2 units holding
+     * published lessons and 4 to 6 published lessons in all.
      */
     public record ClassPage(
             Long id,
@@ -51,6 +58,7 @@ public final class AdminClassResponses {
             Integer bestAfterUnit,
             ContentStatus status,
             int lessonCount,
+            long learnersJoined,
             List<Unit> units,
             boolean canPublish,
             String detailsRevision,
@@ -59,7 +67,8 @@ public final class AdminClassResponses {
 
     // Lesson editor
 
-    public record Video(String title, Integer durationSeconds) {
+    /** An uploaded recording has a {@code streamPath}, a video from elsewhere its {@code externalUrl}. */
+    public record Video(Long id, String title, String externalUrl, String streamPath, Integer durationSeconds) {
     }
 
     /**
@@ -102,9 +111,11 @@ public final class AdminClassResponses {
 
     /**
      * The lesson's quiz. {@code hintsAllowed} is "Allow SparkBot hints"; {@code questionsLocked} once learners have
-     * submitted attempts (the questions they answered stay as they are).
+     * submitted attempts (the questions they answered stay as they are). {@code correctionsWaiting}: question changes
+     * saved before that can no longer go live here; a copy of the lesson takes them over.
      */
-    public record Quiz(Long id, boolean hintsAllowed, boolean questionsLocked, List<Question> questions) {
+    public record Quiz(
+            Long id, boolean hintsAllowed, boolean questionsLocked, boolean correctionsWaiting, List<Question> questions) {
     }
 
     /**
@@ -128,7 +139,8 @@ public final class AdminClassResponses {
     /**
      * The lesson editor. Content comes from the working copy: the lesson itself while it was never published, or its
      * unpublished changes once it is (learners keep the published lesson until those are published).
-     * {@code editable}: neither the lesson nor its class is archived.
+     * {@code editable}: neither the lesson nor its class is archived. {@code classFull}: the lesson is not live, and its
+     * live class already has as many published lessons as it can.
      */
     public record LessonEditor(
             Long lessonId,
@@ -141,6 +153,7 @@ public final class AdminClassResponses {
             ContentStatus status,
             boolean hasUnpublishedChanges,
             boolean editable,
+            boolean classFull,
             String title,
             List<LessonResponses.KeyPhrase> keyPhrases,
             Video video,

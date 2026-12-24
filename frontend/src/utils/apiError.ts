@@ -53,10 +53,11 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
   const payload = reason as ApiErrorPayload | null
   const serverMessage = cleanServerMessage(payload?.response?.data?.message)
 
-  // The server says how long a pause lasts only after too many wrong passwords.
+  // The server says how long a pause lasts, after too many wrong passwords or too many requests.
   const pause = retryAfterSeconds(reason)
   if (payload?.response?.status === 429 && pause !== null) {
-    return apiClientMessage('passwordPaused').replace('{minutes}', String(Math.ceil(pause / 60)))
+    const key = hasServerMessage(reason, SERVER_MESSAGE.TOO_MANY_PASSWORDS) ? 'passwordPaused' : 'rateLimitedFor'
+    return apiClientMessage(key).replace('{minutes}', String(Math.ceil(pause / 60)))
   }
 
   // FRLANG02: known backend messages are shown in the interface language; others stay as sent.

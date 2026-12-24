@@ -20,7 +20,7 @@ public enum NotificationType {
     /** An admin published a new Practice set ("New in Practice"). */
     NEW_PRACTICE_SET,
 
-    /** An admin published changes to a lesson of a class the learner joined ("Lesson updated"). */
+    /** New or changed lessons: in a class the learner joined ("Lesson updated") or on their Learn path ("New in Learn"). */
     LESSON_UPDATED,
 
     /** The evening reminder of a learner with a plan who has not reached today's goal. */

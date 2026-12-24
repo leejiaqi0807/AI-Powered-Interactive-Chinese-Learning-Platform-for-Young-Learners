@@ -9,6 +9,7 @@
         }}</label>
         <input
           :id="`${baseId}-topic`"
+          ref="topicField"
           v-model="topic"
           class="input"
           autocomplete="off"
@@ -49,6 +50,9 @@
       v-if="making || generation || !blocked"
       ref="resultEl"
       class="ai-panel"
+      role="group"
+      :aria-labelledby="`${baseId}-title`"
+      tabindex="-1"
       :data-testid="generation && !making && isQuiz ? 'ai-quiz-result' : undefined"
     >
       <header v-if="making || generation" class="ai-panel-head">
@@ -122,6 +126,7 @@ import { aiGeneratorBundle } from '@/plugins/aiGeneratorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiStoryGeneratorResponse, ChoiceQuestion } from '@/types/ai'
 import { storyVocabularyRows } from '@/utils/aiPracticeQuiz'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { serverMessageOr } from '@/utils/serverMessages'
 
 import AiChoiceQuestions from './AiChoiceQuestions.vue'
@@ -184,6 +189,7 @@ const generation = shallowRef<{
 } | null>(null)
 const reported = ref(false)
 const reportTarget = shallowRef<AiReportTarget | null>(null)
+const topicField = ref<HTMLInputElement | null>(null)
 const resultEl = ref<HTMLElement | null>(null)
 const storyResultRef = ref<InstanceType<typeof AiStoryResult> | null>(null)
 const { isUnmounted, guardRequest } = useStaleGuard()
@@ -198,6 +204,7 @@ async function make(): Promise<void> {
   const cleanTopic = topic.value.trim()
   if (!cleanTopic || locked.value) return
   const isStale = guardRequest()
+  let made = false
   storyResultRef.value?.stopReading()
   failure.value = null
   making.value = true
@@ -228,12 +235,20 @@ async function make(): Promise<void> {
           : result.comprehensionQuestions,
     }
     reported.value = false
+    made = true
   } catch (reason) {
     if (!isStale()) failure.value = { reason, fallback: () => t(errorKey.value) }
     return
   } finally {
     if (!isUnmounted()) making.value = false
     if (!isStale()) emit('used')
+    // The form was disabled meanwhile, which dropped the focus: on to the result, or back to the topic.
+    const target = made ? resultEl : topicField
+    void restoreFocusIfDropped(
+      () => target.value,
+      () => !isStale(),
+      { preventScroll: true },
+    )
   }
   await nextTick()
   if (!isStale()) revealResult(resultEl.value)

@@ -128,6 +128,7 @@ test('admin can recover from an empty user search, remove a scoped audit filter 
   const check = page.waitForResponse((r) => r.url().endsWith('/public/platform-settings'))
   await page.locator('#invites-paused button').click()
   expect((await check).ok()).toBe(true)
+  await expect(page.locator('#invites-paused')).toContainText('Still unavailable')
   await expect(invite).toBeDisabled()
   const search = page.getByTestId('admin-users-search')
   await search.fill('no-match-02@example.invalid')

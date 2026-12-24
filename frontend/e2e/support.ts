@@ -96,6 +96,26 @@ export async function resultOf(pending: Promise<APIResponse>) {
   return json.data
 }
 
+/**
+ * Changes only the stated fields of a real response, for a state that is rare or takes weeks. Such a test shows what the
+ * page does with it, not that the server gets there.
+ */
+export async function vary(
+  page: Page,
+  path: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- The answer of any endpoint.
+  values: Record<string, unknown> | ((data: any) => Record<string, unknown>),
+): Promise<void> {
+  await page.route('**/api/v1/' + path, async (route) => {
+    const response = await route.fetch()
+    expect(response.ok()).toBe(true)
+    const result = await response.json()
+    expect(result.data).toBeTruthy()
+    const changed = typeof values === 'function' ? values(result.data) : values
+    await route.fulfill({ response, json: { ...result, data: { ...result.data, ...changed } } })
+  })
+}
+
 /** The first number a pattern captures in a text on the page. */
 export async function numberIn(text: string | Promise<string | null>, pattern: RegExp): Promise<number> {
   const captured = pattern.exec((await text) ?? '')?.[1]

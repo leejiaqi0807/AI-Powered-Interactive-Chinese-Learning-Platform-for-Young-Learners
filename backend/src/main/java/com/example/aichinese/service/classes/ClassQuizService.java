@@ -9,8 +9,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -60,6 +60,8 @@ public class ClassQuizService {
     private static final String QUIZ_NOT_FOUND = "Quiz was not found.";
     private static final String ATTEMPT_NOT_FOUND = "Quiz attempt was not found.";
     private static final String ALREADY_SUBMITTED = "This quiz attempt has already been submitted.";
+    /** Another tab saved something else, or a revision of the quiz replaced questions together with their answers. */
+    private static final String ATTEMPT_CHANGED = "This quiz or your saved answers changed. Reload to review them.";
 
     private final ClassAccessService access;
     private final StudentLearningAccessService studentAccess;
@@ -113,49 +115,53 @@ public class ClassQuizService {
         return session(found, quiz, attempt, questions);
     }
 
-    /** Saves (or replaces) the answer to one question of the open attempt. */
+    /**
+     * Saves (or replaces) the answer to one question of the open attempt. A save repeated after its response was lost
+     * still names the version before it; what is saved already is confirmed whatever version the page knew.
+     */
     public LessonResponses.AnswerChange saveAnswer(
             SecurityUserDetails currentUser,
             Long attemptId,
             QuizSubmissionAnswerRequest request,
             Instant expectedUpdatedAt) {
         QuizAttempt attempt = requireOpenAttempt(lockAttempt(currentUser, attemptId));
+        QuizQuestion question = requireQuestion(attempt, request.questionId(), expectedUpdatedAt);
+        QuizAttemptAnswer answer = answerRepository.findByQuizAttemptAndQuestion(attempt, question).orElse(null);
+        if (answer != null && savedAnswer(answer).equals(savedAnswer(request))) {
+            return new LessonResponses.AnswerChange(savedAnswer(answer), attempt.getUpdatedAt());
+        }
         requireCurrent(attempt, expectedUpdatedAt);
-        QuizQuestion question = requireQuestion(attempt, request.questionId());
         List<QuizOption> options = request.optionId() == null || !question.getQuestionType().isOptionBased() ? List.of()
                 : optionRepository.findInDisplayOrder(List.of(question.getId()));
         QuizOption selected = QuizScoring.validate(question, options, request);
-        String text = selected == null ? request.answerText() : selected.getOptionText();
-        QuizAttemptAnswer answer = answerRepository.findByQuizAttemptAndQuestion(attempt, question).orElse(null);
         if (answer == null) {
             answer = new QuizAttemptAnswer();
             answer.setQuizAttempt(attempt);
             answer.setQuestion(question);
-        } else if (Objects.equals(selected, answer.getSelectedOption()) && Objects.equals(text, answer.getAnswerText())) {
-            return new LessonResponses.AnswerChange(savedAnswer(answer), attempt.getUpdatedAt());
         }
         answer.setSelectedOption(selected);
-        answer.setAnswerText(text);
+        answer.setAnswerText(selected == null ? request.answerText() : selected.getOptionText());
         answerRepository.save(answer);
         return changed(attempt, savedAnswer(answer));
     }
 
+    /** Removes the answer to one question; without one there is nothing left to do, as for a repeated save. */
     public LessonResponses.AnswerChange clearAnswer(SecurityUserDetails currentUser, Long attemptId, Long questionId,
             Instant expectedUpdatedAt) {
         QuizAttempt attempt = requireOpenAttempt(lockAttempt(currentUser, attemptId));
-        requireCurrent(attempt, expectedUpdatedAt);
-        QuizQuestion question = requireQuestion(attempt, questionId);
+        QuizQuestion question = requireQuestion(attempt, questionId, expectedUpdatedAt);
         var answer = answerRepository.findByQuizAttemptAndQuestion(attempt, question);
         if (answer.isEmpty()) {
             return new LessonResponses.AnswerChange(null, attempt.getUpdatedAt());
         }
+        requireCurrent(attempt, expectedUpdatedAt);
         answerRepository.delete(answer.get());
         return changed(attempt, null);
     }
 
     private static void requireCurrent(QuizAttempt attempt, Instant expectedUpdatedAt) {
         if (expectedUpdatedAt != null && !attempt.matchesUpdateTime(expectedUpdatedAt)) {
-            throw new ResponseStatusException(CONFLICT, "Your answers changed. Reload the quiz to review them.");
+            throw new ResponseStatusException(CONFLICT, ATTEMPT_CHANGED);
         }
     }
 
@@ -174,7 +180,7 @@ public class ClassQuizService {
             throw new ResponseStatusException(BAD_REQUEST, "Hints are not available in this quiz.");
         }
         hintPolicyService.requireHintsOn(student);
-        QuizQuestion question = requireQuestion(attempt, questionId);
+        QuizQuestion question = requireQuestion(attempt, questionId, null);
         if (!hasHint(question)) {
             throw new ResponseStatusException(NOT_FOUND, "This question has no hint.");
         }
@@ -195,12 +201,10 @@ public class ClassQuizService {
         AttemptContent contents = attemptContent(attempt);
         if (request != null) {
             // Tabs share one open attempt. Compare under the same lock as saves, ignoring answer order.
-            var expected = request.expectedAnswers().stream()
-                    .map(answer -> new LessonResponses.SavedAnswer(answer.questionId(), answer.optionId(), answer.answerText()))
-                    .collect(Collectors.toSet());
+            var expected = request.expectedAnswers().stream().map(ClassQuizService::savedAnswer).collect(Collectors.toSet());
             if (request.expectedAnswers().size() != contents.answers().size()
                     || !contents.answers().values().stream().map(ClassQuizService::savedAnswer).allMatch(expected::contains)) {
-                throw new ResponseStatusException(CONFLICT, "Your answers changed. Reload the quiz before submitting.");
+                throw new ResponseStatusException(CONFLICT, ATTEMPT_CHANGED);
             }
         }
         ClassProgressService.LessonState state = finish(attempt, contents);
@@ -341,6 +345,12 @@ public class ClassQuizService {
     private LessonResponses.QuizSession session(
             StudentLesson found, Quiz quiz, QuizAttempt attempt, List<QuizQuestion> questions) {
         Map<Long, List<QuizOption>> options = optionRepository.findForQuestions(questions);
+        List<LessonResponses.SavedAnswer> answers = answerRepository
+                .findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attempt.getId()).stream().map(ClassQuizService::savedAnswer).toList();
+        Set<Long> answered = answers.stream().map(LessonResponses.SavedAnswer::questionId).collect(Collectors.toSet());
+        // A question enters the published quiz when its revision is published, however long ago it was written.
+        boolean revised = questions.stream().anyMatch(question ->
+                !answered.contains(question.getId()) && question.getUpdatedAt().isAfter(attempt.getCreatedAt()));
         boolean hints = quiz.isHintsAllowed();
         return new LessonResponses.QuizSession(
                 attempt.getId(),
@@ -357,8 +367,8 @@ public class ClassQuizService {
                                 .map(option -> new LessonResponses.QuizOption(option.getId(), option.getOptionText()))
                                 .toList()))
                         .toList(),
-                answerRepository.findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attempt.getId()).stream()
-                        .map(ClassQuizService::savedAnswer).toList());
+                answers,
+                revised);
     }
 
     private LessonResponses.QuizResult result(
@@ -381,6 +391,8 @@ public class ClassQuizService {
                     question.getId(),
                     number++,
                     question.getQuestionText(),
+                    question.getAudioUrl(),
+                    question.getImageUrl(),
                     answer == null ? null : answer.getAnswerText(),
                     correctAnswer(question, contents.options().getOrDefault(question.getId(), List.of())),
                     correct,
@@ -431,9 +443,12 @@ public class ClassQuizService {
         return question.getCorrectAnswerText();
     }
 
-    private QuizQuestion requireQuestion(QuizAttempt attempt, Long questionId) {
-        return questionRepository.findByIdAndQuizId(questionId, attempt.getQuiz().getId())
-                .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Question does not belong to this quiz."));
+    /** A question the page knows and the quiz does not was replaced by a revision, which the page's old version tells. */
+    private QuizQuestion requireQuestion(QuizAttempt attempt, Long questionId, Instant expectedUpdatedAt) {
+        return questionRepository.findByIdAndQuizId(questionId, attempt.getQuiz().getId()).orElseThrow(() -> {
+            requireCurrent(attempt, expectedUpdatedAt);
+            return new ResponseStatusException(BAD_REQUEST, "Question does not belong to this quiz.");
+        });
     }
 
     private Map<Long, QuizAttemptAnswer> answersByQuestion(QuizAttempt attempt) {
@@ -446,5 +461,9 @@ public class ClassQuizService {
                 answer.getQuestion().getId(),
                 answer.getSelectedOption() == null ? null : answer.getSelectedOption().getId(),
                 answer.getSelectedOption() == null ? answer.getAnswerText() : null);
+    }
+
+    private static LessonResponses.SavedAnswer savedAnswer(QuizSubmissionAnswerRequest answer) {
+        return new LessonResponses.SavedAnswer(answer.questionId(), answer.optionId(), answer.answerText());
     }
 }

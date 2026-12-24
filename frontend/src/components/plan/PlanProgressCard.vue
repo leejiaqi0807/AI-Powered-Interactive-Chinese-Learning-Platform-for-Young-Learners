@@ -1,16 +1,18 @@
 <template>
   <section
     class="panel plan-strip"
+    :class="{ 'is-loading': resource.loading.value }"
     :aria-labelledby="resource.loading.value || resource.error.value ? undefined : 'plan-strip-title'"
     data-testid="plan-card"
   >
-    <StatePanel
-      v-if="resource.loading.value"
-      heading-tag="h2"
-      tone="loading"
-      :title="t('plan.page.loading')"
-      :message="t('plan.page.loadingHint')"
-    />
+    <template v-if="resource.loading.value">
+      <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="target" :size="28" /></span>
+      <div class="plan-strip-goal" role="status">
+        <span class="sr-only">{{ t('plan.page.loading') }}</span>
+        <span class="skeleton skeleton-line is-short" aria-hidden="true" />
+        <span class="skeleton skeleton-line" aria-hidden="true" />
+      </div>
+    </template>
     <StatePanel
       v-else-if="resource.error.value"
       heading-tag="h2"
@@ -109,7 +111,12 @@ const statusLine = computed(() => {
   border-radius: var(--radius-2xl);
 }
 
-/* Loading and error take the whole strip. */
+/* As high as with a plan, so that nothing under the strip moves when it has loaded. */
+.plan-strip.is-loading {
+  min-height: calc(2 * var(--card-padding) + 4rem);
+}
+
+/* An error takes the whole strip. */
 .plan-strip > :deep(.state-panel) {
   grid-column: 1 / -1;
 }
@@ -153,6 +160,10 @@ const statusLine = computed(() => {
 @media (max-width: 75rem) {
   .plan-strip {
     grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  .plan-strip.is-loading {
+    min-height: calc(2 * var(--card-padding) + 9rem);
   }
 
   .plan-strip-level {

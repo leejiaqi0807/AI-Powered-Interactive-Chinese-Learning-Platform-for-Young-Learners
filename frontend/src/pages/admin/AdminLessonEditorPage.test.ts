@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, chooseFile, deferred, fileWithSize } from '@/test/helpers'
-import { draftLesson, editorActivity, editorQuestion } from '@/test/lessonEditorFixtures'
+import { draftLesson, editorActivity, editorQuestion, editorVideo } from '@/test/lessonEditorFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { EditorQuestion, LessonEditor } from '@/types/adminClasses'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -52,6 +52,7 @@ function quiz(count = 5): NonNullable<LessonEditor['quiz']> {
     id: 3,
     hintsAllowed: true,
     questionsLocked: false,
+    correctionsWaiting: false,
     questions: Array.from({ length: count }, (_, index) => question(index + 1)),
   }
 }
@@ -72,7 +73,7 @@ function lesson(id = 13, overrides: Partial<LessonEditor> = {}): LessonEditor {
     status: 'PUBLISHED',
     title: id === 13 ? 'University Life' : `Lesson ${id}`,
     keyPhrases: [{ chinese: '我是大学生。', pinyin: 'wǒ shì dàxuéshēng.', meaning: 'I’m a university student.' }],
-    video: { title: 'Around the campus', durationSeconds: 340 },
+    video: editorVideo(),
     activities: [
       editorActivity('FLASHCARDS', 1, 'University Life Phrases'),
       editorActivity('TRACING', 2, 'Trace 学 and 生', {
@@ -114,6 +115,14 @@ function mountEditor(path = '/admin/content/classes/5/lessons/13', { attach = fa
   return mountAtRoute(AdminLessonEditorPage, path, {
     attachTo: attach ? document.body : undefined,
   })
+}
+
+/** The server's answer to a change of a version that is no longer the latest. */
+const CHANGED = {
+  response: {
+    status: 409,
+    data: { message: 'This content has changed. Reload the page to review the latest version.' },
+  },
 }
 
 const statusLine = (wrapper: VueWrapper) => wrapper.find('[data-testid="lesson-status"]')
@@ -292,6 +301,27 @@ describe('AdminLessonEditorPage', () => {
     expect(saveDraftButton(wrapper).element.disabled).toBe(false)
   })
 
+  it('goes on after its own save when neither its answer nor the lesson could be read', async () => {
+    const { wrapper } = await mountEditor()
+    api.saveContent.mockRejectedValueOnce({ request: {} }).mockRejectedValueOnce({ response: { status: 409 } })
+    api.get.mockRejectedValueOnce(new Error('offline'))
+    const title = wrapper.get<HTMLInputElement>('#lesson-title')
+    await title.setValue('First')
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.data-notice').exists()).toBe(true)
+
+    const own = lesson(13, { title: 'First', hasUnpublishedChanges: true, updatedAt: 'own-version' })
+    api.get.mockResolvedValueOnce(own)
+    api.saveContent.mockResolvedValueOnce({ ...own, title: 'First and more', updatedAt: 'saved' })
+    await title.setValue('First and more')
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(api.saveContent).toHaveBeenLastCalledWith(own, expect.objectContaining({ title: 'First and more' }))
+    expect(wrapper.find('.data-notice').exists()).toBe(false)
+    expect(wrapper.get('h1').text()).toBe('First and more')
+  })
+
   it.each(['Newer title', 'original'])('warns before leaving edits made after the save was sent (%s)', async (edit) => {
     const saved = deferred<LessonEditor>()
     api.saveContent.mockReturnValueOnce(saved.promise)
@@ -404,7 +434,7 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.get('#lesson-video-picture').text()).toContain('notes.webm')
     expect(wrapper.get('.lesson-video-file strong').text()).toBe('Around the campus')
     expect(api.saveVideo).not.toHaveBeenCalled()
-    api.saveVideo.mockResolvedValue(lesson(13, { video: { title: 'notes', durationSeconds: 1 } }))
+    api.saveVideo.mockResolvedValue(lesson(13, { video: editorVideo({ title: 'notes', durationSeconds: 1 }) }))
     await buttonNamed(wrapper, 'Upload this file anyway').trigger('click')
     await flushPromises()
 
@@ -434,7 +464,7 @@ describe('AdminLessonEditorPage', () => {
     const { wrapper, router } = await mountEditor()
     const hint = () => wrapper.get('#lesson-video-file-hint')
     const error = () => wrapper.find('#lesson-video-file-hint + [role="alert"]')
-    expect(hint().text()).toBe('MP4, WebM or MOV · up to 1 KB')
+    expect(hint().text()).toBe('MP4, WebM or MOV · up to 1 KB. Learners see the file name as the video’s title.')
 
     await chooseFile(wrapper.get('#lesson-video-file'), fileWithSize('campus.mp4', 'video/mp4', 1025))
     expect(error().text()).toBe('The file is larger than 1 KB. Choose a smaller file.')
@@ -447,14 +477,16 @@ describe('AdminLessonEditorPage', () => {
     await router.push('/admin/content/classes/5/lessons/14')
     await flushPromises()
     expect(error().exists()).toBe(false)
-    expect(hint().text()).toBe('MP4, WebM or MOV · up to 200 MB')
+    expect(hint().text()).toBe('MP4, WebM or MOV · up to 200 MB. Learners see the file name as the video’s title.')
   })
 
   it('uploads a large MOV within the configured size limit even if its metadata stalls', async () => {
     api.get.mockResolvedValue(lesson(13, { videoUploadMaxBytes: 256 * 1024 * 1024 }))
     const { wrapper } = await mountEditor()
     const picker = wrapper.get<HTMLInputElement>('#lesson-video-file')
-    expect(wrapper.get('#lesson-video-file-hint').text()).toBe('MP4, WebM or MOV · up to 256 MB')
+    expect(wrapper.get('#lesson-video-file-hint').text()).toBe(
+      'MP4, WebM or MOV · up to 256 MB. Learners see the file name as the video’s title.',
+    )
     expect(picker.attributes('accept')?.split(',')).toContain('.mov')
     const title = '字'.repeat(199)
     const file = fileWithSize(`${title}𠀀.mov`, 'video/quicktime', 201 * 1024 * 1024)
@@ -668,11 +700,12 @@ describe('AdminLessonEditorPage', () => {
         quiz: {
           ...edited,
           questionsLocked: true,
+          correctionsWaiting: true,
           questions: edited.questions.map((item) => (item.number === 1 ? { ...item, text: 'The old question' } : item)),
         },
       }),
     )
-    const { wrapper } = await mountEditor()
+    const { wrapper, router } = await mountEditor()
     const reveal = vi.fn()
     Element.prototype.scrollIntoView = reveal
     onTestFinished(() => {
@@ -686,6 +719,163 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.get('.data-notice').text()).toContain('Your question changes weren’t published.')
     expect(wrapper.get('.data-notice').text()).toContain('copy the lesson as a new draft')
     expect(statusLine(wrapper).exists()).toBe(false)
+
+    // They are kept for the copy, and can still be dropped.
+    expect(publishHint(wrapper).text()).toContain('The Quiz tab says how to use your question changes.')
+    expect(wrapper.find('[data-testid="discard-changes"]').exists()).toBe(true)
+    await router.push('/admin/content/classes/5/lessons/13/quiz')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="corrections-waiting"]').text()).toContain('The copy will have them.')
+    expect(wrapper.find('[data-testid="copy-lesson"]').exists()).toBe(true)
+  })
+
+  it('saves a draft of a lesson that was changed elsewhere, as long as nobody else wrote what it replaces', async () => {
+    const { wrapper } = await mountEditor()
+    await wrapper.get('#lesson-title').setValue('My title')
+    api.saveContent
+      .mockRejectedValueOnce(CHANGED)
+      .mockResolvedValueOnce(lesson(13, { title: 'My title', hasUnpublishedChanges: true, updatedAt: 'mine' }))
+    api.get.mockResolvedValueOnce(lesson(13, { updatedAt: 'theirs', quiz: { ...quiz(), hintsAllowed: false } }))
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(api.saveContent.mock.calls.map((call) => call[0].updatedAt)).toEqual(['lesson-version', 'theirs'])
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Draft saved.')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    // The same text changed on both sides: nothing is overwritten, and trying again would not help.
+    await wrapper.get('#lesson-title').setValue('My newer title')
+    api.saveContent.mockRejectedValueOnce(CHANGED)
+    api.get.mockResolvedValueOnce(lesson(13, { title: 'Their title', updatedAt: 'theirs again' }))
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(api.saveContent).toHaveBeenCalledTimes(3)
+    expect(wrapper.get('.data-notice').text()).toContain('Copy your edits before reloading the page.')
+    expect(wrapper.find('[data-testid="retry-save"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('#lesson-title').element.value).toBe('My newer title')
+  })
+
+  it.each([
+    ['publish', 'open-publish', 'publish-confirm', 'publish-dialog'],
+    ['discardChanges', 'discard-changes', 'confirm-dialog-confirm', 'confirm-dialog'],
+  ] as const)('shows what was changed elsewhere before it lets the admin %s', async (action, open, confirm, dialog) => {
+    api.get.mockResolvedValueOnce(lesson(13, { hasUnpublishedChanges: true }))
+    const { wrapper } = await mountEditor()
+    api[action].mockRejectedValueOnce(CHANGED).mockResolvedValueOnce(lesson())
+    api.get.mockResolvedValueOnce(
+      lesson(13, { title: 'Their title', hasUnpublishedChanges: true, updatedAt: 'theirs' }),
+    )
+    await wrapper.get(`[data-testid="${open}"]`).trigger('click')
+    await wrapper.get(`[data-testid="${confirm}"]`).trigger('click')
+    await flushPromises()
+
+    expect(api[action]).toHaveBeenCalledOnce()
+    expect(wrapper.get(`[data-testid="${dialog}"] [role="alert"]`).text()).toContain('You see the latest version now.')
+    expect(wrapper.get('h1').text()).toBe('Their title')
+    await wrapper.get(`[data-testid="${confirm}"]`).trigger('click')
+    await flushPromises()
+    expect(api[action]).toHaveBeenLastCalledWith(expect.objectContaining({ updatedAt: 'theirs' }))
+    expect(wrapper.find(`[data-testid="${dialog}"]`).exists()).toBe(false)
+  })
+
+  it.each([
+    // The other admin has dropped the changes: learners do not see the version confirmed here.
+    ['publish', 'open-publish', 'publish-confirm', 'publish-dialog', 'My title', 'The published title'],
+    // The other admin has published them: nothing was dropped.
+    ['discardChanges', 'discard-changes', 'confirm-dialog-confirm', 'confirm-dialog', 'My title', 'My title'],
+  ] as const)(
+    'does not call %s done when another admin has just decided the opposite',
+    async (action, open, confirm, dialog, mine, now) => {
+      api.get.mockResolvedValueOnce(lesson(13, { title: mine, hasUnpublishedChanges: true }))
+      const { wrapper } = await mountEditor()
+      api[action].mockRejectedValueOnce(CHANGED)
+      api.get.mockResolvedValueOnce(lesson(13, { title: now, updatedAt: 'theirs' }))
+      await wrapper.get(`[data-testid="${open}"]`).trigger('click')
+      await wrapper.get(`[data-testid="${confirm}"]`).trigger('click')
+      await flushPromises()
+      expect(wrapper.get(`[data-testid="${dialog}"] [role="alert"]`).text()).toContain(
+        'You see the latest version now.',
+      )
+      expect(wrapper.text()).not.toMatch(/Published\. Learners|Changes discarded\./)
+      expect(wrapper.get('h1').text()).toBe(now)
+    },
+  )
+
+  it('shows the version there is now when the recording in an open preview is gone', async () => {
+    api.get.mockResolvedValueOnce(lesson())
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/preview')
+    api.get.mockResolvedValueOnce(
+      lesson(13, { updatedAt: 'theirs', hasUnpublishedChanges: true, video: editorVideo({ id: 9 }) }),
+    )
+    wrapper.getComponent({ name: 'LessonVideo' }).vm.$emit('unavailable')
+    await flushPromises()
+    expect(wrapper.getComponent({ name: 'LessonVideo' }).props('video')).toMatchObject({ id: 9 })
+    expect(wrapper.get('.data-notice').text()).toContain('You see the latest version now.')
+
+    // Nothing has changed: the player keeps its own error, with Retry.
+    api.get.mockResolvedValueOnce(lesson(13, { updatedAt: 'theirs', video: editorVideo({ id: 9 }) }))
+    wrapper.getComponent({ name: 'LessonVideo' }).vm.$emit('unavailable')
+    await flushPromises()
+    expect(api.get).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([
+    ['publish', 'open-publish', 'publish-confirm', lesson(13, { hasUnpublishedChanges: true }), lesson(), 'Published.'],
+    [
+      'archive',
+      'archive-lesson',
+      'confirm-dialog-confirm',
+      lesson(),
+      lesson(13, { status: 'ARCHIVED', editable: false }),
+      'Lesson archived.',
+    ],
+  ] as const)(
+    'shows that %s was done although its answer was lost',
+    async (action, open, confirm, before, after, text) => {
+      api.get.mockResolvedValueOnce(before).mockResolvedValueOnce({ ...after, updatedAt: 'later' })
+      api[action].mockRejectedValueOnce(new Error('response lost'))
+      const { wrapper } = await mountEditor()
+      await wrapper.get(`[data-testid="${open}"]`).trigger('click')
+      await wrapper.get(`[data-testid="${confirm}"]`).trigger('click')
+      await flushPromises()
+      expect(api[action]).toHaveBeenCalledOnce()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain(text)
+    },
+  )
+
+  it('puts a deleted question back into the lesson as it is now', async () => {
+    const left = lesson(13, { hasUnpublishedChanges: true, quiz: quiz(4), updatedAt: 'after-delete' })
+    api.deleteQuestion.mockResolvedValue(left)
+    api.addQuestion.mockRejectedValueOnce(CHANGED).mockResolvedValueOnce(lesson())
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/quiz')
+    await wrapper.get('button[aria-label="Delete question 5"]').trigger('click')
+    await flushPromises()
+    api.get.mockResolvedValueOnce({ ...left, updatedAt: 'theirs' })
+    await wrapper.get('[data-testid="toast"] .toast-action').trigger('click')
+    await flushPromises()
+    expect(api.addQuestion.mock.calls.map((call) => call[0].updatedAt)).toEqual(['after-delete', 'theirs'])
+    expect(wrapper.findAll('[data-testid="quiz-question"]')).toHaveLength(5)
+  })
+
+  it('shows the video that replaced the one an admin wanted to remove, without removing it', async () => {
+    const { wrapper } = await mountEditor()
+    api.removeVideo.mockRejectedValueOnce(CHANGED)
+    api.get.mockResolvedValueOnce(
+      lesson(13, { updatedAt: 'theirs', video: editorVideo({ id: 9, title: 'A new recording' }) }),
+    )
+    await wrapper.get('button[aria-label="Remove the video Around the campus"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.removeVideo).toHaveBeenCalledOnce()
+    expect(wrapper.get('#lesson-video-error').text()).toContain('You see the latest version now.')
+    expect(wrapper.get('.lesson-video-file').text()).toContain('A new recording')
+  })
+
+  it('says from the start that a full class has no place for another published lesson', async () => {
+    api.get.mockResolvedValue({ ...newLesson(), classFull: true })
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/21')
+    expect(statusLine(wrapper).text()).toContain('This class already has 6 published lessons. Archive one before')
   })
 
   it('warns in the discard dialog that unsaved edits go too', async () => {
@@ -815,6 +1005,8 @@ describe('AdminLessonEditorPage', () => {
     expect(toast.text()).toContain('Question 5 deleted.')
     expect(publishHint(wrapper).text()).toBe('Add 1 question to publish. A lesson quiz has exactly 5.')
 
+    // The first try does not reach the server.
+    api.get.mockResolvedValue(lesson(13, { hasUnpublishedChanges: true, quiz: quiz(4) }))
     await toast.get('.toast-action').trigger('click')
     await flushPromises()
     await wrapper.get('[data-testid="retry-save"]').trigger('click')
@@ -1003,6 +1195,20 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.text()).toContain('Cards from the lesson’s key phrases')
   })
 
+  it('lets the admin watch the video of the preview, and nothing that only a learner does', async () => {
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/preview')
+    const row = wrapper.get('.lesson-video-row')
+    expect(row.text()).toContain('Around the campus')
+    expect(row.findAll('button').map((button) => button.text())).toEqual(['Play video'])
+
+    api.get.mockResolvedValue(
+      lesson(13, { video: editorVideo({ streamPath: null, externalUrl: 'https://videos.example/campus' }) }),
+    )
+    const outside = (await mountEditor('/admin/content/classes/5/lessons/13/preview')).wrapper.get('.lesson-video-row')
+    expect(outside.get('a').attributes('href')).toBe('https://videos.example/campus')
+    expect(outside.find('button').exists()).toBe(false)
+  })
+
   it('previews the Flashcards cards: each word with its pinyin and meaning', async () => {
     const withCards = lesson()
     withCards.activities[0]!.cards = [
@@ -1099,7 +1305,7 @@ describe('AdminLessonEditorPage', () => {
       const { wrapper } = await mountEditor()
 
       await wrapper.get(`input[aria-label="${fieldLabel}"]`).setValue('')
-      expect(publishHint(wrapper).text()).toContain('key phrases')
+      expect(publishHint(wrapper).text()).toContain('finish every key phrase')
       expect(publishButton(wrapper).element.disabled).toBe(true)
     },
   )
@@ -1129,6 +1335,18 @@ describe('AdminLessonEditorPage', () => {
     )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('“University Life” is restored and published.')
     expect(wrapper.find('[data-testid="archive-lesson"]').exists()).toBe(true)
+  })
+
+  it('does not name the unpublished version when the lesson returns as it was published', async () => {
+    const changed = { title: 'A corrected title', hasUnpublishedChanges: true }
+    api.get.mockResolvedValue(lesson(13, { ...changed, status: 'ARCHIVED', editable: false }))
+    api.restore.mockResolvedValueOnce(lesson(13, changed))
+    const { wrapper } = await mountEditor()
+    await wrapper.get('[data-testid="restore-lesson"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe(
+      'Lesson restored as it was published. Your changes still wait for Publish.',
+    )
   })
 
   it('warns in the archive dialog when unsaved edits exist and explains live unit moves on published lessons', async () => {

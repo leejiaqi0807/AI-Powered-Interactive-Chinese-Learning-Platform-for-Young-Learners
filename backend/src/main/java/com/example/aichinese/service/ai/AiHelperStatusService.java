@@ -29,7 +29,16 @@ public class AiHelperStatusService {
 
     /** Whether a Talk with Xiaomei conversation can start under its provider settings and the daily quota. */
     public boolean canStartConversation(Long userId) {
-        return availabilityService.resolve(AiFeature.XIAOMEI_CONVERSATION).available()
+        return canRequest(AiFeature.XIAOMEI_CONVERSATION, userId);
+    }
+
+    /** Whether SparkBot can be asked for its part of a learning plan now. */
+    public boolean canHelpWithPlan(Long userId) {
+        return canRequest(AiFeature.LEARNING_PLAN, userId);
+    }
+
+    private boolean canRequest(AiFeature feature, Long userId) {
+        return availabilityService.resolve(feature).available()
                 && usage.dailyUsage(userId).used() < usage.requestsPerDay();
     }
 

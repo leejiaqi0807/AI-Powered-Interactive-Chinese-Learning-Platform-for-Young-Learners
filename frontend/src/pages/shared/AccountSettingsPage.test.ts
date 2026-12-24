@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
+import { routerKey, type NavigationGuard, type Router } from 'vue-router'
 
 import type { AccountSettingsResponse } from '@/types/ops'
 import type { UserRole } from '@/types/api'
@@ -24,12 +25,13 @@ const accountOpsApi = vi.hoisted(() => ({
 const xpApi = vi.hoisted(() => ({ dailyGoal: vi.fn(), setDailyGoal: vi.fn() }))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn(), setMode: vi.fn() }))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
-const currentRoute = vi.hoisted(() => ({ value: { meta: {} as { roles?: UserRole[] } } }))
+const currentRoute = vi.hoisted(() => ({ value: { meta: {} } as { name?: string; meta: { roles?: UserRole[] } } }))
 
 vi.mock('@/api/ops', () => ({ accountOpsApi }))
 vi.mock('@/api/learn', () => ({ xpApi, hintApi }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
-vi.mock('vue-router', async () => ({
+vi.mock('vue-router', async (original) => ({
+  ...(await original<typeof import('vue-router')>()),
   RouterLink: (await import('@/test/helpers')).routerLinkStub,
   useRouter: () => ({ ...router, currentRoute }),
   useRoute: () => currentRoute.value,
@@ -44,6 +46,7 @@ const authMocks = {
 }
 
 const auth = reactive({
+  isAuthenticated: true,
   roles: ['STUDENT'] as UserRole[],
   ...authMocks,
 })
@@ -67,10 +70,10 @@ function settings(overrides: Partial<AccountSettingsResponse> = {}): AccountSett
   }
 }
 
-async function mountPage(attachTo?: HTMLElement) {
+async function mountPage(attachTo?: HTMLElement, provide = {}) {
   const wrapper = mount(AccountSettingsPage, {
     attachTo,
-    global: { stubs: { teleport: true, IconGlyph: true, RouterLink: true } },
+    global: { provide, stubs: { teleport: true, IconGlyph: true, RouterLink: true } },
   })
   await flushPromises()
   return wrapper
@@ -123,6 +126,7 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get('[data-testid="account-hints"] h2').text()).toBe('AI hints')
     // Learners have no optional subscriptions.
     expect(wrapper.text()).toContain('Account and security')
+    expect(wrapper.text()).toContain('Email confirmation and password reset links, and replies from support.')
     expect(wrapper.text()).toContain('Always on')
     expect(wrapper.find('input[role="switch"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Password')
@@ -806,18 +810,20 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.findAll('[to="/forgot-password"]')).toHaveLength(2)
   })
 
-  it('says how long the pause lasts after too many wrong passwords', async () => {
+  it.each([
+    ['Too many wrong passwords. Please try again later.', 'Too many wrong passwords. Try again in 15 min.'],
+    [
+      'You are doing that too often. Please wait a moment and try again.',
+      'You are doing that too often. Try again in 15 min.',
+    ],
+  ])('says how long a pause lasts, and what for (%s)', async (message, shown) => {
     accountOpsApi.changePassword.mockRejectedValueOnce({
-      response: {
-        status: 429,
-        headers: { 'retry-after': '888' },
-        data: { message: 'You are doing that too often. Please wait a moment and try again.' },
-      },
+      response: { status: 429, headers: { 'retry-after': '888' }, data: { message } },
     })
     const wrapper = await mountPage()
     await submitPasswordChange(wrapper)
     await flushPromises()
-    expect(wrapper.get('#account-password-form [role="alert"]').text()).toContain('Try again in 15 min.')
+    expect(wrapper.get('#account-password-form [role="alert"]').text()).toContain(shown)
   })
 
   it('takes back what it said about a password field as soon as that field is edited', async () => {
@@ -920,6 +926,63 @@ describe('AccountSettingsPage', () => {
     await flushPromises()
     expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  it('still signs out when the settings cannot be loaded', async () => {
+    accountOpsApi.settings.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountPage()
+    expect(wrapper.get('[role="alert"]').text()).toContain('We couldn’t load your account settings')
+
+    await wrapper.get('[data-testid="account-sign-out"]').trigger('click')
+    await flushPromises()
+    expect(auth.logout).toHaveBeenCalledOnce()
+    expect(router.push).toHaveBeenCalledWith('/')
+
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('#account-name').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="account-sign-out"]')).toHaveLength(1)
+  })
+
+  it('asks before a chosen goal or a new name is lost, by leaving the page or by signing out', async () => {
+    let guard: NavigationGuard | undefined
+    const guarded: Partial<Router> = {
+      beforeEach: (added) => {
+        guard = added as NavigationGuard
+        return () => undefined
+      },
+    }
+    currentRoute.value = { name: 'student-account', meta: {} }
+    const wrapper = await mountPage(undefined, { [routerKey as symbol]: guarded })
+    const leave = () =>
+      guard!.call(undefined, { name: 'student-home' } as never, { name: 'student-account', meta: {} } as never, vi.fn())
+    const question = () => wrapper.find('[data-testid="confirm-dialog"]')
+    expect(await leave()).toBeUndefined()
+
+    await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+    expect(await leave()).toBe(false)
+    expect(question().text()).toContain('Leave without saving?')
+    expect(question().text()).toContain('Your profile changes aren’t saved yet.')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(question().exists()).toBe(false)
+
+    await wrapper.get('[data-testid="account-sign-out"]').trigger('click')
+    expect(auth.logout).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    expect(auth.logout).toHaveBeenCalledOnce()
+
+    // Being saved, the page asked for opens after the answer and without a question.
+    const saving = deferred<{ dailyGoalXp: number }>()
+    xpApi.setDailyGoal.mockReturnValueOnce(saving.promise)
+    await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    const left = vi.fn()
+    void Promise.resolve(leave()).then(left)
+    await flushPromises()
+    expect(left).not.toHaveBeenCalled()
+    saving.resolve({ dailyGoalXp: 30 })
+    await flushPromises()
+    expect(left).toHaveBeenCalledExactlyOnceWith(undefined)
   })
 
   it('does not redirect when sign-out belongs to an earlier session', async () => {

@@ -47,6 +47,18 @@ describe('LessonQuestionDrawer', () => {
     expect(wrapper.findAll('label').map((label) => label.text())).toContain('Hint (optional)')
   })
 
+  it('says which word orders of a sentence count as right', async () => {
+    const wrapper = mountDrawer(
+      question('', { type: 'REARRANGE_SENTENCE', correctAnswerText: '我九点起床', options: [] }),
+    )
+    const answer = wrapper.get<HTMLInputElement>('input[id$="-answer"]')
+
+    expect(answer.element.value).toBe('我九点起床')
+    expect(wrapper.get(`[id="${answer.attributes('aria-describedby')}"]`).text()).toContain('九点我起床 for 我九点起床')
+    await wrapper.get('select').setValue('FILL_BLANK')
+    expect(wrapper.text()).not.toContain('The word order you enter')
+  })
+
   it('writes the feedback of each answer, and says which answer is right (A3.19)', async () => {
     const wrapper = mountDrawer(null)
     await wrapper.get('textarea').setValue('What does 茶 mean?')

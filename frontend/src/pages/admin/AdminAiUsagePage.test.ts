@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, pageOf } from '@/test/helpers'
+import { buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminAiUsageLogResponse, AdminAiUsageSummary } from '@/types/ai'
 
@@ -54,8 +54,8 @@ const ROWS = [
 
 const NO_FILTERS = { featureType: '', status: '', userRole: '' }
 
-async function mountPage() {
-  const { wrapper } = await mountAtRoute(AdminAiUsagePage, '/admin/ai/usage')
+async function mountPage(options = {}) {
+  const { wrapper } = await mountAtRoute(AdminAiUsagePage, '/admin/ai/usage', options)
   return wrapper
 }
 
@@ -84,6 +84,26 @@ describe('AdminAiUsagePage', () => {
     expect(wrapper.text().match(/1,284/g)).toHaveLength(1)
   })
 
+  it('holds the place of the totals while they load, and reads them again after a failure', async () => {
+    const totals = deferred<AdminAiUsageSummary>()
+    api.usageSummary.mockReturnValueOnce(totals.promise)
+    const wrapper = await mountPage()
+
+    expect(wrapper.get('.admin-ai-totals').text()).toBe('Loading AI usage…')
+    expect(wrapper.findAll('.admin-figure')).toHaveLength(4)
+    expect(wrapper.get('.admin-ai-usage').classes()).toContain('has-summary')
+
+    totals.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.find('.admin-figure').exists()).toBe(false)
+    expect(wrapper.get('.admin-ai-usage').classes()).not.toContain('has-summary')
+    const failure = wrapper.get('.state-panel.is-error')
+    expect(failure.text()).toContain('AI usage could not be loaded.')
+    await failure.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.admin-figure').text()).toContain('1,284')
+  })
+
   it('names every provider-backed feature in the filter and shows the share of each', async () => {
     const wrapper = await mountPage()
 
@@ -110,6 +130,7 @@ describe('AdminAiUsagePage', () => {
   })
 
   it('lists the newest requests with the user, their role as a Learner or Admin, the feature and the result', async () => {
+    vi.setSystemTime(new Date(2026, 5, 1))
     const wrapper = await mountPage()
 
     expect(api.usageLogs).toHaveBeenCalledWith(NO_FILTERS, 0, 10)
@@ -166,7 +187,7 @@ describe('AdminAiUsagePage', () => {
 
   it('distinguishes an unfiltered empty log from filtered empty results with Clear filters', async () => {
     api.usageLogs.mockResolvedValue(pageOf([]))
-    const wrapper = await mountPage()
+    const wrapper = await mountPage({ attachTo: document.body })
 
     expect(wrapper.get('.state-panel.is-empty h3').text()).toBe('No requests')
     expect(wrapper.text()).toContain('AI requests appear here once learners or admins use AI features.')
@@ -178,6 +199,8 @@ describe('AdminAiUsagePage', () => {
     await wrapper.get('[data-testid="admin-ai-usage-clear"]').trigger('click')
     await flushPromises()
     expect(api.usageLogs).toHaveBeenLastCalledWith(NO_FILTERS, 0, 10)
+    expect(document.activeElement).toBe(wrapper.findAll('select')[0]!.element)
+    wrapper.unmount()
   })
 
   it('replaces old rows with a retry when loading a new filter fails', async () => {

@@ -67,6 +67,11 @@ describe('PlanResult', () => {
     const week = wrapper.findAll('.plan-result-week-rows > li')[0]!
     expect(week.get('.plan-result-week-title').text()).toBe('1–2 hours a day')
     expect(week.get('.plan-result-week-meta').text()).toBe('Learn lessons, plus your class from week 1')
+
+    // A class the plan only suggests is not the learner's.
+    const steps = learningPlan().steps.map((step) => ({ ...step, joined: false }))
+    const suggested = mountResult({ ...learningPlan(), steps })
+    expect(suggested.get('.plan-result-week-rows .plan-result-week-meta').text()).toBe('Learn lessons')
   })
 
   it('asks the learner to confirm SparkBot’s summary, which can be reported', () => {

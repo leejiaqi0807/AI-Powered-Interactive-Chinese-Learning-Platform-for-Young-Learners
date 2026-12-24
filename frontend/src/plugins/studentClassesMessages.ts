@@ -91,8 +91,6 @@ export const studentClassesMessages = {
       attempt: 'Attempt {number}',
       noQuiz: 'This lesson has no quiz.',
       noContent: 'This lesson has no video or key phrases yet.',
-      unavailableTitle: 'This lesson is no longer available',
-      unavailableMessage: 'It was archived. Your progress is kept.',
     },
     report: {
       title: 'Contact support',
@@ -204,8 +202,6 @@ export const studentClassesMessages = {
       attempt: 'Cubaan {number}',
       noQuiz: 'Pelajaran ini tiada kuiz.',
       noContent: 'Pelajaran ini belum ada video atau frasa utama.',
-      unavailableTitle: 'Pelajaran ini tidak lagi tersedia',
-      unavailableMessage: 'Ia telah diarkibkan. Kemajuan anda disimpan.',
     },
     report: {
       title: 'Hubungi sokongan',
@@ -316,8 +312,6 @@ export const studentClassesMessages = {
       attempt: '第 {number} 次',
       noQuiz: '本课时没有测验。',
       noContent: '本课时还没有视频或重点短语。',
-      unavailableTitle: '这节课时已不可用',
-      unavailableMessage: '这节课时已归档，你的进度会保留。',
     },
     report: {
       title: '联系支持团队',

@@ -86,7 +86,7 @@ public class AdminUsersController {
 
     @GetMapping("/admin-invites")
     public ApiResponse<List<AdminInviteResponse>> pendingInvites() {
-        return ApiResponse.success("Pending admin invites retrieved successfully.", adminInviteService.pending());
+        return ApiResponse.success("Pending admin invites retrieved successfully.", adminInviteService.unaccepted());
     }
 
     @GetMapping("/admin-invites/{id}")

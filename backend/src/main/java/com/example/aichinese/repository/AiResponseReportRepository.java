@@ -1,7 +1,9 @@
 package com.example.aichinese.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,6 +40,23 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
 
     Optional<AiResponseReport> findByIdAndStudentUserId(Long id, Long studentUserId);
 
+    /** The learner's latest report of one item, locked: writing to it beside an admin's decision would undo the decision. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<AiResponseReport> findFirstLockedByStudentUserIdAndFeatureKeyAndItemRefOrderByIdDesc(
+            Long studentUserId, AiFeatureKey featureKey, String itemRef);
+
+    boolean existsByStudentUserIdAndFeatureKeyAndItemRef(Long studentUserId, AiFeatureKey featureKey, String itemRef);
+
+    /** Which of these items the learner has reported. */
+    @Query("""
+            select report.itemRef from AiResponseReport report
+            where report.studentUser.id = :studentUserId and report.featureKey = :featureKey and report.itemRef in :itemRefs
+            """)
+    Set<String> findReportedItemRefs(
+            @Param("studentUserId") Long studentUserId,
+            @Param("featureKey") AiFeatureKey featureKey,
+            @Param("itemRefs") Collection<String> itemRefs);
+
     Page<AiResponseReport> findByStudentUserIdOrderByCreatedAtDescIdDesc(Long studentUserId, Pageable pageable);
 
     /** Every report, open ones first, newest first within each group. */
@@ -69,11 +88,14 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
             @Param("studentUserId") Long studentUserId,
             @Param("featureKey") AiFeatureKey featureKey);
 
-    /** Keep the answer and review decision while removing learner inputs and direct mentions of the deleted account. */
+    /**
+     * Keep the answer and review decision while removing learner inputs and direct mentions of the deleted account. The
+     * reference goes too: a fingerprint could still be matched against the removed words.
+     */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
             update ai_response_reports
-            set description = null, prompt_snapshot = null,
+            set description = null, prompt_snapshot = null, item_ref = null,
                 ai_response_snapshot = regexp_replace(ai_response_snapshot, :identifiers, '…', 1, 0, 'i'),
                 reviewer_note = regexp_replace(reviewer_note, :identifiers, '…', 1, 0, 'i')
             where student_user_id = :studentUserId

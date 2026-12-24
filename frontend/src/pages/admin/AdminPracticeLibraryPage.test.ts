@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import * as contentCounts from '@/components/admin/adminContentCounts'
-import { deferred, pageOf } from '@/test/helpers'
+import { buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { adminPracticeItem } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminPracticeSetDetail, AdminPracticeSetRow } from '@/types/learn'
@@ -219,6 +219,25 @@ describe('AdminPracticeLibraryPage', () => {
       size: 10,
     })
     expect(wrapper.findAll('[data-testid="library-row"]')).toHaveLength(1)
+  })
+
+  it('opens an archived set from the keyboard as a button does: the space bar when it is let go, Enter at once', async () => {
+    api.practiceSets.mockResolvedValue(pageOf([archivedRow]))
+    for (const [pressed, released] of [
+      ['keydown.space', 'keyup.space'],
+      ['keyup.enter', 'keydown.enter'],
+    ] as const) {
+      const wrapper = await mountPage()
+      const title = wrapper.get('[data-testid="library-row"] [role="button"]')
+      await title.trigger(pressed)
+      expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
+      await title.trigger('keydown.enter', { repeat: true })
+      expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(false)
+      await title.trigger(released)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="set-details"]').exists()).toBe(true)
+      wrapper.unmount()
+    }
   })
 
   it('returns to a populated page after restoring the last archived set on the current page', async () => {
@@ -551,6 +570,61 @@ describe('AdminPracticeLibraryPage', () => {
     expect(api.savePracticeSet).toHaveBeenCalledOnce()
   })
 
+  it('goes on after its own save whose answer was lost', async () => {
+    const wrapper = await openFirstSet()
+    await wrapper.get('[data-testid="set-edit"]').trigger('click')
+    api.practiceSet.mockResolvedValueOnce(detail({ title: 'First title', revision: 'own' }))
+    api.savePracticeSet
+      .mockRejectedValueOnce({ request: {} })
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockResolvedValueOnce(detail({ title: 'First title, longer' }))
+    for (const title of ['First title', 'First title, longer']) {
+      await wrapper.get('[data-testid="editor-title"]').setValue(title)
+      await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+      await flushPromises()
+    }
+    expect(
+      api.savePracticeSet.mock.calls.map(([, , payload, options]) => [payload.title, options.expectedRevision]),
+    ).toEqual([
+      ['First title', detail().revision],
+      ['First title, longer', detail().revision],
+      ['First title, longer', 'own'],
+    ])
+    expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('First title, longer')
+  })
+
+  it('reads the library again when a new activity is given up whose answer was lost', async () => {
+    const wrapper = await mountPage()
+    await nameNewActivity(wrapper, 'Numbers')
+    for (const input of wrapper.findAll('[data-testid="set-editor"] fieldset input')) await input.setValue('米饭')
+    const loads = listLoads()
+    api.savePracticeSet.mockRejectedValue({ request: {} })
+    await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+    await flushPromises()
+    expect(api.savePracticeSet).toHaveBeenCalledOnce()
+    expect(listLoads()).toBe(loads)
+    await buttonNamed(wrapper.get('[data-testid="set-editor"]'), 'Cancel').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
+    expect(listLoads()).toBe(loads + 1)
+  })
+
+  it('reads the library again when an edit is given up whose answer was lost', async () => {
+    const wrapper = await openFirstSet()
+    await wrapper.get('[data-testid="set-edit"]').trigger('click')
+    api.savePracticeSet.mockRejectedValueOnce({ request: {} })
+    await wrapper.get('[data-testid="editor-title"]').setValue('Ordering food at a stall')
+    await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+    await flushPromises()
+    const loads = listLoads()
+    await buttonNamed(wrapper.get('[data-testid="set-editor"]'), 'Cancel').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(listLoads()).toBe(loads + 1)
+  })
+
   it('edits a published set from its drawer, says the activity is saved and goes back to its details', async () => {
     const saved = detail({
       title: 'Ordering food at a stall',
@@ -579,10 +653,12 @@ describe('AdminPracticeLibraryPage', () => {
     expect(api.savePracticeSet.mock.calls[0]![2]).not.toHaveProperty('xpReward')
     expect(contentCounts.reloadContentCounts).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
-    expect(toast(wrapper).text()).toBe('Activity saved.')
     // Back on the set's details, as the save answered: its History has the edit, with nothing loaded again.
     const drawer = wrapper.get('[data-testid="set-details"]')
     expect(drawer.get('h2').text()).toBe('Ordering food at a stall')
+    // Said by the drawer's buttons, not in a toast under its scrim.
+    expect(drawer.get('.overlay-footer [role="status"]').text()).toBe('Activity saved.')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
     expect(drawer.text()).toContain('Edited')
     expect(api.practiceSet).toHaveBeenCalledTimes(1)
   })
@@ -599,9 +675,22 @@ describe('AdminPracticeLibraryPage', () => {
     await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
     await flushPromises()
 
-    expect(toast(wrapper).text()).toBe('Activity saved.')
+    const drawerStatus = () => wrapper.get('[data-testid="set-details"] .overlay-footer [role="status"]').text()
+    expect(drawerStatus()).toBe('Activity saved.')
     expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('Ordering food 2')
     expect(wrapper.get('[data-testid="set-details"]').text()).toContain('Created as a draft')
+
+    // The next action has its own outcome: a failure does not stand beside "saved".
+    api.changePracticeSet.mockRejectedValue(new Error('offline'))
+    await wrapper.get('[data-testid="set-publish"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="set-details"] .overlay-footer [role="alert"]').exists()).toBe(true)
+    expect(drawerStatus()).toBe('')
+    // Opened again from the list, the drawer has nothing new to say.
+    await wrapper.get('[data-testid="set-details"] button[aria-label="Close"]').trigger('click')
+    await wrapper.get('[data-testid="library-row"] .col-actions button').trigger('click')
+    await flushPromises()
+    expect(drawerStatus()).toBe('')
   })
 
   it('allows publishing the new draft directly from a filtered list without losing the filter', async () => {
@@ -616,6 +705,7 @@ describe('AdminPracticeLibraryPage', () => {
 
     expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe(title)
+    expect(wrapper.get('[data-testid="set-details"] [role="status"]').text()).toBe('Activity saved.')
     expect(wrapper.get('[data-testid="set-publish"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.get<HTMLSelectElement>('#library-status').element.value).toBe('PUBLISHED')
     expect(api.practiceSet).not.toHaveBeenCalled()

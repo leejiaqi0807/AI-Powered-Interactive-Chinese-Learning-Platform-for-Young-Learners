@@ -92,8 +92,10 @@ import { useResource } from '@/composables/useResource'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { adminDashboardMessages } from '@/plugins/adminDashboardMessages'
 import { reportReasonKey } from '@/plugins/aiSafetyMessages'
+import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { accountName } from '@/utils/accountName'
 import { formatBadgeCount, formatRelativeTime, formatShortDate } from '@/utils/format'
+import { SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -114,7 +116,7 @@ interface Queue {
   items: QueueItem[]
 }
 
-const { t } = useLocalMessages({ adminHome: adminDashboardMessages })
+const { t } = useLocalMessages({ adminHome: adminDashboardMessages, opsLabels: opsLabelMessages })
 
 const dashboard = useResource(adminOverviewApi.dashboard)
 onDataChange(['resume', 'progress'], dashboard.reload)
@@ -176,7 +178,8 @@ const queues = computed<Queue[]>(() => {
             request.requesterRole === 'VISITOR'
               ? t('adminHome.supportVisitor')
               : (request.requesterName ?? request.requesterEmail),
-          time: formatRelativeTime(request.updatedAt),
+          topic: t(SUPPORT_TOPIC_KEYS[request.topic]),
+          time: formatRelativeTime(request.waitingSince ?? request.updatedAt),
         }),
         to: { name: 'admin-support', query: { request: request.id } },
       })),

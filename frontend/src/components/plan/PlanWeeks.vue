@@ -22,7 +22,7 @@ import { bestAfterUnit, optionalClassesInOrder } from './usePlanPick'
 
 /**
  * "Your 9 weeks": each Learn step with the calendar weeks it takes, the class that follows it (by name once the learner
- * picked or joined it, else "a class"), and the review weeks left before the date. A named class that is best
+ * picked, joined or finished it, else "a class"), and the review weeks left before the date. A named class that is best
  * taken after that row's unit comes after it ("Unit 4, then Shopping and Prices", as its card says "Best after Unit 4");
  * other classes run alongside ("Unit 4 + Travel Mandarin"). Without a date the weeks follow the daily time ("Your weeks
  * at 1–2 hours a day"); with a first milestone they count to it ("Your first 2 weeks") and what comes after it is
@@ -53,13 +53,13 @@ const classOrder = computed(() => optionalClassesInOrder(props.plan, props.picke
 
 /** The optional class a slot names once the learner picked the order; before that the slots are unnamed. */
 function namedOptional(step: PlanStep, slot: number): PlanStep | null {
-  if (step.joined || props.picked === null) return null
+  if (step.status !== 'OPTIONAL' || props.picked === null) return null
   return classOrder.value[slot] ?? step
 }
 
 /**
  * A row per Learn step within the plan's weeks, with the classes that follow it; the steps after the last week share
- * one "Later" row. `slot` numbers the classes not joined yet.
+ * one "Later" row. `slot` numbers the optional classes.
  */
 const rows = computed(() => {
   const { content, total } = props.plan.weeks
@@ -88,12 +88,13 @@ const rows = computed(() => {
       continue
     }
     if (step.status === 'UNAVAILABLE' || step.status === 'ARCHIVED') continue
+    const optional = step.status === 'OPTIONAL'
     const named = namedOptional(step, slot)
     const label =
-      (step.joined ? step.title : named?.title) ?? t(slot === 0 ? 'plan.side.aClass' : 'plan.side.anotherClass')
-    if (!step.joined) slot += 1
+      (optional ? named?.title : step.title) ?? t(slot === 0 ? 'plan.side.aClass' : 'plan.side.anotherClass')
+    if (optional) slot += 1
     // Optional classes come after a first milestone, even when anchored to an in-window Learn unit.
-    if (inLater || step.weekFrom > total || (props.plan.milestone !== null && !step.joined)) {
+    if (inLater || step.weekFrom > total || (props.plan.milestone !== null && optional)) {
       laterClasses.push(label)
     } else if (row) {
       const after = named !== null && row.unit !== null && bestAfterUnit(props.plan, named) === row.unit

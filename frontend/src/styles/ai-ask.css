@@ -257,8 +257,10 @@
   overflow-wrap: anywhere;
 }
 
+/* As the admin wrote it: a note can have several lines. */
 .ai-report-note p {
   margin: 0;
+  white-space: pre-line;
 }
 
 .ai-report-note-head {

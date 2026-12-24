@@ -84,6 +84,12 @@
         <IconGlyph v-if="!submitting" :name="sent ? 'refresh' : 'mail'" :size="18" />
         <span>{{ submitLabel }}</span>
       </button>
+      <!-- An address without an active account gets no mail, which must not show here: everyone is offered this. -->
+      <I18nT v-if="sent" keypath="recovery.noEmail" tag="p" class="field-hint" data-testid="forgot-contact">
+        <template #link>
+          <RouterLink class="auth-notice-link" to="/help#contact">{{ t('shell.footerContact') }}</RouterLink>
+        </template>
+      </I18nT>
     </form>
     <AppToast :message="toast" />
   </AuthShell>
@@ -91,6 +97,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { I18nT } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { authApi } from '@/api/services'

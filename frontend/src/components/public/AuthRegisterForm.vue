@@ -326,6 +326,12 @@ async function registerAndSignIn(
   } catch (reason) {
     if (!isShown() || isCancel(reason) || sessionVersion !== getAuthSessionVersion()) return false
     if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) {
+      // Another tab may have created this very account and signed it in: this form opens the Terms in one.
+      await auth.bootstrap().catch(() => undefined)
+      if (auth.currentUser?.email === email) {
+        await enter(signedInDestination(route.query.redirect, auth.roles))
+        return false
+      }
       takenEmails.add(email)
       validateField('email')
       await showSummary(focusAtSubmit)

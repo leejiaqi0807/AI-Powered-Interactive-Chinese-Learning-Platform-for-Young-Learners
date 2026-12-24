@@ -116,6 +116,7 @@ import { adminAiMessages } from '@/plugins/adminAiMessages'
 import type { HintPolicyLevel, HintTier } from '@/types/learn'
 import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { holdsFields, versionedSave } from '@/utils/versionedSave'
 
 type EditableHintRule = { -readonly [K in keyof HintPolicyLevel]: HintPolicyLevel[K] }
 
@@ -182,12 +183,18 @@ function save(): void {
   emit('saving', saveRules(original.revision))
 }
 
+const update = versionedSave(adminAiApi.hintPolicy, (stored, levels: readonly HintPolicyLevel[]) =>
+  holdsFields(stored, { levels }),
+)
+
 async function saveRules(revision: string): Promise<boolean> {
   const isStale = guardRequest()
   saving.value = true
   saveFailure.value = null
   try {
-    const saved = await adminAiApi.saveHintPolicy(rows.value, revision)
+    const saved = await update.send(rows.value, (own) =>
+      adminAiApi.saveHintPolicy(rows.value, own?.revision ?? revision),
+    )
     if (isStale()) return false
     resource.replace(saved)
     emit('saved', t('adminAi.hintsSaved'))

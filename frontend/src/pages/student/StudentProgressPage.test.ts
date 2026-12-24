@@ -79,7 +79,9 @@ describe('StudentProgressPage', () => {
     expect(wrapper.get('h1').classes()).toContain('sr-only')
     const skills = wrapper.get('[data-testid="skills"]')
     expect(skills.findAll('.progress-skill')).toHaveLength(4)
-    expect(skills.text()).toContain('Percentage points gained in the last 7 days')
+    expect(skills.get('.progress-card-head .type-caption').text()).toBe(
+      'Counts only Learn lessons and practice sets · Percentage points gained in the last 7 days',
+    )
     expect(skills.get('.progress-skill-change').text()).toBe('+4')
     expect(skills.text()).toContain('72%')
     expect(skills.text()).toContain('Lowest completion rate: Listening.')
@@ -152,7 +154,8 @@ describe('StudentProgressPage', () => {
     const wrapper = await mountPage()
 
     const skills = wrapper.get('[data-testid="skills"]')
-    expect(skills.find('.progress-card-head .type-caption').exists()).toBe(false)
+    // Classes have their own progress: a learner who finished one reads here why no skill moved.
+    expect(skills.get('.progress-card-head .type-caption').text()).toBe('Counts only Learn lessons and practice sets')
     expect(skills.text()).toContain('None completed yet')
     expect(skills.get('.progress-skills-foot a').text()).toBe('Open learning path')
   })
@@ -442,6 +445,23 @@ describe('StudentProgressPage', () => {
     expect(card.get('[data-testid="plan-card-when"]').text()).toBe('was due Sun 10 May 2026 · plan ended')
     expect(card.text()).toContain('Plan ended')
     expect(card.text()).not.toContain('On track this week')
+  })
+
+  it('holds the place of the plan while it loads, and reads it again after a failure', async () => {
+    const plan = deferred<never>()
+    api.overview.mockReturnValueOnce(plan.promise)
+    const wrapper = await mountPage()
+
+    const card = wrapper.get('[data-testid="plan-card"]')
+    expect(card.classes()).toContain('is-loading')
+    expect(card.text()).toBe('Loading your plan')
+
+    plan.reject(new Error('offline'))
+    await flushPromises()
+    expect(card.classes()).not.toContain('is-loading')
+    await card.get('.state-panel.is-error button').trigger('click')
+    await flushPromises()
+    expect(card.text()).toContain('Travel to Shanghai')
   })
 
   it('offers to build a plan when the student has none', async () => {

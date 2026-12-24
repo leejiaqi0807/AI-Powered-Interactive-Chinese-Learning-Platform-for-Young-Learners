@@ -210,6 +210,32 @@ describe('AdminAiReportsPage', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved. Amira sees your note.')
   })
 
+  it.each([
+    ['opens the chosen page once the decision on its way is stored', true],
+    ['stays with the note when the decision fails', false],
+  ])('%s', async (_, stored) => {
+    const answer = deferred<AdminAiResponseReportResponse>()
+    api.reviewReport.mockReturnValueOnce(answer.promise)
+    // The queue read after it is not waited for.
+    api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT])).mockReturnValue(new Promise(() => {}))
+    const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai')
+    await wrapper.get('textarea').setValue('Corrected.')
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    void router.push('/admin/users')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/ai')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+
+    if (stored) answer.resolve({ ...OPEN_REPORT, status: 'RESOLVED', reviewerNote: 'Corrected.' })
+    else answer.reject({ response: { status: 500 } })
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe(stored ? '/admin/users' : '/admin/ai')
+    if (!stored) {
+      expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Corrected.')
+      expect(wrapper.find('.data-notice[role="alert"]').exists()).toBe(true)
+    }
+  })
+
   it.each([{ request: {}, code: 'ERR_NETWORK' }, { response: { status: 504 } }])(
     'confirms a decision after a lost response or gateway timeout by reading the saved status and note',
     async (failure) => {
@@ -361,6 +387,32 @@ describe('AdminAiReportsPage', () => {
     const detail = wrapper.get('[data-testid="admin-ai-report-detail"]')
     expect(detail.text()).toContain('Ben')
     expect(detail.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
+  })
+
+  it('keeps the page of the queue for the way back, beside the report that is open', async () => {
+    const second = [RESOLVED_REPORT, { ...RESOLVED_REPORT, id: 9 }]
+    api.reports.mockImplementation(async ({ page }: { page: number }) =>
+      page ? pageOf(second, 1, 12) : pageOf([OPEN_REPORT], 0, 12),
+    )
+    const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai')
+    await wrapper.get('nav.pagination button[aria-label="Next"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ page: '2' })
+    await wrapper.get('[data-testid="admin-ai-report-9"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ page: '2', report: '9' })
+
+    // "Reports" in the menu names no page.
+    await router.push('/admin/ai')
+    await flushPromises()
+    expect(api.reports).toHaveBeenLastCalledWith({ page: 0, size: 10 })
+    expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain('How do I say thank you?')
+    wrapper.unmount()
+
+    const back = await mountPage('/admin/ai?page=2&report=9')
+    expect(api.reports).toHaveBeenLastCalledWith({ page: 1, size: 10 })
+    expect(back.get('[data-testid="admin-ai-report-9"]').attributes('aria-current')).toBe('true')
+    expect(api.report).not.toHaveBeenCalled()
   })
 
   it('keeps a page switch pending when a decision updates the old queue before the new page arrives', async () => {

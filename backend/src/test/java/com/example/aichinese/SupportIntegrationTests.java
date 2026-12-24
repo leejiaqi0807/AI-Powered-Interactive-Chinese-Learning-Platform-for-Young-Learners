@@ -8,6 +8,7 @@ import static com.example.aichinese.support.MailAssertions.supportReplies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -18,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -39,6 +41,7 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.SupportRequest;
+import com.example.aichinese.entity.enums.NotificationStatus;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.SupportClosedBy;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
@@ -48,6 +51,7 @@ import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.TestUploadFixtures;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
  * Help & support end to end: a learner's "Report a problem" and a visitor's Help page request, the admin queue, its
@@ -174,14 +178,18 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(staff + "/reopen", admin)).andExpect(status().isOk());
         String follow = mine + "/replies?operationId=" + UUID.randomUUID();
         for (var action : List.of(api.jsonPost(staff + "/replies", admin, reply),
-                api.jsonPost(follow, token, reply), api.authPost(mine + "/solve?operationId=" + UUID.randomUUID(), token))) {
+                api.authPost(mine + "/solve?operationId=" + UUID.randomUUID(), token))) {
             mockMvc.perform(action.param("expectedUpdatedAt", old).param("lastMessageId", last))
                     .andExpect(status().isConflict());
         }
+        mockMvc.perform(api.supportFollowUp(follow, token, "First answer")
+                        .param("expectedUpdatedAt", old).param("lastMessageId", last))
+                .andExpect(status().isConflict());
         String current = api.data(mockMvc.perform(api.authGet(mine, token)).andReturn())
                 .requiredAt("/request/updatedAt").asText();
         for (int attempt = 0; attempt < 2; attempt++) {
-            mockMvc.perform(api.jsonPost(follow, token, reply).param("expectedUpdatedAt", current).param("lastMessageId", last))
+            mockMvc.perform(api.supportFollowUp(follow, token, "First answer")
+                            .param("expectedUpdatedAt", current).param("lastMessageId", last))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.request.status").value("OPEN"))
                     .andExpect(jsonPath("$.data.messages.length()").value(3));
         }
@@ -215,11 +223,10 @@ class SupportIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(read).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.messages[2].id").value(latest));
         }
-        var body = Map.of("body", "My follow-up");
-        mockMvc.perform(api.jsonPost(mine + first, token, body)).andExpect(status().isConflict())
+        mockMvc.perform(api.supportFollowUp(mine + first, token, "My follow-up")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("There are new messages. Read them before continuing."));
         for (int attempt = 0; attempt < 2; attempt++) {
-            mockMvc.perform(api.jsonPost(mine + latest, token, body)).andExpect(status().isOk())
+            mockMvc.perform(api.supportFollowUp(mine + latest, token, "My follow-up")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.request.status").value("OPEN"))
                     .andExpect(jsonPath("$.data.messages.length()").value(4));
         }
@@ -254,6 +261,121 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[1].body").value("An update"));
     }
 
+    /** Support often asks for a screenshot: the answer can carry one, and only the people in the request can open it. */
+    @Test
+    void aFollowUpCanCarryAScreenshot() throws Exception {
+        String token = api.registerStudent(uniqueEmail("follow-up-shot"));
+        String admin = api.adminToken();
+        int number = createRequest(token, "The page looks odd");
+        String mine = OWN + "/" + number;
+        Long id = supportRequestId(number);
+        mockMvc.perform(api.jsonPost(ADMIN + "/" + id + "/replies", admin, Map.of("body", "Please send a screenshot.")))
+                .andExpect(status().isOk());
+
+        byte[] image = TestUploadFixtures.minimalPng();
+        String send = mine + "/replies?operationId=" + UUID.randomUUID();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mockMvc.perform(api.supportFollowUp(send, token, "Here it is.")
+                            .file(new MockMultipartFile("screenshot", "page.png", "image/png", image)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                    .andExpect(jsonPath("$.data.messages.length()").value(3))
+                    .andExpect(jsonPath("$.data.messages[2].hasScreenshot").value(true));
+        }
+        // The same operation with another picture is another message.
+        mockMvc.perform(api.supportFollowUp(send, token, "Here it is.")
+                        .file(new MockMultipartFile("screenshot", "other.png", "image/png", image)))
+                .andExpect(status().isConflict());
+        JsonNode seen = api.data(mockMvc.perform(api.authGet(ADMIN + "/" + id, admin)).andReturn()).path("messages").get(2);
+        assertThat(seen.at("/attachment/fileName").asText()).isEqualTo("page.png");
+        long message = seen.required("id").asLong();
+        mockMvc.perform(api.authGet(ADMIN + "/attachments/" + message, admin)).andExpect(content().bytes(image));
+        mockMvc.perform(api.authGet(mine + "/attachments/" + message, token)).andExpect(content().bytes(image));
+        mockMvc.perform(api.authGet(mine + "/attachments/" + message, api.registerStudent(uniqueEmail("follow-up-other"))))
+                .andExpect(status().isNotFound());
+    }
+
+    /** Whoever has waited longest is answered first: only an answer ends the wait, no other change to the request. */
+    @Test
+    void aRequestKeepsItsPlaceInTheQueueUntilItIsAnswered() throws Exception {
+        String token = api.registerStudent(uniqueEmail("queue-place"));
+        String admin = api.adminToken();
+        int number = createRequest(token, "Queue place first");
+        createRequest(token, "Queue place second");
+        Long id = supportRequestId(number);
+        String staff = ADMIN + "/" + id;
+        String since = queuePlace(admin, number).required("waitingSince").asText();
+
+        // Closed by mistake and undone.
+        mockMvc.perform(api.authPost(staff + "/solve", admin)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(staff + "/reopen", admin)).andExpect(status().isOk());
+        assertThat(queuePlace(admin, number).required("waitingSince").asText()).isEqualTo(since);
+        // A reply that did not reach them.
+        doThrow(new MailSendException("Simulated unavailable mail relay")).when(mailSender).send(any(SimpleMailMessage.class));
+        mockMvc.perform(api.jsonPost(staff + "/replies", admin, Map.of("body", "Which lesson is it?"))).andExpect(status().isOk());
+        assertThat(queuePlace(admin, number).required("waitingSince").asText()).isEqualTo(since);
+        // Something they add. The undelivered reply is not in their thread, so it cannot stand in the way.
+        String mine = OWN + "/" + number;
+        var thread = api.data(mockMvc.perform(api.authGet(mine, token)).andReturn());
+        assertThat(thread.path("messages")).hasSize(1);
+        int adminNotices = adminNotices(id).size();
+        mockMvc.perform(api.supportFollowUp(mine + "/replies?operationId=" + UUID.randomUUID()
+                        + "&lastMessageId=" + thread.at("/messages/0/id").asLong(), token, "It is lesson 3.")
+                        .param("expectedUpdatedAt", thread.at("/request/updatedAt").asText()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("OPEN"))
+                .andExpect(jsonPath("$.data.messages.length()").value(2));
+        assertThat(queuePlace(admin, number).required("waitingSince").asText()).isEqualTo(since);
+        assertThat(adminNotices(id)).hasSize(adminNotices);
+
+        // An answer ends the wait; a question after it starts another one, behind the others.
+        doNothing().when(mailSender).send(any(SimpleMailMessage.class));
+        mockMvc.perform(api.jsonPost(staff + "/replies", admin, Map.of("body", "Please try again."))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.request.status").value("ANSWERED"))
+                .andExpect(jsonPath("$.data.request.waitingSince").doesNotExist());
+        mockMvc.perform(api.supportFollowUp(mine + "/replies?operationId=" + UUID.randomUUID(), token, "Still broken."))
+                .andExpect(status().isOk());
+        JsonNode later = queuePlace(admin, number);
+        assertThat(OffsetDateTime.parse(later.required("waitingSince").asText())).isAfter(OffsetDateTime.parse(since));
+        assertThat(later.required("index").asInt()).isEqualTo(1);
+    }
+
+    /** The request among this test's two in the Open tab, with its place there. */
+    private JsonNode queuePlace(String admin, int number) throws Exception {
+        JsonNode rows = api.data(mockMvc.perform(api.authGet(ADMIN, admin).param("status", "OPEN").param("q", "Queue place"))
+                .andExpect(status().isOk()).andReturn()).at("/requests/items");
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index).required("number").asInt() == number) {
+                return ((ObjectNode) rows.get(index)).put("index", index);
+            }
+        }
+        throw new AssertionError("Request #" + number + " is not in the Open tab.");
+    }
+
+    /** A learner who has answered or closed the request has nothing left to read: the bell must not say otherwise. */
+    @Test
+    void theReplyNoticeGoesWhenTheLearnerAnswersOrCloses() throws Exception {
+        String email = uniqueEmail("reply-notice");
+        String token = api.registerStudent(email);
+        String admin = api.adminToken();
+        int number = createRequest(token, "Two replies");
+        String staff = ADMIN + "/" + supportRequestId(number);
+        for (String reply : List.of("First part.", "Second part.")) {
+            mockMvc.perform(api.jsonPost(staff + "/replies", admin, Map.of("body", reply))).andExpect(status().isOk());
+        }
+        assertThat(notificationsOf(email)).extracting(Notification::getTitle).containsExactly("Support replied");
+        String mine = OWN + "/" + number;
+        mockMvc.perform(api.supportFollowUp(mine + "/replies?operationId=" + UUID.randomUUID(), token, "Thanks!"))
+                .andExpect(status().isOk());
+        assertThat(notificationsOf(email)).isEmpty();
+
+        mockMvc.perform(api.jsonPost(staff + "/replies", admin, Map.of("body", "You are welcome."))).andExpect(status().isOk());
+        long last = api.data(mockMvc.perform(api.authGet(mine, token)).andReturn()).at("/messages/4/id").asLong();
+        mockMvc.perform(api.authPost(mine + "/solve?operationId=" + UUID.randomUUID() + "&lastMessageId=" + last, token))
+                .andExpect(status().isOk());
+        assertThat(notificationsOf(email)).isEmpty();
+    }
+
     /** The admins' bell agrees with the queue: a request that waits for nobody has no unread notice for them. */
     @Test
     void adminNoticesGoWhenTheRequestIsAnsweredOrClosed() throws Exception {
@@ -270,8 +392,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
 
         long answer = api.data(mockMvc.perform(api.authGet(OWN + "/" + number, token)).andReturn())
                 .path("messages").get(1).required("id").asLong();
-        mockMvc.perform(api.jsonPost(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID()
-                        + "&lastMessageId=" + answer, token, Map.of("body", "It does not work.")))
+        mockMvc.perform(api.supportFollowUp(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID()
+                        + "&lastMessageId=" + answer, token, "It does not work."))
                 .andExpect(status().isOk());
         assertThat(adminNotices(id)).containsExactly("Support follow-up");
         long latest = api.data(mockMvc.perform(api.authGet(OWN + "/" + number, token)).andReturn())
@@ -349,8 +471,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(OWN + "/" + request.getNumber(), token))
                 .andExpect(jsonPath("$.data.request.status").value("SOLVED"))
                 .andExpect(jsonPath("$.data.request.closesAt").doesNotExist());
-        mockMvc.perform(api.jsonPost(OWN + "/" + request.getNumber() + "/replies?operationId=" + UUID.randomUUID(),
-                token, Map.of("body", "Too late"))).andExpect(status().isConflict());
+        mockMvc.perform(api.supportFollowUp(OWN + "/" + request.getNumber() + "/replies?operationId=" + UUID.randomUUID(),
+                token, "Too late")).andExpect(status().isConflict());
         mockMvc.perform(api.authGet(ADMIN + "/" + id, adminToken))
                 .andExpect(jsonPath("$.data.request.status").value("SOLVED"))
                 .andExpect(jsonPath("$.data.request.closedBy").value("AUTO"));
@@ -429,13 +551,40 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                             + " is open again. We will let you know here when support replies.");
                     assertThat(notice.getTargetPath()).isEqualTo("/student/support?request=" + number);
                 });
-        // Closing it once it is answered sends no notice, so undoing that has nothing to correct.
+        // Closed again before that was read, the learner is told only that, and an undo tells them it is open once more.
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/solve", adminToken)).andExpect(status().isOk());
+        assertThat(notificationsOf(email)).extracting(Notification::getTitle)
+                .contains("Support request closed").doesNotContain("Support request reopened");
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/reopen", adminToken)).andExpect(status().isOk());
+        assertThat(notificationsOf(email)).filteredOn(notice -> notice.getNotificationStatus() == NotificationStatus.UNREAD)
+                .extracting(Notification::getTitle).contains("Support request reopened")
+                .doesNotContain("Support request closed");
+        // Once they know that, undoing another close they have not read about changes nothing for them.
+        mockMvc.perform(api.authPatch("/api/v1/notifications/read-all", token)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/solve", adminToken)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/reopen", adminToken)).andExpect(status().isOk());
+        assertThat(notificationsOf(email)).noneMatch(notice -> notice.getNotificationStatus() == NotificationStatus.UNREAD
+                && notice.getTitle().startsWith("Support request "));
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/solve", adminToken)).andExpect(status().isOk());
+        mockMvc.perform(api.authPatch("/api/v1/notifications/read-all", token)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/reopen", adminToken)).andExpect(status().isOk());
+        // The answer it announces takes its place. Closing an answered request sends no notice, so undoing that has
+        // nothing to correct.
         mockMvc.perform(api.jsonPost(ADMIN + "/" + unanswered + "/replies", adminToken, Map.of("body", "Fixed too.")))
                 .andExpect(status().isOk());
         mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/solve", adminToken)).andExpect(status().isOk());
         mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/reopen", adminToken)).andExpect(status().isOk());
-        assertThat(notificationsOf(email)).filteredOn(notice -> "Support request reopened".equals(notice.getTitle()))
-                .hasSize(1);
+        assertThat(notificationsOf(email)).filteredOn(notice -> notice.getNotificationStatus() == NotificationStatus.UNREAD)
+                .extracting(Notification::getTitle).contains("Support replied").doesNotContain("Support request reopened");
+        // They have written again since the close they read about, so undoing another one is no news to them either.
+        mockMvc.perform(api.authPatch("/api/v1/notifications/read-all", token)).andExpect(status().isOk());
+        mockMvc.perform(api.supportFollowUp(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID(), token,
+                "It happens again.")).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/solve", adminToken)).andExpect(status().isOk());
+        mockMvc.perform(api.authPost(ADMIN + "/" + unanswered + "/reopen", adminToken))
+                .andExpect(jsonPath("$.data.request.status").value("OPEN"));
+        assertThat(notificationsOf(email)).noneMatch(notice -> notice.getNotificationStatus() == NotificationStatus.UNREAD
+                && notice.getTitle().startsWith("Support request "));
         mockMvc.perform(api.authPost(ADMIN + "/" + answered + "/reopen", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.request.status").value("ANSWERED"))
@@ -528,8 +677,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].number").value(number));
         mockMvc.perform(api.authGet(OWN + "/" + anonymous, token)).andExpect(status().isNotFound());
         mockMvc.perform(api.authGet(OWN + "/" + number, other)).andExpect(status().isNotFound());
-        mockMvc.perform(api.jsonPost(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID(),
-                other, Map.of("body", "Not mine"))).andExpect(status().isNotFound());
+        mockMvc.perform(api.supportFollowUp(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID(),
+                other, "Not mine")).andExpect(status().isNotFound());
         mockMvc.perform(api.authGet(OWN, api.adminToken())).andExpect(status().isForbidden());
     }
 
@@ -678,8 +827,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages.length()").value(2))
                 .andExpect(jsonPath("$.data.messages[1].body").value("Open Account."));
         assertThat(notificationsOf(email)).extracting(Notification::getTitle).containsExactly("Support replied");
-        mockMvc.perform(api.jsonPost(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID(), token,
-                        Map.of("body", "It worked.")))
+        mockMvc.perform(api.supportFollowUp(OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID(), token,
+                        "It worked."))
                 .andExpect(status().isOk());
 
         int visitorNumber = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null,

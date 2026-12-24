@@ -1,14 +1,13 @@
 package com.example.aichinese.security;
 
-import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
-
 import java.time.Duration;
 import java.time.InstantSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
+
+import com.example.aichinese.exception.RetryLaterException;
 
 @Component
 public class PublicAuthRequestLimiter {
@@ -131,7 +130,7 @@ public class PublicAuthRequestLimiter {
     private void checkIpAndEmail(String action, String email, String clientIp, int maxRequests) {
         String emailKey = action + "_EMAIL|" + FixedWindowCounter.emailKeyPart(email);
         if (requests.isExhausted(emailKey, maxRequests)) {
-            throw tooManyRequests();
+            throw tooManyRequests(emailKey);
         }
         checkIp(action, clientIp, maxRequests);
         checkBucket(emailKey, maxRequests);
@@ -148,15 +147,15 @@ public class PublicAuthRequestLimiter {
     /**
      * Counts the request in its window: the n-th request of a window is refused when n is above the limit, and a
      * refused request leaves the window where it started. The reason is replaced by the general 429 sentence before
-     * it reaches the client ({@code FriendlyErrorMessageResolver}).
+     * it reaches the client ({@code FriendlyErrorMessageResolver}), which says how long to wait by {@code Retry-After}.
      */
     private void checkBucket(String bucketKey, int maxRequests) {
         if (requests.increment(bucketKey) > maxRequests) {
-            throw tooManyRequests();
+            throw tooManyRequests(bucketKey);
         }
     }
 
-    private static ResponseStatusException tooManyRequests() {
-        return new ResponseStatusException(TOO_MANY_REQUESTS, "Too many requests.");
+    private RetryLaterException tooManyRequests(String bucketKey) {
+        return new RetryLaterException("Too many requests.", requests.timeLeft(bucketKey));
     }
 }

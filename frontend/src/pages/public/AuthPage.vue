@@ -1,5 +1,5 @@
 <template>
-  <AuthShell>
+  <AuthShell @input="noteTyping">
     <template #heading>
       <h1 class="auth-title">
         {{ activeTab === 'register' ? t('shell.createAccount') : t('auth.signInTitle') }}
@@ -47,15 +47,19 @@
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import AuthRegisterForm from '@/components/public/AuthRegisterForm.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
 import AuthSignInForm from '@/components/public/AuthSignInForm.vue'
-import { useQuerySync } from '@/composables/usePageNavigation'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { onOtherTabSignIn } from '@/composables/useOtherTabSignIn'
+import { openSessionDestination, useQuerySync } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { authMessages } from '@/plugins/authMessages'
+import { useAuthStore } from '@/stores/auth'
+import { signedInDestination } from '@/utils/appRoute'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { isPlainKey } from '@/utils/questionShortcut'
 import { withoutQueryKeys } from '@/utils/routeQuery'
@@ -67,6 +71,9 @@ const TABS = [
 type AuthTab = (typeof TABS)[number]['id']
 
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const isUnmounted = useIsUnmounted()
 const syncQuery = useQuerySync()
 const { t } = useLocalMessages({ auth: authMessages })
 
@@ -87,6 +94,8 @@ function showTab(tab: AuthTab): void {
   if (tab === activeTab.value) return
   activeTab.value = tab
   registration.value = null
+  // Another tab has signed someone in since: a new address would lead to their workspace, away from this form.
+  if (auth.isAuthenticated) return
   // The address keeps the open tab (a reload or a shared link opens it again) and drops a one-time notice.
   const query = withoutQueryKeys(route.query, 'reset', 'email', 'invite', 'reason', 'tab')
   if (tab === 'register') query.tab = 'register'
@@ -98,6 +107,26 @@ function onFallbackSignIn(email: string, created: boolean): void {
   registration.value = { email, created }
   void restoreFocusIfDropped(() => document.getElementById('login-password'))
 }
+
+/** The visitor entered something, which only this page holds. What a password manager fills in is there again next time. */
+const typed = ref(false)
+function noteTyping(event: Event): void {
+  if (event instanceof InputEvent && event.inputType !== 'insertReplacementText') typed.value = true
+}
+
+/**
+ * Another tab signed in, so this page leads on as after a sign-in here. It stays where that would lose something typed,
+ * and where it offers the address of a session that ended here while the other tab signed in someone else. The next page
+ * opened in this tab then belongs to the new session (router/guard.ts).
+ */
+onOtherTabSignIn(async () => {
+  const offered = route.query.reason === 'expired' ? auth.endedAccountId : null
+  if (typed.value || auth.loading || (offered && offered !== auth.signedInElsewhere)) return
+  await auth.bootstrap().catch(() => undefined)
+  if (!auth.isAuthenticated || isUnmounted()) return
+  const destination = signedInDestination(route.query.redirect, auth.roles)
+  await openSessionDestination(router, destination, true).catch(() => undefined)
+})
 
 /** Arrow keys, Home and End move between the two tabs (only the selected tab is in the Tab order). */
 function onTabKeydown(event: KeyboardEvent): void {

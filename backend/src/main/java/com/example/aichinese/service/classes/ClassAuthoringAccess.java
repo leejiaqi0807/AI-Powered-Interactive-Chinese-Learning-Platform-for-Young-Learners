@@ -107,14 +107,14 @@ public class ClassAuthoringAccess {
 
     /** An audit entry about a class, named by its title. */
     void audit(User admin, String action, CoursePackage coursePackage, String description) {
-        auditLogService.record(admin, action,
-                new AuditLogService.AuditTarget(TARGET_CLASS, coursePackage.getId(), coursePackage.getTitle()), null,
-                description);
+        auditLogService.recordContent(admin, action,
+                new AuditLogService.AuditTarget(TARGET_CLASS, coursePackage.getId(), coursePackage.getTitle()), description);
     }
 
-    /** An audit entry about a lesson, named by its title. */
+    /** An audit entry about a lesson, named by its title and its class: lessons of two classes can share a title. */
     void audit(User admin, String action, Lesson lesson, String description) {
-        auditLogService.record(admin, action, new AuditLogService.AuditTarget("Lesson", lesson.getId(), lesson.getTitle()),
-                null, description);
+        String label = lesson.getTitle() + " · " + lesson.getModule().getCoursePackage().getTitle();
+        auditLogService.recordContent(admin, action,
+                new AuditLogService.AuditTarget("Lesson", lesson.getId(), label), description);
     }
 }

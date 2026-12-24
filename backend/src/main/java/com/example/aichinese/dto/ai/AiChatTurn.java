@@ -4,8 +4,8 @@ import java.time.LocalDateTime;
 
 import com.example.aichinese.util.PersonalDataRedactor;
 
-/** A saved answer and its original question. Older records may predate today's redaction rules. */
-public record AiChatTurn(Long chatMessageId, LocalDateTime createdAt, String question, String answer) {
+/** A saved answer, its original question and whether the learner reported it. Older texts may predate today's redaction rules. */
+public record AiChatTurn(Long chatMessageId, LocalDateTime createdAt, String question, String answer, boolean reported) {
 
     public AiChatTurn {
         question = PersonalDataRedactor.sanitizeAndRedact(question, 2000);

@@ -6,10 +6,13 @@ import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 import java.time.Duration;
 import java.time.InstantSource;
+import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+
+import com.example.aichinese.exception.RetryLaterException;
 
 /**
  * Unit coverage for {@code PublicAuthRequestLimiter}. It pins the separate quotas of sign-up (per IP) and of
@@ -206,6 +209,30 @@ class PublicAuthRequestLimiterTests {
         limiter.checkForgotPasswordAllowed(LONG_EMAIL_PREFIX + "second@example.com", LONG_IP_PREFIX + "2");
 
         assertThat(limiter.trackedRequestCount()).isEqualTo(2);
+    }
+
+    /** "Please wait a moment" is not true for a window of 15 minutes: the refusal says what is left of it. */
+    @Test
+    void aRefusalSaysHowLongTheWindowStillLasts() {
+        MutableInstantSource clock = new MutableInstantSource();
+        PublicAuthRequestLimiter limiter = new PublicAuthRequestLimiter(clock, 10, 2, 100);
+        limiter.checkSupportMessageAllowed("mei@example.com", "192.0.2.1");
+        clock.advance(Duration.ofMinutes(5));
+        limiter.checkSupportMessageAllowed("mei@example.com", "192.0.2.2");
+
+        // By the address, although this client is new, and by the client, although the address is new.
+        for (Runnable refused : List.<Runnable>of(
+                () -> limiter.checkSupportMessageAllowed("mei@example.com", "192.0.2.3"),
+                () -> {
+                    limiter.checkAiReportAllowed(7L);
+                    limiter.checkAiReportAllowed(7L);
+                    limiter.checkAiReportAllowed(7L);
+                })) {
+            assertThatThrownBy(refused::run).isInstanceOfSatisfying(RetryLaterException.class, refusal ->
+                    assertThat(Long.parseLong(refusal.getHeaders().getFirst("Retry-After"))).isIn(10 * 60L, 15 * 60L));
+        }
+        clock.advance(Duration.ofMinutes(10));
+        limiter.checkSupportMessageAllowed("mei@example.com", "192.0.2.3");
     }
 
     private static PublicAuthRequestLimiter limiter(

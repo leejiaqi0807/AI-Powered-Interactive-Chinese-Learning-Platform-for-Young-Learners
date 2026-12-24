@@ -22,6 +22,7 @@ import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.LearnQuestionRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
+import com.example.aichinese.repository.LessonProgressRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.account.EmailConfirmationService;
@@ -44,6 +45,7 @@ public class StudentHomeService {
     private final StudentLearningAccessService accessService;
     private final LearningPlanRepository planRepository;
     private final ClassEnrolmentRepository enrolments;
+    private final LessonProgressRepository classProgress;
     private final PlanViewAssembler assembler;
     private final XpService xpService;
     private final AiHelperStatusService aiStatus;
@@ -58,9 +60,15 @@ public class StudentHomeService {
         PlanViewAssembler.Live live = assembler.live(student, plan.orElse(null));
         PlanResponses.Summary summary = plan.map(found -> assembler.summary(student, found, live)).orElse(null);
         TodayResponse today = xpService.dailyProgress(student, live.goalWeek());
-        HomeResponse.ClassLesson nextClass = enrolments.nextClassLesson(student.getId()).orElse(null);
+        // The plan's own class first, as "This week" on its page names it.
+        HomeResponse.ClassLesson nextClass = PlanViewAssembler.nextClass(live)
+                .map(card -> new HomeResponse.ClassLesson(card.summary().id(), card.summary().title(),
+                        card.nextStep().lessonId(), card.nextStep().lessonTitle()))
+                .or(() -> enrolments.nextClassLesson(student.getId())).orElse(null);
         boolean firstTime = student.getTotalPoints() == 0 && live.path().completedLessons() == 0
-                && today.mistakesWaiting() == 0 && nextClass == null && enrolments.countVisibleClasses(student.getId()) == 0;
+                && today.mistakesWaiting() == 0 && nextClass == null && enrolments.countVisibleClasses(student.getId()) == 0
+                // Work in a class gives no XP and stays after the learner has left it.
+                && !classProgress.existsByStudentId(student.getId());
         return new HomeResponse(
                 firstName(user.getDisplayName()),
                 today,

@@ -5,7 +5,13 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { withSetup } from '@/test/helpers'
 
-import { finishSessionEndNavigation, pauseDuringNavigation, usePageActive, usePageRedirect } from './usePageNavigation'
+import {
+  finishSessionEndNavigation,
+  pauseDuringNavigation,
+  reopenFailedPages,
+  usePageActive,
+  usePageRedirect,
+} from './usePageNavigation'
 
 const Dummy = { template: '<div />' }
 
@@ -193,6 +199,44 @@ describe('usePageActive', () => {
     await leaving
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('target')
+  })
+})
+
+describe('reopenFailedPages', () => {
+  it('opens a page that failed to load as a fresh document on the next try, once there is a connection', async () => {
+    const failure = new TypeError('Failed to fetch dynamically imported module')
+    const router = await createTestRouter([
+      {
+        path: '/late',
+        name: 'late',
+        component: () => {
+          window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: failure }))
+          return Promise.reject(failure)
+        },
+      },
+    ])
+    reopenFailedPages(router)
+    const address = { assign: vi.fn() }
+    vi.stubGlobal('location', address)
+
+    // The first failure is said where the button was pressed, and offline there is nothing to fetch yet.
+    await expect(router.push('/late?set=2')).rejects.toBe(failure)
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await expect(router.push('/late?set=2')).rejects.toBe(failure)
+    expect(address.assign).not.toHaveBeenCalled()
+    online.mockReturnValue(true)
+    // The page on screen asks its own question first, although it has only been opened now.
+    const answered = router.beforeEach(() => false)
+    await router.push('/late?set=2')
+    expect(address.assign).not.toHaveBeenCalled()
+    answered()
+    void router.push('/late?set=2')
+    await flushPromises()
+    expect(address.assign).toHaveBeenCalledExactlyOnceWith('/late?set=2')
+    // Any other page opens as usual.
+    await router.push('/b')
+    expect(router.currentRoute.value.path).toBe('/b')
+    expect(address.assign).toHaveBeenCalledOnce()
   })
 })
 

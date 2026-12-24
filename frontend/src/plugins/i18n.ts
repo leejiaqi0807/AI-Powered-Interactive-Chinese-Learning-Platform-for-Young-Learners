@@ -47,6 +47,7 @@ const messages = {
       sending: 'Sending…',
       emailLinksPaused: 'Email links are temporarily unavailable. Please try again later.',
       checkDelivery: 'Check status',
+      stillUnavailable: 'Still unavailable. Try again in a few minutes.',
       emailLinkUnconfirmed:
         'We couldn’t confirm your request. Check your inbox and spam folder before requesting another link. Only the newest link works.',
       exportCsv: 'Export CSV',
@@ -190,6 +191,7 @@ const messages = {
       retry: 'Cuba lagi',
       emailLinksPaused: 'Pautan e-mel tidak tersedia buat sementara waktu. Sila cuba lagi kemudian.',
       checkDelivery: 'Semak status',
+      stillUnavailable: 'Masih belum tersedia. Cuba lagi dalam beberapa minit.',
       allowMicrophone: 'Benarkan mikrofon',
       notNow: 'Bukan sekarang',
       showPassword: 'Tunjukkan kata laluan',
@@ -318,6 +320,7 @@ const messages = {
       retry: '重试',
       emailLinksPaused: '目前无法发送邮件链接，请稍后重试。',
       checkDelivery: '检查状态',
+      stillUnavailable: '暂时还无法使用，请过几分钟再试。',
       allowMicrophone: '允许使用麦克风',
       notNow: '暂不',
       showPassword: '显示密码',

@@ -34,6 +34,11 @@ describe('SetDoneCard (a finished set)', () => {
     ])
   })
 
+  it('says which part of the XP is the bonus for the daily goal', () => {
+    const result = practiceResult({ xp: xpResult({ xpEarned: 10, bonusXp: 5 }) })
+    expect(lines(mountCard(result, null)).slice(-2)).toEqual(['+15 XP', 'Includes +5 XP for reaching today’s goal.'])
+  })
+
   it('announces a badge the set earned', () => {
     const result = practiceResult({ xp: xpResult({ newBadges: ['FIRST_STEPS'] }) })
     expect(mountCard(result, null).get('[data-testid="new-badges"]').text()).toBe('New badge: First Steps')
@@ -74,6 +79,7 @@ describe('SetDoneCard (a finished set)', () => {
     ])
     expect(wrapper.get('[data-testid="practise-again"]').text()).toBe('Practise again')
     expect(wrapper.get('[data-testid="next-set"]').text()).toBe('Next set: Food cards')
+    expect(wrapper.get('[data-testid="next-set"]').classes()).toContain('btn-wrap')
   })
 
   it('does not count an item skipped because its audio did not play, and keeps the XP for every item right', () => {

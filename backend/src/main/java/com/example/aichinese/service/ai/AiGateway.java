@@ -43,6 +43,7 @@ public class AiGateway {
             "This request was not sent to the AI helper because it may contain unsafe content. "
                     + "Please keep AI requests to Mandarin learning.";
 
+    /** The platform's own check or the provider's rules held this answer back. Other questions are still answered. */
     public static final String BLOCKED_OUTPUT_MESSAGE =
             "The AI reply was withheld by the safety check. Please rephrase your Mandarin-learning question.";
 
@@ -147,8 +148,12 @@ public class AiGateway {
     /** Checks and screens the reply the provider returned, and logs the outcome. */
     private <T> AiExecutionResult<T> finish(AiCall<T> call, Usage usage, AiProviderResult result) {
         if (!result.success()) {
-            return failed(usage, result.tokenCount(), AiProtocol.INCOMPLETE_ERROR.equals(result.errorSummary())
-                    ? INCOMPLETE_ANSWER_MESSAGE : AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, result.errorSummary());
+            String userMessage = switch (result.errorSummary()) {
+                case AiProtocol.FILTERED_ERROR -> BLOCKED_OUTPUT_MESSAGE;
+                case AiProtocol.INCOMPLETE_ERROR -> INCOMPLETE_ANSWER_MESSAGE;
+                case null, default -> AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE;
+            };
+            return failed(usage, result.tokenCount(), userMessage, result.errorSummary());
         }
         // Screen the sanitised text (control tokens and invisible characters removed) without truncating tail content,
         // so words reassembled by AiInputSanitizer cannot slip past safety screening.

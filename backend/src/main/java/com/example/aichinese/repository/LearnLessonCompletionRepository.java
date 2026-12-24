@@ -59,6 +59,43 @@ public interface LearnLessonCompletionRepository extends JpaRepository<LearnLess
             @Param("studentId") Long studentId,
             @Param("kinds") Collection<LearnLessonKind> kinds);
 
+    /**
+     * Bounded ascending slice of active learner user ids whose way on now leads through a unit they have still to finish,
+     * and who have no notice about it yet ("New in Learn"): those who finished a stop after it, and those who had finished
+     * everything the path had without it. A checkpoint follows every unit of its level, also the one that stores it. A
+     * unit below the level where the learner's path starts is optional review and holds nothing up.
+     */
+    @Query("""
+            select s.user.id from StudentProfile s
+            left join LearningPlan plan on plan.student = s and plan.active = true
+            where s.user.active = true and s.user.deletedAt is null and s.user.id > :afterUserId
+              and coalesce(plan.pathStartLevel, 1) <= :level
+              and not exists (select 1 from Notification n
+                  where n.user = s.user and n.targetType = :targetType and n.targetId = :unitId)
+              and exists (select 1 from LearnLesson open where open.unit.id = :unitId and open.lessonKind <> BONUS
+                  and not exists (select 1 from LearnLessonCompletion own where own.student = s and own.lesson = open))
+              and (exists (select 1 from LearnLessonCompletion later where later.student = s
+                      and (later.lesson.unit.position > :position
+                          or (later.lesson.unit.id = :unitId and later.lesson.lessonKind = CHECKPOINT)))
+                  or (exists (select 1 from LearnLessonCompletion begun where begun.student = s)
+                      and not exists (select 1 from LearnLesson rest
+                          where rest.lessonKind <> BONUS and rest.unit.pathLevel >= coalesce(plan.pathStartLevel, 1)
+                            and ((rest.unit.publishStatus = PUBLISHED and rest.unit.id <> :unitId)
+                                or (rest.lessonKind = CHECKPOINT and exists (select 1 from LearnUnit sibling
+                                    where sibling.pathLevel = rest.unit.pathLevel and sibling.publishStatus = PUBLISHED
+                                      and sibling.id <> :unitId)))
+                            and not exists (select 1 from LearnLessonCompletion done
+                                where done.student = s and done.lesson = rest))))
+            order by s.user.id asc
+            """)
+    List<Long> findLearnerIdsPastUnitAfter(
+            @Param("unitId") Long unitId,
+            @Param("position") int position,
+            @Param("level") int level,
+            @Param("targetType") String targetType,
+            @Param("afterUserId") Long afterUserId,
+            Pageable pageable);
+
     /** Per unit, the students who finished at least one of its stops ("N students started"). */
     @Query("""
             select l.unit.id as id, count(distinct c.student.id) as total

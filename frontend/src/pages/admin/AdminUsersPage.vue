@@ -16,7 +16,13 @@
       </button>
     </RouteTabs>
 
-    <EmailPausedNotice v-if="mailPaused" id="invites-paused" :checking="checkingMail" @check="checkMail" />
+    <EmailPausedNotice
+      v-if="mailPaused"
+      id="invites-paused"
+      :checking="checkingMail"
+      :message="t('adminUsers.invitesPaused')"
+      @check="checkMail"
+    />
 
     <div class="admin-users" :class="{ 'has-detail': showDetail }">
       <section class="panel admin-table-card">
@@ -28,6 +34,7 @@
               <IconGlyph class="input-icon" name="search" :size="16" />
               <input
                 id="admin-users-search"
+                ref="searchField"
                 v-model="searchTerm"
                 class="input"
                 type="search"
@@ -198,7 +205,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, type LocationQueryRaw } from 'vue-router'
 
 import { adminUsersApi } from '@/api/ops'
@@ -325,10 +332,13 @@ usePageFilters([keyword, role, account], page, users, {
   },
 })
 
+const searchField = useTemplateRef<HTMLInputElement>('searchField')
+/** The button goes with the empty state it stands in, so the focus goes back to the search field. */
 function clearFilters(): void {
   clearSearch()
   role.value = ''
   account.value = ''
+  searchField.value?.focus()
 }
 
 /** Only the search box narrows the list: the empty state then offers "Clear search", not "Clear filters". */
@@ -408,6 +418,7 @@ async function changeAccess(reason?: string): Promise<void> {
     const updated = await updateAccess(user.id, user.updatedAt, reason, isStale)
     if (isStale()) return
     void users.reload()
+    if (deactivate && user.role === 'ADMIN') invitesStripRef.value?.reloadAfterInvite()
     if (selectedId.value !== user.id) return
     // The same account may have been reopened with newer details while the write was in flight.
     if (selectedUser.value !== user) {

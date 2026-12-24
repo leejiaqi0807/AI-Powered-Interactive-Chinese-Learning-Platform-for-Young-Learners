@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import { routerKey } from 'vue-router'
@@ -88,6 +88,11 @@ function status({
   }
 }
 
+/** The two sentences of the line that says what is away, as they read on the page. */
+function blockedLine(wrapper: VueWrapper): string {
+  return wrapper.get('[data-testid="ai-blocked"] > div').text().replace(/\s+/g, ' ')
+}
+
 async function mountPage(stubs?: Record<string, unknown>) {
   const wrapper = mount(StudentAiHelperPage, { global: { stubs: { ...TAB_STUBS, ...stubs } } })
   await flushPromises()
@@ -134,16 +139,16 @@ describe('StudentAiHelperPage', () => {
   })
 
   it.each(['ask', 'talk'])(
-    'says on the %s tab that SparkBot and Xiaomei can’t answer, that it is on our side, and points to Practice',
+    'says on the %s tab that SparkBot and Xiaomei can’t answer and what still works, and points to Practice',
     async (tab) => {
       router.route = { params: { tab }, query: {} }
       api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
       const wrapper = await mountPage()
 
       const alert = wrapper.get('[data-testid="ai-blocked"]')
-      expect(alert.get('strong').text()).toBe('SparkBot and Xiaomei can’t answer right now.')
-      expect(alert.text()).toContain(
-        'It’s a problem on our side; try again in a few minutes. Lessons, practice and lesson quizzes still work.',
+      // The AI is switched off or not set up: no fault to name, and no time after which it answers again.
+      expect(blockedLine(wrapper)).toBe(
+        'SparkBot and Xiaomei can’t answer right now. Lessons, practice and lesson quizzes still work.',
       )
       expect(alert.findAll('a')).toHaveLength(1)
       expect(alert.get('a').text()).toBe('Go to Practice')
@@ -161,11 +166,10 @@ describe('StudentAiHelperPage', () => {
     api.status.mockResolvedValue(status({ features: { [feature]: false }, usedToday: 0 }))
     router.route = { params: { tab }, query: {} }
     const wrapper = await mountPage()
-    // Only this mode is away (an admin may have switched it off): a neutral line, not the outage one.
+    // Only this mode is away: the line names it.
     const alert = wrapper.get('[data-testid="ai-blocked"]')
     expect(alert.get('strong').text()).toBe(`${label} is unavailable right now.`)
     expect(alert.text()).toContain('Lessons, practice and lesson quizzes still work.')
-    expect(alert.text()).not.toContain('try again in a few minutes')
     expect(alert.text()).not.toContain('SparkBot and Xiaomei')
     expect(alert.get('a').text()).toBe('Go to Practice')
 
@@ -177,20 +181,24 @@ describe('StudentAiHelperPage', () => {
   })
 
   it.each([
-    ['ms', 'Cerita tidak tersedia buat masa ini.', 'Pelajaran, latihan dan kuiz pelajaran masih berfungsi.'],
-    ['zh-CN', '“故事”暂时无法使用。', '课时、练习和课时测验仍可正常使用。'],
-  ] as const)('names the one unavailable mode in the learner’s language (%s)', async (locale, title, message) => {
+    [
+      'ms',
+      'Cerita tidak tersedia buat masa ini.',
+      'SparkBot dan Xiaomei tidak dapat menjawab buat masa ini.',
+      'Pelajaran, latihan dan kuiz pelajaran masih berfungsi.',
+    ],
+    ['zh-CN', '“故事”暂时无法使用。', 'SparkBot 和小美暂时无法回答。', '课时、练习和课时测验仍可正常使用。'],
+  ] as const)('says what is unavailable in the learner’s language (%s)', async (locale, one, all, message) => {
     i18n.global.locale.value = locale
     router.route = { params: { tab: 'story' }, query: {} }
     api.status.mockResolvedValue(status({ features: { STORY_GENERATOR: false }, usedToday: 0 }))
-    const wrapper = await mountPage()
+    expect(blockedLine(await mountPage())).toBe(`${one} ${message}`)
 
-    const alert = wrapper.get('[data-testid="ai-blocked"]')
-    expect(alert.get('strong').text()).toBe(title)
-    expect(alert.text()).toContain(message)
+    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    expect(blockedLine(await mountPage())).toBe(`${all} ${message}`)
   })
 
-  it('keeps the outage line once every SparkBot and Xiaomei text feature is away, even with the checks working', async () => {
+  it('names SparkBot and Xiaomei once every text feature of theirs is away, even with the checks working', async () => {
     router.route = { params: { tab: 'quiz' }, query: {} }
     api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
@@ -256,6 +264,40 @@ describe('StudentAiHelperPage', () => {
     expect(publicApi.platformSettings).toHaveBeenCalledTimes(3)
     expect(wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')).toBe('live-deployment')
     expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('Click the mic to talk with Xiaomei live.')
+    // That check did help.
+    expect(wrapper.find('[data-testid="ai-still-unavailable"]').exists()).toBe(false)
+  })
+
+  it('does not carry “Still unavailable.” over to another state', async () => {
+    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="ai-check-availability"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ai-still-unavailable"]').exists()).toBe(true)
+
+    api.status.mockResolvedValue(status({ usedToday: 100 }))
+    wrapper.findComponent({ name: 'AiTalkTab' }).vm.$emit('used')
+    await flushPromises()
+    expect(blockedLine(wrapper)).toContain('100 daily AI requests')
+    expect(wrapper.find('[data-testid="ai-still-unavailable"]').exists()).toBe(false)
+  })
+
+  it('answers “Check availability” when nothing has changed', async () => {
+    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    const wrapper = await mountPage()
+    const line = () => wrapper.get('[data-testid="ai-blocked"]')
+    expect(line().text()).not.toContain('Still unavailable.')
+    const pending = deferred<ReturnType<typeof status>>()
+    for (const answer of [Promise.resolve(status({ features: TEXT_OFF, usedToday: 0 })), pending.promise]) {
+      api.status.mockReturnValueOnce(answer)
+      await wrapper.get('[data-testid="ai-check-availability"]').trigger('click')
+      await flushPromises()
+      // It goes while a new check runs, so the same answer is news again.
+      expect(line().text().includes('Still unavailable.')).toBe(answer !== pending.promise)
+    }
+    pending.reject(new Error('offline'))
+    await flushPromises()
+    expect(line().text()).not.toContain('Still unavailable.')
   })
 
   it('holds the Talk line until the public settings answered, so it does not change once the live call is known', async () => {
@@ -278,7 +320,10 @@ describe('StudentAiHelperPage', () => {
   })
 
   it.each([
-    [{ features: CHECKS_OFF }, 'Pronunciation and handwriting checks are unavailable right now.'],
+    [
+      { features: CHECKS_OFF },
+      'Pronunciation and handwriting checks are unavailable right now. Lessons, practice and lesson quizzes still work.',
+    ],
     [{ usedToday: 100 }, 'You’ve used all 100 daily AI requests.'],
   ])(
     'tells the Pronunciation tab when both checks are unavailable or the shared limit is reached',
@@ -287,9 +332,8 @@ describe('StudentAiHelperPage', () => {
       api.status.mockResolvedValue(status(overrides))
       const wrapper = await mountPage()
 
-      const alert = wrapper.get('[data-testid="ai-blocked"]')
-      expect(alert.text()).toContain(title)
-      expect(alert.get('a').text()).toBe('Go to Practice')
+      expect(blockedLine(wrapper)).toContain(title)
+      expect(wrapper.get('[data-testid="ai-blocked"] a').text()).toBe('Go to Practice')
     },
   )
 

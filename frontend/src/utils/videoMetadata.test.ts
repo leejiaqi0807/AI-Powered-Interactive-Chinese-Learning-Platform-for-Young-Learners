@@ -71,7 +71,7 @@ describe('probeVideoMetadata', () => {
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:video-probe')
   })
 
-  it('returns null on video error, cancels the timeout, and revokes the Blob URL once', async () => {
+  it('finds no picture in a file the browser cannot open, cancels the timeout, and revokes the Blob URL once', async () => {
     vi.useFakeTimers()
     const { video, revokeObjectURL } = setupVideoProbe()
 
@@ -82,7 +82,7 @@ describe('probeVideoMetadata', () => {
     expect(vi.getTimerCount()).toBe(0)
     vi.runAllTimers()
 
-    await expect(pending).resolves.toBeNull()
+    await expect(pending).resolves.toEqual({ hasPicture: false, durationSeconds: null })
     expect(revokeObjectURL).toHaveBeenCalledTimes(1)
   })
 

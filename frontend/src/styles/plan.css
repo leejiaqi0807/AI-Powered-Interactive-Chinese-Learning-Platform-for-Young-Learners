@@ -1003,6 +1003,7 @@
 .plan-task-copy {
   display: grid;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .plan-task-title {

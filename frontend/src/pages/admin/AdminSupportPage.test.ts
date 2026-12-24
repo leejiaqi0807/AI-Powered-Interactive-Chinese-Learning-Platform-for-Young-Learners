@@ -39,6 +39,7 @@ function summary(overrides: Partial<SupportRequestSummary> = {}): SupportRequest
     requesterRole: 'STUDENT',
     createdAt: now,
     updatedAt: now,
+    waitingSince: now,
     closesAt: null,
     solvedAt: null,
     closedBy: null,
@@ -206,13 +207,17 @@ describe('AdminSupportPage', () => {
   })
 
   it('reads the queue and the open conversation again on Refresh', async () => {
-    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42', { attachTo: document.body })
     supportApi.queue.mockClear()
     supportApi.get.mockClear()
-    await wrapper.get('[data-testid="admin-support-refresh"]').trigger('click')
+    const refresh = wrapper.get('[data-testid="admin-support-refresh"]')
+    await refresh.trigger('click')
     await flushPromises()
     expect(supportApi.queue).toHaveBeenCalledOnce()
     expect(supportApi.get).toHaveBeenCalledExactlyOnceWith(42)
+    // Disabled while it read, the button dropped the focus.
+    expect(document.activeElement).toBe(refresh.element)
+    wrapper.unmount()
   })
 
   it('keeps the conversation and the draft when an update of them fails, with a way to try again', async () => {
@@ -310,6 +315,55 @@ describe('AdminSupportPage', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('A newer reply')
     expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
+  })
+
+  it('waits for a reply on its way before leaving, and stays with one that failed', async () => {
+    const sending = deferred<SupportRequestDetail>()
+    supportApi.reply.mockReturnValueOnce(sending.promise)
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('Please try again.')
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    void router.push('/admin/dashboard')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/support')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    sending.reject(new Error('Lost response'))
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/support')
+    expect(replyInput(wrapper).element.value).toBe('Please try again.')
+
+    // Recorded, but the e-mail did not arrive: its status is on this page. Leaving again asks nothing.
+    const undelivered = detailOf(summary())
+    undelivered.messages.push({
+      id: 2,
+      fromSupport: true,
+      authorName: 'Support',
+      body: 'Please try again.',
+      createdAt: now,
+      attachment: null,
+      deliveryStatus: 'UNCONFIRMED',
+    })
+    const mailing = deferred<SupportRequestDetail>()
+    supportApi.reply.mockReturnValueOnce(mailing.promise)
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    void router.push('/admin/dashboard')
+    await flushPromises()
+    mailing.resolve(undelivered)
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/support')
+    expect(wrapper.text()).toContain('Email delivery could not be confirmed.')
+    await router.push('/admin/dashboard')
+    expect(router.currentRoute.value.path).toBe('/admin/dashboard')
+  })
+
+  it('opens the next page once a reply on its way is recorded', async () => {
+    supportApi.reply.mockResolvedValueOnce(detailOf(summary()))
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('Please try again.')
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    void router.push('/admin/dashboard')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/dashboard')
   })
 
   it('still refreshes the sidebar counts when the admin leaves before the change is saved', async () => {
@@ -453,7 +507,7 @@ describe('AdminSupportPage', () => {
     expect(wrapper.get('[data-testid="admin-support-tab-answered"]').text()).toBe('Answered\u00a0· 1')
     const items = wrapper.findAll('[data-testid="admin-support-item"]')
     expect(items).toHaveLength(2)
-    expect(itemAt(items, 0).text()).toContain('#1041')
+    expect(itemAt(items, 0).text()).toContain('#1041\u00a0· Classes')
     expect(itemAt(items, 0).text()).toContain('Daniel Tan\u00a0· learner')
     expect(itemAt(items, 1).text()).toContain('Visitor\u00a0· aisyah@example.com')
     expect(router.currentRoute.value.query.request).toBe('41')
@@ -594,6 +648,45 @@ describe('AdminSupportPage', () => {
     expect(wrapper.get('[data-testid="admin-support-reply"]').attributes('placeholder')).toBe('Add another reply…')
     expect(wrapper.find('[data-testid="admin-support-solve"]').exists()).toBe(true)
     expect(send().attributes('disabled')).toBeDefined()
+  })
+
+  it('dates an open request by how long its requester has waited, not by its last change', async () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+    supportApi.queue.mockResolvedValue(queueOf('OPEN', [summary({ waitingSince: twoDaysAgo })]))
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support')
+    const time = wrapper.get('[data-testid="admin-support-item"]').text().replace(/\s+/g, ' ')
+    expect(time).toContain('2 days ago')
+  })
+
+  it.each([
+    { outcome: 'refused', text: 'Request #1041: This request is solved. Reopen it first if you need to reply.' },
+    { outcome: 'undelivered', text: 'Email delivery of the reply to request #1041 could not be confirmed.' },
+    { outcome: 'recorded', text: 'Reply recorded for request #1041.' },
+  ])('names the request a reply was for once another one is open ($outcome)', async ({ outcome, text }) => {
+    const sending = deferred<SupportRequestDetail>()
+    supportApi.reply.mockReturnValueOnce(sending.promise)
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('Try again now.')
+    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await itemAt(wrapper.findAll('[data-testid="admin-support-item"]'), 1).trigger('click')
+    await flushPromises()
+    if (outcome === 'refused') {
+      sending.reject({
+        response: { status: 400, data: { message: 'This request is solved. Reopen it first if you need to reply.' } },
+      })
+    } else {
+      const answered = detailOf(summary())
+      const deliveryStatus = outcome === 'recorded' ? ('ACCEPTED' as const) : ('UNCONFIRMED' as const)
+      sending.resolve({
+        ...answered,
+        messages: [...answered.messages, { ...answered.messages[0]!, id: 2, fromSupport: true, deliveryStatus }],
+      })
+    }
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain(text)
+    expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1042')
+    // The other request has nothing to do with it.
+    expect(wrapper.find('[data-testid="admin-support-detail"] [role="alert"]').exists()).toBe(false)
   })
 
   it('keeps unsent drafts separate while switching between requests', async () => {
