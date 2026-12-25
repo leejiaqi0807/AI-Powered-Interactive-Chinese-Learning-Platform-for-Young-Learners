@@ -1,7 +1,11 @@
 import { onBeforeUnmount, watch, type Ref } from 'vue'
 
+import { reducedMotionQuery } from '@/utils/pageScroll'
+
 const EXIT_MS = 140
 const EXIT_EASING = 'cubic-bezier(0.4, 0, 1, 1)'
+const FIELD_SELECTOR = 'input:not([type="file"]), textarea, select'
+type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 
 /**
  * Fades a dialog or drawer out as it closes. Most overlays are shown with `v-if`, so the component is gone at once and a
@@ -12,7 +16,7 @@ export function useOverlayExit(shown: Ref<boolean>, overlay: Ref<HTMLElement | n
   function leave(): void {
     const element = overlay.value
     if (!element?.isConnected || typeof element.animate !== 'function') return
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (reducedMotionQuery()?.matches) return
 
     const copy = element.cloneNode(true) as HTMLElement
     for (const node of [copy, ...copy.querySelectorAll('*')]) {
@@ -25,8 +29,8 @@ export function useOverlayExit(shown: Ref<boolean>, overlay: Ref<HTMLElement | n
     // A copy starts scrolled to the top and with its fields empty.
     const scrolled = element.querySelector('.overlay-body')?.scrollTop ?? 0
     if (scrolled) copy.querySelector('.overlay-body')?.scrollTo(0, scrolled)
-    const fields = element.querySelectorAll<HTMLInputElement>('input:not([type="file"]), textarea, select')
-    copy.querySelectorAll<HTMLInputElement>('input:not([type="file"]), textarea, select').forEach((field, index) => {
+    const fields = element.querySelectorAll<Field>(FIELD_SELECTOR)
+    copy.querySelectorAll<Field>(FIELD_SELECTOR).forEach((field, index) => {
       field.value = fields[index]!.value
     })
 

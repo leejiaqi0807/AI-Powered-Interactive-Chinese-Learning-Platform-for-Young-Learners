@@ -69,6 +69,7 @@ import shanghai from '@/assets/shanghai-postcard.webp'
 import xian from '@/assets/xian-postcard.webp'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
+import { reducedMotionQuery } from '@/utils/pageScroll'
 
 const cities = [
   { id: 'shanghai', name: 'Shanghai', stamp: '上海', image: shanghai, note: '我在上海看船。' },
@@ -127,7 +128,7 @@ function updateMotion(event: MediaQueryListEvent): void {
 }
 let motion: MediaQueryList | undefined
 onMounted(() => {
-  motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  motion = reducedMotionQuery()
   paused.value = motion?.matches ?? false
   motion?.addEventListener('change', updateMotion)
   document.addEventListener('visibilitychange', updateVisibility)

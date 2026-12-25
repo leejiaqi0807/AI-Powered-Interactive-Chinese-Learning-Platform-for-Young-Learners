@@ -330,19 +330,16 @@ body:has(.public-nav) .toast-region {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .postcard-swap-enter-active {
-    position: relative;
-    transition: opacity 350ms ease;
-  }
-
-  .postcard-swap-enter-from {
-    opacity: 0;
-  }
-
+  .postcard-swap-enter-active,
   .postcard-swap-leave-active {
     transition: opacity 350ms ease;
   }
 
+  .postcard-swap-enter-active {
+    position: relative;
+  }
+
+  .postcard-swap-enter-from,
   .postcard-swap-leave-to {
     opacity: 0;
   }
@@ -1859,20 +1856,17 @@ body:has(.public-nav) .toast-region {
 
 /* A window too narrow for the hero's two columns: its words first, then the preview across the page under them. */
 @media (max-width: 48rem) {
-  #how-it-works .landing-section-head {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .landing-hero {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-10);
-  }
-
+  #how-it-works .landing-section-head,
+  .landing-hero,
   .auth-card,
   .public-rail-layout,
   .auth-checks,
   .pub-class-hero {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landing-hero {
+    gap: var(--space-10);
   }
 
   .pub-class-cover {

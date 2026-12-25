@@ -94,6 +94,12 @@ public class ClassAuthoringService {
         return page(content.requireClass(classId));
     }
 
+    private CoursePackage lockUnchangedClass(Long classId, Instant expectedUpdatedAt) {
+        CoursePackage coursePackage = access.lockClass(classId);
+        ClassAuthoringAccess.requireUnchanged(coursePackage, expectedUpdatedAt);
+        return coursePackage;
+    }
+
     /**
      * Saves the details; they go live at once, also on a published class, whose edit is audited. An archived class is
      * read-only.
@@ -102,9 +108,8 @@ public class ClassAuthoringService {
     public AdminClassResponses.ClassPage saveDetails(
             SecurityUserDetails currentUser, Long classId, ClassRequests.ClassDetails request,
             String expectedRevision, Instant expectedUpdatedAt) {
-        CoursePackage coursePackage = access.lockClass(classId);
         // A save leading into a status change also depends on the units and lessons the admin reviewed.
-        ClassAuthoringAccess.requireUnchanged(coursePackage, expectedUpdatedAt);
+        CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         ClassAuthoringAccess.requireNotArchived(coursePackage);
         if (applyDetails(coursePackage, request, expectedRevision)) {
             auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_EDIT",
@@ -117,8 +122,7 @@ public class ClassAuthoringService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage publish(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
         User admin = access.requireAdmin(currentUser);
-        CoursePackage coursePackage = access.lockClass(classId);
-        ClassAuthoringAccess.requireUnchanged(coursePackage, expectedUpdatedAt);
+        CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be published.");
         }
@@ -141,8 +145,7 @@ public class ClassAuthoringService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage archive(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
         User admin = access.requireAdmin(currentUser);
-        CoursePackage coursePackage = access.lockClass(classId);
-        ClassAuthoringAccess.requireUnchanged(coursePackage, expectedUpdatedAt);
+        CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         if (coursePackage.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Class has already been archived.");
         }
@@ -159,8 +162,7 @@ public class ClassAuthoringService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage restore(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
         User admin = access.requireAdmin(currentUser);
-        CoursePackage coursePackage = access.lockClass(classId);
-        ClassAuthoringAccess.requireUnchanged(coursePackage, expectedUpdatedAt);
+        CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         if (coursePackage.getContentStatus() != ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Only an archived class can be restored.");
         }
@@ -174,8 +176,7 @@ public class ClassAuthoringService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteClass(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
         User admin = access.requireAdmin(currentUser);
-        CoursePackage coursePackage = access.lockClass(classId);
-        ClassAuthoringAccess.requireUnchanged(coursePackage, expectedUpdatedAt);
+        CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be deleted.");
         }

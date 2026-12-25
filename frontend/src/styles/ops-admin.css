@@ -9,7 +9,8 @@
   min-width: 0;
 }
 
-.admin-list-head {
+.admin-list-head,
+.admin-cell-title {
   display: grid;
   gap: var(--space-0-5);
   min-width: 0;
@@ -20,10 +21,7 @@
 }
 
 .admin-cell-title {
-  display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-0-5);
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 
@@ -567,7 +565,8 @@
   min-width: 132px;
 }
 
-.admin-ai-settings-grid {
+.admin-ai-settings-grid,
+.admin-ai-provider-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--grid-gap);
@@ -607,10 +606,7 @@
 }
 
 .admin-ai-provider-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  gap: var(--grid-gap);
 }
 
 /* The name and its status share a line; the hint has the card's whole width under them, so it seldom wraps and the two

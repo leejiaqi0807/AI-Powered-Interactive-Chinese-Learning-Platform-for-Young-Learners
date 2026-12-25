@@ -109,7 +109,7 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
     /** Both the provider wait and the database writes can outlast the stream. Neither may leave a partial turn. */
     @ParameterizedTest
     @CsvSource({"false,false", "true,false", "false,true", "true,true"})
-    void cancelledStreamDoesNotKeepTheTurn(boolean existingSession, boolean duringSave) throws Exception {
+    void cancelledStreamDoesNotKeepTheTurn(boolean existingSession, boolean duringSave) {
         Long sessionId = existingSession ? newSession().getId() : null;
         long sessionCount = sessions.count();
         long messageCount = messages.count();

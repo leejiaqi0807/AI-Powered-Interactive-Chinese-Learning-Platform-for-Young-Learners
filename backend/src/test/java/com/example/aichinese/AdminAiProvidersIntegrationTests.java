@@ -401,7 +401,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 insert into ai_feature_configs (feature, source, provider, secret_ciphertext, secret_hint, version,
                     created_at, updated_at)
                 values ('CHAT_TUTOR', 'CUSTOM', 'openai', ?, '…9999', 0, ?, ?)
-                """, AiTestSupport.cipher("AnotherJwtSecretForTheSameServer0123456789").encrypt("sk-old-9999"), now, now);
+                """, AiTestSupport.cipherWithDifferentSecret().encrypt("sk-old-9999"), now, now);
         String admin = api.adminToken();
         mockMvc.perform(api.authGet(PROVIDERS, admin))
                 .andExpect(jsonPath("$.data.features[0].status.problem").value("KEY_UNREADABLE"))

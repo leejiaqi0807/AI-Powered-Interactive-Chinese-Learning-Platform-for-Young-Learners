@@ -54,7 +54,7 @@ public final class ConcurrentTransactions {
                 }
             });
             assertThat(waiting.get()).as("the first operation reached its lock boundary").isNotNull();
-            return awaitUnwrapped(waiting.get(), 20, TimeUnit.SECONDS);
+            return awaitUnwrapped(waiting.get(), 20);
         } finally {
             shutdownAndAwait(worker);
         }
@@ -201,7 +201,7 @@ public final class ConcurrentTransactions {
             }
             concurrentSave.run();
             resume.complete(true);
-            awaitUnwrapped(delayed, 10, TimeUnit.SECONDS);
+            awaitUnwrapped(delayed, 10);
         } finally {
             resume.complete(false);
             executor.shutdown();
@@ -228,9 +228,9 @@ public final class ConcurrentTransactions {
         }
     }
 
-    private static <T> T awaitUnwrapped(Future<T> future, long timeout, TimeUnit unit) throws Exception {
+    private static <T> T awaitUnwrapped(Future<T> future, long timeoutSeconds) throws Exception {
         try {
-            return future.get(timeout, unit);
+            return future.get(timeoutSeconds, TimeUnit.SECONDS);
         } catch (ExecutionException failure) {
             if (failure.getCause() instanceof Exception cause) {
                 throw cause;

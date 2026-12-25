@@ -361,10 +361,7 @@ public class SupportService {
         SupportMessage message = addMessage(request, locked.agent(), true, body, null);
         receipts.attachToSupportRequest(operationId, request);
         if (!emailProperties.enabled()) {
-            message.setDeliveryStatus(SupportDeliveryStatus.IN_APP);
-            auditLogService.record(locked.agent(), "SUPPORT_REPLY_SENT", target(request), null,
-                    "Published a reply in the learner's support inbox for request #" + request.getNumber() + ".");
-            publishAnswer(request);
+            publishInInbox(locked, message);
             return new Delivery(message.getId(), null);
         }
         request.markWaiting();
@@ -403,6 +400,14 @@ public class SupportService {
             notificationRepository.deleteUnread(
                     List.of(request.getRequester().getId()), TARGET_TYPE, request.getId(), REOPENED_TITLE);
         }
+    }
+
+    private void publishInInbox(LockedSupportWrite locked, SupportMessage message) {
+        SupportRequest request = locked.request();
+        message.setDeliveryStatus(SupportDeliveryStatus.IN_APP);
+        auditLogService.record(locked.agent(), "SUPPORT_REPLY_SENT", target(request), null,
+                "Published a reply in the learner's support inbox for request #" + request.getNumber() + ".");
+        publishAnswer(request);
     }
 
     private void publishAnswer(SupportRequest request) {
@@ -453,10 +458,7 @@ public class SupportService {
             }
             // An earlier attempt would show the learner an answer that a later message has replaced.
             checkLastMessage(requestId, messageId);
-            message.setDeliveryStatus(SupportDeliveryStatus.IN_APP);
-            auditLogService.record(locked.agent(), "SUPPORT_REPLY_SENT", target(request), null,
-                    "Published a reply in the learner's support inbox for request #" + request.getNumber() + ".");
-            publishAnswer(request);
+            publishInInbox(locked, message);
         }
         requestRepository.flush();
         return toDetail(request);

@@ -227,7 +227,7 @@ import { appLocale } from '@/plugins/i18n'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { meetsPasswordMinimum, passwordEncodingIssue } from '@/utils/password'
-import { workspacePathForRole } from '@/utils/role'
+import { accountPathForRole } from '@/utils/role'
 import { firstQueryText } from '@/utils/routeQuery'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -244,7 +244,7 @@ const isInvite = Boolean(inviteToken) || (!token && firstQueryText(route.query.k
 void clearLinkTokens(router, 'reset-password', route.query)
 
 /** Someone signed in cannot open the sign-in page. */
-const accountPath = computed(() => (auth.activeRole ? workspacePathForRole(auth.activeRole, 'account') : null))
+const accountPath = computed(() => accountPathForRole(auth.activeRole))
 const headingIcon = isInvite ? 'userPlus' : 'lock'
 /** The heading while the link is checked, on the form and once a write is unconfirmed. */
 const formTitle = computed(() => t(isInvite ? 'recovery.inviteTitle' : 'recovery.resetTitle'))

@@ -125,7 +125,7 @@ class AiAvailabilityServiceTests {
     @Test
     void aKeySavedUnderAnotherJwtSecretIsUnreadable() {
         AiFeatureConfig row = text(AiFeature.CHAT_TUTOR, "openai", null, null, null, "unused");
-        row.setSecretCiphertext(AiTestSupport.cipher("AnotherJwtSecretForTheSameServer0123456789").encrypt("sk-old"));
+        row.setSecretCiphertext(AiTestSupport.cipherWithDifferentSecret().encrypt("sk-old"));
         AiAvailabilityService service = AiTestSupport.availability(serverDefaults(), List.of(row), false);
 
         AiRoute route = service.resolve(AiFeature.CHAT_TUTOR);

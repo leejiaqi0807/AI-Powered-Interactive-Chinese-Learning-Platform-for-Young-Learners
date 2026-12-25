@@ -552,7 +552,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
      */
     @ParameterizedTest
     @ValueSource(strings = { "cancel", "send again", "accept" })
-    void anAcceptanceThatReadTheInviteBeforeItChangedCreatesNoAccount(String change) throws Exception {
+    void anAcceptanceThatReadTheInviteBeforeItChangedCreatesNoAccount(String change) {
         String email = uniqueEmail("users-invite-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long inviteId = adminInviteService.invite(admin, email, null, null).id();
@@ -576,7 +576,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "cancel", "restore" })
-    void changesToAnInviteAcceptedSinceItWasReadAreRefused(String operation) throws Exception {
+    void changesToAnInviteAcceptedSinceItWasReadAreRefused(String operation) {
         String email = uniqueEmail("users-invite-cancel-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long inviteId = adminInviteService.invite(admin, email, null, null).id();

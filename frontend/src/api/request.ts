@@ -17,20 +17,23 @@ export type DownloadResult = {
   fileName: string | null
 }
 
+/** A REST call and a file download can both receive a JSON failure with a 2xx status. */
+function envelopeError(payload: unknown): ApiEnvelopeError {
+  const body = payload as { success?: unknown; message?: unknown } | null | undefined
+  const message =
+    body?.success === false
+      ? (cleanServerMessage(body.message) ?? apiClientMessage('fallback'))
+      : apiClientMessage('unexpectedFormat')
+  return new ApiEnvelopeError(message)
+}
+
 /**
  * The `data` of a successful `ApiResponse` envelope. The backend answers every failure with an error status, which
  * axios rejects; a 2xx answer that is no envelope at all (a proxy's page) throws an ApiEnvelopeError.
  */
 async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> {
   const payload = (await request).data
-
-  if (payload?.success === false) {
-    throw new ApiEnvelopeError(cleanServerMessage(payload.message) ?? apiClientMessage('fallback'))
-  }
-  if (payload?.success !== true || !('data' in payload)) {
-    throw new ApiEnvelopeError(apiClientMessage('unexpectedFormat'))
-  }
-
+  if (payload?.success !== true || !('data' in payload)) throw envelopeError(payload)
   return payload.data
 }
 
@@ -120,11 +123,7 @@ export async function apiDownload(url: string, config?: AxiosRequestConfig): Pro
     throw new ApiEnvelopeError(apiClientMessage('unexpectedFormat'))
   }
   if (JSON_CONTENT_TYPE_PATTERN.test(contentType)) {
-    const payload = (await parseJsonBlob(response.data)) as { success?: boolean; message?: unknown } | undefined
-    if (payload?.success === false) {
-      throw new ApiEnvelopeError(cleanServerMessage(payload.message) ?? apiClientMessage('fallback'))
-    }
-    throw new ApiEnvelopeError(apiClientMessage('unexpectedFormat'))
+    throw envelopeError(await parseJsonBlob(response.data))
   }
   return { blob: response.data, fileName: parseContentDispositionFileName(response.headers?.['content-disposition']) }
 }

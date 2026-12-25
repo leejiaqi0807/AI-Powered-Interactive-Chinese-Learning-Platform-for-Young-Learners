@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 
-import type { Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, E2E_PROVIDER_PORT, NEW_STUDENT_PASSWORD } from './accounts'
 import { useLocalSpeech } from './localSpeech'
@@ -308,37 +308,24 @@ test('a handwriting check is stored once and its score survives delete and resto
   expect(await list()).toContainEqual(saved)
 })
 
-test('an admin can test the local provider and review a generated quiz question before keeping it', async ({
-  request,
-  page,
-  expectedConsoleErrors,
-}) => {
+async function quizDraftAdmin(request: APIRequestContext) {
   const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const base = API_BASE_URL + '/admin'
-  const post = (path: string, data?: object) => resultOf(request.post(base + path, { headers, data }))
+  const post = (path: string, data: object) => resultOf(request.post(base + path, { headers, data }))
   const get = (path: string) => resultOf(request.get(base + path, { headers }))
-  await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/providers')
-  const provider = page.getByTestId('ai-provider-CHAT_TUTOR')
-  const probe = page.waitForResponse((r) => r.url().endsWith('/admin/ai/providers/CHAT_TUTOR/test'))
-  await provider.getByTestId('ai-provider-test').click()
-  const response = await probe
-  expect(response.ok()).toBe(true)
-  expect((await response.json()).data.ok).toBe(true)
-  await expect(provider.getByTestId('ai-provider-test-result')).toBeVisible()
-  const report = (await get('/ai/reports')).items[0]
-  expect((await get('/ai/reports/' + report.id)).id).toBe(report.id)
-  const log = (await get('/audit-logs')).items[0]
-  expect((await get('/audit-logs/' + log.id)).id).toBe(log.id)
-  const { id } = await post('/classes', {
-    title: 'Greetings workshop',
-    description: 'First conversations',
-    categoryId: 1,
-  })
-  const unit = (await post('/classes/' + id + '/units', { title: 'Greetings' })).units[0]
-  const { lessonId } = await post('/units/' + unit.id + '/lessons', { title: 'Saying hello' })
-  const path = '/lessons/' + lessonId
-  expect((await get('/ai/quiz-draft/availability')).available).toBe(true)
-  await page.goto('/admin/content/classes/' + id + path + '/quiz')
+
+  async function createLesson(course: { title: string; description: string; unit: string; lesson: string }) {
+    const { id } = await post('/classes', { title: course.title, description: course.description, categoryId: 1 })
+    const unit = (await post('/classes/' + id + '/units', { title: course.unit })).units[0]
+    const { lessonId } = await post('/units/' + unit.id + '/lessons', { title: course.lesson })
+    const path = '/lessons/' + lessonId
+    return { path, quizUrl: '/admin/content/classes/' + id + path + '/quiz' }
+  }
+
+  return { get, createLesson }
+}
+
+async function generateDraftWithLostReceipt(page: Page, path: string, expectedConsoleErrors: RegExp[]) {
   await page.getByTestId('quiz-draft-topic').fill('Greetings')
   await page.getByTestId('quiz-draft-count').fill('1')
   expectedConsoleErrors.push(CONNECTION_RESET)
@@ -352,6 +339,35 @@ test('an admin can test the local provider and review a generated quiz question 
     { times: 1 },
   )
   await page.getByTestId('quiz-draft-generate').click()
+}
+
+test('an admin can test the local provider and review a generated quiz question before keeping it', async ({
+  request,
+  page,
+  expectedConsoleErrors,
+}) => {
+  const { get, createLesson } = await quizDraftAdmin(request)
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/providers')
+  const provider = page.getByTestId('ai-provider-CHAT_TUTOR')
+  const probe = page.waitForResponse((r) => r.url().endsWith('/admin/ai/providers/CHAT_TUTOR/test'))
+  await provider.getByTestId('ai-provider-test').click()
+  const response = await probe
+  expect(response.ok()).toBe(true)
+  expect((await response.json()).data.ok).toBe(true)
+  await expect(provider.getByTestId('ai-provider-test-result')).toBeVisible()
+  const report = (await get('/ai/reports')).items[0]
+  expect((await get('/ai/reports/' + report.id)).id).toBe(report.id)
+  const log = (await get('/audit-logs')).items[0]
+  expect((await get('/audit-logs/' + log.id)).id).toBe(log.id)
+  const { path, quizUrl } = await createLesson({
+    title: 'Greetings workshop',
+    description: 'First conversations',
+    unit: 'Greetings',
+    lesson: 'Saying hello',
+  })
+  expect((await get('/ai/quiz-draft/availability')).available).toBe(true)
+  await page.goto(quizUrl)
+  await generateDraftWithLostReceipt(page, path, expectedConsoleErrors)
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByTestId('ai-draft-tag')).toBeVisible()
   const { quiz } = await get(path)
@@ -579,33 +595,18 @@ test('discarding the pending quiz batch reconciles a draft question already save
   expectedConsoleErrors,
 }) => {
   page.setDefaultTimeout(9000)
-  const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-  const base = API_BASE_URL + '/admin'
-  const post = (path: string, data: object) => resultOf(request.post(base + path, { headers, data }))
-  const { id } = await post('/classes', {
+  const { get, createLesson } = await quizDraftAdmin(request)
+  const { path, quizUrl } = await createLesson({
     title: 'Recovering a quiz draft',
     description: 'Check the saved quiz questions',
-    categoryId: 1,
+    unit: 'Greeting people',
+    lesson: 'Hello at school',
   })
-  const unit = (await post('/classes/' + id + '/units', { title: 'Greeting people' })).units[0]
-  const { lessonId } = await post('/units/' + unit.id + '/lessons', { title: 'Hello at school' })
-  const path = '/lessons/' + lessonId
-  await signIn(page, E2E_ACCOUNTS.admin, '/admin/content/classes/' + id + path + '/quiz')
-  await page.getByTestId('quiz-draft-topic').fill('Greetings')
-  await page.getByTestId('quiz-draft-count').fill('1')
-  expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(
-    '**' + path + '/quizzes/*/questions*',
-    async (route) => {
-      expect((await route.fetch()).ok()).toBe(true)
-      await route.abort('connectionreset')
-    },
-    { times: 1 },
-  )
-  await page.getByTestId('quiz-draft-generate').click()
+  await signIn(page, E2E_ACCOUNTS.admin, quizUrl)
+  await generateDraftWithLostReceipt(page, path, expectedConsoleErrors)
   const discard = page.getByRole('button', { name: 'Discard remaining draft' })
   await expect(discard).toBeVisible()
-  const persisted = async () => (await resultOf(request.get(base + path, { headers }))).quiz.questions
+  const persisted = async () => (await get(path)).quiz.questions
   const actual = await persisted()
   expect(actual).toHaveLength(1)
   expect(actual[0].aiDraft).toBe(true)

@@ -48,7 +48,9 @@
 .practice-set-empty-text,
 .practice-typing-nomatch,
 .practice-typing-help,
-.practice-revision-item-answers {
+.practice-revision-item-answers,
+.practice-counter,
+.practice-revision-call {
   color: var(--text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--line-height-normal);
@@ -58,10 +60,7 @@
 .practice-counter,
 .practice-revision-call {
   margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--type-caption-size);
   font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-normal);
 }
 
 /* An activity: the set list beside the stage */
@@ -309,7 +308,8 @@
 }
 
 /* How sure are you? The label, then two buttons that look the same, so neither is the expected one. */
-.practice-confidence-label {
+.practice-confidence-label,
+.practice-typing-label {
   color: var(--text-secondary);
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-medium);
@@ -323,9 +323,6 @@
 }
 
 .practice-typing-label {
-  color: var(--text-secondary);
-  font-size: var(--type-label-size);
-  font-weight: var(--font-weight-medium);
   line-height: var(--line-height-normal);
 }
 
@@ -916,7 +913,8 @@
 }
 
 /* Revision: the source filters with their counts, rows on a sunken fill, and the review's one line by its button */
-.practice-review-actions {
+.practice-review-actions,
+.practice-revision-item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -943,11 +941,6 @@
 }
 
 .practice-revision-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-btn-lg);
   background: var(--surface-sunken);

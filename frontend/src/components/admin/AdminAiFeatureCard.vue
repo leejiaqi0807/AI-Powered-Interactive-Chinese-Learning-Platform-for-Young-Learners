@@ -582,7 +582,7 @@ function payload(): AdminAiFeatureUpdate {
 
 const saving = ref(false)
 const conflict = ref(false)
-const locked = computed(() => saving.value || Boolean(props.busy))
+const locked = computed(() => saving.value || props.busy)
 const { failure: saveFailure, error: saveError } = useRequestFailure((reason) =>
   resolveApiError(reason, t('adminAi.saveError')),
 )

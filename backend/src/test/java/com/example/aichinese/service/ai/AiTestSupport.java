@@ -45,8 +45,8 @@ public final class AiTestSupport {
         return new AiCredentialCipher(TEST_JWT_SECRET);
     }
 
-    public static AiCredentialCipher cipher(String jwtSecret) {
-        return new AiCredentialCipher(jwtSecret);
+    public static AiCredentialCipher cipherWithDifferentSecret() {
+        return new AiCredentialCipher("AnotherJwtSecretForTheSameServer0123456789");
     }
 
     /** The settings with no saved row: every feature uses {@code properties} (DEFAULT). */

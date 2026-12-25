@@ -122,7 +122,7 @@ function play(slow = false): void {
 /** An unavailable Mandarin voice or blank text gives a listening question skip protection. */
 function expectAudio(): void {
   heard = false
-  playbackFailed.value = Boolean(props.large) && (!speechAvailable.value || !hasText.value)
+  playbackFailed.value = props.large && (!speechAvailable.value || !hasText.value)
   failed.value = playbackFailed.value
 }
 

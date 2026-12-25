@@ -117,7 +117,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "goal", "retake" })
-    void delayedDraftCannotReplaceANewerGoal(String action) throws Exception {
+    void delayedDraftCannotReplaceANewerGoal(String action) {
         build();
         FinishedCheck correct = "retake".equals(action) ? finishCheck(true) : null;
         assertHttpError(() -> duringDraft(() -> {
@@ -260,7 +260,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
-    void goalDraftCannotOverwriteANewerLevelCheck(boolean higherLevel) throws Exception {
+    void goalDraftCannotOverwriteANewerLevelCheck(boolean higherLevel) {
         build();
         FinishedCheck check = finishCheck(higherLevel);
         assertHttpError(() -> duringDraft(() -> updateGoal("An earlier goal", PlanPace.HOURS_2_PLUS),
@@ -274,7 +274,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
-    void unchangedLevelRetakeCannotWriteAfterDeletionOrANewerGoal(boolean deleted) throws Exception {
+    void unchangedLevelRetakeCannotWriteAfterDeletionOrANewerGoal(boolean deleted) {
         build();
         Long originalId = current().getId();
         FinishedCheck check = finishCheck(false);

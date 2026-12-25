@@ -1456,7 +1456,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             var water = practiceWord(type, "水", "shuǐ", "water");
             var rice = practiceWord(type, "米", "mǐ", "rice");
             var milk = practiceWord(type, "奶", "nǎi", "milk");
-            var request = new HashMap<String, Object>(Map.of("title", title, "hskLevel", 1, "items", List.of(tea, water, rice)));
+            var request = new HashMap<>(Map.of("title", title, "hskLevel", 1, "items", List.of(tea, water, rice)));
             String library = LIBRARY + "/" + slug;
             Long id = api.id(mockMvc.perform(api.jsonPost(library, admin, request)).andExpect(status().isOk()).andReturn());
             String editor = library + "/" + id;

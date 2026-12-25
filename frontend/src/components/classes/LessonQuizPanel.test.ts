@@ -81,6 +81,12 @@ type Panel = ReturnType<typeof mountPanel>
 const draftPanel = (wrapper: Panel) => wrapper.findComponent({ name: 'AdminQuizDraftPanel' })
 const addQuestionButton = (wrapper: Panel) => wrapper.get<HTMLButtonElement>('[data-testid="add-question"]')
 
+async function saveQuestionText(wrapper: Panel, text: string) {
+  await wrapper.get('[role="dialog"] textarea').setValue(text)
+  await wrapper.get('[role="dialog"] form').trigger('submit')
+  await flushPromises()
+}
+
 async function submitThreeQuestionDraft(wrapper: Panel) {
   generator.draft.mockResolvedValueOnce(draft(3))
   await flushPromises()
@@ -356,9 +362,7 @@ describe('LessonQuizPanel', () => {
     const wrapper = mountPanel(lesson({ questions: questions(5) }))
     const edit = async () => {
       await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
-      await wrapper.get('[role="dialog"] textarea').setValue('My question?')
-      await wrapper.get('[role="dialog"] form').trigger('submit')
-      await flushPromises()
+      await saveQuestionText(wrapper, 'My question?')
     }
     // A working copy made in another tab gives every question a new id.
     api.updateQuestion.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(lesson())
@@ -381,22 +385,17 @@ describe('LessonQuizPanel', () => {
 
   it('goes on from its own save whose answer was lost, and shows it when the question is given up', async () => {
     const wrapper = mountPanel(lesson({ questions: questions(5) }))
-    const save = async (text: string) => {
-      await wrapper.get('[role="dialog"] textarea').setValue(text)
-      await wrapper.get('[role="dialog"] form').trigger('submit')
-      await flushPromises()
-    }
     // Neither the answer nor the lesson read again arrives. The save made a working copy, where every id is new.
     api.updateQuestion.mockRejectedValueOnce({ request: {} })
     api.get.mockRejectedValueOnce({ request: {} })
     await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
-    await save('My question?')
+    await saveQuestionText(wrapper, 'My question?')
     const mine = questions(5, 300).map((item) => (item.number === 2 ? { ...item, text: 'My question?' } : item))
     const stored = lesson({ questions: mine }, { updatedAt: 'mine' })
 
     api.updateQuestion.mockRejectedValueOnce({ response: { status: 409 } }).mockRejectedValueOnce({ request: {} })
     api.get.mockResolvedValueOnce(stored)
-    await save('My better question?')
+    await saveQuestionText(wrapper, 'My better question?')
     expect(api.updateQuestion.mock.calls.map((call) => [call[0].updatedAt, call[1], call[2].questionText])).toEqual([
       ['lesson-version', 101, 'My question?'],
       ['lesson-version', 101, 'My better question?'],
@@ -417,9 +416,7 @@ describe('LessonQuizPanel', () => {
     api.updateQuestion.mockRejectedValueOnce({ request: {} })
     api.get.mockRejectedValueOnce({ request: {} })
     await wrapper.get('button[aria-label="Edit question 1"]').trigger('click')
-    await wrapper.get('[role="dialog"] textarea').setValue('My question?')
-    await wrapper.get('[role="dialog"] form').trigger('submit')
-    await flushPromises()
+    await saveQuestionText(wrapper, 'My question?')
 
     const reread = deferred<LessonEditor>()
     api.get.mockReturnValueOnce(reread.promise)
@@ -445,17 +442,12 @@ describe('LessonQuizPanel', () => {
     const lost = { request: {} }
     const refused = { response: { status: 409 } }
     const wrapper = mountPanel(lesson({ questions: questions(5) }))
-    const save = async (text: string) => {
-      await wrapper.get('[role="dialog"] textarea').setValue(text)
-      await wrapper.get('[role="dialog"] form').trigger('submit')
-      await flushPromises()
-    }
     const lostSaveThenReopen = async () => {
       api.updateQuestion.mockRejectedValueOnce(lost)
       // Neither the check nor the reading after Cancel arrives.
       api.get.mockRejectedValueOnce(lost).mockRejectedValueOnce(lost)
       await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
-      await save('My question?')
+      await saveQuestionText(wrapper, 'My question?')
       await buttonNamed(wrapper.get('[role="dialog"]'), 'Cancel').trigger('click')
       await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
     }
@@ -470,7 +462,7 @@ describe('LessonQuizPanel', () => {
     await lostSaveThenReopen()
     api.updateQuestion.mockRejectedValueOnce(refused)
     api.get.mockResolvedValueOnce(stored('Their question?'))
-    await save('My better question?')
+    await saveQuestionText(wrapper, 'My better question?')
     expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('Copy your edits before reloading the page.')
     api.get.mockResolvedValueOnce(lesson({ questions: questions(5) }))
     await buttonNamed(wrapper.get('[role="dialog"]'), 'Cancel').trigger('click')
@@ -480,7 +472,7 @@ describe('LessonQuizPanel', () => {
     const saved = stored('My better question?')
     api.updateQuestion.mockRejectedValueOnce(refused).mockResolvedValueOnce(saved)
     api.get.mockResolvedValueOnce(stored('My question?'))
-    await save('My better question?')
+    await saveQuestionText(wrapper, 'My better question?')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(api.updateQuestion.mock.lastCall!.slice(0, 2)).toEqual([
       expect.objectContaining({ updatedAt: 'stored' }),
@@ -523,9 +515,7 @@ describe('LessonQuizPanel', () => {
     })
     api.get.mockResolvedValueOnce(locked)
     await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
-    await wrapper.get('[role="dialog"] textarea').setValue('A corrected question?')
-    await wrapper.get('[role="dialog"] form').trigger('submit')
-    await flushPromises()
+    await saveQuestionText(wrapper, 'A corrected question?')
 
     expect(wrapper.emitted('updated')).toEqual([[locked]])
     await wrapper.setProps({ editor: locked })

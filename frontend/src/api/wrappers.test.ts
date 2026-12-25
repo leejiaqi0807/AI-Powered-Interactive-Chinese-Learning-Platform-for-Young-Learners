@@ -29,14 +29,17 @@ function downloadResponse(config: InternalAxiosRequestConfig, blob: Blob) {
 }
 
 describe('REST API envelope handling', () => {
-  it('rejects a 2xx answer that is not an API envelope', async () => {
-    http.defaults.adapter = (async (config) => axiosResponse(config, 200, { unexpected: true })) satisfies AxiosAdapter
+  it.each([null, { unexpected: true }, { success: true }, { success: 'true', data: {} }])(
+    'rejects a 2xx answer that is not an API envelope (%j)',
+    async (body) => {
+      http.defaults.adapter = async (config) => axiosResponse(config, 200, body)
 
-    await expect(systemApi.health()).rejects.toMatchObject({
-      name: 'ApiEnvelopeError',
-      response: { data: { message: 'The server returned an unexpected response format.' } },
-    })
-  })
+      await expect(systemApi.health()).rejects.toMatchObject({
+        name: 'ApiEnvelopeError',
+        response: { data: { message: 'The server returned an unexpected response format.' } },
+      })
+    },
+  )
 
   it('passes HTTP error responses through with their status', async () => {
     http.defaults.adapter = (async (config) => {
@@ -46,9 +49,13 @@ describe('REST API envelope handling', () => {
     await expect(systemApi.health()).rejects.toMatchObject({ response: { status: 400 } })
   })
 
-  it('honours a failure envelope even when a gateway answers with HTTP 200', async () => {
-    http.defaults.adapter = async (config) => axiosResponse(config, 200, { success: false, message: 'Unavailable' })
-    await expect(systemApi.health()).rejects.toMatchObject({ response: { data: { message: 'Unavailable' } } })
+  it.each([
+    ['Unavailable', 'Unavailable'],
+    ['  Service\n unavailable  ', 'Service unavailable'],
+    ['Network Error', 'We could not complete that request. Please try again.'],
+  ])('honours a failure envelope even when a gateway answers with HTTP 200 (%s)', async (message, expected) => {
+    http.defaults.adapter = async (config) => axiosResponse(config, 200, { success: false, message })
+    await expect(systemApi.health()).rejects.toMatchObject({ response: { data: { message: expected } } })
   })
 })
 
