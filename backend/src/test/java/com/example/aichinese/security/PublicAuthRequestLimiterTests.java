@@ -6,7 +6,6 @@ import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 import java.time.Duration;
 import java.time.InstantSource;
-import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
@@ -220,19 +219,18 @@ class PublicAuthRequestLimiterTests {
         clock.advance(Duration.ofMinutes(5));
         limiter.checkSupportMessageAllowed("mei@example.com", "192.0.2.2");
 
-        // By the address, although this client is new, and by the client, although the address is new.
-        for (Runnable refused : List.<Runnable>of(
-                () -> limiter.checkSupportMessageAllowed("mei@example.com", "192.0.2.3"),
-                () -> {
-                    limiter.checkAiReportAllowed(7L);
-                    limiter.checkAiReportAllowed(7L);
-                    limiter.checkAiReportAllowed(7L);
-                })) {
-            assertThatThrownBy(refused::run).isInstanceOfSatisfying(RetryLaterException.class, refusal ->
-                    assertThat(Long.parseLong(refusal.getHeaders().getFirst("Retry-After"))).isIn(10 * 60L, 15 * 60L));
-        }
+        // The address has ten minutes left. The report budget starts five minutes later.
+        assertRetryAfter(() -> limiter.checkSupportMessageAllowed("mei@example.com", "192.0.2.3"), Duration.ofMinutes(10));
+        repeat(2, () -> limiter.checkAiReportAllowed(7L));
+        assertRetryAfter(() -> limiter.checkAiReportAllowed(7L), Duration.ofMinutes(15));
         clock.advance(Duration.ofMinutes(10));
         limiter.checkSupportMessageAllowed("mei@example.com", "192.0.2.3");
+        assertRetryAfter(() -> limiter.checkAiReportAllowed(7L), Duration.ofMinutes(5));
+    }
+
+    private static void assertRetryAfter(Runnable action, Duration expected) {
+        assertThatThrownBy(action::run).isInstanceOfSatisfying(RetryLaterException.class, refusal ->
+                assertThat(refusal.getHeaders().getFirst("Retry-After")).isEqualTo(Long.toString(expected.toSeconds())));
     }
 
     private static PublicAuthRequestLimiter limiter(

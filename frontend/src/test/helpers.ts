@@ -2,7 +2,9 @@ import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/tes
 import { defineComponent, type Component, type Plugin } from 'vue'
 
 import type { ToastEvent } from '@/composables/useToast'
-import type { PageResponse } from '@/types/api'
+import { aiSafetyMessages } from '@/plugins/aiSafetyMessages'
+import type { AiHelperStatus, AiReportPayload, StudentAiResponseReportResponse } from '@/types/ai'
+import type { PageResponse, PublicPlatformSettingsResponse } from '@/types/api'
 import type { ClassCard } from '@/types/classes'
 import type { PracticeSet } from '@/types/learn'
 
@@ -47,6 +49,54 @@ export const toastMessageStub = { props: ['message'], template: '<p data-testid=
 /** One page of a paged API response, like the backend's PageResponse. */
 export function pageOf<T>(items: T[], page = 0, totalItems = items.length, size = 10): PageResponse<T> {
   return { items, page, totalItems, totalPages: Math.ceil(totalItems / size) }
+}
+
+/** Start with all AI services off. Each test enables the features it needs independently. */
+export function publicSettings(
+  overrides: Partial<PublicPlatformSettingsResponse> = {},
+): PublicPlatformSettingsResponse {
+  return {
+    aiDisclaimerText: aiSafetyMessages.en.disclaimer,
+    aiProviders: [],
+    handwritingProvider: null,
+    pronunciationAvailable: false,
+    liveVideoDeploymentId: null,
+    ...overrides,
+  }
+}
+
+/** The student's status response with all tools available unless a test switches some off. */
+export function aiStatus({
+  features,
+  ...overrides
+}: Omit<Partial<AiHelperStatus>, 'features'> & {
+  features?: Partial<AiHelperStatus['features']>
+} = {}): AiHelperStatus {
+  return {
+    features: {
+      CHAT_TUTOR: true,
+      XIAOMEI_CONVERSATION: true,
+      QUIZ_GENERATOR: true,
+      STORY_GENERATOR: true,
+      HANDWRITING_CHECK: true,
+      PRONUNCIATION_CHECK: true,
+      ...features,
+    },
+    audioUploadMaxBytes: 10 * 1024 * 1024,
+    imageUploadMaxBytes: 10 * 1024 * 1024,
+    usedToday: 12,
+    dailyLimit: 100,
+    dailyQuotaResetsAt: '2026-05-25T16:00:00Z',
+    aiNotice: aiSafetyMessages.en.disclaimer,
+    ...overrides,
+  }
+}
+
+export async function acceptReport({
+  featureKey,
+  reasonCategory,
+}: AiReportPayload): Promise<StudentAiResponseReportResponse> {
+  return { id: 1, featureKey, reasonCategory, status: 'PENDING_REVIEW', createdAt: '2026-05-25T09:00:00Z' }
 }
 
 export function classCard(

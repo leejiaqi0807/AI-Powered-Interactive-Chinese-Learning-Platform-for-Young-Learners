@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { hintApi as learnHintApi } from '@/api/learn'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { deferred, withSetup } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
@@ -8,7 +9,10 @@ import type { HintSettings } from '@/types/learn'
 import { storageKeys } from '@/utils/storage'
 
 const session = vi.hoisted(() => ({ version: 1, token: 'token' as string | null }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn(), setMode: vi.fn() }))
+const hintApi = vi.hoisted(() => ({
+  settings: vi.fn<typeof learnHintApi.settings>(),
+  setMode: vi.fn<typeof learnHintApi.setMode>(),
+}))
 
 vi.mock('@/api/http', () => ({
   getAccessToken: () => session.token,
@@ -16,7 +20,7 @@ vi.mock('@/api/http', () => ({
 }))
 vi.mock('@/api/learn', () => ({ hintApi }))
 
-import { useHintSettings } from './useHintSettings'
+import { invalidateHintSettings, useHintSettings } from './useHintSettings'
 
 describe('useHintSettings', () => {
   // Every test is a new sign-in, which is what makes the composable forget what it loaded.
@@ -29,8 +33,8 @@ describe('useHintSettings', () => {
 
   it('loads the setting once per sign-in and shares it', async () => {
     hintApi.settings.mockResolvedValueOnce(hintSettings())
-    const first = useHintSettings()
-    const second = useHintSettings()
+    const first = withSetup(useHintSettings).result
+    const second = withSetup(useHintSettings).result
     await flushPromises()
     expect(hintApi.settings).toHaveBeenCalledTimes(1)
     expect(first.settings.value?.mode).toBe('AUTOMATIC')
@@ -62,10 +66,104 @@ describe('useHintSettings', () => {
     marker.mockRestore()
   })
 
+  it('remembers changes received between two visits without reading in the background', async () => {
+    hintApi.settings.mockResolvedValueOnce(hintSettings()).mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    const first = withSetup(useHintSettings)
+    await flushPromises()
+    first.wrapper.unmount()
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(hintApi.settings).toHaveBeenCalledOnce()
+
+    const { result: next } = withSetup(useHintSettings)
+    expect(next.settings.value).toBeNull()
+    await flushPromises()
+    expect(next.settings.value?.mode).toBe('OFF')
+  })
+
+  it('does not start a new player on the old mode while an earlier reader refreshes', async () => {
+    const refresh = deferred<HintSettings>()
+    hintApi.settings.mockResolvedValueOnce(hintSettings()).mockReturnValueOnce(refresh.promise)
+    withSetup(useHintSettings)
+    await flushPromises()
+    receiveProgressChange('study')
+    await flushPromises()
+
+    const player = withSetup(useHintSettings).result
+    expect(player.settings.value).toBeNull()
+    refresh.resolve(hintSettings({ mode: 'OFF' }))
+    await flushPromises()
+    expect(player.settings.value?.mode).toBe('OFF')
+    expect(hintApi.settings).toHaveBeenCalledTimes(2)
+  })
+
+  it('shares one fresh read when another tab changes a setting during an earlier read', async () => {
+    const earlier = deferred<HintSettings>()
+    hintApi.settings.mockReturnValueOnce(earlier.promise).mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    const { result: hints } = withSetup(useHintSettings)
+    withSetup(useHintSettings)
+    receiveProgressChange('study')
+    await flushPromises()
+    earlier.resolve(hintSettings())
+    await flushPromises()
+    expect(hints.settings.value?.mode).toBe('OFF')
+    expect(hintApi.settings).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps an active save locked while a late placement invalidates the level rules', async () => {
+    const saving = deferred<HintSettings>()
+    hintApi.setMode.mockReturnValueOnce(saving.promise)
+    hintApi.settings
+      .mockResolvedValueOnce(hintSettings())
+      .mockResolvedValueOnce(hintSettings({ mode: 'OFF', tier: 'HSK2' }))
+    const hints = withSetup(useHintSettings).result
+    await flushPromises()
+    const done = hints.saveMode('OFF')
+    invalidateHintSettings()
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(hints.saving.value).toBe(true)
+    expect(hints.settings.value).toBeNull()
+    expect(await hints.saveMode('ON_REQUEST')).toBeNull()
+    expect(hintApi.settings).toHaveBeenCalledOnce()
+    saving.resolve(hintSettings({ mode: 'OFF' }))
+    await expect(done).resolves.toMatchObject({ mode: 'OFF' })
+    await flushPromises()
+    expect(hints.saving.value).toBe(false)
+    expect(hints.settings.value).toMatchObject({ mode: 'OFF', tier: 'HSK2' })
+    expect(hintApi.settings).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads a change from another tab after the local write finishes', async () => {
+    const saving = deferred<HintSettings>()
+    hintApi.setMode.mockReturnValueOnce(saving.promise)
+    hintApi.settings.mockResolvedValueOnce(hintSettings()).mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    const { result: hints } = withSetup(useHintSettings)
+    await flushPromises()
+    const done = hints.saveMode('ON_REQUEST')
+    receiveProgressChange('study')
+    await flushPromises()
+    saving.resolve(hintSettings({ mode: 'ON_REQUEST' }))
+    await done
+    await flushPromises()
+    expect(hints.settings.value?.mode).toBe('OFF')
+    expect(hintApi.settings).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops offering stale hints if a changed setting cannot be loaded', async () => {
+    hintApi.settings.mockResolvedValueOnce(hintSettings()).mockRejectedValueOnce(new Error('offline'))
+    const { result: hints } = withSetup(useHintSettings)
+    await flushPromises()
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(hints.failed.value).toBe(true)
+    expect(hints.settings.value).toBeNull()
+  })
+
   it('keeps a saved setting when an earlier reload answers later', async () => {
     const earlier = deferred<HintSettings>()
     hintApi.settings.mockResolvedValueOnce(hintSettings()).mockReturnValueOnce(earlier.promise)
-    const hints = useHintSettings()
+    const hints = withSetup(useHintSettings).result
     await flushPromises()
     const reload = hints.reload()
     hintApi.setMode.mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
@@ -79,11 +177,11 @@ describe('useHintSettings', () => {
   it('loads again for another sign-in and drops an answer meant for the earlier one', async () => {
     const first = deferred<HintSettings>()
     hintApi.settings.mockReturnValueOnce(first.promise)
-    useHintSettings()
+    withSetup(useHintSettings)
 
     session.version += 1
     hintApi.settings.mockResolvedValueOnce(hintSettings({ tier: 'HSK2', delaySeconds: 30 }))
-    const next = useHintSettings()
+    const next = withSetup(useHintSettings).result
     await flushPromises()
     expect(next.settings.value?.tier).toBe('HSK2')
 
@@ -95,7 +193,7 @@ describe('useHintSettings', () => {
 
   it('leaves hints off when the setting cannot be loaded, says so, and asks again next time', async () => {
     hintApi.settings.mockRejectedValueOnce(new Error('offline'))
-    const failed = useHintSettings()
+    const failed = withSetup(useHintSettings).result
     expect(failed.failed.value).toBe(false)
     await flushPromises()
     expect(failed.settings.value).toBeNull()
@@ -103,7 +201,7 @@ describe('useHintSettings', () => {
 
     const answer = deferred<HintSettings>()
     hintApi.settings.mockReturnValueOnce(answer.promise)
-    const retried = useHintSettings()
+    const retried = withSetup(useHintSettings).result
     expect(retried.failed.value).toBe(false)
     answer.resolve(hintSettings())
     await flushPromises()
@@ -113,17 +211,17 @@ describe('useHintSettings', () => {
 
   it('forgets a failed load of an earlier sign-in', async () => {
     hintApi.settings.mockRejectedValueOnce(new Error('offline'))
-    useHintSettings()
+    withSetup(useHintSettings)
     await flushPromises()
 
     session.version += 1
     hintApi.settings.mockReturnValueOnce(new Promise(() => {}))
-    expect(useHintSettings().failed.value).toBe(false)
+    expect(withSetup(useHintSettings).result.failed.value).toBe(false)
   })
 
   it('waits for a new session’s settings before saving a change', async () => {
     hintApi.settings.mockResolvedValueOnce(hintSettings({ mode: 'AUTOMATIC' }))
-    const hints = useHintSettings()
+    const hints = withSetup(useHintSettings).result
     await flushPromises()
 
     session.version += 1
@@ -140,7 +238,7 @@ describe('useHintSettings', () => {
   it('recovers when the session changes during the initial read and supports reload()', async () => {
     const first = deferred<HintSettings>()
     hintApi.settings.mockReturnValueOnce(first.promise).mockResolvedValueOnce(hintSettings({ mode: 'ON_REQUEST' }))
-    const hints = useHintSettings()
+    const hints = withSetup(useHintSettings).result
 
     session.version += 1
     first.resolve(hintSettings({ mode: 'AUTOMATIC' }))
@@ -160,7 +258,7 @@ describe('useHintSettings', () => {
   it('does not retry when signed out or invalidated while the initial read is in flight', async () => {
     const initial = deferred<HintSettings>()
     hintApi.settings.mockReturnValueOnce(initial.promise)
-    const hints = useHintSettings()
+    const hints = withSetup(useHintSettings).result
 
     session.token = null
     session.version += 1
@@ -175,7 +273,7 @@ describe('useHintSettings', () => {
     const first = deferred<HintSettings>()
     const second = deferred<HintSettings>()
     hintApi.settings.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    useHintSettings()
+    withSetup(useHintSettings)
 
     session.version += 1
     first.resolve(hintSettings({ mode: 'AUTOMATIC' }))

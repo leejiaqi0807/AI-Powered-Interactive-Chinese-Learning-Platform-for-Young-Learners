@@ -40,19 +40,13 @@ public class CurrentAccount {
         return userRepository.findById(userId).orElseThrow(CurrentAccount::authenticatedUserMissing);
     }
 
-    /** {@link #findById(Long)} with the account's roles eagerly loaded. */
-    public User findWithRolesById(Long userId) {
-        return userRepository.findWithRolesById(userId).orElseThrow(CurrentAccount::authenticatedUserMissing);
-    }
-
-    /** The signed-in user; refused when the account or the browser session has ended since the token was issued. */
+    /** Load roles and confirm that the browser session still belongs to the original account in one read. */
     public User require(SecurityUserDetails currentUser) {
-        User user = findById(currentUser.getUserId());
+        User user = userRepository.findSessionAccount(
+                        currentUser.getUsername(), currentUser.getSessionId(), LocalDateTime.now())
+                .filter(account -> account.getId().equals(currentUser.getUserId()))
+                .orElseThrow(CurrentAccount::sessionExpired);
         AccountGuards.requireCurrent(user, currentUser.getSessionVersion());
-        if (!refreshTokenRepository.existsByUserIdAndFamilyIdAndRevokedAtIsNullAndExpiresAtAfter(
-                currentUser.getUserId(), currentUser.getSessionId(), LocalDateTime.now())) {
-            throw sessionExpired();
-        }
         return user;
     }
 

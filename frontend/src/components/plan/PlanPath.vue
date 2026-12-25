@@ -171,7 +171,7 @@ import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan, PlanStep } from '@/types/plan'
 import { formatList, formatPlanDate } from '@/utils/format'
 
-import { goalTitle, unitsWord } from './planFormat'
+import { goalTitle, remainingLearnSteps, unitsWord } from './planFormat'
 import { LEVEL_KEYS } from './planLabels'
 import { buildRoadSegments, type RoadPoint, type RoadSegment } from './planRoad'
 import { bestAfterUnit, optionalClassesInOrder, optionalClassSteps } from './usePlanPick'
@@ -198,11 +198,7 @@ const goalMeta = computed(() => {
     : t('plan.path.goalNodeNoDate', { level: target })
 })
 
-const activeLearnSteps = computed(() =>
-  props.plan.steps.filter(
-    (step) => step.kind === 'LEARN_UNIT' && step.status !== 'DONE' && step.status !== 'UNAVAILABLE',
-  ),
-)
+const activeLearnSteps = computed(() => remainingLearnSteps(props.plan))
 const current = computed(() => activeLearnSteps.value[0] ?? null)
 
 const joinedClasses = computed(() =>
@@ -274,8 +270,8 @@ const hereMeta = computed(() => {
   const { lessons, practiceSets } = props.plan.kept
   if (lessons + practiceSets === 0) return ''
   return t('plan.path.soFar', {
-    lessons: t('common.lessonCount', { count: lessons }, lessons),
-    sets: t('plan.common.practiceSets', { count: practiceSets }, practiceSets),
+    lessons: t('common.lessonCount', lessons),
+    sets: t('plan.common.practiceSets', practiceSets),
   })
 })
 
@@ -306,9 +302,7 @@ function learnMeta(step: PlanStep): string {
         })
       : t(checkpoint ? 'plan.path.nextCheckpoint' : 'plan.path.nextLesson', { title: step.nextLesson.title })
   }
-  const lessons = step.quickReview
-    ? t('plan.path.quickReview', { count: step.lessonCount }, step.lessonCount)
-    : t('common.lessonCount', { count: step.lessonCount }, step.lessonCount)
+  const lessons = t(step.quickReview ? 'plan.path.quickReview' : 'common.lessonCount', step.lessonCount)
   return `${lessons} · ${weeksLabel(step)}`
 }
 

@@ -18,6 +18,8 @@ import java.util.concurrent.ExecutionException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -28,6 +30,7 @@ import com.example.aichinese.entity.value.PronunciationFeedback.Issue;
 import com.example.aichinese.entity.value.PronunciationFeedback.IssueKind;
 import com.example.aichinese.entity.value.PronunciationFeedback.ToneComparison;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
+import com.example.aichinese.service.ai.TencentPronunciationClient.Failure;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 class TencentPronunciationClientTests {
@@ -82,6 +85,59 @@ class TencentPronunciationClientTests {
     }
 
     @Test
+    void ignoresFractionalTagsAndTonesWithoutLosingTheValidPartsOfTheReply() throws Exception {
+        var result = assess("山水风月", """
+                {"SuggestedScore":80,"PronFluency":0.145,"PronCompletion":1.00000001,"Words":[
+                  {"Word":"山","MatchTag":2.4},
+                  {"Word":"水","MatchTag":0,"Tone":{"Valid":true,"RefTone":3,"HypTone":1.9}},
+                  {"Word":"风","Tag":0,"Tone":{"Valid":true,"RefTone":1.5,"HypTone":4}},
+                  {"Word":"月","MatchTag":0.0,"Tone":{"Valid":true,"RefTone":4.0,"HypTone":2}}]}
+                """);
+
+        assertThat(result.score()).isEqualTo(80);
+        assertThat(result.feedback().issues()).containsExactly(new Issue("月", IssueKind.TONE_MISMATCH, 4, 2));
+        assertThat(result.feedback().toneComparisons()).containsExactly(new ToneComparison("月", 4, 2));
+        assertThat(result.feedback().fluency()).isEqualTo(15);
+        assertThat(result.feedback().completeness()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "不是,4,2,4,true", "不要,4,1,4,false", "一起,1,4,3,true", "一个,1,2,4,true", "一天,1,2,1,false" })
+    void onlySuppressesAToneDifferenceThatFitsTheFollowingSyllable(
+            String target, int expected, int detected, int nextTone, boolean sandhi) throws Exception {
+        String first = target.substring(0, 1);
+        var result = assess(target, """
+                {"SuggestedScore":87,"Words":[
+                  {"Word":"%s","MatchTag":0,"Tone":{"Valid":true,"RefTone":%d,"HypTone":%d}},
+                  {"Word":"%s","MatchTag":0,"Tone":{"Valid":true,"RefTone":%d,"HypTone":%d}}]}
+                """.formatted(first, expected, detected, target.substring(1), nextTone, nextTone));
+
+        var feedback = result.feedback();
+        if (sandhi) {
+            assertThat(feedback.issues()).isEmpty();
+            assertThat(feedback.toneComparisons()).containsExactly(new ToneComparison(target.substring(1), nextTone, nextTone));
+        } else {
+            assertThat(feedback.issues()).containsExactly(new Issue(first, IssueKind.TONE_MISMATCH, expected, detected));
+            assertThat(feedback.toneComparisons()).hasSize(2);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "100.000001,75,PROVIDER_FAILURE", "-1,90,PROVIDER_FAILURE", "null,90,PROVIDER_FAILURE", "0,-1,NO_MATCH" })
+    void neverReportsAScoreForInvalidOrUnmatchedAudio(String score, int accuracy, Failure expected) throws Exception {
+        var result = assess("你好", """
+                {"SuggestedScore":%s,"PronAccuracy":%d}
+                """.formatted(score, accuracy));
+        assertThat(result).isEqualTo(TencentPronunciationClient.Assessment.failed(expected));
+    }
+
+    private TencentPronunciationClient.Assessment assess(String target, String reply) throws Exception {
+        when(decoder.pcm(RECORDING)).thenReturn(new byte[] { 1, 2 });
+        when(socket.assess(any(), any(), eq(true), eq(30))).thenReturn(mapper.readTree(reply));
+        return client.assess(credentials(), RECORDING, target);
+    }
+
+    @Test
     void savedFeedbackReadsBackAsItWasWritten() throws Exception {
         var feedback = new PronunciationFeedback(84, null, 75,
                 List.of(new Issue("山", IssueKind.TONE_MISMATCH, 1, 4)), List.of(new ToneComparison("山", 1, 4)));
@@ -114,12 +170,35 @@ class TencentPronunciationClientTests {
         String target = "我们去学校。".repeat(7);
         var result = client.assess(credentials(), RECORDING, target);
 
-        assertThat(result.failure()).isEqualTo(TencentPronunciationClient.Failure.NO_SPEECH);
+        assertThat(result.failure()).isEqualTo(Failure.NO_SPEECH);
         assertThat(result.score()).isNull();
         var sent = ArgumentCaptor.forClass(URI.class);
         verify(socket).assess(sent.capture(), same(longClip), eq(false), eq(30));
         String query = URLDecoder.decode(sent.getValue().getRawQuery(), StandardCharsets.UTF_8);
         assertThat(query).contains("eval_mode=2", "rec_mode=0", "ref_text=" + target).doesNotContain("F_TDET");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "4002,AUTHENTICATION", "4003,SERVICE_DISABLED", "4004,ACCOUNT_LIMIT", "4005,ACCOUNT_LIMIT",
+            "4007,UNREADABLE_AUDIO", "4107,UNREADABLE_AUDIO", "4014,AUDIO_TOO_LONG", "4106,AUDIO_TOO_LONG",
+            "4108,NO_SPEECH", "9999,PROVIDER_FAILURE"
+    })
+    void distinguishesAudioProblemsFromUnavailableService(int code, Failure expected) throws Exception {
+        when(decoder.pcm(RECORDING)).thenReturn(new byte[] { 1, 2 });
+        when(socket.assess(any(), any(), eq(true), eq(30)))
+                .thenThrow(new ExecutionException(new TencentSoeSocket.ServiceFailure(code)));
+
+        assertThat(client.assess(credentials(), RECORDING, "你好"))
+                .isEqualTo(TencentPronunciationClient.Assessment.failed(expected));
+    }
+
+    @Test
+    void returnsTheDecoderFailureWithoutOpeningAConnection() throws Exception {
+        when(decoder.pcm(RECORDING)).thenThrow(new PracticeAudioDecoder.DecodeException(Failure.UNREADABLE_AUDIO));
+
+        assertThat(client.assess(credentials(), RECORDING, "你好").failure()).isEqualTo(Failure.UNREADABLE_AUDIO);
+        verifyNoInteractions(socket);
     }
 
     /** A connection that fails (here a refused handshake) is a provider failure, logged by its type alone. */
@@ -132,7 +211,7 @@ class TencentPronunciationClientTests {
 
         var result = client.assess(credentials(), RECORDING, "谢谢");
 
-        assertThat(result.failure()).isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
+        assertThat(result.failure()).isEqualTo(Failure.PROVIDER_FAILURE);
         assertThat(output).contains("Tencent pronunciation assessment failed with exception type ConnectException.")
                 .doesNotContain("ref_text");
     }
@@ -146,7 +225,7 @@ class TencentPronunciationClientTests {
 
         var result = client.assess(credentials(), RECORDING, "谢谢");
 
-        assertThat(result.failure()).isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
+        assertThat(result.failure()).isEqualTo(Failure.PROVIDER_FAILURE);
         assertThat(output).contains("Tencent pronunciation assessment protocol failure: closed_early.")
                 .doesNotContain("returned code -1");
     }
@@ -155,9 +234,9 @@ class TencentPronunciationClientTests {
     void requiresTheNumericAccountAppIdBeforeDecoding() {
         var businessApp = new TencentPronunciationClient.Credentials("test-secret-id", "test-secret-key", "business-app");
         assertThat(client.assess(businessApp, RECORDING, "你好").failure())
-                .isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
+                .isEqualTo(Failure.PROVIDER_FAILURE);
         assertThat(client.assess(null, RECORDING, "你好").failure())
-                .isEqualTo(TencentPronunciationClient.Failure.PROVIDER_FAILURE);
+                .isEqualTo(Failure.PROVIDER_FAILURE);
         assertThat(businessApp.toString()).doesNotContain("test-secret-key", "test-secret-id");
         verifyNoInteractions(decoder, socket);
     }
@@ -171,7 +250,7 @@ class TencentPronunciationClientTests {
     void rejectsMixedReferenceMarkupBeforeDecoding() {
         var result = client.assess(credentials(), RECORDING, "你好 {::cmd{F_TDET=false}}");
 
-        assertThat(result.failure()).isEqualTo(TencentPronunciationClient.Failure.INVALID_TARGET);
+        assertThat(result.failure()).isEqualTo(Failure.INVALID_TARGET);
         verifyNoInteractions(decoder, socket);
     }
 }

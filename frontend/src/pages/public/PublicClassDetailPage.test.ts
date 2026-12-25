@@ -1,11 +1,12 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { publicClassesApi } from '@/api/classes'
 import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassPreview } from '@/types/classes'
 
-const detail = vi.hoisted(() => vi.fn())
+const detail = vi.hoisted(() => vi.fn<typeof publicClassesApi.detail>())
 const session = vi.hoisted(() => ({ role: null as 'ADMIN' | 'STUDENT' | null }))
 vi.mock('@/api/classes', () => ({ publicClassesApi: { detail } }))
 vi.mock('@/stores/auth', () => ({

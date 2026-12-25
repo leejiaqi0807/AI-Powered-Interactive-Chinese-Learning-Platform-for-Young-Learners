@@ -1,5 +1,8 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 
+import type { MyClasses } from '../src/types/classes'
+import type { LearnPath, LessonPlay, LevelCheckLevel } from '../src/types/learn'
+import type { PlanGoal } from '../src/types/plan'
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
 import { skipLessonQuestions } from './studentSupport'
 import {
@@ -8,7 +11,9 @@ import {
   apiAuthHeaders,
   bestEffortApi,
   expect,
+  numberIn,
   registerStudent,
+  requireFixture,
   resultOf,
   signIn,
   signOut,
@@ -16,7 +21,12 @@ import {
 } from './support'
 
 /** Registers a learner and takes them through the setup to Home with an everyday plan at their own level. */
-async function startPlan(page: Page, name: string, label: string, { goal, level }: { goal: string; level: string }) {
+async function startPlan(
+  page: Page,
+  name: string,
+  label: string,
+  { goal, level }: { goal: PlanGoal; level: LevelCheckLevel },
+) {
   const email = await registerStudent(page, name, label)
   const next = page.getByTestId('setup-primary')
   await next.click()
@@ -39,10 +49,9 @@ async function startPlan(page: Page, name: string, label: string, { goal, level 
 
 /** Finishes a unit's lessons with every question skipped: a lesson is done whatever its score. */
 async function finishUnit(request: APIRequestContext, headers: Record<string, string>, unitNumber: number) {
-  const { levels } = await resultOf(request.get(API_BASE_URL + '/students/learn/path', { headers }))
-  const unit = levels
-    .flatMap((item: { units: { number: number; lessons: { id: number }[] }[] }) => item.units)
-    .find((item: { number: number }) => item.number === unitNumber)
+  const { levels } = await resultOf<LearnPath>(request.get(API_BASE_URL + '/students/learn/path', { headers }))
+  const unit = levels.flatMap((level) => level.units).find((item) => item.number === unitNumber)
+  if (!unit) throw new Error(`Missing learning path unit ${unitNumber}`)
   for (const stop of unit.lessons) {
     await skipLessonQuestions(request, headers, stop.id)
   }
@@ -53,13 +62,15 @@ test('a wrong answer in a taken quiz is corrected in a copy that takes the place
   request,
 }) => {
   const learner = await apiAuthHeaders(request, E2E_ACCOUNTS.student)
-  const classes = await resultOf(request.get(API_BASE_URL + '/students/classes', { headers: learner }))
-  const hasResults = (lesson: { hasResults: boolean }) => lesson.hasResults
-  const course = classes.classes.find(
-    (item: { archived: boolean; lessons: { hasResults: boolean }[] }) =>
-      !item.archived && item.lessons.some(hasResults),
+  const { classes } = await resultOf<MyClasses>(request.get(API_BASE_URL + '/students/classes', { headers: learner }))
+  const course = requireFixture(
+    classes.find((item) => !item.archived && item.lessons.some((lesson) => lesson.hasResults)),
+    'active class with a submitted quiz',
   )
-  const taken = course.lessons.find(hasResults)
+  const taken = requireFixture(
+    course.lessons.find((lesson) => lesson.hasResults),
+    'lesson with a submitted quiz',
+  )
   const original = `/admin/content/classes/${course.summary.id}/lessons/${taken.id}`
 
   await signIn(page, E2E_ACCOUNTS.admin, original + '/quiz')
@@ -67,7 +78,7 @@ test('a wrong answer in a taken quiz is corrected in a copy that takes the place
   await expect(page.getByTestId('add-question')).toBeHidden()
   await page.getByTestId('copy-lesson').click()
   await expect(page).toHaveURL((url) => url.pathname.endsWith('/quiz') && !url.pathname.startsWith(original + '/'))
-  const copy = new URL(page.url()).pathname.match(/lessons\/(\d+)\/quiz$/)![1]
+  const copy = await numberIn(new URL(page.url()).pathname, /lessons\/(\d+)\/quiz$/)
   await expect(page.getByRole('status').filter({ hasText: 'Copied as a draft.' })).toBeVisible()
   await expect(page.getByTestId('quiz-question')).toHaveCount(5)
 
@@ -145,7 +156,7 @@ test('a checkpoint asks nothing about a unit that left the path', async ({ page,
     await expect(checkpoint).toContainText('6 questions')
     const loading = page.waitForResponse((response) => /\/learn\/lessons\/\d+$/.test(response.url()))
     await checkpoint.getByRole('link').click()
-    expect((await (await loading).json()).data.questions).toHaveLength(6)
+    expect((await resultOf<LessonPlay>(loading)).questions).toHaveLength(6)
     await expect(page.getByTestId('check')).toBeVisible()
   } finally {
     await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) =>

@@ -2,19 +2,25 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { levelCheckApi } from '@/api/learn'
+import type { planApi } from '@/api/plan'
+import { studyVersion } from '@/composables/useProgressRefresh'
+import { storageKeys } from '@/utils/storage'
 import { mountAtRoute } from '@/test/routes'
 import { apiStatusError, deferred } from '@/test/helpers'
 import { checkDone, checkStep, planSummary } from '@/test/planFixtures'
 import type { RetakeResult } from '@/types/plan'
 
-const api = vi.hoisted(() => ({ overview: vi.fn(), retake: vi.fn(), next: vi.fn() }))
+const api = vi.hoisted(() => ({
+  overview: vi.fn<typeof planApi.overview>(),
+  retake: vi.fn<typeof planApi.retake>(),
+  next: vi.fn<typeof levelCheckApi.next>(),
+}))
 const invalidateHintSettings = vi.hoisted(() => vi.fn())
-const notifyOtherTabs = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/plan', () => ({ planApi: { overview: api.overview, retake: api.retake } }))
 vi.mock('@/api/learn', () => ({ levelCheckApi: { next: api.next } }))
 vi.mock('@/composables/useHintSettings', () => ({ invalidateHintSettings }))
-vi.mock('@/composables/useProgressRefresh', () => ({ notifyOtherTabs }))
 
 import StudentLevelCheckPage from './StudentLevelCheckPage.vue'
 
@@ -37,7 +43,6 @@ describe('StudentLevelCheckPage', () => {
     api.retake.mockReset()
     api.next.mockReset()
     invalidateHintSettings.mockReset()
-    notifyOtherTabs.mockReset()
     api.overview.mockResolvedValue({ plan: planSummary() })
     // A test that leaves in the middle of the check uses only the first answer: the second must not reach the next test.
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(
@@ -70,7 +75,7 @@ describe('StudentLevelCheckPage', () => {
     const done = wrapper.get('[data-testid="level-check-done"]')
     expect(done.get('h2').text()).toBe('You’re still at HSK 1 (Basic)')
     expect(done.get('[data-testid="level-check-lead"]').text()).toBe('Your plan stays the same.')
-    expect(notifyOtherTabs).toHaveBeenCalledExactlyOnceWith('study')
+    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
     expect(invalidateHintSettings).not.toHaveBeenCalled()
     // No scoring rules, and no way to a new goal: the plan is the same.
     expect(done.text()).not.toMatch(/\d of \d/)
@@ -233,7 +238,7 @@ describe('StudentLevelCheckPage', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-plan')
     expect(api.retake).not.toHaveBeenCalled()
-    expect(notifyOtherTabs).not.toHaveBeenCalled()
+    expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
   })
 
   it('asks on Back too, once a question is answered, and goes where the learner was going', async () => {
@@ -254,6 +259,18 @@ describe('StudentLevelCheckPage', () => {
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-home')
     expect(api.retake).not.toHaveBeenCalled()
+  })
+
+  it('protects the first answer while feedback is still on screen', async () => {
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('No problem!')
+    await router.push({ name: 'student-home' })
+    expect(router.currentRoute.value.name).toBe('student-level-check')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.find('[data-testid="continue"]').exists()).toBe(true)
+    expect(api.next).toHaveBeenCalledTimes(2)
   })
 
   it('keeps checking after “Keep going”', async () => {
@@ -349,14 +366,14 @@ describe('StudentLevelCheckPage', () => {
       expect.any(String),
     )
     expect(wrapper.text()).toContain('We couldn’t confirm whether your result was saved')
-    expect(notifyOtherTabs).not.toHaveBeenCalled()
+    expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
     await wrapper.get('.state-panel button').trigger('click')
     await flushPromises()
 
     expect(api.retake).toHaveBeenCalledTimes(2)
     expect(api.retake.mock.calls[1]).toEqual(api.retake.mock.calls[0])
     expect(invalidateHintSettings).toHaveBeenCalledOnce()
-    expect(notifyOtherTabs).toHaveBeenCalledExactlyOnceWith('study')
+    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
     expect(wrapper.get('[data-testid="level-check-done"] h2').text()).toBe('You reached HSK 2 (Survival)')
   })
 
@@ -373,6 +390,16 @@ describe('StudentLevelCheckPage', () => {
     expect(api.retake).toHaveBeenCalledTimes(2)
     expect(api.retake.mock.calls[1]).toEqual(api.retake.mock.calls[0])
     expect(api.next).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes hint rules when the learner leaves an unconfirmed retake without retrying', async () => {
+    api.retake.mockRejectedValueOnce(new Error('Lost response'))
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+    expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
+    wrapper.unmount()
+    expect(invalidateHintSettings).toHaveBeenCalledOnce()
+    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
   })
 
   it('allows the learner to check the plan after a lost response and a later refused retry', async () => {
@@ -402,20 +429,32 @@ describe('StudentLevelCheckPage', () => {
     expect(router.currentRoute.value.name).toBe('student-plan')
   })
 
-  it('does not invalidate hint settings when a late retake response settles after a session change', async () => {
-    const pending = deferred<RetakeResult>()
-    api.retake.mockReturnValueOnce(pending.promise)
-    const { wrapper } = await mountPage()
-    await answerOnce(wrapper)
+  it.each([
+    [false, 'saved'],
+    [true, 'saved'],
+    [false, 'unknown'],
+    [true, 'unknown'],
+  ] as const)(
+    'refreshes the open plan after a late retake only for its own session (switched=%s, %s)',
+    async (switched, result) => {
+      const pending = deferred<RetakeResult>()
+      api.retake.mockReturnValueOnce(pending.promise)
+      const { wrapper } = await mountPage()
+      await answerOnce(wrapper)
 
-    setAccessToken('new-session-after-retake')
-    wrapper.unmount()
-    pending.resolve({ level: 'BEGINNER_2', changed: true, pathFinished: false })
-    await flushPromises()
+      const before = studyVersion.value
+      if (switched) setAccessToken('new-session-after-retake')
+      wrapper.unmount()
+      if (result === 'saved') pending.resolve({ level: 'BEGINNER_2', changed: true, pathFinished: false })
+      else pending.reject(new Error('Lost response'))
+      await flushPromises()
 
-    expect(invalidateHintSettings).not.toHaveBeenCalled()
-    expect(notifyOtherTabs).not.toHaveBeenCalled()
-  })
+      expect(invalidateHintSettings).toHaveBeenCalledTimes(switched ? 0 : 1)
+      expect(studyVersion.value).toBe(before + (switched ? 0 : 1))
+      if (switched) expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
+      else expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
+    },
+  )
 
   it.each([400, 409] as const)(
     'offers Start level check again instead of resending expired answers on %i retake failure',

@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto'
 
 import type { APIRequestContext, Page } from '@playwright/test'
 
+import type { ActivityOutcome, ActivityPlay, ClassActivityType, MatchHint } from '../src/types/classes'
+import type { LearnPath } from '../src/types/learn'
+import type { LearnerConversation, SupportRequestCreated } from '../src/types/ops'
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
-import { skipLessonQuestions, submitClassQuiz } from './studentSupport'
+import { classNamed, joinFirstLesson, skipLessonQuestions, submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
   adminUnitUrl,
@@ -12,6 +15,7 @@ import {
   CONFLICT,
   expect,
   registerStudent,
+  requireFixture,
   resultOf,
   signIn,
   submitSignIn,
@@ -22,11 +26,6 @@ import {
 // Journeys that cross two features: each step works on its own, and the next one has to know about it.
 
 const CLASS = 'Everyday Conversations'
-
-async function classNamed(request: APIRequestContext, title: string): Promise<number> {
-  const { items } = await resultOf(request.get(API_BASE_URL + '/public/classes?page=0&size=20'))
-  return items.find((item: { title: string }) => item.title === title).id
-}
 
 test('a visitor whose sign-in was paused creates the account and lands in the class they came for', async ({
   page,
@@ -65,29 +64,38 @@ async function openLesson(page: Page, request: APIRequestContext, name: string, 
   const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
   const classes = API_BASE_URL + '/students/classes'
   const classId = await classNamed(request, CLASS)
-  await resultOf(request.post(`${classes}/${classId}/join`, { headers, params: { requestId: randomUUID() } }))
-  const { units } = await resultOf(request.get(`${classes}/${classId}`, { headers }))
-  const lesson = await resultOf(request.get(`${classes}/lessons/${units[0].lessons[0].id}`, { headers }))
-  const lessonPath = `/student/classes/${classId}/lessons/${units[0].lessons[0].id}`
-  const activityId = (type: string) => lesson.activities.find((item: { type: string }) => item.type === type).id
+  const { lesson, lessonId, quiz } = await joinFirstLesson(request, headers, classId)
+  const classPath = `/student/classes/${classId}`
+  const lessonPath = `${classPath}/lessons/${lessonId}`
+  const activityId = (type: ClassActivityType) =>
+    requireFixture(
+      lesson.activities.find((item) => item.type === type),
+      `${type} activity`,
+    ).id
   return {
     lesson,
+    lessonId,
+    quiz,
+    classPath,
     lessonPath,
-    activityPath: (type: string) => `${lessonPath}/activities/${type.toLowerCase()}/${activityId(type)}`,
+    activityPath: (type: ClassActivityType) => `${lessonPath}/activities/${type.toLowerCase()}/${activityId(type)}`,
     async traceElsewhere() {
       await resultOf(request.post(`${classes}/activities/tracing/${activityId('TRACING')}/complete`, { headers }))
     },
     async matchElsewhere() {
       const matching = `${classes}/activities/matching/${activityId('MATCHING')}`
-      const { words } = await resultOf(request.get(matching, { headers }))
+      const { words } = await resultOf<ActivityPlay>(request.get(matching, { headers }))
       const pairs = []
       for (const { id } of words) {
-        const { meaning } = await resultOf(request.post(matching + '/hint', { headers, data: { wordId: id } }))
+        const { meaning } = await resultOf<MatchHint>(
+          request.post(matching + '/hint', { headers, data: { wordId: id } }),
+        )
         pairs.push({ wordId: id, meaning })
       }
-      expect((await resultOf(request.post(matching + '/check', { headers, data: { pairs } }))).done).toBe(true)
+      const result = await resultOf<ActivityOutcome>(request.post(matching + '/check', { headers, data: { pairs } }))
+      expect(result.done).toBe(true)
     },
-    submitQuizElsewhere: () => submitClassQuiz(request, headers, lesson.quiz.id),
+    submitQuizElsewhere: () => submitClassQuiz(request, headers, quiz.id),
     async reviewCards() {
       await page.goto(`${lessonPath}/activities/flashcards/${activityId('FLASHCARDS')}`)
       const finish = page.getByTestId('activity-finish')
@@ -140,9 +148,13 @@ test('the last step finishes the lesson, also when it is its first activity', as
 
 /** Finishes every lesson of HSK 1 that is on the path, each question skipped. */
 async function skipLessonsOfLevelOne(request: APIRequestContext, headers: Record<string, string>): Promise<void> {
-  const path = await resultOf(request.get(API_BASE_URL + '/students/learn/path', { headers }))
-  for (const unit of path.levels[0].units) {
-    for (const stop of unit.lessons.filter((item: { kind: string }) => item.kind !== 'BONUS')) {
+  const path = await resultOf<LearnPath>(request.get(API_BASE_URL + '/students/learn/path', { headers }))
+  const level = requireFixture(
+    path.levels.find((item) => item.hskLevel === 1),
+    'HSK 1',
+  )
+  for (const unit of level.units) {
+    for (const stop of unit.lessons.filter((item) => item.kind !== 'BONUS')) {
       await skipLessonQuestions(request, headers, stop.id)
     }
   }
@@ -248,7 +260,7 @@ test('support reads a follow-up in the conversation it has open', async ({ page,
   await expect(page).toHaveURL('/student/setup')
   const learner = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name: 'Follow Up' })
   const mine = API_BASE_URL + '/users/me/support'
-  const { number } = await resultOf(
+  const { number } = await resultOf<SupportRequestCreated>(
     request.post(mine, {
       headers: learner,
       multipart: {
@@ -267,11 +279,11 @@ test('support reads a follow-up in the conversation it has open', async ({ page,
   await detail.getByTestId('admin-support-send').click()
   await expect(detail).toContainText('Delivered in Support')
 
-  const thread = await resultOf(request.get(`${mine}/${number}`, { headers: learner }))
+  const thread = await resultOf<LearnerConversation>(request.get(`${mine}/${number}`, { headers: learner }))
   await resultOf(
     request.post(`${mine}/${number}/replies`, {
       headers: learner,
-      params: { operationId: randomUUID(), lastMessageId: thread.messages.at(-1).id },
+      params: { operationId: randomUUID(), lastMessageId: requireFixture(thread.messages.at(-1), 'support reply').id },
       multipart: { body: 'There is no keyboard on my screen.' },
     }),
   )
@@ -312,11 +324,11 @@ test('a quiz attempt discarded in another tab leads back to the lesson instead o
   expectedConsoleErrors,
 }) => {
   expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 404\b/)
-  const { lesson, lessonPath } = await openLesson(page, request, 'Two Quiz Tabs', 'two-quiz-tabs')
-  await page.goto('/student/quiz/' + lesson.quiz.id)
+  const { quiz, lessonPath } = await openLesson(page, request, 'Two Quiz Tabs', 'two-quiz-tabs')
+  await page.goto('/student/quiz/' + quiz.id)
   await expect(page.getByTestId('quiz-position')).toContainText('1')
   const other = await page.context().newPage()
-  await other.goto('/student/quiz/' + lesson.quiz.id)
+  await other.goto('/student/quiz/' + quiz.id)
   await other.getByTestId('focus-close').click()
   await other.getByTestId('confirm-dialog-confirm').click()
   await expect(other).toHaveURL(lessonPath)
@@ -385,17 +397,22 @@ test('a slow sign-out in one tab does not end the sign-in that follows it in ano
   await signIn(page, E2E_ACCOUNTS.student, '/student/account')
 
   // The server ends the session at once. Only its answer, which clears the cookie the tabs share, is late.
-  await page.route('**/api/v1/auth/logout', async (route) => {
+  const release = Promise.withResolvers<void>()
+  const logout = '**/api/v1/auth/logout'
+  await page.route(logout, async (route) => {
     const response = await route.fetch()
-    await new Promise((resolve) => {
-      setTimeout(resolve, 3000)
-    })
+    await release.promise
     await route.fulfill({ response })
   })
-  const answered = page.waitForResponse('**/api/v1/auth/logout')
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await submitSignIn(other, E2E_ACCOUNTS.admin)
-  await answered
+  const answered = page.waitForResponse(logout)
+  try {
+    await Promise.all([page.waitForRequest(logout), page.getByRole('button', { name: 'Sign out' }).click()])
+    await submitSignIn(other, E2E_ACCOUNTS.admin)
+    await expect(other.getByTestId('login-submit')).toHaveAttribute('aria-busy', 'true')
+  } finally {
+    release.resolve()
+  }
+  expect((await answered).status()).toBe(200)
   await expect(other).toHaveURL('/admin/dashboard')
   await expect(page).not.toHaveURL((url) => url.pathname.startsWith('/student'))
 
@@ -449,11 +466,10 @@ test('a lesson withdrawn while its quiz and an activity are open leads out of bo
   expectedConsoleErrors,
 }) => {
   expectedConsoleErrors.push(CONFLICT)
-  const { lesson, lessonPath, activityPath } = await openLesson(page, request, 'Withdrawn Lesson', 'withdrawn')
-  const classPath = lessonPath.slice(0, lessonPath.indexOf('/lessons/'))
+  const { quiz, lessonId, classPath, activityPath } = await openLesson(page, request, 'Withdrawn Lesson', 'withdrawn')
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-  const editor = `${API_BASE_URL}/admin/lessons/${lessonPath.split('/').at(-1)}`
-  await page.goto('/student/quiz/' + lesson.quiz.id)
+  const editor = `${API_BASE_URL}/admin/lessons/${lessonId}`
+  await page.goto('/student/quiz/' + quiz.id)
   await expect(page.getByRole('radio').first()).toBeVisible()
   const activity = await page.context().newPage()
   await activity.goto(activityPath('FLASHCARDS'))

@@ -204,7 +204,7 @@ import { useToast } from '@/composables/useToast'
 import { revisionSessionInfo, practiceSetRoute } from '@/config/practiceActivities'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
-import type { PlanSummary } from '@/types/plan'
+import type { HomeView, PlanSummary } from '@/types/plan'
 import { hasServerMessage } from '@/utils/apiError'
 import { classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -222,7 +222,7 @@ import { SERVER_MESSAGE } from '@/utils/serverMessages'
 const MOVE_DATE_DAYS = 7
 
 const { t, locale } = useLocalMessages({ studentHome: studentHomeMessages, plan: planSummaryMessages })
-const resource = useResource(planApi.home)
+const resource = useResource(loadHome)
 onDataChange(['progress', 'study', 'ai', 'day', 'resume'], resource.reload)
 const { isUnmounted, guardRequest } = useStaleGuard()
 const { toast, showToast } = useToast()
@@ -329,9 +329,7 @@ const planNotice = computed(() => {
     ? formatPlanDate(shiftDay(summary.deadline, MOVE_DATE_DAYS), summary.today, locale.value)
     : null
   if (days > 0) {
-    return moved
-      ? t('studentHome.behindDate', { count: days, date: moved }, days)
-      : t('studentHome.behindNoDate', { count: days }, days)
+    return moved ? t('studentHome.behindDate', { count: days, date: moved }) : t('studentHome.behindNoDate', days)
   }
   // No missed day yet, but progress well under the time that has passed: behind without a count.
   return moved ? t('studentHome.behindPlanDate', { date: moved }) : t('studentHome.behindPlanNoDate')
@@ -411,7 +409,7 @@ const todayItems = computed<TimelineItem[]>(() => {
       const review = revisionSessionInfo(waiting)
       steps.push({
         key: 'revision',
-        title: t('studentHome.reviewItems', { count: review.count }, review.count),
+        title: t('studentHome.reviewItems', review.count),
         // S3.01: where the review is, what it takes and pays, as the Practice tab's Revision footer says it.
         meta: t('studentHome.fixMeta', {
           minutes: review.minutes,
@@ -422,13 +420,14 @@ const todayItems = computed<TimelineItem[]>(() => {
     }
     if (value.nextClass) {
       const lesson = value.nextClass
-      const planWaits = planRunning.value && summary?.status !== 'COMPLETE' && !value.next?.inPlan
-      steps[planWaits ? 'unshift' : 'push']({
+      const classStep: Omit<TimelineItem, 'when'> = {
         key: 'class',
         title: lesson.lessonTitle,
         meta: t('studentHome.joinedClass', { title: lesson.classTitle }),
         action: { label: t('common.openLesson'), to: classLessonRoute(lesson.classId, lesson.lessonId) },
-      })
+      }
+      if (planRunning.value && !value.next?.inPlan) steps.unshift(classStep)
+      else steps.push(classStep)
     }
     items.push(
       ...steps.map((step, position) => ({ ...step, when: t(position ? 'studentHome.later' : 'studentHome.then') })),
@@ -466,12 +465,21 @@ const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
   ...(xiaomeiAvailable.value ? [xiaomeiItem(true)] : []),
 ])
 
-// A resend can confirm an address while Home is refreshing. Keep the rest of that refresh, even if
-// its email snapshot predates confirmation in another tab.
-const confirmedAddress = ref<string | null>(null)
+// A resend can finish while Home is refreshing. Keep a newer link without discarding the
+// rest of the refresh. A confirmed or changed address always takes precedence.
+async function loadHome(): Promise<HomeView> {
+  const before = home.value?.email
+  const refreshed = await planApi.home()
+  const current = home.value?.email
+  if (!current || current === before || refreshed.email.confirmed || refreshed.email.email !== current.email) {
+    return refreshed
+  }
+  return { ...refreshed, email: current }
+}
+
 const unconfirmedEmail = computed(() => {
   const email = home.value?.email
-  return email && !email.confirmed && email.email !== confirmedAddress.value ? email : null
+  return email && !email.confirmed ? email : null
 })
 const resendAddress = computed(() => (unconfirmedEmail.value?.deliveryAvailable ? unconfirmedEmail.value.email : null))
 
@@ -492,9 +500,9 @@ async function sendAgain(): Promise<void> {
     home.value = { ...home.value, email: sent }
     if (sent.deliveryAvailable && !sent.confirmed) showToast(t('studentHome.linkSent', { email: sent.email }))
   } catch (reason) {
-    if (isStale() || address !== resendAddress.value) return
+    if (isStale() || address !== resendAddress.value || !home.value) return
     if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED)) {
-      confirmedAddress.value = address
+      home.value = { ...home.value, email: { ...home.value.email, confirmed: true, linkOpen: false } }
     } else {
       sendFailure.value = { reason }
     }

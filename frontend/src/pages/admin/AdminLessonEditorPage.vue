@@ -86,7 +86,7 @@
         </template>
       </DataNotice>
 
-      <RouteTabs :tabs="tabs" :label="t('lessonEditor.tabsLabel')" :disabled="panelSaving" />
+      <RouteTabs :tabs="tabs" :label="t('lessonEditor.tabsLabel')" :disabled="tabsLocked" />
 
       <LessonContentPanel
         v-if="tab === 'content'"
@@ -97,6 +97,7 @@
         :unit-names="unitNames"
         :title-error="titleError"
         :write-pending="writePending"
+        :inert="pendingAction === 'copy'"
         @blur-title="validateTitle"
         @updated="applyEditor"
         @notice="showToast"
@@ -307,10 +308,10 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatList } from '@/utils/format'
 import {
   QUIZ_SIZE,
-  hasQuestion,
   hasRoomForQuestion,
   lessonDraftFields,
   lessonPublishBlocker,
+  questionAdded,
   questionPayload,
   sameLessonContent,
   savedLessonContent,
@@ -432,7 +433,7 @@ const content = ref<LessonContentPayload>({ title: '', unitId: null, keyPhrases:
 const draft = computed(() => lessonDraftFields(content.value))
 const draftJson = computed(() => JSON.stringify(draft.value))
 const savedDraft = computed(() => (editor.value ? JSON.stringify(lessonDraftFields(editor.value)) : null))
-const formSnapshot = computed(() => `${draftJson.value}|${content.value.unitId ?? ''}`)
+const formSnapshot = computed(() => contentSnapshot(content.value))
 const publishableContentDirty = computed(() => Boolean(editor.value?.editable) && draftJson.value !== savedDraft.value)
 const contentTitle = computed(() => content.value.title)
 const {
@@ -463,20 +464,20 @@ function fillContent(lesson: LessonEditor): void {
   resetTitleError()
 }
 
-/** The parts that Save draft writes are the same: the other changes of the lesson don’t concern the form. */
-function sameContent(one: LessonEditor, other: LessonEditor | null): boolean {
-  return (
-    other !== null &&
-    one.unitId === other.unitId &&
-    JSON.stringify(lessonDraftFields(one)) === JSON.stringify(lessonDraftFields(other))
-  )
+/** Save draft also moves the lesson, so a title and phrases alone cannot identify an earlier save. */
+function contentSnapshot(lesson: LessonContentPayload): string {
+  return JSON.stringify([lesson.unitId, lessonDraftFields(lesson)])
 }
 
 function applyEditor(next: LessonEditor, keepEdits?: boolean): void {
   if (next.lessonId !== lessonId.value) return
   // A panel can read back the latest editor after a lost response or a replay.
   // Keep the original write precondition if the saved content under a local draft changed.
-  if (keepEdits === undefined && dirty.value && (!next.editable || !sameContent(next, editor.value))) {
+  if (
+    keepEdits === undefined &&
+    dirty.value &&
+    (!next.editable || !editor.value || contentSnapshot(next) !== contentSnapshot(editor.value))
+  ) {
     failure.value = { message: () => t('lessonEditor.concurrentEdit') }
     return
   }
@@ -487,8 +488,12 @@ function applyEditor(next: LessonEditor, keepEdits?: boolean): void {
   if (!preserve) fillContent(next)
 }
 
+// Retrying navigation to a confirmed copy must not create a second draft.
+let unopenedCopy: RouteLocationRaw | null = null
+
 watch(editor, (current, previous) => {
   if (!current || current.lessonId !== lessonId.value) return
+  if (current.updatedAt !== previous?.updatedAt) unopenedCopy = null
   if (current.lessonId !== previous?.lessonId) fillContent(current)
   if (route.query.created)
     showToast(t(route.query.created === 'copy' ? 'lessonEditor.copy.done' : 'lessonEditor.created'))
@@ -548,7 +553,16 @@ async function showCurrentVideo(): Promise<void> {
   if (!current || writePending.value) return
   const stillOpen = guardLesson()
   const latest = await lessonEditorApi.get(current.lessonId).catch(() => null)
-  if (!latest || !stillOpen() || latest.updatedAt === editor.value?.updatedAt) return
+  if (
+    !latest ||
+    !stillOpen() ||
+    editor.value !== current ||
+    writePending.value ||
+    latest.updatedAt === current.updatedAt
+  )
+    return
+  // An outstanding confirmation belongs to the lesson as it was before this background refresh.
+  dialog.value = null
   const message = showLatest(new LessonOvertakenError(latest))
   if (message) failure.value = { message }
 }
@@ -562,11 +576,10 @@ function isCurrentLessonRoute(target: { name?: unknown; params: Record<string, u
   )
 }
 
-// Block switching to another tab of this lesson while a panel write or video upload is in flight, rather than queueing
-// an invisible deferred jump that would discard inline errors on failure or yank the admin off the tab when a long
-// upload finishes.
+// Keep the active panel mounted for its result. Copy will navigate away from the confirmed draft.
+const tabsLocked = computed(() => panelSaving.value || pendingAction.value === 'copy')
 const removeTabGuard = router.beforeEach(
-  (to) => !panelSaving.value || !isCurrentLessonRoute(to) || normalizedTab(to.params.tab) === tab.value,
+  (to) => !tabsLocked.value || !isCurrentLessonRoute(to) || normalizedTab(to.params.tab) === tab.value,
 )
 const drawerDirty = ref(false)
 const tabHasDraft = computed(() => drawerDirty.value || pendingQuizDraft.value)
@@ -600,7 +613,6 @@ async function runPageAction(
 
 /** Contents sent without an answer. A lesson that holds one of them was saved from here, not changed elsewhere. */
 const unconfirmedContents = new Set<string>()
-const contentKey = (id: number, fields: string): string => `${id} ${fields}`
 
 async function persistContent(
   id: number,
@@ -609,7 +621,7 @@ async function persistContent(
 ): Promise<'saved' | 'readBack' | false> {
   const current = editor.value
   if (!current || current.lessonId !== id) return false
-  const submittedDraft = draftJson.value
+  const original = contentSnapshot(current)
   const payload = { ...draft.value, unitId: content.value.unitId }
   let readBack = false
   const change = sendLessonChange(
@@ -618,25 +630,21 @@ async function persistContent(
       send: (version) => lessonEditorApi.saveContent(version, payload),
       applied: (latest) => {
         readBack = true
-        return (
-          latest.editable &&
-          latest.unitId === payload.unitId &&
-          JSON.stringify(lessonDraftFields(latest)) === submittedDraft
-        )
+        return latest.editable && contentSnapshot(latest) === submittedSnapshot
       },
-      stillApplies: (latest) =>
-        latest.editable &&
-        (sameContent(latest, current) ||
-          unconfirmedContents.has(contentKey(id, JSON.stringify(lessonDraftFields(latest))))),
+      stillApplies: (latest) => {
+        const snapshot = contentSnapshot(latest)
+        return latest.editable && (snapshot === original || unconfirmedContents.has(snapshot))
+      },
     },
     isCurrent,
   )
   const next = await change.catch((reason: unknown) => {
-    if (isWriteOutcomeUnknown(reason)) unconfirmedContents.add(contentKey(id, submittedDraft))
+    if (isCurrent() && isWriteOutcomeUnknown(reason)) unconfirmedContents.add(submittedSnapshot)
     throw reason
   })
-  unconfirmedContents.clear()
   if (!isCurrent()) return false
+  unconfirmedContents.clear()
   applyEditor(next, formSnapshot.value !== submittedSnapshot)
   return readBack ? 'readBack' : 'saved'
 }
@@ -683,15 +691,10 @@ async function saveContent(restoreFocus = false): Promise<void> {
   )
   await trackSave(save, () => formSnapshot.value === submittedSnapshot && !panelSaving.value && !pendingQuizDraft.value)
   if (shouldRestoreFocus && stillOpen()) {
-    await restoreFocusIfDropped(
-      () =>
-        saveDraftButton.value && !saveDraftButton.value.disabled
-          ? saveDraftButton.value
-          : ((publishButton.value && !publishButton.value.disabled ? publishButton.value : null) ??
-            archiveLessonButton.value ??
-            statusRef.value),
-      stillOpen,
-    )
+    await restoreFocusIfDropped(() => {
+      const buttons = [saveDraftButton.value, publishButton.value, archiveLessonButton.value]
+      return buttons.find((button) => button && !button.disabled) ?? statusRef.value
+    }, stillOpen)
   }
 }
 
@@ -735,9 +738,9 @@ const publishBlocker = computed<string | null>(() => {
         ),
       })
     case 'questionsShort':
-      return t('lessonEditor.footer.questionsShort', { count: blocker.missing, total: QUIZ_SIZE }, blocker.missing)
+      return t('lessonEditor.footer.questionsShort', { count: blocker.missing, total: QUIZ_SIZE })
     case 'questionsOver':
-      return t('lessonEditor.footer.questionsOver', { count: blocker.extra, total: QUIZ_SIZE }, blocker.extra)
+      return t('lessonEditor.footer.questionsOver', { count: blocker.extra, total: QUIZ_SIZE })
     case 'questionMedia':
       return t('lessonEditor.footer.questionMedia', { numbers: formatList(blocker.numbers.map(String), locale.value) })
     case 'aiDrafts':
@@ -783,6 +786,80 @@ function withUnsavedNote(message: string): string {
     : message
 }
 
+async function publishLesson(id: number, isCurrent: () => boolean): Promise<void> {
+  if (dirty.value) {
+    const result = await persistContent(id, isCurrent)
+    if (!result || !isCurrent()) return
+    // This only confirms the form. The quiz, activities or video may have changed since the admin confirmed.
+    if (result === 'readBack' || dirty.value) {
+      showToast(t('lessonEditor.reviewBeforePublishing'))
+      return
+    }
+  }
+  const confirmed = editor.value
+  if (!confirmed) return
+  if (confirmed.status === 'PUBLISHED' && !confirmed.hasUnpublishedChanges) {
+    showToast(t('lessonEditor.saved'))
+    return
+  }
+  const next = await sendLessonChange(
+    confirmed,
+    {
+      send: lessonEditorApi.publish,
+      // Without unpublished changes the lesson was published as confirmed, or its changes were discarded elsewhere.
+      applied: (latest) =>
+        latest.status === 'PUBLISHED' &&
+        !latest.hasUnpublishedChanges &&
+        (latest.quiz?.correctionsWaiting || sameLessonContent(latest, confirmed)),
+      // What was added elsewhere is not published unseen.
+      stillApplies: () => false,
+    },
+    isCurrent,
+  )
+  if (!isCurrent()) return
+  applyEditor(next)
+  // Learners took the quiz before its corrected questions went live: those stayed behind.
+  if (next.quiz?.correctionsWaiting) {
+    failure.value = {
+      titleKey: 'lessonEditor.publish.questionsLockedTitle',
+      message: () => t('lessonEditor.publish.questionsLocked'),
+    }
+  } else {
+    justPublished.value = true
+  }
+}
+
+async function archiveOrDiscard(
+  current: LessonEditor,
+  action: 'archive' | 'discard',
+  isCurrent: () => boolean,
+): Promise<void> {
+  const next = await sendLessonChange(
+    current,
+    action === 'archive'
+      ? {
+          send: lessonEditorApi.archive,
+          applied: (latest) => latest.status === 'ARCHIVED',
+          stillApplies: (latest) => latest.status === current.status,
+        }
+      : {
+          send: lessonEditorApi.discardChanges,
+          // The changes are gone, unless another admin has just published them.
+          applied: (latest) =>
+            latest.status === 'PUBLISHED' &&
+            !latest.hasUnpublishedChanges &&
+            !latest.quiz?.correctionsWaiting &&
+            (!current.hasUnpublishedChanges || !sameLessonContent(latest, current)),
+          // Nor are changes discarded that the admin has not seen.
+          stillApplies: () => false,
+        },
+    isCurrent,
+  )
+  if (!isCurrent()) return
+  applyEditor(next, false)
+  showToast(t(`lessonEditor.${action}.done`))
+}
+
 async function confirmAction(): Promise<void> {
   const id = lessonId.value
   const action = dialog.value
@@ -792,82 +869,14 @@ async function confirmAction(): Promise<void> {
   dialogFailure.value = null
   const done = await runPageAction(
     action,
-    async (isCurrent) => {
-      if (action === 'publish') {
-        if (dirty.value) {
-          const result = await persistContent(id, isCurrent)
-          if (!result || !isCurrent()) return
-          // This only confirms the form. The quiz, activities or video may have changed since the admin confirmed.
-          if (result === 'readBack' || dirty.value) {
-            dialog.value = null
-            showToast(t('lessonEditor.reviewBeforePublishing'))
-            return
-          }
-        }
-        const confirmed = editor.value
-        if (!confirmed) return
-        if (confirmed.status === 'PUBLISHED' && !confirmed.hasUnpublishedChanges) {
-          dialog.value = null
-          showToast(t('lessonEditor.saved'))
-          return
-        }
-        const next = await sendLessonChange(
-          confirmed,
-          {
-            send: lessonEditorApi.publish,
-            // Without unpublished changes the lesson was published as confirmed, or its changes were discarded elsewhere.
-            applied: (latest, refused) =>
-              latest.status === 'PUBLISHED' &&
-              !latest.hasUnpublishedChanges &&
-              (!refused || sameLessonContent(latest, confirmed)),
-            // What was added elsewhere is not published unseen.
-            stillApplies: () => false,
-          },
-          isCurrent,
-        )
-        if (!isCurrent()) return
-        applyEditor(next)
-        // Learners took the quiz before its corrected questions went live: those stayed behind.
-        if (next.quiz?.correctionsWaiting) {
-          failure.value = {
-            titleKey: 'lessonEditor.publish.questionsLockedTitle',
-            message: () => t('lessonEditor.publish.questionsLocked'),
-          }
-        } else {
-          justPublished.value = true
-        }
-      } else {
-        const next = await sendLessonChange(
-          current,
-          action === 'archive'
-            ? {
-                send: lessonEditorApi.archive,
-                applied: (latest) => latest.status === 'ARCHIVED',
-                stillApplies: (latest) => latest.status === current.status,
-              }
-            : {
-                send: lessonEditorApi.discardChanges,
-                // The changes are gone, unless another admin has just published them.
-                applied: (latest, refused) =>
-                  !latest.hasUnpublishedChanges &&
-                  !latest.quiz?.correctionsWaiting &&
-                  !(refused && sameLessonContent(latest, current)),
-                // Nor are changes discarded that the admin has not seen.
-                stillApplies: () => false,
-              },
-          isCurrent,
-        )
-        if (!isCurrent()) return
-        applyEditor(next, false)
-        showToast(t(`lessonEditor.${action}.done`))
-      }
-      dialog.value = null
-    },
+    (isCurrent) => (action === 'publish' ? publishLesson(id, isCurrent) : archiveOrDiscard(current, action, isCurrent)),
     (reason) => {
       dialogFailure.value = { reason, fallback: showLatest(reason) ?? (() => t(`lessonEditor.${action}.error`)) }
     },
   )
-  if (!done || action === 'discard') return
+  if (!done || !stillOpen()) return
+  dialog.value = null
+  if (action === 'discard') return
   await nextTick()
   if (!stillOpen()) return
   if (action === 'archive') (restoreLessonButton.value ?? statusRef.value)?.focus()
@@ -886,7 +895,7 @@ async function restoreLesson(): Promise<void> {
         current,
         {
           send: lessonEditorApi.restore,
-          applied: (latest) => latest.status !== 'ARCHIVED',
+          applied: (latest) => latest.status === 'DRAFT' || latest.status === 'PUBLISHED',
           stillApplies: () => true,
         },
         isCurrent,
@@ -923,7 +932,6 @@ async function restoreLesson(): Promise<void> {
 // Correcting a quiz that learners have taken: its questions stay locked, so the lesson is copied into a new draft.
 
 const lessonCopy = retryableSubmission()
-
 function copyLesson(): void {
   if (writePending.value || !editor.value?.editable) return
   // The copy has the saved lesson only: decide about unsaved edits first.
@@ -937,13 +945,23 @@ async function openCopy(): Promise<void> {
   await runPageAction(
     'copy',
     async (isCurrent) => {
-      const copy = await lessonCopy.send(id, (key) => lessonEditorApi.copy(id, key))
-      if (!isCurrent()) return
-      await leaveTo({
-        name: 'admin-lesson',
-        params: { classId: copy.classId, lessonId: copy.lessonId, tab: 'quiz' },
-        query: { created: 'copy' },
-      })
+      if (!unopenedCopy) {
+        const copy = await lessonCopy.send(id, (key) => lessonEditorApi.copy(id, key))
+        if (!isCurrent()) return
+        unopenedCopy = {
+          name: 'admin-lesson',
+          params: { classId: copy.classId, lessonId: copy.lessonId, tab: 'quiz' },
+          query: { created: 'copy' },
+        }
+      }
+      const failed = await leaveTo(unopenedCopy).catch(() => true)
+      if (failed && isCurrent()) {
+        failure.value = {
+          titleKey: 'lessonEditor.copy.created',
+          message: () => t('common.openPageError'),
+          retry: copyLesson,
+        }
+      }
     },
     (reason) => {
       failure.value = { message: () => resolveApiError(reason, t('lessonEditor.copy.error')), retry: copyLesson }
@@ -972,7 +990,7 @@ function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
                 lessonEditorApi.addQuestion(version, targetQuiz, payload, key),
               )
             },
-            applied: (latest) => hasQuestion(latest, payload),
+            applied: (latest) => questionAdded(current, latest, payload),
             stillApplies: hasRoomForQuestion,
           },
           isCurrent,
@@ -999,6 +1017,8 @@ function offerQuestionUndo(question: EditorQuestion, quizId: number): void {
 }
 
 const guardLesson = useRecordGuard(lessonId, () => {
+  unconfirmedContents.clear()
+  unopenedCopy = null
   pendingAction.value = null
   dialog.value = null
   hideToast()

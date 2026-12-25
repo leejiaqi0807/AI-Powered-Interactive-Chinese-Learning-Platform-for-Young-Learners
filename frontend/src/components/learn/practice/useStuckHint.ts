@@ -2,9 +2,12 @@ import { computed, reactive, ref, watch, type Ref } from 'vue'
 
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { HintStep, PracticeItem, PracticeSet, QuestionContent } from '@/types/learn'
+
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
 
 import { watchPracticeError } from './usePracticeRun'
 
@@ -29,7 +32,7 @@ interface StuckHintOptions {
 export function useStuckHint(options: StuckHintOptions) {
   /** The student's setting and level rule, shared by every player; null while it loads (no hints yet). */
   const { settings } = useHintSettings()
-  const isStale = useStaleGuard().guardRequest()
+  const { session, isStale } = useStaleGuard().captureSession()
   const hint = ref<HintStep | null>(null)
   const loading = ref(false)
   const { failure, error, errorStatus, errorReason } = useRequestFailure()
@@ -84,6 +87,8 @@ export function useStuckHint(options: StuckHintOptions) {
     failure.value = null
     try {
       const loaded = await options.load()
+      // Weekly insights include served hints, even without a subsequent answer.
+      notifyDataChanged('answers', session, { current: !isStale() })
       if (isStale() || myRun !== runVersion.value) return
       // Given by the server, so it counts against the set's hints even when the student has moved on to another item.
       usedItems.add(itemId)
@@ -91,6 +96,7 @@ export function useStuckHint(options: StuckHintOptions) {
       if (mine !== itemRequest || !options.open.value) return
       hint.value = loaded
     } catch (reason) {
+      if (isWriteOutcomeUnknown(reason)) notifyDataChanged('answers', session, { current: !isStale() })
       if (isStale() || mine !== itemRequest || !options.open.value) return
       failure.value = { reason }
     } finally {

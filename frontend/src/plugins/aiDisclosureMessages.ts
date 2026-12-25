@@ -4,6 +4,8 @@ import { AI_PROVIDER_BRANDS } from '@/types/ai'
 import type { PublicPlatformSettingsResponse } from '@/types/api'
 import { formatList } from '@/utils/format'
 
+import type { Translate } from './i18n'
+
 /** Shared AI-provider and data-handling disclosures reused by Privacy Notice and Responsible AI guidance. */
 export const aiDisclosureMessages = {
   en: {
@@ -79,8 +81,6 @@ export const aiDisclosureMessages = {
   },
 } as const
 
-type Translate = (key: string, values?: Record<string, unknown>) => string
-
 /** Where a provider's requests go ("the OpenAI Responses API"), with the `aiDisclosure` messages. */
 function aiProviderTarget(provider: string, t: Translate): string {
   if (provider === 'openai') return t('aiDisclosure.targetOpenAi')
@@ -104,43 +104,39 @@ export function aiDisclosureParagraphs(
   locale: string,
   liveVideo = Boolean(settings?.liveVideoDeploymentId),
 ): string[] {
+  const features = aiFeatureDisclosures(settings, t, liveVideo)
   const providers = settings?.aiProviders
-  const lines: string[] = []
   if (!providers) {
     // Until settings arrive we cannot name a provider or promise any provider-specific handling.
-    if (page === 'privacy') lines.push(t('legal.privacy.aiUnknown'))
-    else lines.push(t('responsibleAi.dataWhat'), t('responsibleAi.dataUnknown'), t('responsibleAi.dataMinimise'))
-  } else if (!providers.length) {
-    lines.push(t('aiDisclosure.off'))
-  } else {
-    const photo = settings.handwritingProvider
-    const byFeature = providers.length > 1
-    const target = formatList(
-      providers.map((provider) => aiProviderTarget(provider, t)),
-      locale,
-      'disjunction',
-    )
-    const separatePhoto = photo && (byFeature || photo !== providers[0]) ? aiProviderTarget(photo, t) : null
-
-    if (page === 'privacy') {
-      const key = byFeature
-        ? 'legal.privacy.aiSentByFeature'
-        : photo && !separatePhoto
-          ? 'legal.privacy.aiSent'
-          : 'legal.privacy.aiSentText'
-      lines.push(t(key, { target }))
-      if (separatePhoto) lines.push(t('legal.privacy.aiSentPhoto', { target: separatePhoto }))
-    } else {
-      lines.push(
-        t(photo ? 'responsibleAi.dataWhat' : 'responsibleAi.dataWhatText'),
-        t(byFeature ? 'responsibleAi.dataTargetByFeature' : 'responsibleAi.dataTarget', { target }),
-      )
-      if (separatePhoto) lines.push(t('responsibleAi.dataPhotoTarget', { target: separatePhoto }))
-      lines.push(t('responsibleAi.dataMinimise'))
-    }
-    for (const provider of providers) lines.push(aiProviderPolicy(provider, t))
+    if (page === 'privacy') return [t('legal.privacy.aiUnknown'), ...features]
+    return [t('responsibleAi.dataWhat'), t('responsibleAi.dataUnknown'), t('responsibleAi.dataMinimise'), ...features]
   }
-  return lines.concat(aiFeatureDisclosures(settings, t, liveVideo))
+  if (!providers.length) return [t('aiDisclosure.off'), ...features]
+
+  const target = formatList(
+    providers.map((provider) => aiProviderTarget(provider, t)),
+    locale,
+    'disjunction',
+  )
+  const byFeature = providers.length > 1
+  const photo = settings.handwritingProvider
+  const separatePhoto = photo && (byFeature || photo !== providers[0]) ? aiProviderTarget(photo, t) : null
+  const lines: string[] = []
+  if (page === 'privacy') {
+    if (byFeature) lines.push(t('legal.privacy.aiSentByFeature', { target }))
+    else if (photo && !separatePhoto) lines.push(t('legal.privacy.aiSent', { target }))
+    else lines.push(t('legal.privacy.aiSentText', { target }))
+    if (separatePhoto) lines.push(t('legal.privacy.aiSentPhoto', { target: separatePhoto }))
+  } else {
+    lines.push(
+      t(photo ? 'responsibleAi.dataWhat' : 'responsibleAi.dataWhatText'),
+      t(byFeature ? 'responsibleAi.dataTargetByFeature' : 'responsibleAi.dataTarget', { target }),
+    )
+    if (separatePhoto) lines.push(t('responsibleAi.dataPhotoTarget', { target: separatePhoto }))
+    lines.push(t('responsibleAi.dataMinimise'))
+  }
+  for (const provider of providers) lines.push(aiProviderPolicy(provider, t))
+  return lines.concat(features)
 }
 
 /** Also used by Help. Older servers report only the combined list of text and photo providers. */

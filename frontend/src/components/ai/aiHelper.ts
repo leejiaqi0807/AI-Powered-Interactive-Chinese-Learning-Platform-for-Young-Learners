@@ -1,13 +1,16 @@
-/**
- * Shared helpers of the AI Helper tabs: blocked-state type, practice-check display helpers, report target descriptor,
- * and scrolling a freshly generated result into view.
- */
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import type { AiReportAttachment, PracticeCheck, PracticeCheckType } from '@/types/ai'
 import { formatDateTime } from '@/utils/format'
 import { pageScrollBehavior, pageScrollPaddingTop } from '@/utils/pageScroll'
 
 /** Why the AI Helper cannot send a request right now, as the page shows it. */
 export type AiBlockedReason = 'unavailable' | 'limit' | null
+
+/** Refresh the open AI page or the view that replaced it while a reply was on its way. */
+export function notifyAiUsed(session: number, current: boolean, emit: (event: 'used') => void): void {
+  notifyDataChanged('ai', session, { current })
+  if (current) emit('used')
+}
 
 export function practiceCheckKindKey(kind: PracticeCheckType): 'aiHelper.recording' | 'aiHelper.handwriting' {
   return kind === 'RECORDING' ? 'aiHelper.recording' : 'aiHelper.handwriting'

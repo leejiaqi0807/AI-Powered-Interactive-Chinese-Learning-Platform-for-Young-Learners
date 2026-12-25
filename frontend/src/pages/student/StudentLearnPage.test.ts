@@ -514,6 +514,18 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(drawer.find('.hanzi-tile').exists()).toBe(false)
   })
 
+  it('closes an open guidebook when that unit is withdrawn from the path', async () => {
+    api.guidebook.mockResolvedValue({ phrases: [], tips: ['Old content'] })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="guidebook-1"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="guidebook"]').text()).toContain('Old content')
+    api.path.mockResolvedValue({ nextLesson: null, levels: [] })
+    receiveProgressChange()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="guidebook"]').exists()).toBe(false)
+  })
+
   it('explains an empty guidebook after the learner opens it', async () => {
     api.guidebook.mockResolvedValue({ phrases: [], tips: [] })
     const wrapper = await mountPage()

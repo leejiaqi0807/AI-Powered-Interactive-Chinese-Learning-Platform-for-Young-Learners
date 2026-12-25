@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.springframework.data.util.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -273,10 +274,15 @@ public class XiaomeiMemoryService {
     }
 
     private Goal activeGoal(User user) {
-        return planRepository.findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(user.getId())
-                .map(plan -> new Goal(user.getId(), plan.reason(), usableFact(plan.goalTitle(), user.getDisplayName()),
-                        digestOfChoice(user.getId(), plan), digestsOfTitles(user.getId(), plan)))
-                .orElse(null);
+        Long userId = user.getId();
+        var plan = planRepository.findFirstByStudentUserIdAndActiveTrueOrderByVersionDesc(userId).orElse(null);
+        if (plan == null) {
+            return null;
+        }
+        String choice = digestOfChoice(userId, plan);
+        // Only older notes need the titles of past plans. Most chats only read the active plan.
+        return new Goal(userId, plan.reason(), usableFact(plan.goalTitle(), user.getDisplayName()), choice,
+                Lazy.of(() -> digestsOfTitles(userId, plan, choice)));
     }
 
     /** The goal is what the learner chose, whatever title a rebuilt plan gives it. */
@@ -287,11 +293,15 @@ public class XiaomeiMemoryService {
     }
 
     /** Older notes know their goal by the title it had then, perhaps in an earlier plan for the same choice. */
-    private Set<String> digestsOfTitles(Long userId, XiaomeiPlanGoal active) {
-        String choice = digestOfChoice(userId, active);
-        return Stream.concat(Stream.of(active), planRepository.findByStudentUserIdAndConfirmedTrue(userId).stream()
-                        .filter(plan -> choice.equals(digestOfChoice(userId, plan))))
-                .map(plan -> digestOfTitle(userId, plan.goalTitle())).collect(Collectors.toSet());
+    private Set<String> digestsOfTitles(Long userId, XiaomeiPlanGoal active, String choice) {
+        Set<String> titles = new HashSet<>();
+        titles.add(digestOfTitle(userId, active.goalTitle()));
+        for (var plan : planRepository.findByStudentUserIdAndConfirmedTrue(userId)) {
+            if (choice.equals(digestOfChoice(userId, plan))) {
+                titles.add(digestOfTitle(userId, plan.goalTitle()));
+            }
+        }
+        return titles;
     }
 
     private static String digestOfTitle(Long userId, String title) {
@@ -299,7 +309,8 @@ public class XiaomeiMemoryService {
     }
 
     /** The title safe to show may change with the profile and the plan. The goal's identity follows the learner's choice. */
-    private record Goal(Long userId, PlanReason reason, String title, String fingerprint, Set<String> titleFingerprints) {
+    private record Goal(Long userId, PlanReason reason, String title, String fingerprint,
+            Lazy<Set<String>> titleFingerprints) {
         String prompt() {
             return goalForPrompt(title, reason);
         }
@@ -311,14 +322,15 @@ public class XiaomeiMemoryService {
             if (reason != note.getPlanReason()) {
                 return false;
             }
-            if (note.getGoalFingerprint() != null) {
-                return fingerprint.equals(note.getGoalFingerprint()) || titleFingerprints.contains(note.getGoalFingerprint());
+            String saved = note.getGoalFingerprint();
+            if (saved != null) {
+                return fingerprint.equals(saved) || titleFingerprints.get().contains(saved);
             }
             // A note without a fingerprint can have lost its title. Preserve a previous opt-out in ambiguous cases.
             if (note.getText() == null && note.getForgottenAt() != null) {
                 return true;
             }
-            return titleFingerprints.contains(digestOfTitle(userId, note.getText()));
+            return titleFingerprints.get().contains(digestOfTitle(userId, note.getText()));
         }
     }
 

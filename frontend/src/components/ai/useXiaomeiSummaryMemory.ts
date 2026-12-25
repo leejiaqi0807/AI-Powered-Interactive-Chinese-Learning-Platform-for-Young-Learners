@@ -2,12 +2,13 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import type { ToastEvent } from '@/composables/useToast'
 import { appLocale } from '@/plugins/i18n'
 import type { XiaomeiMemoryNote, XiaomeiScenario, XiaomeiSummary, XiaomeiTurn } from '@/types/ai'
-import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { serverMessageOr } from '@/utils/serverMessages'
+import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { SERVER_MESSAGE, serverMessageOr } from '@/utils/serverMessages'
 
 interface UseXiaomeiSummaryMemoryOptions {
   getConversation: () => number
@@ -43,6 +44,21 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
   let memoryChanges: Promise<unknown> = Promise.resolve()
   let latestRead = 0
 
+  function notesChanged(conversation = options.getConversation()): void {
+    notifyDataChanged('memory', owner, { current: currentConversation(conversation) && options.hasNotesView() })
+  }
+
+  // A plan change can replace the goal note. Let local edits settle before reading the new list.
+  onDataChange(['memory', 'study', 'resume'], async () => {
+    if (!options.hasNotesView()) return
+    const mine = options.getConversation()
+    await memoryChanges
+    if (!currentConversation(mine) || !options.hasNotesView()) return
+    // A background refresh must not clear a refusal of Forget or Undo.
+    if (remembered.value) await loadMemory(mine)
+    else await openNotes()
+  })
+
   function reset(): void {
     summary.value = null
     summaryFailure.value = null
@@ -60,12 +76,13 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
     if (!ownsSession()) return
     const read = ++latestRead
     const previous = remembered.value
+    const isCurrent = () => read === latestRead && currentConversation(mine) && remembered.value === previous
     try {
       const notes = await aiHelperApi.xiaomeiMemory()
-      if (read === latestRead && currentConversation(mine) && remembered.value === previous) remembered.value = notes
+      if (isCurrent()) remembered.value = notes
     } catch (reason) {
-      // Nothing is known about the notes: a summary goes on without them.
-      if (report && read === latestRead && currentConversation(mine)) {
+      // An older error is obsolete too if Forget, Undo or the summary already supplied a newer list.
+      if (report && isCurrent()) {
         memoryFailure.value = { reason, fallback: () => options.t('aiHelper.memoryLoadError') }
       }
     }
@@ -85,7 +102,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
       return loadMemory(options.getConversation())
     }
     // A fallback from the previous attempt must not look like a concurrent Forget or Undo.
-    latestRead++
+    const read = ++latestRead
     const mine = options.getConversation()
     const previousNotes = remembered.value
     summaryLoading.value = true
@@ -96,6 +113,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
         ...options.getContext(),
         languagePreference: appLocale.value,
       })
+      if (result.memory) notesChanged(mine)
       if (!currentConversation(mine)) return
       if (result.status === 'SUCCESS') summary.value = result
       else {
@@ -105,9 +123,10 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
           fallback: () => serverMessageOr(message, options.t('aiHelper.summaryError')),
         }
       }
-      if (result.memory && remembered.value === previousNotes) remembered.value = result.memory
+      if (result.memory && read === latestRead && remembered.value === previousNotes) remembered.value = result.memory
       else void loadMemory(mine)
     } catch (reason) {
+      if (isWriteOutcomeUnknown(reason)) notesChanged(mine)
       if (!currentConversation(mine)) return
       summaryFailure.value = { reason, fallback: () => options.t('aiHelper.summaryError') }
       void loadMemory(mine)
@@ -119,9 +138,19 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
 
   async function changedNotes(id: number, action: 'forget' | 'restore'): Promise<XiaomeiMemoryNote[]> {
     try {
-      return await (action === 'forget' ? aiHelperApi.forgetXiaomeiNote(id) : aiHelperApi.restoreXiaomeiNote(id))
+      const notes = await (action === 'forget' ? aiHelperApi.forgetXiaomeiNote(id) : aiHelperApi.restoreXiaomeiNote(id))
+      notesChanged()
+      return notes
     } catch (reason) {
-      if (!ownsSession() || !isWriteOutcomeUnknown(reason)) throw reason
+      if (!ownsSession()) throw reason
+      if (hasServerMessage(reason, SERVER_MESSAGE.MEMORY_NOTE_GONE)) {
+        // A newer plan or summary already removed this note. Never put it back on a failed refresh.
+        if (remembered.value) remembered.value = remembered.value.filter((note) => note.id !== id)
+        if (options.hasNotesView()) void loadMemory(options.getConversation())
+        throw reason
+      }
+      if (!isWriteOutcomeUnknown(reason)) throw reason
+      notesChanged()
       const notes = await aiHelperApi.xiaomeiMemory().catch(() => null)
       if (!notes || notes.some((note) => note.id === id) !== (action === 'restore')) throw reason
       return notes

@@ -20,6 +20,7 @@ export function useEditorLeaveGuard(
   const router = inject(routerKey, null)
   const prompt = ref<{ target: LeaveTarget; status: 'ready' | 'pending' | 'failed'; outage: boolean } | null>(null)
   let confirmedPath: string | null = null
+  let leaveVersion = 0
   const pendingSaves = new Map<Promise<boolean>, () => boolean>()
 
   watch(dirty, (isDirty) => {
@@ -36,10 +37,13 @@ export function useEditorLeaveGuard(
   }
 
   function askToLeave(target: LeaveTarget, outage = false) {
+    leaveVersion++
     prompt.value = { target, status: 'ready', outage }
   }
 
   const removeGuard = router?.beforeEach(async (to, from) => {
+    // Even switching tabs within the editor supersedes a departure still waiting for a save.
+    const version = ++leaveVersion
     if (to.fullPath === confirmedPath || !isEditorRoute(from) || isEditorRoute(to)) return
     // Access revocation must take effect immediately. A service outage still allows the editor to keep a draft.
     if (to.name === 'unauthorized') return
@@ -49,7 +53,7 @@ export function useEditorLeaveGuard(
     // Independent forms can save concurrently or start another save while the first one is pending.
     while (pendingSaves.size && [...pendingSaves.values()].every((matches) => matches())) {
       const saved = await Promise.all(pendingSaves.keys())
-      if (saved.includes(false)) return false
+      if (version !== leaveVersion || saved.includes(false)) return false
     }
     if (!pendingSaves.size && !dirty.value) return
     askToLeave(to.fullPath, to.name === 'maintenance')

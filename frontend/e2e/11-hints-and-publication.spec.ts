@@ -1,5 +1,15 @@
+import type { XiaomeiMemoryNote, XiaomeiSummary } from '../src/types/ai'
 import { E2E_ACCOUNTS } from './accounts'
-import { API_BASE_URL, apiAuthHeaders, CONNECTION_RESET, expect, signIn, test } from './support'
+import {
+  API_BASE_URL,
+  apiAuthHeaders,
+  CONNECTION_RESET,
+  expect,
+  requireFixture,
+  resultOf,
+  signIn,
+  test,
+} from './support'
 
 test('on-request hints reach lesson, practice, revision, class matching and quiz players', async ({
   page,
@@ -101,15 +111,14 @@ test('an unavailable conversation still lets a learner forget and restore a plan
       ],
     },
   })
-  expect(response.status()).toBe(200)
-  const { data } = await response.json()
+  const data = await resultOf<XiaomeiSummary>(response)
   expect(data.status).toBe('UNAVAILABLE')
-  const note = data.memory[0]
+  const note = requireFixture(data.memory?.[0], 'plan memory')
   expect(note.id).toBeGreaterThan(0)
   const memory = base + '/memory'
-  expect((await request.delete(memory + '/' + note.id, { headers })).status()).toBe(200)
-  const current = async () => (await (await request.get(memory, { headers })).json()).data
+  await resultOf(request.delete(`${memory}/${note.id}`, { headers }))
+  const current = () => resultOf<XiaomeiMemoryNote[]>(request.get(memory, { headers }))
   expect(await current()).not.toContainEqual(note)
-  expect((await request.post(memory + '/' + note.id + '/restore', { headers })).status()).toBe(200)
+  await resultOf(request.post(`${memory}/${note.id}/restore`, { headers }))
   expect(await current()).toContainEqual(note)
 })

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
+import type { PracticeResult, PracticeSet, RevisionSession } from '../src/types/learn'
 import { GOAL_BONUS_XP, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
 import {
   CONNECTION_RESET,
@@ -7,10 +8,38 @@ import {
   expectFocusMode,
   expectLeaveStep,
   numberIn,
+  requiredAttribute,
+  requireFixture,
+  resultOf,
   sidebar,
   switchLanguage,
   test,
+  vary,
 } from './support'
+
+/** Compare only the first attempt and its retry. Later guesses on the same set are independent writes. */
+async function dropFirstPracticeReply(page: Page, path: string) {
+  const ids: string[] = []
+  let firstBody: unknown
+  await page.route(
+    '**/api/v1/students/practice/' + path,
+    async (route) => {
+      const request = route.request()
+      const id = requireFixture(new URL(request.url()).searchParams.get('operationId'), 'practice operation id')
+      expect(id).toMatch(/\S/)
+      ids.push(id)
+      if (ids.length > 1) {
+        expect(request.postDataJSON()).toEqual(firstBody)
+        return route.continue()
+      }
+      firstBody = request.postDataJSON()
+      await resultOf(route.fetch())
+      await route.abort('connectionreset')
+    },
+    { times: 2 },
+  )
+  return ids
+}
 
 test.describe('Practice', () => {
   test.describe.configure({ mode: 'serial' })
@@ -113,15 +142,7 @@ test.describe('Practice', () => {
     }
     // The server saves the last rating, but the response is lost. Retrying the same rating must give the same result.
     await expect(counter).toHaveText('Card 6 of 6')
-    const completePath = '**/api/v1/students/practice/flashcards/sets/*/complete?*'
-    const submissions: (string | null)[] = []
-    await page.route(completePath, async (route) => {
-      submissions.push(new URL(route.request().url()).searchParams.get('operationId'))
-      if (submissions.length > 1) return route.continue()
-      const receipt = await route.fetch()
-      expect(receipt.status()).toBe(200)
-      await route.abort('connectionreset')
-    })
+    const submissions = await dropFirstPracticeReply(page, 'flashcards/sets/*/complete?*')
     await rateCard(page, 'Got it')
     await expect(page.getByRole('alert')).toContainText('We couldn’t confirm your practice was saved.')
     await page.getByRole('button', { name: 'Got it', exact: true }).click()
@@ -132,7 +153,6 @@ test.describe('Practice', () => {
     const result = page.getByRole('region', { name: 'Set reviewed' })
     await expect(result).toContainText('5 got it · 1 added to Revision')
     expect(submissions).toHaveLength(2)
-    expect(submissions[0]).toBeTruthy()
     expect(submissions[1]).toBe(submissions[0])
     await expect(result.getByText(`+${earned} XP`, { exact: true })).toBeVisible()
     await expect(page.getByText('6 of 6 cards', { exact: true })).toBeVisible()
@@ -279,9 +299,7 @@ test.describe('Practice', () => {
         (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/complete'),
       )
       await tab.getByTestId('continue').click()
-      const response = await receipt
-      expect(response.ok()).toBe(true)
-      const { xpEarned, bonusXp } = (await response.json()).data.xp
+      const { xpEarned, bonusXp } = (await resultOf<PracticeResult>(receipt)).xp
       const result = tab.getByTestId('set-done')
       if (tab === page) {
         expect(xpEarned).toBeGreaterThan(0)
@@ -339,7 +357,7 @@ test.describe('Practice', () => {
 
     const item = page.getByTestId('review-one').first()
     await expect(item).toHaveAttribute('href', /^\/student\/practice\/review\?source=LEARN&revisionItemId=\d+$/)
-    const currentLink = (await item.getAttribute('href'))!
+    const currentLink = await requiredAttribute(item, 'href')
     await page.goto(currentLink.replace('revisionItemId=', 'mistakeId='))
     await expect(page).toHaveURL(currentLink)
     await expect(page.getByText('Revision · 1 of 1')).toBeVisible()
@@ -550,14 +568,7 @@ test.describe('Practice', () => {
     await expect(feedback).toContainText('Try another meaning for 爸爸')
     // Drop only the response to the third miss. The retry must recover it without recording a fourth guess.
     expectedConsoleErrors.push(CONNECTION_RESET)
-    const checks: (string | null)[] = []
-    await page.route('**/api/v1/students/practice/matching/sets/*/check?*', async (route) => {
-      checks.push(new URL(route.request().url()).searchParams.get('operationId'))
-      if (checks.length > 1) return route.continue()
-      const receipt = await route.fetch()
-      expect(receipt.status()).toBe(200)
-      await route.abort('connectionreset')
-    })
+    const checks = await dropFirstPracticeReply(page, 'matching/sets/*/check?*')
     await page.getByTestId('meaning-younger sister').click()
     await expect(page.getByRole('alert')).toContainText('We couldn’t confirm your practice was saved.')
     await expect(counter).toContainText('1 try left')
@@ -565,7 +576,6 @@ test.describe('Practice', () => {
     await page.getByTestId('retry-pair').click()
     await expect(feedback).toContainText('Answer shown · 爸爸 — dad')
     expect(checks).toHaveLength(2)
-    expect(checks[0]).toBeTruthy()
     expect(checks[1]).toBe(checks[0])
     await expect(counter).toContainText('1 of 4 paired')
     await expect(page.getByTestId('meaning-dad')).toBeDisabled()
@@ -585,7 +595,7 @@ test.describe('Practice', () => {
     await expect(mistake).toContainText('You answered younger sister · correct: dad')
     const review = page.waitForResponse(/\/mistakes\/review\?/)
     await mistake.getByTestId('review-one').click()
-    expect((await (await review).json()).data.context[0].wrongCount).toBe(3)
+    expect((await resultOf<RevisionSession>(review)).context[0]?.wrongCount).toBe(3)
   })
 
   test('Matching keeps each word’s tries separate and resets them only for a new run', async ({ page }) => {
@@ -674,7 +684,7 @@ test.describe('Practice', () => {
     await expect(row).toContainText('You answered ten · correct: eight')
     const review = other.waitForResponse(/\/mistakes\/review\?/)
     await row.getByTestId('review-one').click()
-    expect((await (await review).json()).data.context[0].wrongCount).toBe(3)
+    expect((await resultOf<RevisionSession>(review)).context[0]?.wrongCount).toBe(3)
   })
 
   test('Matching recovers a correct third try and completion without losing either miss', async ({
@@ -705,8 +715,7 @@ test.describe('Practice', () => {
         return route.continue()
       }
       firstAttempts.set(url.pathname, operation)
-      const receipt = await route.fetch()
-      expect(receipt.status()).toBe(200)
+      await resultOf(route.fetch())
       await route.abort('connectionreset')
     })
     await page.getByTestId('meaning-five').click()
@@ -734,20 +743,22 @@ test.describe('Practice', () => {
     await expect(row).toContainText('You answered ten · correct: five')
     const review = page.waitForResponse(/\/mistakes\/review\?/)
     await row.getByTestId('review-one').click()
-    expect((await (await review).json()).data.context[0].wrongCount).toBe(2)
+    expect((await resultOf<RevisionSession>(review)).context[0]?.wrongCount).toBe(2)
   })
 
   test('Matching keeps feedback in view on a 30-pair board', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 720 })
     await signInAmira(page, '/student/practice/matching')
     // Extend the display to the largest allowed set. Only real, seeded pairs go to the grading endpoint.
-    await page.route(/\/practice\/matching\/sets\/\d+$/, async (route) => {
-      const response = await route.fetch()
-      const body = await response.json()
-      const extra = Array.from({ length: 26 }, (_, i) => ({ key: `extra-${i}`, hanzi: `词语${i}`, pinyin: 'cíyǔ' }))
-      body.data.items.unshift(...extra)
-      body.data.matchingChoices.unshift(...extra.map((item) => item.key))
-      await route.fulfill({ response, json: body })
+    await vary<PracticeSet>(page, /\/practice\/matching\/sets\/\d+$/, ({ items, matchingChoices }) => {
+      const sample = requireFixture(items[0], 'matching pair')
+      const extra = Array.from({ length: 26 }, (_, i) => ({
+        ...sample,
+        key: `extra-${i}`,
+        hanzi: `词语${i}`,
+        pinyin: 'cíyǔ',
+      }))
+      return { items: [...extra, ...items], matchingChoices: [...extra.map((item) => item.key), ...matchingChoices] }
     })
     await selectPracticeSet(page, 'Places on Campus')
     const counter = page.getByTestId('practice-counter')

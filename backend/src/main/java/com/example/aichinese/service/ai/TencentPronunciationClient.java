@@ -1,5 +1,7 @@
 package com.example.aichinese.service.ai;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -82,15 +84,15 @@ public class TencentPronunciationClient {
                 "The pronunciation service detected no speech."),
         NO_MATCH("We could not match this recording to the target. Read the target aloud and try again.",
                 "The pronunciation service could not match the audio to the reference."),
-        DECODER_UNAVAILABLE(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE,
+        DECODER_UNAVAILABLE(AiExecutionResult.UNAVAILABLE_MESSAGE,
                 "The audio decoder could not start or did not finish in time. Check FFmpeg on the backend."),
-        AUTHENTICATION(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE,
+        AUTHENTICATION(AiExecutionResult.UNAVAILABLE_MESSAGE,
                 "Tencent pronunciation authentication failed. Check the account AppID and CAM key permissions."),
-        SERVICE_DISABLED(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE,
+        SERVICE_DISABLED(AiExecutionResult.UNAVAILABLE_MESSAGE,
                 "Tencent New Age pronunciation is not enabled for this account AppID."),
-        ACCOUNT_LIMIT(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE,
+        ACCOUNT_LIMIT(AiExecutionResult.UNAVAILABLE_MESSAGE,
                 "Tencent pronunciation quota or billing is preventing new assessments."),
-        PROVIDER_FAILURE(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, "Tencent pronunciation assessment failed.");
+        PROVIDER_FAILURE(AiExecutionResult.UNAVAILABLE_MESSAGE, "Tencent pronunciation assessment failed.");
 
         final String message;
         final String summary;
@@ -245,7 +247,7 @@ public class TencentPronunciationClient {
     }
 
     private static Assessment readAssessment(ProviderReply reply, String reference) {
-        if (Float.valueOf(-1).equals(reply.accuracy())) {
+        if (Double.valueOf(-1).equals(reply.accuracy())) {
             return Assessment.failed(Failure.NO_MATCH);
         }
         Integer score = percent(reply.score(), 100);
@@ -268,7 +270,8 @@ public class TencentPronunciationClient {
             if (text == null) {
                 continue;
             }
-            ToneComparison comparison = toneComparison(word, text);
+            int tag = word.tag();
+            ToneComparison comparison = toneComparison(tag, word.tone(), text);
             if (comparison != null) {
                 Word next = index + 1 < words.length ? words[index + 1] : null;
                 if (comparison.expectedTone() != comparison.detectedTone()
@@ -278,7 +281,7 @@ public class TencentPronunciationClient {
                 toneComparisons.add(comparison);
             }
             if (issues.size() < MAX_ISSUES) {
-                Issue issue = issue(word.matchTag(), text, comparison);
+                Issue issue = issue(tag, text, comparison);
                 if (issue != null) {
                     issues.add(issue);
                 }
@@ -288,18 +291,15 @@ public class TencentPronunciationClient {
                 percent(reply.completion(), 1), issues, toneComparisons);
     }
 
-    private static ToneComparison toneComparison(Word word, String text) {
-        int tag = word.matchTag() == null ? -1 : word.matchTag();
-        Tone tone = word.tone();
+    private static ToneComparison toneComparison(int tag, Tone tone, String text) {
         if ((tag == MATCH_TAG_MATCHED || tag == MATCH_TAG_MISPRONOUNCED) && tone != null
                 && Boolean.TRUE.equals(tone.valid()) && recognizedTone(tone.reference()) && recognizedTone(tone.detected())) {
-            return new ToneComparison(text, tone.reference(), tone.detected());
+            return new ToneComparison(text, tone.reference().intValue(), tone.detected().intValue());
         }
         return null;
     }
 
-    private static Issue issue(Integer matchTag, String text, ToneComparison comparison) {
-        int tag = matchTag == null ? -1 : matchTag;
+    private static Issue issue(int tag, String text, ToneComparison comparison) {
         if (tag == MATCH_TAG_OMITTED) {
             return new Issue(text, IssueKind.OMITTED, null, null);
         }
@@ -325,7 +325,7 @@ public class TencentPronunciationClient {
         }
         int expected = comparison.expectedTone();
         int detected = comparison.detectedTone();
-        Integer nextRef = next.tone() == null ? null : next.tone().reference();
+        Double nextRef = next.tone() == null ? null : next.tone().reference();
         if (text.equals("不")) {
             return expected == 4 && detected == 2 && (nextRef == null || nextRef == 4);
         }
@@ -341,22 +341,25 @@ public class TencentPronunciationClient {
         return expected == 3 && detected == 2 && nextRef != null && nextRef == 3;
     }
 
-    private static boolean recognizedTone(Integer tone) {
-        return tone != null && tone >= 1 && tone <= 4;
+    private static boolean recognizedTone(Double tone) {
+        return tone != null && tone >= 1 && tone <= 4 && tone == tone.intValue();
     }
 
-    private static Integer percent(Float value, int scale) {
-        return value != null && Float.isFinite(value) && value >= 0 && value <= scale
-                ? Math.round(value * 100 / scale)
-                : null;
+    private static Integer percent(Double value, int scale) {
+        if (value == null || !Double.isFinite(value) || value < 0 || value > scale) {
+            return null;
+        }
+        // Round decimal measurements once, so a ratio such as 0.145 is reported as 15%.
+        return BigDecimal.valueOf(value).movePointRight(2)
+                .divide(BigDecimal.valueOf(scale), 0, RoundingMode.HALF_UP).intValueExact();
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record ProviderReply(
-            @JsonProperty("SuggestedScore") Float score,
-            @JsonProperty("PronAccuracy") Float accuracy,
-            @JsonProperty("PronFluency") Float fluency,
-            @JsonProperty("PronCompletion") Float completion,
+            @JsonProperty("SuggestedScore") Double score,
+            @JsonProperty("PronAccuracy") Double accuracy,
+            @JsonProperty("PronFluency") Double fluency,
+            @JsonProperty("PronCompletion") Double completion,
             @JsonProperty("Words") Word[] words) {
     }
 
@@ -364,14 +367,19 @@ public class TencentPronunciationClient {
     private record Word(
             @JsonProperty("Word") String text,
             @JsonProperty("ReferenceWord") String reference,
-            @JsonProperty("MatchTag") @JsonAlias("Tag") Integer matchTag,
+            @JsonProperty("MatchTag") @JsonAlias("Tag") Double matchTag,
             @JsonProperty("Tone") Tone tone) {
+
+        // Binding directly to Integer would silently turn 2.4 into an omission.
+        int tag() {
+            return matchTag != null && matchTag == matchTag.intValue() ? matchTag.intValue() : -1;
+        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record Tone(
             @JsonProperty("Valid") Boolean valid,
-            @JsonProperty("RefTone") Integer reference,
-            @JsonProperty("HypothesisTone") @JsonAlias("HypTone") Integer detected) {
+            @JsonProperty("RefTone") Double reference,
+            @JsonProperty("HypothesisTone") @JsonAlias("HypTone") Double detected) {
     }
 }

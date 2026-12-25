@@ -1,5 +1,11 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiExecutionResult.UNAVAILABLE_MESSAGE;
+import static com.example.aichinese.service.ai.AiProviderResult.EMPTY_REPLY_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.FILTERED_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.INCOMPLETE_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.PROVIDER_FAILED_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.STOPPED_ERROR;
 import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 import java.util.List;
@@ -55,10 +61,6 @@ public class AiGateway {
     public static final String BLOCKED_OUTPUT_LOG = "AI reply withheld by the AI safety check.";
 
     private static final String QUOTA_EXCEEDED_ERROR = "The user reached their own AI request limit.";
-    static final String PROVIDER_FAILED_ERROR = "Provider request failed or timed out.";
-    /** The learner pressed Stop or closed the page: the provider did nothing wrong. */
-    static final String STOPPED_ERROR = "Stopped before the answer arrived.";
-    static final String EMPTY_REPLY_ERROR = "Provider response text was empty.";
     private static final String INVALID_JSON_ERROR = "Provider response was not valid JSON.";
     private static final String INCOMPLETE_JSON_ERROR = "Provider response was missing the fields the feature needs.";
 
@@ -129,17 +131,20 @@ public class AiGateway {
                         : !safetyGuard.blocksAiRequest(turn.content()))
                 .toList();
 
-        reserveQuota(usage);
-
         AiProviderPrompt prompt = AiPromptBuilder.buildPrompt(
                 call.feature(), call.language(), call.userPrompt(), call.expectsJson(), history, call.image());
+        if (Thread.currentThread().isInterrupted()) {
+            return failed(usage, null, UNAVAILABLE_MESSAGE, STOPPED_ERROR);
+        }
+        reserveQuota(usage);
+
         AiProviderResult result;
         try {
             result = providerClient.generateText(route.text(), prompt);
         } catch (RuntimeException exception) {
             log.warn("AI provider execution failed for feature {} with exception type {}.",
                     call.feature(), exception.getClass().getSimpleName());
-            return failed(usage, null, AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);
+            return failed(usage, null, UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);
         }
         // A closed stream interrupts its worker. Screening and logging the outcome may still need a database connection.
         return withInterruptSetAside(() -> finish(call, usage, result));
@@ -149,9 +154,9 @@ public class AiGateway {
     private <T> AiExecutionResult<T> finish(AiCall<T> call, Usage usage, AiProviderResult result) {
         if (!result.success()) {
             String userMessage = switch (result.errorSummary()) {
-                case AiProtocol.FILTERED_ERROR -> BLOCKED_OUTPUT_MESSAGE;
-                case AiProtocol.INCOMPLETE_ERROR -> INCOMPLETE_ANSWER_MESSAGE;
-                case null, default -> AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE;
+                case FILTERED_ERROR -> BLOCKED_OUTPUT_MESSAGE;
+                case INCOMPLETE_ERROR, EMPTY_REPLY_ERROR -> INCOMPLETE_ANSWER_MESSAGE;
+                case null, default -> UNAVAILABLE_MESSAGE;
             };
             return failed(usage, result.tokenCount(), userMessage, result.errorSummary());
         }
@@ -207,7 +212,7 @@ public class AiGateway {
         if (!route.available() || route.speech() == null) {
             logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, route.unavailableReason()));
             return new PronunciationOutcome(AiRequestStatus.UNAVAILABLE, null, null,
-                    AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
+                    UNAVAILABLE_MESSAGE);
         }
         if (safetyGuard.blocksAiRequest(target)) {
             return pronunciationFailed(usage, BLOCKED_INPUT_MESSAGE, BLOCKED_INPUT_LOG);
@@ -223,7 +228,7 @@ public class AiGateway {
             assessment = pronunciationClient.assess(route.speech(), audio, target);
         } catch (RuntimeException exception) {
             log.warn("Pronunciation assessment failed with exception type {}.", exception.getClass().getSimpleName());
-            return pronunciationFailed(usage, AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);
+            return pronunciationFailed(usage, UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);
         }
         if (assessment.failure() != null) {
             return pronunciationFailed(usage, assessment.failure().message, assessment.failure().summary);
@@ -250,7 +255,7 @@ public class AiGateway {
 
     private <T> AiExecutionResult<T> unavailable(Usage usage, String reason) {
         logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, reason));
-        return AiExecutionResult.unavailable(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
+        return AiExecutionResult.unavailable(UNAVAILABLE_MESSAGE);
     }
 
     /** Logs a FAILED request and returns it: {@code userMessage} for the student, {@code errorSummary} for the log. */

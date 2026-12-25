@@ -1,12 +1,16 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminLearningApi } from '@/api/learn'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
 import type { LevelCheckQuestionDetail } from '@/types/learn'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
-const api = vi.hoisted(() => ({ question: vi.fn(), saveQuestion: vi.fn() }))
+const api = vi.hoisted(() => ({
+  question: vi.fn<typeof adminLearningApi.question>(),
+  saveQuestion: vi.fn<typeof adminLearningApi.saveQuestion>(),
+}))
 vi.mock('@/api/learn', () => ({ adminLearningApi: api }))
 
 import LevelCheckQuestionDrawer from './LevelCheckQuestionDrawer.vue'
@@ -75,7 +79,7 @@ describe('LevelCheckQuestionDrawer', () => {
       await flushPromises()
     }
     expect(
-      api.saveQuestion.mock.calls.map(([, payload, { expectedRevision }]) => [payload.prompt, expectedRevision]),
+      api.saveQuestion.mock.calls.map(([, payload, options]) => [payload.prompt, options?.expectedRevision]),
     ).toEqual([
       ['First?', 'first-read'],
       ['First? Or second?', 'first-read'],
@@ -104,6 +108,46 @@ describe('LevelCheckQuestionDrawer', () => {
     await buttonNamed(edited, 'Cancel').trigger('click')
     await edited.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     expect(edited.emitted('close')).toEqual([[true]])
+  })
+
+  it('keeps a conflict when a stored answer has different internal spacing', async () => {
+    const wrapper = await mountDrawer()
+    api.saveQuestion.mockRejectedValueOnce({ request: {} }).mockRejectedValueOnce({ response: { status: 409 } })
+    api.question.mockResolvedValueOnce({
+      ...question,
+      revision: 'other',
+      options: [{ ...question.options[0]!, text: 'See  you' }, ...question.options.slice(1)],
+    })
+    await wrapper.get('[data-testid="answer-0"]').setValue('See you')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('[data-testid="question-prompt"]').setValue('Hello?')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.saveQuestion).toHaveBeenCalledTimes(2)
+    expect(wrapper.emitted('saved')).toBeUndefined()
+  })
+
+  it('forgets pending saves when the editor discards its changes and reopens the question', async () => {
+    const wrapper = await mountDrawer()
+    api.saveQuestion.mockRejectedValueOnce({ request: {} }).mockRejectedValue({ response: { status: 409 } })
+    api.question
+      .mockResolvedValueOnce({ ...question, prompt: 'Other?', revision: 'other' })
+      .mockResolvedValueOnce({ ...question, prompt: 'Reopened?', revision: 'reopened' })
+      .mockResolvedValueOnce({ ...question, prompt: 'First?', revision: 'other-again' })
+    async function submit(prompt: string) {
+      await wrapper.get('[data-testid="question-prompt"]').setValue(prompt)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+    await submit('First?')
+    await submit('Second?')
+    await wrapper.get('.overlay-footer button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]').element.value).toBe('Reopened?')
+    await submit('Third?')
+    expect(api.saveQuestion).toHaveBeenCalledTimes(3)
+    expect(api.question).toHaveBeenCalledTimes(3)
   })
 
   it('loads an existing question when it mounts', async () => {
@@ -239,6 +283,15 @@ describe('LevelCheckQuestionDrawer', () => {
     expect(api.saveQuestion).toHaveBeenCalledOnce()
   })
 
+  it('asks for the question before saving a prompt made of invisible controls', async () => {
+    const wrapper = await mountDrawer()
+    await wrapper.get('[data-testid="question-prompt"]').setValue('\u200B　\u2060')
+    await wrapper.get('form').trigger('submit')
+    expect(api.saveQuestion).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="question-prompt"]').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Write the question first.')
+  })
+
   it('keeps the question open until a repeated answer has different visible text', async () => {
     const wrapper = await mountDrawer()
     const otherAnswer = wrapper.get('[data-testid="answer-0"]')
@@ -284,6 +337,10 @@ describe('LevelCheckQuestionDrawer', () => {
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).not.toHaveBeenCalled()
     expect(wrapper.get('[role="alert"]').text()).toBe('Every listening question needs the Chinese that is read aloud.')
+    await wrapper.get('input[id$="-audio"]').setValue('\u200B\u2060')
+    await wrapper.get('form').trigger('submit')
+    expect(api.saveQuestion).not.toHaveBeenCalled()
+    expect(wrapper.get('input[id$="-audio"]').attributes('aria-invalid')).toBe('true')
     await wrapper.get('select[id$="-status"]').setValue('DRAFT')
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).toHaveBeenCalledOnce()

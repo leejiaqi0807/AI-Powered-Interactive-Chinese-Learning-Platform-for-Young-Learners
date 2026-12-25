@@ -7,12 +7,14 @@ import {
   apiAuthHeaders,
   expect,
   registerStudent,
+  resultOf,
   sidebar,
   signIn,
   signOut,
   submitSignIn,
   switchLanguage,
   test,
+  vary,
 } from './support'
 
 /** Checks the sidebar links, in order; a link may carry a count badge ("Practice 6"). */
@@ -53,12 +55,7 @@ test('a missing reset-request response offers inbox guidance without revealing a
   expectedConsoleErrors,
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/public/platform-settings', async (route) => {
-    const response = await route.fetch()
-    const body = await response.json()
-    body.data.emailDeliveryAvailable = true
-    await route.fulfill({ response, json: body })
-  })
+  await vary(page, 'public/platform-settings', { emailDeliveryAvailable: true })
   await page.goto('/forgot-password')
   await page.route('**/api/v1/auth/forgot-password', (route) => route.abort('connectionreset'), { times: 1 })
   await page.getByLabel(/^Email address/).fill('reset-receipt@example.test')
@@ -203,9 +200,7 @@ test('saving a name in an open tab keeps the language chosen in another tab', as
   await name.fill('Siti Aminah')
   const nameSaved = profileSaved(page)
   await page.getByTestId('account-save').click()
-  const response = await nameSaved
-  expect(response.ok()).toBe(true)
-  expect((await response.json()).data).toMatchObject({ fullName: 'Siti Aminah', preferredLanguage: 'ms' })
+  expect(await resultOf(nameSaved)).toMatchObject({ fullName: 'Siti Aminah', preferredLanguage: 'ms' })
   const updatedAccountLink = page.getByRole('banner').getByRole('link', { name: 'Account: Siti Aminah', exact: true })
   await expect(updatedAccountLink).toBeVisible()
   await expect(updatedAccountLink).toContainText('Siti Aminah')

@@ -2,11 +2,13 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
+import { publicSettings } from '@/test/helpers'
+
 import AuthPage from './AuthPage.vue'
 import ForgotPasswordPage from './ForgotPasswordPage.vue'
 
 vi.mock('@/api/services', () => ({
-  publicApi: { platformSettings: async () => ({ emailDeliveryAvailable: true }) },
+  publicApi: { platformSettings: async () => publicSettings({ emailDeliveryAvailable: true }) },
 }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({}) }))
 

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { E2E_ACCOUNTS } from './accounts'
-import { CONFLICT, CONNECTION_RESET, expect, signIn, test } from './support'
+import { CONFLICT, CONNECTION_RESET, expect, requireFixture, signIn, test } from './support'
 
 test.use({ actionTimeout: 9000 })
 
@@ -29,10 +29,8 @@ test('concurrent AI edits reject stale settings and hint rules, with independent
       .locator('option')
       .evaluateAll((rows) => rows.map((r) => (r as { value: string }).value))
   ).filter((v) => v !== original)
-  const alternative = options[0]!
-  const concurrent = options[1]!
-  expect(concurrent).toBeTruthy()
-  expect(alternative).toBeTruthy()
+  const alternative = requireFixture(options[0], 'alternative hint delay')
+  const concurrent = requireFixture(options[1], 'second alternative hint delay')
   await notice(other).fill('Local pending text. Do not overwrite the current notice.')
   await delay(other).selectOption(concurrent)
   await toggle(page).click()

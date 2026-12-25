@@ -1,14 +1,18 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
-import { receiveProgressChange } from '@/composables/useProgressRefresh'
-import { deferred } from '@/test/helpers'
+import { onDataChange, receiveProgressChange } from '@/composables/useProgressRefresh'
+import { deferred, withSetup } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard, MyClassCard, MyClasses } from '@/types/classes'
 
-const api = vi.hoisted(() => ({ myClasses: vi.fn(), leave: vi.fn() }))
+const api = vi.hoisted(() => ({
+  myClasses: vi.fn<typeof studentClassesApi.myClasses>(),
+  leave: vi.fn<typeof studentClassesApi.leave>(),
+}))
 
 vi.mock('@/api/classes', () => ({ studentClassesApi: api }))
 
@@ -219,19 +223,51 @@ describe('StudentClassesPage', () => {
     expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
 
-  it('stays where the learner went while undoing a join', async () => {
-    api.myClasses.mockResolvedValue(overview([entry()]))
-    const leaving = deferred<void>()
-    api.leave.mockReturnValueOnce(leaving.promise)
+  it('waits for the membership check after Undo even when a study update arrives', async () => {
+    const checking = deferred<MyClasses>()
+    api.myClasses
+      .mockResolvedValueOnce(overview([entry()]))
+      .mockReturnValueOnce(checking.promise)
+      .mockResolvedValue(overview([]))
+    api.leave.mockRejectedValueOnce(new Error('Response lost'))
     queueJoinNotice()
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="toast"] button').trigger('click')
-    wrapper.unmount()
-    await router.push('/student/home')
-    leaving.resolve()
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/student/home')
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(api.myClasses).toHaveBeenCalledTimes(2)
+    checking.resolve(overview([]))
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-classes-find')
+    expect(api.leave).toHaveBeenCalledOnce()
   })
+
+  it.each(['confirmed', 'lost'])(
+    'refreshes the destination and its unread notices after a late Undo (%s response)',
+    async (response) => {
+      api.myClasses.mockResolvedValue(overview([entry()]))
+      const leaving = deferred<void>()
+      api.leave.mockReturnValueOnce(leaving.promise)
+      queueJoinNotice()
+      const { wrapper, router } = await mountPage()
+      await wrapper.get('[data-testid="toast"] button').trigger('click')
+      wrapper.unmount()
+      await router.push('/student/home')
+      const reloadHome = vi.fn()
+      const reloadBell = vi.fn()
+      withSetup(() => {
+        onDataChange(['study'], reloadHome)
+        onDataChange(['notifications'], reloadBell)
+      })
+      if (response === 'confirmed') leaving.resolve()
+      else leaving.reject(new Error('Response lost'))
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/student/home')
+      expect(reloadHome).toHaveBeenCalledOnce()
+      expect(reloadBell).toHaveBeenCalledOnce()
+    },
+  )
 
   it('keeps an Undo error with the account that requested it', async () => {
     api.myClasses.mockResolvedValue(overview([entry()]))

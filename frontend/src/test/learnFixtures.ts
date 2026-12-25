@@ -1,6 +1,8 @@
 /** Shared fixtures of the Learn module tests: API responses shaped like the backend's (dto/learn). */
 import type {
+  AdminLearningPath,
   AdminPracticeSetDetail,
+  AdminUnitRow,
   AnswerCheck,
   HintSettings,
   HintStep,
@@ -232,6 +234,31 @@ export function practiceItem(key: string, overrides: Partial<PracticeItem>): Pra
     tiles: [],
     ...overrides,
   }
+}
+
+export function adminUnit(number: number, title: string, overrides: Partial<AdminUnitRow> = {}): AdminUnitRow {
+  return {
+    id: number,
+    number,
+    title,
+    titleZh: title,
+    updatedAt: '2026-05-10T08:00:00Z',
+    hskLevel: 1,
+    lessonCount: 6,
+    bonusCount: 1,
+    studentsStarted: 0,
+    status: 'PUBLISHED',
+    ...overrides,
+  }
+}
+
+export function adminPath(units: AdminUnitRow[]): AdminLearningPath {
+  const levels = [...new Set(units.map((unit) => unit.hskLevel))].map((hskLevel) => ({
+    level: hskLevel,
+    hskLevel,
+    units: units.filter((unit) => unit.hskLevel === hskLevel),
+  }))
+  return { unitCount: units.length, levels }
 }
 
 export function adminPracticeItem(overrides: Partial<PracticeItemData>): PracticeItemData {

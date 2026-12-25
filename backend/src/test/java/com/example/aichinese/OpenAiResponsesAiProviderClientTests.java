@@ -89,12 +89,16 @@ class OpenAiResponsesAiProviderClientTests {
 
     /**
      * An incomplete reply (here a JSON reply cut off at the token limit) is rejected instead of returning
-     * truncated JSON, and a failed provider status is a controlled failure.
+     * truncated JSON. A failed status or a missing output array is also a controlled failure.
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             true  | {"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","content":[{"type":"output_text","text":"{\\"word\\":"}]}]} | Provider response was incomplete.
-            false | {"status":"failed","error":{"code":"server_error","message":"internal"},"output":[]}                                                                          | Provider response status was not completed.
+            true  | {"status":"incomplete","incomplete_details":{"reason":"content_filter\u00a0"},"output":[]} | Provider response was filtered.
+            false | {"status":"failed","error":{"code":"server_error","message":"internal"},"output":[]} | Provider response status was not completed.
+            false | [] | Provider request failed or timed out.
+            false | {"status":"completed","output":{}} | Provider response text was empty.
+            false | {"status":"completed","output":[{"type":"message","content":null}]} | Provider request failed or timed out.
             false | {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Partial"},{"type":"refusal","refusal":"Cannot comply"}]}]}          | Provider response was filtered.
             """)
     void unfinishedProviderResponseIsAControlledFailure(boolean expectJson, String response, String errorSummary)
@@ -300,7 +304,8 @@ class OpenAiResponsesAiProviderClientTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "{\"type\":\"output_text\",\"text\":null}", "null", "{}", "{\"type\":42}", "{\"type\":\" \"}" })
+    @ValueSource(strings = { "{\"type\":\"output_text\",\"text\":null}", "null", "{}", "{\"type\":42}",
+            "{\"type\":\" \"}", "{\"type\":\"\u00a0\"}" })
     void malformedTextDoesNotReturnAPartialAnswer(String brokenBlock) throws Exception {
         try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, """
                 {"status":"completed","output":[{"type":"message","content":[
@@ -320,6 +325,18 @@ class OpenAiResponsesAiProviderClientTests {
                 """))) {
             assertThat(generate(properties(server), prompt(false)))
                     .isEqualTo(AiProviderResult.failure("Provider request failed or timed out.", 13));
+        }
+    }
+
+    @Test
+    void aRefusalInALaterMessageDiscardsAllEarlierTextAndKeepsUsage() throws Exception {
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> respondJson(exchange, """
+                {"status":"completed","output":[
+                  {"type":"message","content":[{"type":"output_text","text":"partial"}]},
+                  {"type":"message","content":[{"type":"refusal\u00a0"}]}],"usage":{"total_tokens":13}}
+                """))) {
+            assertThat(generate(properties(server), prompt(false)))
+                    .isEqualTo(AiProviderResult.failure("Provider response was filtered.", 13));
         }
     }
 

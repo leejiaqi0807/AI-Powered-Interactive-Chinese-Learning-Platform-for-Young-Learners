@@ -1,19 +1,32 @@
-import { onBeforeUnmount, onMounted, readonly, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, readonly, ref, watch } from 'vue'
 
+import { getAuthSessionVersion } from '@/api/http'
 import { safeSetItem, storageKeys } from '@/utils/storage'
 
 const version = ref(0)
-const changes = {
+const shared = {
   progress: ref(0),
   answers: ref(0),
   study: ref(0),
+  support: ref(0),
   ai: ref(0),
+  checks: ref(0),
+  memory: ref(0),
+  reports: ref(0),
   notifications: ref(0),
+}
+const changes = {
+  ...shared,
   day: ref(0),
   resume: ref(0),
 }
+type SharedChange = keyof typeof shared
 type Change = keyof typeof changes
 export const progressVersion = readonly(version)
+/** Requests started before a day rollover cannot supply today's date. */
+export const platformDayVersion = readonly(changes.day)
+/** Shared study settings can outlive their views. Include changes received while no view was listening. */
+export const studyVersion = computed(() => changes.study.value + changes.resume.value)
 
 /**
  * Signals that something the shell shows changed without a change of page (a learner's XP or streak, an admin's queue
@@ -25,14 +38,37 @@ export function notifyProgressChanged(): void {
 }
 
 /** The sending page applies its own receipt. Only other tabs need to re-read it. */
-export function notifyOtherTabs(change: Exclude<Change, 'day' | 'resume'>): void {
+export function notifyOtherTabs(change: SharedChange): void {
   safeSetItem(storageKeys.progressMarker, `${change}:${Date.now()}-${Math.random()}`)
+}
+
+/**
+ * Ask other views to reload after a write or a lost reply. The sender handles its own result while current.
+ * If it has already closed, the next page may have loaded before the request settled.
+ */
+export function notifyDataChanged(
+  change: Exclude<SharedChange, 'notifications'>,
+  session: number,
+  { current, notificationsChanged }: { current: boolean; notificationsChanged?: boolean },
+): void {
+  if (session !== getAuthSessionVersion()) return
+  if (change === 'progress') notifyProgressChanged()
+  else notifyOtherTabs(change)
+  if (!current) changes[change].value += 1
+  if (notificationsChanged) {
+    refreshNotifications()
+    notifyOtherTabs('notifications')
+  }
+}
+
+function isSharedChange(kind: string | undefined): kind is SharedChange {
+  return kind !== undefined && Object.hasOwn(shared, kind)
 }
 
 // Receiving a change must never send it back. No answers, scores or account details cross tabs.
 export function receiveProgressChange(marker = ''): void {
   const kind = marker.split(':', 1)[0]
-  const change = kind === 'study' || kind === 'answers' || kind === 'ai' || kind === 'notifications' ? kind : 'progress'
+  const change = isSharedChange(kind) ? kind : 'progress'
   changes[change].value += 1
   if (change === 'progress') version.value += 1
 }

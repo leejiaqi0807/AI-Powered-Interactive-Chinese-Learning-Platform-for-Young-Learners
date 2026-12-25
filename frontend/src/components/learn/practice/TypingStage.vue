@@ -67,6 +67,7 @@ import { useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import type { AnswerCheck } from '@/types/learn'
+import { pinyinLetterCount } from '@/utils/answerText'
 import { resolveApiError } from '@/utils/apiError'
 import { hasHan } from '@/utils/cjkText'
 import { isPlainKey } from '@/utils/questionShortcut'
@@ -112,7 +113,7 @@ const candidateError = computed(
 const noMatch = computed(() => {
   if (lookup.data.value?.length !== 0) return false
   // A short prefix may still become a valid spelling. Han characters need an immediate pinyin prompt.
-  return hasHan(pinyin.value) || pinyin.value.normalize('NFD').replace(/[^a-z]/gi, '').length >= 3
+  return hasHan(pinyin.value) || pinyinLetterCount(pinyin.value) >= 3
 })
 
 watch([typed, () => props.itemKey, () => props.locked], ([text, key, locked], [previous, lastKey], cleanup) => {

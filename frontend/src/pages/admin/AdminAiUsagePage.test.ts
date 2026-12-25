@@ -1,13 +1,19 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminAiApi } from '@/api/ai'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
+import type { saveBlobDownload } from '@/utils/download'
 import type { AdminAiUsageLogResponse, AdminAiUsageSummary } from '@/types/ai'
 
-const api = vi.hoisted(() => ({ usageSummary: vi.fn(), usageLogs: vi.fn(), exportUsageLogs: vi.fn() }))
-const download = vi.hoisted(() => ({ saveBlobDownload: vi.fn() }))
+const api = vi.hoisted(() => ({
+  usageSummary: vi.fn<typeof adminAiApi.usageSummary>(),
+  usageLogs: vi.fn<typeof adminAiApi.usageLogs>(),
+  exportUsageLogs: vi.fn<typeof adminAiApi.exportUsageLogs>(),
+}))
+const download = vi.hoisted(() => ({ saveBlobDownload: vi.fn<typeof saveBlobDownload>() }))
 
 vi.mock('@/api/ai', () => ({ adminAiApi: api }))
 vi.mock('@/utils/download', () => download)

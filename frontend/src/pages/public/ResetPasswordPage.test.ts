@@ -3,15 +3,16 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { authApi as accountAuthApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, deferred } from '@/test/helpers'
 
 const { auth, route, router, authApi } = vi.hoisted(() => ({
   authApi: {
-    checkResetLink: vi.fn(),
-    checkAdminInvite: vi.fn(),
-    acceptAdminInvite: vi.fn(),
-    resetPassword: vi.fn(),
+    checkResetLink: vi.fn<typeof accountAuthApi.checkResetLink>(),
+    checkAdminInvite: vi.fn<typeof accountAuthApi.checkAdminInvite>(),
+    acceptAdminInvite: vi.fn<typeof accountAuthApi.acceptAdminInvite>(),
+    resetPassword: vi.fn<typeof accountAuthApi.resetPassword>(),
   },
   router: {
     replace: vi.fn(),
@@ -308,6 +309,35 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     expect(router.push).toHaveBeenCalledWith({ name: 'auth', query: { reset: 'done' } })
   })
 
+  it.each(['during submission', 'during recheck'])(
+    'requires fresh password input if the session changes %s after a missing receipt',
+    async (when) => {
+      validResetLink()
+      onTestFinished(() => setAccessToken(null))
+      const write = deferred<void>()
+      authApi.resetPassword.mockReturnValueOnce(write.promise)
+      const wrapper = await mountPage()
+      await choosePassword(wrapper)
+      await wrapper.get('form').trigger('submit')
+      if (when === 'during submission') setAccessToken('new-session')
+      write.reject({ request: {} })
+      await flushPromises()
+
+      const recheck = deferred<{ email: string }>()
+      authApi.checkResetLink.mockReturnValueOnce(recheck.promise)
+      await wrapper.get('[data-testid="link-recheck"]').trigger('click')
+      if (when === 'during recheck') setAccessToken('new-session')
+      recheck.resolve({ email: 'mei@example.com' })
+      await flushPromises()
+      expect(wrapper.get<HTMLInputElement>('#reset-password').element.value).toBe('')
+      expect(wrapper.get<HTMLInputElement>('#reset-confirm').element.value).toBe('')
+      expect(authApi.resetPassword).toHaveBeenCalledOnce()
+      expect(auth.logout).not.toHaveBeenCalled()
+      expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
+      expect(router.push).not.toHaveBeenCalled()
+    },
+  )
+
   it.each(['reset', 'invite'])(
     'keeps the sign-in option after an unconfirmed %s and a failed status check',
     async (kind) => {
@@ -501,7 +531,9 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
 describe('ResetPasswordPage admin invite (FRADM01)', () => {
   beforeEach(() => {
     route.query = { invite: 'invite-token' }
-    authApi.checkAdminInvite.mockResolvedValue({ email: 'admin@example.com' })
+    const invite = { email: 'admin@example.com' }
+    authApi.checkAdminInvite.mockResolvedValue(invite)
+    authApi.acceptAdminInvite.mockResolvedValue(invite)
   })
 
   it.each([
@@ -521,8 +553,25 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     expect(wrapper.get('h1').text()).toBe('Set up your admin account')
   })
 
+  it('clears the name and both passwords when an unconfirmed invite is reopened in another session', async () => {
+    onTestFinished(() => setAccessToken(null))
+    authApi.acceptAdminInvite.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountPage()
+    await wrapper.get('#invite-full-name').setValue('Mei Tan')
+    await choosePassword(wrapper)
+    await submitForm(wrapper)
+
+    setAccessToken('new-session')
+    await wrapper.get('[data-testid="link-recheck"]').trigger('click')
+    await flushPromises()
+    for (const selector of ['#invite-full-name', '#reset-password', '#reset-confirm']) {
+      expect(wrapper.get<HTMLInputElement>(selector).element.value).toBe('')
+    }
+    expect(authApi.acceptAdminInvite).toHaveBeenCalledOnce()
+    expect(auth.logout).not.toHaveBeenCalled()
+  })
+
   it('removes the accepted password and retries only navigation after an invite', async () => {
-    authApi.acceptAdminInvite.mockResolvedValue(undefined)
     router.push.mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
     await wrapper.get('#invite-full-name').setValue('Mei Tan')
@@ -541,7 +590,6 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
   })
 
   it('creates the admin account with a name and password, then opens sign in', async () => {
-    authApi.acceptAdminInvite.mockResolvedValue(undefined)
     const wrapper = await mountPage()
     expect(authApi.checkAdminInvite).toHaveBeenCalledWith('invite-token')
     expect(router.replace).toHaveBeenCalledWith({ name: 'reset-password', query: { kind: 'invite' } })
@@ -585,7 +633,6 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
 
   it('signs out another account signed in here before the new admin signs in', async () => {
     auth.currentUser = { email: 'student@example.com' }
-    authApi.acceptAdminInvite.mockResolvedValue(undefined)
     auth.logout.mockResolvedValue(true)
     const wrapper = await mountPage()
 
@@ -599,7 +646,6 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
   })
 
   it('gives the new admin account the language of the page, as a sign-up does', async () => {
-    authApi.acceptAdminInvite.mockResolvedValue(undefined)
     i18n.global.locale.value = 'ms'
     const wrapper = await mountPage()
 

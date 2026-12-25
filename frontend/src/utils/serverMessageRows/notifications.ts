@@ -1,6 +1,6 @@
-import type { PracticeType } from '@/config/practiceActivities'
 import { practiceTypeMessages } from '@/plugins/practiceTypeMessages'
 import { xpLevelMessages, type XpLevelKey } from '@/plugins/xpLevelMessages'
+import { PRACTICE_TYPES } from '@/types/learn'
 
 import type { MessageRow } from './types'
 
@@ -10,13 +10,11 @@ const RANK_ROWS: readonly MessageRow[] = (Object.keys(xpLevelMessages.en) as XpL
   `你现在是第 {rank} 段位 · ${xpLevelMessages['zh-CN'][key]}。下一个是第 {next} 段位。`,
 ])
 
-const PRACTICE_TYPE_ROWS: readonly MessageRow[] = (Object.keys(practiceTypeMessages.en) as PracticeType[]).map(
-  (type) => [
-    `A new ${practiceTypeMessages.en[type].toLowerCase()} set is ready: “{title}”.`,
-    `Set ${practiceTypeMessages.ms[type].toLowerCase()} baharu sudah sedia: “{title}”.`,
-    `新的${practiceTypeMessages['zh-CN'][type]}练习组已上线：“{title}”。`,
-  ],
-)
+const PRACTICE_TYPE_ROWS: readonly MessageRow[] = PRACTICE_TYPES.map((type) => [
+  `A new ${practiceTypeMessages.en[type].toLowerCase()} set is ready: “{title}”.`,
+  `Set ${practiceTypeMessages.ms[type].toLowerCase()} baharu sudah sedia: “{title}”.`,
+  `新的${practiceTypeMessages['zh-CN'][type]}练习组已上线：“{title}”。`,
+])
 
 /**
  * Titles and messages of in-app notifications the backend writes (SupportService, AiResponseReportService,

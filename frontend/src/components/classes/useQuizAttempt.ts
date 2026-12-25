@@ -3,6 +3,7 @@ import { computed, reactive, ref, shallowReactive, shallowRef, type ComputedRef 
 import { studentClassesApi } from '@/api/classes'
 import type { RequestFailure } from '@/composables/useResource'
 import type { QuizAnswer, QuizSession } from '@/types/classes'
+import { quizAnswerText } from '@/utils/answerText'
 import { hasServerMessage } from '@/utils/apiError'
 import { isTypedQuestion, lessonClosed } from '@/utils/classes'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -55,9 +56,24 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   let version = session.updatedAt
   function acknowledge(change: { updatedAt: string }): void {
     if (!options.ownsAttempt()) return
+    if (typeof change.updatedAt !== 'string' || !change.updatedAt.trim()) throw new Error('Missing quiz version.')
     version = change.updatedAt
     options.onSaved(version)
   }
+
+  async function saveAnswer(answer: QuizAnswer): Promise<void> {
+    const saved = await studentClassesApi.saveAnswer(session.attemptId, answer, version)
+    if (
+      saved.questionId !== answer.questionId ||
+      saved.optionId !== (answer.optionId ?? null) ||
+      saved.answerText !== (answer.answerText ?? null)
+    ) {
+      throw new Error('The saved quiz answer did not match the request.')
+    }
+    acknowledge(saved)
+  }
+
+  const textOf = (id: number) => quizAnswerText(typed.value[id] ?? '')
   const typedQuestionIds = new Set(
     session.questions.filter((item) => isTypedQuestion(item.type)).map((item) => item.id),
   )
@@ -70,14 +86,12 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   for (const id of typedQuestionIds) savedTyped[id] = typed.value[id] ?? ''
   const hasUnsaved = computed(
     () =>
-      savingOption.value ||
-      pendingTyped.size > 0 ||
-      [...typedQuestionIds].some((id) => (typed.value[id] ?? '').trim() !== savedTyped[id]),
+      savingOption.value || pendingTyped.size > 0 || [...typedQuestionIds].some((id) => textOf(id) !== savedTyped[id]),
   )
 
   /** A typed answer counts while its box holds text; Submit flushes any unsaved draft before grading. */
   function isAnswered(questionId: number): boolean {
-    return chosen.value[questionId] !== undefined || Boolean(typed.value[questionId]?.trim())
+    return chosen.value[questionId] !== undefined || Boolean(textOf(questionId))
   }
 
   const answeredCount = computed(() => session.questions.filter((item) => isAnswered(item.id)).length)
@@ -105,7 +119,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
 
   async function persistOption(questionId: number, optionId: number): Promise<boolean> {
     try {
-      acknowledge(await studentClassesApi.saveAnswer(session.attemptId, { questionId, optionId }, version))
+      await saveAnswer({ questionId, optionId })
       return canPersist()
     } catch (reason) {
       if (!options.ownsAttempt()) return false
@@ -130,10 +144,8 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   async function persistTyped(questionId: number, value: string): Promise<TypedSaveResult> {
     if (!canPersist()) return { ok: false, failure: null }
     try {
-      const change = value
-        ? await studentClassesApi.saveAnswer(session.attemptId, { questionId, answerText: value }, version)
-        : await studentClassesApi.clearAnswer(session.attemptId, questionId, version)
-      acknowledge(change)
+      if (value) await saveAnswer({ questionId, answerText: value })
+      else acknowledge(await studentClassesApi.clearAnswer(session.attemptId, questionId, version))
       // A concurrent discard may fail. Keep the acknowledged value for the resumed attempt.
       savedTyped[questionId] = value
       if (!canPersist()) return { ok: false, failure: null }
@@ -159,9 +171,9 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
       const active = pendingTyped.get(questionId)!
       const result = await active.promise
       if (!canPersist()) return { ok: false, failure: null }
-      if (!result.ok && (typed.value[questionId] ?? '').trim() === active.text) return result
+      if (!result.ok && textOf(questionId) === active.text) return result
     }
-    const value = (typed.value[questionId] ?? '').trim()
+    const value = textOf(questionId)
     if (value === savedTyped[questionId]) return { ok: true }
     const entry = { text: value, promise: persistTyped(questionId, value) }
     pendingTyped.set(questionId, entry)
@@ -190,7 +202,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   function expectedAnswers(): QuizAnswer[] {
     return session.questions.map(({ id: questionId }) =>
       typedQuestionIds.has(questionId)
-        ? { questionId, answerText: typed.value[questionId]!.trim() }
+        ? { questionId, answerText: textOf(questionId) }
         : { questionId, optionId: chosen.value[questionId]! },
     )
   }

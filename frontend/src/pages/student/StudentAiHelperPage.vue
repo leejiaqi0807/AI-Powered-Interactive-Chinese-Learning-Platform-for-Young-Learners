@@ -106,7 +106,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useResource } from '@/composables/useResource'
-import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { useToast } from '@/composables/useToast'
 import { aiHelperMessages } from '@/plugins/aiHelperMessages'
 import { shownAiNotice } from '@/plugins/aiSafetyMessages'
@@ -197,17 +197,20 @@ const availabilityButton = ref<HTMLButtonElement | null>(null)
 const checkingStatus = ref(false)
 /** The last check found everything as it was, which the line above says for as long as that lasts. */
 const checkedInVain = ref(false)
-watch([blocked, tavusDeploymentId], () => {
+watch([tab, blocked, tavusDeploymentId], () => {
   checkedInVain.value = false
 })
 /** Asks the AI status and the public settings again (the live call may have come back too). */
 async function checkAvailability(): Promise<void> {
   if (checkingStatus.value) return
-  const [wasBlocked, liveBefore] = [blocked.value, tavusDeploymentId.value]
+  const mode = tab.value
+  const wasBlocked = blocked.value
+  const liveBefore = tavusDeploymentId.value
   checkingStatus.value = true
   checkedInVain.value = false
   await Promise.all([statusResource.reload(), reloadPublicSettings()])
   checkingStatus.value = false
+  if (mode !== tab.value) return
   checkedInVain.value =
     !statusResource.error.value && blocked.value === wasBlocked && tavusDeploymentId.value === liveBefore
   await restoreFocusIfDropped(
@@ -232,13 +235,9 @@ const tabProps = computed(() => {
  * confirmation ("Check deleted.") goes to the toast with its Undo. Talk also says while its chat would be lost.
  */
 const sharedListeners = {
-  used: () => {
-    notifyOtherTabs('ai')
-    void statusResource.reload()
-  },
+  used: statusResource.reload,
   reported: () => {
     reportRevision.value++
-    if (tab.value === 'ask' && route.query.report) syncQuery({ query: { ...route.query, report: undefined } })
     showToast(tab.value === 'ask' ? t('aiHelper.reportSentHere') : t('aiSafety.reportSent'))
   },
   toast: showToast,
@@ -249,7 +248,19 @@ const talkListeners = {
     chatting.value = unfinished
   },
 }
-const tabListeners = computed(() => (tab.value === 'talk' ? talkListeners : sharedListeners))
+const askListeners = {
+  ...sharedListeners,
+  reported: () => {
+    // A cached tab can finish reporting while the learner is reading another notification.
+    if (tab.value === 'ask' && route.query.report) syncQuery({ query: { ...route.query, report: undefined } })
+    sharedListeners.reported()
+  },
+}
+const tabListeners = computed(() => {
+  if (tab.value === 'talk') return talkListeners
+  if (tab.value === 'ask') return askListeners
+  return sharedListeners
+})
 
 const tabs = computed<RouteTab[]>(() =>
   Object.entries(TABS).map(([key, info]) => ({

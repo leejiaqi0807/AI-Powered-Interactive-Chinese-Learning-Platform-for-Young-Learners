@@ -164,8 +164,6 @@ const isAgain = computed(() => item.value !== null && position.value >= firstRet
 
 const answers: PracticeItemAnswer[] = []
 const tally = { answered: 0, revisionItems: 0, unsure: false }
-/** The answer whose check was sent but not confirmed; sending the same one again gets its receipt. */
-let unconfirmed: PracticeItemAnswer | null = null
 const answer = ref<string | null>(null)
 const typed = ref('')
 const check = shallowRef<(AnswerCheck & { audioFailed: boolean }) | null>(null)
@@ -230,15 +228,11 @@ async function submit(value: string | null, confidence: AnswerConfidence | null)
   const sent = { itemKey: current.key, answer: value, confidence, ...(skipAudio && { audioFailed: true }) }
   const focusAtSubmit = document.activeElement
   submittingConfidence.value = confidence
-  // run.check never rejects: a failure resolves to null and shows in run.error.
+  // Changing an unacknowledged answer abandons its receipt, even if the new check also fails.
+  if (run.unresolved.value && JSON.stringify(run.unresolved.value) !== JSON.stringify(sent)) tally.unsure = true
   const verdict = await run.check(sent)
   submittingConfidence.value = null
-  if (!verdict) {
-    if (run.outcomeUnknown.value) unconfirmed = sent
-    return
-  }
-  if (unconfirmed && JSON.stringify(unconfirmed) !== JSON.stringify(sent)) tally.unsure = true
-  unconfirmed = null
+  if (!verdict) return
   answer.value = value
   // Retrying playback after a skip cannot change the verdict.
   check.value = { ...verdict, audioFailed: skipAudio }

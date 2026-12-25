@@ -115,7 +115,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.email").value(email))
                 .andExpect(jsonPath("$.data.request").doesNotExist())
                 .andReturn());
-        Long id = supportRequestId(created.path("number").asInt());
+        int number = created.required("number").asInt();
+        Long id = supportRequestId(number);
         String adminToken = api.adminToken();
 
         JsonNode detail = api.data(mockMvc.perform(api.authGet(ADMIN + "/" + id, adminToken))
@@ -126,9 +127,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.messages[0].fromSupport").value(false))
                 .andExpect(jsonPath("$.data.messages[0].attachment.fileName").value("screen.png"))
                 .andReturn());
-        String attachmentPath = ADMIN + "/attachments/" + detail.path("messages").path(0).path("id").asLong();
-        int number = created.required("number").asInt();
         String file = "/attachments/" + detail.requiredAt("/messages/0/id").asLong();
+        String attachmentPath = ADMIN + file;
         String learnerPath = OWN + "/" + number + file;
         mockMvc.perform(api.authGet(OWN + "/" + number, token))
                 .andExpect(jsonPath("$.data.messages[0].hasScreenshot").value(true))
@@ -889,7 +889,9 @@ class SupportIntegrationTests extends ApiIntegrationTest {
             SimpleMailMessage mail = invocation.getArgument(0);
             if (mail.getSubject().startsWith("Re: #")) {
                 sending.countDown();
-                if (!release.await(15, TimeUnit.SECONDS)) throw new MailSendException("Timed out waiting for test");
+                if (!release.await(15, TimeUnit.SECONDS)) {
+                    throw new MailSendException("Timed out waiting for test");
+                }
             }
             return null;
         }).when(mailSender).send(any(SimpleMailMessage.class));
@@ -910,6 +912,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("ACCEPTED"));
         }
         assertThat(supportReplies(mailSender, email)).hasSize(1);
+        // The answer arrived after the manual close. It supersedes the unread "without a new reply" notice.
+        assertThat(notificationsOf(email)).extracting(Notification::getTitle).containsExactly("Support replied");
     }
 
     private MockMultipartHttpServletRequestBuilder newRequest(String token, String subject) {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminLearningPathMessages } from '@/plugins/adminLearningPathMessages'
 import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { practiceTypeMessages } from '@/plugins/practiceTypeMessages'
-import type { BadgeKey } from '@/types/learn'
+import { PRACTICE_TYPES } from '@/types/learn'
 
+import { isRecord } from './isRecord'
 import { BADGES } from './learnBadges'
 import { DIFFICULTY_KEYS, setStatusKey, SKILL_KEYS } from './learnLabels'
 
@@ -14,7 +14,7 @@ import { DIFFICULTY_KEYS, setStatusKey, SKILL_KEYS } from './learnLabels'
 function hasKey(bundle: Record<string, object>, namespace: string, fullKey: string): boolean {
   const [prefix, ...path] = fullKey.split('.')
   const message = (messages: object) =>
-    path.reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], messages)
+    path.reduce<unknown>((node, key) => (isRecord(node) ? node[key] : undefined), messages)
   return prefix === namespace && Object.values(bundle).every((messages) => typeof message(messages) === 'string')
 }
 
@@ -33,12 +33,12 @@ describe('Learn labels and badges', () => {
   })
 
   it('names every badge and its rule in every language', () => {
-    const badges = Object.keys(BADGES) as BadgeKey[]
+    const badges = Object.entries(BADGES)
     expect(badges).toHaveLength(8)
-    for (const badge of badges) {
-      expect(hasKey(learnBadgeMessages, 'badges', BADGES[badge].nameKey), badge).toBe(true)
-      expect(hasKey(learnBadgeMessages, 'badges', BADGES[badge].ruleKey), badge).toBe(true)
+    for (const [badge, rule] of badges) {
+      expect(hasKey(learnBadgeMessages, 'badges', rule.nameKey), badge).toBe(true)
+      expect(hasKey(learnBadgeMessages, 'badges', rule.ruleKey), badge).toBe(true)
     }
-    expect(new Set(badges.map((badge) => BADGES[badge].icon)).size).toBe(badges.length)
+    expect(new Set(badges.map(([, rule]) => rule.icon)).size).toBe(badges.length)
   })
 })

@@ -212,7 +212,7 @@ const locked = computed(() => run.locked.value || pending.value || hint.loading.
 const instruction = computed(() => {
   if (!selected.value) return t('practice.matchingHint')
   const count = MAX_TRIES - (misses.get(selected.value.key) ?? 0)
-  return t('practice.triesLeft', { word: selected.value.hanzi, count }, count)
+  return t('practice.triesLeft', { word: selected.value.hanzi, count })
 })
 
 const feedback = computed(() => {

@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
+import type { LevelCheckQuestionDetail, LevelCheckStep } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { useLocalSpeech } from './localSpeech'
 import {
@@ -11,6 +12,8 @@ import {
   expectFocusMode,
   expectLeaveStep,
   registerStudent,
+  requireFixture,
+  resultOf,
   sidebar,
   test,
 } from './support'
@@ -148,8 +151,7 @@ for (const action of ['confirm', 'skip'] as const) {
     await buildSetupDraft(page, 'TRAVEL')
     let submissions = 0
     await page.route(`**/api/v1/students/plan/${action}?*`, async (route) => {
-      const saved = await route.fetch()
-      expect(saved.status()).toBe(200)
+      await resultOf(route.fetch())
       submissions++
       await route.abort('connectionreset')
     })
@@ -358,26 +360,22 @@ test('an admin editing the current question lets the learner restart without sco
   await page.locator('[data-value="NOT_SURE"]').click()
   const issued = page.waitForResponse((response) => response.url().endsWith('/students/level-check/next'))
   await next.click()
-  const id = (await (await issued).json()).data.next.id
+  const question = await resultOf<LevelCheckStep>(issued)
+  const { id } = requireFixture(question.next, 'level check question')
   await expect(page.getByTestId('skip')).toBeVisible()
   const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const url = `${API_BASE_URL}/admin/learning-path/level-check-questions/${id}`
-  type LevelCheckQuestionDetail = { prompt: string; revision: string; answeredCount: number } & Record<string, unknown>
-  const readQuestion = async (): Promise<LevelCheckQuestionDetail> => {
-    const response = await request.get(url, { headers })
-    expect(response.ok()).toBe(true)
-    return (await response.json()).data
-  }
+  const readQuestion = () => resultOf<LevelCheckQuestionDetail>(request.get(url, { headers }))
   const original = await readQuestion()
-  const changePrompt = async (prompt: string, revision: string) => {
+  const changePrompt = (prompt: string, revision: string) => {
     const { hanzi, pinyin, audioText, skill, difficulty, level, status, options } = original
-    const changed = await request.put(url, {
-      headers,
-      params: { expectedRevision: revision },
-      data: { prompt, hanzi, pinyin, audioText, skill, difficulty, level, status, options },
-    })
-    expect(changed.ok()).toBe(true)
-    return (await changed.json()).data as LevelCheckQuestionDetail
+    return resultOf<LevelCheckQuestionDetail>(
+      request.put(url, {
+        headers,
+        params: { expectedRevision: revision },
+        data: { prompt, hanzi, pinyin, audioText, skill, difficulty, level, status, options },
+      }),
+    )
   }
   const revised = await changePrompt(original.prompt + ' (revised)', original.revision)
   try {
@@ -469,11 +467,11 @@ test('a learner who is unsure can reach the advanced band and open the recommend
   await expect(page.getByRole('list', { name: 'Answers' })).toBeVisible()
 })
 
-for (const [choice, label] of [
-  ['BEGINNER_1', 'HSK 1'],
-  ['BEGINNER_2', 'HSK 2'],
-  ['ELEMENTARY', 'HSK 3'],
-  ['INTERMEDIATE', 'HSK 4+'],
+for (const [choice, label, firstUnit, optionalReviews] of [
+  ['BEGINNER_1', 'HSK 1', 'Pinyin and tones', 0],
+  ['BEGINNER_2', 'HSK 2', 'Time and completed actions', 1],
+  ['ELEMENTARY', 'HSK 3', 'Getting around town', 2],
+  ['INTERMEDIATE', 'HSK 4+', 'Planning a team project', 3],
 ] as const) {
   test(`choosing ${label} goes directly to focus and saves that level without a check`, async ({ page }) => {
     const checks: string[] = []
@@ -493,18 +491,10 @@ for (const [choice, label] of [
     await next.click()
     await startMyPath(page)
     await page.goto('/student/learn')
-    const first = {
-      BEGINNER_1: 'Pinyin and tones',
-      BEGINNER_2: 'Time and completed actions',
-      ELEMENTARY: 'Getting around town',
-      INTERMEDIATE: 'Planning a team project',
-    }[choice]
-    await expect(page.locator('.learn-path-header')).toContainText(first)
-    await expect(page.getByTestId('optional-review')).toHaveCount(
-      { BEGINNER_1: 0, BEGINNER_2: 1, ELEMENTARY: 2, INTERMEDIATE: 3 }[choice],
-    )
+    await expect(page.locator('.learn-path-header')).toContainText(firstUnit)
+    await expect(page.getByTestId('optional-review')).toHaveCount(optionalReviews)
     await page.reload()
-    await expect(page.locator('.learn-path-header')).toContainText(first)
+    await expect(page.locator('.learn-path-header')).toContainText(firstUnit)
     await page.goto('/student/progress/plan')
     await expect(page.locator('.plan-stat-value').first()).toContainText(label)
     await expect(page.getByTestId('plan-stats')).toContainText('Self-selected level')
@@ -536,11 +526,11 @@ for (const [choice, label] of [
         await page.getByTestId('keep-level').click()
         await expect(page.getByTestId('plan-stats')).toContainText(label)
         await page.goto('/student/learn')
-        await expect(page.locator('.learn-path-header')).toContainText(first)
+        await expect(page.locator('.learn-path-header')).toContainText(firstUnit)
       } else {
         const learn = await page.context().newPage()
         await learn.goto('/student/learn')
-        await expect(learn.locator('.learn-path-header')).toContainText(first)
+        await expect(learn.locator('.learn-path-header')).toContainText(firstUnit)
         await page.getByTestId('apply-placement').click()
         await page.getByTestId('back-to-plan').click()
         await expect(page.getByTestId('plan-stats')).toContainText('Pre-HSK')

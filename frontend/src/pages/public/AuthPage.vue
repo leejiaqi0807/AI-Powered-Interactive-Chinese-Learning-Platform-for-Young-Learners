@@ -123,7 +123,9 @@ onOtherTabSignIn(async () => {
   const offered = route.query.reason === 'expired' ? auth.endedAccountId : null
   if (typed.value || auth.loading || (offered && offered !== auth.signedInElsewhere)) return
   await auth.bootstrap().catch(() => undefined)
-  if (!auth.isAuthenticated || isUnmounted()) return
+  // Restoring the shared session may take longer than starting a new form here.
+  if (isUnmounted() || typed.value || auth.loading || !auth.isAuthenticated) return
+  if (offered && offered !== auth.currentUser?.id) return
   const destination = signedInDestination(route.query.redirect, auth.roles)
   await openSessionDestination(router, destination, true).catch(() => undefined)
 })

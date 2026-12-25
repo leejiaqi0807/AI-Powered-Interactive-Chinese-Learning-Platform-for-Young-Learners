@@ -1,8 +1,8 @@
-import { computed, readonly, ref } from 'vue'
+import { computed, readonly, ref, watch } from 'vue'
 
 import { getAccessToken, getAuthSessionVersion } from '@/api/http'
 import { hintApi } from '@/api/learn'
-import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyOtherTabs, studyVersion } from '@/composables/useProgressRefresh'
 import type { HintMode, HintSettings } from '@/types/learn'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 
@@ -14,10 +14,12 @@ const activeSave = ref<symbol>()
 const saving = computed(() => activeSave.value !== undefined)
 let pending: Promise<void> | null = null
 let loadedForSession: number | null = null
+let requestedVersion: number | null = null
 
 /** Clears the cached hint settings so the next reader fetches fresh rules (e.g. after a level-check retake). */
 export function invalidateHintSettings(): void {
-  activeSave.value = undefined
+  // A level change can arrive during a mode save. Let the save finish before reloading the new rules.
+  requestedVersion = null
   settings.value = null
   failed.value = false
   pending = null
@@ -25,13 +27,15 @@ export function invalidateHintSettings(): void {
 
 function syncSession(session: number): void {
   if (session === loadedForSession) return
+  activeSave.value = undefined
   invalidateHintSettings()
   loadedForSession = session
 }
 
 function fetchSettings(targetSession: number, allowRetry = true): Promise<void> {
-  if (pending) return pending
-  loadedForSession = targetSession
+  syncSession(targetSession)
+  if (pending && requestedVersion === studyVersion.value) return pending
+  requestedVersion = studyVersion.value
   failed.value = false
   // Without settings no hint is offered; the next player to mount asks again.
   const request = hintApi
@@ -42,25 +46,26 @@ function fetchSettings(targetSession: number, allowRetry = true): Promise<void> 
       pending = null
       const current = getAuthSessionVersion()
       if (current === targetSession) {
-        if (loaded !== null) settings.value = loaded
-        else failed.value = true
-      } else if (settings.value === null && getAccessToken() !== null) {
-        // The active session changed during the read. Fetch its rules once.
-        if (allowRetry) await fetchSettings(current, false)
-        else failed.value = true
+        settings.value = loaded
+        failed.value = loaded === null
+        return
       }
+      // Drop any cached rules from the previous account. Retry only once for a new sign-in.
+      syncSession(current)
+      if (getAccessToken() === null) return
+      if (allowRetry) await fetchSettings(current, false)
+      else failed.value = true
     })
   pending = request
   return request
 }
 
 export function reloadHintSettings(): Promise<void> {
-  const current = getAuthSessionVersion()
-  syncSession(current)
-  return fetchSettings(current)
+  return fetchSettings(getAuthSessionVersion())
 }
 
 function rememberSettings(changed: HintSettings): void {
+  if (requestedVersion === null) return
   // A saved setting supersedes an earlier GET even if its response is still in flight.
   pending = null
   failed.value = false
@@ -89,7 +94,11 @@ async function saveMode(mode: HintMode): Promise<HintSettings | null> {
     notifyOtherTabs('study')
     return confirmed
   } finally {
-    if (activeSave.value === request) activeSave.value = undefined
+    if (activeSave.value === request) {
+      activeSave.value = undefined
+      // A different tab may have saved a newer preference while the response was on its way.
+      if (session === getAuthSessionVersion() && requestedVersion !== studyVersion.value) void reloadHintSettings()
+    }
   }
 }
 
@@ -101,10 +110,18 @@ async function saveMode(mode: HintMode): Promise<HintSettings | null> {
  * without them), sets `failed` for a page that says so, and tries again on the next use.
  */
 export function useHintSettings() {
-  const session = getAuthSessionVersion()
-  syncSession(session)
-  if (!settings.value) void fetchSettings(session)
-  onDataChange(['study', 'resume'], () => void reloadHintSettings())
+  watch(
+    studyVersion,
+    (version, previous) => {
+      const session = getAuthSessionVersion()
+      syncSession(session)
+      if (saving.value || (!pending && settings.value && requestedVersion === version)) return
+      // A new player must not offer an invalidated hint while it waits for the new rules.
+      if (previous === undefined) settings.value = null
+      void fetchSettings(session)
+    },
+    { immediate: true },
+  )
 
   return {
     settings: readonlySettings,

@@ -147,7 +147,7 @@ final class LearnQuestionGenerator {
      * earlier sounds and sentences it brings back.
      */
     private static List<Question> review(UnitSpec unit, LessonSpec review, List<UnitSpec> path) {
-        Pool taught = Pool.from(unit.lessons().stream().filter(lesson -> lesson.kind() == LearnLessonKind.LESSON).toList());
+        Pool taught = Pool.from(unit.regularLessons());
         List<Word> words = taught.words();
         List<Sentence> unitSentences = taught.sentences();
         List<Question> questions = new ArrayList<>();
@@ -189,53 +189,53 @@ final class LearnQuestionGenerator {
         return questions;
     }
 
-    /** Ten questions from every unit of the level: a word and a sentence per unit, then listening and pinyin. */
+    /** Eight questions spread over the level, then one listening question and one pinyin question. */
     private static List<Question> checkpoint(List<UnitSpec> path, int level) {
         List<UnitSpec> units = path.stream().filter(unit -> unit.level() == level).toList();
-        Pool levelPool = Pool.of(path.stream().filter(unit -> unit.level() <= level && unit.status() == PublishStatus.PUBLISHED).toList());
+        Pool levelPool = Pool.of(path.stream()
+                .filter(unit -> unit.level() <= level && unit.status() == PublishStatus.PUBLISHED)
+                .toList());
         List<Question> questions = new ArrayList<>();
-        List<List<LessonSpec>> lessonsByUnit = new ArrayList<>(units.size());
         for (UnitSpec unit : units) {
-            List<LessonSpec> lessons = unit.lessons().stream()
-                    .filter(lesson -> lesson.kind() == LearnLessonKind.LESSON)
-                    .toList();
-            lessonsByUnit.add(lessons);
-            Generator g = new Generator(Pool.of(List.of(unit)), levelPool, unit.number() * 7);
-            if (lessons.get(0).isPronunciation()) {
-                List<LessonSpec> picks = spread(lessons, 4);
-                LessonSpec pinyinStop = picks.get(2);
-                LessonSpec listenStop = picks.get(3);
-                questions.add(g.pinyin(pinyinStop.words().get(0)).about(unit));
-                questions.add(g.listenSound(listenStop.words().get(Math.min(1, listenStop.words().size() - 1))).about(unit));
-            } else {
-                List<Word> unitWords = lessons.get(0).words();
-                questions.add(g.meaning(unitWords.get(Math.min(1, unitWords.size() - 1))).about(unit));
-                Sentence sentence = lessons.stream()
-                        .filter(lesson -> !lesson.sentences().isEmpty())
-                        .findFirst()
-                        .orElseThrow()
-                        .sentences()
-                        .get(0);
-                questions.add(g.translateBuild(sentence).about(unit));
-                if (units.size() == 2) {
-                    questions.add(g.hanzi(lessons.get(1).words().get(2)).about(unit));
-                    questions.add(g.listenBuild(lessons.getLast().sentences().getLast()).about(unit));
-                }
+            for (Question question : checkpointForUnit(unit, levelPool, units.size() == 2)) {
+                questions.add(question.about(unit));
             }
         }
-        int secondIdx = Math.min(1, units.size() - 1);
-        int thirdIdx = Math.min(2, units.size() - 1);
-        UnitSpec second = units.get(secondIdx);
-        List<LessonSpec> secondLessons = lessonsByUnit.get(secondIdx);
-        UnitSpec third = units.get(thirdIdx);
-        List<LessonSpec> thirdLessons = lessonsByUnit.get(thirdIdx);
-        LessonSpec listenLesson = secondLessons.get(Math.min(1, secondLessons.size() - 1));
-        LessonSpec pinyinLesson = thirdLessons.get(Math.min(3, thirdLessons.size() - 1));
-        questions.add(new Generator(Pool.of(List.of(second)), levelPool, 11)
-                .listenChoose(listenLesson.words().get(0)).about(second));
-        questions.add(new Generator(Pool.of(List.of(third)), levelPool, 13)
-                .pinyin(pinyinLesson.words().get(Math.min(1, pinyinLesson.words().size() - 1))).about(third));
+
+        UnitSpec listening = atOrLast(units, 1);
+        LessonSpec listenLesson = atOrLast(listening.regularLessons(), 1);
+        questions.add(new Generator(Pool.of(List.of(listening)), levelPool, 11)
+                .listenChoose(listenLesson.words().getFirst()).about(listening));
+
+        UnitSpec pinyin = atOrLast(units, 2);
+        LessonSpec pinyinLesson = atOrLast(pinyin.regularLessons(), 3);
+        questions.add(new Generator(Pool.of(List.of(pinyin)), levelPool, 13)
+                .pinyin(atOrLast(pinyinLesson.words(), 1)).about(pinyin));
         return questions;
+    }
+
+    private static List<Question> checkpointForUnit(UnitSpec unit, Pool levelPool, boolean twoUnitLevel) {
+        Generator generator = new Generator(Pool.of(List.of(unit)), levelPool, unit.number() * 7);
+        List<LessonSpec> lessons = unit.regularLessons();
+        if (lessons.getFirst().isPronunciation()) {
+            List<LessonSpec> picks = spread(lessons, 4);
+            return List.of(generator.pinyin(picks.get(2).words().getFirst()),
+                    generator.listenSound(atOrLast(picks.get(3).words(), 1)));
+        }
+
+        Sentence firstSentence = lessons.stream().flatMap(lesson -> lesson.sentences().stream()).findFirst().orElseThrow();
+        List<Question> questions = new ArrayList<>();
+        questions.add(generator.meaning(atOrLast(lessons.getFirst().words(), 1)));
+        questions.add(generator.translateBuild(firstSentence));
+        if (twoUnitLevel) {
+            questions.add(generator.hanzi(lessons.get(1).words().get(2)));
+            questions.add(generator.listenBuild(lessons.getLast().sentences().getLast()));
+        }
+        return questions;
+    }
+
+    private static <T> T atOrLast(List<T> items, int index) {
+        return items.get(Math.min(index, items.size() - 1));
     }
 
     /** {@code count} items spread evenly over the list; the list repeats when it is shorter. */

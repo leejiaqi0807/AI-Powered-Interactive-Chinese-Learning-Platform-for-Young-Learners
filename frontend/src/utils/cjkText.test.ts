@@ -20,6 +20,14 @@ describe('splitCjkRuns', () => {
     ])
   })
 
+  it('keeps variation selectors with their glyph without pulling marks from the surrounding text', () => {
+    expect(splitCjkRuns('ni\u030c 中\uFE00𠀀\u{E0100}。 hao\u030c')).toEqual([
+      { text: 'ni\u030c ', cjk: false },
+      { text: '中\uFE00𠀀\u{E0100}。', cjk: true },
+      { text: ' hao\u030c', cjk: false },
+    ])
+  })
+
   it('keeps full-width punctuation inside the Chinese run', () => {
     expect(splitCjkRuns('A: 你好！我叫 Aina。')).toEqual([
       { text: 'A: ', cjk: false },

@@ -4,7 +4,7 @@
 
     <DataNotice :error="actionError" :error-title="t('adminSupport.noticeFailed')" />
 
-    <div class="admin-list-detail">
+    <div class="list-detail">
       <section class="panel admin-list" aria-labelledby="admin-support-queue-title">
         <h2 id="admin-support-queue-title" class="sr-only">{{ t('adminSupport.queueLabel') }}</h2>
         <div class="admin-support-find">
@@ -199,7 +199,7 @@
                     :disabled="actionBusy"
                     :aria-busy="pendingAction === 'publish'"
                     :data-testid="`admin-support-publish-${message.id}`"
-                    @click="changeRequest('publish', current.request.id, undefined, message.id)"
+                    @click="changeRequest(current.request.id, { action: 'publish', messageId: message.id })"
                   >
                     {{ t('adminSupport.publishReply') }}
                   </button>
@@ -228,12 +228,7 @@
           <p v-if="statusNote" class="admin-meta">{{ statusNote }}</p>
 
           <!-- A solved request takes no reply. -->
-          <form
-            v-if="current.request.status !== 'SOLVED'"
-            class="admin-section"
-            novalidate
-            @submit.prevent="trackSend(current.request.id, changeRequest('reply', current.request.id))"
-          >
+          <form v-if="current.request.status !== 'SOLVED'" class="admin-section" novalidate @submit.prevent="sendReply">
             <EmailPausedNotice
               v-if="replyPaused"
               id="support-email-paused"
@@ -268,7 +263,7 @@
                 :disabled="actionBusy"
                 :aria-busy="pendingAction === 'solve'"
                 data-testid="admin-support-solve"
-                @click="changeRequest('solve', current.request.id)"
+                @click="changeRequest(current.request.id, { action: 'solve' })"
               >
                 {{ t(reply.trim() ? 'adminSupport.solveWithoutSending' : 'adminSupport.markSolved') }}
               </button>
@@ -291,7 +286,7 @@
               :disabled="actionBusy"
               :aria-busy="pendingAction === 'reopen'"
               data-testid="admin-support-reopen"
-              @click="changeRequest('reopen', current.request.id)"
+              @click="changeRequest(current.request.id, { action: 'reopen' })"
             >
               {{ t('adminSupport.reopen') }}
             </button>
@@ -327,14 +322,14 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
-import { useQuerySync } from '@/composables/usePageNavigation'
+import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
-import { notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
-import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { useDeferredReload, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { adminSupportMessages } from '@/plugins/adminSupportMessages'
@@ -346,7 +341,8 @@ import {
   type SupportRequestSummary,
   type SupportStatus,
 } from '@/types/ops'
-import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime, formatFileSize, formatRelativeTime } from '@/utils/format'
 import { openFileDownload } from '@/utils/download'
@@ -392,9 +388,6 @@ const {
   restore: restoreSearch,
 } = useDebouncedSearch(firstQueryText(route.query.q))
 const queue = useResource(() => adminSupportApi.queue(status.value, page.value, PAGE_SIZE, keyword.value))
-// The sidebar's badge follows other tabs and a return after a while; the list and the open request beside it must not
-// lag behind.
-onDataChange(['progress', 'resume'], queue.reload, followOpenRequest)
 const queuePage = computed(() => queue.data.value?.requests ?? null)
 
 function statusQuery(): LocationQueryRaw {
@@ -479,21 +472,19 @@ watch(keyword, () => {
   void queue.clearAndReload()
   writeAddress()
 })
-watch(
-  () => queue.data.value,
-  (found) => {
-    if (!found || !lookingFor) return
-    const tab = SUPPORT_STATUSES.find((value) => found.counts[value] > 0)
-    if (lookingFor === 'tab' && tab && !found.counts[status.value]) {
-      lookingFor = 'request'
-      selectTab(tab)
-      return
-    }
-    lookingFor = null
-    const matches = found.requests.items
-    if (matches[0] && !matches.some((request) => request.id === selectedId.value)) void select(matches[0].id)
-  },
-)
+const followSearch = watch(queue.data, (found) => {
+  if (!found || !lookingFor) return
+  const tab = SUPPORT_STATUSES.find((value) => found.counts[value] > 0)
+  if (lookingFor === 'tab' && tab && !found.counts[status.value]) {
+    lookingFor = 'request'
+    selectTab(tab)
+    return
+  }
+  lookingFor = null
+  const matches = found.requests.items
+  if (matches[0] && !matches.some((request) => request.id === selectedId.value)) void select(matches[0].id)
+})
+pauseDuringNavigation(followSearch)
 
 /** "learner": the role a signed-in requester has. */
 function learnerLabel(): string {
@@ -516,22 +507,29 @@ function requestMeta(request: SupportRequestSummary): string {
   return meta.replaceAll(' · ', `${NO_BREAK_SPACE}· `)
 }
 
-// The selected request (`?request=<id>`).
-
-/** The reply being written; Send reply waits until there is one (Mark as solved needs none). */
-type SupportAction = 'reply' | 'publish' | 'solve' | 'reopen'
+// The selected request (`?request=<id>`). Only Undo can reopen a request that is no longer selected.
+type RequestChange =
+  | { action: 'reply'; body: string }
+  | { action: 'solve' }
+  | { action: 'publish'; messageId: number }
+  | { action: 'reopen'; undoVersion?: string }
+type SupportAction = RequestChange['action']
 const replyEditor = ref<HTMLTextAreaElement | null>(null)
-const replySubmissions = retryableSubmission()
+const replyAttempts = retryableSubmission<{ body: string; after?: number; updatedAt: string }>('session', {
+  keyOf: (request) => request.body,
+  resetOnError: (reason) => apiErrorStatus(reason) === 409,
+})
+
 function reuseReply(body: string) {
   if (selectedId.value === null) return
   // Reusing a recorded message starts a new delivery, even if its first acknowledgement was lost.
-  replySubmissions.reset(selectedId.value)
+  replyAttempts.reset(selectedId.value)
   reply.value = body
   replyEditor.value?.focus()
 }
 
 const pendingActions = reactive(new Map<number, SupportAction>())
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, captureSession } = useStaleGuard()
 let selectionVersion = 0
 
 const { selectedId, detail, select } = useSelectedRecord(
@@ -548,7 +546,16 @@ const { draft: reply, clearDraft, leaveDialog, trackSend } = useRecordDrafts('ad
 const pendingAction = computed<SupportAction | null>(() =>
   selectedId.value === null ? null : (pendingActions.get(selectedId.value) ?? null),
 )
-const actionBusy = computed(() => pendingAction.value !== null || detail.pending.value)
+const changingRequest = computed(() => pendingAction.value !== null)
+const actionBusy = computed(() => changingRequest.value || detail.pending.value)
+// An automatic read must not advance the version being answered, even if typing starts during the read.
+const refreshDetail = useDeferredReload(
+  detail,
+  computed(() => changingRequest.value || Boolean(reply.value.trim())),
+)
+onDataChange(['progress', 'resume'], queue.reload, () => {
+  if (selectedId.value !== null) refreshDetail()
+})
 const messages = computed(() =>
   (current.value?.messages ?? []).map((message) => ({
     ...message,
@@ -560,31 +567,28 @@ const messages = computed(() =>
   })),
 )
 
-// The requester or another admin can change a request after the queue was read: its row follows what the request says.
-// Synchronous, so a change made here, which reads the queue itself, is still pending.
+/** Queue and detail can arrive in either order. Date.parse drops the server's sub-millisecond precision. */
+function isNewerVersion(candidate: string, loaded: string): boolean {
+  const difference = Date.parse(candidate) - Date.parse(loaded)
+  if (difference !== 0) return difference > 0
+  const fraction = (time: string) => Number(time.match(/\.\d+/)?.[0] ?? 0)
+  return fraction(candidate) > fraction(loaded)
+}
+
+// A repeated response with the same versions must not make the two reads trigger one another.
+const listed = computed(() => requests.value.find((request) => request.id === selectedId.value))
 watch(
-  current,
-  (loaded) => {
-    const row = requests.value.find((request) => request.id === loaded?.request.id)
-    if (loaded && row && row.status !== loaded.request.status && !pendingActions.has(row.id)) void queue.reload()
+  [() => listed.value?.updatedAt, () => current.value?.request.updatedAt],
+  ([queued, opened]) => {
+    const row = listed.value
+    const loaded = current.value?.request
+    if (!queued || !opened || !row || row.id !== loaded?.id) return
+    if (isNewerVersion(queued, opened)) refreshDetail()
+    else if (row.status !== loaded.status && !changingRequest.value) void queue.reload()
   },
+  // A local status change refreshes its own queue. Check while its action is still pending.
   { flush: 'sync' },
 )
-
-// And the other way round: a follow-up the queue shows belongs in the open conversation too.
-watch(requests, (rows) => {
-  const row = rows.find((request) => request.id === selectedId.value)
-  const loaded = current.value?.request
-  if (row && loaded?.id === row.id && Date.parse(row.updatedAt) > Date.parse(loaded.updatedAt)) followOpenRequest()
-})
-
-/**
- * Keep the version being answered until the admin refreshes or sends: the server refuses a reply that has not seen the
- * latest message, and must not be told that it has.
- */
-function followOpenRequest(): void {
-  if (!reply.value.trim()) refreshOpenRequest()
-}
 
 const refreshButton = ref<HTMLButtonElement | null>(null)
 
@@ -666,8 +670,25 @@ function authorLabel(message: SupportMessage): string {
 
 // Reply, solve, attachments.
 
-function reconcileStateDrift(targetId: number, httpStatus: number | null): void {
-  if (httpStatus === 404 && queue.data.value) {
+// Discard a deleted record immediately, but don't change the address while the admin is navigating away.
+const removedSelection = ref<number | null>(null)
+const clearSelection = watch(removedSelection, (id) => {
+  if (id === null) return
+  removedSelection.value = null
+  if (selectedId.value !== id) return
+  preserveErrorOnSelectionChange = true
+  void select(null)
+})
+pauseDuringNavigation(clearSelection)
+
+function reconcileStateDrift(targetId: number, reason: unknown): void {
+  // A missing reply still leaves the request and its unsent draft intact.
+  const removed = apiErrorStatus(reason) === 404 && !hasServerMessage(reason, SERVER_MESSAGE.REPLY_NOT_FOUND)
+  if (removed) {
+    clearDraft(targetId)
+    replyAttempts.reset(targetId)
+  }
+  if (removed && queue.data.value) {
     queue.data.value = {
       ...queue.data.value,
       requests: {
@@ -678,11 +699,9 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
   }
   void queue.reload()
   if (selectedId.value !== targetId) return
-  if (httpStatus === 404) {
-    preserveErrorOnSelectionChange = true
-    clearDraft(targetId)
-    replySubmissions.reset(targetId)
-    void select(null)
+  if (removed) {
+    detail.replace(null)
+    removedSelection.value = targetId
   } else {
     void detail.reload()
   }
@@ -690,112 +709,134 @@ function reconcileStateDrift(targetId: number, httpStatus: number | null): void 
 
 // The requester can delete the account, and with it the request, while it is open here.
 watch(detail.errorStatus, (status) => {
-  if (status !== 404 || !current.value) return
+  const id = selectedId.value
+  if (status !== 404 || id === null || (!current.value && !reply.value)) return
   actionFailure.value = { reason: detail.errorReason.value }
-  reconcileStateDrift(current.value.request.id, status)
+  reconcileStateDrift(id, detail.errorReason.value)
 })
 
 const lastMessageId = computed(() => current.value?.messages.at(-1)?.id)
 /** Marking as solved has a toast of its own, with Undo. */
 const ACTION_TOASTS = { reply: 'replyRecorded', publish: 'replyPublished', reopen: 'reopenedToast' } as const
 
+function sendReply(): void {
+  const id = selectedId.value
+  const body = reply.value.trim()
+  if (id === null || !body || replyPaused.value) return
+  void trackSend(id, changeRequest(id, { action: 'reply', body }))
+}
+
+interface ChangeReceipt {
+  updated: SupportRequestDetail
+  outcome: 'saved' | 'readBack' | 'undelivered'
+}
+
+async function submitChange(
+  id: number,
+  change: RequestChange,
+  expectedUpdatedAt: string,
+  isStale: () => boolean,
+): Promise<ChangeReceipt> {
+  if (change.action === 'publish') {
+    return { updated: await adminSupportApi.publishReply(id, change.messageId), outcome: 'saved' }
+  }
+  if (change.action !== 'reply') return updateStatus(id, change.action, expectedUpdatedAt, isStale)
+
+  // The server checks this cursor under lock. A new staff reply follows it directly, even when
+  // more messages arrive while the mail server is responding.
+  return replyAttempts.send(
+    { body: change.body, after: lastMessageId.value, updatedAt: expectedUpdatedAt },
+    async (key, { body, after, updatedAt }) => {
+      const updated = await adminSupportApi.reply(id, body, key, after, updatedAt)
+      const sent = updated.messages.find((message) => message.id > (after ?? 0))
+      return { updated, outcome: sent?.deliveryStatus === 'UNCONFIRMED' ? 'undelivered' : 'saved' }
+    },
+    id,
+  )
+}
+
 /** True once it is done. A reply that the server has but could not deliver still needs the admin. */
-async function changeRequest(
-  action: SupportAction,
-  targetId: number,
-  undoVersion?: string,
-  messageId?: number,
-): Promise<boolean> {
+async function changeRequest(targetId: number, change: RequestChange): Promise<boolean> {
+  const { action } = change
+  const undoVersion = action === 'reopen' ? change.undoVersion : undefined
   const expectedUpdatedAt = undoVersion ?? current.value?.request.updatedAt
   if (!expectedUpdatedAt || (!undoVersion && current.value?.request.id !== targetId)) return false
-  const body = action === 'reply' ? reply.value.trim() : ''
-  if (selectedId.value === targetId && detail.pending.value) return false
-  if (pendingActions.has(targetId) || (action === 'reply' && (!body || replyPaused.value))) return false
-  const hadDetailFocus = Boolean(detailRef.value?.contains(document.activeElement))
-  const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  if (pendingActions.has(targetId) || (selectedId.value === targetId && detail.pending.value)) return false
+  const trigger =
+    document.activeElement instanceof HTMLElement && detailRef.value?.contains(document.activeElement)
+      ? document.activeElement
+      : null
   hideToast()
   const version = selectionVersion
-  const authSession = getAuthSessionVersion()
+  const { session, isStale } = captureSession()
+  const sameSelection = () => selectedId.value === targetId && version === selectionVersion
+  const refreshCounts = () => notifyDataChanged('progress', session, { current: !isStale() })
   const number = [current.value?.request, ...requests.value].find((request) => request?.id === targetId)?.number
   pendingActions.set(targetId, action)
   preserveErrorOnSelectionChange = false
   if (selectedId.value === targetId || action === 'reopen') actionFailure.value = null
   let changed = false
   try {
-    const { updated, acknowledged } =
-      action === 'reply'
-        ? {
-            updated: await replySubmissions.send(
-              body,
-              (key) => adminSupportApi.reply(targetId, body, key, lastMessageId.value, expectedUpdatedAt),
-              targetId,
-            ),
-            acknowledged: true,
-          }
-        : action === 'publish'
-          ? { updated: await adminSupportApi.publishReply(targetId, messageId!), acknowledged: true }
-          : await updateStatus(targetId, action, authSession, expectedUpdatedAt)
-    changed = action !== 'reply' || !undelivered(updated)
+    const receipt = await submitChange(targetId, change, expectedUpdatedAt, isStale)
+    changed = receipt.outcome !== 'undelivered'
     // The sidebar badge counts outlive this page: they catch up even when the admin has already moved on.
-    if (authSession !== getAuthSessionVersion()) return changed
-    notifyProgressChanged()
-    if (isUnmounted()) return changed
+    refreshCounts()
+    if (isStale()) return changed
     // A reopened thread may already include messages sent after this receipt.
     if (selectedId.value === targetId && version !== selectionVersion) {
       void detail.reload()
     } else {
-      if (selectedId.value === targetId) detail.replace(updated)
-      announce(action, updated, acknowledged, Boolean(undoVersion))
+      if (selectedId.value === targetId) detail.replace(receipt.updated)
+      announce(action, receipt, Boolean(undoVersion))
     }
     void queue.reload()
     if (action === 'reply' || action === 'solve') clearDraft(targetId)
-    if (action === 'solve') replySubmissions.reset(targetId)
+    if (action === 'solve') replyAttempts.reset(targetId)
   } catch (failure) {
     const httpStatus = apiErrorStatus(failure)
     const stateDrift = httpStatus === 400 || httpStatus === 404 || httpStatus === 409
-    if (authSession !== getAuthSessionVersion()) return changed
-    if (stateDrift) notifyProgressChanged()
-    if (isUnmounted()) return changed
-    if (version === selectionVersion && (selectedId.value === targetId || action === 'reopen')) {
+    if (stateDrift || isWriteOutcomeUnknown(failure)) refreshCounts()
+    if (isStale()) return changed
+    if (sameSelection() || (action === 'reopen' && version === selectionVersion)) {
       actionFailure.value = { reason: failure, fallback: () => t(`adminSupport.${action}Failed`) }
     } else if (number !== undefined) {
       // The request is no longer on screen: name it, or its requester would go on waiting without anyone knowing.
       const reason = resolveApiError(failure, t(`adminSupport.${action}Failed`))
       showToast({ text: t('adminSupport.failedElsewhere', { number, reason }), tone: 'error' })
     }
-    if (stateDrift) reconcileStateDrift(targetId, httpStatus)
+    if (stateDrift) reconcileStateDrift(targetId, failure)
   } finally {
     pendingActions.delete(targetId)
   }
-  if (!isUnmounted() && hadDetailFocus && selectedId.value === targetId && version === selectionVersion) {
+  if (trigger && sameSelection()) {
     await restoreFocusIfDropped(
-      () =>
-        (trigger?.isConnected && !trigger.hasAttribute('disabled') ? trigger : null) ??
-        detailRef.value?.querySelector<HTMLElement>(
-          '[data-testid="admin-support-reopen"]:not(:disabled), #admin-support-reply:not(:disabled)',
-        ) ??
-        detailRef.value,
-      () => !isUnmounted() && selectedId.value === targetId && version === selectionVersion,
+      () => requestFocusTarget(trigger),
+      () => !isStale() && sameSelection(),
       { preventScroll: true },
     )
   }
   return changed
 }
 
-function undelivered({ messages }: SupportRequestDetail): boolean {
-  return messages.at(-1)?.deliveryStatus === 'UNCONFIRMED'
+function requestFocusTarget(trigger: HTMLElement) {
+  if (trigger.isConnected && !trigger.hasAttribute('disabled')) return trigger
+  return (
+    detailRef.value?.querySelector<HTMLElement>(
+      '[data-testid="admin-support-reopen"]:not(:disabled), #admin-support-reply:not(:disabled)',
+    ) ?? detailRef.value
+  )
 }
 
 /** Says what an action did, by the request's number: the admin may have opened another one while it was sent. */
-function announce(action: SupportAction, updated: SupportRequestDetail, acknowledged: boolean, undo: boolean): void {
+function announce(action: SupportAction, { updated, outcome }: ChangeReceipt, undo: boolean): void {
   const { id, number, status, closedBy, updatedAt } = updated.request
   if (action === 'solve') {
-    if (!acknowledged || status !== 'SOLVED' || closedBy !== 'SUPPORT') return
+    if (outcome !== 'saved' || status !== 'SOLVED' || closedBy !== 'SUPPORT') return
     showToast(t('adminSupport.solvedToast', { number }), {
       label: t('common.undo'),
-      run: () => void changeRequest('reopen', id, updatedAt),
+      run: () => void changeRequest(id, { action: 'reopen', undoVersion: updatedAt }),
     })
-  } else if (action === 'reply' && selectedId.value !== id && undelivered(updated)) {
+  } else if (selectedId.value !== id && outcome === 'undelivered') {
     // Its status stands under the message, but that request is no longer on screen.
     showToast({ text: t('adminSupport.replyUnconfirmed', { number }), tone: 'error' })
   } else if (!undo) {
@@ -803,38 +844,39 @@ function announce(action: SupportAction, updated: SupportRequestDetail, acknowle
   }
 }
 
-async function updateStatus(id: number, action: 'solve' | 'reopen', session: number, expectedUpdatedAt: string) {
+async function updateStatus(
+  id: number,
+  action: 'solve' | 'reopen',
+  expectedUpdatedAt: string,
+  isStale: () => boolean,
+): Promise<ChangeReceipt> {
   try {
     const updated =
       action === 'solve'
         ? await adminSupportApi.solve(id, lastMessageId.value, expectedUpdatedAt)
         : await adminSupportApi.reopen(id, expectedUpdatedAt)
-    return { updated, acknowledged: true }
+    return { updated, outcome: 'saved' }
   } catch (failure) {
-    if (!isWriteOutcomeUnknown(failure) || session !== getAuthSessionVersion()) throw failure
+    if (!isWriteOutcomeUnknown(failure) || isStale()) throw failure
     const version = selectionVersion
-    const latest = await adminSupportApi.get(id).catch(() => null)
-    if (!latest || session !== getAuthSessionVersion()) throw failure
+    const latest = await adminSupportApi.get(id).catch((reason: unknown) => {
+      throw apiErrorStatus(reason) === 404 ? reason : failure
+    })
+    if (isStale()) throw failure
     const request = latest.request
     const applied =
       action === 'solve' ? request.status === 'SOLVED' && request.closedBy === 'SUPPORT' : request.status !== 'SOLVED'
-    if (!applied) {
-      // A new message may have changed the version without changing the status.
-      const previous = current.value?.request
-      if (
-        !isUnmounted() &&
-        selectedId.value === id &&
-        (previous?.status !== request.status || previous.updatedAt !== request.updatedAt)
-      ) {
-        if (version === selectionVersion) detail.replace(latest)
-        else void detail.reload()
-        void queue.reload()
-        notifyProgressChanged()
-      }
-      throw failure
-    }
     // A readback confirms the status, but another staff member may have made that change.
-    return { updated: latest, acknowledged: false }
+    if (applied) return { updated: latest, outcome: 'readBack' }
+
+    // A new message may have changed the version without changing the status.
+    const previous = current.value?.request
+    if (selectedId.value === id && (previous?.status !== request.status || previous.updatedAt !== request.updatedAt)) {
+      if (version === selectionVersion) detail.replace(latest)
+      else void detail.reload()
+      void queue.reload()
+    }
+    throw failure
   }
 }
 

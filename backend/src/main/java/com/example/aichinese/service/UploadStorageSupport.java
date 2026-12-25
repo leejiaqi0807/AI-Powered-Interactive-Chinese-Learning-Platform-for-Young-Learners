@@ -229,7 +229,10 @@ final class UploadStorageSupport {
             }
         }
         if (!paths.isEmpty()) {
-            AfterCommit.run(() -> paths.forEach(UploadStorageSupport::deleteQuietly));
+            // A stale metadata row must not remove a directory or a link in place of the original file.
+            AfterCommit.run(() -> paths.stream()
+                    .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    .forEach(UploadStorageSupport::deleteQuietly));
         }
     }
 
@@ -295,10 +298,12 @@ final class UploadStorageSupport {
                 .orElseThrow(() -> new ResponseStatusException(invalidStatus, invalidMessage));
     }
 
-    private static Optional<Path> tryResolveManagedPath(Path baseDirectory, String storedFileName) {
+    private static Optional<Path> tryResolveManagedPath(Path baseDirectory, String name) {
+        // Stored names are generated. Trimming or accepting a trailing dot could identify a different file.
+        if (!name.equals(name.strip()) || name.endsWith(".")) {
+            return Optional.empty();
+        }
         try {
-            // Managed uploads are stored directly in this directory under a generated filename.
-            String name = storedFileName.strip();
             Path target = baseDirectory.resolve(name).normalize();
             if (baseDirectory.equals(target.getParent()) && target.getFileName().toString().equals(name)) {
                 return Optional.of(target);

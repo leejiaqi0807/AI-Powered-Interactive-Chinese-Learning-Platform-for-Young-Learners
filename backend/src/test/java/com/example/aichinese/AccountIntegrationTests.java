@@ -480,9 +480,11 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         Long userId = user(first).getId();
         String profile = "/api/v1/users/me/profile";
         mockMvc.perform(api.jsonPut(profile, token, Map.of("displayName", "Suriani Tan"))).andExpect(status().isOk());
+        // The default database collation treats these two names as equal. Both spellings occur in the text.
+        mockMvc.perform(api.jsonPut(profile, token, Map.of("displayName", "Súriani Tan"))).andExpect(status().isOk());
         Long reportId = api.id(mockMvc.perform(api.jsonPost("/api/v1/ai/reports", token, Map.of(
                         "featureKey", "HINT", "reasonCategory", "UNCLEAR_EXPLANATION",
-                        "aiResponseSnapshot", "Suriani Tan buys tea. Tanned.")))
+                        "aiResponseSnapshot", "Suriani Tan (Súriani Tan) buys tea. Tanned.")))
                 .andExpect(status().isOk()).andReturn());
         String detail = "/api/v1/admin/ai/reports/" + reportId;
         mockMvc.perform(api.jsonPost(detail + "/review", api.adminToken(), Map.of(
@@ -490,11 +492,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPut(profile, token, Map.of("displayName", "Su"))).andExpect(status().isOk());
         if (firstConfirmed) {
-            String confirmation = SecureTokens.newHexToken();
-            assertThat(jdbc.update("update email_confirmation_tokens set token_hash = ? where user_id = ? and used_at is null",
-                    SecureTokens.sha256Hex(confirmation), userId)).isOne();
-            mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-signup-email", null, Map.of("token", confirmation))
-                    .with(fromNewClient())).andExpect(status().isOk());
+            confirmSignup(userId);
         }
         Long fromFirst = visitorRequest(first, "Suriani Tan here, I cannot sign in");
         token = changeEmail(token, userId, second);
@@ -508,10 +506,72 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         assertThat(supportRequestRepository.findById(fromSecond)).isEmpty();
         assertThat(supportRequestRepository.findById(fromSomebodyElse)).isPresent();
         mockMvc.perform(api.authGet(detail, api.adminToken())).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("… buys tea. Tanned."))
+                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("… (…) buys tea. Tanned."))
                 .andExpect(jsonPath("$.data.reviewerNote").value("Wrote to …"));
         assertThat(auditEntriesAbout("User", userId)).isNotEmpty()
-                .noneMatch(entry -> mentions(auditText(entry), "Suriani Tan", "former-"));
+                .allSatisfy(entry -> assertThat(auditText(entry)).doesNotContain("Suriani Tan", "Súriani Tan", "former-"));
+    }
+
+    @Test
+    void aVerificationPredatingTheAuditHistoryIsRetainedBeforeReleasingTheAddress() throws Exception {
+        String first = uniqueEmail("legacy-owner");
+        String next = uniqueEmail("new-address");
+        String token = api.registerStudent(first);
+        User owner = user(first);
+        owner.setEmailVerifiedAt(LocalDateTime.now());
+        userRepository.save(owner);
+        LocalDateTime verifiedAt = user(first).getEmailVerifiedAt();
+        assertThat(auditLogRepository.findConfirmedAddresses(owner.getId())).isEmpty();
+
+        Long owned = visitorRequest(first, "Before the change");
+        token = changeEmail(token, owner.getId(), next);
+        Long later = visitorRequest(first, "After the change");
+        mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", next))).andExpect(status().isOk());
+
+        assertThat(supportRequestRepository.findById(owned)).isEmpty();
+        assertThat(supportRequestRepository.findById(later)).isPresent();
+        assertThat(auditEntriesAbout("User", owner.getId()))
+                .filteredOn(AuditLog::getActionType, "EMAIL_CONFIRMED").extracting(AuditLog::getCreatedAt)
+                .containsExactly(verifiedAt);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void deletingTheNextOwnerDoesNotRemoveThePreviousOwnersVisitorRequests(boolean stillCurrent) throws Exception {
+        String shared = uniqueEmail("reassigned");
+        String first = api.registerStudent(shared);
+        Long previousOwner = user(shared).getId();
+        confirmSignup(previousOwner);
+        Long original = visitorRequest(shared, "My first account");
+        String movedTo = uniqueEmail("previous-owner");
+        first = changeEmail(first, previousOwner, movedTo);
+
+        // Public Help is available before sign-up. Both of these belong to the new owner.
+        Long beforeSignup = visitorRequest(shared, "Please help me register");
+        String second = api.registerStudent(shared);
+        Long nextOwner = user(shared).getId();
+        confirmSignup(nextOwner);
+        Long afterSignup = visitorRequest(shared, "My new account");
+        String currentEmail = stillCurrent ? shared : uniqueEmail("next-owner");
+        if (!stillCurrent) {
+            second = changeEmail(second, nextOwner, currentEmail);
+        }
+
+        mockMvc.perform(api.jsonPost(DELETE, second, Map.of("confirmEmail", currentEmail))).andExpect(status().isOk());
+        assertThat(supportRequestRepository.findById(beforeSignup)).isEmpty();
+        assertThat(supportRequestRepository.findById(afterSignup)).isEmpty();
+        assertThat(supportRequestRepository.findById(original)).isPresent();
+
+        mockMvc.perform(api.jsonPost(DELETE, first, Map.of("confirmEmail", movedTo))).andExpect(status().isOk());
+        assertThat(supportRequestRepository.findById(original)).isEmpty();
+    }
+
+    private void confirmSignup(Long userId) throws Exception {
+        String confirmation = SecureTokens.newHexToken();
+        assertThat(jdbc.update("update email_confirmation_tokens set token_hash = ? where user_id = ? and used_at is null",
+                SecureTokens.sha256Hex(confirmation), userId)).isOne();
+        mockMvc.perform(api.jsonPost("/api/v1/auth/confirm-signup-email", null, Map.of("token", confirmation))
+                .with(fromNewClient())).andExpect(status().isOk());
     }
 
     /** Opens the link mailed to {@code newEmail}, which signs every session out, and signs in with it. */

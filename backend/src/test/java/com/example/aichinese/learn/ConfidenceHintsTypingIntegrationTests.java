@@ -146,25 +146,40 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.luckyGuesses").value(1));
     }
 
-    /** Progress says "Hints in the last 7 days": a lesson's hints count, though no practice activity leads then. */
     @Test
-    void lessonHintsCountInWeeklyProgressInsights() throws Exception {
-        String token = api.registerStudent(uniqueEmail("lesson-insights"));
+    void weeklyHintLeaderCountsUnansweredItemsAndKeepsTiesWithLessonsUnlabelled() throws Exception {
+        String token = api.registerStudent(uniqueEmail("hint-leader"));
         var lesson = learnLessonRepository.findPathInOrder().getFirst();
         String path = "/api/v1/students/learn/lessons/" + lesson.getId();
         JsonNode run = api.data(mockMvc.perform(api.authGet(path, token)).andReturn());
-        mockMvc.perform(api.jsonPost(path + "/hint", token, Map.of("questionId", run.path("questions").get(0).path("id").asLong(),
-                        "runStartedAt", run.path("runStartedAt").asText(), "runSignature", run.path("runSignature").asText())))
-                .andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(path + "/hint", token, HintRules.questionHint(
+                run.required("questions").get(0).required("id").asLong(), run))).andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.hintsUsed").value(1))
                 .andExpect(jsonPath("$.data.mostHintsIn").doesNotExist());
+
+        var listening = practiceSet(PracticeType.LISTENING, "At the Café");
+        List<PracticeCatalog.Item> items = practiceCatalog.content(listening).items();
+        String set = LISTENING + listening.getId();
+        JsonNode questions = api.data(mockMvc.perform(api.authGet(set, token)).andReturn());
+        mockMvc.perform(api.jsonPost(set + "/hint", token, practiceHint(items.get(0), questions)))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
+                .andExpect(jsonPath("$.data.hintsUsed").value(2))
+                .andExpect(jsonPath("$.data.mostHintsIn").doesNotExist());
+
+        mockMvc.perform(api.jsonPost(set + "/hint", token, practiceHint(items.get(1), questions)))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
+                .andExpect(jsonPath("$.data.hintsUsed").value(3))
+                .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
     }
 
     /** Tracing hints (which never call /check) are included in weekly hintsUsed and mostHintsIn. */
     @Test
     void tracingHintsCountInWeeklyProgressInsights() throws Exception {
-        String tracingToken = api.registerStudent(uniqueEmail("tracing-insights"));
+        String email = uniqueEmail("tracing-insights");
+        String tracingToken = api.registerStudent(email);
         PracticeActivityContent tracing = practiceSet(PracticeType.TRACING, "Write 中文");
         PracticeCatalog.Item tracingItem = practiceCatalog.content(tracing).items().getFirst();
         String tracingPath = "/api/v1/students/practice/tracing/sets/" + tracing.getId();
@@ -175,6 +190,37 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.hintsUsed").value(1))
                 .andExpect(jsonPath("$.data.mostHintsIn").value("TRACING"));
+
+        // One hint each. Keep the same alphabetical tie-break before and after an answer.
+        var listening = practiceSet(PracticeType.LISTENING, "At the Café");
+        var item = practiceCatalog.content(listening).items().getFirst();
+        String path = LISTENING + listening.getId();
+        JsonNode run = api.data(mockMvc.perform(api.authGet(path, tracingToken)).andReturn());
+        mockMvc.perform(api.jsonPost(path + "/hint", tracingToken, practiceHint(item, run))).andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", tracingToken))
+                .andExpect(jsonPath("$.data.hintsUsed").value(2))
+                .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
+
+        // A hint opened before the seven-day window still counts when the answer is checked this week.
+        assertThat(jdbc.update("""
+                update served_hints set created_at = created_at - interval 8 day
+                where student_id = ? and item_ref like 'PRACTICE#LISTENING#%'
+                """, studentProfile(email).getId())).isEqualTo(1);
+        mockMvc.perform(api.jsonPost(path + "/check", tracingToken, answer(item, item.gradable().answer(), "SURE")))
+                .andExpect(jsonPath("$.data.effectiveConfidence").value("GUESS"));
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", tracingToken))
+                .andExpect(jsonPath("$.data.hintsUsed").value(2))
+                .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
+
+        // A new hint for the same item is a separate event. Checking the retry cannot count it twice.
+        mockMvc.perform(api.jsonPost(path + "/hint", tracingToken, practiceHint(item, run))).andExpect(status().isOk());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", tracingToken))
+                .andExpect(jsonPath("$.data.hintsUsed").value(3));
+        mockMvc.perform(api.jsonPost(path + "/check", tracingToken, answer(item, item.gradable().answer(), "SURE")))
+                .andExpect(jsonPath("$.data.effectiveConfidence").value("GUESS"));
+        mockMvc.perform(api.authGet("/api/v1/students/progress/answers", tracingToken))
+                .andExpect(jsonPath("$.data.hintsUsed").value(3))
+                .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
     }
 
     @Test

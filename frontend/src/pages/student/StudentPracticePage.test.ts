@@ -2,25 +2,34 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RouterView } from 'vue-router'
 
+import type { practiceApi, revisionApi, xpApi } from '@/api/learn'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 
 import { apiStatusError, buttonNamed, canUnload, deferred, pageOf, rateFlashcard } from '@/test/helpers'
 import { mountAtRoute, testRouter } from '@/test/routes'
-import { answerCheck, flashcardSet, practiceItem, practiceResult, today, xpResult } from '@/test/learnFixtures'
+import {
+  answerCheck,
+  flashcardSet,
+  hintSettings,
+  practiceItem,
+  practiceResult,
+  today,
+  xpResult,
+} from '@/test/learnFixtures'
 import type { RevisionList, RevisionItem, PracticeSet, PracticeSetSummary } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
-  sets: vi.fn(),
-  set: vi.fn(),
-  check: vi.fn(),
-  complete: vi.fn(),
-  today: vi.fn(),
-  revisionList: vi.fn(),
+  sets: vi.fn<typeof practiceApi.sets>(),
+  set: vi.fn<typeof practiceApi.set>(),
+  check: vi.fn<typeof practiceApi.check>(),
+  complete: vi.fn<typeof practiceApi.complete>(),
+  today: vi.fn<typeof xpApi.today>(),
+  revisionList: vi.fn<typeof revisionApi.list>(),
 }))
 
 vi.mock('@/api/learn', () => ({
   practiceApi: { sets: api.sets, set: api.set, check: api.check, complete: api.complete },
-  hintApi: { settings: async () => ({ mode: 'OFF', tier: 'HSK1', delaySeconds: 15, perSet: 0 }) },
+  hintApi: { settings: async () => hintSettings({ mode: 'OFF' }) },
   xpApi: { today: api.today },
   revisionApi: { list: api.revisionList },
 }))
@@ -338,6 +347,28 @@ describe('StudentPracticePage', () => {
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/student/practice/listening')
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Correct!')
+  })
+
+  it.each(['missed', 'lost'])('refreshes Revision after switching tabs with a pending answer (%s)', async (outcome) => {
+    api.sets.mockResolvedValue([summary(8, 'At the Café')])
+    api.set.mockResolvedValue(foodListening())
+    const checking = deferred<ReturnType<typeof answerCheck>>()
+    api.check.mockReturnValue(checking.promise)
+    const { wrapper, router } = await mountAt('/student/practice/listening')
+    await wrapper.get('[data-testid="option-0"]').trigger('click')
+    await wrapper.get('[data-testid="answer-sure"]').trigger('click')
+    await router.push('/student/practice/revision')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Nothing to review yet')
+
+    api.revisionList.mockResolvedValue({ page: pageOf([], 0, 1, 6), all: 1, learn: 0, practice: 1 })
+    if (outcome === 'lost') checking.reject(new Error('Lost check response'))
+    else checking.resolve(answerCheck({ correct: false, correctAnswer: '面条' }))
+    await flushPromises()
+    expect(api.revisionList).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="start-review"]').text()).toBe('Start review')
+    expect(api.check).toHaveBeenCalledOnce()
   })
 
   it('practises a set again only once it is read again, as a new run on the fresh copy', async () => {
@@ -683,6 +714,26 @@ describe('StudentPracticePage', () => {
     expect(api.check.mock.calls[1]).toEqual(api.check.mock.calls[0])
     expect(api.sets).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="unavailable-set"]').exists()).toBe(true)
+  })
+
+  it('keeps the first skipped item available for retry after a lost receipt and a rate limit', async () => {
+    api.sets.mockResolvedValueOnce([summary(5, 'Food')]).mockResolvedValue([])
+    api.set.mockResolvedValue(oneCardSet({ type: 'TYPING' }))
+    api.check.mockRejectedValueOnce(new Error('Lost response')).mockRejectedValueOnce(apiStatusError(429, 'Wait'))
+    const { wrapper, router } = await mountAt('/student/practice/typing?set=5')
+    const skip = wrapper.get('[data-testid="skip"]')
+    await skip.trigger('click')
+    await flushPromises()
+    expect(canUnload()).toBe(false)
+    await skip.trigger('click')
+    await flushPromises()
+    receiveProgressChange()
+    await flushPromises()
+    expect(api.sets).toHaveBeenCalledOnce()
+    expect(api.check.mock.calls[0]).toEqual(api.check.mock.calls[1])
+
+    await router.push('/student/home')
+    expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('couldn’t confirm')
   })
 
   it('reopens a changed practice set on the new revision without resending old answers', async () => {

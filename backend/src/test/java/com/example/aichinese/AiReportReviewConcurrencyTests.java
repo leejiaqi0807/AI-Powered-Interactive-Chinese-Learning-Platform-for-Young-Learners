@@ -24,7 +24,7 @@ import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.support.ApiIntegrationTest;
 
-/** What a learner can do while an admin reviews their AI report. The review pauses right after its locked report lookup. */
+/** Interleavings of a learner's report, admin notification and review. */
 class AiReportReviewConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
@@ -32,6 +32,22 @@ class AiReportReviewConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
     private AiResponseReportRepository reportRepository;
+
+    @Test
+    void delayedAdminNoticeCannotRestoreATaskAfterReview() throws Exception {
+        var learner = registerLearner("report-notice").principal();
+        var admin = principalFor(ADMIN_EMAIL);
+        withPausedOperation(pause -> withAfterMethod(userRepository, "findActiveIdsByRoleName", pause,
+                () -> reports.createReport(learner, hintReport("Incorrect hint."), null)), () -> {
+            Long id = reportRepository.findIdsByStudentUserId(learner.getUserId()).getFirst();
+            reports.reviewReport(admin, id, new ReviewAiResponseReportRequest("RESOLVED", "Corrected."));
+        });
+
+        var report = reports.getCurrentUserReports(learner, 0, 1).items().getFirst();
+        assertThat(report.status()).isEqualTo(AiResponseReportStatus.RESOLVED);
+        assertThat(notificationsOf(ADMIN_EMAIL)).noneMatch(notice ->
+                AiResponseReportService.TARGET_TYPE.equals(notice.getTargetType()) && report.id().equals(notice.getTargetId()));
+    }
 
     /**
      * The review locks the report. If it locked the learner's account row too, it would hold up the learner's own account

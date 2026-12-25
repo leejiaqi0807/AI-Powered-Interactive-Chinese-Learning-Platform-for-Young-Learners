@@ -60,11 +60,10 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void concurrentFirstJoinsAndFirstVideoViewsEachKeepOneRecord() throws Exception {
-        String email = uniqueEmail("class-first-join-watch");
-        api.registerStudentAccount(email);
+        Learner student = registerLearner("class-first-join-watch");
         var published = api.publishedClass(api.adminToken(), "First join and view " + uniqueSuffix());
-        var learner = principalFor(email);
-        long studentId = studentProfile(email).getId();
+        var learner = student.principal();
+        long studentId = student.profile().getId();
 
         Supplier<Boolean> join = () -> {
             classes.join(learner, published.classId(), null);
@@ -89,21 +88,18 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void joinWaitingForAnArchiveCannotEnrolANewLearner() throws Exception {
-        String email = uniqueEmail("student-join-during-class-archive");
-        api.registerStudentAccount(email);
+        Learner student = registerLearner("student-join-during-class-archive");
         long classId = api.publishedClass(api.adminToken(), "Archive during join " + uniqueSuffix()).classId();
-        var learner = principalFor(email);
         var admin = principalFor(ADMIN_EMAIL);
-        long studentId = studentProfile(email).getId();
 
         withRowLock(jdbc, "course_packages", readCommitted(transactions),
                 () -> authoring.archive(admin, classId, null),
                 () -> {
-                    assertHttpError(() -> classes.join(learner, classId, null), 404);
+                    assertHttpError(() -> classes.join(student.principal(), classId, null), 404);
                     return null;
                 });
         assertThat(jdbc.queryForObject("select count(*) from class_enrolments where student_id = ? and course_package_id = ?",
-                Long.class, studentId, classId)).isZero();
+                Long.class, student.profile().getId(), classId)).isZero();
     }
 
     @Test

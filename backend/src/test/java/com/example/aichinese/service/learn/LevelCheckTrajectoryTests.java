@@ -16,6 +16,7 @@ import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PublishStatus;
+import com.example.aichinese.service.learn.LevelCheckRunSigner.Grade;
 
 class LevelCheckTrajectoryTests {
     private static final List<LevelCheckQuestion> BANK = fullBank();
@@ -41,13 +42,13 @@ class LevelCheckTrajectoryTests {
     }
 
     private static MandarinLevel run(MandarinLevel start, int mask) {
-        List<LevelCheckService.Graded> grades = new ArrayList<>();
+        List<Grade> grades = new ArrayList<>();
         var seen = EnumSet.noneOf(LevelCheckSkill.class);
         while (grades.size() < SKILLS && !LevelCheckService.levelIsClear(grades)) {
             LevelCheckQuestion next = LevelCheckService.pick(BANK, grades, start).orElseThrow();
             assertThat(seen.add(next.getSkill())).isTrue();
             boolean correct = (mask & (1 << grades.size())) != 0;
-            grades.add(new LevelCheckService.Graded(new Answer(next.getId(), correct ? 1L : null),
+            grades.add(new Grade(new Answer(next.getId(), correct ? 1L : null),
                     next.getSkill(), next.getMandarinLevel(), correct));
         }
         var result = LevelCheckService.placement(grades, start);

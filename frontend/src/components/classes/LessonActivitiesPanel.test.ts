@@ -1,12 +1,17 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { lessonEditorApi } from '@/api/adminClasses'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
 import { draftLesson, editorActivity } from '@/test/lessonEditorFixtures'
 import type { LessonEditor } from '@/types/adminClasses'
 
-const api = vi.hoisted(() => ({ get: vi.fn(), addActivity: vi.fn(), updateActivity: vi.fn() }))
+const api = vi.hoisted(() => ({
+  get: vi.fn<typeof lessonEditorApi.get>(),
+  addActivity: vi.fn<typeof lessonEditorApi.addActivity>(),
+  updateActivity: vi.fn<typeof lessonEditorApi.updateActivity>(),
+}))
 
 vi.mock('@/api/adminClasses', () => ({ lessonEditorApi: api }))
 
@@ -126,6 +131,21 @@ describe('LessonActivitiesPanel', () => {
         characters: [{ character: '学', pinyin: 'xué', meaning: 'study' }],
       },
     )
+  })
+
+  it('keeps the write precondition of an open activity through a refresh', async () => {
+    const activity = editorActivity('MATCHING', 3, 'Campus Places')
+    const wrapper = mountPanel(draftLesson({ activities: [activity] }))
+    await wrapper.get('button[aria-label="Edit Campus Places"]').trigger('click')
+    const latest = draftLesson({ updatedAt: 'newer', activities: [{ ...activity, title: 'Their places' }] })
+    await wrapper.setProps({ editor: latest })
+    api.updateActivity.mockRejectedValueOnce({ response: { status: 409 } })
+    api.get.mockResolvedValueOnce(latest)
+
+    await saveActivityTitle(wrapper, 'My places')
+    expect(api.updateActivity.mock.calls.map(([version]) => version.updatedAt)).toEqual(['lesson-version'])
+    expect(wrapper.get<HTMLInputElement>('[data-testid="activity-title"]').element.value).toBe('My places')
+    expect(wrapper.get('[role="alert"]').text()).toContain('Copy your edits before reloading the page.')
   })
 
   it('saves an activity although the lesson was changed elsewhere, unless it was that activity', async () => {
@@ -273,6 +293,22 @@ describe('LessonActivitiesPanel', () => {
     await flushPromises()
     expect(wrapper.emitted('updated')).toBeUndefined()
     expect(wrapper.emitted('notice')).toBeUndefined()
+  })
+
+  it('does not treat a late failure in another lesson as permission to replace its matching activity', async () => {
+    const { wrapper, pending } = await startActivitySave()
+    await wrapper.setProps({ editor: draftLesson({ lessonId: 99 }) })
+    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
+    pending.reject({ request: {} })
+    await flushPromises()
+
+    const existing = editorActivity('FLASHCARDS', 1, 'Old Lesson Cards')
+    api.addActivity.mockRejectedValueOnce({ response: { status: 409 } })
+    api.get.mockResolvedValueOnce(draftLesson({ lessonId: 99, updatedAt: 'theirs', activities: [existing] }))
+    await saveActivityTitle(wrapper, 'Different cards')
+
+    expect(api.updateActivity).not.toHaveBeenCalled()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Copy your edits before reloading the page.')
   })
 
   it('releases saving state and ignores late resolution if unmounted mid-save', async () => {

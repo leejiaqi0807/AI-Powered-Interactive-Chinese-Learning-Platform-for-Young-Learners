@@ -28,7 +28,6 @@ import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
-import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -160,6 +159,7 @@ public class AccountEmailService {
         boolean inviteCancelled = adminInviteRepository.cancelOpenForEmail(newEmail, now) > 0;
         // Check uniqueness under READ_COMMITTED after cancelling invites so an invite accepted while waiting fails as 400.
         AccountGuards.requireUnregisteredEmail(userRepository, newEmail);
+        auditLogService.preserveInitialEmailConfirmation(user);
         user.setEmail(newEmail);
         // The link went to the new address, so opening it confirms that address too.
         user.setEmailVerifiedAt(now);
@@ -170,7 +170,7 @@ public class AccountEmailService {
         passwordResetTokenRepository.retireOpenTokensForUser(user.getId(), now);
         audit(user, "EMAIL_CHANGED", "User confirmed a new email address.");
         if (inviteCancelled) {
-            audit(user, AdminInviteService.ACTION_CANCELLED,
+            audit(user, AuditLogService.ACTION_INVITE_CANCELLED,
                     "The admin invite to this address was cancelled: the address now belongs to this account.");
         }
         return user.getEmail();

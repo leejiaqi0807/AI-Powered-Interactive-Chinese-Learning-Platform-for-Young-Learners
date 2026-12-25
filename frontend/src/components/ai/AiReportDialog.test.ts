@@ -1,10 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred, pressEscape, visibleElementRects } from '@/test/helpers'
+import type { aiHelperApi } from '@/api/ai'
+import { acceptReport, deferred, pressEscape, visibleElementRects, withSetup } from '@/test/helpers'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import type { AiReportAttachment } from '@/types/ai'
 
-const api = vi.hoisted(() => ({ report: vi.fn() }))
+const api = vi.hoisted(() => ({ report: vi.fn<typeof aiHelperApi.report>() }))
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
 
 import AiReportDialog from './AiReportDialog.vue'
@@ -28,7 +30,7 @@ function chosenReason(wrapper: ReturnType<typeof mountDialog>): string {
 describe('AiReportDialog', () => {
   beforeEach(() => {
     api.report.mockReset()
-    api.report.mockResolvedValue({})
+    api.report.mockImplementation(acceptReport)
   })
 
   it('starts on the first reason of the feature when the screen names none', () => {
@@ -78,6 +80,15 @@ describe('AiReportDialog', () => {
   })
 })
 
+function delayReport() {
+  const sent = deferred<void>()
+  api.report.mockImplementationOnce(async (payload) => {
+    await sent.promise
+    return acceptReport(payload)
+  })
+  return sent
+}
+
 async function mountForm() {
   const wrapper = mount(AiReportDialog, {
     attachTo: document.body,
@@ -113,7 +124,7 @@ describe('AiReportDialog submission', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(visibleElementRects())
     api.report.mockReset()
-    api.report.mockResolvedValue(undefined)
+    api.report.mockImplementation(acceptReport)
   })
 
   it('focuses the reason select, trims the optional note and emits sent', async () => {
@@ -203,9 +214,22 @@ describe('AiReportDialog submission', () => {
     expect(wrapper.emitted('close')).toHaveLength(2)
   })
 
+  it.each(['saved', 'lost', 'refused'])('refreshes reports after leaving during a submission (%s)', async (reply) => {
+    const refresh = vi.fn()
+    const sent = delayReport()
+    const wrapper = await mountForm()
+    await submit()
+    wrapper.unmount()
+    withSetup(() => onDataChange(['reports'], refresh))
+    if (reply === 'saved') sent.resolve()
+    else sent.reject(reply === 'lost' ? { request: {} } : { response: { status: 400 } })
+    await flushPromises()
+    expect(refresh).toHaveBeenCalledTimes(reply === 'refused' ? 0 : 1)
+    expect(wrapper.emitted('sent')).toBeUndefined()
+  })
+
   it('cannot be closed or submitted twice while sending', async () => {
-    const sent = deferred<void>()
-    api.report.mockReturnValue(sent.promise)
+    const sent = delayReport()
     const wrapper = await mountForm()
     await submit()
     await submit()

@@ -101,34 +101,37 @@ public class MistakeService {
             String yourAnswer,
             boolean sure) {
         LocalDateTime now = clock.serverNow();
-        LearningMistake mistake = mistakeRepository.findLockedByStudentIdAndItemRef(locked.getId(), itemRef)
+        LearningMistake existing = mistakeRepository.findLockedByStudentIdAndItemRef(locked.getId(), itemRef)
                 .orElse(null);
-        LearningMistake updated = populateMistake(mistake, locked, source, itemRef, sourceTitle, item,
-                yourAnswer, sure, false, now);
-        return mistake == null ? mistakeRepository.save(updated) : updated;
+        LearningMistake mistake = prepareMistake(existing, locked, itemRef, now);
+        snapshot(mistake, source, sourceTitle, item, yourAnswer);
+        mistake.setSureWrong(sure);
+        mistake.setStillLearning(false);
+        return existing == null ? mistakeRepository.save(mistake) : mistake;
     }
 
-    private static LearningMistake populateMistake(
-            LearningMistake existing,
-            StudentProfile locked,
-            MistakeSource source,
-            String itemRef,
-            String sourceTitle,
-            GradableItem item,
-            String yourAnswer,
-            boolean sure,
-            boolean stillLearning,
-            LocalDateTime now) {
+    /** A repeat reopens the same row and starts a new review round, even if it was cleared. */
+    private static LearningMistake prepareMistake(LearningMistake existing, StudentProfile student,
+            String itemRef, LocalDateTime now) {
         LearningMistake mistake = existing;
         if (mistake == null) {
             mistake = new LearningMistake();
-            mistake.setStudent(locked);
+            mistake.setStudent(student);
             mistake.setItemRef(itemRef);
         } else {
             mistake.setWrongCount(mistake.getWrongCount() + 1);
         }
+        mistake.setLastWrongAt(now);
+        mistake.setLastReviewedAt(null);
+        mistake.setClearedAt(null);
+        return mistake;
+    }
+
+    /** Keep the question and answer together so a later content edit cannot change what is reviewed. */
+    private static void snapshot(LearningMistake mistake, MistakeSource source, String title,
+            GradableItem item, String yourAnswer) {
         mistake.setMistakeSource(source);
-        mistake.setSourceTitle(sourceTitle);
+        mistake.setSourceTitle(title);
         mistake.setAnswerKind(item.answerKind());
         mistake.setQuestionKind(item.type());
         mistake.setPrompt(item.prompt());
@@ -140,12 +143,6 @@ public class MistakeService {
         mistake.setAnswer(item.answer());
         mistake.setExplanation(item.explanation());
         mistake.setYourAnswer(TextUtils.trimToNull(yourAnswer));
-        mistake.setSureWrong(sure);
-        mistake.setStillLearning(stillLearning);
-        mistake.setLastWrongAt(now);
-        mistake.setLastReviewedAt(null);
-        mistake.setClearedAt(null);
-        return mistake;
     }
 
     /** A wrong pair or a card still being learned (no answer). */
@@ -167,10 +164,12 @@ public class MistakeService {
         for (var entry : mistakes.entrySet()) {
             LearningMistake existing = existingByRef.get(entry.getKey());
             PracticeMistake item = entry.getValue();
-            LearningMistake updated = populateMistake(existing, lockedStudent, MistakeSource.PRACTICE, entry.getKey(),
-                    sourceTitle, item.question(), item.answer(), false, item.answer() == null, now);
+            LearningMistake mistake = prepareMistake(existing, lockedStudent, entry.getKey(), now);
+            snapshot(mistake, MistakeSource.PRACTICE, sourceTitle, item.question(), item.answer());
+            mistake.setSureWrong(false);
+            mistake.setStillLearning(item.answer() == null);
             if (existing == null) {
-                created.add(updated);
+                created.add(mistake);
             }
         }
         if (!created.isEmpty()) {

@@ -1,15 +1,19 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { aiHelperApi } from '@/api/ai'
 import { setAccessToken } from '@/api/http'
-import { deferred } from '@/test/helpers'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { receiveProgressChange } from '@/composables/useProgressRefresh'
+import type { ToastEvent } from '@/composables/useToast'
+import { deferred, withSetup } from '@/test/helpers'
 import type { XiaomeiMemoryNote, XiaomeiSummary } from '@/types/ai'
 
 const api = vi.hoisted(() => ({
-  xiaomeiSummary: vi.fn(),
-  xiaomeiMemory: vi.fn(),
-  forgetXiaomeiNote: vi.fn(),
-  restoreXiaomeiNote: vi.fn(),
+  xiaomeiSummary: vi.fn<typeof aiHelperApi.xiaomeiSummary>(),
+  xiaomeiMemory: vi.fn<typeof aiHelperApi.xiaomeiMemory>(),
+  forgetXiaomeiNote: vi.fn<typeof aiHelperApi.forgetXiaomeiNote>(),
+  restoreXiaomeiNote: vi.fn<typeof aiHelperApi.restoreXiaomeiNote>(),
 }))
 
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
@@ -40,17 +44,20 @@ describe('useXiaomeiSummaryMemory', () => {
 
   function createMemory(opts: { conversation?: () => number; endedOnScreen?: () => boolean } = {}) {
     const onUsed = vi.fn()
-    const onToast = vi.fn()
-    const state = useXiaomeiSummaryMemory({
-      getConversation: opts.conversation ?? (() => 1),
-      getContext: () => ({ scenario: 'CAFE', turns: [{ speaker: 'STUDENT', text: '你好' }] }),
-      showsNotes: opts.endedOnScreen ?? (() => true),
-      hasNotesView: () => true,
-      t: (key) => key,
-      onUsed,
-      onToast,
+    const onToast = vi.fn<(...args: ToastEvent) => void>()
+    const { result: state, wrapper } = withSetup(() => {
+      const isUnmounted = useIsUnmounted()
+      return useXiaomeiSummaryMemory({
+        getConversation: opts.conversation ?? (() => 1),
+        getContext: () => ({ scenario: 'CAFE', turns: [{ speaker: 'STUDENT', text: '你好' }] }),
+        showsNotes: opts.endedOnScreen ?? (() => true),
+        hasNotesView: () => !isUnmounted(),
+        t: (key) => key,
+        onUsed,
+        onToast,
+      })
     })
-    return { state, onUsed, onToast }
+    return { state, wrapper, onUsed, onToast }
   }
 
   it('aborts summary error fallback, memory fetch, and onUsed when the auth session changes mid-summary', async () => {
@@ -100,7 +107,9 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(state.memoryError.value).toBe('aiHelper.memoryForgetError')
 
     // Undo routes failure inline while the ended summary is on screen, and to a toast once off screen.
-    const undo = onToast.mock.calls[0]![1] as { label: string; run: () => void }
+    const undo = onToast.mock.lastCall?.[1]
+    if (!undo) throw new Error('Expected an Undo action after forgetting the first note.')
+    expect(undo.label).toBe('common.undo')
     api.restoreXiaomeiNote.mockRejectedValueOnce(rejected)
     undo.run()
     await flushPromises()
@@ -138,6 +147,88 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(state.summary.value).toBeNull()
     expect(state.summaryError.value).toBe('aiHelper.summaryError')
     expect(onUsed).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores a late notes read error after Forget already returned the current list', async () => {
+    const { state } = createMemory()
+    await state.openNotes()
+    const earlier = deferred<XiaomeiMemoryNote[]>()
+    api.xiaomeiMemory.mockReturnValueOnce(earlier.promise)
+    const reopening = state.openNotes()
+    api.forgetXiaomeiNote.mockResolvedValueOnce([NOTE_2])
+    await state.forgetNote(NOTE_1)
+    earlier.reject(new Error('offline'))
+    await reopening
+
+    expect(state.memory.value).toEqual([NOTE_2])
+    expect(state.memoryError.value).toBeNull()
+  })
+
+  it('refreshes the replacement notes list after a delayed Forget from a closed view', async () => {
+    const pending = deferred<XiaomeiMemoryNote[]>()
+    api.forgetXiaomeiNote.mockReturnValueOnce(pending.promise)
+    const { state, wrapper } = createMemory()
+    await state.openNotes()
+    const work = state.forgetNote(NOTE_1)
+    await flushPromises()
+    wrapper.unmount()
+    const next = createMemory()
+    await next.state.openNotes()
+    api.xiaomeiMemory.mockResolvedValueOnce([NOTE_2])
+    pending.resolve([NOTE_2])
+    await work
+    await flushPromises()
+    expect(next.state.memory.value).toEqual([NOTE_2])
+  })
+
+  it('reloads the new conversation’s notes when an earlier summary saves facts late', async () => {
+    let conversation = 1
+    const summary = deferred<XiaomeiSummary>()
+    api.xiaomeiSummary.mockReturnValueOnce(summary.promise)
+    api.xiaomeiMemory.mockResolvedValueOnce([NOTE_1]).mockResolvedValueOnce([NOTE_2])
+    const { state } = createMemory({ conversation: () => conversation })
+    const pending = state.loadSummary()
+    conversation += 1
+    state.reset()
+    await state.openNotes()
+    summary.resolve(makeSummary())
+    await pending
+    await flushPromises()
+    expect(state.summary.value).toBeNull()
+    expect(state.memory.value).toEqual([NOTE_2])
+  })
+
+  it('keeps an explicit refusal of Forget when a background refresh was waiting for it', async () => {
+    const pending = deferred<XiaomeiMemoryNote[]>()
+    api.forgetXiaomeiNote.mockReturnValueOnce(pending.promise)
+    api.xiaomeiMemory.mockResolvedValueOnce([NOTE_1, NOTE_2]).mockResolvedValueOnce([NOTE_1])
+    const { state } = createMemory()
+    await state.openNotes()
+    const write = state.forgetNote(NOTE_1)
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(api.xiaomeiMemory).toHaveBeenCalledOnce()
+    pending.reject({ response: { status: 400 } })
+    await write
+    await flushPromises()
+    expect(state.memory.value).toEqual([NOTE_1])
+    expect(state.memoryError.value).toBe('aiHelper.memoryForgetError')
+  })
+
+  it('does not resurrect an obsolete summary while a newer list is on its way', async () => {
+    const pending = deferred<XiaomeiSummary>()
+    const notes = deferred<XiaomeiMemoryNote[]>()
+    api.xiaomeiSummary.mockReturnValueOnce(pending.promise)
+    api.xiaomeiMemory.mockReturnValue(notes.promise)
+    const { state } = createMemory()
+    const loading = state.loadSummary()
+    receiveProgressChange('memory')
+    await flushPromises()
+    pending.resolve(makeSummary())
+    await loading
+    notes.resolve([NOTE_2])
+    await flushPromises()
+    expect(state.memory.value).toEqual([NOTE_2])
   })
 
   it('stops a queued Forget when the signed-in account changes', async () => {

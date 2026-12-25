@@ -1,18 +1,20 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminClassesApi } from '@/api/adminClasses'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
+import { draftLesson } from '@/test/lessonEditorFixtures'
 import { testRouter } from '@/test/routes'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 
 const api = vi.hoisted(() => ({
-  classPage: vi.fn(),
-  addUnit: vi.fn(),
-  renameUnit: vi.fn(),
-  addLesson: vi.fn(),
-  moveLessonEarlier: vi.fn(),
+  classPage: vi.fn<typeof adminClassesApi.classPage>(),
+  addUnit: vi.fn<typeof adminClassesApi.addUnit>(),
+  renameUnit: vi.fn<typeof adminClassesApi.renameUnit>(),
+  addLesson: vi.fn<typeof adminClassesApi.addLesson>(),
+  moveLessonEarlier: vi.fn<typeof adminClassesApi.moveLessonEarlier>(),
 }))
 
 vi.mock('@/api/adminClasses', () => ({ adminClassesApi: api }))
@@ -79,7 +81,7 @@ describe('AdminClassUnits', () => {
     api.moveLessonEarlier.mockResolvedValueOnce(moved)
     await move.trigger('click')
     await flushPromises()
-    expect(api.moveLessonEarlier).toHaveBeenLastCalledWith(5, 12, 0, 'class-version')
+    expect(api.moveLessonEarlier).toHaveBeenLastCalledWith(5, 12, { unitId: 70, index: 0 }, 'class-version')
     expect(wrapper.emitted('updated')).toEqual([[moved]])
     expect(wrapper.emitted('notice')).toEqual([['Lesson order saved.']])
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
@@ -295,7 +297,7 @@ describe('AdminClassUnits', () => {
   })
 
   it('adds a lesson inside a unit and emits lessonCreated with its id', async () => {
-    api.addLesson.mockResolvedValue({ lessonId: 99 })
+    api.addLesson.mockResolvedValue(draftLesson({ lessonId: 99 }))
     const wrapper = await mountUnits()
 
     await wrapper.get('button[aria-label="Add lesson to Campus Life"]').trigger('click')

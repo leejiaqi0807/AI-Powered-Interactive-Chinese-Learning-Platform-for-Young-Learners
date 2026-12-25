@@ -174,37 +174,84 @@ export function questionContent(question: QuestionPayload): string {
   return JSON.stringify([
     question.questionType,
     question.questionText,
+    question.points,
     // The right option also names the answer; only a typed question has one of its own.
     isTypedQuestion(question.questionType) ? question.correctAnswerText : null,
     question.explanation || null,
     question.hint || null,
     question.audioUrl || null,
     question.imageUrl || null,
-    question.options?.map((option) => [option.optionText, option.correctOption, option.feedback || null]),
+    (question.options ?? []).map((option) => [option.optionText, option.correctOption, option.feedback || null]),
     question.aiDraft ?? false,
   ])
 }
 
-export function hasQuestion(editor: LessonEditor, question: QuestionPayload): boolean {
-  const content = questionContent(question)
-  return editor.quiz?.questions.some((item) => questionContent(questionPayload(item)) === content) ?? false
+function savedQuestionContent(question: EditorQuestion): string {
+  return questionContent(questionPayload(question))
 }
 
-/**
- * The question as this version has it, under the id it has there: as it was read, or as one of the contents `sent` for it
- * from here since.
- */
-export function questionIn(
-  editor: LessonEditor,
+function questionCount(editor: LessonEditor, content: string): number {
+  return editor.quiz?.questions.filter((item) => savedQuestionContent(item) === content).length ?? 0
+}
+
+/** A quiz may already contain an identical question before an Add or Undo. */
+export function questionAdded(before: LessonEditor, latest: LessonEditor, payload: QuestionPayload): boolean {
+  const content = questionContent(payload)
+  return questionCount(latest, content) > questionCount(before, content)
+}
+
+/** Follow the selected row through a working copy. An identical neighbour must never authorise overwriting it. */
+export function questionChange(
+  before: LessonEditor,
   question: EditorQuestion,
-  sent: ReadonlySet<string> = new Set(),
-): EditorQuestion | undefined {
-  const questions = editor.quiz?.questions
-  const contents = new Set([...sent, questionContent(questionPayload(question))])
-  return (
-    questions?.find(({ id }) => id === question.id) ??
-    questions?.find((item) => contents.has(questionContent(questionPayload(item))))
-  )
+  replacement: QuestionPayload | null,
+  unconfirmed?: ReadonlySet<string>,
+) {
+  const original = before.quiz?.questions ?? []
+  const previous = savedQuestionContent(question)
+  const expected = replacement && questionContent(replacement)
+  function unchanged(item: EditorQuestion): boolean {
+    const content = savedQuestionContent(item)
+    return content === previous || unconfirmed?.has(content) === true
+  }
+
+  function targetIn(latest: LessonEditor): EditorQuestion | undefined {
+    const rows = latest.quiz?.questions ?? []
+    const selected = rows.find((item) => item.id === question.id)
+    if (selected) return selected
+    // Only a fresh copy replaces every id. Otherwise the selected row is gone.
+    if (rows.some((row) => original.some((item) => item.id === row.id))) return undefined
+
+    // Position distinguishes duplicates when the questions are still in the same order.
+    const contents = rows.map(savedQuestionContent)
+    const sameOrder =
+      original.length === rows.length &&
+      original.every((item, index) => item.id === question.id || savedQuestionContent(item) === contents[index])
+    if (sameOrder) return rows[question.number - 1]
+    // After an insertion or removal only an unambiguous match can move with the question.
+    const matches = rows.filter(unchanged)
+    if (matches.length !== 1 || original.some((item) => item.id !== question.id && unchanged(item))) return undefined
+    return matches[0]
+  }
+
+  function applied(latest: LessonEditor): boolean {
+    const selected = targetIn(latest)
+    if (replacement) return selected !== undefined && savedQuestionContent(selected) === expected
+    const remaining = latest.quiz?.questions ?? []
+    return (
+      !selected &&
+      remaining.length < original.length &&
+      questionCount(latest, previous) < questionCount(before, previous)
+    )
+  }
+
+  function stillApplies(latest: LessonEditor): boolean {
+    if (!latest.editable || latest.quiz?.questionsLocked) return false
+    const selected = targetIn(latest)
+    return selected !== undefined && unchanged(selected)
+  }
+
+  return { applied, stillApplies, idIn: (version: LessonEditor) => targetIn(version)?.id ?? question.id }
 }
 
 /** The title and rows of an activity, whatever its id. */
@@ -224,30 +271,13 @@ function lessonContent({ title, unitId, keyPhrases, video, activities, quiz }: L
     lessonDraftFields({ title, keyPhrases }),
     video && [video.title, video.externalUrl, video.durationSeconds],
     CLASS_ACTIVITY_TYPES.map((type) => activityContent(activities.find((activity) => activity.type === type))),
-    quiz && [quiz.hintsAllowed, quiz.questions.map((question) => questionContent(questionPayload(question)))],
+    quiz && [quiz.hintsAllowed, quiz.questions.map(savedQuestionContent)],
   ])
 }
 
 /** Learners would get the same lesson from both versions, whatever the ids of its parts. */
 export function sameLessonContent(one: LessonEditor, other: LessonEditor): boolean {
   return lessonContent(one) === lessonContent(other)
-}
-
-/**
- * The quiz still has this question as it was read, or as it was `sent` from here since, so changing it replaces nothing
- * that was written elsewhere.
- */
-export function hasSameQuestion(
-  editor: LessonEditor,
-  question: EditorQuestion,
-  sent: ReadonlySet<string> = new Set(),
-): boolean {
-  const contents = new Set([...sent, questionContent(questionPayload(question))])
-  return (
-    editor.editable &&
-    !editor.quiz?.questionsLocked &&
-    (editor.quiz?.questions.some((item) => contents.has(questionContent(questionPayload(item)))) ?? false)
-  )
 }
 
 /** A question as the editor would send it again: Undo of a delete puts it back with this. */

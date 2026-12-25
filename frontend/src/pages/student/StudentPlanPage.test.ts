@@ -1,19 +1,21 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import type { planApi } from '@/api/plan'
+import type { publicApi } from '@/api/services'
 import { setLocale } from '@/plugins/i18n'
 import { setAccessToken } from '@/api/http'
-import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
+import { receiveProgressChange, refreshPlatformDay, studyVersion } from '@/composables/useProgressRefresh'
 import { mountAtRoute } from '@/test/routes'
-import { apiStatusError, buttonNamed, canUnload, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, canUnload, deferred, publicSettings } from '@/test/helpers'
 import { learningPlan, planOptions, planWithClassChoice } from '@/test/planFixtures'
 
 const api = vi.hoisted(() => ({
-  plan: vi.fn(),
-  options: vi.fn(),
-  updateGoal: vi.fn(),
-  pickClass: vi.fn(),
-  platformSettings: vi.fn(),
+  plan: vi.fn<typeof planApi.plan>(),
+  options: vi.fn<typeof planApi.options>(),
+  updateGoal: vi.fn<typeof planApi.updateGoal>(),
+  pickClass: vi.fn<typeof planApi.pickClass>(),
+  platformSettings: vi.fn<typeof publicApi.platformSettings>(),
 }))
 
 vi.mock('@/api/plan', () => ({
@@ -49,7 +51,7 @@ describe('StudentPlanPage', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 4, 18) })
     api.plan.mockResolvedValue(learningPlan())
     api.options.mockResolvedValue(planOptions())
-    api.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
+    api.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'] }))
   })
 
   it.each([
@@ -59,7 +61,7 @@ describe('StudentPlanPage', () => {
   ] as const)(
     'retains completed conversations and offers a new one only through an available method',
     async (textConversationAvailable, deployment, canStart) => {
-      api.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: deployment || null })
+      api.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId: deployment || null }))
       api.plan.mockResolvedValue(
         learningPlan({
           thisWeek: [
@@ -90,7 +92,7 @@ describe('StudentPlanPage', () => {
 
   it('keeps a finished class as done after the learner left it, and does not suggest it again', async () => {
     const plan = learningPlan()
-    const finished = { status: 'DONE', joined: false, completedCount: 5, percent: 100, nextLesson: null }
+    const finished = { status: 'DONE' as const, joined: false, completedCount: 5, percent: 100, nextLesson: null }
     api.plan.mockResolvedValue({
       ...plan,
       steps: plan.steps.map((step) => (step.joined ? { ...step, ...finished } : step)),
@@ -493,6 +495,24 @@ describe('StudentPlanPage', () => {
     expect(gone.text()).toContain('No longer available')
   })
 
+  it.each([true, false])('checks the last class pick before leaving for Home (saved: %s)', async (saved) => {
+    const plan = planWithClassChoice()
+    api.plan.mockResolvedValueOnce(plan)
+    const pending = deferred<typeof plan>()
+    api.pickClass.mockReturnValueOnce(pending.promise)
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="pick-class-23"]').trigger('click')
+    const navigation = router.push({ name: 'student-home' })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('student-plan')
+
+    if (saved) pending.resolve({ ...plan, pickedClassId: 23 })
+    else pending.reject(apiStatusError(400, 'Pick a class from your plan.'))
+    await navigation
+    expect(router.currentRoute.value.name).toBe(saved ? 'student-home' : 'student-plan')
+    if (!saved) expect(wrapper.find('[data-testid="pick-error"]').exists()).toBe(true)
+  })
+
   it('stops queued class picks when a different account signs in', async () => {
     const plan = planWithClassChoice()
     api.plan.mockResolvedValue(plan)
@@ -761,6 +781,22 @@ describe('StudentPlanPage', () => {
     expect(wrapper.text()).toContain('Travel to Shanghai · by Sat 18 Jul 2026 · week 2 of 10')
   })
 
+  it.each(['saved', 'unknown', 'refused'] as const)(
+    'refreshes a replacement page if a late goal update may have succeeded (%s)',
+    async (result) => {
+      const rebuild = deferred<ReturnType<typeof learningPlan>>()
+      api.updateGoal.mockReturnValueOnce(rebuild.promise)
+      const wrapper = await rebuildWithLongerPace()
+      wrapper.unmount()
+      const before = studyVersion.value
+      if (result === 'saved') rebuild.resolve(learningPlan({ id: 2 }))
+      else rebuild.reject(result === 'unknown' ? new Error('Lost response') : { response: { status: 422 } })
+      await flushPromises()
+      expect(studyVersion.value).toBe(before + (result === 'refused' ? 0 : 1))
+      expect(api.plan).toHaveBeenCalledOnce()
+    },
+  )
+
   it('shows the saved plan after a rebuild succeeds but its response is lost', async () => {
     const updated = learningPlan({
       id: 2,
@@ -934,6 +970,24 @@ describe('StudentPlanPage', () => {
     await drawer().get('textarea').setValue('')
     expect(drawer().find('[data-testid="other-goal-hint"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('supersedes a date refresh from before midnight and ignores its later response', async () => {
+    const previous = deferred<ReturnType<typeof planOptions>>()
+    api.options
+      .mockResolvedValueOnce({ ...planOptions(), today: '2026-07-17' })
+      .mockReturnValueOnce(previous.promise)
+      .mockResolvedValue({ ...planOptions(), today: '2026-07-18' })
+    api.updateGoal.mockRejectedValueOnce(apiStatusError(400, 'Pick a date in the future, within 2 years.'))
+    const wrapper = await rebuildWithLongerPace()
+    refreshPlatformDay()
+    await flushPromises()
+    previous.resolve({ ...planOptions(), today: '2026-07-17' })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="date-field"]').text()).toBe('Pick a day on the calendar')
+    expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-value="HOURS_2_PLUS"]').attributes('aria-pressed')).toBe('true')
   })
 
   it('keeps Rebuild disabled while background options refresh is in flight and updates ended on day rollover', async () => {

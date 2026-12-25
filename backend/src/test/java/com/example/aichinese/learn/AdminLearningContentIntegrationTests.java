@@ -1,6 +1,8 @@
 package com.example.aichinese.learn;
 
 import static com.example.aichinese.support.ConcurrentTransactions.readCommitted;
+import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
+import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
@@ -29,10 +31,14 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnUnit;
@@ -150,35 +156,76 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     void aNewUnitIsAnnouncedToTheLearnersWhoDoItNext() throws Exception {
         String admin = api.adminToken();
         List<LearnUnit> units = unitRepository.findAllByOrderByPositionAsc();
-        // These units are still to come, so nobody has done their lessons.
-        jdbc.update("update learn_units set publish_status = 'DRAFT' where position in (4, 7, 12)");
         Map<String, String> learners = new HashMap<>();
-        learners.put("before unit 7", learnerWhoFinished(stop -> number(stop) < 7));
-        learners.put("in unit 9", learnerWhoFinished(stop -> number(stop) == 9));
-        learners.put("in unit 9, started at HSK 3", learnerWhoFinished(stop -> number(stop) == 9));
-        // The checkpoint of HSK 1 is stored with unit 4 and comes after it.
-        learners.put("at the checkpoint", learnerWhoFinished(stop -> number(stop) < 4));
-        learners.put("past the checkpoint", learnerWhoFinished(stop -> number(stop) < 4
-                || number(stop) == 4 && stop.getLessonKind() == LearnLessonKind.CHECKPOINT));
-        learners.put("done but for unit 12", learnerWhoFinished(stop -> number(stop) < 12));
-        learners.put("one review short of that", learnerWhoFinished(stop -> number(stop) < 11
-                || number(stop) == 11 && stop.getLessonKind() != LearnLessonKind.REVIEW));
-        String startedHigher = learners.get("in unit 9, started at HSK 3");
-        api.startTravelPlan(api.login(startedHigher, USER_PASSWORD));
-        assertThat(jdbc.update("update learning_plans set path_start_level = 3 where student_id = ?",
-                studentProfile(startedHigher).getId())).isOne();
+        // Before withdrawal: a higher placement can leave the lower level's checkpoint unfinished.
+        learners.put("finished unit 4", learnerWhoFinished(stop -> number(stop) == 6
+                || number(stop) == 4 && stop.getLessonKind().countsAsLesson()));
+        learners.put("unit 4 review left", learnerWhoFinished(stop -> number(stop) == 6
+                || number(stop) == 4 && stop.getLessonKind() == LearnLessonKind.LESSON));
+        jdbc.update("update learn_units set publish_status = 'DRAFT' where position in (4, 7, 12)");
         try {
+            learners.put("before unit 7", learnerWhoFinished(stop -> number(stop) < 7));
+            learners.put("in unit 9", learnerWhoFinished(stop -> number(stop) == 9));
+            learners.put("in unit 9, started at HSK 3", learnerWhoFinished(stop -> number(stop) == 9));
+            // The checkpoint of HSK 1 is stored with unit 4 and comes after it.
+            learners.put("at the checkpoint", learnerWhoFinished(stop -> number(stop) < 4));
+            learners.put("past the checkpoint", learnerWhoFinished(stop -> number(stop) < 4
+                    || number(stop) == 4 && stop.getLessonKind() == LearnLessonKind.CHECKPOINT));
+            learners.put("done but for unit 12", learnerWhoFinished(stop -> number(stop) < 12));
+            learners.put("one review short of that", learnerWhoFinished(stop -> number(stop) < 11
+                    || number(stop) == 11 && stop.getLessonKind() != LearnLessonKind.REVIEW));
+            String startedHigher = learners.get("in unit 9, started at HSK 3");
+            api.startTravelPlan(api.login(startedHigher, USER_PASSWORD));
+            assertThat(jdbc.update("update learning_plans set path_start_level = 3 where student_id = ?",
+                    studentProfile(startedHigher).getId())).isOne();
+
             publishFirst(admin, units.get(11));
             assertThat(toldAbout(units.get(11), learners)).containsExactly("done but for unit 12");
             publishFirst(admin, units.get(3));
             assertThat(toldAbout(units.get(3), learners)).containsExactlyInAnyOrder("before unit 7", "in unit 9",
-                    "past the checkpoint", "done but for unit 12", "one review short of that");
+                    "past the checkpoint", "unit 4 review left", "done but for unit 12", "one review short of that");
             publishFirst(admin, units.get(6));
             assertThat(toldAbout(units.get(6), learners)).containsExactlyInAnyOrder("in unit 9", "done but for unit 12",
                     "one review short of that");
         } finally {
             restoreUnits();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "withdraw", "republish", "complete" })
+    void aDelayedUnitAnnouncementSkipsFinishedUnitsAndNeverRepeatsNews(String change) throws Exception {
+        var admin = principalFor(ADMIN_EMAIL);
+        Long unitId = unitRepository.findAllByOrderByPositionAsc().get(6).getId();
+        String learner = learnerWhoFinished(stop -> number(stop) == 9);
+        try {
+            withPausedOperation(
+                    pause -> withAfterMethod(completionRepository, "findLearnerIdsPastUnitAfter", pause,
+                            () -> learningPath.setUnitStatus(admin, unitId, PublishStatus.PUBLISHED, null)),
+                    () -> {
+                        if ("complete".equals(change)) {
+                            finishStops(learner, stop -> number(stop) == 7);
+                            return;
+                        }
+                        learningPath.setUnitStatus(admin, unitId, PublishStatus.DRAFT, null);
+                        if ("republish".equals(change)) {
+                            learningPath.setUnitStatus(admin, unitId, PublishStatus.PUBLISHED, null);
+                            markNewsRead(learner);
+                        }
+                    });
+            if ("republish".equals(change)) {
+                assertThat(notificationsOf(learner)).singleElement().satisfies(n -> assertThat(n.getReadAt()).isNotNull());
+            } else {
+                assertThat(notificationsOf(learner)).isEmpty();
+            }
+        } finally {
+            restoreUnits();
+        }
+    }
+
+    private void markNewsRead(String email) {
+        assertThat(jdbc.update("update notifications set notification_status = 'READ', read_at = now(6) where user_id = ?",
+                user(email).getId())).isOne();
     }
 
     /** The unread notice comes and goes with the unit. Whoever has read of it or finished it is not told again. */
@@ -223,6 +270,11 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     private String learnerWhoFinished(Predicate<LearnLesson> finished) throws Exception {
         String email = uniqueEmail("unit-news");
         api.registerStudentAccount(email);
+        finishStops(email, finished);
+        return email;
+    }
+
+    private void finishStops(String email, Predicate<LearnLesson> finished) {
         StudentProfile student = studentProfile(email);
         completionRepository.saveAll(learnLessonRepository.findPathInOrder().stream()
                 .filter(stop -> stop.getLessonKind() == LearnLessonKind.CHECKPOINT
@@ -230,7 +282,6 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                         && stop.getUnit().getPublishStatus() == PublishStatus.PUBLISHED)
                 .filter(finished)
                 .map(stop -> completion(student, stop, LocalDateTime.now())).toList());
-        return email;
     }
 
     /** Publishes a unit that is a draft from the seed: the log knows nothing about it. */
@@ -285,6 +336,42 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.levels").isNotEmpty())
                 .andExpect(jsonPath("$.data.nextLesson.id").value(home.path("next").path("lessonId").asLong()));
+    }
+
+    @Test
+    @Transactional
+    void aQuestionAndAPracticeSetNeedVisibleHeadings() throws Exception {
+        String admin = api.adminToken();
+        String blank = "\u200B　\u2060";
+        mockMvc.perform(api.jsonPost(BANK, admin, publishedQuestion(blank)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Question is required."));
+        mockMvc.perform(api.jsonPost(LISTENING, admin, listeningSet(blank)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Title is required."));
+    }
+
+    @Test
+    void publishingAnOlderQuestionRechecksItsAnswerLabelsWithoutRewritingThem() throws Exception {
+        String admin = api.adminToken();
+        var draft = new HashMap<>(publishedQuestion("Choose " + uniqueSuffix()));
+        draft.put("status", "DRAFT");
+        long id = api.id(mockMvc.perform(api.jsonPost(BANK, admin, draft)).andExpect(status().isOk()).andReturn());
+        String path = BANK + "/" + id;
+        try {
+            jdbc.update("update level_check_options set option_text = ? where question_id = ? and correct = 0", "Y\u200Bes", id);
+            mockMvc.perform(api.authPost(path + "/publish", admin))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("The answers of a question must all be different."));
+            mockMvc.perform(api.authGet(path, admin))
+                    .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                    .andExpect(jsonPath("$.data.options[1].text").value("Y\u200Bes"));
+            assertThat(questionAudit(id)).isEmpty();
+            mockMvc.perform(api.jsonPut(path, admin, draft)).andExpect(status().isOk());
+            mockMvc.perform(api.authPost(path + "/publish", admin)).andExpect(status().isOk());
+        } finally {
+            deleteLevelCheckQuestion(id);
+        }
     }
 
     @Test
@@ -601,12 +688,14 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk()).andReturn());
         try {
             question.put("status", "PUBLISHED");
-            question.put("audioText", "\u00a0　");
-            mockMvc.perform(api.jsonPost(BANK, admin, question))
-                    .andExpect(status().isBadRequest());
-            mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, question))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("Every listening question needs the Chinese that is read aloud."));
+            for (String empty : List.of("\u00a0　", "\u200B\u2060")) {
+                question.put("audioText", empty);
+                mockMvc.perform(api.jsonPost(BANK, admin, question))
+                        .andExpect(status().isBadRequest());
+                mockMvc.perform(api.jsonPut(BANK + "/" + id, admin, question))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("Every listening question needs the Chinese that is read aloud."));
+            }
             mockMvc.perform(api.authGet(BANK + "/" + id, admin))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.options[0].text").value("Hello"))
@@ -727,6 +816,57 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items").isEmpty())
                 .andExpect(jsonPath("$.data.totalItems").value(2));
+    }
+
+    @Test
+    void publishingAnOlderSetRechecksTheSavedMaterialBeforeAnnouncingIt() throws Exception {
+        String admin = api.adminToken();
+        var draft = listeningSet("Old draft " + uniqueSuffix());
+        long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, admin, draft)).andExpect(status().isOk()).andReturn());
+        String path = LISTENING + "/" + id;
+        try {
+            jdbc.update("""
+                    update listening_exercises
+                    set question_payload = json_set(question_payload, '$.questions[0].audioText', ?) where id = ?
+                    """, "\u200B", id);
+            mockMvc.perform(api.authPost(path + "/publish", admin))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Every listening question needs the Chinese that is read aloud."));
+            mockMvc.perform(api.authGet(path, admin))
+                    .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                    .andExpect(jsonPath("$.data.history[*].action", contains("CREATED")));
+            mockMvc.perform(api.jsonPut(path, admin, draft)).andExpect(status().isOk());
+            mockMvc.perform(api.authPost(path + "/publish", admin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items[0].audioText").value("红色"));
+        } finally {
+            deletePracticeSet(PracticeType.LISTENING, id);
+        }
+    }
+
+    @Test
+    @Transactional
+    void anArchivedSetRejectsEvenAnIdenticalSaveAndKeepsItsHistory() throws Exception {
+        String admin = api.adminToken();
+        var body = listeningSet("Archived " + uniqueSuffix());
+        Long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, admin, body))
+                .andExpect(status().isOk()).andReturn());
+        String path = LISTENING + "/" + id;
+        mockMvc.perform(api.authPost(path + "/archive", admin)).andExpect(status().isOk());
+
+        mockMvc.perform(api.jsonPut(path, admin, body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Restore this set before you edit it."));
+        mockMvc.perform(api.authPost(path + "/publish", admin))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Restore this set instead of publishing it."));
+        mockMvc.perform(api.authPost(path + "/unpublish", admin))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Only a published set can be unpublished."));
+        mockMvc.perform(api.authGet(path, admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ARCHIVED"))
+                .andExpect(jsonPath("$.data.history[*].action", contains("ARCHIVED", "CREATED")));
     }
 
     @Test
@@ -1195,6 +1335,11 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             this.student = student;
         }
 
+        JsonNode mistakes() throws Exception {
+            return api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes", student))
+                    .andExpect(status().isOk()).andReturn());
+        }
+
         List<JsonNode> questions() throws Exception {
             return api.data(mockMvc.perform(api.authGet(REVIEW, student)).andReturn()).required("questions").valueStream().toList();
         }
@@ -1218,7 +1363,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     private void withMissedSet(PracticeType type, List<Map<String, Object>> items, RevisionSteps steps) throws Exception {
         String admin = api.adminToken();
         String student = api.registerStudent(uniqueEmail("library-corrected"));
-        String library = LIBRARY + "/" + type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        String library = LIBRARY + "/" + type.slug();
         String title = "Corrected " + uniqueSuffix();
         Long id = api.id(mockMvc.perform(api.jsonPost(library, admin, Map.of("title", title, "hskLevel", 1, "items", items)))
                 .andExpect(status().isOk()).andReturn());
@@ -1248,32 +1393,17 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     /** A learner misses every item of a published set, which is then edited; {@code left} is the word or question that waits. */
     private void assertOnlyTheReplacedItemStays(PracticeType type, String left, List<Map<String, Object>> items,
             List<Map<String, Object>> edited) throws Exception {
-        String admin = api.adminToken();
-        String student = api.registerStudent(uniqueEmail("library-misspelt"));
-        String slug = type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
-        String library = LIBRARY + "/" + slug;
-        String title = "Misspelt " + uniqueSuffix();
-        Long id = api.id(mockMvc.perform(api.jsonPost(library, admin, Map.of("title", title, "hskLevel", 1, "items", items)))
-                .andExpect(status().isOk()).andReturn());
-        try {
-            mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
-            missEveryItem(type, title, id, student);
-            mockMvc.perform(api.authGet("/api/v1/students/mistakes", student)).andExpect(jsonPath("$.data.practice").value(2));
-
-            mockMvc.perform(api.jsonPut(library + "/" + id, admin, Map.of("title", title, "hskLevel", 1, "items", edited)))
-                    .andExpect(status().isOk());
-
-            JsonNode waiting = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes", student)).andReturn())
-                    .requiredAt("/page/items");
-            assertThat(waiting).as(slug).hasSize(1);
+        withMissedSet(type, items, (edit, revision) -> {
+            assertThat(revision.mistakes().required("practice").asInt()).isEqualTo(2);
+            edit.save(edited);
+            JsonNode waiting = revision.mistakes().requiredAt("/page/items");
+            assertThat(waiting).as(type.slug()).hasSize(1);
             assertThat(waiting.get(0).required(type == PracticeType.LISTENING ? "prompt" : "hanzi").asText()).isEqualTo(left);
-        } finally {
-            deletePracticeSet(type, id);
-        }
+        });
     }
 
     private void missEveryItem(PracticeType type, String title, Long id, String student) throws Exception {
-        String play = "/api/v1/students/practice/" + type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-') + "/sets/" + id;
+        String play = "/api/v1/students/practice/" + type.slug() + "/sets/" + id;
         var items = practiceCatalog.content(practiceSet(type, title)).items();
         if (type == PracticeType.FLASHCARDS) {
             mockMvc.perform(api.jsonPost(play + "/complete", student, Map.of("answers", items.stream()
@@ -1285,6 +1415,51 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
             String wrong = type == PracticeType.DRAG_DROP ? "我" : wrongOption(item);
             mockMvc.perform(api.jsonPost(play + "/check", student, Map.of("itemKey", item.key(), "answer", wrong)))
                     .andExpect(jsonPath("$.data.correct").value(false));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "archive", "rename", "republish" })
+    void aDelayedPracticeAnnouncementUsesTheCurrentTitleAndNeverRepeatsNews(String change) throws Exception {
+        var admin = principalFor(ADMIN_EMAIL);
+        String learner = uniqueEmail("library-delayed");
+        api.registerStudentAccount(learner);
+        earnXp(learner, LocalDateTime.now());
+        Long id = api.id(mockMvc.perform(api.jsonPost(LISTENING, api.adminToken(),
+                        listeningSet("Delayed set " + uniqueSuffix())))
+                .andExpect(status().isOk()).andReturn());
+        String title = "Corrected set " + uniqueSuffix();
+        var set = library.detail(PracticeType.LISTENING, id);
+        var edit = new PracticeSetRequest(title, set.stage(), set.hskLevel(), set.items(), null, List.of());
+        try {
+            withPausedOperation(
+                    pause -> withAfterMethod(pointsTransactionRepository, "findActiveLearnerIdsSinceAfter", pause,
+                            () -> library.publish(admin, PracticeType.LISTENING, id, null)),
+                    () -> {
+                        if ("archive".equals(change)) {
+                            library.archive(admin, PracticeType.LISTENING, id, null);
+                            return;
+                        }
+                        boolean republish = "republish".equals(change);
+                        if (republish) {
+                            library.unpublish(admin, PracticeType.LISTENING, id, null);
+                        }
+                        library.update(admin, PracticeType.LISTENING, id, edit, null);
+                        if (republish) {
+                            library.publish(admin, PracticeType.LISTENING, id, null);
+                            markNewsRead(learner);
+                        }
+                    });
+            if ("archive".equals(change)) {
+                assertThat(notificationsOf(learner)).isEmpty();
+            } else {
+                assertThat(notificationsOf(learner)).singleElement().satisfies(notice -> {
+                    assertThat(notice.getMessage()).contains(title);
+                    assertThat(notice.getReadAt() != null).isEqualTo("republish".equals(change));
+                });
+            }
+        } finally {
+            deletePracticeSet(PracticeType.LISTENING, id);
         }
     }
 
@@ -1450,7 +1625,7 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         String student = api.registerStudent(uniqueEmail("reordered-practice"));
         for (PracticeType type : List.of(PracticeType.LISTENING, PracticeType.TYPING, PracticeType.FLASHCARDS,
                 PracticeType.MATCHING, PracticeType.DRAG_DROP)) {
-            String slug = type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+            String slug = type.slug();
             String title = "Practice identity " + uniqueSuffix();
             var tea = practiceWord(type, "茶", "chá", "tea");
             var water = practiceWord(type, "水", "shuǐ", "water");
@@ -1510,6 +1685,19 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         };
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "flashcards | Every card needs Chinese and a meaning.",
+            "matching   | Every pair needs Chinese and a meaning.",
+            "drag-drop  | Every sentence needs at least 2 tiles and a meaning.",
+            "typing     | Every word needs Chinese, pinyin and a meaning."
+    })
+    @Transactional
+    void practiceMeaningsMustContainMoreThanPunctuationAndInvisibleControls(String type, String message) throws Exception {
+        var rows = List.of(word("我 喝 茶", "wǒ hē chá", "I drink tea"), word("我 喝 水", "wǒ hē shuǐ", "\u200B！？"));
+        assertPracticeSetRejected(api.adminToken(), type, Map.of("title", "Drinks", "items", rows), message);
+    }
+
     @Test
     void eachTypeChecksItsOwnItems() throws Exception {
         String admin = api.adminToken();
@@ -1529,6 +1717,11 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                 Map.of("title", "Hear it", "items", List.of(
                         Map.of("prompt", "Which?", "options", List.of(Map.of("text", "a"), Map.of("text", "b")),
                                 "correctIndex", 0))),
+                "Every listening question needs the Chinese that is read aloud.");
+        assertPracticeSetRejected(admin, "listening",
+                Map.of("title", "Silent", "items", List.of(
+                        Map.of("audioText", "\u200B\u2060", "correctIndex", 0,
+                                "options", List.of(Map.of("text", "一"), Map.of("text", "二"))))),
                 "Every listening question needs the Chinese that is read aloud.");
         // Two answers that read the same would both be graded right.
         assertPracticeSetRejected(admin, "listening",

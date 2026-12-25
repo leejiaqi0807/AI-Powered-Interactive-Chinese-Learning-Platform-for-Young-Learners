@@ -13,12 +13,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.SecurityProperties;
+import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.dto.learn.LevelCheckNextRequest.Answer;
 import com.example.aichinese.dto.learn.LevelCheckNextResponse;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
-import com.example.aichinese.service.learn.LevelCheckService.Graded;
 
 /**
  * Signs the adaptive level-check transcript so each step and the final plan placement can verify that the answers
@@ -30,7 +30,6 @@ import com.example.aichinese.service.learn.LevelCheckService.Graded;
 @Component
 class LevelCheckRunSigner {
 
-    private static final String RESTART_MESSAGE = "Start the level check again.";
     private static final String KEY_PURPOSE = "MandarinSpark level check run v2";
     private static final String VERSION = "v2";
     /** The choice of a listening question whose audio did not play ("-" is "I don't know yet"). */
@@ -38,7 +37,6 @@ class LevelCheckRunSigner {
     static final Duration RUN_TTL = Duration.ofHours(24);
     /** How far in the future a token's issue time may be (clock skew between servers). */
     private static final long MAX_CLOCK_SKEW_SECONDS = 60;
-    private static final int MAX_TOKEN_LENGTH = com.example.aichinese.dto.learn.LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH;
 
     private final HmacSigner signer;
     private final LearnClock clock;
@@ -48,14 +46,21 @@ class LevelCheckRunSigner {
         this.clock = clock;
     }
 
+    /** The marks as issued. A listening question skipped because its audio failed carries no evidence. */
+    record Grade(Answer answer, LevelCheckSkill skill, LevelCheckLevel level, boolean correct) {
+        boolean counted() {
+            return !answer.audioFailed();
+        }
+    }
+
     /** Verified state of an in-progress or completed level check run. */
-    record RunState(String runId, List<Graded> grades, Long nextQuestionId, String questionSignature) {
+    record RunState(String runId, List<Grade> grades, Long nextQuestionId, String questionSignature) {
         boolean done() {
             return nextQuestionId == null;
         }
 
         List<Answer> answered() {
-            return grades.stream().map(Graded::answer).toList();
+            return grades.stream().map(Grade::answer).toList();
         }
     }
 
@@ -86,7 +91,7 @@ class LevelCheckRunSigner {
             Long studentId,
             MandarinLevel startLevel,
             String runId,
-            List<Graded> grades,
+            List<Grade> grades,
             Long nextQuestionId,
             String questionSignature) {
         long issuedAt = clock.now().getEpochSecond();
@@ -108,7 +113,7 @@ class LevelCheckRunSigner {
     }
 
     RunState verify(Long studentId, MandarinLevel expectedStartLevel, String token) {
-        if (token == null || token.isBlank() || token.length() > MAX_TOKEN_LENGTH) {
+        if (token == null || token.isBlank() || token.length() > LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH) {
             throw restart();
         }
         String[] parts = token.split("\\.", -1);
@@ -136,7 +141,7 @@ class LevelCheckRunSigner {
             if (issuedAt > now + MAX_CLOCK_SKEW_SECONDS || now - issuedAt > RUN_TTL.toSeconds()) {
                 throw restart();
             }
-            List<Graded> grades = parseGrades(fields[3]);
+            List<Grade> grades = parseGrades(fields[3]);
             Long nextQuestionId = "-".equals(fields[4]) ? null : Long.valueOf(fields[4]);
             String signature = "-".equals(fields[5]) ? null : fields[5];
             if ((nextQuestionId == null) != (signature == null)) {
@@ -155,12 +160,12 @@ class LevelCheckRunSigner {
         return answer.optionId() == null ? "-" : answer.optionId().toString();
     }
 
-    private static List<Graded> parseGrades(String encoded) {
+    private static List<Grade> parseGrades(String encoded) {
         if (encoded.isEmpty()) {
             return List.of();
         }
         String[] entries = encoded.split(",", -1);
-        List<Graded> result = new ArrayList<>(entries.length);
+        List<Grade> result = new ArrayList<>(entries.length);
         for (String entry : entries) {
             String[] pair = entry.split(":", -1);
             if (pair.length != 5 || !("0".equals(pair[4]) || "1".equals(pair[4]))) {
@@ -169,13 +174,13 @@ class LevelCheckRunSigner {
             Long questionId = Long.valueOf(pair[0]);
             boolean audioFailed = UNHEARD.equals(pair[1]);
             Long optionId = audioFailed || "-".equals(pair[1]) ? null : Long.valueOf(pair[1]);
-            result.add(new Graded(new Answer(questionId, optionId, audioFailed), LevelCheckSkill.valueOf(pair[2]),
+            result.add(new Grade(new Answer(questionId, optionId, audioFailed), LevelCheckSkill.valueOf(pair[2]),
                     LevelCheckLevel.valueOf(pair[3]), "1".equals(pair[4])));
         }
         return List.copyOf(result);
     }
 
-    private static ResponseStatusException restart() {
-        return new ResponseStatusException(BAD_REQUEST, RESTART_MESSAGE);
+    static ResponseStatusException restart() {
+        return new ResponseStatusException(BAD_REQUEST, LevelCheckNextRequest.RESTART_MESSAGE);
     }
 }

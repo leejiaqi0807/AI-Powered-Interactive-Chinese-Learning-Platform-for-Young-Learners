@@ -37,7 +37,7 @@
           >
             <span>{{ group.label }}</span>
             <span class="practice-set-group-count">
-              {{ t('practice.setsInGroup', { count: group.sets.length }, group.sets.length) }}
+              {{ t('practice.setsInGroup', group.sets.length) }}
               <IconGlyph :name="isOpen(group.key) ? 'chevronUp' : 'chevronDown'" :size="16" />
             </span>
           </button>
@@ -172,6 +172,6 @@ function toggle(key: string): void {
 function metaOf(set: PracticeSetSummary): string {
   const xp = practiceXpClaimed(props.type, set) ? t('practice.xpClaimed') : t('practice.xpTag', { xp: set.xpReward })
   if (props.type === 'TRACING') return xp
-  return `${t(PRACTICE_ACTIVITIES[props.type].unitKey, { count: set.itemCount }, set.itemCount)} · ${xp}`
+  return `${t(PRACTICE_ACTIVITIES[props.type].unitKey, set.itemCount)} · ${xp}`
 }
 </script>

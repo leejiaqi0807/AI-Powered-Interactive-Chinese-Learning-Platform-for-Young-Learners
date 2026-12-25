@@ -80,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import { adminOverviewApi } from '@/api/ops'
@@ -89,7 +89,7 @@ import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { onDataChange } from '@/composables/useProgressRefresh'
+import { progressVersion } from '@/composables/useProgressRefresh'
 import { adminDashboardMessages } from '@/plugins/adminDashboardMessages'
 import { reportReasonKey } from '@/plugins/aiSafetyMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
@@ -119,7 +119,7 @@ interface Queue {
 const { t } = useLocalMessages({ adminHome: adminDashboardMessages, opsLabels: opsLabelMessages })
 
 const dashboard = useResource(adminOverviewApi.dashboard)
-onDataChange(['resume', 'progress'], dashboard.reload)
+watch(progressVersion, dashboard.reload)
 const data = dashboard.data
 
 /** A quick look (A1.01): the server sends the first two items of each queue; its page has the rest. */
@@ -138,11 +138,7 @@ const queues = computed<Queue[]>(() => {
       items: value.classDrafts.items.map((draft) => ({
         key: `class-${draft.id}`,
         title: draft.title,
-        meta: t(
-          'adminHome.classDraftMeta',
-          { count: draft.lessonCount, date: formatShortDate(draft.updatedAt) },
-          draft.lessonCount,
-        ),
+        meta: t('adminHome.classDraftMeta', { count: draft.lessonCount, date: formatShortDate(draft.updatedAt) }),
         to: { name: 'admin-class', params: { classId: draft.id } },
       })),
     },

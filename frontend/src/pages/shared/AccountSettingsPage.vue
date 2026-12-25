@@ -329,14 +329,15 @@ import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterC
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import HintSettingsCard from '@/components/learn/HintSettingsCard.vue'
+import { updateDailyGoal } from '@/composables/useDailyGoalPicker'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
-import { notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
-import { useRequestFailure, useResource } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
+import { useDeferredReload, useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { accountMessages } from '@/plugins/accountMessages'
@@ -351,6 +352,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { defaultRouteForRole } from '@/utils/role'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
+import { safeGetItem, storageKeys } from '@/utils/storage'
 import { dailyGoalChoices } from '@/utils/xpLevel'
 import '@/styles/ops-account.css'
 
@@ -394,7 +396,21 @@ const isAdmin = computed(() => grantedRoles.value.includes('ADMIN'))
 const workspace = useWorkspaceRole()
 const otherWorkspace = computed(() => (workspace.value === 'ADMIN' ? 'STUDENT' : 'ADMIN'))
 
-const { data: settings, loading, error, reload } = useResource(accountOpsApi.settings)
+const {
+  data: settings,
+  loading,
+  error,
+  reload,
+} = useResource(async () => {
+  const version = getAuthSessionVersion()
+  const marker = safeGetItem(storageKeys.emailChange)
+  const account = await accountOpsApi.settings()
+  if (!canUpdatePage(version)) return null
+  // Another tab requested or cancelled a link during this read. Keep its marker and fetch the current row once.
+  if (safeGetItem(storageKeys.emailChange) !== marker) return accountOpsApi.settings()
+  auth.setEmailChangePending(Boolean(account.pendingEmail))
+  return account
+})
 // The learn module serves the daily goal (learners only). Its control waits, disabled, for the goal; when the goal
 // cannot be loaded it says so and the rest of the page works.
 const dailyGoalResource = useResource(xpApi.dailyGoal, isLearner.value)
@@ -430,19 +446,6 @@ watch(
   },
   { once: true },
 )
-watch(dailyGoalResource.data, (value) => {
-  if (value && profile.dailyGoal === null) profile.dailyGoal = value.dailyGoalXp
-})
-
-/** A goal set on Home or in another tab: an unsaved choice here stays. */
-async function refreshDailyGoal(): Promise<void> {
-  const shown = dailyGoalResource.data.value?.dailyGoalXp
-  if (shown === undefined || !isLearner.value || savingProfile.value || goalToSave.value !== null) return
-  await dailyGoalResource.reload()
-  const latest = dailyGoalResource.data.value?.dailyGoalXp
-  if (latest !== undefined && profile.dailyGoal === shown) profile.dailyGoal = latest
-}
-onDataChange(['progress', 'resume'], refreshDailyGoal)
 
 function reloadAll(): void {
   void reload()
@@ -493,6 +496,26 @@ const goalToSave = computed(() => {
     : null
 })
 const profileChanged = computed(() => nameToSave.value !== null || goalToSave.value !== null)
+
+// Only committed reads update the selection. A save has its own check for a newer choice.
+watch(
+  dailyGoalResource.data,
+  (goal, previous) => {
+    if (!goal) return
+    if (profile.dailyGoal === null || (!savingProfile.value && profile.dailyGoal === previous?.dailyGoalXp)) {
+      profile.dailyGoal = goal.dailyGoalXp
+    }
+  },
+  { flush: 'sync' },
+)
+const refreshDailyGoal = useDeferredReload(
+  dailyGoalResource,
+  computed(() => savingProfile.value || goalToSave.value !== null),
+)
+onDataChange(['progress', 'resume'], () => {
+  if (isLearner.value) refreshDailyGoal()
+})
+
 // The switches and hint settings below save at once, so a chosen goal looks saved too. Without a session there is
 // nothing left to save.
 const pageName = useRoute().name
@@ -531,11 +554,9 @@ async function saveDisplayName(version: number, name: string): Promise<void> {
   if (profile.name.trim() === name) profile.name = user.fullName
 }
 
-async function saveDailyGoal(version: number, requested: number): Promise<DailyGoalChange | undefined> {
-  const goal = await xpApi.setDailyGoal(requested)
-  if (version !== getAuthSessionVersion()) return undefined
-  notifyProgressChanged()
-  if (isUnmounted()) return undefined
+async function saveProfileGoal(version: number, requested: number): Promise<DailyGoalChange | undefined> {
+  const goal = await updateDailyGoal(requested, version, isUnmounted)
+  if (!canUpdatePage(version)) return undefined
   dailyGoalResource.replace(goal)
   if (profile.dailyGoal === requested) profile.dailyGoal = goal.dailyGoalXp
   return goal
@@ -562,7 +583,7 @@ async function writeProfile(): Promise<boolean> {
   // A failed write must not unlock Save while the other write is still running.
   const [nameResult, goalResult] = await Promise.allSettled([
     name === null ? undefined : saveDisplayName(version, name),
-    goal === null ? undefined : saveDailyGoal(version, goal),
+    goal === null ? undefined : saveProfileGoal(version, goal),
   ])
   if (!isUnmounted()) savingProfile.value = false
   if (!canUpdatePage(version)) return true
@@ -644,14 +665,9 @@ const pendingError = computed(() => {
   )
 })
 
-// The link can be confirmed on another device, which ends this session: the sign-in page then must not offer the old
-// address.
-watch(settings, (current) => {
-  if (current) auth.setEmailChangePending(Boolean(current.pendingEmail))
-})
-
 function setPendingChange(change: Pick<AccountSettingsResponse, 'pendingEmail' | 'pendingChangeId'> | null): void {
-  if (!settings.value) return
+  auth.setEmailChangePending(Boolean(change?.pendingEmail))
+  if (isUnmounted() || !settings.value) return
   settings.value = {
     ...settings.value,
     pendingEmail: change?.pendingEmail ?? null,
@@ -685,28 +701,27 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
   if (!toastAction.value) hideToast()
   pendingFailure.value = null
   try {
-    if (action === 'resend') {
-      const result = await accountOpsApi.resendEmailChange(changeId)
-      if (!canUpdatePage(version)) return
-      setPendingChange(result)
-      showToast(t('account.emailLinkSentAgain'))
-    } else {
-      await accountOpsApi.cancelEmailChange(changeId)
-      if (!canUpdatePage(version)) return
-      setPendingChange(null)
-      showToast(t('account.emailChangeCancelled'))
-    }
+    const change =
+      action === 'resend'
+        ? await accountOpsApi.resendEmailChange(changeId)
+        : await accountOpsApi.cancelEmailChange(changeId)
+    if (version !== getAuthSessionVersion()) return
+    setPendingChange(change)
+    if (!isUnmounted())
+      showToast(t(action === 'resend' ? 'account.emailLinkSentAgain' : 'account.emailChangeCancelled'))
   } catch (reason) {
-    if (!canUpdatePage(version)) return
+    if (version !== getAuthSessionVersion()) return
     const latest =
       apiErrorStatus(reason) === 409 || isWriteOutcomeUnknown(reason)
         ? await accountOpsApi.settings().catch(() => null)
         : null
-    if (!canUpdatePage(version)) return
+    if (version !== getAuthSessionVersion()) return
     if (latest) setPendingChange(latest)
-    else if (action === 'resend' && hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE))
+    else if (action === 'resend' && hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE)) {
       setPendingChange(null)
+    }
 
+    if (isUnmounted()) return
     if (latest && !latest.pendingEmail) showToast({ text: t('account.noPendingEmailChange'), tone: 'info' })
     else pendingFailure.value = { reason, action }
   } finally {

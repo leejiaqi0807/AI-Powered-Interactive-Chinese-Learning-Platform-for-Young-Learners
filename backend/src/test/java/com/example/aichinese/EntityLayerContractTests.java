@@ -152,7 +152,7 @@ class EntityLayerContractTests {
                 assertThat(name)
                         .as("%s.%s must be uppercase so EnumLookups.tryFrom can match it", enumClass.getSimpleName(), name)
                         .isEqualTo(name.toUpperCase(Locale.ROOT));
-                String input = "  " + name.toLowerCase(Locale.ROOT) + "\t";
+                String input = "\u00a0 " + name.toLowerCase(Locale.ROOT) + "\t\ufeff";
                 assertThat(EnumLookups.tryFrom(constant.getDeclaringClass(), input).orElseThrow()).isSameAs(constant);
             }
         }

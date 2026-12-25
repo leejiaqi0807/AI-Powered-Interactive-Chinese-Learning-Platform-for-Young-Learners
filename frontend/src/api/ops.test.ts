@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { axiosResponse, expectRequests, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
-import { itemAt } from '@/test/itemAt'
+import {
+  axiosResponse,
+  capturedForm,
+  expectRequests,
+  installAxiosCapture,
+  restoreAxiosAdapterAfterEach,
+} from '@/test/axiosCapture'
 
 import { accountOpsApi, adminOverviewApi, adminSupportApi, adminUsersApi, supportApi } from './ops'
 
@@ -51,6 +56,7 @@ describe('ops API', () => {
       [() => adminSupportApi.queue('OPEN', 0, 20), 'GET /admin/support'],
       [() => adminSupportApi.get(9), 'GET /admin/support/9'],
       [() => adminSupportApi.reply(9, 'R'), 'POST /admin/support/9/replies'],
+      [() => adminSupportApi.publishReply(9, 12), 'POST /admin/support/9/replies/12/publish'],
       [() => adminSupportApi.solve(9, 7, 'v1'), 'POST /admin/support/9/solve'],
       [() => adminSupportApi.reopen(9, 'v2'), 'POST /admin/support/9/reopen'],
       [() => adminOverviewApi.dashboard(), 'GET /admin/dashboard'],
@@ -101,7 +107,7 @@ describe('ops API', () => {
         params: { operationId: 'reply', lastMessageId: 19, expectedUpdatedAt: 'version3' },
       },
     ])
-    const form = calls[2]!.data as FormData
+    const form = capturedForm(calls, 2)
     expect([form.get('body'), form.get('screenshot')]).toEqual(['More detail', screenshot])
   })
 
@@ -111,14 +117,14 @@ describe('ops API', () => {
 
     await supportApi.create({ topic: 'CLASSES', subject: 'Video', message: 'It stops', screenshot })
 
-    const support = itemAt(calls, 0).data as FormData
+    const support = capturedForm(calls, 0)
     expect(support.get('topic')).toBe('CLASSES')
     expect(support.get('subject')).toBe('Video')
     expect(support.get('message')).toBe('It stops')
     expect(support.get('screenshot')).toBe(screenshot)
 
     await supportApi.create({ topic: 'ACCOUNT', subject: 'Login', message: 'Cannot sign in' })
-    const withoutScreenshot = itemAt(calls, 1).data as FormData
+    const withoutScreenshot = capturedForm(calls, 1)
     expect(withoutScreenshot.has('screenshot')).toBe(false)
   })
 

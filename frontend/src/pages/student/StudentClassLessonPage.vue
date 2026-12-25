@@ -201,7 +201,7 @@ import CjkText from '@/components/learning/CjkText.vue'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classesMessages } from '@/plugins/classesMessages'
@@ -234,7 +234,7 @@ const loadError = resource.error
 const loading = computed(() => resource.loading.value || (needsEnrollment.value && !redirectFailed.value))
 const reporting = ref(false)
 const { failure: videoProgressFailure, error: videoProgressError } = useRequestFailure()
-const { guardRequest } = useStaleGuard()
+const { captureSession } = useStaleGuard()
 const markingVideo = shallowRef<(() => boolean) | null>(null)
 const refreshLesson = useDeferredReload(
   resource,
@@ -331,28 +331,32 @@ async function markWatched(): Promise<void> {
   const current = lesson.value
   const video = current?.video
   if (id === null || !current?.available || current.archived || !video || video.watched || markingVideo.value) return
-  const stale = guardRequest()
+  const { session, isStale: stale } = captureSession()
   const stillMarking = () => markingVideo.value === stale && !stale()
   markingVideo.value = stale
   videoProgressFailure.value = null
   try {
     await studentClassesApi.markVideoWatched(id, video.id)
-    if (stillMarking()) notifyOtherTabs('study')
-    if (lesson.value !== current || !stillMarking()) return
+    const showingVideo = lesson.value === current && stillMarking()
+    notifyDataChanged('study', session, { current: showingVideo })
+    if (!showingVideo) return
     resource.replace({
       ...current,
       status: current.status === 'NOT_STARTED' ? 'IN_PROGRESS' : current.status,
       video: { ...video, watched: true },
     })
   } catch (reason) {
-    if (lesson.value !== current || !stillMarking()) return
+    const uncertain = isWriteOutcomeUnknown(reason)
+    const showingVideo = lesson.value === current && stillMarking()
+    if (uncertain) notifyDataChanged('study', session, { current: showingVideo })
+    if (!showingVideo) return
     const status = apiErrorStatus(reason)
     if (status === 404 || status === 409) {
       await resource.clearAndReload()
       if (stillMarking()) explainRefusedVideo()
       return
     }
-    if (isWriteOutcomeUnknown(reason)) {
+    if (uncertain) {
       await resource.reload()
       const refreshed = lesson.value
       if (!refreshed || !stillMarking()) return
@@ -360,10 +364,7 @@ async function markWatched(): Promise<void> {
         explainRefusedVideo()
         return
       }
-      if (refreshed.video.watched) {
-        notifyOtherTabs('study')
-        return
-      }
+      if (refreshed.video.watched) return
     }
     videoProgressFailure.value = { reason, fallback: () => t('studentClasses.lesson.videoProgressError') }
   } finally {

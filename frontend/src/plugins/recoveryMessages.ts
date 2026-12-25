@@ -71,7 +71,7 @@ export const recoveryMessages = {
     confirmFailedTitle: 'This link did not work',
     confirmFailedFallback: 'This confirmation link could not be verified. Please request a new one.',
     confirmFailedHint:
-      'If you have already opened it, sign in with your new address. Otherwise, ask for a new link on the Account page.',
+      'If your email has already changed, sign in with your new address. Otherwise, request a new link on the Account page.',
     openAccount: 'Open Account',
     missingConfirmLink: 'Open the confirmation link from the email we sent to your new address.',
     missingSignupConfirmLink: 'Open the confirmation link from the email we sent you.',
@@ -79,10 +79,8 @@ export const recoveryMessages = {
     signupConfirming: 'Confirming your email address…',
     signupConfirmedTitle: 'Email confirmed',
     signupConfirmedCopy: 'Thanks! {email} is confirmed. Your learning carries on as before.',
-    signupFailedHint:
-      'If you have already opened it, your email is confirmed. Otherwise, sign in: Home shows a notice where you can send a new link.',
-    signupFailedHintSignedIn:
-      'If you have already opened it, your email is confirmed. Otherwise, you can send a new link here.',
+    signupFailedHint: 'Sign in and open Home. If your email still needs confirmation, request a new link there.',
+    signupFailedHintSignedIn: 'You can request a new link for the account signed in here.',
     continueLearning: 'Continue learning',
   },
   ms: {
@@ -156,7 +154,7 @@ export const recoveryMessages = {
     confirmFailedTitle: 'Pautan ini tidak berfungsi',
     confirmFailedFallback: 'Pautan pengesahan ini tidak dapat disahkan. Sila minta pautan baharu.',
     confirmFailedHint:
-      'Jika anda sudah membukanya, log masuk dengan alamat baharu anda. Jika belum, minta pautan baharu di halaman Akaun.',
+      'Jika alamat e-mel anda sudah berubah, log masuk dengan alamat baharu. Jika belum, minta pautan baharu di halaman Akaun.',
     openAccount: 'Buka Akaun',
     missingConfirmLink: 'Buka pautan pengesahan daripada e-mel yang kami hantar ke alamat baharu anda.',
     missingSignupConfirmLink: 'Buka pautan pengesahan daripada e-mel yang kami hantar kepada anda.',
@@ -165,9 +163,8 @@ export const recoveryMessages = {
     signupConfirmedTitle: 'E-mel disahkan',
     signupConfirmedCopy: 'Terima kasih! {email} telah disahkan. Pembelajaran anda diteruskan seperti biasa.',
     signupFailedHint:
-      'Jika anda sudah membukanya, e-mel anda telah disahkan. Jika belum, log masuk: Laman Utama memaparkan notis untuk menghantar pautan baharu.',
-    signupFailedHintSignedIn:
-      'Jika anda sudah membukanya, e-mel anda telah disahkan. Jika belum, anda boleh menghantar pautan baharu di sini.',
+      'Log masuk dan buka Laman Utama. Jika e-mel anda masih memerlukan pengesahan, minta pautan baharu di sana.',
+    signupFailedHintSignedIn: 'Anda boleh meminta pautan baharu untuk akaun yang sedang dilog masuk di sini.',
     continueLearning: 'Teruskan belajar',
   },
   'zh-CN': {
@@ -231,7 +228,7 @@ export const recoveryMessages = {
     confirmedOtherAccountCopy: '{email} 已确认，该账号已在所有设备上退出登录。此浏览器中仍登录着另一个账号。',
     confirmFailedTitle: '此链接无效',
     confirmFailedFallback: '无法验证此确认链接，请重新申请新链接。',
-    confirmFailedHint: '如果你已经打开过这个链接，请用新邮箱登录；否则，请在“账号”页面申请新的链接。',
+    confirmFailedHint: '如果邮箱已经更改，请用新邮箱登录。否则，请在“账号”页面申请新链接。',
     openAccount: '打开账号',
     missingConfirmLink: '请打开我们发送到你新邮箱的确认链接。',
     missingSignupConfirmLink: '请打开我们发送到你邮箱的确认链接。',
@@ -239,8 +236,8 @@ export const recoveryMessages = {
     signupConfirming: '正在确认你的邮箱地址…',
     signupConfirmedTitle: '邮箱已确认',
     signupConfirmedCopy: '谢谢！{email} 已确认。你的学习照常继续。',
-    signupFailedHint: '如果你已经打开过这个链接，邮箱就已经确认了。否则请登录，首页会有提示，可以在那里发送新链接。',
-    signupFailedHintSignedIn: '如果你已经打开过这个链接，邮箱就已经确认了。否则，你可以在这里发送新链接。',
+    signupFailedHint: '请登录并打开首页。如果邮箱仍需确认，可以在那里申请新链接。',
+    signupFailedHintSignedIn: '你可以在这里为当前登录的账号申请新的确认链接。',
     continueLearning: '继续学习',
   },
 } as const

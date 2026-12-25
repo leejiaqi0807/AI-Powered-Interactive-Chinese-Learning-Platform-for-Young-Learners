@@ -2,6 +2,8 @@ package com.example.aichinese.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -125,6 +127,7 @@ class XiaomeiMemoryServiceTests {
         activePlan("Travel to Shanghai", PlanReason.TRAVEL);
         storedNotes(note("Travel to Shanghai!", null, null), note("Likes tea", null, null));
         assertThat(service.chatContext(learner)).containsOnlyOnce("Travel to Shanghai").contains("Likes tea");
+        verify(plans, never()).findByStudentUserIdAndConfirmedTrue(USER_ID);
     }
 
     @Test
@@ -151,6 +154,7 @@ class XiaomeiMemoryServiceTests {
         // "Something else" without SparkBot's title says nothing worth telling.
         activePlan(null, PlanReason.OTHER);
         assertThat(service.chatContext(learner)).isEmpty();
+        verify(plans, never()).findByStudentUserIdAndConfirmedTrue(USER_ID);
     }
 
     @Test

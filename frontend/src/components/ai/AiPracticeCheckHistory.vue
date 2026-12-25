@@ -131,7 +131,8 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
+import { useDeferredReload, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastEvent } from '@/composables/useToast'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
@@ -144,7 +145,7 @@ import { formatPracticeCheckMeta, practiceCheckKindKey } from './aiHelper'
 
 const PAGE_SIZE = 5
 
-defineProps<{
+const props = defineProps<{
   viewingCheckId: number | null
   /** The checks reported on this visit; `check.reported` covers the ones before it. */
   reportedIds: ReadonlySet<number>
@@ -157,7 +158,8 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const baseId = useId()
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, captureSession } = useStaleGuard()
+const { session, isStale } = captureSession()
 
 const sectionEl = ref<HTMLElement | null>(null)
 const heading = ref<HTMLElement | null>(null)
@@ -167,6 +169,12 @@ const deleting = ref(false)
 const { failure, error: detailError } = useRequestFailure()
 
 const checksResource = useResource(() => aiHelperApi.practiceChecks(checksPage.value, PAGE_SIZE))
+const refreshChecks = useDeferredReload(
+  checksResource,
+  computed(() => openCheck.value !== null),
+)
+onDataChange(['checks', 'reports', 'resume'], refreshChecks)
+
 const listLoading = computed(
   () =>
     checksResource.loading.value ||
@@ -197,43 +205,52 @@ async function focusRow(index: number): Promise<void> {
   next?.focus({ preventScroll: true })
 }
 
+function notifyChecksChanged(): void {
+  notifyDataChanged('checks', session, { current: !isStale() })
+}
+
+/** Remove the row immediately. A last row on a later page goes straight to the previous page. */
+function removeFromList(checkId: number): void {
+  const loaded = checksResource.data.value
+  const index = checks.value.filter((item) => item.id !== props.viewingCheckId).findIndex((item) => item.id === checkId)
+  const remaining = checks.value.filter((item) => item.id !== checkId)
+  const stepBack = !remaining.length && checksPage.value > 0
+  if (loaded && !stepBack && remaining.length < loaded.items.length) {
+    const totalItems = Math.max(0, loaded.totalItems - 1)
+    checksResource.replace({
+      ...loaded,
+      items: remaining,
+      totalItems,
+      totalPages: Math.max(1, Math.ceil(totalItems / PAGE_SIZE)),
+    })
+  }
+  openCheck.value = null
+  goToPage(stepBack ? checksPage.value - 1 : checksPage.value)
+  void focusRow(Math.max(0, index))
+}
+
 async function deleteCheck(check: PracticeCheck): Promise<void> {
-  if (deleting.value) return
-  const isStale = guardRequest()
-  const undo = { label: t('common.undo'), run: () => void restoreCheck(check, isStale) }
+  if (deleting.value || isStale()) return
+  const undo = { label: t('common.undo'), run: () => void restoreCheck(check.id) }
   deleting.value = true
   failure.value = null
   try {
     await aiHelperApi.deletePracticeCheck(check.id)
+    notifyChecksChanged()
     if (isStale()) return
-    const loaded = checksResource.data.value
-    const index = Math.max(0, loaded?.items.findIndex((item) => item.id === check.id) ?? 0)
-    const remaining = loaded ? loaded.items.filter((item) => item.id !== check.id) : []
-    const steppingBack = remaining.length === 0 && checksPage.value > 0
-    const nextPage = steppingBack ? checksPage.value - 1 : checksPage.value
-    if (loaded && !steppingBack && remaining.length < loaded.items.length) {
-      const totalItems = Math.max(0, loaded.totalItems - 1)
-      checksResource.replace({
-        ...loaded,
-        items: remaining,
-        totalItems,
-        totalPages: Math.max(1, Math.ceil(totalItems / PAGE_SIZE)),
-      })
-    }
-    openCheck.value = null
-    goToPage(nextPage)
+    removeFromList(check.id)
     emit('toast', t('aiHelper.checkDeleted'), undo)
-    void focusRow(index)
   } catch (reason) {
+    const unknown = isWriteOutcomeUnknown(reason)
+    if (unknown) notifyChecksChanged()
     if (isStale()) return
-    if (isWriteOutcomeUnknown(reason)) {
+    if (unknown) {
       openCheck.value = null
       void checksResource.reload()
       emit('toast', { text: t('aiHelper.checkDeleteUnconfirmed'), tone: 'info' }, undo)
     } else if (apiErrorStatus(reason) === 404) {
       // Deleted in another tab or on another device already.
-      openCheck.value = null
-      void checksResource.reload()
+      removeFromList(check.id)
       emit('toast', t('aiHelper.checkDeleted'))
     } else {
       failure.value = { reason, fallback: () => t('aiHelper.deleteError') }
@@ -243,27 +260,30 @@ async function deleteCheck(check: PracticeCheck): Promise<void> {
   }
 }
 
-async function restoreCheck(check: PracticeCheck, isStale: () => boolean): Promise<void> {
+async function restoreCheck(checkId: number): Promise<void> {
   if (isStale()) return
   try {
-    await aiHelperApi.restorePracticeCheck(check.id)
+    await aiHelperApi.restorePracticeCheck(checkId)
+    notifyChecksChanged()
     if (!isStale()) void checksResource.reload()
   } catch (reason) {
+    const unknown = isWriteOutcomeUnknown(reason)
+    if (unknown) notifyChecksChanged()
     if (isStale()) return
-    if (!isWriteOutcomeUnknown(reason)) {
+    if (!unknown) {
       emit('toast', { text: resolveApiError(reason, t('aiHelper.restoreCheckError')), tone: 'error' })
       return
     }
 
     await checksResource.reload()
     if (isStale()) return
-    if (!checksResource.error.value && checks.value.some((item) => item.id === check.id)) return
+    if (!checksResource.error.value && checks.value.some((item) => item.id === checkId)) return
     emit(
       'toast',
       { text: t('aiHelper.checkRestoreUnconfirmed'), tone: 'info' },
       {
         label: t('common.retry'),
-        run: () => void restoreCheck(check, isStale),
+        run: () => void restoreCheck(checkId),
       },
     )
   }

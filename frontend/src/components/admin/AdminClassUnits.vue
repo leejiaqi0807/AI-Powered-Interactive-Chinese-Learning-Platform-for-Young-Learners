@@ -10,7 +10,7 @@
         <button
           type="button"
           class="btn btn-secondary btn-sm"
-          :disabled="classSaving || unitsFull"
+          :disabled="writePending || unitsFull"
           :aria-describedby="unitsFull ? `${baseId}-full` : undefined"
           data-testid="add-unit"
           @click="openDialog({ kind: 'unit' })"
@@ -33,7 +33,7 @@
           type="button"
           class="btn btn-primary"
           data-testid="add-first-unit"
-          :disabled="classSaving"
+          :disabled="writePending"
           @click="openDialog({ kind: 'unit' })"
         >
           <IconGlyph name="plus" :size="16" />{{ t('adminClasses.units.addUnit') }}
@@ -55,7 +55,7 @@
             type="button"
             class="btn btn-ghost btn-sm"
             :aria-label="t('adminClasses.units.renameLabel', { title: unit.title })"
-            :disabled="classSaving"
+            :disabled="writePending"
             @click="openDialog({ kind: 'rename', unit })"
           >
             <IconGlyph name="edit" :size="16" />{{ t('adminClasses.units.rename') }}
@@ -78,9 +78,9 @@
                   class="btn btn-ghost btn-icon btn-sm"
                   :title="t('adminClasses.units.moveEarlier')"
                   :aria-label="t('adminClasses.units.moveEarlierLabel', { title: lesson.title })"
-                  :disabled="classSaving || busy"
+                  :disabled="writePending"
                   :data-testid="`move-earlier-${lesson.id}`"
-                  @click="moveEarlier(lesson.id, lessonIndex - 1)"
+                  @click="moveEarlier(unit, lesson.id, lessonIndex - 1)"
                 >
                   <IconGlyph name="chevronUp" :size="16" />
                 </button>
@@ -111,7 +111,7 @@
               type="button"
               class="btn btn-secondary btn-sm"
               :aria-label="t('adminClasses.units.addLessonLabel', { title: unit.title })"
-              :disabled="classSaving"
+              :disabled="writePending"
               @click="openDialog({ kind: 'lesson', unit })"
             >
               <IconGlyph name="plus" :size="16" />{{ t('adminClasses.units.addLesson') }}
@@ -254,6 +254,8 @@ const renaming = versionedSave<AdminClassPage, { unitId: number; title: string }
   (page, { unitId, title }) => holdsFields(unitIn(page, unitId) ?? {}, { title }),
 )
 const busy = ref(false)
+const writePending = computed(() => props.classSaving || busy.value)
+defineExpose({ busy })
 const textDialog = ref<TextDialog | null>(null)
 const textValue = ref('')
 const textField = ref<HTMLInputElement | null>(null)
@@ -302,18 +304,21 @@ const overtaken = async (reason: unknown): Promise<boolean> =>
   apiErrorStatus(reason) === 409 && (await props.showLatest())
 
 /** The lesson keeps the focus on its new row, so it can be moved on with the same key; the first one has only Edit. */
-async function moveEarlier(lessonId: number, index: number): Promise<void> {
-  if (busy.value || props.classSaving || !props.editable) return
+async function moveEarlier(unit: AdminUnit, lessonId: number, index: number): Promise<void> {
+  if (writePending.value || !props.editable) return
   const isStale = guardRequest()
   busy.value = true
   moveFailure.value = null
   try {
-    const page = await adminClassesApi.moveLessonEarlier(props.classId, lessonId, index, props.updatedAt)
+    const position = { unitId: unit.id, index }
+    const page = await adminClassesApi.moveLessonEarlier(props.classId, lessonId, position, props.updatedAt)
     if (isStale()) return
     emit('updated', page)
     emit('notice', t('adminClasses.units.lessonMoved'))
   } catch (reason) {
-    if (!isStale() && !(await overtaken(reason)) && !isStale()) {
+    if (isStale()) return
+    const changedElsewhere = await overtaken(reason)
+    if (!changedElsewhere && !isStale()) {
       moveFailure.value = { reason, fallback: () => t('adminClasses.units.moveError') }
     }
   } finally {
@@ -330,7 +335,7 @@ async function moveEarlier(lessonId: number, index: number): Promise<void> {
 
 async function confirmText(): Promise<void> {
   const dialog = textDialog.value
-  if (!dialog || busy.value || props.classSaving || !props.editable) return
+  if (!dialog || writePending.value || !props.editable) return
   if (!validateText()) {
     textField.value?.focus()
     return

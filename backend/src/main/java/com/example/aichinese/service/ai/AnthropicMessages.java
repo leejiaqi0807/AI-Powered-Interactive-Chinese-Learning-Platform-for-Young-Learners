@@ -1,5 +1,9 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiProviderResult.FILTERED_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.INCOMPLETE_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.PROVIDER_FAILED_ERROR;
+
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -9,6 +13,7 @@ import java.util.Set;
 
 import org.springframework.http.HttpHeaders;
 
+import com.example.aichinese.util.TextUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** Claude Messages with an optional photo, effort level and server-side refusal fallback. */
@@ -52,7 +57,7 @@ final class AnthropicMessages extends AiProtocol {
     private static List<Map<String, Object>> messages(AiProviderPrompt prompt) {
         List<Map<String, Object>> turns = new ArrayList<>(prompt.messageHistory().size() + 2);
         for (var turn : prompt.messageHistory()) {
-            if (turn.content() == null || turn.content().isBlank()) {
+            if (TextUtils.isBlankOrSpaces(turn.content())) {
                 continue;
             }
             boolean assistant = "assistant".equals(turn.role());
@@ -79,12 +84,12 @@ final class AnthropicMessages extends AiProtocol {
         JsonNode input = usage.path("input_tokens");
         JsonNode output = usage.path("output_tokens");
         if (!input.isIntegralNumber() || !output.isIntegralNumber()) {
-            return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR);
+            return AiProviderResult.failure(PROVIDER_FAILED_ERROR);
         }
         Integer tokens = tokenCount(input) != null && tokenCount(output) != null
                 && input.longValue() + output.longValue() <= Integer.MAX_VALUE
                 ? input.intValue() + output.intValue() : null;
-        String stop = response.path("stop_reason").textValue();
+        String stop = responseTag(response, "stop_reason");
         if ("refusal".equals(stop)) {
             return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
@@ -92,38 +97,22 @@ final class AnthropicMessages extends AiProtocol {
         if (cut && expectJson) {
             return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
         }
-        JsonNode content = response.path("content");
-        if (!content.isArray()) {
-            return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
-        }
         StringBuilder text = new StringBuilder();
-        for (JsonNode block : content) {
-            String type = block.path("type").textValue();
-            if (type == null || type.isBlank()) {
-                return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
-            }
-            if ("text".equals(type)) {
-                String fragment = block.path("text").textValue();
-                if (fragment == null) {
-                    return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
-                }
-                text.append(fragment);
-            }
+        String error = appendTextBlocks(response.path("content"), "text", text);
+        if (error != null) {
+            return AiProviderResult.failure(error, tokens);
         }
-        if (cut) {
-            return cutTextResult(text.toString(), tokens);
-        }
-        return textResult(expectJson ? withoutCodeFence(text.toString()) : text.toString(), tokens);
+        String reply = text.toString();
+        return textResult(expectJson ? withoutCodeFence(reply) : reply, tokens, cut);
     }
 
     /** The JSON inside a reply wrapped in one Markdown code fence anyway; any other reply unchanged. */
     static String withoutCodeFence(String text) {
-        String trimmed = text.strip();
+        String trimmed = TextUtils.stripFormSpaces(text);
         int firstLineEnd = trimmed.indexOf('\n');
-        if (!trimmed.startsWith(CODE_FENCE) || !trimmed.endsWith(CODE_FENCE) || firstLineEnd < 0
-                || firstLineEnd > trimmed.length() - CODE_FENCE.length()) {
+        if (!trimmed.startsWith(CODE_FENCE) || !trimmed.endsWith(CODE_FENCE) || firstLineEnd < 0) {
             return text;
         }
-        return trimmed.substring(firstLineEnd + 1, trimmed.length() - CODE_FENCE.length()).strip();
+        return TextUtils.stripFormSpaces(trimmed.substring(firstLineEnd + 1, trimmed.length() - CODE_FENCE.length()));
     }
 }

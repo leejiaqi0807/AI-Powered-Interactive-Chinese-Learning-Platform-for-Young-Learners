@@ -32,6 +32,20 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
             """)
     Optional<StudentLesson> findStudentLesson(@Param("studentId") Long studentId, @Param("lessonId") Long lessonId);
 
+    record AnnouncementTitles(String classTitle, String lessonTitle) {
+    }
+
+    /** Serialize competing broadcasts for this lesson before checking for newer notices. Working copies stay private. */
+    @Query(value = """
+            select c.title as classTitle, l.title as lessonTitle
+            from lessons l join learning_modules m on m.id = l.module_id
+            join course_packages c on c.id = m.course_package_id
+            where c.id = :classId and l.id = :lessonId
+              and l.content_status = 'PUBLISHED' and l.revision_of_lesson_id is null
+            for update of l
+            """, nativeQuery = true)
+    Optional<AnnouncementTitles> lockForAnnouncement(@Param("classId") Long classId, @Param("lessonId") Long lessonId);
+
     /** The lessons of the given units (no working copies), in unit order. */
     List<Lesson> findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(Collection<Long> moduleIds);
 

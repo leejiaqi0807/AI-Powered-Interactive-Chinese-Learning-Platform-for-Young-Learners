@@ -8,8 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.example.aichinese.dto.ai.AiChatRequest;
@@ -21,12 +20,14 @@ import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.plan.PlanRequests;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AiPracticeCheckService;
 import com.example.aichinese.service.AiService;
 import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.XiaomeiService;
 import com.example.aichinese.service.ai.AiGateway;
+import com.example.aichinese.service.ai.AiProviderSettingsService;
 import com.example.aichinese.service.plan.LearningPlanService;
 import com.example.aichinese.service.plan.PlanAdvisor;
 import com.example.aichinese.service.plan.PlanComposer;
@@ -36,8 +37,11 @@ class AiServiceTransactionBoundaryTests {
 
     @Test
     void aiRequestsDoNotWrapRemoteCallsInDatabaseTransactions() throws Exception {
-        assertThat(aiRequestMethods())
-                .allSatisfy(AiServiceTransactionBoundaryTests::assertOutsideTransactionBoundary);
+        // Resolve method, class and inherited annotations the same way as Spring's transaction interceptor.
+        var transactions = new AnnotationTransactionAttributeSource();
+        assertThat(aiRequestMethods()).allSatisfy(method ->
+                assertThat(transactions.getTransactionAttribute(method, method.getDeclaringClass()))
+                        .as("transaction around %s", method).isNull());
     }
 
     private static List<Method> aiRequestMethods() throws NoSuchMethodException {
@@ -45,6 +49,7 @@ class AiServiceTransactionBoundaryTests {
                 AiGateway.class.getMethod("execute", AiGateway.AiCall.class),
                 AiGateway.class.getMethod("assessPronunciation", User.class, String.class, String.class,
                         String.class, FileStorageService.PracticeUpload.class),
+                AiProviderSettingsService.class.getMethod("test", SecurityUserDetails.class, AiFeature.class),
                 AiService.class.getMethod("prepareChat", SecurityUserDetails.class, AiChatRequest.class),
                 AiService.class.getMethod("completeChat", SecurityUserDetails.class, AiService.PreparedChat.class),
                 AiService.class.getMethod("quizGenerator", SecurityUserDetails.class, AiQuizGeneratorRequest.class),
@@ -61,20 +66,5 @@ class AiServiceTransactionBoundaryTests {
                 PlanAdvisor.class.getMethod("draft", User.class, String.class, String.class,
                         PlanComposer.Goal.class, PlanComposer.Placement.class, PlanComposer.Candidates.class,
                         LocalDate.class));
-    }
-
-    private static void assertOutsideTransactionBoundary(Method method) {
-        assertThat(AnnotatedElementUtils.hasAnnotation(method, Transactional.class))
-                .as("%s should not be Spring @Transactional", method)
-                .isFalse();
-        assertThat(AnnotatedElementUtils.hasAnnotation(method.getDeclaringClass(), Transactional.class))
-                .as("%s should not inherit a class-level Spring @Transactional", method)
-                .isFalse();
-        assertThat(AnnotatedElementUtils.hasAnnotation(method, jakarta.transaction.Transactional.class))
-                .as("%s should not be Jakarta @Transactional", method)
-                .isFalse();
-        assertThat(AnnotatedElementUtils.hasAnnotation(method.getDeclaringClass(), jakarta.transaction.Transactional.class))
-                .as("%s should not inherit a class-level Jakarta @Transactional", method)
-                .isFalse();
     }
 }

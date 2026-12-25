@@ -7,12 +7,14 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 export function useStaleGuard() {
   const isUnmounted = useIsUnmounted()
 
-  function guardRequest() {
+  /** A save can still refresh its original account after its view has gone away. */
+  function captureSession() {
     const session = getAuthSessionVersion()
-    return () => isUnmounted() || session !== getAuthSessionVersion()
+    const isStale = () => isUnmounted() || session !== getAuthSessionVersion()
+    return { session, isStale }
   }
 
-  return { isUnmounted, guardRequest }
+  return { isUnmounted, captureSession, guardRequest: () => captureSession().isStale }
 }
 
 /** Invalidate editor actions even when navigation returns to the original record before the reply. */

@@ -1,5 +1,6 @@
 package com.example.aichinese.service.learn;
 
+import static com.example.aichinese.service.learn.LevelCheckRunSigner.restart;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.time.Duration;
@@ -29,6 +30,7 @@ import com.example.aichinese.repository.LevelCheckQuestionRepository;
 import com.example.aichinese.repository.LevelCheckRunCountRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.learn.LevelCheckRunSigner.Grade;
 import com.example.aichinese.service.learn.LevelCheckRunSigner.RunState;
 import com.example.aichinese.util.TextUtils;
 
@@ -37,13 +39,16 @@ import lombok.RequiredArgsConstructor;
 /**
  * The adaptive level check that places a new student. A database receipt counts each submitted step once across
  * retries. Its questions and answers are carried by a server-signed {@code runToken} ({@link LevelCheckRunSigner}) that
- * binds the learner, starting level, issued questions and submitted answers. It asks one question per skill, in the order of {@link LevelCheckSkill}. The
- * questions are ranked across four HSK bands. It stops when every skill was asked (8 questions), or from the third
+ * binds the learner, starting level, issued questions and submitted answers. It asks one question per skill, in the
+ * order of {@link LevelCheckSkill}. It stops when every available skill was asked (up to 8 questions), or from the third
  * answer on when the level is already clear. Answers are checked by the system, never by AI, and earn no XP.
  */
 @Service
 @RequiredArgsConstructor
 public class LevelCheckService {
+
+    public static final String FINISH_FIRST_MESSAGE = "Finish the level check first.";
+    private static final String UNEXPECTED_QUESTION_MESSAGE = "This question is not part of the level check.";
 
     private static final int EARLY_STOP_AFTER = 3;
     private static final int TOP_TIER = LevelCheckLevel.values().length * 3 - 1;
@@ -78,12 +83,12 @@ public class LevelCheckService {
         List<LevelCheckNextRequest.Answer> answers = request.answers();
         RunState state = startOrVerify(studentId, startLevel, request);
         var bank = questionRepository.findCandidatesAndIssued(answeredIds(answers), state.nextQuestionId());
-        List<Graded> grades = new ArrayList<>(state.grades());
+        List<Grade> grades = new ArrayList<>(state.grades());
         LevelCheckNextResponse.Feedback feedback = null;
         if (!answers.isEmpty()) {
             var answer = answers.getLast();
             var question = bank.stream().filter(q -> q.getId().equals(state.nextQuestionId())).findFirst()
-                    .orElseThrow(LevelCheckService::restart);
+                    .orElseThrow(LevelCheckRunSigner::restart);
             Issued issued = issue(question);
             if (!issued.signature().equals(state.questionSignature())) {
                 throw restart();
@@ -93,11 +98,10 @@ public class LevelCheckService {
             if (answer.audioFailed() && (answer.optionId() != null || !isAnsweredByEar(question))) {
                 throw restart();
             }
-            boolean correct = chosen != null && chosen.isCorrect();
-            Graded grade = new Graded(answer, question.getSkill(), question.getMandarinLevel(), correct);
-            grades.add(grade);
-            countAnswerOnce(state.runId(), grades.size(), question.getId(), grade);
             feedback = feedback(chosen, issued.right(), answer.optionId() == null);
+            Grade grade = new Grade(answer, question.getSkill(), question.getMandarinLevel(), feedback.correct());
+            grades.add(grade);
+            countAnswerOnce(state.runId(), grades.size(), grade);
         }
 
         // Already graded questions retain their original skill, even after an edit or withdrawal.
@@ -108,12 +112,14 @@ public class LevelCheckService {
         if (maxQuestions < EARLY_STOP_AFTER) {
             return new LevelCheckNextResponse(feedback, null, true, null, grades.size(), maxQuestions, null);
         }
-        boolean done = grades.size() >= maxQuestions || levelIsClear(grades);
-        Issued next = done ? null : issue(pick(bank, grades, startLevel).orElseThrow());
-        String token = runSigner.sign(studentId, startLevel, state.runId(), grades,
-                done ? null : next.view().id(), done ? null : next.signature());
-        return new LevelCheckNextResponse(feedback, done ? null : next.view(), done,
-                done ? placement(grades, startLevel).toResult() : null, grades.size(), maxQuestions, token);
+        if (grades.size() >= maxQuestions || levelIsClear(grades)) {
+            var result = placement(grades, startLevel).toResult();
+            String token = runSigner.sign(studentId, startLevel, state.runId(), grades, null, null);
+            return new LevelCheckNextResponse(feedback, null, true, result, grades.size(), maxQuestions, token);
+        }
+        Issued next = issue(pick(bank, grades, startLevel).orElseThrow());
+        String token = runSigner.sign(studentId, startLevel, state.runId(), grades, next.view().id(), next.signature());
+        return new LevelCheckNextResponse(feedback, next.view(), false, null, grades.size(), maxQuestions, token);
     }
 
     private RunState startOrVerify(Long studentId, MandarinLevel startLevel, LevelCheckNextRequest request) {
@@ -129,10 +135,6 @@ public class LevelCheckService {
         return state;
     }
 
-    private static ResponseStatusException restart() {
-        return new ResponseStatusException(BAD_REQUEST, "Start the level check again.");
-    }
-
     /** Recompute the result from the same server-signed marks shown to the learner. No live answer keys are reread. */
     @Transactional(readOnly = true)
     public Placement evaluate(
@@ -146,14 +148,14 @@ public class LevelCheckService {
             return placement(List.of(), normalized);
         }
         if (answers.isEmpty()) {
-            throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
+            throw new ResponseStatusException(BAD_REQUEST, FINISH_FIRST_MESSAGE);
         }
         RunState state = runSigner.verify(studentId, normalized, runToken);
         if (!state.done() || state.grades().size() < EARLY_STOP_AFTER) {
-            throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
+            throw new ResponseStatusException(BAD_REQUEST, FINISH_FIRST_MESSAGE);
         }
         if (!answers.equals(state.answered())) {
-            throw new ResponseStatusException(BAD_REQUEST, "This question is not part of the level check.");
+            throw new ResponseStatusException(BAD_REQUEST, UNEXPECTED_QUESTION_MESSAGE);
         }
         return placement(state.grades(), normalized);
     }
@@ -171,7 +173,7 @@ public class LevelCheckService {
         if (answeredIds(answers).size() != answers.size()) {
             throw new ResponseStatusException(BAD_REQUEST, "Answer each level-check skill only once.");
         }
-        throw new ResponseStatusException(BAD_REQUEST, "This question is not part of the level check.");
+        throw new ResponseStatusException(BAD_REQUEST, UNEXPECTED_QUESTION_MESSAGE);
     }
 
     /** Only its audio asks the question, as QuestionStage shows it. */
@@ -179,11 +181,11 @@ public class LevelCheckService {
         return TextUtils.trimToNull(question.getAudioText()) != null && TextUtils.trimToNull(question.getHanzi()) == null;
     }
 
-    private void countAnswerOnce(String runId, int stepNumber, Long questionId, Graded grade) {
+    private void countAnswerOnce(String runId, int stepNumber, Grade grade) {
         // Keep the counter and its durable receipt in the same transaction, including across workers and restarts.
         runCounts.touchRunCount(runId);
         if (runCounts.advanceRunCount(runId, stepNumber) == 1 && grade.counted()) {
-            questionRepository.countAnswer(questionId, grade.correct() ? 1 : 0);
+            questionRepository.countAnswer(grade.answer().questionId(), grade.correct() ? 1 : 0);
         }
     }
 
@@ -198,7 +200,7 @@ public class LevelCheckService {
     private Issued issue(LevelCheckQuestion question) {
         var options = optionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId());
         LevelCheckOption right = options.stream().filter(LevelCheckOption::isCorrect).findFirst()
-                .orElseThrow(LevelCheckService::restart);
+                .orElseThrow(LevelCheckRunSigner::restart);
         var view = toQuestion(question, options);
         return new Issued(view, options, right, runSigner.questionSignature(view, question.getMandarinLevel(), right.getId()));
     }
@@ -218,14 +220,14 @@ public class LevelCheckService {
     }
 
     /** The answers that say something about the student. */
-    private static List<Graded> counted(List<Graded> graded) {
-        return graded.stream().filter(Graded::counted).toList();
+    private static List<Grade> counted(List<Grade> graded) {
+        return graded.stream().filter(Grade::counted).toList();
     }
 
-    static boolean levelIsClear(List<Graded> all) {
-        List<Graded> graded = counted(all);
+    static boolean levelIsClear(List<Grade> all) {
+        List<Grade> graded = counted(all);
         if (graded.size() < EARLY_STOP_AFTER) return false;
-        if (graded.stream().noneMatch(Graded::correct)) {
+        if (graded.stream().noneMatch(Grade::correct)) {
             // A difficult retake must reach the foundation questions before assigning Pre-HSK.
             return graded.stream().filter(g -> g.level() == LevelCheckLevel.BEGINNER_1).count() >= 2;
         }
@@ -239,10 +241,10 @@ public class LevelCheckService {
      * Require two skills and at least 60% positive evidence. Ignoring easier successes and harder
      * misses avoids downgrading someone just because an earlier success led to a harder question.
      */
-    private static boolean qualifies(List<Graded> graded, LevelCheckLevel band) {
+    private static boolean qualifies(List<Grade> graded, LevelCheckLevel band) {
         Set<LevelCheckSkill> passed = EnumSet.noneOf(LevelCheckSkill.class);
         int missed = 0;
-        for (Graded grade : graded) {
+        for (Grade grade : graded) {
             LevelCheckLevel level = grade.level();
             if (grade.correct() && level.compareTo(band) >= 0) {
                 passed.add(grade.skill());
@@ -257,24 +259,28 @@ public class LevelCheckService {
      * The result of a finished check. A finished check without answers had no published question to ask: the student
      * stays at the level it started from (Beginner 1 by default, as {@link #startTier}).
      */
-    static Placement placement(List<Graded> all, MandarinLevel startLevel) {
-        List<Graded> graded = counted(all);
+    static Placement placement(List<Grade> all, MandarinLevel startLevel) {
+        List<Grade> graded = counted(all);
         if (graded.isEmpty()) {
             return new Placement(startLevel, List.of(), List.of(), 0);
         }
 
         Set<LevelCheckSkill> known = EnumSet.noneOf(LevelCheckSkill.class);
         Set<LevelCheckSkill> fresh = EnumSet.noneOf(LevelCheckSkill.class);
-        for (Graded entry : graded) {
+        for (Grade entry : graded) {
             (entry.correct() ? known : fresh).add(entry.skill());
         }
         fresh.removeAll(known);
-        MandarinLevel level = qualifies(graded, LevelCheckLevel.INTERMEDIATE) ? MandarinLevel.INTERMEDIATE
-                : qualifies(graded, LevelCheckLevel.ELEMENTARY) ? MandarinLevel.ELEMENTARY
-                : qualifies(graded, LevelCheckLevel.BEGINNER_2) ? MandarinLevel.BEGINNER_2
-                : known.size() >= 2 ? MandarinLevel.BEGINNER_1
-                : MandarinLevel.NEW_TO_MANDARIN;
-        return new Placement(level, List.copyOf(known), List.copyOf(fresh), graded.size());
+        return new Placement(placementLevel(graded, known.size()), List.copyOf(known), List.copyOf(fresh), graded.size());
+    }
+
+    private static MandarinLevel placementLevel(List<Grade> graded, int knownSkills) {
+        for (var band : List.of(LevelCheckLevel.INTERMEDIATE, LevelCheckLevel.ELEMENTARY, LevelCheckLevel.BEGINNER_2)) {
+            if (qualifies(graded, band)) {
+                return band.placement();
+            }
+        }
+        return knownSkills >= 2 ? MandarinLevel.BEGINNER_1 : MandarinLevel.NEW_TO_MANDARIN;
     }
 
     /**
@@ -282,11 +288,11 @@ public class LevelCheckService {
      * least answered, then the oldest). Skills without a published question are passed over.
      */
     static Optional<LevelCheckQuestion> pick(
-            List<LevelCheckQuestion> bank, List<Graded> graded, MandarinLevel startLevel) {
+            List<LevelCheckQuestion> bank, List<Grade> graded, MandarinLevel startLevel) {
         int tier = startTier(startLevel);
         boolean rising = true;
         Set<LevelCheckSkill> asked = EnumSet.noneOf(LevelCheckSkill.class);
-        for (Graded grade : graded) {
+        for (Grade grade : graded) {
             asked.add(grade.skill());
             if (!grade.counted()) {
                 // Keep going as before it: a run without a miss still has to reach two skills of the top band.
@@ -337,11 +343,5 @@ public class LevelCheckService {
                         .map(option -> new LevelCheckNextResponse.Option(
                                 option.getId(), TextUtils.stripFormSpaces(option.getOptionText())))
                         .toList());
-    }
-
-    record Graded(LevelCheckNextRequest.Answer answer, LevelCheckSkill skill, LevelCheckLevel level, boolean correct) {
-        boolean counted() {
-            return !answer.audioFailed();
-        }
     }
 }

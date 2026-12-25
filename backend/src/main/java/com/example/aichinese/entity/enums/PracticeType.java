@@ -1,5 +1,6 @@
 package com.example.aichinese.entity.enums;
 
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -25,6 +26,15 @@ public enum PracticeType {
     /** Stored type for XP sources and for audit and notification targets that identify a practice set. */
     public String referenceType() {
         return "PRACTICE_" + name();
+    }
+
+    public String slug() {
+        return name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+
+    /** Stored English label shared by the audit log and notifications, e.g. "drag & drop set". */
+    public String setLabel() {
+        return name().toLowerCase(Locale.ROOT).replace("_", " & ") + " set";
     }
 
     /** The types whose answers are submitted with how sure the student is (Guessing or Sure). */

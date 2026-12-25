@@ -15,5 +15,8 @@ public interface LearnUnitRepository extends JpaRepository<LearnUnit, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<LearnUnit> findLockedById(Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<LearnUnit> findWithReadLockById(Long id);
+
     List<LearnUnit> findAllByOrderByPositionAsc();
 }

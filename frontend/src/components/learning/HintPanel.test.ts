@@ -1,7 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-const aiHelperApi = vi.hoisted(() => ({ report: vi.fn() }))
+import type { aiHelperApi as aiApi } from '@/api/ai'
+import { acceptReport } from '@/test/helpers'
+
+const aiHelperApi = vi.hoisted(() => ({ report: vi.fn<typeof aiApi.report>() }))
 
 vi.mock('@/api/ai', () => ({ aiHelperApi }))
 
@@ -28,7 +31,7 @@ function mountPracticeHint(props: { text: string; visible?: boolean }) {
 describe('HintPanel', () => {
   beforeEach(() => {
     aiHelperApi.report.mockReset()
-    aiHelperApi.report.mockResolvedValue(undefined)
+    aiHelperApi.report.mockImplementation(acceptReport)
   })
 
   it('reports a hint as feature HINT with hint-worded reasons and the page pathname', async () => {

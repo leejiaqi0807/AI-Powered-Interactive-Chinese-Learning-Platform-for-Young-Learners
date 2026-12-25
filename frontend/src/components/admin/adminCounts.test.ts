@@ -1,19 +1,24 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { adminClassesApi } from '@/api/adminClasses'
 import { AUTH_INVALIDATED_EVENT, setAccessToken } from '@/api/http'
+import { adminLearningApi } from '@/api/learn'
+import RouteTabs from '@/components/common/RouteTabs.vue'
 import { deferred } from '@/test/helpers'
 
 import AdminContentTabs from './AdminContentTabs.vue'
 import { contentCounts, reloadContentCounts, syncContentCount, type ContentCountKey } from './adminContentCounts'
 
-const api = vi.hoisted(() => ({
-  classes: vi.fn(),
-  path: vi.fn(),
-  practice: vi.fn(),
-}))
-vi.mock('@/api/adminClasses', () => ({ adminClassesApi: { list: api.classes } }))
-vi.mock('@/api/learn', () => ({ adminLearningApi: { path: api.path, practiceSets: api.practice } }))
+vi.mock('@/api/adminClasses', () => ({ adminClassesApi: { list: vi.fn() } }))
+vi.mock('@/api/learn', () => ({ adminLearningApi: { path: vi.fn(), practiceSets: vi.fn() } }))
+
+// The tab bar reads only the totals, independently of the rows or units on screen.
+const api = {
+  classes: vi.mocked(adminClassesApi.list, { partial: true }),
+  path: vi.mocked(adminLearningApi.path, { partial: true }),
+  practice: vi.mocked(adminLearningApi.practiceSets, { partial: true }),
+}
 
 const RouteTabsStub = { name: 'RouteTabs', props: ['tabs', 'label'], template: '<div />' }
 
@@ -24,8 +29,8 @@ function mountTabs(props?: { skip?: ContentCountKey }) {
   })
 }
 
-function renderedTabs(wrapper: VueWrapper): Array<{ label: string; count: number | null }> {
-  return wrapper.getComponent({ name: 'RouteTabs' }).props('tabs') as Array<{ label: string; count: number | null }>
+function renderedTabs(wrapper: VueWrapper) {
+  return wrapper.getComponent(RouteTabs).props('tabs')
 }
 
 beforeEach(async () => {

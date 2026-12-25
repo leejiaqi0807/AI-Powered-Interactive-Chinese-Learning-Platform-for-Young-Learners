@@ -1,25 +1,31 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
+import type { hintApi } from '@/api/learn'
 import ClassMatching from '@/components/classes/ClassMatching.vue'
 import ClassTracing from '@/components/classes/ClassTracing.vue'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
-import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred, withSetup } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { ActivityOutcome, ActivityPlay } from '@/types/classes'
 
-const api = vi.hoisted(() => ({ activity: vi.fn(), completeActivity: vi.fn(), lesson: vi.fn() }))
+const api = vi.hoisted(() => ({
+  activity: vi.fn<typeof studentClassesApi.activity>(),
+  completeActivity: vi.fn<typeof studentClassesApi.completeActivity>(),
+  lesson: vi.fn<typeof studentClassesApi.lesson>(),
+}))
 const queueClassNoticeOnPlainClick = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/classes', () => ({
   studentClassesApi: api,
 }))
 vi.mock('@/api/learn', () => ({
-  hintApi: { settings: vi.fn(async () => hintSettings({ mode: 'OFF' })) },
+  hintApi: { settings: vi.fn<typeof hintApi.settings>(async () => hintSettings({ mode: 'OFF' })) },
 }))
 vi.mock('@/composables/useClassNotice', () => ({ queueClassNoticeOnPlainClick }))
 
@@ -79,6 +85,27 @@ describe('StudentClassActivityPage', () => {
     speech.setVoices([{ lang: 'yue' }])
     await flushPromises()
     expect(bar.find('button').exists()).toBe(false)
+  })
+
+  it('turns each card face up again and ignores a double click that would finish the last card', async () => {
+    const { wrapper } = await mountActivity()
+    const card = () => wrapper.get('.class-flashcard')
+    await card().trigger('click')
+    expect(card().text()).toContain('Hello')
+    const next = wrapper.get('[data-testid="flashcard-next"]').element
+    next.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="activity-finish"]').element).toBe(next)
+    next.dispatchEvent(new MouseEvent('click', { detail: 2, bubbles: true }))
+    await flushPromises()
+    expect(api.completeActivity).not.toHaveBeenCalled()
+    expect(card().attributes('aria-pressed')).toBe('false')
+    await card().trigger('click')
+    expect(card().text()).toContain('Goodbye')
+    await buttonNamed(wrapper, 'Previous').trigger('click')
+    expect(card().attributes('aria-pressed')).toBe('false')
+    expect(card().text()).toContain('你好')
+    expect(card().text()).not.toContain('Hello')
   })
 
   it('goes through the cards, then shows the done band with Practise again and Next activity', async () => {
@@ -203,25 +230,28 @@ describe('StudentClassActivityPage', () => {
     expect(router.currentRoute.value.name).toBe('student-class-lesson')
   })
 
-  it('lets the page opened by Back read the lesson again when the save finishes after leaving', async () => {
-    const completion = deferred<ActivityOutcome>()
-    api.completeActivity.mockReturnValueOnce(completion.promise)
-    const { wrapper } = await mountActivity()
-    const reread = vi.fn()
-    const lessonPage = mount({ setup: () => onDataChange(['study'], reread), render: () => null })
-    await reviewEveryCard(wrapper)
-    wrapper.unmount()
+  it.each(['confirmed', 'lost'])(
+    'lets the page opened by Back read the lesson again when the save finishes after leaving (%s response)',
+    async (response) => {
+      const completion = deferred<ActivityOutcome>()
+      api.completeActivity.mockReturnValueOnce(completion.promise)
+      const { wrapper } = await mountActivity()
+      const reread = vi.fn()
+      withSetup(() => onDataChange(['study'], reread))
+      await reviewEveryCard(wrapper)
+      wrapper.unmount()
 
-    completion.resolve(outcome)
-    await flushPromises()
-    expect(reread).toHaveBeenCalledOnce()
+      if (response === 'confirmed') completion.resolve(outcome)
+      else completion.reject(new Error('Response lost'))
+      await flushPromises()
+      expect(reread).toHaveBeenCalledOnce()
 
-    const again = await mountActivity()
-    await reviewEveryCard(again.wrapper)
-    expect(again.wrapper.find('[data-testid="activity-done"]').exists()).toBe(true)
-    expect(reread).toHaveBeenCalledOnce()
-    lessonPage.unmount()
-  })
+      const again = await mountActivity()
+      await reviewEveryCard(again.wrapper)
+      expect(again.wrapper.find('[data-testid="activity-done"]').exists()).toBe(true)
+      expect(reread).toHaveBeenCalledOnce()
+    },
+  )
 
   it('says so when the progress cannot be saved', async () => {
     api.completeActivity.mockRejectedValue({ response: { status: 422 } })

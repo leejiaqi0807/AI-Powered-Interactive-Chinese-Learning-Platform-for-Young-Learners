@@ -50,7 +50,7 @@ export function trackDrawerChanges(options: {
   return { unconfirmed, open, reset, refreshOnClose }
 }
 
-interface LessonChange {
+export interface LessonChange {
   /** Takes the ids from `version`: a working copy made elsewhere gives every part of the lesson a new one. */
   send: (version: LessonEditor) => Promise<LessonEditor>
   /**
@@ -72,17 +72,21 @@ export async function sendLessonChange(
   { send, applied, stillApplies }: LessonChange,
   isCurrent: () => boolean,
 ): Promise<LessonEditor> {
-  try {
-    return await send(lesson)
-  } catch (reason) {
-    const refused = apiErrorStatus(reason) === 409
-    if ((!refused && !isWriteOutcomeUnknown(reason)) || !isCurrent()) throw reason
-    const latest = await lessonEditorApi.get(lesson.lessonId).catch(() => null)
-    if (!latest || !isCurrent()) throw reason
-    if (applied(latest, refused)) return latest
-    // The same version was refused for another reason, which the server has named.
-    if (!refused || latest.updatedAt === lesson.updatedAt) throw reason
-    if (!stillApplies(latest)) throw new LessonOvertakenError(latest)
-    return send(latest)
+  let version = lesson
+  for (;;) {
+    try {
+      return await send(version)
+    } catch (reason) {
+      const refused = apiErrorStatus(reason) === 409
+      if ((!refused && !isWriteOutcomeUnknown(reason)) || !isCurrent()) throw reason
+      const latest = await lessonEditorApi.get(lesson.lessonId).catch(() => null)
+      if (!latest || !isCurrent()) throw reason
+      if (applied(latest, refused)) return latest
+      if (latest.updatedAt === version.updatedAt) throw reason
+      if (!stillApplies(latest)) throw new LessonOvertakenError(latest)
+      // Only a refusal rules out a late write. Check the retry's result too, but never write a third time.
+      if (!refused || version !== lesson) throw reason
+      version = latest
+    }
   }
 }

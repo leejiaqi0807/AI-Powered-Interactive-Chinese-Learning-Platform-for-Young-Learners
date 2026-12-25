@@ -1,10 +1,11 @@
 import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { xpApi } from '@/api/learn'
 import { mountAtRoute } from '@/test/routes'
 import type { AnswerInsights } from '@/types/learn'
 
-const api = vi.hoisted(() => ({ progressAnswers: vi.fn() }))
+const api = vi.hoisted(() => ({ progressAnswers: vi.fn<typeof xpApi.progressAnswers>() }))
 
 vi.mock('@/api/learn', () => ({
   xpApi: { progressAnswers: api.progressAnswers },

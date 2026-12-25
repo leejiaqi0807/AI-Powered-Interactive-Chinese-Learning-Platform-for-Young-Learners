@@ -6,7 +6,7 @@
         t('aiHelper.allReports')
       }}</RouterLink>
       <p v-else-if="totalItems" class="card-subtitle">
-        {{ t('aiHelper.myReportsCount', { count: totalItems }, totalItems) }}
+        {{ t('aiHelper.myReportsCount', totalItems) }}
       </p>
     </header>
     <StatePanel
@@ -123,12 +123,14 @@ watch(source, () => {
 let hidden = false
 onDeactivated(() => {
   hidden = true
+  // On return only a fresh read of the selected report may supersede the usual reload.
+  if (resource.pending.value) resource.replace(resource.data.value)
 })
 onActivated(() => {
   if (hidden && !resource.pending.value) void reload()
   hidden = false
 })
-onDataChange(['resume'], () => {
+onDataChange(['reports', 'resume'], () => {
   if (!hidden) void reload()
 })
 

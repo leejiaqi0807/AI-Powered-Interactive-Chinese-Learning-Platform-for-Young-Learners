@@ -1,12 +1,14 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred } from '@/test/helpers'
+import type { aiHelperApi as aiApi } from '@/api/ai'
+import type { studentClassesApi } from '@/api/classes'
+import { aiStatus, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { QuizResult } from '@/types/classes'
 
-const api = vi.hoisted(() => ({ quizResult: vi.fn() }))
-const aiHelperApi = vi.hoisted(() => ({ status: vi.fn() }))
+const api = vi.hoisted(() => ({ quizResult: vi.fn<typeof studentClassesApi.quizResult>() }))
+const aiHelperApi = vi.hoisted(() => ({ status: vi.fn<typeof aiApi.status>() }))
 
 vi.mock('@/api/classes', () => ({ studentClassesApi: api }))
 vi.mock('@/api/ai', () => ({ aiHelperApi }))
@@ -54,7 +56,7 @@ function result(attemptId: number, correctCount: number): QuizResult {
 describe('StudentQuizAttemptPage', () => {
   beforeEach(() => {
     api.quizResult.mockReset()
-    aiHelperApi.status.mockReset().mockResolvedValue({ features: { CHAT_TUTOR: true }, usedToday: 0, dailyLimit: 20 })
+    aiHelperApi.status.mockReset().mockResolvedValue(aiStatus({ usedToday: 0, dailyLimit: 20 }))
   })
 
   it('shows the attempt of its link: when it was sent, its score and the answers to review', async () => {
@@ -78,6 +80,17 @@ describe('StudentQuizAttemptPage', () => {
     expect(wrapper.findAll('.quiz-review-item')).toHaveLength(1)
     expect(wrapper.get('.quiz-review-item').text()).toContain('再见 (zàijiàn) means “goodbye”.')
     expect(wrapper.get('.quiz-review-item').text()).toContain('Ask SparkBot about this')
+  })
+
+  it('keeps a different attempt out of the review and retries the requested score', async () => {
+    api.quizResult.mockResolvedValueOnce(result(41, 2)).mockResolvedValueOnce(result(40, 1))
+    const { wrapper, router } = await mountAtRoute(StudentQuizAttemptPage, '/student/quiz/9/attempts/40')
+    expect(wrapper.find('[data-testid="quiz-result"]').exists()).toBe(false)
+    expect(router.currentRoute.value.params.attemptId).toBe('40')
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(api.quizResult.mock.calls).toEqual([[40], [40]])
+    expect(wrapper.get('[data-testid="quiz-result"]').text()).toContain('1 out of 2')
   })
 
   it('says the best attempt is the best score (S11.16)', async () => {

@@ -26,6 +26,7 @@ import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.service.ScheduledJobRunner;
 import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
 import com.example.aichinese.service.admin.ReviewQueueDigestService;
+import com.example.aichinese.service.navigation.NavCountService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.ConcurrentTransactions;
 import com.example.aichinese.support.WithEmailDelivery;
@@ -48,6 +49,9 @@ class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private ReviewQueueDigestService digest;
+
+    @Autowired
+    private NavCountService counts;
 
     @Autowired
     private ScheduledJobRunner jobs;
@@ -111,6 +115,23 @@ class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
         } finally {
             mockMvc.perform(api.jsonPut(PREFERENCES, adminToken, Map.of("reviewQueues", true)))
                     .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    void switchingOffAfterTheQueuesAreCountedExcludesTheAdminFromTodaysDigest() throws Exception {
+        sendSupportRequest("digest-late-opt-out");
+        AtomicInteger recipients = new AtomicInteger();
+        try {
+            ConcurrentTransactions.withPausedOperation(
+                    pause -> ConcurrentTransactions.withAfterMethod(counts, "adminQueueCounts", pause,
+                            () -> recipients.set(digest.sendIfDue(at(DAY, 9, 0)))),
+                    () -> jdbc.update("update users set notify_review_queues = false where email = ?", ADMIN_EMAIL));
+
+            assertThat(recipients.get()).isEqualTo(userRepository.findActiveDigestAdmins().size());
+            assertThat(summariesTo(ADMIN_EMAIL)).isEmpty();
+        } finally {
+            jdbc.update("update users set notify_review_queues = true where email = ?", ADMIN_EMAIL);
         }
     }
 

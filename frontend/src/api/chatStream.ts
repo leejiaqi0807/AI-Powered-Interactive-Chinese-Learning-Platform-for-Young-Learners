@@ -13,6 +13,7 @@ import type { AiChatResponse } from '@/types/ai'
 import { AI_RESULT_STATUSES, type AppLanguage } from '@/types/api'
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { ApiEnvelopeError, httpStatusMessage } from '@/utils/apiError'
+import { isRecord } from '@/utils/isRecord'
 import { cleanServerMessage } from '@/utils/serverMessages'
 
 import { JSON_CONTENT_TYPE_PATTERN } from './request'
@@ -48,24 +49,10 @@ async function sseHttpError(response: Response): Promise<ApiEnvelopeError> {
   const { status } = response
   const isJson = JSON_CONTENT_TYPE_PATTERN.test(response.headers.get('content-type') ?? '')
   if (!isJson) cancelBody(response)
-  const payload: { message?: unknown } | null = isJson ? await response.json().catch(() => null) : null
+  const payload: unknown = isJson ? await response.json().catch(() => null) : null
   const streamFallback = apiClientMessage('streamFallback')
-  const message = cleanServerMessage(payload?.message) ?? httpStatusMessage(status, streamFallback) ?? streamFallback
-  return new ApiEnvelopeError(message, status)
-}
-
-/**
- * One server-sent event: its `event:` name ('message' when absent) and its `data:` lines; null without data.
- * Spring's `SseEmitter` writes `data:<payload>` with no space separator, so any leading space belongs to the streamed token.
- */
-function parseSseEvent(rawEvent: string): { event: string; data: string } | null {
-  let event = 'message'
-  const dataLines: string[] = []
-  for (const line of rawEvent.split(/\r?\n/)) {
-    if (line.startsWith('event:')) event = line.slice('event:'.length).trim()
-    else if (line.startsWith('data:')) dataLines.push(line.slice('data:'.length))
-  }
-  return dataLines.length ? { event, data: dataLines.join('\n') } : null
+  const message = isRecord(payload) ? cleanServerMessage(payload.message) : null
+  return new ApiEnvelopeError(message ?? httpStatusMessage(status, streamFallback) ?? streamFallback, status)
 }
 
 function streamAbortError(): DOMException {
@@ -77,17 +64,49 @@ function incompleteStream(): ApiEnvelopeError {
 }
 
 function isChatResponse(value: unknown): value is AiChatResponse {
-  if (!value || typeof value !== 'object') return false
+  if (!isRecord(value)) return false
   const validId = (id: unknown) => id == null || (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
   return (
-    'aiResponse' in value &&
     typeof value.aiResponse === 'string' &&
     value.aiResponse.trim().length > 0 &&
-    'status' in value &&
     AI_RESULT_STATUSES.some((status) => status === value.status) &&
-    (!('sessionId' in value) || validId(value.sessionId)) &&
-    (!('chatMessageId' in value) || validId(value.chatMessageId))
+    validId(value.sessionId) &&
+    validId(value.chatMessageId)
   )
+}
+
+function parseCompletion(data: string): AiChatResponse {
+  let payload: unknown
+  try {
+    payload = JSON.parse(data)
+  } catch {
+    throw incompleteStream()
+  }
+  if (!isChatResponse(payload)) throw incompleteStream()
+  return payload
+}
+
+/** Only a complete event ends a successful stream. Comments and events without data are ignored. */
+function handleSseEvent(rawEvent: string, onDelta: AiStreamHandlers['onDelta']): AiChatResponse | undefined {
+  let event = 'message'
+  const dataLines: string[] = []
+  // Spring writes no separator after "data:". A leading space belongs to the streamed token.
+  for (const line of rawEvent.split(/\r?\n/)) {
+    if (line.startsWith('event:')) event = line.slice('event:'.length).trim()
+    else if (line.startsWith('data:')) dataLines.push(line.slice('data:'.length))
+  }
+  if (!dataLines.length) return undefined
+
+  const data = dataLines.join('\n')
+  switch (event) {
+    case 'complete':
+      return parseCompletion(data)
+    case 'error':
+      throw new ApiEnvelopeError(cleanServerMessage(data) ?? apiClientMessage('streamStopped'))
+    case 'delta':
+      onDelta?.(data)
+  }
+  return undefined
 }
 
 async function readSseStream(
@@ -116,37 +135,14 @@ async function readSseStream(
   }
   signal.addEventListener('abort', cancelRead, { once: true })
 
-  const processEvent = (rawEvent: string): AiChatResponse | undefined => {
-    assertActive()
-    const parsed = parseSseEvent(rawEvent)
-    if (parsed?.event === 'delta') {
-      onDelta?.(parsed.data)
-    } else if (parsed?.event === 'complete') {
-      let payload: unknown
-      try {
-        payload = JSON.parse(parsed.data)
-      } catch {
-        throw incompleteStream()
-      }
-      if (!isChatResponse(payload)) throw incompleteStream()
-      return payload
-    } else if (parsed?.event === 'error') {
-      throw new ApiEnvelopeError(cleanServerMessage(parsed.data) ?? apiClientMessage('streamStopped'))
-    }
-    return undefined
-  }
-
   try {
+    assertActive()
     while (true) {
-      assertActive()
-      let chunk: ReadableStreamReadResult<Uint8Array>
-      try {
-        chunk = await reader.read()
-      } catch (error) {
+      const { value, done } = await reader.read().catch((error: unknown) => {
+        assertActive()
         throw asNetworkError(error)
-      }
-      const { value, done } = chunk
-      signal.throwIfAborted()
+      })
+      assertActive()
       try {
         buffer += decoder.decode(value, { stream: !done })
       } catch {
@@ -156,13 +152,12 @@ async function readSseStream(
       if (!done) buffer = events.pop() ?? ''
 
       for (const event of events) {
-        const complete = processEvent(event)
+        const complete = handleSseEvent(event, onDelta)
         if (complete) return complete
-      }
-      if (done) {
+        // A delta callback can cancel the request or change accounts before the next event in this chunk.
         assertActive()
-        throw incompleteStream()
       }
+      if (done) throw incompleteStream()
     }
   } finally {
     signal.removeEventListener('abort', cancelRead)

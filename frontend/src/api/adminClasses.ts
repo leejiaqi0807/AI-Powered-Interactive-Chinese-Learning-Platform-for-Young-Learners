@@ -34,8 +34,11 @@ function changeClass(classId: number, action: 'publish' | 'archive' | 'restore',
   return writeWithReadback(
     () => apiPost<AdminClassPage>(`${classPath(classId)}/${action}`, undefined, withUpdatedAt(updatedAt)),
     () => adminClassesApi.classPage(classId),
-    ({ status }) =>
-      action === 'publish' ? status === 'PUBLISHED' : (status === 'ARCHIVED') === (action === 'archive'),
+    ({ status }) => {
+      if (action === 'publish') return status === 'PUBLISHED'
+      if (action === 'archive') return status === 'ARCHIVED'
+      return status === 'DRAFT' || status === 'PUBLISHED'
+    },
   )
 }
 
@@ -83,12 +86,12 @@ export const adminClassesApi = {
   renameUnit(unitId: number, title: string, updatedAt: string) {
     return apiPut<AdminClassPage>(`/admin/units/${unitId}`, { title }, withUpdatedAt(updatedAt))
   },
-  /** One place earlier in its unit, to `index`; `updatedAt` is the class's. */
-  moveLessonEarlier(classId: number, lessonId: number, index: number, updatedAt: string) {
+  /** Confirm a lost response only in the original unit. Another editor can move the lesson between units. */
+  moveLessonEarlier(classId: number, lessonId: number, position: { unitId: number; index: number }, updatedAt: string) {
     return writeWithReadback(
-      () => apiPost<AdminClassPage>(`/admin/lessons/${lessonId}/move-earlier`, undefined, withUpdatedAt(updatedAt)),
+      () => apiPost<AdminClassPage>(`${lessonPath(lessonId)}/move-earlier`, undefined, withUpdatedAt(updatedAt)),
       () => adminClassesApi.classPage(classId),
-      ({ units }) => units.some((unit) => unit.lessons[index]?.id === lessonId),
+      ({ units }) => units.some((unit) => unit.id === position.unitId && unit.lessons[position.index]?.id === lessonId),
     )
   },
   /** A new lesson starts as a draft; the answer is its editor. */

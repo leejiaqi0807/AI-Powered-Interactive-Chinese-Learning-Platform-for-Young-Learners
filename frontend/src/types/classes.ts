@@ -2,7 +2,7 @@
  * Classes made by the MandarinSpark team: what the public and learner class endpoints return (dto/classes on the
  * backend). Dates are ISO strings. The admin authoring shapes are in types/adminClasses.ts.
  */
-import type { LessonProgressStatus } from './api'
+import type { LessonProgressStatus, QuizQuestionType } from './api'
 import type { BadgeKey } from './learn'
 
 /** Every class lesson has exactly these three activities, in this order. */
@@ -229,7 +229,7 @@ interface QuizOption {
 
 interface QuizQuestion {
   id: number
-  type: string
+  type: QuizQuestionType
   text: string
   audioUrl: string | null
   imageUrl: string | null
@@ -247,6 +247,11 @@ export interface SavedAnswer {
   questionId: number
   optionId: number | null
   answerText: string | null
+}
+
+/** A save returns the current attempt version for the next write. */
+export interface SavedAnswerReceipt extends SavedAnswer {
+  updatedAt: string
 }
 
 export interface QuizSession {

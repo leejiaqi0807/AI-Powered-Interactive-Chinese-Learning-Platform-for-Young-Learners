@@ -1,9 +1,9 @@
-import { computed, onBeforeUnmount, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
-import type { AnswerCheck, HintStep, QuestionAnswer, QuestionView } from '@/types/learn'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
+import type { AnswerCheck, HintStep, QuestionAnswer, QuestionView } from '@/types/learn'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { useAnswerKeys } from '@/utils/questionShortcut'
@@ -13,7 +13,9 @@ import { useStuckHint } from './practice/useStuckHint'
 
 interface QuestionRunOptions<TResult> {
   questions: Readonly<Ref<readonly QuestionView[]>>
-  grade: (answer: QuestionAnswer, index: number) => Promise<AnswerCheck>
+  grade: (answer: QuestionAnswer) => Promise<AnswerCheck>
+  /** Lessons record misses immediately. Revision only writes when the whole review finishes. */
+  recordsMistakesOnCheck: boolean
   /** Sends every answer once the run is over; null skips committing a result (e.g. missing lesson id). */
   saveResult: (answers: readonly QuestionAnswer[], operationId: string) => Promise<TResult | null>
   /** The page's, with the `learn` bundle (for the failure messages). */
@@ -34,8 +36,7 @@ interface QuestionRunOptions<TResult> {
  */
 export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   // Answers belong to the session that opened the player, even if the user changes before Check.
-  const session = getAuthSessionVersion()
-  const sameSession = () => session === getAuthSessionVersion()
+  const { session, isStale } = useStaleGuard().captureSession()
   const index = ref(0)
   const answer = ref<string | null>(null)
   const check = shallowRef<AnswerCheck | null>(null)
@@ -54,7 +55,8 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     errorReason: actionErrorReason,
   } = useRequestFailure()
   const completion = retryableSubmission()
-  const resultUnconfirmed = ref(false)
+  const unconfirmed = ref<'answer' | 'result' | null>(null)
+  const resultUnconfirmed = computed(() => unconfirmed.value === 'result')
   let answers: QuestionAnswer[] = []
   const question = computed(() => options.questions.value[index.value] ?? null)
   const isLast = computed(() => index.value >= options.questions.value.length - 1)
@@ -66,37 +68,44 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   })
   watch(answer, hint.poke)
 
-  /** The batch itself identifies a run. Reset and unmount detach all of its pending replies. */
+  /** Reset starts a new batch, even when the same learner replays the same questions. */
   async function send(action: QuestionAnswer | 'result'): Promise<void> {
     const current = question.value
-    if (!current || busy.value || result.value !== null || !sameSession()) return
+    if (!current || busy.value || result.value !== null || isStale()) return
     const batch = answers
-    const isCurrent = () => answers === batch && sameSession()
-    pending.value = action === 'result' ? 'result' : 'answer'
+    const isCurrent = () => answers === batch && !isStale()
+    const refreshProgress = () => notifyDataChanged('progress', session, { current: isCurrent() })
+    const mayWriteProgress = action === 'result' || (options.recordsMistakesOnCheck && !action.audioFailed)
+    const kind = action === 'result' ? 'result' : 'answer'
+    pending.value = kind
     failure.value = null
     try {
       if (action === 'result') {
         const saved = await completion.send(batch, (key) => options.saveResult(batch, key))
-        if (saved === null || !sameSession()) return
-        notifyProgressChanged()
-        if (batch === answers) {
-          resultUnconfirmed.value = false
-          result.value = saved
-        }
-      } else {
-        const verdict = await options.grade(action, index.value)
+        if (saved === null) return
+        refreshProgress()
         if (!isCurrent()) return
-        check.value = verdict
-        uncounted.value = action.audioFailed === true
-        answer.value = action.answer
-        batch.push(action)
-        options.onChecked?.(current, verdict)
+        unconfirmed.value = null
+        result.value = saved
+        return
       }
-    } catch (reason) {
+
+      const verdict = await options.grade(action)
+      if (mayWriteProgress && !verdict.correct) refreshProgress()
       if (!isCurrent()) return
-      if (action === 'result') resultUnconfirmed.value ||= isWriteOutcomeUnknown(reason)
+      unconfirmed.value = null
+      check.value = verdict
+      uncounted.value = action.audioFailed === true
+      answer.value = action.answer
+      batch.push(action)
+      options.onChecked?.(current, verdict)
+    } catch (reason) {
+      const uncertain = mayWriteProgress && isWriteOutcomeUnknown(reason)
+      if (uncertain) refreshProgress()
+      if (!isCurrent()) return
+      if (uncertain) unconfirmed.value = kind
       const key =
-        action !== 'result'
+        kind === 'answer'
           ? 'learn.checkFailed'
           : resultUnconfirmed.value
             ? 'learn.resultUnconfirmed'
@@ -123,12 +132,12 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
       else await complete()
       return
     }
-    advance()
+    showQuestion(index.value + 1)
   }
 
-  function advance(): void {
+  function showQuestion(position: number): void {
     failure.value = null
-    index.value += 1
+    index.value = position
     audioFailed.value = false
     uncounted.value = false
     answer.value = null
@@ -138,19 +147,14 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   /** A changed review item has no verdict. Omit it without dropping already checked answers. */
   function omitUnavailable(): void {
     if (busy.value || check.value || result.value || isLast.value || !question.value) return
-    advance()
+    showQuestion(index.value + 1)
   }
 
   function reset(): void {
-    index.value = 0
-    audioFailed.value = false
-    uncounted.value = false
-    answer.value = null
-    check.value = null
+    showQuestion(0)
     result.value = null
     pending.value = null
-    failure.value = null
-    resultUnconfirmed.value = false
+    unconfirmed.value = null
     completion.reset()
     answers = []
     hint.reset()
@@ -166,10 +170,6 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     next,
   })
 
-  onBeforeUnmount(() => {
-    answers = []
-  })
-
   return {
     index,
     answer,
@@ -183,8 +183,9 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     actionError,
     actionErrorStatus,
     actionErrorReason,
-    sameSession,
-    hasProgress: () => index.value > 0 || check.value !== null || answer.value !== null || busy.value,
+    isStale,
+    hasProgress: () =>
+      index.value > 0 || check.value !== null || answer.value !== null || busy.value || unconfirmed.value !== null,
     question,
     isLast,
     hint,

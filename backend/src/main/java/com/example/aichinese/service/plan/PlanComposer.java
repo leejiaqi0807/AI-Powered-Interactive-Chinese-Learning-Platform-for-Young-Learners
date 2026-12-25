@@ -347,45 +347,68 @@ public final class PlanComposer {
         Map<StepRef, String> reasons = new HashMap<>();
         draft.ifPresent(found -> found.steps().forEach(step -> reasons.put(new StepRef(step.kind(), step.refId()), step.reason())));
 
-        // Learn steps, with their weeks from the daily time.
-        int capacity = goal.pace().planningMinutesPerWeek();
-        // A started week counts in full in the plan's weeks, but two days before the goal date are two days of study.
-        Integer weeksToDeadline = goal.weeksToDeadline(today);
-        long minutesToDeadline = goal.deadline() == null ? Long.MAX_VALUE
-                : ChronoUnit.DAYS.between(today, goal.deadline()) * capacity / 7;
-        int minutes = 0;
+        StudyCalendar calendar = new StudyCalendar(goal.pace(), today, goal.deadline());
         List<Step> learnSteps = new ArrayList<>();
         for (PlanCatalogue.Unit unit : units) {
             boolean quickReview = unit.number() == 1 && placement.reviewsUnitOne();
-            int start = minutes;
-            // A restored prerequisite can put a completed unit back in the plan. Keep its place without
-            // charging more time or opening a new week when the previous unit exactly filled one.
-            if (!unit.done()) {
-                minutes += Math.max(1, unit.remainingMinutes()) * (quickReview ? 1 : STUDY_FACTOR);
-            }
-            int weekTo = Math.max(1, Math.ceilDiv(minutes, capacity));
-            int weekFrom = unit.done() ? weekTo : start / capacity + 1;
-            // What does not fit before the goal date comes after its week.
-            if (minutes > minutesToDeadline) {
-                weekTo = Math.max(weekTo, weeksToDeadline + 1);
-                weekFrom = start < minutesToDeadline ? weekFrom : Math.max(weekFrom, weeksToDeadline + 1);
-            }
+            var weeks = calendar.addUnit(unit, quickReview);
             learnSteps.add(new Step(PlanStepKind.LEARN_UNIT, unit.id(), unit.title(),
                     reasons.get(new StepRef(PlanStepKind.LEARN_UNIT, unit.id())), goalsOf(goal, unit.text()), quickReview,
-                    Math.min(weekFrom, MAX_WEEKS), Math.min(weekTo, MAX_WEEKS)));
+                    weeks.from(), weeks.to()));
         }
-        int contentWeeks = Math.clamp(Math.max(Math.ceilDiv(minutes, capacity),
-                minutes > minutesToDeadline ? weeksToDeadline + 1 : 1), 1, MAX_WEEKS);
+        int contentWeeks = calendar.contentWeeks();
 
         Map<PlanClass, Long> anchors = classAnchors(goal, candidates, draft, learnSteps);
         List<Step> steps = withClasses(goal, learnSteps, anchors, reasons, contentWeeks);
 
         // Weeks and the deadline.
-        Schedule schedule = schedule(contentWeeks, weeksToDeadline,
+        Schedule schedule = schedule(contentWeeks, goal.weeksToDeadline(today),
                 draft.map(AiDraft::unrealistic).orElse(false));
 
         return new Composed(steps, targetLevel(placement, units, draft), contentWeeks,
                 schedule.totalWeeks(), schedule.ambitious(), schedule.milestoneWeek());
+    }
+
+    /** Assigns weeks in path order, both at composition and when a draft starts on a later day. */
+    static final class StudyCalendar {
+        private final int minutesPerWeek;
+        private final long minutesToDeadline;
+        private final int firstWeekAfterDeadline;
+        private long minutes;
+
+        StudyCalendar(PlanPace pace, LocalDate startsOn, LocalDate deadline) {
+            minutesPerWeek = pace.planningMinutesPerWeek();
+            // A partial week counts in full on the calendar, but gives only its actual days of study.
+            minutesToDeadline = deadline == null ? Long.MAX_VALUE
+                    : ChronoUnit.DAYS.between(startsOn, deadline) * minutesPerWeek / 7;
+            firstWeekAfterDeadline = deadline == null ? 0 : weeksToDeadline(startsOn, deadline) + 1;
+        }
+
+        record Weeks(int from, int to) {
+        }
+
+        Weeks addUnit(PlanCatalogue.Unit unit, boolean quickReview) {
+            if (unit.done()) {
+                // A restored prerequisite can bring back a completed unit. It never opens a new week.
+                int week = contentWeeks();
+                return new Weeks(week, week);
+            }
+            int from = weekOfMinute(minutes + 1);
+            minutes += Math.max(1, unit.remainingMinutes()) * (quickReview ? 1L : STUDY_FACTOR);
+            return new Weeks(from, contentWeeks());
+        }
+
+        int contentWeeks() {
+            return weekOfMinute(minutes);
+        }
+
+        private int weekOfMinute(long minute) {
+            long week = Math.ceilDiv(minute, minutesPerWeek);
+            if (minute > minutesToDeadline) {
+                week = Math.max(week, firstWeekAfterDeadline);
+            }
+            return Math.clamp(week, 1, MAX_WEEKS);
+        }
     }
 
     /**

@@ -1,16 +1,18 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
-import type { ClassCard, StudentClass } from '@/types/classes'
+import type { ClassCard, ClassEnrolment, StudentClass } from '@/types/classes'
 
 const api = vi.hoisted(() => ({
-  classPage: vi.fn(),
-  join: vi.fn(),
-  leave: vi.fn(),
+  classPage: vi.fn<typeof studentClassesApi.classPage>(),
+  join: vi.fn<typeof studentClassesApi.join>(),
+  leave: vi.fn<typeof studentClassesApi.leave>(),
 }))
 const queueClassNotice = vi.hoisted(() => vi.fn())
 const clearClassNotice = vi.hoisted(() => vi.fn())
@@ -84,6 +86,12 @@ function joined(): StudentClass {
   }
 }
 
+/** Echo the request ID so only the tab that joined can offer Undo. */
+function joinReceipt(callIndex = 0, id = 37): ClassEnrolment {
+  const [, requestId] = itemAt(api.join.mock.calls, callIndex)
+  return { id, requestId: requestId ?? null }
+}
+
 function mountPage(options?: { attachTo?: HTMLElement }) {
   return mountAtRoute(StudentClassPage, '/student/classes/7', options)
 }
@@ -94,6 +102,7 @@ describe('StudentClassPage', () => {
     queueClassNotice.mockReset()
     clearClassNotice.mockReset()
     api.classPage.mockResolvedValue(preview())
+    api.join.mockImplementation(async (_, requestId) => ({ id: 37, requestId: requestId ?? null }))
   })
 
   it('keeps the way to the results of a lesson that was withdrawn, and only to those', async () => {
@@ -131,7 +140,6 @@ describe('StudentClassPage', () => {
   })
 
   it('joins, then lands in My classes with a notice whose Undo can leave the class again', async () => {
-    api.join.mockImplementation(async (_: number, requestId: string) => ({ id: 37, requestId }))
     const { wrapper, router } = await mountPage()
 
     await wrapper.get('[data-testid="join-class"]').trigger('click')
@@ -149,7 +157,7 @@ describe('StudentClassPage', () => {
   it('continues to My classes when the join committed before the connection failed', async () => {
     api.classPage.mockResolvedValueOnce(preview()).mockImplementationOnce(async () => ({
       ...joined(),
-      enrolment: { id: 37, requestId: api.join.mock.calls[0]?.[1] },
+      enrolment: joinReceipt(),
     }))
     api.join.mockRejectedValue(new Error('Lost response'))
     const { wrapper, router } = await mountPage()
@@ -207,6 +215,34 @@ describe('StudentClassPage', () => {
     expect(wrapper.text()).not.toContain('We couldn’t confirm your class membership.')
   })
 
+  it('shows a definitive withdrawal when retrying an unconfirmed membership check', async () => {
+    api.classPage
+      .mockResolvedValueOnce(preview())
+      .mockRejectedValueOnce(new Error('Read offline'))
+      .mockRejectedValueOnce(apiStatusError(404, 'Class was not found.'))
+    api.join.mockRejectedValueOnce(new Error('Write response lost'))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="join-class"]').trigger('click')
+    await flushPromises()
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.state-panel').text()).toContain('Class was not found.')
+    expect(wrapper.find('.state-panel button').exists()).toBe(false)
+    expect(api.join).toHaveBeenCalledOnce()
+  })
+
+  it('removes obsolete actions if the class disappears while refreshing', async () => {
+    api.classPage.mockResolvedValueOnce(joined()).mockRejectedValueOnce(apiStatusError(404, 'Class was not found.'))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="leave-class"]').trigger('click')
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="continue-class"]').exists()).toBe(false)
+    expect(wrapper.get('.state-panel').text()).toContain('Class was not found.')
+    expect(api.leave).not.toHaveBeenCalled()
+  })
+
   it('reuses the verified membership if the redirect after a lost join response is blocked', async () => {
     api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
     api.join.mockRejectedValue(new Error('Lost response'))
@@ -220,7 +256,7 @@ describe('StudentClassPage', () => {
   })
 
   it('refreshes membership when a different navigation is pending and then cancelled', async () => {
-    const result = deferred<void>()
+    const result = deferred<ClassEnrolment>()
     const destination = deferred<boolean>()
     api.join.mockReturnValue(result.promise)
     api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
@@ -229,7 +265,7 @@ describe('StudentClassPage', () => {
     router.beforeResolve(() => destination.promise)
     const leaving = router.push('/student/home')
     await flushPromises()
-    result.resolve()
+    result.resolve(joinReceipt())
     await flushPromises()
     destination.resolve(false)
     await leaving
@@ -238,7 +274,7 @@ describe('StudentClassPage', () => {
   })
 
   it('shows the error, stays and restores focus to Join when joining fails', async () => {
-    const failed = deferred<void>()
+    const failed = deferred<never>()
     api.join.mockReturnValueOnce(failed.promise)
     const { wrapper, router } = await mountPage({ attachTo: document.body })
 
@@ -256,7 +292,6 @@ describe('StudentClassPage', () => {
   })
 
   it('clears the queued notice and reloads when returning to My classes is cancelled', async () => {
-    api.join.mockResolvedValue(undefined)
     api.classPage.mockResolvedValueOnce(preview()).mockResolvedValueOnce(joined())
     const { wrapper, router } = await mountPage()
     router.beforeEach((to) => to.name !== 'student-classes')
@@ -270,8 +305,8 @@ describe('StudentClassPage', () => {
   })
 
   it.each(['success', 'failure'] as const)('ignores an old join %s while joining another class', async (outcome) => {
-    const first = deferred<void>()
-    const second = deferred<{ id: number; requestId: string }>()
+    const first = deferred<ClassEnrolment>()
+    const second = deferred<ClassEnrolment>()
     api.classPage.mockImplementation(async (id: number) => ({
       ...preview(),
       summary: { ...card, id, title: `Class ${id}` },
@@ -289,7 +324,7 @@ describe('StudentClassPage', () => {
       [8, expect.any(String)],
     ])
 
-    if (outcome === 'success') first.resolve()
+    if (outcome === 'success') first.resolve(joinReceipt())
     else first.reject(new Error('Old class join failed'))
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/student/classes/8')
@@ -297,34 +332,56 @@ describe('StudentClassPage', () => {
     expect(button.element.disabled).toBe(true)
     expect(queueClassNotice).not.toHaveBeenCalled()
 
-    second.resolve({ id: 38, requestId: api.join.mock.calls[1]![1] })
+    second.resolve(joinReceipt(1, 38))
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-classes')
     expect(queueClassNotice).toHaveBeenCalledWith(expect.objectContaining({ joined: { classId: 8, enrolmentId: 38 } }))
   })
 
+  it.each(['confirmed', 'lost'])(
+    'refreshes a revisited class without navigating again when a previous join finishes (%s response)',
+    async (response) => {
+      const request = deferred<ClassEnrolment>()
+      api.join.mockReturnValueOnce(request.promise)
+      const { wrapper, router } = await mountPage()
+      await wrapper.get('[data-testid="join-class"]').trigger('click')
+      await router.push('/student/classes/8')
+      await router.push('/student/classes/7')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="join-class"]').exists()).toBe(true)
+
+      api.classPage.mockResolvedValueOnce(joined())
+      if (response === 'confirmed') request.resolve(joinReceipt())
+      else request.reject(new Error('Response lost'))
+      await flushPromises()
+      expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(true)
+      expect(router.currentRoute.value.fullPath).toBe('/student/classes/7')
+      expect(queueClassNotice).not.toHaveBeenCalled()
+    },
+  )
+
   it('does not navigate or leave a notice when a join finishes after unmount', async () => {
-    const request = deferred<void>()
+    const request = deferred<ClassEnrolment>()
     api.join.mockReturnValue(request.promise)
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="join-class"]').trigger('click')
     wrapper.unmount()
     await router.push('/student/classes/find')
-    request.resolve()
+    request.resolve(joinReceipt())
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/student/classes/find')
     expect(queueClassNotice).not.toHaveBeenCalled()
   })
 
   it('sends only one join when clicks arrive before the button is disabled', async () => {
-    const request = deferred<void>()
+    const request = deferred<ClassEnrolment>()
     api.join.mockReturnValue(request.promise)
     const { wrapper } = await mountPage()
     const button = wrapper.get<HTMLButtonElement>('[data-testid="join-class"]').element
     button.click()
     button.click()
     expect(api.join).toHaveBeenCalledTimes(1)
-    request.resolve()
+    request.resolve(joinReceipt())
     await flushPromises()
   })
 
@@ -512,7 +569,6 @@ describe('StudentClassPage', () => {
       .mockResolvedValueOnce(preview())
       .mockRejectedValueOnce(new Error('Reload offline'))
       .mockResolvedValueOnce(joined())
-    api.join.mockResolvedValue(undefined)
     const { wrapper, router } = await mountPage()
     vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('Chunk load failed'))
 

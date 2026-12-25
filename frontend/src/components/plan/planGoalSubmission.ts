@@ -9,25 +9,15 @@ import { goalInput, goalSignature, type GoalDraft } from './goalDraft'
 
 /** A retry keeps the original request, including its language and the order of the goal choices. */
 export function planSubmission<T>() {
-  const submission = retryableSubmission()
-  let request: { id: string; payload: T } | undefined
-  function reset() {
-    request = undefined
-    submission.reset()
-  }
+  const submission = retryableSubmission<{ key: unknown; payload: T }>('session', {
+    keyOf: (request) => request.key,
+    // A changed plan ends the attempt. Its ID stays reserved for a while.
+    resetOnError: (reason) => hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED),
+  })
   return {
-    reset,
-    async send<R>(key: unknown, payload: T, submit: (payload: T, id: string) => Promise<R>) {
-      try {
-        return await submission.send(key, (id) => {
-          if (request?.id !== id) request = { id, payload }
-          return submit(request.payload, id)
-        })
-      } catch (reason) {
-        // This attempt is over. Its ID stays reserved for a while, so trying again needs a new one.
-        if (hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)) reset()
-        throw reason
-      }
+    reset: submission.reset,
+    send<R>(key: unknown, payload: T, submit: (payload: T, id: string) => Promise<R>) {
+      return submission.send({ key, payload }, (id, original) => submit(original.payload, id))
     },
   }
 }

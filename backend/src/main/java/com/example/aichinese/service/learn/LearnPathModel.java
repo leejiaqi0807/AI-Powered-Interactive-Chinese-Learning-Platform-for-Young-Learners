@@ -1,6 +1,7 @@
 package com.example.aichinese.service.learn;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,21 +39,11 @@ final class LearnPathModel {
     /** Use the same ordered snapshot for both sides of a completion, without re-reading the path. */
     LearnPathModel(List<PathEntry> entries, Long newlyCompleted, int startLevel) {
         this.startLevel = startLevel;
-        var byUnit = entries.stream().filter(LearnPathModel::published).collect(Collectors.groupingBy(
-                entry -> entry.unit().getId(), LinkedHashMap::new, Collectors.toCollection(ArrayList::new)));
-        for (PathEntry checkpoint : entries) {
-            if (!published(checkpoint)) {
-                byUnit.values().stream()
-                        .filter(rows -> rows.getFirst().unit().getPathLevel().equals(checkpoint.unit().getPathLevel()))
-                        .reduce((earlier, later) -> later)
-                        .ifPresent(rows -> rows.add(checkpoint));
-            }
-        }
         List<UnitNode> nodes = new ArrayList<>();
         // A republished unit can put unfinished lessons before existing completions. Keep those
         // completions playable without letting them open new stops beyond a missing prerequisite.
         LearnLesson prerequisite = null;
-        for (List<PathEntry> rows : byUnit.values()) {
+        for (List<PathEntry> rows : publishedUnits(entries)) {
             LearnUnit unit = rows.getFirst().unit();
             // Each lower level is independent optional review. Required order starts again at placement.
             if (prerequisite != null && prerequisite.getUnit().getPathLevel() < startLevel
@@ -86,6 +77,23 @@ final class LearnPathModel {
             nodes.add(new UnitNode(unit, stops, lessonCount, completedCount));
         }
         units = List.copyOf(nodes);
+    }
+
+    /** The only entries returned for unpublished units are their levels' checkpoints. */
+    private static Collection<List<PathEntry>> publishedUnits(List<PathEntry> entries) {
+        LinkedHashMap<Long, List<PathEntry>> byUnit = entries.stream().filter(LearnPathModel::published)
+                .collect(Collectors.groupingBy(entry -> entry.unit().getId(), LinkedHashMap::new,
+                        Collectors.toCollection(ArrayList::new)));
+        for (PathEntry checkpoint : entries) {
+            if (!published(checkpoint)) {
+                var level = checkpoint.unit().getPathLevel();
+                byUnit.reversed().values().stream()
+                        .filter(rows -> rows.getFirst().unit().getPathLevel().equals(level))
+                        .findFirst()
+                        .ifPresent(rows -> rows.add(checkpoint));
+            }
+        }
+        return byUnit.values();
     }
 
     private static boolean published(PathEntry entry) {

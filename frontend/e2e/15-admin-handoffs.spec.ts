@@ -1,5 +1,7 @@
+import type { Locator } from '@playwright/test'
+
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
-import { expect, registerStudent, signIn, signOut, submitSignIn, test } from './support'
+import { expect, registerStudent, requiredAttribute, signIn, signOut, submitSignIn, test } from './support'
 
 test('an administrator can follow a learner request through Users and Audit log, then reactivate the correct account', async ({
   page,
@@ -101,6 +103,7 @@ test('the class library applies combined filters and connects the lesson preview
     .first()
     .click()
   await expect(page).toHaveURL(lesson + '/preview')
+  await expect(page.getByRole('button', { name: 'Start quiz', exact: true })).toBeDisabled()
   await page
     .locator('main a[href="' + lesson + '"]')
     .last()
@@ -112,33 +115,25 @@ test('dashboard, analytics and AI settings shortcuts preserve their filter desti
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/dashboard')
   const all = page.locator('[data-testid^="admin-home-queue-"] > a.admin-link-action')
   await expect(all).toHaveCount(3)
-  const links = await all.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')!))
-  // A queue can add an automatic selection to the address. Keep checking the supplied filters.
-  async function checkDestination(target: string) {
-    await expect(page).toHaveURL((url) => {
-      const expected = new URL(target, url)
-      return (
-        expected.pathname === url.pathname &&
-        [...expected.searchParams].every(([name, value]) => url.searchParams.get(name) === value)
+  async function checkLinks(group: Locator) {
+    for (const link of await group.all()) {
+      const target = new URL(await requiredAttribute(link, 'href'), page.url())
+      await link.click()
+      // A queue can select a record automatically. Its URL must retain all filters from the original link.
+      await expect(page).toHaveURL(
+        (url) =>
+          target.pathname === url.pathname &&
+          [...target.searchParams].every(([name, value]) => url.searchParams.get(name) === value),
       )
-    })
-    await expect(page.locator('main h1').first()).toBeAttached()
+      await expect(page.locator('main h1').first()).toBeAttached()
+      await page.goBack()
+    }
   }
-  for (const [i, target] of links.entries()) {
-    await all.nth(i).click()
-    await checkDestination(target)
-    await page.goBack()
-  }
+  await checkLinks(all)
   await page.goto('/admin/analytics')
   const panels = page.locator('main .section-header a.admin-link-action')
   await expect(panels.first()).toBeVisible()
-  for (const [i, target] of (
-    await panels.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')!))
-  ).entries()) {
-    await panels.nth(i).click()
-    await checkDestination(target)
-    await page.goBack()
-  }
+  await checkLinks(panels)
   await page.goto('/admin/ai/providers')
   await page.getByTestId('ai-providers-audit-link').click()
   const search = page.getByTestId('admin-audit-search')

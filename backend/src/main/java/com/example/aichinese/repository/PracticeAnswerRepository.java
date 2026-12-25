@@ -24,17 +24,24 @@ public interface PracticeAnswerRepository extends JpaRepository<PracticeAnswer, 
 
         long getWrongGuesses();
 
-        long getHintsUsed();
+        long getCarriedHints();
     }
 
-    /** The week's answer counts per type. */
+    /**
+     * Hints served in the window are already counted, answered or not. A hinted answer adds one
+     * only if its hint came earlier. A later hint for the same item belongs to a separate retry.
+     */
     @Query("""
             select a.practiceType as practiceType,
                    count(a.id) filter (where a.correct and a.confidence = SURE) as sureAndRight,
                    count(a.id) filter (where a.correct and a.confidence = GUESS) as luckyGuesses,
                    count(a.id) filter (where not a.correct and a.confidence = SURE) as sureButWrong,
                    count(a.id) filter (where not a.correct and a.confidence = GUESS) as wrongGuesses,
-                   count(a.id) filter (where a.hintUsed) as hintsUsed
+                   count(a.id) filter (where a.hintUsed and not exists (
+                       select h.id from ServedHint h
+                       where h.student.id = :studentId and h.itemRef = concat('PRACTICE#', a.itemRef)
+                         and h.createdAt between :from and a.createdAt
+                   )) as carriedHints
             from PracticeAnswer a
             where a.student.id = :studentId and a.createdAt >= :from
             group by a.practiceType

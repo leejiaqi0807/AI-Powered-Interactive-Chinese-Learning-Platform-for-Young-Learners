@@ -165,7 +165,6 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
-import { getAuthSessionVersion } from '@/api/http'
 import { useQuizAudio } from '@/components/classes/useQuizAudio'
 import { attemptOutdated, attemptOver, useQuizAttempt } from '@/components/classes/useQuizAttempt'
 import DataNotice from '@/components/common/DataNotice.vue'
@@ -176,10 +175,13 @@ import HintPanel from '@/components/learning/HintPanel.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { QuizResult, QuizSession } from '@/types/classes'
-import { isTypedQuestion } from '@/utils/classes'
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
+import { isTypedQuestion, verifyQuizAttempt } from '@/utils/classes'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { ratioPercent } from '@/utils/format'
 import { isPlainKey, useQuestionShortcuts } from '@/utils/questionShortcut'
@@ -226,10 +228,8 @@ const reportedHintIds = reactive(new Set<number>())
 const { failure: hintFailure, error: hintError } = useRequestFailure()
 const { failure: submitFailure, error: submitError, errorStatus: submitStatus } = useRequestFailure()
 const submitConflict = computed(() => attemptOutdated(submitStatus.value))
-const account = getAuthSessionVersion()
-let active = true
-
-const ownsAttempt = (): boolean => active && account === getAuthSessionVersion()
+const { session: account, isStale } = useStaleGuard().captureSession()
+const ownsAttempt = () => !isStale()
 
 const question = computed(() => props.session.questions[index.value] ?? null)
 const isLast = computed(() => index.value >= props.session.questions.length - 1)
@@ -303,7 +303,7 @@ const {
 const busy = computed(() => locked.value || savingOption.value)
 
 async function pause(): Promise<boolean> {
-  if (locked.value || !ownsAttempt()) return false
+  if (locked.value || isStale()) return false
   pausing.value = true
   try {
     return await saveForLater()
@@ -313,7 +313,7 @@ async function pause(): Promise<boolean> {
 }
 
 function warnBeforeUnload(event: BeforeUnloadEvent): void {
-  if (!ownsAttempt() || (!hasUnsaved.value && !submitting.value)) return
+  if (isStale() || (!hasUnsaved.value && !submitting.value)) return
   event.preventDefault()
   event.returnValue = true
 }
@@ -411,7 +411,7 @@ async function goTo(next: number): Promise<void> {
       }
       return
     }
-    if (!ownsAttempt()) return
+    if (isStale()) return
     stopAudio()
     index.value = Math.min(Math.max(0, next), props.session.questions.length - 1)
     emit('failure', null)
@@ -423,16 +423,17 @@ async function goTo(next: number): Promise<void> {
 }
 
 async function showHint(questionId: number): Promise<void> {
-  if (!ownsAttempt() || locked.value || hintLoadingIds.has(questionId) || hints.value[questionId]) return
+  if (isStale() || locked.value || hintLoadingIds.has(questionId) || hints.value[questionId]) return
   hintLoadingIds.add(questionId)
   hintFailure.value = null
   try {
     const hint = await studentClassesApi.hint(props.session.attemptId, questionId)
-    if (!ownsAttempt() || props.leaving) return
+    if (isStale() || props.leaving) return
     hints.value[questionId] = hint.hint
   } catch (reason) {
-    if (ownsAttempt() && !props.leaving && attemptOver(reason)) emit('failure', { reason })
-    else if (ownsAttempt() && !props.leaving && question.value?.id === questionId && !isAnswered(questionId)) {
+    if (isStale() || props.leaving) return
+    if (attemptOver(reason)) emit('failure', { reason })
+    else if (question.value?.id === questionId && !isAnswered(questionId)) {
       hintFailure.value = { reason, fallback: () => t('classPlayer.hint.error') }
     }
   } finally {
@@ -452,7 +453,7 @@ function showSubmitFailure(failure: RequestFailure): void {
 }
 
 async function submit(): Promise<void> {
-  if (busy.value || remaining.value > 0 || !ownsAttempt()) return
+  if (busy.value || remaining.value > 0 || isStale()) return
   const hadFocus = Boolean(document.activeElement && document.activeElement !== document.body)
   submitting.value = true
   emit('submitting', true)
@@ -461,17 +462,20 @@ async function submit(): Promise<void> {
   let submitted = false
   try {
     const flushed = await flushTypedAnswers()
-    if (!ownsAttempt()) return
+    if (isStale()) return
     if (!flushed.ok) {
       showSubmitFailure(flushed.failure ?? { reason: null, fallback: () => t('classPlayer.quiz.saveError') })
       return
     }
     const next = await studentClassesApi.submitQuiz(props.session.attemptId, expectedAnswers())
-    if (!ownsAttempt()) return
+    verifyQuizAttempt(next, props.session)
+    notifyDataChanged('study', account, { current: ownsAttempt() })
+    if (isStale()) return
     submitted = true
     stopTimersAndAudio()
     emit('submitted', next)
   } catch (reason) {
+    if (isWriteOutcomeUnknown(reason)) notifyDataChanged('study', account, { current: ownsAttempt() })
     if (ownsAttempt()) showSubmitFailure({ reason, fallback: () => t('classPlayer.quiz.submitError') })
   } finally {
     if (ownsAttempt()) {
@@ -510,12 +514,11 @@ function onOptionGroupKeydown(event: KeyboardEvent): void {
   const current = question.value
   if (!current || props.leaveOpen || busy.value || !isPlainKey(event)) return
   const step = ARROW_STEPS.get(event.key)
-  if (!step || !current.options.length) return
+  const group = event.currentTarget
+  if (!step || !current.options.length || !(group instanceof HTMLElement)) return
   event.preventDefault()
-  const buttons = Array.from(
-    (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button[role="radio"]'),
-  )
-  const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement)
+  const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button[role="radio"]'))
+  const activeIndex = buttons.findIndex((button) => button === document.activeElement)
   const baseIndex = activeIndex >= 0 ? activeIndex : tabStop.value
   const nextIndex = (baseIndex + step + current.options.length) % current.options.length
   const nextOption = current.options[nextIndex]
@@ -539,7 +542,6 @@ useQuestionShortcuts((action, event) => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', warnBeforeUnload)
-  active = false
   stopTimersAndAudio()
   if (submitting.value) emit('submitting', false)
 })

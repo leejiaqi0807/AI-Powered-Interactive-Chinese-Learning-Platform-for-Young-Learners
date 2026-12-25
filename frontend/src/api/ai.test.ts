@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { adminAiApi, aiHelperApi } from './ai'
-import { axiosResponse, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
+import { axiosResponse, capturedForm, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
 
 restoreAxiosAdapterAfterEach()
 
@@ -22,6 +22,7 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.status()
     await aiHelperApi.xiaomeiReply({ scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' })
     await aiHelperApi.xiaomeiSummary({ scenario: 'CAFE', turns, languagePreference: 'zh-CN' })
+    await aiHelperApi.xiaomeiLiveCall()
     await aiHelperApi.quiz({ topic: 'Food', numberOfQuestions: 3, languagePreference: 'en' })
     await aiHelperApi.story({ topic: 'Family', languagePreference: 'en' })
     await aiHelperApi.practiceChecks(0, 5)
@@ -38,31 +39,41 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.forgetXiaomeiNote(3)
     await aiHelperApi.restoreXiaomeiNote(3)
 
-    expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
-      'GET /ai/status',
-      'POST /ai/conversation/reply',
-      'POST /ai/conversation/summary',
-      'POST /ai/quiz-generator',
-      'POST /ai/story-generator',
-      'GET /ai/practice-checks',
-      'GET /ai/practice-checks/lessons',
-      'DELETE /ai/practice-checks/7',
-      'GET /ai/reports',
-      'POST /ai/reports',
-      'GET /ai/reports/4',
-      'POST /ai/practice-checks/7/restore',
-      'GET /ai/conversation/memory',
-      'DELETE /ai/conversation/memory/3',
-      'POST /ai/conversation/memory/3/restore',
+    expect(calls.map(({ method, url, data, params }) => ({ method, url, data, params }))).toEqual([
+      { method: 'GET', url: '/ai/status' },
+      {
+        method: 'POST',
+        url: '/ai/conversation/reply',
+        data: { scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' },
+      },
+      {
+        method: 'POST',
+        url: '/ai/conversation/summary',
+        data: { scenario: 'CAFE', turns, languagePreference: 'zh-CN' },
+      },
+      { method: 'POST', url: '/ai/conversation/live-call', data: undefined, params: undefined },
+      {
+        method: 'POST',
+        url: '/ai/quiz-generator',
+        data: { topic: 'Food', numberOfQuestions: 3, languagePreference: 'en' },
+      },
+      { method: 'POST', url: '/ai/story-generator', data: { topic: 'Family', languagePreference: 'en' } },
+      { method: 'GET', url: '/ai/practice-checks', params: { page: 0, size: 5 } },
+      { method: 'GET', url: '/ai/practice-checks/lessons' },
+      { method: 'DELETE', url: '/ai/practice-checks/7' },
+      { method: 'GET', url: '/ai/reports', params: { page: 1, size: 20 } },
+      {
+        method: 'POST',
+        url: '/ai/reports',
+        data: { featureKey: 'CHAT_TUTOR', chatMessageId: 5, reasonCategory: 'UNCLEAR_EXPLANATION' },
+        params: { operationId: 'report-1' },
+      },
+      { method: 'GET', url: '/ai/reports/4' },
+      { method: 'POST', url: '/ai/practice-checks/7/restore' },
+      { method: 'GET', url: '/ai/conversation/memory' },
+      { method: 'DELETE', url: '/ai/conversation/memory/3' },
+      { method: 'POST', url: '/ai/conversation/memory/3/restore' },
     ])
-    expect(calls[1]?.data).toEqual({ scenario: 'CAFE', turns, message: '我要一杯奶茶', languagePreference: 'en' })
-    expect(calls[5]?.params).toEqual({ page: 0, size: 5 })
-    expect(calls[8]?.params).toEqual({ page: 1, size: 20 })
-    expect(calls[9]?.data).toEqual({
-      featureKey: 'CHAT_TUTOR',
-      chatMessageId: 5,
-      reasonCategory: 'UNCLEAR_EXPLANATION',
-    })
   })
 
   it('fits both report snapshots into the server fields without splitting a Han character', async () => {
@@ -124,13 +135,13 @@ describe('AI Helper wrappers', () => {
       'POST /ai/practice-checks',
       'POST /ai/practice-checks',
     ])
-    const recordingForm = calls[0]?.data as FormData
+    const recordingForm = capturedForm(calls, 0)
     expect(recordingForm.get('type')).toBe('RECORDING')
     expect(recordingForm.get('targetText')).toBe('谢谢')
     expect(recordingForm.get('operationId')).toBe('check-1')
     expect(recordingForm.get('lessonId')).toBe('12')
     expect(recordingForm.get('file')).toBe(recording)
-    const photoForm = calls[1]?.data as FormData
+    const photoForm = capturedForm(calls, 1)
     expect(photoForm.get('type')).toBe('HANDWRITING')
     expect(photoForm.has('lessonId')).toBe(false)
     expect(photoForm.get('languagePreference')).toBe('zh-CN')

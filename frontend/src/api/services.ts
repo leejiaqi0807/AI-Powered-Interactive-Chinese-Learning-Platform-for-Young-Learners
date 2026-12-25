@@ -6,7 +6,7 @@ import type {
   HealthStatusResponse,
   NavCounts,
   NotificationPageResponse,
-  NotificationResponse,
+  NotificationReadResult,
   NotificationStatus,
   NotificationUnreadCountResponse,
   PublicPlatformSettingsResponse,
@@ -85,7 +85,7 @@ export const notificationsApi = {
     return apiGet<NotificationUnreadCountResponse>('/notifications/unread-count')
   },
   markAsRead(id: number) {
-    return apiPatch<NotificationResponse & { changed: boolean }>(`/notifications/${id}/read`)
+    return apiPatch<NotificationReadResult>(`/notifications/${id}/read`)
   },
   /** Marks every unread notification read; answers with the ids it marked, which an Undo hands back to `markUnread`. */
   markAllRead() {

@@ -7,6 +7,7 @@ import axios, { CanceledError, type AxiosError, type GenericAbortSignal, type In
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { ApiEnvelopeError, apiErrorStatus } from '@/utils/apiError'
+import { isRecord } from '@/utils/isRecord'
 import { safeSetItem, sessionOwner, storageKeys } from '@/utils/storage'
 import type { ApiResponse, AuthResponse } from '@/types/api'
 
@@ -50,6 +51,8 @@ export const http = axios.create({
   baseURL: API_BASE_URL,
   timeout: 20_000,
   withCredentials: true,
+  // Only error serialization is redacted. A 401 retry still needs the original body and parameters.
+  redact: ['headers', 'auth', 'data', 'params', 'url'],
 })
 
 let accessToken: string | null = null
@@ -103,7 +106,9 @@ function tokenIdentity(token: string | null): TokenIdentity | null {
     const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
     const binary = atob(padded)
     const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0))
-    const { sub, uid } = JSON.parse(new TextDecoder().decode(bytes)) as { sub?: unknown; uid?: unknown }
+    const claims: unknown = JSON.parse(new TextDecoder().decode(bytes))
+    if (!isRecord(claims)) return null
+    const { sub, uid } = claims
     if (typeof sub !== 'string' || !sub.trim() || (uid !== undefined && typeof uid !== 'string')) return null
     return { email: sub.trim().toLowerCase(), uid }
   } catch {
@@ -202,7 +207,7 @@ export async function withSessionCookie<T>(task: () => Promise<T>): Promise<T> {
   try {
     return await locks.request(REFRESH_LOCK_NAME, run)
   } catch (error: unknown) {
-    const name = (error as { name?: unknown } | null)?.name
+    const name = isRecord(error) ? error.name : undefined
     if (!invoked && (name === 'SecurityError' || name === 'NotSupportedError')) {
       return task()
     }

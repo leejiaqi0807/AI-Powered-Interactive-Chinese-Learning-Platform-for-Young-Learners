@@ -1,12 +1,14 @@
 import type { MessageRow } from './types'
 
 export const INVALID_SECRET_ID = 'Enter a SecretId of up to 200 characters without spaces.'
+export const MEMORY_NOTE_GONE_MESSAGE = 'Xiaomei no longer remembers this.'
+export const CHECK_IN_PROGRESS_MESSAGE = 'This practice check is in progress. Please try again shortly.'
 
 /** Backend messages of the ai module, translated like the rows in utils/serverMessages.ts. */
 export const AI_MESSAGES: readonly MessageRow[] = [
   // Pronunciation and handwriting check failures (TencentPronunciationClient, AiPracticeCheckService)
   [
-    'This practice check is in progress. Please try again shortly.',
+    CHECK_IN_PROGRESS_MESSAGE,
     'Semakan latihan ini masih berjalan. Cuba lagi sebentar nanti.',
     '这次练习仍在评分，请稍后重试。',
   ],
@@ -56,7 +58,7 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ['Uploaded file could not be read.', 'Fail yang dimuat naik tidak dapat dibaca.', '无法读取上传的文件。'],
 
   // What Xiaomei remembers: "Forget" and its Undo (XiaomeiMemoryService), and conversation summary (XiaomeiService)
-  ['Xiaomei no longer remembers this.', 'Xiaomei tidak lagi mengingat perkara ini.', '小美已经不记得这一条了。'],
+  [MEMORY_NOTE_GONE_MESSAGE, 'Xiaomei tidak lagi mengingat perkara ini.', '小美已经不记得这一条了。'],
   ['The conversation has no turns yet.', 'Perbualan ini belum mempunyai giliran lagi.', '对话还没有任何内容。'],
 
   // AI answer reports, chat sessions and admin usage log (AiResponseReportService, AiLogService, AiService, AiPracticeCheckService)

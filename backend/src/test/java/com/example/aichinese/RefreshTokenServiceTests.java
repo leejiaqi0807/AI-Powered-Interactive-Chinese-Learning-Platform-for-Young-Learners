@@ -36,7 +36,7 @@ import jakarta.persistence.EntityManager;
  * requests could both observe the same token as active and each mint a
  * replacement. These tests pin the pessimistic write locks, the
  * compromised-family session invalidation path and the short grace window
- * in which a second tab presenting the just-rotated token is only refused.</p>
+ * in which a second tab can recover the same live sign-in.</p>
  */
 class RefreshTokenServiceTests {
 

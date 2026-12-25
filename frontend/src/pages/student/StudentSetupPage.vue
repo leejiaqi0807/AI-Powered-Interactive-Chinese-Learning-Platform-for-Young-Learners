@@ -213,7 +213,7 @@
         :picked="picked"
         :pick-error="pickError"
         :starting="actionBusy"
-        @pick="togglePick"
+        @pick="trackSave(togglePick($event))"
         @reported="reported"
       />
 
@@ -291,8 +291,8 @@
     />
     <ConfirmDialog
       v-bind="leaveDialog"
-      :open="outage"
-      :message="t('plan.setup.outageMessage')"
+      :open="outage || (leaveDialog.open && !!plan)"
+      :message="t(outage ? 'plan.setup.outageMessage' : 'plan.setup.leaveEditedGoal')"
       :cancel-label="t('plan.setup.keepGoing')"
     />
     <AppToast :message="toast" />
@@ -336,7 +336,7 @@ import { usePlanPick } from '@/components/plan/usePlanPick'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { usePageActive, usePageRedirect } from '@/composables/usePageNavigation'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -410,6 +410,7 @@ const STEP_PROGRESS: Partial<Record<Step, number>> = {
 const router = useRouter()
 const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const { toast, showToast } = useToast()
+const { isUnmounted, guardRequest, captureSession } = useStaleGuard()
 const options = usePlanOptions()
 /**
  * Whether the learner already has a plan. The setup builds a first plan; a learner who has one (back from the plan, a
@@ -417,10 +418,12 @@ const options = usePlanOptions()
  * second setup cannot replace its goal and level from a fresh start.
  */
 const existing = useResource(async () => {
-  const { plan: current } = await planApi.overview()
+  const isStale = guardRequest()
+  const { plan } = await planApi.overview()
+  if (isStale()) return null
   // A plan that was built but not started waits on the server for a day: a reload goes on with it.
-  const waiting = current ? null : await planApi.plan(true).catch(() => null)
-  return { plan: current, waiting }
+  const waiting = plan ? null : await planApi.plan(true).catch(() => null)
+  return isStale() ? null : { plan, waiting }
 })
 
 const step = ref<Step>('welcome')
@@ -445,24 +448,28 @@ const shownPlan = computed(
   () => plan.value && { ...plan.value, reported: plan.value.reported || plan.value.id === reportedPlanId.value },
 )
 const closeRequested = ref(false)
-/** ×, "Set up later", Back and any other way out before the plan is built ask the same question. */
-const { leaveDialog, leavingTo } = useEditorLeaveGuard(
-  (route) => route.name === 'student-setup',
-  computed(() => draft.value.reason !== null && !plan.value && !finished.value && !hasPlanAlready.value),
-)
+// Back can leave a saved draft on the server. Protect local edits without discarding that draft.
+const editedGoal = computed(() => editDraft.value !== null && !sameGoal(editDraft.value, draft.value))
+const unsaved = computed(() => {
+  if (finished.value) return false
+  if (plan.value) return editedGoal.value
+  return draft.value.reason !== null && !hasPlanAlready.value
+})
+const { leaveDialog, leavingTo, trackSave } = useEditorLeaveGuard((route) => route.name === 'student-setup', unsaved)
 /** The service went away: the answers can wait here for it, while "Set up later" could not be saved now. */
 const outage = computed(() => {
   const target = leavingTo.value
   return target !== null && typeof target !== 'function' && router.resolve(target).name === 'maintenance'
 })
 const leaving = computed({
-  get: () => closeRequested.value || (leaveDialog.value.open && !outage.value),
+  get: () => closeRequested.value || (leaveDialog.value.open && !outage.value && !plan.value),
   set: (open) => {
     closeRequested.value = open
     if (!open) leaveDialog.value.onCancel()
   },
 })
-const pendingAction = ref<'confirm' | 'skip' | 'rebuild' | null>(null)
+type SetupAction = 'confirm' | 'skip'
+const pendingAction = ref<SetupAction | 'rebuild' | null>(null)
 const starting = computed(() => pendingAction.value === 'confirm')
 const actionBusy = computed(() => pendingAction.value !== null)
 const setupError = shallowRef<{
@@ -474,13 +481,8 @@ const setupErrorRef = ref<HTMLElement | null>(null)
 const setupRef = ref<HTMLElement | null>(null)
 const editing = ref(false)
 const canSaveEdit = computed(
-  () =>
-    editDraft.value !== null &&
-    !options.refreshing.value &&
-    deadlineReady(editDraft.value) &&
-    !sameGoal(editDraft.value, draft.value),
+  () => editDraft.value !== null && editedGoal.value && !options.refreshing.value && deadlineReady(editDraft.value),
 )
-const { isUnmounted, guardRequest } = useStaleGuard()
 
 watch(
   step,
@@ -689,18 +691,44 @@ function requestClose(): void {
 }
 
 /** Checks the intended result after a missing receipt; an older skip alone cannot confirm this draft was discarded. */
-async function setupActionApplied(action: 'confirm' | 'skip', draftId: number | undefined): Promise<boolean> {
+async function setupActionApplied(action: SetupAction, draftId: number | undefined): Promise<boolean> {
   if (action === 'confirm') return draftId !== undefined && (await planApi.plan())?.id === draftId
   const [home, remaining] = await Promise.all([planApi.home(), draftId === undefined ? null : planApi.plan(true)])
   return home.setupState === 'SKIPPED' && remaining === null
 }
 
+async function saveSetup(action: SetupAction, draftId: number | undefined): Promise<void> {
+  const { session, isStale } = captureSession()
+  const refreshStudy = () => {
+    if (action === 'confirm' && session === getAuthSessionVersion()) invalidateHintSettings()
+    notifyDataChanged('study', session, { current: !isStale() })
+  }
+  try {
+    await planApi[action](draftId)
+  } catch (reason) {
+    if (!isWriteOutcomeUnknown(reason)) throw reason
+    const applied = !isStale() && (await setupActionApplied(action, draftId).catch(() => false))
+    if (!applied) {
+      refreshStudy()
+      throw reason
+    }
+  }
+  refreshStudy()
+}
+
+function recoverFailedSkip(builtDuringSkip: LearningPlan | null): void {
+  leaving.value = false
+  // A skip takes over the build. Restore its result or leave the spinner if skipping fails.
+  if (step.value !== 'building') return
+  if (builtDuringSkip) applyBuiltPlan(builtDuringSkip)
+  else backFromBuildError()
+}
+
 /** Save outstanding picks before confirming or discarding the draft, then open Home for the same session. */
-async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
+async function finishSetup(action: SetupAction): Promise<void> {
   if (pendingAction.value !== null || finished.value) return
   pendingAction.value = action
-  const version = getAuthSessionVersion()
-  const stillHere = () => !isUnmounted() && version === getAuthSessionVersion()
+  const isStale = guardRequest()
   const hadPickError = pickError.value !== null
   setupError.value = null
   let builtDuringSkip: LearningPlan | null = null
@@ -710,31 +738,17 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
       builtDuringSkip = await pendingBuild.catch(() => null)
     }
     await whenSaved()
-    if (!stillHere()) return
+    if (isStale()) return
     if (action === 'confirm' && !hadPickError && pickError.value !== null) return
-    const draftId = builtDuringSkip?.id ?? plan.value?.id
-    await planApi[action](draftId).catch(async (reason: unknown) => {
-      if (!stillHere() || !isWriteOutcomeUnknown(reason)) throw reason
-      if (!(await setupActionApplied(action, draftId).catch(() => false))) throw reason
-    })
-    if (action === 'confirm' && version === getAuthSessionVersion()) invalidateHintSettings()
-    if (stillHere()) {
-      notifyOtherTabs('study')
-      leaving.value = false
-      step.value = action === 'confirm' ? 'saved' : 'skipped'
-      await openHome()
-    }
+    await saveSetup(action, builtDuringSkip?.id ?? plan.value?.id)
+    if (isStale()) return
+    leaving.value = false
+    step.value = action === 'confirm' ? 'saved' : 'skipped'
+    await openHome()
   } catch (reason) {
-    if (!stillHere()) return
-    if (action === 'skip') {
-      leaving.value = false
-      // Never leave the learner stranded on the infinite building spinner if skip fails after aborting the build.
-      if (step.value === 'building') {
-        if (builtDuringSkip) applyBuiltPlan(builtDuringSkip)
-        else backFromBuildError()
-      }
-    }
+    if (isStale()) return
     const skip = action === 'skip'
+    if (skip) recoverFailedSkip(builtDuringSkip)
     setupError.value = {
       message: () =>
         isWriteOutcomeUnknown(reason)
@@ -744,9 +758,9 @@ async function finishSetup(action: 'confirm' | 'skip'): Promise<void> {
       testId: skip ? undefined : 'plan-start-error',
     }
     await nextTick()
-    if (stillHere()) setupErrorRef.value?.focus()
+    if (!isStale()) setupErrorRef.value?.focus()
   } finally {
-    if (stillHere()) pendingAction.value = null
+    if (!isStale()) pendingAction.value = null
   }
 }
 
@@ -754,14 +768,11 @@ async function openHome(): Promise<void> {
   if (!pageActive.value) return
   const isStale = guardRequest()
   setupError.value = null
-  try {
-    await router.push({ name: 'student-home' })
-  } catch (reason) {
-    if (isStale()) return
-    setupError.value = { message: () => resolveApiError(reason, t('common.openPageError')) }
-    await nextTick()
-    if (!isStale()) setupErrorRef.value?.focus()
-  }
+  const failed = await router.push({ name: 'student-home' }).catch(() => true)
+  if (!failed || isStale() || !pageActive.value) return
+  setupError.value = { message: () => t('common.openPageError') }
+  await nextTick()
+  if (!isStale()) setupErrorRef.value?.focus()
 }
 
 function clearExpiredDeadline(goal: GoalDraft, today?: string): GoalDraft {
@@ -770,7 +781,7 @@ function clearExpiredDeadline(goal: GoalDraft, today?: string): GoalDraft {
 
 /** Refreshes `setupOptions.today` on day rollover so passed target dates are cleared and disabled. */
 onDataChange(['day'], () => {
-  if (!actionBusy.value && !leaving.value) void refreshOptions()
+  if (!finished.value && !hasPlanAlready.value) void refreshOptions()
 })
 
 async function refreshOptions(): Promise<PlanOptions | null> {
@@ -899,8 +910,34 @@ function applyBuiltPlan(built: LearningPlan): void {
   step.value = 'result'
 }
 
-// Save outstanding class choices first. A concurrent skip needs the resulting draft ID even
-// though it takes over the screen. Keep the edit separate until the server accepts it.
+async function requestPlan(
+  target: GoalDraft,
+  placement: BuildPlanPayload['levelCheck'] | null,
+  stillBuilding: () => boolean,
+): Promise<LearningPlan | null> {
+  const language = locale.value
+  await whenSaved()
+  if (!stillBuilding()) return null
+
+  // Rebuild only the displayed draft, preserving its placement and class pick.
+  if (plan.value) {
+    try {
+      return await goalSubmission.send(target, language, plan.value.id)
+    } catch (reason) {
+      const missingDraft = apiErrorStatus(reason) === 409 && hasServerMessage(reason, SERVER_MESSAGE.BUILD_PLAN_FIRST)
+      if (!missingDraft || !stillBuilding()) throw reason
+    }
+  }
+
+  if (placement) return submitBuild(target, language, placement)
+  // The draft is gone. Keep the edited goal when asking the learner to choose their level again.
+  acceptGoalEdit()
+  plan.value = null
+  returnToLevel()
+  return null
+}
+
+// A concurrent skip needs the resulting draft ID even when it takes over the screen.
 async function build(): Promise<void> {
   if (pendingBuild || actionBusy.value || finished.value) return
   // A draft opened again after a reload keeps its placement on the server; the signed check itself is gone.
@@ -918,32 +955,10 @@ async function build(): Promise<void> {
     }
     return
   }
-  const language = locale.value
   buildFailure.value = null
   step.value = 'building'
   try {
-    pendingBuild = whenSaved().then(async () => {
-      if (!stillBuilding()) return null
-      // Rebuild only the displayed draft, preserving the saved placement and class pick.
-      if (plan.value) {
-        try {
-          return await goalSubmission.send(target, language, plan.value.id)
-        } catch (reason) {
-          if (
-            !stillBuilding() ||
-            apiErrorStatus(reason) !== 409 ||
-            !hasServerMessage(reason, SERVER_MESSAGE.BUILD_PLAN_FIRST)
-          )
-            throw reason
-        }
-      }
-      if (placement) return submitBuild(target, language, placement)
-      // The draft is gone. The goal edited on it is the learner's goal while they choose the level again.
-      acceptGoalEdit()
-      plan.value = null
-      returnToLevel()
-      return null
-    })
+    pendingBuild = requestPlan(target, placement, stillBuilding)
     const built = await pendingBuild
     if (built && stillBuilding()) applyBuiltPlan(built)
   } catch (reason) {

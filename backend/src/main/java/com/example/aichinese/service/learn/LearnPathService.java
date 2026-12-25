@@ -291,7 +291,7 @@ public class LearnPathService {
     }
 
     private LearnQuestion lessonQuestion(Long lessonId, Long questionId) {
-        return questionRepository.findByIdAndLessonId(questionId, lessonId)
+        return questionRepository.findPlayableQuestion(lessonId, questionId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This question is not part of the lesson."));
     }
 
@@ -302,10 +302,7 @@ public class LearnPathService {
 
     /** A checkpoint tests its level as it is taught now: nothing from a unit an admin took off the path. */
     private List<LearnQuestion> playableQuestions(Long lessonId) {
-        List<LearnQuestion> questions = questionRepository.findByLessonIdOrderByPositionAscIdAsc(lessonId).stream()
-                .filter(question -> question.getSourceUnit() == null
-                        || question.getSourceUnit().getPublishStatus() == PublishStatus.PUBLISHED)
-                .toList();
+        List<LearnQuestion> questions = questionRepository.findPlayableByLessonId(lessonId);
         if (questions.isEmpty()) {
             throw new ResponseStatusException(CONFLICT, "This lesson has no questions yet.");
         }

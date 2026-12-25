@@ -13,6 +13,7 @@ import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.MistakeSource;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.entity.enums.PublishStatus;
+import com.example.aichinese.util.TextUtils;
 
 /** Path and query parameters of the Learn, Practice and Progress endpoints. */
 final class LearnParams {
@@ -28,7 +29,7 @@ final class LearnParams {
 
     /** Optional query filter: blank means every type; an unknown slug is 400 like {@link #optionalStatus}. */
     static PracticeType optionalPracticeType(String value) {
-        if (value == null || value.isBlank()) {
+        if (TextUtils.isBlankOrSpaces(value)) {
             return null;
         }
         return PracticeType.tryFrom(value)
@@ -44,7 +45,7 @@ final class LearnParams {
     }
 
     private static <T extends Enum<T>> T optionalStatus(Class<T> statuses, String value) {
-        if (value == null || value.isBlank()) {
+        if (TextUtils.isBlankOrSpaces(value)) {
             return null;
         }
         return EnumLookups.tryFrom(statuses, value)
@@ -53,10 +54,8 @@ final class LearnParams {
 
     /** {@code all} (or blank) means both sources. */
     static MistakeSource optionalMistakeSource(String value) {
-        if (value == null || value.isBlank() || "all".equalsIgnoreCase(value.strip())) {
-            return null;
-        }
-        return EnumLookups.tryFrom(MistakeSource.class, value)
+        String key = EnumLookups.filterValue(value);
+        return key == null ? null : EnumLookups.tryFrom(MistakeSource.class, key)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Unknown Revision source."));
     }
 
@@ -79,11 +78,9 @@ final class LearnParams {
     }
 
     static YearMonth optionalMonth(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
+        String month = TextUtils.trimToNull(value);
         try {
-            return YearMonth.parse(value.strip());
+            return month == null ? null : YearMonth.parse(month);
         } catch (DateTimeParseException exception) {
             throw new ResponseStatusException(BAD_REQUEST, "Month must look like 2026-05.");
         }

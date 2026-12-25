@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
+import type { QuizResult, StudentClass } from '../src/types/classes'
 import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, MY_CLASS, signInAmira } from './studentSupport'
 import {
@@ -10,9 +11,11 @@ import {
   expectFocusMode,
   expectLeaveStep,
   numberIn,
+  resultOf,
   sidebar,
   test,
   toast,
+  vary,
 } from './support'
 
 const CLASS_TO_JOIN = 'Serving Customers'
@@ -97,12 +100,9 @@ test.describe('Classes', () => {
   test('A long unbroken class description wraps within the desktop preview', async ({ page }) => {
     const description = 'W'.repeat(120)
     await signInAmira(page, '/student/classes/find')
-    await page.route(/\/students\/classes\/\d+$/, async (route) => {
-      const response = await route.fetch()
-      const body = await response.json()
-      body.data.summary.description = description
-      await route.fulfill({ response, json: body })
-    })
+    await vary<StudentClass>(page, /\/students\/classes\/\d+$/, ({ summary }) => ({
+      summary: { ...summary, description },
+    }))
     await viewFromFind(page, CLASS_TO_JOIN)
     await expect(page.getByText(description)).toBeVisible()
     const overflow = await page.locator('html').evaluate((root) => root.scrollWidth - root.clientWidth)
@@ -379,15 +379,13 @@ test.describe('Classes', () => {
       (response) => /\/quiz-attempts\/\d+\/submit$/.test(response.url()) && response.request().method() === 'POST',
     )
     await page.getByRole('button', { name: 'Submit quiz' }).click()
-    const response = await submission
-    expect(response.ok()).toBe(true)
-    const { data } = (await response.json()) as { data: { submittedAt: string } }
+    const result = await resultOf<QuizResult>(submission)
     const submittedAt = await page.evaluate((timestamp) => {
       const submitted = new Date(timestamp)
       const day = submitted.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
       const time = submitted.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
       return `${day}, ${time}`
-    }, data.submittedAt)
+    }, result.submittedAt)
 
     await expect(page.getByRole('heading', { name: 'You scored 5 out of 5 (100%)', level: 1 })).toBeVisible()
     await expect(page.getByText(`Submitted ${submittedAt} · Your best is 5 out of 5 (100%)`)).toBeVisible()

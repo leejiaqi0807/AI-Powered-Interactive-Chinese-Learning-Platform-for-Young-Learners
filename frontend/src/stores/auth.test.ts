@@ -2,8 +2,16 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import type { accountOpsApi } from '@/api/ops'
+import type { authApi } from '@/api/services'
 import type { CurrentUserResponse } from '@/types/api'
-import { AUTH_INVALIDATED_EVENT, getAccessToken, getAuthSessionVersion, setAccessToken } from '@/api/http'
+import {
+  AUTH_INVALIDATED_EVENT,
+  getAccessToken,
+  getAuthSessionVersion,
+  setAccessToken,
+  type refreshAccessToken,
+} from '@/api/http'
 import { i18n, setLocale } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { storageKeys } from '@/utils/storage'
@@ -17,11 +25,11 @@ const studentUser: CurrentUserResponse = {
 
 const mocks = vi.hoisted(() => ({
   setAccessToken: vi.fn(),
-  refresh: vi.fn(),
-  me: vi.fn(),
-  logout: vi.fn(),
-  login: vi.fn(),
-  updateProfile: vi.fn(),
+  refresh: vi.fn<typeof refreshAccessToken>(),
+  me: vi.fn<typeof authApi.me>(),
+  logout: vi.fn<typeof authApi.logout>(),
+  login: vi.fn<typeof authApi.login>(),
+  updateProfile: vi.fn<typeof accountOpsApi.updateProfile>(),
 }))
 
 vi.mock('@/api/http', async (importOriginal) => {
@@ -220,7 +228,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
   it('honours an explicit selection even if another tab changed the stored language', async () => {
     let serverLanguage = 'ms'
     mocks.updateProfile.mockImplementation(async ({ preferredLanguage }) => {
-      serverLanguage = preferredLanguage
+      if (preferredLanguage) serverLanguage = preferredLanguage
       return { ...studentUser, preferredLanguage }
     })
     const auth = signedInWithLanguage()
@@ -234,7 +242,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
   it('saves the final selection after the previous save committed but its response was lost', async () => {
     let serverLanguage = 'en'
     mocks.updateProfile.mockImplementation(async ({ preferredLanguage }) => {
-      serverLanguage = preferredLanguage
+      if (preferredLanguage) serverLanguage = preferredLanguage
       if (preferredLanguage === 'ms') throw new Error('Connection lost after commit')
       return { ...studentUser, preferredLanguage }
     })
@@ -909,6 +917,24 @@ describe('auth operation ownership', () => {
     expect(mocks.logout).not.toHaveBeenCalled()
   })
 
+  it('leaves the shared cookie alone while a newer sign-in is still loading its profile', async () => {
+    const auth = useAuthStore()
+    const profile = deferred<CurrentUserResponse>()
+    mocks.me.mockReturnValueOnce(profile.promise)
+    const first = auth.login(studentUser.email, 'correct', true)
+    await flushPromises()
+
+    // The other tab has received its cookie but has not yet announced a verified account.
+    window.localStorage.setItem(storageKeys.signInMarker, 'newer login')
+    profile.resolve(studentUser)
+    await expect(first).rejects.toThrow('session changed')
+    expect(announcedUserId()).toBeUndefined()
+    expect(mocks.logout).not.toHaveBeenCalled()
+    expect(auth.currentUser).toBeNull()
+    expect(getAccessToken()).toBeNull()
+    expect(auth.loading).toBe(false)
+  })
+
   it('allows an explicit sign-in after a previous sign-out and alongside the same account', async () => {
     const auth = useAuthStore()
     window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: null, at: 1 }))
@@ -919,6 +945,7 @@ describe('auth operation ownership', () => {
     mocks.me.mockReturnValueOnce(profile.promise)
     const signingIn = auth.login(studentUser.email, 'correct', true)
     await flushPromises()
+    window.localStorage.setItem(storageKeys.signInMarker, 'same account, newer login')
     window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 3 }))
     profile.resolve(studentUser)
     await signingIn

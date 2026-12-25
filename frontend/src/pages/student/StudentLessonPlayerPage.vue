@@ -188,10 +188,8 @@ import SayStep from '@/components/learn/SayStep.vue'
 import { questionReportText } from '@/components/learn/practice/useStuckHint'
 import { useQuestionRun } from '@/components/learn/useQuestionRun'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
-import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { useRecordById } from '@/composables/useResource'
 import { learnBundle } from '@/plugins/learnMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
@@ -222,7 +220,6 @@ const lessonId = computed(() => parseRecordId(route.params.lessonId))
 const lesson = useRecordById(lessonId, learnApi.lesson)
 
 const sayDoneButton = ref<HTMLButtonElement | null>(null)
-const isUnmounted = useIsUnmounted()
 
 const questions = computed(() => lesson.data.value?.questions ?? [])
 const isCheckpoint = computed(() => lesson.data.value?.kind === 'CHECKPOINT')
@@ -265,7 +262,7 @@ const {
   resultUnconfirmed,
   actionError,
   actionErrorReason,
-  sameSession,
+  isStale,
   hasProgress,
   question,
   isLast,
@@ -276,6 +273,7 @@ const {
   reset,
 } = useQuestionRun({
   questions,
+  recordsMistakesOnCheck: true,
   grade: (sent) => {
     const id = lessonId.value
     if (id === null) return Promise.reject(new Error('Missing lesson id'))
@@ -285,8 +283,6 @@ const {
     lessonId.value === null ? Promise.resolve(null) : learnApi.completeLesson(lessonId.value, sent, key),
   t,
   onChecked: (current, verdict) => {
-    // It waits in Revision from now on, whether or not the lesson is finished.
-    if (!verdict.correct && !uncounted.value) notifyOtherTabs('progress')
     if (!isCheckpoint.value) sayPhrase.value = phraseOf(current, verdict) ?? sayPhrase.value
   },
   onLastQuestion: async () => {
@@ -326,7 +322,7 @@ async function finishSayStep(): Promise<void> {
   if (!result.value) {
     await restoreFocusIfDropped(
       () => sayDoneButton.value,
-      () => !isUnmounted() && saying.value,
+      () => !isStale() && saying.value,
     )
   }
 }
@@ -366,7 +362,7 @@ function openRevision(event: MouseEvent): void {
 }
 
 function leaveResult(): void {
-  if (!sameSession()) return
+  if (isStale()) return
   rankingUp.value = false
   openPage(toRevision.value ? REVISION : { name: 'student-learn', state: finishedLessonState(result.value) })
 }

@@ -91,7 +91,7 @@
           <span class="class-focus-band-mark is-wrong" aria-hidden="true"><IconGlyph name="close" :size="24" /></span>
           <div class="class-focus-band-copy">
             <p class="class-focus-band-title">
-              {{ t('classPlayer.matching.wrongTitle', { count: wrongCount, total: words.length }, wrongCount) }}
+              {{ t('classPlayer.matching.wrongTitle', { count: wrongCount, total: words.length }) }}
             </p>
             <p class="class-focus-sub">{{ t('classPlayer.matching.wrongHint') }}</p>
           </div>
@@ -135,7 +135,6 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import { studentClassesApi } from '@/api/classes'
-import { getAuthSessionVersion } from '@/api/http'
 import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
@@ -143,14 +142,14 @@ import CjkText from '@/components/learning/CjkText.vue'
 import HintPanel from '@/components/learning/HintPanel.vue'
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs, receiveProgressChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import type { ActivityOutcome, MatchWord } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { activityOutdated } from '@/utils/classes'
 import { hasHan } from '@/utils/cjkText'
 import { focusStayedOrDropped } from '@/utils/focus'
@@ -184,9 +183,7 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ classPlayer: classPlayerMessages })
 const { toast, showToast } = useToast()
-const session = getAuthSessionVersion()
-const isUnmounted = useIsUnmounted()
-const isStale = () => isUnmounted() || session !== getAuthSessionVersion()
+const { session, isStale } = useStaleGuard().captureSession()
 
 const board = ref<HTMLDivElement | null>(null)
 const submission = retryableSubmission()
@@ -353,16 +350,12 @@ async function check(): Promise<void> {
     const outcome = await submission.send(answers, (id) =>
       studentClassesApi.checkMatching(props.activityId, answers, props.revision, id),
     )
-    if (session !== getAuthSessionVersion()) return
-    if (outcome.done) {
-      notifyOtherTabs('study')
-      // Left while it was saving: the page now open may have loaded before the save.
-      if (isUnmounted()) receiveProgressChange('study')
-    }
-    if (isUnmounted()) return
+    if (outcome.done) notifyDataChanged('study', session, { current: !isStale() })
+    if (isStale()) return
     results.value = Object.fromEntries(outcome.pairs.map((pair) => [pair.wordId, pair.correct]))
     if (outcome.done) emit('outcome', outcome)
   } catch (reason) {
+    if (isWriteOutcomeUnknown(reason)) notifyDataChanged('study', session, { current: !isStale() })
     if (isStale()) return
     if (activityOutdated(reason)) {
       emit('stale', reason)

@@ -232,7 +232,7 @@ import type {
   LevelCheckSkill,
   PublishStatus,
 } from '@/types/learn'
-import { MAX_ANSWERS, MIN_ANSWERS, optionLabelProblem } from '@/utils/answerText'
+import { MAX_ANSWERS, MIN_ANSWERS, normalizeAnswerText, optionLabelProblem } from '@/utils/answerText'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DIFFICULTY_KEYS, LEVEL_HSK, SKILL_KEYS } from '@/utils/learnLabels'
@@ -312,6 +312,7 @@ function requestClose(): void {
 
 watch(existing.data, (question) => {
   if (!question) return
+  update.reset()
   conflict.value = false
   formError.value = null
   Object.assign(form, {
@@ -346,11 +347,7 @@ const subtitle = computed(() => {
 const statsLine = computed(() => {
   const question = existing.data.value
   if (!question || question.correctPercent === null) return t('adminLearning.notAnsweredYet')
-  return t(
-    'adminLearning.answerStats',
-    { count: question.answeredCount, percent: question.correctPercent },
-    question.answeredCount,
-  )
+  return t('adminLearning.answerStats', { count: question.answeredCount, percent: question.correctPercent })
 })
 
 function addOption(): void {
@@ -368,18 +365,19 @@ function removeOption(index: number): void {
 
 /** The first thing to fix before the question can be sent, or null. */
 function formProblem(): { field: string; message: () => string } | null {
-  if (!form.prompt.trim()) return { field: 'prompt', message: () => t('adminLearning.questionRequired') }
+  if (!normalizeAnswerText(form.prompt)) return { field: 'prompt', message: () => t('adminLearning.questionRequired') }
   const issue = optionLabelProblem(form.options)
   if (issue) return { field: `answer-${issue.index}`, message: () => serverRule(issue.message) }
   if (!rightOption.value) return { field: 'correct-0', message: () => serverRule(RIGHT_ANSWER_REQUIRED_MESSAGE) }
-  if (form.status === 'PUBLISHED' && form.skill === 'LISTENING' && !form.audioText.trim()) {
+  if (form.status === 'PUBLISHED' && form.skill === 'LISTENING' && !normalizeAnswerText(form.audioText)) {
     return { field: 'audio', message: () => serverRule(LISTENING_TEXT_REQUIRED_MESSAGE) }
   }
   return null
 }
 
 async function save(): Promise<void> {
-  if (saving.value || conflict.value) return
+  const original = existing.data.value
+  if (saving.value || conflict.value || (original?.id ?? null) !== props.questionId) return
   formError.value = formProblem()
   if (formError.value) {
     await nextTick()
@@ -406,14 +404,14 @@ async function save(): Promise<void> {
       })),
     }
     const saved =
-      props.questionId === null
+      original === null
         ? await creation.send(payload, (operationId) => adminLearningApi.saveQuestion(null, payload, { operationId }))
         : await update.send(payload, (own) =>
-            adminLearningApi.saveQuestion(props.questionId, payload, {
-              expectedRevision: (own ?? existing.data.value!).revision,
+            adminLearningApi.saveQuestion(original.id, payload, {
+              expectedRevision: (own ?? original).revision,
             }),
           )
-    if (!isStale()) emit('saved', saved, existing.data.value?.status ?? null)
+    if (!isStale()) emit('saved', saved, original?.status ?? null)
   } catch (reason) {
     if (isStale()) return
     if (isWriteOutcomeUnknown(reason)) unconfirmed = true

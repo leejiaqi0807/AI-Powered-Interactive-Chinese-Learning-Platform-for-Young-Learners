@@ -65,6 +65,30 @@ describe('useSelectedRecord', () => {
     expect(router.currentRoute.value.query).toEqual({ q: 'new', tab: '2' })
   })
 
+  it('does not repeatedly navigate when a guard refuses the automatic first selection', async () => {
+    const router = await testRouter('/admin/users')
+    // A second attempt would succeed, so the test also detects an automatic retry loop.
+    const guard = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+    router.beforeResolve(guard)
+    const load = vi.fn(async (id: number) => `user ${id}`)
+    const { result: selection } = withSetup(
+      () =>
+        useSelectedRecord(
+          'user',
+          load,
+          () => ({}),
+          () => 42,
+        ),
+      [router],
+    )
+    await flushPromises()
+
+    expect(guard).toHaveBeenCalledOnce()
+    expect(load).not.toHaveBeenCalled()
+    await selection.select(42)
+    expect(selection.selectedId.value).toBe(42)
+  })
+
   it('auto-selects the first id when no record is named in the address yet', async () => {
     const load = vi.fn(async (id: number) => `user ${id}`)
     const router = await testRouter('/admin/users')

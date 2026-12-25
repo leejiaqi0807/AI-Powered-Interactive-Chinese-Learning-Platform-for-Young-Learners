@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { practiceApi } from '@/api/learn'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { deferred, mountPlayer, rateFlashcard } from '@/test/helpers'
 import { flashcardSet, practiceItem, practiceResult } from '@/test/learnFixtures'
@@ -16,7 +17,7 @@ const flashcardsSet: PracticeSet = {
   ],
 }
 
-const api = vi.hoisted(() => ({ complete: vi.fn() }))
+const api = vi.hoisted(() => ({ complete: vi.fn<typeof practiceApi.complete>() }))
 
 vi.mock('@/api/learn', () => ({ practiceApi: api }))
 

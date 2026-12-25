@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
+import type { AdminContentRow, LessonEditor } from '../src/types/adminClasses'
+import type { PageResponse } from '../src/types/api'
+import type { StudentLesson } from '../src/types/classes'
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
 import { submitClassQuiz } from './studentSupport'
 import {
@@ -8,8 +11,10 @@ import {
   bestEffortApi,
   CONFLICT,
   CONNECTION_RESET,
+  createDraftLesson,
   expect,
   registerStudent,
+  requireFixture,
   resultOf,
   signIn,
   signOut,
@@ -25,12 +30,13 @@ test('a lesson draft is saved over changes made elsewhere in the lesson, but nev
 }) => {
   expectedConsoleErrors.push(CONFLICT)
   const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-  const create = (path: string, data: object) =>
-    resultOf(request.post(API_BASE_URL + '/admin' + path, { headers, data }))
-  const course = await create('/classes', { title: 'Two tabs', description: null, categoryId: null })
-  const { units } = await create(`/classes/${course.id}/units`, { title: 'Shared unit' })
-  const { lessonId } = await create(`/units/${units[0].id}/lessons`, { title: 'Shared lesson' })
-  const editor = `/admin/content/classes/${course.id}/lessons/${lessonId}`
+  const { classId, editor } = await createDraftLesson(request, headers, {
+    title: 'Two tabs',
+    description: null,
+    categoryId: null,
+    unit: 'Shared unit',
+    lesson: 'Shared lesson',
+  })
   const title = page.locator('#lesson-title')
 
   await signIn(page, E2E_ACCOUNTS.admin, editor)
@@ -58,7 +64,7 @@ test('a lesson draft is saved over changes made elsewhere in the lesson, but nev
   await expect(title).toHaveValue('Saved first')
   await peer.close({ runBeforeUnload: false })
   await bestEffortApi(request, E2E_ACCOUNTS.admin, (admin) =>
-    request.delete(`${API_BASE_URL}/admin/classes/${course.id}`, { headers: admin }),
+    request.delete(`${API_BASE_URL}/admin/classes/${classId}`, { headers: admin }),
   )
 })
 
@@ -67,14 +73,15 @@ test('a question corrected before anyone took the quiz goes into the copy once a
   request,
 }) => {
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-  const editorOf = (id: number) => resultOf(request.get(`${API_BASE_URL}/admin/lessons/${id}`, { headers: admin }))
-  const { items } = await resultOf(
+  const editorOf = (id: number) =>
+    resultOf<LessonEditor>(request.get(`${API_BASE_URL}/admin/lessons/${id}`, { headers: admin }))
+  const { items } = await resultOf<PageResponse<AdminContentRow>>(
     request.get(API_BASE_URL + '/admin/classes', {
       headers: admin,
       params: { type: 'LESSON', status: 'PUBLISHED', size: 50 },
     }),
   )
-  let untaken: { lessonId: number; classId: number; title: string } | undefined
+  let untaken: LessonEditor | undefined
   for (const { id } of items) {
     const lesson = await editorOf(id)
     if (lesson.classStatus === 'PUBLISHED' && lesson.quiz && !lesson.quiz.questionsLocked) {
@@ -82,7 +89,7 @@ test('a question corrected before anyone took the quiz goes into the copy once a
       break
     }
   }
-  const { lessonId, classId } = untaken!
+  const { lessonId, classId } = requireFixture(untaken, 'published lesson with an untaken quiz')
   const editor = `/admin/content/classes/${classId}/lessons/${lessonId}`
   const corrected = 'The question as it should have been'
   const first = page.getByTestId('quiz-question').first()
@@ -105,8 +112,8 @@ test('a question corrected before anyone took the quiz goes into the copy once a
   const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
   const classes = API_BASE_URL + '/students/classes'
   await resultOf(request.post(`${classes}/${classId}/join`, { headers, params: { requestId: randomUUID() } }))
-  const { quiz } = await resultOf(request.get(`${classes}/lessons/${lessonId}`, { headers }))
-  await submitClassQuiz(request, headers, quiz.id)
+  const { quiz } = await resultOf<StudentLesson>(request.get(`${classes}/lessons/${lessonId}`, { headers }))
+  await submitClassQuiz(request, headers, requireFixture(quiz, 'published quiz').id)
   await page.getByTestId('setup-secondary').click()
   await page.getByTestId('confirm-dialog-confirm').click()
   await expect(page).toHaveURL('/student/home')

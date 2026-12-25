@@ -1,13 +1,17 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminAiApi as adminAi } from '@/api/ai'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import type { HintPolicyLevel } from '@/types/learn'
 
-const adminAiApi = vi.hoisted(() => ({ hintPolicy: vi.fn(), saveHintPolicy: vi.fn() }))
+const adminAiApi = vi.hoisted(() => ({
+  hintPolicy: vi.fn<typeof adminAi.hintPolicy>(),
+  saveHintPolicy: vi.fn<typeof adminAi.saveHintPolicy>(),
+}))
 
 vi.mock('@/api/ai', () => ({ adminAiApi }))
 
@@ -97,7 +101,7 @@ describe('AdminHintRules', () => {
 
   it('holds an unsaved rule after a conflict and loads the saved rules on request', async () => {
     const latest = POLICY.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: 30 } : level))
-    const loading = deferred()
+    const loading = deferred<never>()
     adminAiApi.hintPolicy
       .mockResolvedValueOnce({ levels: POLICY, revision: 'old' })
       .mockReturnValueOnce(loading.promise)
@@ -129,7 +133,7 @@ describe('AdminHintRules', () => {
     adminAiApi.saveHintPolicy
       .mockRejectedValueOnce({ request: {} })
       .mockRejectedValueOnce({ response: { status: 409 } })
-      .mockImplementationOnce(async (levels: HintPolicyLevel[]) => ({ levels, revision: 'saved' }))
+      .mockImplementationOnce(async (levels) => ({ levels: [...levels], revision: 'saved' }))
     const wrapper = await mountRules()
     for (const seconds of [20, 45]) {
       await wrapper.get('tbody tr select').setValue(seconds)
@@ -139,6 +143,28 @@ describe('AdminHintRules', () => {
     expect(adminAiApi.saveHintPolicy.mock.calls.map(([, revision]) => revision)).toEqual(['old', 'old', 'own'])
     expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(wrapper.get<HTMLSelectElement>('tbody tr select').element.value).toBe('45')
+  })
+
+  it('starts fresh when loading the saved rules after a lost edit and a conflict', async () => {
+    const wrapper = await mountRules()
+    const policyWithDelay = (seconds: number) =>
+      POLICY.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: seconds } : level))
+    adminAiApi.saveHintPolicy.mockRejectedValueOnce({ request: {} }).mockRejectedValue({ response: { status: 409 } })
+    adminAiApi.hintPolicy
+      .mockResolvedValueOnce({ levels: policyWithDelay(30), revision: 'other' })
+      .mockResolvedValueOnce({ levels: policyWithDelay(30), revision: 'other' })
+      .mockResolvedValueOnce({ levels: policyWithDelay(20), revision: 'later' })
+    async function submit(seconds: number) {
+      await wrapper.get('tbody tr select').setValue(seconds)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+    await submit(20)
+    await submit(45)
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    await submit(60)
+    expect(adminAiApi.saveHintPolicy.mock.calls.map(([, revision]) => revision)).toEqual(['old', 'old', 'other'])
   })
 
   it('shows an error alert and keeps edits enabled when saving fails', async () => {

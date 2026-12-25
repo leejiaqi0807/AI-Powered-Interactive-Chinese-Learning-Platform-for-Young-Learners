@@ -3,14 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import { routerKey } from 'vue-router'
 
+import type { aiHelperApi } from '@/api/ai'
+import type { publicApi as publicSettingsApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
 import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
 import { formatDateTime } from '@/utils/format'
-import { deferred, pageOf } from '@/test/helpers'
-import type { AiHelperStatus } from '@/types/ai'
+import { aiStatus, deferred, pageOf, publicSettings } from '@/test/helpers'
+import type { AiHelperStatus, StudentAiResponseReportResponse } from '@/types/ai'
+import type { PublicPlatformSettingsResponse } from '@/types/api'
 
-const api = vi.hoisted(() => ({ status: vi.fn(), reports: vi.fn(), getReport: vi.fn() }))
-const publicApi = vi.hoisted(() => ({ platformSettings: vi.fn() }))
+const api = vi.hoisted(() => ({
+  status: vi.fn<typeof aiHelperApi.status>(),
+  reports: vi.fn<typeof aiHelperApi.reports>(),
+  getReport: vi.fn<typeof aiHelperApi.getReport>(),
+}))
+const publicApi = vi.hoisted(() => ({ platformSettings: vi.fn<typeof publicSettingsApi.platformSettings>() }))
 const router = vi.hoisted(() => ({
   route: { params: {} as Record<string, string>, query: {} as Record<string, string> },
   replace: vi.fn(),
@@ -64,30 +71,6 @@ const TEXT_OFF: Partial<Features> = {
 }
 const CHECKS_OFF: Partial<Features> = { PRONUNCIATION_CHECK: false, HANDWRITING_CHECK: false }
 
-function status({
-  features,
-  ...overrides
-}: Omit<Partial<AiHelperStatus>, 'features'> & { features?: Partial<Features> } = {}): AiHelperStatus {
-  return {
-    features: {
-      CHAT_TUTOR: true,
-      XIAOMEI_CONVERSATION: true,
-      QUIZ_GENERATOR: true,
-      STORY_GENERATOR: true,
-      HANDWRITING_CHECK: true,
-      PRONUNCIATION_CHECK: true,
-      ...features,
-    },
-    audioUploadMaxBytes: 10 * 1024 * 1024,
-    imageUploadMaxBytes: 10 * 1024 * 1024,
-    usedToday: 12,
-    dailyLimit: 100,
-    dailyQuotaResetsAt: '2026-05-25T16:00:00Z',
-    aiNotice: NOTICE,
-    ...overrides,
-  }
-}
-
 /** The two sentences of the line that says what is away, as they read on the page. */
 function blockedLine(wrapper: VueWrapper): string {
   return wrapper.get('[data-testid="ai-blocked"] > div').text().replace(/\s+/g, ' ')
@@ -106,9 +89,9 @@ describe('StudentAiHelperPage', () => {
     api.getReport.mockReset()
     router.replace.mockReset().mockResolvedValue(undefined)
     router.route = { params: { tab: 'talk' }, query: {} }
-    api.status.mockResolvedValue(status())
+    api.status.mockResolvedValue(aiStatus())
     api.reports.mockResolvedValue(pageOf([]))
-    publicApi.platformSettings.mockReset().mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
+    publicApi.platformSettings.mockReset().mockResolvedValue(publicSettings({ aiProviders: ['openai'] }))
   })
 
   it('keeps one h1 for assistive technology and the practice note on the tab row, without a request count', async () => {
@@ -130,8 +113,8 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('passes the Tavus deployment to Talk even when the text provider is unavailable', async () => {
-    publicApi.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'demo-deployment' })
-    api.status.mockResolvedValue(status({ features: TEXT_OFF }))
+    publicApi.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId: 'demo-deployment' }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF }))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')).toBe('demo-deployment')
@@ -142,7 +125,7 @@ describe('StudentAiHelperPage', () => {
     'says on the %s tab that SparkBot and Xiaomei can’t answer and what still works, and points to Practice',
     async (tab) => {
       router.route = { params: { tab }, query: {} }
-      api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+      api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
       const wrapper = await mountPage()
 
       const alert = wrapper.get('[data-testid="ai-blocked"]')
@@ -163,7 +146,7 @@ describe('StudentAiHelperPage', () => {
     ['quiz', 'QUIZ_GENERATOR', 'Quick quiz'],
     ['story', 'STORY_GENERATOR', 'Story'],
   ] as const)('blocks only the %s tab when an admin turns its own feature (%s) off', async (tab, feature, label) => {
-    api.status.mockResolvedValue(status({ features: { [feature]: false }, usedToday: 0 }))
+    api.status.mockResolvedValue(aiStatus({ features: { [feature]: false }, usedToday: 0 }))
     router.route = { params: { tab }, query: {} }
     const wrapper = await mountPage()
     // Only this mode is away: the line names it.
@@ -191,16 +174,16 @@ describe('StudentAiHelperPage', () => {
   ] as const)('says what is unavailable in the learner’s language (%s)', async (locale, one, all, message) => {
     i18n.global.locale.value = locale
     router.route = { params: { tab: 'story' }, query: {} }
-    api.status.mockResolvedValue(status({ features: { STORY_GENERATOR: false }, usedToday: 0 }))
+    api.status.mockResolvedValue(aiStatus({ features: { STORY_GENERATOR: false }, usedToday: 0 }))
     expect(blockedLine(await mountPage())).toBe(`${one} ${message}`)
 
-    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     expect(blockedLine(await mountPage())).toBe(`${all} ${message}`)
   })
 
   it('names SparkBot and Xiaomei once every text feature of theirs is away, even with the checks working', async () => {
     router.route = { params: { tab: 'quiz' }, query: {} }
-    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="ai-blocked"]').get('strong').text()).toBe(
@@ -221,9 +204,9 @@ describe('StudentAiHelperPage', () => {
   it('only uses the latest availability check to decide whether Talk can offer a live call', async () => {
     router.route = reactive({ params: { tab: 'quiz' }, query: {} })
     const first = deferred<never>()
-    const latest = deferred<{ aiProviders: string[]; liveVideoDeploymentId: string }>()
+    const latest = deferred<PublicPlatformSettingsResponse>()
     publicApi.platformSettings.mockReturnValueOnce(first.promise).mockReturnValueOnce(latest.promise)
-    api.status.mockResolvedValue(status({ features: TEXT_OFF }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF }))
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="ai-check-availability"]').trigger('click')
     router.route.params.tab = 'talk'
@@ -231,7 +214,7 @@ describe('StudentAiHelperPage', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
     expect(publicApi.platformSettings).toHaveBeenCalledTimes(2)
-    latest.resolve({ aiProviders: [], liveVideoDeploymentId: 'latest' })
+    latest.resolve(publicSettings({ liveVideoDeploymentId: 'latest' }))
     await flushPromises()
     expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('Click the mic to talk with Xiaomei live.')
   })
@@ -239,8 +222,8 @@ describe('StudentAiHelperPage', () => {
   it('asks the public settings again once when they fail, and keeps the live call', async () => {
     publicApi.platformSettings
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({ aiProviders: [], liveVideoDeploymentId: 'live-deployment' })
-    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+      .mockResolvedValueOnce(publicSettings({ liveVideoDeploymentId: 'live-deployment' }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
 
     expect(publicApi.platformSettings).toHaveBeenCalledTimes(2)
@@ -252,8 +235,8 @@ describe('StudentAiHelperPage', () => {
     publicApi.platformSettings
       .mockRejectedValueOnce(new Error('offline'))
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'live-deployment' })
-    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+      .mockResolvedValue(publicSettings({ liveVideoDeploymentId: 'live-deployment' }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')).toBe('')
     expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('SparkBot and Xiaomei can’t answer right now.')
@@ -269,26 +252,39 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('does not carry “Still unavailable.” over to another state', async () => {
-    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="ai-check-availability"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="ai-still-unavailable"]').exists()).toBe(true)
 
-    api.status.mockResolvedValue(status({ usedToday: 100 }))
+    api.status.mockResolvedValue(aiStatus({ usedToday: 100 }))
     wrapper.findComponent({ name: 'AiTalkTab' }).vm.$emit('used')
     await flushPromises()
     expect(blockedLine(wrapper)).toContain('100 daily AI requests')
     expect(wrapper.find('[data-testid="ai-still-unavailable"]').exists()).toBe(false)
   })
 
+  it('only announces an unchanged availability check on the tab that requested it', async () => {
+    router.route = reactive({ params: { tab: 'quiz' }, query: {} })
+    const checked = deferred<AiHelperStatus>()
+    api.status.mockResolvedValueOnce(aiStatus({ features: TEXT_OFF })).mockReturnValueOnce(checked.promise)
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="ai-check-availability"]').trigger('click')
+    router.route.params.tab = 'talk'
+    await flushPromises()
+    checked.resolve(aiStatus({ features: TEXT_OFF }))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ai-still-unavailable"]').exists()).toBe(false)
+  })
+
   it('answers “Check availability” when nothing has changed', async () => {
-    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
     const line = () => wrapper.get('[data-testid="ai-blocked"]')
     expect(line().text()).not.toContain('Still unavailable.')
-    const pending = deferred<ReturnType<typeof status>>()
-    for (const answer of [Promise.resolve(status({ features: TEXT_OFF, usedToday: 0 })), pending.promise]) {
+    const pending = deferred<never>()
+    for (const answer of [Promise.resolve(aiStatus({ features: TEXT_OFF, usedToday: 0 })), pending.promise]) {
       api.status.mockReturnValueOnce(answer)
       await wrapper.get('[data-testid="ai-check-availability"]').trigger('click')
       await flushPromises()
@@ -301,19 +297,19 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('holds the Talk line until the public settings answered, so it does not change once the live call is known', async () => {
-    const settings = deferred<{ aiProviders: string[]; liveVideoDeploymentId: string | null }>()
+    const settings = deferred<PublicPlatformSettingsResponse>()
     publicApi.platformSettings.mockReturnValue(settings.promise)
-    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
 
-    settings.resolve({ aiProviders: [], liveVideoDeploymentId: 'live-deployment' })
+    settings.resolve(publicSettings({ liveVideoDeploymentId: 'live-deployment' }))
     await flushPromises()
     expect(wrapper.get('[data-testid="ai-blocked"]').text()).toContain('Click the mic to talk with Xiaomei live.')
   })
 
   it('tells the Talk tab it is blocked when the AI is unavailable', async () => {
-    api.status.mockResolvedValue(status({ features: TEXT_OFF, usedToday: 0 }))
+    api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toContain('unavailable')
@@ -329,7 +325,7 @@ describe('StudentAiHelperPage', () => {
     'tells the Pronunciation tab when both checks are unavailable or the shared limit is reached',
     async (overrides, title) => {
       router.route = { params: { tab: 'voice' }, query: {} }
-      api.status.mockResolvedValue(status(overrides))
+      api.status.mockResolvedValue(aiStatus(overrides))
       const wrapper = await mountPage()
 
       expect(blockedLine(wrapper)).toContain(title)
@@ -339,7 +335,7 @@ describe('StudentAiHelperPage', () => {
 
   it('keeps pronunciation available while the AI text features are off', async () => {
     router.route = { params: { tab: 'voice' }, query: {} }
-    api.status.mockResolvedValue(status({ features: { ...TEXT_OFF, HANDWRITING_CHECK: false } }))
+    api.status.mockResolvedValue(aiStatus({ features: { ...TEXT_OFF, HANDWRITING_CHECK: false } }))
     const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
@@ -347,7 +343,7 @@ describe('StudentAiHelperPage', () => {
 
   it('shows the exhausted daily quota and reset time in the learner’s time zone', async () => {
     const resetAt = '2026-05-25T16:00:00Z'
-    api.status.mockResolvedValue(status({ usedToday: 60, dailyLimit: 60, dailyQuotaResetsAt: resetAt }))
+    api.status.mockResolvedValue(aiStatus({ usedToday: 60, dailyLimit: 60, dailyQuotaResetsAt: resetAt }))
     const wrapper = await mountPage()
 
     const alert = wrapper.get('[data-testid="ai-blocked"]')
@@ -363,9 +359,9 @@ describe('StudentAiHelperPage', () => {
 
   it('re-enables AI on a new platform day without requiring navigation', async () => {
     api.status
-      .mockResolvedValueOnce(status({ usedToday: 59, dailyLimit: 60 }))
-      .mockResolvedValueOnce(status({ usedToday: 60, dailyLimit: 60 }))
-      .mockResolvedValue(status({ usedToday: 0, dailyLimit: 60 }))
+      .mockResolvedValueOnce(aiStatus({ usedToday: 59, dailyLimit: 60 }))
+      .mockResolvedValueOnce(aiStatus({ usedToday: 60, dailyLimit: 60 }))
+      .mockResolvedValue(aiStatus({ usedToday: 0, dailyLimit: 60 }))
     const wrapper = await mountPage()
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
     receiveProgressChange('ai:1')
@@ -379,9 +375,11 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('keeps the configured live-call route available when a different tab reaches quota', async () => {
-    publicApi.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: 'test-deployment' })
+    publicApi.platformSettings.mockResolvedValue(
+      publicSettings({ aiProviders: ['openai'], liveVideoDeploymentId: 'test-deployment' }),
+    )
     router.route = { params: { tab: 'quiz' }, query: {} }
-    api.status.mockResolvedValue(status({ usedToday: 100 }))
+    api.status.mockResolvedValue(aiStatus({ usedToday: 100 }))
     const wrapper = await mountPage()
     const notice = wrapper.get('[data-testid="ai-blocked"]')
     expect(notice.text()).toContain('Live calls use a separate service.')
@@ -389,7 +387,7 @@ describe('StudentAiHelperPage', () => {
   })
 
   it.each([{ features: TEXT_OFF }, { usedToday: 100 }])('rechecks a blocked tool in place (%j)', async (initial) => {
-    api.status.mockResolvedValueOnce(status(initial))
+    api.status.mockResolvedValueOnce(aiStatus(initial))
     const restored = deferred<AiHelperStatus>()
     api.status.mockReturnValueOnce(restored.promise)
     const wrapper = await mountPage()
@@ -399,7 +397,7 @@ describe('StudentAiHelperPage', () => {
     expect(retry.element.disabled).toBe(true)
     await retry.trigger('click')
     expect(api.status).toHaveBeenCalledTimes(2)
-    restored.resolve(status({ usedToday: 0 }))
+    restored.resolve(aiStatus({ usedToday: 0 }))
     await flushPromises()
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe(`|${NOTICE}`)
@@ -423,7 +421,7 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('still gives the tabs the default notice when the server sends no AI notice', async () => {
-    api.status.mockResolvedValue(status({ aiNotice: '  ' }))
+    api.status.mockResolvedValue(aiStatus({ aiNotice: '  ' }))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe(`|${NOTICE}`)
@@ -436,7 +434,7 @@ describe('StudentAiHelperPage', () => {
     'shows the platform default notice in the learner’s language (%s, from “%s”)',
     async (locale, serverNotice, translated) => {
       i18n.global.locale.value = locale
-      api.status.mockResolvedValue(status({ aiNotice: serverNotice }))
+      api.status.mockResolvedValue(aiStatus({ aiNotice: serverNotice }))
       const wrapper = await mountPage()
 
       expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe(`|${translated}`)
@@ -445,7 +443,7 @@ describe('StudentAiHelperPage', () => {
 
   it('shows an admin’s own notice as written, whatever the interface language', async () => {
     i18n.global.locale.value = 'ms'
-    api.status.mockResolvedValue(status({ aiNotice: 'Semak jawapan AI dengan pelajaran anda.' }))
+    api.status.mockResolvedValue(aiStatus({ aiNotice: 'Semak jawapan AI dengan pelajaran anda.' }))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="talk-tab"]').text()).toBe('|Semak jawapan AI dengan pelajaran anda.')
@@ -460,7 +458,7 @@ describe('StudentAiHelperPage', () => {
 
   it('uses Revision for old and new hint reports while preserving chat quotes', async () => {
     router.route = { params: { tab: 'ask' }, query: {} }
-    const hint = {
+    const hint: Omit<StudentAiResponseReportResponse, 'id'> = {
       featureKey: 'HINT',
       reasonCategory: 'UNCLEAR_EXPLANATION',
       status: 'PENDING_REVIEW',
@@ -519,7 +517,7 @@ describe('StudentAiHelperPage', () => {
 
   it('reads My reports again on returning to Ask, and reads a pronunciation score in the page language', async () => {
     router.route = reactive({ params: { tab: 'ask' }, query: {} })
-    const report = {
+    const report: StudentAiResponseReportResponse = {
       id: 5,
       featureKey: 'PRACTICE_CHECK',
       reasonCategory: 'INCORRECT_CONTENT',
@@ -600,6 +598,54 @@ describe('StudentAiHelperPage', () => {
     expect(api.reports).toHaveBeenCalledExactlyOnceWith(0)
   })
 
+  it('keeps an opened notification selected when a report from a hidden tab finishes', async () => {
+    router.route = reactive({ params: { tab: 'talk' }, query: {} })
+    api.getReport.mockResolvedValue({
+      id: 17,
+      featureKey: 'CHAT_TUTOR',
+      reasonCategory: 'UNCLEAR_EXPLANATION',
+      status: 'PENDING_REVIEW',
+      createdAt: '2026-09-12T02:00:00Z',
+    })
+    const wrapper = await mountPage()
+    const talk = wrapper.getComponent({ name: 'AiTalkTab' })
+    router.route.params.tab = 'ask'
+    router.route.query = { report: '17' }
+    await flushPromises()
+    talk.vm.$emit('reported')
+    await flushPromises()
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(api.getReport).toHaveBeenCalledExactlyOnceWith(17)
+    expect(api.reports).not.toHaveBeenCalled()
+  })
+
+  it('reloads My reports when a different tab submits a report', async () => {
+    router.route = { params: { tab: 'ask' }, query: {} }
+    await mountPage()
+    receiveProgressChange('reports:1')
+    await flushPromises()
+    expect(api.reports.mock.calls).toEqual([[0], [0]])
+    expect(api.status).toHaveBeenCalledOnce()
+  })
+
+  it('refreshes a cached list when the previous visit still has a pending request', async () => {
+    router.route = reactive({ params: { tab: 'ask' }, query: {} })
+    const oldList = deferred<never>()
+    api.reports.mockReturnValueOnce(oldList.promise)
+    const wrapper = await mountPage()
+    router.route.params.tab = 'talk'
+    await flushPromises()
+    receiveProgressChange('reports:2')
+    await flushPromises()
+    expect(api.reports).toHaveBeenCalledOnce()
+    router.route.params.tab = 'ask'
+    await flushPromises()
+    oldList.reject(new Error('Old response'))
+    await flushPromises()
+    expect(api.reports.mock.calls).toEqual([[0], [0]])
+    expect(wrapper.get('[data-testid="ai-my-reports"]').text()).toContain('No reports')
+  })
+
   it('has no My reports on the other tabs', async () => {
     const wrapper = await mountPage()
 
@@ -617,7 +663,7 @@ describe('StudentAiHelperPage', () => {
       createdAt: '2026-10-25T12:10:00Z',
       reviewedAt: '2026-10-28T01:00:00Z',
       reviewerNote: 'Here is the explanation for your first report.',
-    }
+    } satisfies StudentAiResponseReportResponse
     const recent = Array.from({ length: 20 }, (_, i) => ({ ...report, id: 21 - i, reviewerNote: 'Recent reply.' }))
     api.reports
       .mockResolvedValue(pageOf(recent, 0, 21, 20))
@@ -718,7 +764,7 @@ describe('StudentAiHelperPage', () => {
 
   it('retries a failed status load, refreshes status on used, and refreshes My reports after a non-Ask report', async () => {
     router.route = reactive({ params: { tab: 'ask' }, query: {} })
-    api.status.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(status())
+    api.status.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(aiStatus())
     const wrapper = await mountPage()
 
     // Visit Ask first so AiMyReports is mounted and cached inside KeepAlive before leaving for Talk.
@@ -751,7 +797,7 @@ describe('StudentAiHelperPage', () => {
   })
 
   it('still shows a status refresh error notice even when a previous blocked status is displayed', async () => {
-    api.status.mockResolvedValueOnce(status({ features: TEXT_OFF })).mockRejectedValueOnce(new Error('offline'))
+    api.status.mockResolvedValueOnce(aiStatus({ features: TEXT_OFF })).mockRejectedValueOnce(new Error('offline'))
     const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="ai-blocked"]').exists()).toBe(true)

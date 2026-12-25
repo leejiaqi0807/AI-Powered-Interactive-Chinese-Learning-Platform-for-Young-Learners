@@ -3,18 +3,35 @@ import { createServer } from 'node:http'
 
 import type { APIRequestContext, Page } from '@playwright/test'
 
+import type { LessonEditor } from '../src/types/adminClasses'
+import type {
+  AdminAiProviderTestResult,
+  AdminAiResponseReportResponse,
+  AdminAiUsageLogResponse,
+  AiChatTurn,
+  AiHelperStatus,
+  PracticeCheck,
+  PracticeCheckResult,
+  StudentAiResponseReportResponse,
+} from '../src/types/ai'
+import type { PageResponse } from '../src/types/api'
+import type { AuditEntry } from '../src/types/ops'
 import { E2E_ACCOUNTS, E2E_PROVIDER_PORT, NEW_STUDENT_PASSWORD } from './accounts'
 import { useLocalSpeech } from './localSpeech'
 import {
   API_BASE_URL,
   apiAuthHeaders,
   CONNECTION_RESET,
+  createDraftLesson,
   expect,
+  loseNextReply,
   registerStudent,
+  requireFixture,
   resultOf,
   signIn,
   signOut,
   test,
+  vary,
 } from './support'
 
 // Only the model is simulated. The provider client, SSE, storage, reports and notifications use the real stack.
@@ -23,11 +40,12 @@ const question = 'Which greeting is used in the morning?'
 const answer = '早上好 means good morning.'
 const requests: string[] = []
 const abandoned = 'Is this answer still wanted?'
+const lateAnswer = Promise.withResolvers<void>()
 const provider = createServer((req, res) => {
   let body = ''
   req.setEncoding('utf8')
   req.on('data', (chunk: string) => (body += chunk))
-  req.on('end', () => {
+  req.on('end', async () => {
     if (req.url !== '/v1/responses' || req.method !== 'POST') {
       res.writeHead(404).end()
       return
@@ -37,10 +55,10 @@ const provider = createServer((req, res) => {
       res.writeHead(503).end()
       return
     }
-    // Slow enough for the learner to press Stop while the model is still writing.
+    // The cancellation test releases this answer after the server records that the learner left.
     if (body.includes(abandoned)) {
-      setTimeout(() => res.writeHead(200, { 'Content-Type': 'application/json' }).end(completed(answer)), 5000)
-      return
+      await lateAnswer.promise
+      if (res.destroyed) return
     }
     res.writeHead(200, { 'Content-Type': 'application/json' })
     let text = answer
@@ -294,11 +312,13 @@ test('a handwriting check is stored once and its score survives delete and resto
   const file = { name: 'sample.png', mimeType: 'image/png', buffer: await page.locator('h1').screenshot() }
   const params = { operationId: crypto.randomUUID() }
   const submit = () =>
-    resultOf(request.post(checks, { headers, params, multipart: { type: 'HANDWRITING', targetText: '好', file } }))
-  const { check } = await submit()
+    resultOf<PracticeCheckResult>(
+      request.post(checks, { headers, params, multipart: { type: 'HANDWRITING', targetText: '好', file } }),
+    )
+  const check = requireFixture((await submit()).check, 'handwriting result')
   expect(check.score).toBe(88)
-  expect((await submit()).check.id).toBe(check.id)
-  const list = async () => (await resultOf(request.get(checks, { headers }))).items
+  expect((await submit()).check?.id).toBe(check.id)
+  const list = async () => (await resultOf<PageResponse<PracticeCheck>>(request.get(checks, { headers }))).items
   const saved = expect.objectContaining({ id: check.id, score: 88 })
   expect(await list()).toContainEqual(saved)
   const url = checks + '/' + check.id
@@ -311,33 +331,15 @@ test('a handwriting check is stored once and its score survives delete and resto
 async function quizDraftAdmin(request: APIRequestContext) {
   const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const base = API_BASE_URL + '/admin'
-  const post = (path: string, data: object) => resultOf(request.post(base + path, { headers, data }))
-  const get = (path: string) => resultOf(request.get(base + path, { headers }))
-
-  async function createLesson(course: { title: string; description: string; unit: string; lesson: string }) {
-    const { id } = await post('/classes', { title: course.title, description: course.description, categoryId: 1 })
-    const unit = (await post('/classes/' + id + '/units', { title: course.unit })).units[0]
-    const { lessonId } = await post('/units/' + unit.id + '/lessons', { title: course.lesson })
-    const path = '/lessons/' + lessonId
-    return { path, quizUrl: '/admin/content/classes/' + id + path + '/quiz' }
-  }
-
-  return { get, createLesson }
+  const get = <T>(path: string) => resultOf<T>(request.get(base + path, { headers }))
+  return { get, headers }
 }
 
 async function generateDraftWithLostReceipt(page: Page, path: string, expectedConsoleErrors: RegExp[]) {
   await page.getByTestId('quiz-draft-topic').fill('Greetings')
   await page.getByTestId('quiz-draft-count').fill('1')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(
-    '**' + path + '/quizzes/*/questions*',
-    async (route) => {
-      const saved = await route.fetch()
-      expect(saved.ok()).toBe(true)
-      await route.abort('connectionreset')
-    },
-    { times: 1 },
-  )
+  await loseNextReply(page, '**' + path + '/quizzes/*/questions*')
   await page.getByTestId('quiz-draft-generate').click()
 }
 
@@ -346,31 +348,32 @@ test('an admin can test the local provider and review a generated quiz question 
   page,
   expectedConsoleErrors,
 }) => {
-  const { get, createLesson } = await quizDraftAdmin(request)
+  const { get, headers } = await quizDraftAdmin(request)
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/providers')
   const provider = page.getByTestId('ai-provider-CHAT_TUTOR')
   const probe = page.waitForResponse((r) => r.url().endsWith('/admin/ai/providers/CHAT_TUTOR/test'))
   await provider.getByTestId('ai-provider-test').click()
-  const response = await probe
-  expect(response.ok()).toBe(true)
-  expect((await response.json()).data.ok).toBe(true)
+  expect((await resultOf<AdminAiProviderTestResult>(probe)).ok).toBe(true)
   await expect(provider.getByTestId('ai-provider-test-result')).toBeVisible()
-  const report = (await get('/ai/reports')).items[0]
-  expect((await get('/ai/reports/' + report.id)).id).toBe(report.id)
-  const log = (await get('/audit-logs')).items[0]
-  expect((await get('/audit-logs/' + log.id)).id).toBe(log.id)
-  const { path, quizUrl } = await createLesson({
+  const reports = await get<PageResponse<AdminAiResponseReportResponse>>('/ai/reports')
+  const report = requireFixture(reports.items[0], 'AI report')
+  expect((await get<AdminAiResponseReportResponse>('/ai/reports/' + report.id)).id).toBe(report.id)
+  const logs = await get<PageResponse<AuditEntry>>('/audit-logs')
+  const log = requireFixture(logs.items[0], 'audit entry')
+  expect((await get<AuditEntry>('/audit-logs/' + log.id)).id).toBe(log.id)
+  const { path, editor } = await createDraftLesson(request, headers, {
+    categoryId: 1,
     title: 'Greetings workshop',
     description: 'First conversations',
     unit: 'Greetings',
     lesson: 'Saying hello',
   })
-  expect((await get('/ai/quiz-draft/availability')).available).toBe(true)
-  await page.goto(quizUrl)
+  expect(await get('/ai/quiz-draft/availability')).toMatchObject({ available: true })
+  await page.goto(editor + '/quiz')
   await generateDraftWithLostReceipt(page, path, expectedConsoleErrors)
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByTestId('ai-draft-tag')).toBeVisible()
-  const { quiz } = await get(path)
+  const quiz = requireFixture((await get<LessonEditor>(path)).quiz, 'generated quiz')
   expect(quiz.questions).toHaveLength(1)
   expect(quiz.questions[0]).toMatchObject({ aiDraft: true, text: 'Which word means hello?' })
   await expect(page.getByTestId('quiz-question').locator('.tag.is-strong')).toContainText('你好')
@@ -378,7 +381,7 @@ test('an admin can test the local provider and review a generated quiz question 
   await expect(page.getByTestId('ai-draft-tag')).toHaveCount(0)
   await page.reload()
   await expect(page.getByTestId('quiz-question')).toHaveCount(1)
-  expect((await get(path)).quiz.questions[0].aiDraft).toBe(false)
+  expect((await get<LessonEditor>(path)).quiz?.questions[0]?.aiDraft).toBe(false)
 })
 
 test('at the text limit a learner can switch to Talk without starting a call or sending a request', async ({
@@ -386,15 +389,8 @@ test('at the text limit a learner can switch to Talk without starting a call or 
 }) => {
   await signIn(page, E2E_ACCOUNTS.student, '/student/account')
   // Simulate a configured deployment and an exhausted quota. Do not contact a video service.
-  for (const path of ['public/platform-settings', 'ai/status']) {
-    await page.route('**/api/v1/' + path, async (route) => {
-      const response = await route.fetch()
-      const json = await response.json()
-      if (path === 'ai/status') json.data.usedToday = json.data.dailyLimit
-      else json.data.liveVideoDeploymentId = 'local-preview'
-      await route.fulfill({ response, json })
-    })
-  }
+  await vary(page, 'public/platform-settings', { liveVideoDeploymentId: 'local-preview' })
+  await vary<AiHelperStatus>(page, 'ai/status', ({ dailyLimit }) => ({ usedToday: dailyLimit }))
   const count = requests.length
   await page.goto('/student/ai/ask')
   await page.getByTestId('quota-live-call').click()
@@ -426,27 +422,24 @@ test('a learner can stop a pending question, report a later reply once and see a
   await guidance.locator('.overlay-header button').click()
   await expect(guidance).toBeHidden()
   const cancel = page.getByTestId('ai-ask-stop')
-  let resume!: () => void
-  const pending = new Promise<void>((resolve) => {
-    resume = resolve
-  })
+  const pending = Promise.withResolvers<void>()
   const initial = requests.length
   await page.route(
     '**/api/v1/ai/chat/stream*',
     async (route) => {
-      await pending
+      await pending.promise
       await route.abort('aborted')
     },
     { times: 1 },
   )
   try {
     await input.fill('Cancelled request')
-    await input.press('Enter')
+    await Promise.all([page.waitForRequest('**/api/v1/ai/chat/stream*'), input.press('Enter')])
     await cancel.click()
     await expect(cancel).toBeHidden()
     await expect(input).toBeEnabled()
   } finally {
-    resume()
+    pending.resolve()
   }
   expect(requests).toHaveLength(initial)
   await expect(input).toHaveValue('Cancelled request')
@@ -466,8 +459,7 @@ test('a learner can stop a pending question, report a later reply once and see a
   await page.route('**/api/v1/ai/reports?*', async (route) => {
     if (route.request().method() !== 'POST') return route.continue()
     const response = await route.fetch()
-    expect(response.ok()).toBe(true)
-    ids.push((await response.json()).data.id)
+    ids.push((await resultOf<StudentAiResponseReportResponse>(response)).id)
     if (ids.length === 1) await route.abort('connectionreset')
     else await route.fulfill({ response })
   })
@@ -595,21 +587,23 @@ test('discarding the pending quiz batch reconciles a draft question already save
   expectedConsoleErrors,
 }) => {
   page.setDefaultTimeout(9000)
-  const { get, createLesson } = await quizDraftAdmin(request)
-  const { path, quizUrl } = await createLesson({
+  const { get, headers } = await quizDraftAdmin(request)
+  const { path, editor } = await createDraftLesson(request, headers, {
+    categoryId: 1,
     title: 'Recovering a quiz draft',
     description: 'Check the saved quiz questions',
     unit: 'Greeting people',
     lesson: 'Hello at school',
   })
-  await signIn(page, E2E_ACCOUNTS.admin, quizUrl)
+  await signIn(page, E2E_ACCOUNTS.admin, editor + '/quiz')
   await generateDraftWithLostReceipt(page, path, expectedConsoleErrors)
   const discard = page.getByRole('button', { name: 'Discard remaining draft' })
   await expect(discard).toBeVisible()
-  const persisted = async () => (await get(path)).quiz.questions
+  const persisted = async () => requireFixture((await get<LessonEditor>(path)).quiz, 'generated quiz').questions
   const actual = await persisted()
   expect(actual).toHaveLength(1)
-  expect(actual[0].aiDraft).toBe(true)
+  const draft = requireFixture(actual[0], 'saved draft question')
+  expect(draft.aiDraft).toBe(true)
   await page.route('**/api/v1/admin' + path, (route) => route.abort('connectionreset'), { times: 1 })
   await discard.click()
   await expect(page.getByRole('alert')).toContainText('Your draft is still here.')
@@ -617,7 +611,7 @@ test('discarding the pending quiz batch reconciles a draft question already save
   await discard.click()
   await expect(discard).toBeHidden()
   await expect(page.getByTestId('quiz-question')).toHaveCount(1, { timeout: 3500 })
-  await expect(page.getByTestId('quiz-question')).toContainText(actual[0].text)
+  await expect(page.getByTestId('quiz-question')).toContainText(draft.text)
   await expect(page.getByTestId('ai-draft-tag')).toBeVisible()
   await page.reload()
   await expect(page.getByTestId('quiz-question')).toHaveCount(1)
@@ -674,38 +668,45 @@ test('an answer stopped after it reached the model is not saved, and the next qu
   page,
   request,
 }) => {
-  const email = await registerStudent(page, 'Stopped Question', 'chat-stop')
+  const name = 'Stopped Question'
+  const email = await registerStudent(page, name, 'chat-stop')
   await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/ai/ask')
   const input = page.locator('.ai-ask-bar textarea')
   const sent = requests.length
-  await input.fill(abandoned)
-  await input.press('Enter')
-  await expect.poll(() => requests.length).toBe(sent + 1)
-  await page.getByTestId('ai-ask-stop').click()
-  await expect(input).toHaveValue(abandoned)
-  await expect(page.locator('.ai-message')).toHaveCount(0)
-
-  // One turn runs at a time, so this answer also shows that the stopped one no longer holds the place.
-  await input.fill(question)
-  await expect(async () => {
+  try {
+    await input.fill(abandoned)
     await input.press('Enter')
-    await expect(page.locator('.ai-thread .ai-answer')).toHaveText(answer, { timeout: 3000 })
-  }).toPass({ timeout: 20_000 })
-  await page.waitForTimeout(5000)
-  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name: 'Stopped Question' })
-  const { items } = await resultOf(request.get(`${API_BASE_URL}/ai/chat/history`, { headers }))
-  expect(items.map((item: { question: string }) => item.question)).toEqual([question])
+    await expect.poll(() => requests.length).toBe(sent + 1)
+    expect(requests.at(-1)).toContain(abandoned)
+    await page.getByTestId('ai-ask-stop').click()
+    await expect(input).toHaveValue(abandoned)
+    await expect(page.locator('.ai-message')).toHaveCount(0)
+
+    // The browser can show the composer again before the server detects the closed stream.
+    const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
+    const log = API_BASE_URL + '/admin/ai/usage-logs?featureType=CHAT_TUTOR&status=FAILED'
+    await expect
+      .poll(async () => (await resultOf<PageResponse<AdminAiUsageLogResponse>>(request.get(log, { headers }))).items)
+      .toContainEqual(expect.objectContaining({ userName: name, errorSummary: 'Stopped before the answer arrived.' }))
+  } finally {
+    lateAnswer.resolve()
+  }
+
+  await input.fill(question)
+  await input.press('Enter')
+  await expect(page.locator('.ai-thread .ai-answer')).toHaveText(answer)
+  expect(requests).toHaveLength(sent + 2)
+  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+  const { items } = await resultOf<PageResponse<AiChatTurn>>(
+    request.get(`${API_BASE_URL}/ai/chat/history`, { headers }),
+  )
+  expect(items.map((item) => item.question)).toEqual([question])
 })
 
 /** Offers live calls and replaces the video embed with a local one that reports `events` when a call starts. */
 async function stubLiveCalls(page: Page, events: string[]): Promise<void> {
-  await page.route('**/api/v1/public/platform-settings', async (route) => {
-    const response = await route.fetch()
-    const json = await response.json()
-    json.data.liveVideoDeploymentId = 'local-preview'
-    await route.fulfill({ response, json })
-  })
+  await vary(page, 'public/platform-settings', { liveVideoDeploymentId: 'local-preview' })
   await page.addInitScript((list) => Object.assign(globalThis, { liveCallEvents: list }), events)
   await page.route(/\/assets\/dist-[\w-]+\.js$/, (route) =>
     route.fulfill({

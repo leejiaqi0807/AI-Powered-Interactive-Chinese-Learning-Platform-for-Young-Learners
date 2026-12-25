@@ -1,14 +1,20 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { hintApi as learnHintApi } from '@/api/learn'
+import type { hintApi as learnHintApi, revisionApi } from '@/api/learn'
 import { setAccessToken } from '@/api/http'
-import { mountAtRoute } from '@/test/routes'
 import { apiStatusError, checkChoice, deferred } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { answerCheck, hintSettings, hintStep, lessonPlay, xpResult } from '@/test/learnFixtures'
+import { mountAtRoute } from '@/test/routes'
 import type { RevisionSession, RevisionResult } from '@/types/learn'
 
-const api = vi.hoisted(() => ({ review: vi.fn(), check: vi.fn(), complete: vi.fn(), hint: vi.fn() }))
+const api = vi.hoisted(() => ({
+  review: vi.fn<typeof revisionApi.review>(),
+  check: vi.fn<typeof revisionApi.check>(),
+  complete: vi.fn<typeof revisionApi.complete>(),
+  hint: vi.fn<typeof revisionApi.hint>(),
+}))
 const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
 
 vi.mock('@/api/learn', () => ({ revisionApi: api, hintApi }))
@@ -19,9 +25,9 @@ const RUN = '2026-05-18T03:00:00.000001'
 const SIGNATURE = 'c2lnbmVkLWJ5LXRoZS1zZXJ2ZXI'
 
 function review(context: Partial<RevisionSession['context'][number]> = {}): RevisionSession {
-  const [first] = lessonPlay().questions
+  const first = itemAt(lessonPlay().questions, 0)
   return {
-    questions: [{ ...first!, id: 7 }],
+    questions: [{ ...first, id: 7 }],
     context: [
       {
         sourceTitle: 'Polite phrases',
@@ -54,7 +60,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
   it('only advertises single digit shortcuts even when a typing review offers more choices', async () => {
     const run = review()
     const options = Array.from('一二三四五六七八九十', (text) => ({ text, pinyin: null }))
-    api.review.mockResolvedValue({ ...run, questions: [{ ...run.questions[0], options }] })
+    api.review.mockResolvedValue({ ...run, questions: [{ ...itemAt(run.questions, 0), options }] })
     const wrapper = await mountPage()
     expect(wrapper.get('.focus-footer-middle').text()).toContain('Press 1–9 to choose')
     expect(wrapper.findAll('.option-keycap')).toHaveLength(9)
@@ -63,7 +69,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
   })
 
   it('keeps the submitted choice pending and allows a new answer after a failed check', async () => {
-    const checked = deferred()
+    const checked = deferred<never>()
     api.check.mockReturnValue(checked.promise)
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="option-0"]').trigger('click')
@@ -473,8 +479,8 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     const batch = review({ wrongCount: 2 })
     api.review.mockResolvedValueOnce({
       ...batch,
-      questions: [...batch.questions, { ...batch.questions[0], id: 9 }],
-      context: [...batch.context, { ...batch.context[0], wrongCount: 5 }],
+      questions: [...batch.questions, { ...itemAt(batch.questions, 0), id: 9 }],
+      context: [...batch.context, { ...itemAt(batch.context, 0), wrongCount: 5 }],
     })
     api.check.mockResolvedValue(answerCheck())
     api.complete.mockResolvedValue({ cleared: 1, left: 1, xp: xpResult() })
@@ -496,8 +502,8 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     const batch = review()
     api.review.mockResolvedValue({
       ...batch,
-      questions: [7, 8, 9, 10].map((id) => ({ ...batch.questions[0]!, id })),
-      context: [1, 3, 4, 5].map((wrongCount) => ({ ...batch.context[0]!, wrongCount })),
+      questions: [7, 8, 9, 10].map((id) => ({ ...itemAt(batch.questions, 0), id })),
+      context: [1, 3, 4, 5].map((wrongCount) => ({ ...itemAt(batch.context, 0), wrongCount })),
     })
     api.check
       .mockResolvedValueOnce(answerCheck())

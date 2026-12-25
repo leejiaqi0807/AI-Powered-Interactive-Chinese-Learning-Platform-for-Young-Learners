@@ -1,7 +1,8 @@
 import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 
-import { useContentTabCount, type ListedContentKey } from '@/components/admin/adminContentCounts'
+import { reloadContentCounts, useContentTabCount, type ListedContentKey } from '@/components/admin/adminContentCounts'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { usePageFilters, useResource, useServerPage } from '@/composables/useResource'
@@ -90,6 +91,14 @@ export function useAdminContentList<TType extends string, TItem, TStatus extends
 
   if (options.tabKey) useContentTabCount(options.tabKey, resource.data, filtered)
 
+  const isUnmounted = useIsUnmounted()
+
+  /** Only a mounted, unfiltered list can update the tab total from its own response. */
+  function reloadAfterCreation(): Promise<void> {
+    if (options.tabKey && (filtered.value || isUnmounted())) void reloadContentCounts({ only: options.tabKey })
+    return resource.reload()
+  }
+
   const searchField = useTemplateRef<HTMLInputElement>('searchField')
   /** The button goes with the empty state it stands in, so the focus goes back to the search field. */
   function clearFilters(): void {
@@ -101,6 +110,7 @@ export function useAdminContentList<TType extends string, TItem, TStatus extends
 
   return {
     resource,
+    reloadAfterCreation,
     items,
     displayedPage,
     totalItems,

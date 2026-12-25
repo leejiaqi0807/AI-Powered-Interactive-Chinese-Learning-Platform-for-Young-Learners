@@ -1,26 +1,30 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { type adminOverviewApi, adminUsersApi } from '@/api/ops'
 import type { AuditEntry } from '@/types/ops'
 
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, deferred, pageOf } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
+import type { saveBlobDownload } from '@/utils/download'
 
 const overview = vi.hoisted(() => ({
-  auditLog: vi.fn(),
-  auditEntry: vi.fn(),
-  auditActions: vi.fn(),
-  exportAuditLog: vi.fn(),
+  auditLog: vi.fn<typeof adminOverviewApi.auditLog>(),
+  auditEntry: vi.fn<typeof adminOverviewApi.auditEntry>(),
+  auditActions: vi.fn<typeof adminOverviewApi.auditActions>(),
+  exportAuditLog: vi.fn<typeof adminOverviewApi.exportAuditLog>(),
 }))
-const users = vi.hoisted(() => ({ get: vi.fn() }))
-const download = vi.hoisted(() => ({ saveBlobDownload: vi.fn() }))
+const download = vi.hoisted(() => ({ saveBlobDownload: vi.fn<typeof saveBlobDownload>() }))
 
-vi.mock('@/api/ops', () => ({ adminOverviewApi: overview, adminUsersApi: users }))
+vi.mock('@/api/ops', () => ({ adminOverviewApi: overview, adminUsersApi: { get: vi.fn() } }))
 vi.mock('@/utils/download', () => download)
 
 import AdminAuditLogPage from './AdminAuditLogPage.vue'
+
+// The filter chip only needs the account name.
+const getUser = vi.mocked(adminUsersApi.get, { partial: true })
 
 function entry(overrides: Partial<AuditEntry> = {}): AuditEntry {
   return {
@@ -43,7 +47,7 @@ function entry(overrides: Partial<AuditEntry> = {}): AuditEntry {
 describe('AdminAuditLogPage', () => {
   beforeEach(() => {
     Object.values(overview).forEach((fn) => fn.mockReset())
-    users.get.mockReset()
+    getUser.mockReset()
     overview.auditLog.mockResolvedValue(
       pageOf(
         [
@@ -187,8 +191,8 @@ describe('AdminAuditLogPage', () => {
       page: 0,
       size: 10,
     })
-    expect((wrapper.get('[data-testid="admin-audit-search"]').element as HTMLInputElement).value).toBe('Daniel')
-    expect((wrapper.get('[data-testid="admin-audit-to"]').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="admin-audit-search"]').element.value).toBe('Daniel')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="admin-audit-to"]').element.value).toBe('')
 
     await wrapper.get('[data-testid="admin-audit-search"]').setValue('Farah')
     vi.advanceTimersByTime(300)
@@ -207,7 +211,7 @@ describe('AdminAuditLogPage', () => {
   })
 
   it('names a deleted account in the page language', async () => {
-    users.get.mockResolvedValue({ id: 9, fullName: 'Deleted account' })
+    getUser.mockResolvedValue({ id: 9, fullName: 'Deleted account' })
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9')
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
@@ -215,19 +219,19 @@ describe('AdminAuditLogPage', () => {
   })
 
   it('lists exactly one account’s entries, names the account on a chip that removes the filter, and exports them', async () => {
-    users.get.mockResolvedValue({ id: 9, fullName: 'Daniel Tan' })
+    getUser.mockResolvedValue({ id: 9, fullName: 'Daniel Tan' })
     const file = { blob: new Blob(['id\r\n']), fileName: 'audit-log.csv' }
     overview.exportAuditLog.mockResolvedValue(file)
     const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9&page=2')
 
     expect(overview.auditLog).toHaveBeenCalledWith({ userId: 9, page: 1, size: 10 })
-    expect(users.get).toHaveBeenCalledWith(9)
+    expect(getUser).toHaveBeenCalledWith(9)
     const chip = wrapper.get('[data-testid="admin-audit-user-chip"]')
     expect(chip.text()).toBe('By or about Daniel Tan')
     expect(chip.attributes('aria-label')).toBe('Remove the filter: by or about Daniel Tan')
     expect(wrapper.find('[role="group"][aria-label="Account filter"]').exists()).toBe(true)
     // Nothing is searched by the name: the search box stays empty.
-    expect((wrapper.get('[data-testid="admin-audit-search"]').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="admin-audit-search"]').element.value).toBe('')
 
     await wrapper.get('[data-testid="admin-audit-export"]').trigger('click')
     await flushPromises()
@@ -251,7 +255,7 @@ describe('AdminAuditLogPage', () => {
   })
 
   it('follows the address to another account and back to every account', async () => {
-    users.get.mockImplementation(async (id: number) => ({ id, fullName: id === 9 ? 'Daniel Tan' : 'Farah Aziz' }))
+    getUser.mockImplementation(async (id: number) => ({ id, fullName: id === 9 ? 'Daniel Tan' : 'Farah Aziz' }))
     const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9')
 
     await router.push('/admin/audit-log?user=7')
@@ -266,7 +270,7 @@ describe('AdminAuditLogPage', () => {
   })
 
   it('names the account by its number when its name cannot be loaded, and Clear filters removes it', async () => {
-    users.get.mockRejectedValue(apiStatusError(404, 'User was not found.'))
+    getUser.mockRejectedValue(apiStatusError(404, 'User was not found.'))
     overview.auditLog.mockResolvedValue(pageOf([]))
     const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=42', {
       attachTo: document.body,
@@ -314,7 +318,7 @@ describe('AdminAuditLogPage', () => {
   })
 
   it('names the account on the chip in the interface language', async () => {
-    users.get.mockResolvedValue({ id: 9, fullName: 'Daniel Tan' })
+    getUser.mockResolvedValue({ id: 9, fullName: 'Daniel Tan' })
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=9')
     i18n.global.locale.value = 'ms'
     await flushPromises()
@@ -325,9 +329,7 @@ describe('AdminAuditLogPage', () => {
   })
 
   it('keeps the page in the address, starts from it and goes back to the first page on a filter change', async () => {
-    overview.auditLog.mockImplementation(async (query: { page: number }) =>
-      pageOf([entry({ id: 50 + query.page })], query.page, 25),
-    )
+    overview.auditLog.mockImplementation(async ({ page = 0 }) => pageOf([entry({ id: 50 + page })], page, 25))
     const { wrapper, router } = await mountAtRoute(
       AdminAuditLogPage,
       '/admin/audit-log?action=ADMIN_USER_DEACTIVATE&page=2',
@@ -346,7 +348,7 @@ describe('AdminAuditLogPage', () => {
   })
 
   it('follows the address when the Audit log link opens the page again without a query', async () => {
-    overview.auditLog.mockImplementation(async (query: { page: number }) => pageOf([entry()], query.page, 25))
+    overview.auditLog.mockImplementation(async ({ page = 0 }) => pageOf([entry()], page, 25))
     const { wrapper, router } = await mountAtRoute(
       AdminAuditLogPage,
       '/admin/audit-log?q=Daniel&from=2026-05-01&page=2',
@@ -357,8 +359,8 @@ describe('AdminAuditLogPage', () => {
     await flushPromises()
 
     expect(overview.auditLog).toHaveBeenLastCalledWith({ page: 0, size: 10 })
-    expect((wrapper.get('[data-testid="admin-audit-search"]').element as HTMLInputElement).value).toBe('')
-    expect((wrapper.get('[data-testid="admin-audit-from"]').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="admin-audit-search"]').element.value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="admin-audit-from"]').element.value).toBe('')
     expect(router.currentRoute.value.query).toEqual({})
 
     await router.push('/admin/audit-log?q=Farah&to=2026-02-30&page=3')
@@ -373,8 +375,8 @@ describe('AdminAuditLogPage', () => {
     ['9', 8],
     ['9007199254740991', 2_147_483_647],
   ])('steps back from page %s to the last page the API returns', async (addressPage, requestedPage) => {
-    overview.auditLog.mockImplementation(async (query: { page: number }) =>
-      query.page > 1 ? pageOf([], query.page, 15) : pageOf([entry({ id: 60 + query.page })], query.page, 15),
+    overview.auditLog.mockImplementation(async ({ page = 0 }) =>
+      page > 1 ? pageOf([], page, 15) : pageOf([entry({ id: 60 + page })], page, 15),
     )
     const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, `/admin/audit-log?page=${addressPage}`)
 
@@ -385,27 +387,14 @@ describe('AdminAuditLogPage', () => {
     expect(router.currentRoute.value.query).toEqual({ page: '2' })
   })
 
-  it('names the CSV after the local day when the server sends no file name', async () => {
-    // Half past midnight in Kuala Lumpur is still the day before in UTC.
-    const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env
-    const previousTz = env?.TZ
-    const resolvedTz = Intl.DateTimeFormat().resolvedOptions().timeZone
-    if (env) env.TZ = 'Asia/Kuala_Lumpur'
-    try {
-      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-05-17T16:30:00Z') })
-      overview.exportAuditLog.mockResolvedValue({ blob: new Blob(['id\r\n']), fileName: null })
-      const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log')
+  it.each([0, 23])('names the CSV after the local day at %i:30 when the server sends no file name', async (hour) => {
+    vi.setSystemTime(new Date(2026, 4, 18, hour, 30))
+    overview.exportAuditLog.mockResolvedValue({ blob: new Blob(['id\r\n']), fileName: null })
+    const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log')
+    await wrapper.get('[data-testid="admin-audit-export"]').trigger('click')
+    await flushPromises()
 
-      await wrapper.get('[data-testid="admin-audit-export"]').trigger('click')
-      await flushPromises()
-
-      expect(download.saveBlobDownload).toHaveBeenLastCalledWith(expect.anything(), 'audit-log-2026-05-18.csv')
-    } finally {
-      if (env) {
-        env.TZ = previousTz ?? resolvedTz
-        if (previousTz === undefined) delete env.TZ
-      }
-    }
+    expect(download.saveBlobDownload).toHaveBeenLastCalledWith(expect.anything(), 'audit-log-2026-05-18.csv')
   })
 
   it('explains a From date after the To date instead of searching', async () => {
@@ -541,7 +530,7 @@ describe('AdminAuditLogPage', () => {
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({ action: 'ADMIN_USER_DEACTIVATE', entry: '5' })
-    expect((wrapper.get('[data-testid="admin-audit-action"]').element as HTMLSelectElement).value).toBe(
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="admin-audit-action"]').element.value).toBe(
       'ADMIN_USER_DEACTIVATE',
     )
     expect(overview.auditLog).toHaveBeenLastCalledWith({ actionType: 'ADMIN_USER_DEACTIVATE', page: 0, size: 10 })

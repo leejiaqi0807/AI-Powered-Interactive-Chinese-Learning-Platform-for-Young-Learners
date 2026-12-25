@@ -86,10 +86,10 @@ public class PracticeSetDirectory {
         return find(type, id, false);
     }
 
-    /** Grading holds a shared lock on the same parent row the editor locks before replacing its items. */
-    Optional<PracticeActivityContent> find(PracticeType type, Long id, boolean lockForGrading) {
+    /** Grading and publication notices share the parent row the editor locks before changing the set. */
+    Optional<PracticeActivityContent> find(PracticeType type, Long id, boolean lockForRead) {
         Source source = SOURCES.get(type);
-        String sql = "select a.*" + source.from() + source.where("a.id = :id") + (lockForGrading ? " for share" : "");
+        String sql = "select a.*" + source.from() + source.where("a.id = :id") + (lockForRead ? " for share" : "");
         return entityManager.unwrap(Session.class)
                 .createNativeQuery(sql, source.entity)
                 .addSynchronizedEntityClass(source.entity)

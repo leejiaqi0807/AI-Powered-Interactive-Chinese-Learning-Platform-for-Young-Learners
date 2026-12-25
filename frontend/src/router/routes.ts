@@ -100,7 +100,7 @@ export const routes: readonly RouteRecordRaw[] = [
         path: 'practice',
         redirect: (to) => ({
           name: 'student-practice',
-          params: { type: PRACTICE_ACTIVITIES[PRACTICE_TYPES[0]!].slug },
+          params: { type: PRACTICE_ACTIVITIES[PRACTICE_TYPES[0]].slug },
           query: to.query,
           hash: to.hash,
         }),

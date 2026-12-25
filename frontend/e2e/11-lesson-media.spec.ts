@@ -1,7 +1,8 @@
 import path from 'node:path'
 
+import type { SupportRequestCreated } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { CONNECTION_RESET, expect, signIn, signOut, test } from './support'
+import { CONNECTION_RESET, expect, loseNextReply, resultOf, signIn, signOut, test } from './support'
 
 test('a published recording plays to the end and removing it from a draft leaves the live copy intact', async ({
   page,
@@ -101,22 +102,15 @@ test('a failed recording can be reported once after a lost receipt and answered 
   await expect(body).toHaveValue(/Playback/)
   let number = 0
   const endpoint = '/api/v1/users/me/support'
-  await page.route(
-    '**' + endpoint,
-    async (route) => {
-      const response = await route.fetch()
-      expect(response.ok()).toBe(true)
-      number = (await response.json()).data.number
-      await route.abort('connectionreset')
-    },
-    { times: 1 },
-  )
+  await loseNextReply<SupportRequestCreated>(page, '**' + endpoint, (data) => {
+    number = data.number
+  })
   await page.getByTestId('report-problem-send').click()
   await expect(page.getByTestId('report-problem-error')).toContainText('Try sending it again')
   expect(number).toBeGreaterThan(0)
   const receipt = page.waitForResponse((r) => r.url().endsWith(endpoint) && r.request().method() === 'POST')
   await page.getByTestId('report-problem-send').click()
-  expect((await (await receipt).json()).data.number).toBe(number)
+  expect((await resultOf<SupportRequestCreated>(receipt)).number).toBe(number)
   await expect(dialog).toBeHidden()
   await page.getByTestId('video-retry').click()
   await expect(page.locator('.lesson-video video')).toBeVisible()

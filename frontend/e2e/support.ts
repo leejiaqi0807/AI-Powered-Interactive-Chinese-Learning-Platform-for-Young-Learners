@@ -5,8 +5,13 @@ import {
   type APIResponse,
   type Locator,
   type Page,
+  type Request,
+  type Response,
 } from '@playwright/test'
 
+import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
+import type { ApiResponse, AuthResponse } from '../src/types/api'
+import type { AdminLearningPath } from '../src/types/learn'
 import { E2E_BACKEND_PORT, E2E_FRONTEND_PORT, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
 
 export { expect }
@@ -88,20 +93,65 @@ export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
 export const API_BASE_URL = `http://127.0.0.1:${E2E_BACKEND_PORT}/api/v1`
 
 /** Require a successful real HTTP response before checking the business result. Keep request bodies out of logs. */
-export async function resultOf(pending: Promise<APIResponse>) {
-  const response = await pending
-  const json = await response.json()
-  expect(response.status(), new URL(response.url()).pathname + ' ' + json.message).toBe(200)
-  expect(json.success).toBe(true)
-  return json.data
+async function apiResponse<T>(response: APIResponse | Response): Promise<ApiResponse<T>> {
+  const path = new URL(response.url()).pathname
+  const json: ApiResponse<T> = await response.json().catch(() => {
+    throw new Error(`${path} returned HTTP ${response.status()} without a JSON response`)
+  })
+  expect(response.status(), `${path} ${json?.message ?? ''}`).toBe(200)
+  expect(json?.success, path).toBe(true)
+  return json
+}
+
+export async function resultOf<T>(pending: APIResponse | Response | Promise<APIResponse | Response>): Promise<T> {
+  return (await apiResponse<T>(await pending)).data
+}
+
+/** Let the first write commit, then lose only its response. The retry reaches the server normally. */
+export async function loseNextReply<T>(
+  page: Page,
+  pattern: string | RegExp,
+  saved?: (data: T, request: Request) => void,
+) {
+  await page.route(
+    pattern,
+    async (route) => {
+      const data = await resultOf<T>(route.fetch())
+      saved?.(data, route.request())
+      await route.abort('connectionreset')
+    },
+    { times: 1 },
+  )
+}
+
+/** Fail where a required demo record is missing, before using its id in another request. */
+export function requireFixture<T>(value: T | null | undefined, description: string): T {
+  if (value == null) throw new Error(`Missing ${description}`)
+  return value
+}
+
+/** Set up an empty lesson in its own draft class for an editor test. */
+export async function createDraftLesson(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  course: { title: string; categoryId: number | null; description: string | null; unit: string; lesson: string },
+) {
+  const base = API_BASE_URL + '/admin'
+  const post = <T>(path: string, data: object) => resultOf<T>(request.post(base + path, { headers, data }))
+  const { unit, lesson, ...details } = course
+  const { id } = await post<AdminClassPage>('/classes', details)
+  const { units } = await post<AdminClassPage>(`/classes/${id}/units`, { title: unit })
+  const first = requireFixture(units[0], unit)
+  const { lessonId } = await post<LessonEditor>(`/units/${first.id}/lessons`, { title: lesson })
+  const path = '/lessons/' + lessonId
+  return { classId: id, path, editor: `/admin/content/classes/${id}${path}` }
 }
 
 /** Resolve the unit by its number on the learning path, independently of the database id. */
 export async function adminUnitUrl(request: APIRequestContext, headers: Record<string, string>, number: number) {
   const base = API_BASE_URL + '/admin/learning-path'
-  const { levels } = await resultOf(request.get(base, { headers }))
-  const units = levels.flatMap((level: { units: { id: number; number: number }[] }) => level.units)
-  const unit = units.find((item: { number: number }) => item.number === number)
+  const { levels } = await resultOf<AdminLearningPath>(request.get(base, { headers }))
+  const unit = levels.flatMap((level) => level.units).find((item) => item.number === number)
   if (!unit) throw new Error(`Missing learning path unit ${number}`)
   return `${base}/units/${unit.id}`
 }
@@ -110,20 +160,30 @@ export async function adminUnitUrl(request: APIRequestContext, headers: Record<s
  * Changes only the stated fields of a real response, for a state that is rare or takes weeks. Such a test shows what the
  * page does with it, not that the server gets there.
  */
-export async function vary(
+export async function vary<T extends object>(
   page: Page,
-  path: string,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- The answer of any endpoint.
-  values: Record<string, unknown> | ((data: any) => Record<string, unknown>),
+  path: string | RegExp,
+  values: Partial<T> | ((data: T) => Partial<T>),
+  options?: { times: number },
 ): Promise<void> {
-  await page.route('**/api/v1/' + path, async (route) => {
-    const response = await route.fetch()
-    expect(response.ok()).toBe(true)
-    const result = await response.json()
-    expect(result.data).toBeTruthy()
-    const changed = typeof values === 'function' ? values(result.data) : values
-    await route.fulfill({ response, json: { ...result, data: { ...result.data, ...changed } } })
-  })
+  const pattern = typeof path === 'string' ? '**/api/v1/' + path : path
+  await page.route(
+    pattern,
+    async (route) => {
+      const response = await route.fetch()
+      const result = await apiResponse<T>(response)
+      expect(result.data).toBeTruthy()
+      const changed = typeof values === 'function' ? values(result.data) : values
+      await route.fulfill({ response, json: { ...result, data: { ...result.data, ...changed } } })
+    },
+    options,
+  )
+}
+
+export async function requiredAttribute(locator: Locator, name: string): Promise<string> {
+  const value = await locator.getAttribute(name)
+  if (!value) throw new Error(`Expected a non-empty ${name} on ${locator}`)
+  return value
 }
 
 /** The first number a pattern captures in a text on the page. */
@@ -217,13 +277,11 @@ export async function switchLanguage(page: Page, label: 'EN' | 'BM' | '中文'):
 
 /** Signs in through the API and returns the Authorization header (`data.token` of POST /auth/login) for direct calls. */
 export async function apiAuthHeaders(request: APIRequestContext, account: E2eAccount): Promise<Record<string, string>> {
-  const response = await request.post(`${API_BASE_URL}/auth/login`, {
-    data: { email: account.email, password: account.password },
-  })
-  expect(response.status()).toBe(200)
-  const body = (await response.json()) as { data: { token: string } }
-  expect(body.data.token).toMatch(/\S/)
-  return { Authorization: `Bearer ${body.data.token}` }
+  const { token } = await resultOf<AuthResponse>(
+    request.post(`${API_BASE_URL}/auth/login`, { data: { email: account.email, password: account.password } }),
+  )
+  expect(token).toMatch(/\S/)
+  return { Authorization: `Bearer ${token}` }
 }
 
 /** Runs an authenticated API teardown call on a best-effort basis without masking a test's primary failure. */

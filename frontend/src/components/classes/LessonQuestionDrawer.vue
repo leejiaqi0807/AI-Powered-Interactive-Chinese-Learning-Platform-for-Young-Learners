@@ -216,7 +216,7 @@ import { classesMessages } from '@/plugins/classesMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import type { EditorQuestion, QuestionPayload } from '@/types/adminClasses'
 import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
-import { optionLabelProblem } from '@/utils/answerText'
+import { normalizeAnswerText, optionLabelProblem } from '@/utils/answerText'
 import { isTypedQuestion, normalizeQuestionType, questionTypeKey } from '@/utils/classes'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DEFAULT_QUESTION_POINTS } from '@/utils/lessonEditor'
@@ -316,9 +316,9 @@ const optionIssue = computed(() =>
 )
 
 const missingRequired = computed(() => {
-  if (!text.value.trim() || optionIssue.value) return true
+  if (!normalizeAnswerText(text.value) || optionIssue.value) return true
   if (mediaField.value && !mediaField.value.url.trim()) return true
-  if (isTypedQuestion(type.value)) return !correctAnswerText.value.trim()
+  if (isTypedQuestion(type.value)) return !normalizeAnswerText(correctAnswerText.value)
   const { options, right } = activeDraft.value
   const nonBlankCount = options.filter((option) => option.text.trim()).length
   if (type.value === 'TRUE_FALSE' ? nonBlankCount !== 2 : nonBlankCount < 2) return true

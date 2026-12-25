@@ -21,28 +21,26 @@ public interface SupportMessageRepository extends JpaRepository<SupportMessage, 
     @EntityGraph(attributePaths = { "author", "attachment" })
     List<SupportMessage> findByRequestIdOrderByIdAsc(Long requestId);
 
-    @Query("""
-            select new com.example.aichinese.dto.support.LearnerSupport$Message(
-                m.id, m.fromSupport, m.body, m.createdAt, (m.fromSupport = false and m.attachment is not null))
+    /** Follow-ups must check the same visible history that the learner read. */
+    String LEARNER_THREAD = """
             from SupportMessage m
             where m.request.id = :requestId
               and (m.fromSupport = false or m.deliveryStatus in (ACCEPTED, IN_APP))
-            order by m.id
-            """)
+            """;
+
+    @Query("""
+            select new com.example.aichinese.dto.support.LearnerSupport$Message(
+                m.id, m.fromSupport, m.body, m.createdAt, (m.fromSupport = false and m.attachment is not null))
+            """ + LEARNER_THREAD + "order by m.id")
     List<LearnerSupport.Message> findLearnerMessages(@Param("requestId") Long requestId);
+
+    @Query("select max(m.id) " + LEARNER_THREAD)
+    Long latestLearnerMessageId(@Param("requestId") Long requestId);
 
     @Query("select max(m.id) from SupportMessage m where m.request.id = :requestId")
     Long latestMessageId(@Param("requestId") Long requestId);
 
     boolean existsByRequestIdAndFromSupportFalseAndCreatedAtAfter(Long requestId, LocalDateTime time);
-
-    /** The last message the learner can read. A reply whose email is not confirmed is not in their thread. */
-    @Query("""
-            select max(m.id) from SupportMessage m
-            where m.request.id = :requestId
-              and (m.fromSupport = false or m.deliveryStatus in (ACCEPTED, IN_APP))
-            """)
-    Long latestLearnerMessageId(@Param("requestId") Long requestId);
 
     @Query("select attachment from SupportMessage m join m.attachment attachment where m.id = :messageId")
     Optional<UploadedFile> findAttachmentByMessageId(@Param("messageId") Long messageId);

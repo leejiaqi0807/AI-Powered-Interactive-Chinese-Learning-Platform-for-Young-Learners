@@ -1,7 +1,9 @@
 package com.example.aichinese.config.seed;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,8 +26,8 @@ import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.LevelCheckQuestion;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
+import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearnUnitRepository;
 import com.example.aichinese.repository.LevelCheckQuestionRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
@@ -46,6 +48,8 @@ import lombok.RequiredArgsConstructor;
 public class PlatformContentSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(PlatformContentSeeder.class);
+    private static final String ADVANCED_CONTENT = "seed_hsk_3_4_v1";
+    private static final int FIRST_ADVANCED_UNIT = 9;
 
     private final LearnUnitRepository unitRepository;
     private final LevelCheckQuestionRepository levelCheckQuestionRepository;
@@ -58,30 +62,41 @@ public class PlatformContentSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         systemSettings.lockForSeeding();
-        String upgrade = "seed_hsk_3_4_v1";
-        boolean upgrading = !systemSettings.existsBySettingKey(upgrade);
-        boolean emptyPath = unitRepository.count() == 0;
-        if (emptyPath || upgrading) {
-            List<UnitSpec> path = LearnPathContent.units();
-            // Never replace a custom unit or attach a checkpoint to an incomplete group.
-            if (emptyPath || unitRepository.findAllByOrderByPositionAsc().stream()
-                    .noneMatch(unit -> unit.getPosition() >= 9 || unit.getPathLevel() > 2)) {
-                seedLearnPath(path, emptyPath ? 1 : 9);
-            } else {
-                log.warn("Kept custom advanced units. The built-in extension needs positions 9-12.");
+        boolean upgrading = !systemSettings.existsBySettingKey(ADVANCED_CONTENT);
+        if (unitRepository.count() == 0) {
+            seedLearnPath(1);
+        } else if (upgrading) {
+            extendLearnPath();
+        }
+
+        if (levelCheckQuestionRepository.count() == 0) {
+            seedLevelCheck(EnumSet.allOf(LevelCheckLevel.class));
+        } else if (upgrading) {
+            var missing = EnumSet.of(LevelCheckLevel.ELEMENTARY, LevelCheckLevel.INTERMEDIATE);
+            missing.removeIf(levelCheckQuestionRepository::existsByMandarinLevel);
+            if (!missing.isEmpty()) {
+                seedLevelCheck(missing);
             }
         }
-        boolean emptyBank = levelCheckQuestionRepository.count() == 0;
-        if (emptyBank || upgrading) {
-            seedLevelCheck(emptyBank);
-        }
         if (upgrading) {
-            systemSettings.lockOrCreateEmpty(upgrade, java.time.LocalDateTime.now());
+            systemSettings.lockOrCreateEmpty(ADVANCED_CONTENT, LocalDateTime.now());
         }
         seedMissingPracticeSets();
     }
 
-    private void seedLearnPath(List<UnitSpec> path, int from) {
+    private void extendLearnPath() {
+        // Never replace a custom unit or attach a checkpoint to an incomplete group.
+        boolean hasAdvancedContent = unitRepository.findAllByOrderByPositionAsc().stream()
+                .anyMatch(unit -> unit.getPosition() >= FIRST_ADVANCED_UNIT || unit.getPathLevel() > 2);
+        if (hasAdvancedContent) {
+            log.warn("Kept custom advanced units. The built-in extension needs positions 9-12.");
+            return;
+        }
+        seedLearnPath(FIRST_ADVANCED_UNIT);
+    }
+
+    private void seedLearnPath(int from) {
+        List<UnitSpec> path = LearnPathContent.units();
         int questionCount = 0;
         Map<Integer, LearnUnit> units = new HashMap<>();
         for (UnitSpec spec : path) {
@@ -129,7 +144,7 @@ public class PlatformContentSeeder implements CommandLineRunner {
                 questionCount += generated.size();
             }
         }
-        log.info("Seeded the Learn path: {} units, {} questions.", path.size() - from + 1, questionCount);
+        log.info("Seeded the Learn path: {} units, {} questions.", units.size(), questionCount);
     }
 
     private static LearnQuestion toEntity(LearnLesson lesson, int position, LearnQuestionGenerator.Question generated) {
@@ -147,14 +162,12 @@ public class PlatformContentSeeder implements CommandLineRunner {
         return question;
     }
 
-    private void seedLevelCheck(boolean empty) {
-        var bands = java.util.EnumSet.of(LevelCheckLevel.ELEMENTARY, LevelCheckLevel.INTERMEDIATE);
-        if (!empty) bands.removeIf(levelCheckQuestionRepository::existsByMandarinLevel);
+    private void seedLevelCheck(EnumSet<LevelCheckLevel> bands) {
         int seeded = 0;
         List<LevelCheckQuestionDto.Request> questions = LevelCheckContent.questions();
         for (int index = 0; index < questions.size(); index++) {
             LevelCheckQuestionDto.Request data = questions.get(index);
-            if (!empty && !bands.contains(data.level())) continue;
+            if (!bands.contains(data.level())) continue;
             seeded++;
             LevelCheckQuestion question = new LevelCheckQuestion();
             data.applyTo(question);

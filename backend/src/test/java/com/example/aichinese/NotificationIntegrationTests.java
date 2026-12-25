@@ -8,6 +8,7 @@ import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.MAX_PAGE_SIZE;
 import static com.example.aichinese.support.LearningApiTestClient.noStore;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
@@ -24,14 +25,18 @@ import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.dto.ai.CreateAiResponseReportRequest;
+import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.support.CreateSupportRequest;
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.User;
@@ -39,12 +44,18 @@ import com.example.aichinese.entity.enums.NotificationStatus;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.entity.enums.SupportTopic;
+import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.NotificationService;
 import com.example.aichinese.service.account.AccountDeletionService;
+import com.example.aichinese.service.classes.ClassAuthoringService;
+import com.example.aichinese.service.classes.LessonEditorService;
+import com.example.aichinese.service.classes.StudentClassService;
+import com.example.aichinese.service.learn.LearnerNotifications;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.ApiIntegrationTest;
+import com.example.aichinese.util.AfterCommit;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
@@ -69,6 +80,64 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void independentWritesReturnTheConnectionFirstAndFollowTheirOwnCommit(boolean commit) {
+        List<String> events = new ArrayList<>();
+        var independent = new TransactionTemplate(transactions);
+        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        new TransactionTemplate(transactions).executeWithoutResult(outer -> {
+            Runnable record = () -> {
+                assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+                assertThat(TransactionSynchronizationManager.hasResource(jdbc.getDataSource())).isFalse();
+                events.add("outer");
+            };
+            AfterCommit.runDatabaseWork(record);
+            independent.executeWithoutResult(inner -> {
+                AfterCommit.runDatabaseWork(() -> events.add("inner"));
+                assertThat(events).isEmpty();
+            });
+            assertThat(events).containsExactly("inner");
+            AfterCommit.runDatabaseWorkAfterCompletion(() -> {
+                assertThat(TransactionSynchronizationManager.hasResource(jdbc.getDataSource())).isFalse();
+                events.add("audit");
+            });
+            AfterCommit.runDatabaseWork(record);
+            if (!commit) {
+                outer.setRollbackOnly();
+            }
+        });
+        AfterCommit.runDatabaseWork(() -> events.add("outside"));
+        if (commit) {
+            assertThat(events).containsExactly("inner", "outer", "audit", "outer", "outside");
+        } else {
+            assertThat(events).containsExactly("inner", "audit", "outside");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aFailedCallbackDoesNotSkipTheNextWriteOrInterruptTheOuterTransaction(boolean commit) {
+        List<String> events = new ArrayList<>();
+        var independent = new TransactionTemplate(transactions);
+        independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        new TransactionTemplate(transactions).executeWithoutResult(outer -> {
+            AfterCommit.runDatabaseWork(() -> events.add("outer"));
+            independent.executeWithoutResult(inner -> {
+                AfterCommit.runDatabaseWorkAfterCompletion(() -> {
+                    throw new IllegalStateException("Failed side effect");
+                });
+                AfterCommit.runDatabaseWorkAfterCompletion(() -> events.add("audit"));
+                if (!commit) {
+                    inner.setRollbackOnly();
+                }
+            });
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            assertThat(events).containsExactly("audit");
+        });
+        assertThat(events).containsExactly("audit", "outer");
+    }
 
     @Test
     void initialAdminRecipientsIncludeOnlyActiveAccountsWithTheRole() throws Exception {
@@ -96,8 +165,7 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
             notificationService.safeCreateNotifications((afterId, slice) -> {
                 lookedUp.set(true);
                 return afterId < userId ? List.of(userId) : List.of();
-            }, () -> NotificationService.draft(NotificationType.LESSON_UPDATED, "Lesson updated", "New material.",
-                    null, null, null), "LESSON:test");
+            }, ids -> NotificationService.drafts(ids, () -> lessonNotice(42L)), "LESSON:42");
             assertThat(lookedUp).isFalse();
             if (!commit) {
                 status.setRollbackOnly();
@@ -105,6 +173,96 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         });
         assertThat(lookedUp.get()).isEqualTo(commit);
         assertThat(notificationsOf(email)).hasSize(commit ? 1 : 0);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"archive, before", "archive, during", "leave, before", "leave, during",
+            "rejoin, before", "clock change, before"})
+    void aLessonNoticeStillRequiresAnOpenLessonAndMembership(String action, String timing,
+            @Autowired LearnerNotifications notices, @Autowired ClassEnrolmentRepository enrolments,
+            @Autowired LessonEditorService lessons, @Autowired StudentClassService classes) throws Exception {
+        var course = api.publishedClass(api.adminToken(), "Delayed notice " + uniqueSuffix());
+        String leaving = uniqueEmail("notice-leaving");
+        String staying = uniqueEmail("notice-staying");
+        api.join(api.registerStudent(leaving), course.classId());
+        api.join(api.registerStudent(staying), course.classId());
+        boolean skew = action.equals("clock change");
+        if (skew) {
+            jdbc.update("update class_enrolments set joined_at = now() + interval 1 day where course_package_id = ?",
+                    course.classId());
+        }
+        boolean archive = action.equals("archive");
+        var actor = principalFor(archive ? ADMIN_EMAIL : leaving);
+        Runnable withdraw = () -> {
+            if (archive) {
+                lessons.archive(actor, course.lessonId(), null);
+            } else {
+                classes.leave(actor, course.classId(), null);
+                if (action.equals("rejoin") || skew) {
+                    classes.join(actor, course.classId(), null);
+                    if (skew) {
+                        jdbc.update("update class_enrolments set joined_at = now() - interval 1 day where student_id = ?",
+                                studentProfile(leaving).getId());
+                    }
+                }
+            }
+        };
+        Runnable deliver = () -> notices.lessonUpdated(course.classId(), course.lessonId());
+        if (timing.equals("before")) {
+            withPausedOperation(
+                    pause -> withAfterMethod(enrolments, "findActiveLearnerIdsOfClassAfter", pause, deliver), withdraw);
+        } else {
+            withRowLock(jdbc, archive ? "lessons" : "class_enrolments",
+                    pause -> withAfterMethod(enrolments, "lockLessonRecipients", pause, deliver), () -> {
+                        withdraw.run();
+                        return null;
+                    });
+        }
+        assertThat(notificationsOf(leaving)).isEmpty();
+        assertThat(notificationsOf(staying)).hasSize(archive ? 0 : 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"rename", "draft", "publish", "read"})
+    void delayedLessonNewsUsesPublishedTitlesAndNeverReplaysANewerAnnouncement(String change,
+            @Autowired ClassEnrolmentRepository enrolments, @Autowired LessonEditorService lessons,
+            @Autowired ClassAuthoringService classes) throws Exception {
+        String classTitle = "Original class " + uniqueSuffix();
+        var course = api.publishedClass(api.adminToken(), classTitle);
+        String email = uniqueEmail("notice-edits");
+        api.join(api.registerStudent(email), course.classId());
+        var admin = principalFor(ADMIN_EMAIL);
+        var learner = principalFor(email);
+        var phrases = List.of(new ClassRequests.KeyPhrase("你好", "nǐ hǎo", "hello"));
+        lessons.saveContent(admin, course.lessonId(), null, new ClassRequests.LessonContent("First edition", null, phrases));
+        Runnable publish = () -> lessons.publish(admin, course.lessonId(), null);
+        withPausedOperation(
+                pause -> withAfterMethod(enrolments, "findActiveLearnerIdsOfClassAfter", pause, publish), () -> {
+                    if (change.equals("rename")) {
+                        String revision = classes.classPage(course.classId()).detailsRevision();
+                        classes.saveDetails(admin, course.classId(),
+                                new ClassRequests.ClassDetails("Renamed class", null, null, null), revision, null);
+                        return;
+                    }
+                    lessons.saveContent(admin, course.lessonId(), null,
+                            new ClassRequests.LessonContent("Second edition", null, phrases));
+                    if (!change.equals("draft")) {
+                        publish.run();
+                    }
+                    if (change.equals("read")) {
+                        notificationService.markAllAsRead(learner);
+                        // The delivery worker's wall clock can lag behind the publisher's.
+                        jdbc.update("update notifications set created_at = now() - interval 1 minute where user_id = ?",
+                                learner.getUserId());
+                    }
+                });
+        assertThat(notificationsOf(email)).singleElement().satisfies(notice -> {
+            boolean republished = change.equals("publish") || change.equals("read");
+            assertThat(notice.getMessage()).contains(republished ? "Second edition" : "First edition",
+                    change.equals("rename") ? "Renamed class" : classTitle);
+            assertThat(notice.getNotificationStatus())
+                    .isEqualTo(change.equals("read") ? NotificationStatus.READ : NotificationStatus.UNREAD);
+        });
     }
 
     /** Two lessons published at the same moment tell the same learners: neither delivery may lock the other one out. */
@@ -133,7 +291,8 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         Supplier<Notification> aboutLesson = () -> NotificationService.draft(NotificationType.LESSON_UPDATED,
                 "Lesson updated", "New material.", "LESSON", 71L, "/student/classes/7/lessons/71");
         Runnable broadcast = () -> notificationService.safeCreateNotifications(
-                (afterId, slice) -> afterId < learner.getId() ? List.of(learner.getId()) : List.of(), aboutLesson, "LESSON:71");
+                (afterId, slice) -> afterId < learner.getId() ? List.of(learner.getId()) : List.of(),
+                ids -> NotificationService.drafts(ids, aboutLesson), "LESSON:71");
         broadcast.run();
         broadcast.run();
         notificationService.safeCreateNotification(learner, aboutLesson.get());
@@ -360,7 +519,8 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         var ids = notify(user(email), 3);
         mockMvc.perform(api.authPatch(NOTIFICATIONS + "/" + ids.getFirst() + "/read", token))
                 .andExpect(status().isOk());
-        for (var filter : Map.of("READ", 1, "UNREAD", 2, "ALL", 3).entrySet()) {
+        var filters = Map.of("READ", 1, "UNREAD", 2, "ALL", 3, "\u00a0read\u202f", 1, "\ufeffall ", 3);
+        for (var filter : filters.entrySet()) {
             mockMvc.perform(api.authGet(NOTIFICATIONS, token).param("status", filter.getKey()).param("size", "1"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.items.length()").value(1))

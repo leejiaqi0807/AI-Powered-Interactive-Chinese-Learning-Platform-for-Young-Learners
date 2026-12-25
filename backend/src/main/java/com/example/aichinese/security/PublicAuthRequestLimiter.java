@@ -15,12 +15,12 @@ public class PublicAuthRequestLimiter {
     static final Duration WINDOW = Duration.ofMinutes(15);
     private static final int MAX_TRACKED_REQUEST_RECORDS = 10_000;
 
-    /** Refresh requests get three times the registration allowance per IP (see {@link #checkRefreshAllowed}). */
-    private static final int REFRESH_REQUESTS_PER_REGISTER_REQUEST = 3;
+    /** Login and refresh each get this multiple of the registration allowance in independent IP buckets. */
+    private static final int LOGIN_AND_REFRESH_MULTIPLIER = 3;
 
     private final FixedWindowCounter requests;
     private final int maxRegisterRequests;
-    private final int maxRefreshRequests;
+    private final int maxLoginOrRefreshRequests;
     private final int maxForgotPasswordRequests;
 
     @Autowired
@@ -41,8 +41,8 @@ public class PublicAuthRequestLimiter {
         this.maxRegisterRequests = maxRegisterRequests;
         // Saturates instead of overflowing: a very large registration allowance (a way to switch sign-up throttling
         // off) must not make every refresh fail with an ArithmeticException.
-        this.maxRefreshRequests = (int) Math.min(Integer.MAX_VALUE,
-                (long) maxRegisterRequests * REFRESH_REQUESTS_PER_REGISTER_REQUEST);
+        this.maxLoginOrRefreshRequests = (int) Math.min(Integer.MAX_VALUE,
+                (long) maxRegisterRequests * LOGIN_AND_REFRESH_MULTIPLIER);
         this.maxForgotPasswordRequests = maxForgotPasswordRequests;
         this.requests = new FixedWindowCounter(clock, WINDOW, maxTrackedRequestRecords);
     }
@@ -56,7 +56,7 @@ public class PublicAuthRequestLimiter {
      * unauthenticated BCrypt CPU-exhaustion and password-spraying floods across distinct emails are bounded.
      */
     public void checkLoginAllowed(String clientIp) {
-        checkIp("LOGIN", clientIp, maxRefreshRequests);
+        checkIp("LOGIN", clientIp, maxLoginOrRefreshRequests);
     }
 
     /**
@@ -64,7 +64,7 @@ public class PublicAuthRequestLimiter {
      * browsers refresh freely while unauthenticated cookie-probing floods are still capped.
      */
     public void checkRefreshAllowed(String clientIp) {
-        checkIp("REFRESH", clientIp, maxRefreshRequests);
+        checkIp("REFRESH", clientIp, maxLoginOrRefreshRequests);
     }
 
     public void checkForgotPasswordAllowed(String email, String clientIp) {

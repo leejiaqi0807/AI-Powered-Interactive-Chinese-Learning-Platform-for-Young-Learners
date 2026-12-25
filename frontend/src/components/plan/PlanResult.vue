@@ -32,7 +32,7 @@
           <li><IconGlyph name="target" :size="16" />{{ t('plan.result.skippedLater') }}</li>
         </ul>
       </div>
-      <div v-else class="plan-result-list" data-testid="plan-result-known">
+      <div v-else-if="known.length" class="plan-result-list" data-testid="plan-result-known">
         <h4 class="plan-result-sub">{{ knownHeading }}</h4>
         <ul class="plan-icon-list">
           <li v-for="(item, index) in known" :key="`${index}-${item}`">
@@ -104,7 +104,7 @@ import type { LearningPlan } from '@/types/plan'
 import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } from '@/utils/format'
 
 import PlanDailyGoal from './PlanDailyGoal.vue'
-import { goalTitle, paceDaily, ruleOutcomes } from './planFormat'
+import { goalTitle, paceDaily, remainingLearnSteps, ruleOutcomes } from './planFormat'
 import { FOCUS_ICONS, LADDER, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
 import PlanReportLink from './PlanReportLink.vue'
 
@@ -123,10 +123,11 @@ const { t, locale } = useLocalMessages({ plan: planPathBundle })
 /** The lists stay short: the road and the rail on the next screen carry the rest. */
 const LIST_LENGTH = 3
 
+const activeLearnSteps = computed(() => remainingLearnSteps(props.plan))
 const startMessage = computed(() => {
   // A learner can finish lessons before building a plan. The next required stop can even be a checkpoint.
-  const { level, steps, progress } = props.plan
-  const current = steps.find((step) => step.kind === 'LEARN_UNIT' && step.nextLesson)
+  const { level, progress } = props.plan
+  const current = activeLearnSteps.value.find((step) => step.nextLesson)
   if (!current?.nextLesson) return progress.status === 'NO_LESSONS' ? t('plan.status.NO_LESSONS') : null
   if (current.completedCount === 0 && current.nextLesson.kind !== 'CHECKPOINT') {
     if (current.unitNumber === 1 && level.placed === 'NEW_TO_MANDARIN') return t('plan.result.skippedStart')
@@ -150,15 +151,17 @@ const milestoneReason = computed(() => {
   const { deadline } = props.plan.goal
   if (!deadline || props.plan.weeks.content <= props.plan.weeks.total) return t('plan.result.ambitious')
   const days = daysBetween(props.plan.today, deadline)
-  return t('plan.result.shortDate', { days: t('plan.common.days', { count: days }, days) })
+  return t('plan.result.shortDate', { days: t('plan.common.days', days) })
 })
 
 /** A first milestone built from rules, named by the plan's own steps: "First milestone by Mon 1 Jun: Say hello." */
 const milestoneRules = computed(() => {
-  const { milestone, steps } = props.plan
+  const { milestone } = props.plan
   if (!milestone) return ''
   const date = formatWeekdayDate(milestone.date, locale.value)
-  const titles = steps.filter((step) => milestone.stepPositions.includes(step.position)).map((step) => step.title)
+  const titles = activeLearnSteps.value
+    .filter((step) => milestone.stepPositions.includes(step.position))
+    .map((step) => step.title)
   if (!titles.length) return t('plan.result.milestoneRulesDate', { date })
   return t('plan.result.milestoneRules', { date, steps: formatList(titles, locale.value) })
 })
@@ -181,10 +184,7 @@ const known = computed(() => {
   if (hasCorrectAnswers.value) {
     return props.plan.level.knownSkills.slice(0, LIST_LENGTH).map((skill) => t(`plan.skillEyebrow.${skill}`))
   }
-  return props.plan.steps
-    .filter((step) => step.kind === 'LEARN_UNIT')
-    .slice(0, LIST_LENGTH)
-    .map((step) => step.title)
+  return activeLearnSteps.value.slice(0, LIST_LENGTH).map((step) => step.title)
 })
 
 /** What the check found new, else SparkBot's list, else what the plan's steps teach. */
@@ -205,11 +205,9 @@ const learnHeading = computed(() => {
 
 /** What the daily time is for: Learn lessons, and the learner's class from its week, or optional classes after the milestone. */
 const dailyTimeFor = computed(() => {
-  const classes = props.plan.steps.filter(
-    (step) => step.kind === 'CLASS' && step.status !== 'UNAVAILABLE' && step.status !== 'ARCHIVED',
-  )
-  if (props.plan.milestone && classes.some((step) => !step.joined)) return t('plan.result.weekAfterMilestone')
-  const joined = classes.find((step) => step.joined)
+  const { steps, milestone } = props.plan
+  if (milestone && steps.some((step) => step.status === 'OPTIONAL')) return t('plan.result.weekAfterMilestone')
+  const joined = steps.find((step) => step.joined && step.status === 'IN_MY_CLASSES')
   return joined ? t('plan.result.weekLearnClass', { week: joined.weekFrom }) : t('plan.result.weekLearn')
 })
 

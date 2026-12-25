@@ -28,7 +28,7 @@ async function newTracingSet(characters: string, strokes: string) {
   return wrapper
 }
 
-function strokeFields(wrapper: ReturnType<typeof mountEditor>) {
+function strokeFields(wrapper: Pick<ReturnType<typeof mountEditor>, 'findAll'>) {
   return wrapper.findAll<HTMLInputElement>('[data-testid="editor-character-strokes"]')
 }
 
@@ -49,7 +49,10 @@ describe('PracticeSetEditor', () => {
     expect(titleAlertId).toBeTruthy()
     expect(title.attributes('aria-invalid')).toBe('true')
     expect(title.attributes('aria-describedby')).toBe(titleAlertId)
-    await title.setValue('At the library')
+    await title.setValue('\u200B　\u2060')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[data-testid="editor-title"]').attributes('aria-invalid')).toBe('true')
+    await wrapper.get('[data-testid="editor-title"]').setValue('At the library')
     await flushPromises()
     expect(wrapper.get('[data-testid="editor-title"]').attributes('aria-invalid')).toBe('false')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
@@ -134,6 +137,30 @@ describe('PracticeSetEditor', () => {
     expect(tooFewForWord.get('input[id$="-strokes"]').attributes('max')).toBe('120')
     await tooFewForWord.get('input[id$="-strokes"]').trigger('blur')
     expect(tooFewForWord.get('[role="alert"]').text()).toBe('Each character needs 1 to 60 strokes.')
+  })
+
+  it('updates the stroke bounds and retains counts only for characters still in place', async () => {
+    mount(PracticeSetEditor, { props: { existing: tracingSet(), saveSet } })
+    await flushPromises()
+    const wrapper = new DOMWrapper(document.body)
+    const total = wrapper.get('input[id$="-strokes"]')
+    const characters = wrapper.get<HTMLInputElement>('input[id$="-chars"]')
+    characters.element.focus()
+    await characters.setValue('你们好')
+    expect(document.activeElement).toBe(characters.element)
+    expect(total.attributes('min')).toBe('3')
+    expect(total.attributes('max')).toBe('180')
+    expect(strokeFields(wrapper).map((field) => field.element.value)).toEqual(['7', '', ''])
+    await total.setValue('181')
+    await total.trigger('blur')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Each character needs 1 to 60 strokes.')
+    await characters.setValue('你')
+    expect(total.attributes('min')).toBe('1')
+    expect(total.attributes('max')).toBe('60')
+    expect(strokeFields(wrapper)).toHaveLength(0)
+    await total.setValue('7')
+    await wrapper.get('form').trigger('submit')
+    expect(payload()).toMatchObject({ strokeCount: 7, characterStrokes: [] })
   })
 
   it('counts ten visible Unicode characters, including supplementary Han characters separated by spaces', async () => {
@@ -299,6 +326,22 @@ describe('PracticeSetEditor', () => {
       'Every sentence needs at least 2 tiles and a meaning.',
     ],
     [
+      'DRAG_DROP',
+      [
+        ['我 喝 茶', '', 'I drink tea', ''],
+        ['我 喝 水', '', '\u200B！？', ''],
+      ],
+      'Every sentence needs at least 2 tiles and a meaning.',
+    ],
+    [
+      'TYPING',
+      [
+        ['茶', 'chá', 'tea', '查 察'],
+        ['水', 'shuǐ', '\u200B！？', '睡 税'],
+      ],
+      'Every word needs Chinese, pinyin and a meaning.',
+    ],
+    [
       'TYPING',
       [
         ['茶', 'chá', 'tea', '查 察'],
@@ -333,6 +376,22 @@ describe('PracticeSetEditor', () => {
     expect(refused).toHaveLength(1)
     expect(wrapper.findAll('[data-testid="editor-item"]')[1]!.element.contains(refused[0]!.element)).toBe(true)
     expect(refused[0]!.attributes('aria-errormessage')).toBe(wrapper.get('[role="alert"]').attributes('id'))
+  })
+
+  it('accepts a textbook pinyin vowel with a combining tone and preserves its spelling', async () => {
+    const pinyin = 'ɑ\u0304'
+    const wrapper = mountEditor({
+      ...tracingSet(),
+      type: 'TYPING',
+      items: [adminPracticeItem({ hanzi: '啊', pinyin, meaning: 'ah', distractors: '阿 呵' })],
+      strokeCount: null,
+      characterStrokes: null,
+    })
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(saveSet).toHaveBeenCalledOnce()
+    expect(payload().items[0]?.pinyin).toBe(pinyin)
   })
 
   it('keeps tracing content until a type switch is confirmed and then clears only the items', async () => {
@@ -380,6 +439,9 @@ describe('PracticeSetEditor', () => {
     const form = wrapper.get('form')
     await form.trigger('submit')
     expect(saveSet).not.toHaveBeenCalled()
+    expect(wrapper.get('input.cjk-text').attributes('aria-invalid')).toBe('true')
+    await wrapper.get('input.cjk-text').setValue('\u200B\u2060')
+    await form.trigger('submit')
     expect(wrapper.get('input.cjk-text').attributes('aria-invalid')).toBe('true')
     await wrapper.get('input.cjk-text').setValue('马')
     await wrapper.get('[aria-label="Answer 1"]').setValue('mǎ')

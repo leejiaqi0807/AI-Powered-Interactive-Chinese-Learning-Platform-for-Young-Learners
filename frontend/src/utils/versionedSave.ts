@@ -1,52 +1,56 @@
+import { getAuthSessionVersion } from '@/api/http'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 
 /**
- * Saves a record the server only takes for the version it was edited from. A save whose answer was lost may have been
- * stored all the same, and the next one is then refused (409) as if somebody else had changed the record. So what was
- * sent stays known until a save is confirmed: when the stored record `holds` just that, its version is this page's own,
- * and the save goes out once more for it. Any other refusal is somebody else's change.
+ * A lost response can hide a committed save. On conflict, retry once against the latest version only
+ * when it matches an unconfirmed edit of this record in the same session.
  */
 export function versionedSave<TRecord, TSent>(
   read: () => Promise<TRecord>,
   holds: (stored: TRecord, sent: TSent) => boolean,
 ) {
-  let unconfirmed: TSent[] = []
+  let pending: { session: number; edits: TSent[] } | undefined
 
-  async function attempt(sent: TSent, submit: () => Promise<TRecord>): Promise<TRecord> {
+  function reset(): void {
+    pending = undefined
+  }
+
+  /** `submit` uses the form's original version unless a readback confirms our own later save. */
+  async function send(input: TSent, submit: (own: TRecord | null) => Promise<TRecord>): Promise<TRecord> {
+    const session = getAuthSessionVersion()
+    if (pending?.session !== session) pending = { session, edits: [] }
+    // A reset detaches this history, even if the user comes back to the same record before the reply.
+    const history = pending
+    const isCurrent = () => history === pending && session === getAuthSessionVersion()
+    const sent = JSON.parse(JSON.stringify(input)) as TSent
+
+    async function attempt(own: TRecord | null): Promise<TRecord> {
+      try {
+        const saved = await submit(own)
+        if (isCurrent()) reset()
+        return saved
+      } catch (reason) {
+        if (isCurrent() && isWriteOutcomeUnknown(reason)) history.edits.push(sent)
+        throw reason
+      }
+    }
+
     try {
-      const saved = await submit()
-      unconfirmed = []
-      return saved
+      return await attempt(null)
     } catch (reason) {
-      if (isWriteOutcomeUnknown(reason)) unconfirmed.push(sent)
-      throw reason
+      if (apiErrorStatus(reason) !== 409 || !isCurrent() || !history.edits.length) throw reason
+      const stored = await read().catch(() => null)
+      if (stored === null || !isCurrent() || !history.edits.some((edit) => holds(stored, edit))) throw reason
+      return attempt(stored)
     }
   }
 
-  return {
-    /** Another record is open now. */
-    reset() {
-      unconfirmed = []
-    },
-    /** `submit` sends for the version the form was filled from, or for this page's `own` later one. */
-    async send(input: TSent, submit: (own: TRecord | null) => Promise<TRecord>): Promise<TRecord> {
-      // A copy: the form goes on changing.
-      const sent = JSON.parse(JSON.stringify(input)) as TSent
-      try {
-        return await attempt(sent, () => submit(null))
-      } catch (reason) {
-        if (apiErrorStatus(reason) !== 409 || !unconfirmed.length) throw reason
-        const stored = await read().catch(() => null)
-        if (stored === null || !unconfirmed.some((earlier) => holds(stored, earlier))) throw reason
-        return attempt(sent, () => submit(stored))
-      }
-    },
-  }
+  return { reset, send }
 }
 
-/** A value as the server keeps it: text without outer or repeated spaces, and nothing for an empty text or list. */
+/** Trim form fields at the edges. Interior spacing can distinguish two answers or two edits. */
 function asStored(value: unknown): unknown {
-  if (typeof value === 'string') return value.trim().replace(/\s+/g, ' ') || null
+  if (typeof value === 'string') return value.trim() || null
   if (Array.isArray(value)) return value.length ? value.map(asStored) : null
   if (value === null || typeof value !== 'object') return value ?? null
   return Object.entries(value)

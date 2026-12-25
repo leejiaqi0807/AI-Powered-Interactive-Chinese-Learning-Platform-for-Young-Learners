@@ -1,6 +1,6 @@
 import { E2E_ACCOUNTS } from './accounts'
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, signIn, test } from './support'
+import { CONNECTION_RESET, expect, requiredAttribute, signIn, test } from './support'
 
 test('visitors and learners can leave denied routes, an unavailable AI feature and a failed lesson', async ({
   page,
@@ -40,12 +40,12 @@ test('cancelling course creation, unit rename and lesson publication leaves live
   await page.goto(root + '/1')
   const unit = page.getByTestId('class-unit').first()
   const rename = unit.getByRole('button', { name: /^Rename / }).first()
-  const old = await rename.getAttribute('aria-label')
+  const old = await requiredAttribute(rename, 'aria-label')
   await rename.click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('textbox').fill('Unsaved name')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(rename).toHaveAttribute('aria-label', old!)
+  await expect(rename).toHaveAttribute('aria-label', old)
   await page.goto(root + '/1/lessons/1')
   const remove = page.locator('button[data-row-remove]')
   await expect(remove.first()).toBeVisible()

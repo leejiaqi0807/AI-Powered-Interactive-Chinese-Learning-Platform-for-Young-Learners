@@ -28,6 +28,12 @@ class LearnAnswersTests {
         assertThat(LearnAnswers.joinTiles(tiles)).isEqualTo(joined);
     }
 
+    @Test
+    void aSupplementaryLatinLetterKeepsTheSpaceOnBothSides() {
+        String transcription = "读 " + Character.toString(0x10780) + " 音";
+        assertThat(LearnAnswers.joinTiles(transcription)).isEqualTo(transcription);
+    }
+
     /** An admin-written Drag & Drop item takes its hanzi from its joined tiles (PracticeCatalog), as built here. */
     @Test
     void aDragAndDropAnswerWithADigitReadsAsWritten() {
@@ -121,6 +127,16 @@ class LearnAnswersTests {
         assertThat(LearnAnswers.matches("1,000", "1000")).isTrue();
         assertThat(LearnAnswers.matches("Room 5.", "room-5")).isTrue();
         assertThat(LearnAnswers.matches("你好！", "你好")).isTrue();
+    }
+
+    @Test
+    void numericMarksUseTheEntireAdjacentCodePoint() {
+        assertThat(LearnAnswers.matches("𠮷-5", "𠮷5")).isTrue();
+        String two = Character.toString(0x104A2); // Osmanya digit two
+        assertThat(LearnAnswers.normalize(two + ".5")).isEqualTo(two + ".5");
+        assertThat(LearnAnswers.normalize(two + ":" + two)).isEqualTo(two + ":" + two);
+        assertThat(LearnAnswers.normalize("1/" + two)).isEqualTo("1/" + two);
+        assertThat(LearnAnswers.matches("-" + two, two)).isFalse();
     }
 
     @Test

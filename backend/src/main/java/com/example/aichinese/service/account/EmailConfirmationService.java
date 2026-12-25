@@ -89,12 +89,11 @@ public class EmailConfirmationService {
         EmailVerificationTokenClaimer.Claimed<EmailConfirmationToken> claimed = tokenClaimer.claim(
                 tokenRepository,
                 rawToken,
-                (user, token) -> TextUtils.sameEmail(user.getEmail(), token.getEmail()),
+                // Returning to an earlier address must not reactivate its original sign-up link.
+                (user, token) -> user.getEmailVerifiedAt() == null && TextUtils.sameEmail(user.getEmail(), token.getEmail()),
                 "This confirmation link has expired.");
         User user = claimed.user();
-        if (user.getEmailVerifiedAt() == null) {
-            markConfirmed(user, claimed.claimedAt(), "User confirmed the email address of their new account.");
-        }
+        markConfirmed(user, claimed.claimedAt(), "User confirmed the email address of their new account.");
         return user.getEmail();
     }
 
@@ -114,7 +113,9 @@ public class EmailConfirmationService {
 
     private void markConfirmed(User user, LocalDateTime now, String description) {
         user.setEmailVerifiedAt(now);
-        auditLogService.safeRecord(user, "EMAIL_CONFIRMED", AuditLogService.TARGET_USER, user.getId(), description);
+        // Account deletion needs this ownership record before a subsequent email change releases the address.
+        auditLogService.record(user, AuditLogService.ACTION_EMAIL_CONFIRMED,
+                AuditLogService.TARGET_USER, user.getId(), description);
     }
 
     public EmailConfirmationResponse status(User user) {

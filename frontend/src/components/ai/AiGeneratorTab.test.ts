@@ -1,11 +1,18 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { aiHelperApi } from '@/api/ai'
 import { i18n } from '@/plugins/i18n'
-import { deferred, pickAiQuizOption } from '@/test/helpers'
+import { acceptReport, deferred, pickAiQuizOption } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
+import type { AiStoryGeneratorResponse } from '@/types/ai'
+import type { AiQuizGeneratorResponse } from '@/types/api'
 
-const api = vi.hoisted(() => ({ quiz: vi.fn(), story: vi.fn(), report: vi.fn() }))
+const api = vi.hoisted(() => ({
+  quiz: vi.fn<typeof aiHelperApi.quiz>(),
+  story: vi.fn<typeof aiHelperApi.story>(),
+  report: vi.fn<typeof aiHelperApi.report>(),
+}))
 
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
 // Hints have their own tests (AiQuizHint.test.ts): here they are off.
@@ -16,7 +23,7 @@ vi.mock('@/composables/useHintSettings', async () => {
 
 import AiGeneratorTab from './AiGeneratorTab.vue'
 
-const QUIZ = {
+const QUIZ: AiQuizGeneratorResponse = {
   title: 'Food words',
   status: 'SUCCESS',
   questions: [
@@ -37,7 +44,7 @@ const QUIZ = {
   ],
 }
 
-const STORY = {
+const STORY: AiStoryGeneratorResponse = {
   title: '下雨天',
   titleTranslation: 'A rainy day',
   status: 'SUCCESS',
@@ -68,6 +75,18 @@ beforeEach(() => {
 })
 
 describe('Quick quiz', () => {
+  it('ignores pasted controls without sending an empty topic', async () => {
+    const wrapper = mountGenerator('quiz')
+    await submitTopic(wrapper, '\u200B \u2060')
+    expect(api.quiz).not.toHaveBeenCalled()
+    expect(wrapper.get<HTMLButtonElement>('.ai-maker-form button').element.disabled).toBe(true)
+
+    api.quiz.mockResolvedValue(QUIZ)
+    await submitTopic(wrapper, ' Fo\u200bod ')
+    await flushPromises()
+    expect(api.quiz.mock.lastCall?.[0].topic).toBe('Food')
+  })
+
   it('asks for the chosen number of questions and checks answers in the browser', async () => {
     api.quiz.mockResolvedValue(QUIZ)
     const wrapper = mountGenerator('quiz')
@@ -105,10 +124,11 @@ describe('Quick quiz', () => {
     topic.blur()
     made.resolve(QUIZ)
     await flushPromises()
-    expect(document.activeElement).toBe(wrapper.get('[data-testid="ai-quiz-result"]').element)
+    const quiz = wrapper.get<HTMLElement>('[data-testid="ai-quiz-result"]').element
+    expect(document.activeElement).toBe(quiz)
 
     await submitTopic(wrapper, 'Tea')
-    ;(document.activeElement as HTMLElement).blur()
+    quiz.blur()
     failed.reject(new Error('503'))
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).not.toBe('')
@@ -154,7 +174,7 @@ describe('Quick quiz', () => {
 
   it('reports the quiz with the topic and the questions as the student saw them', async () => {
     api.quiz.mockResolvedValue(QUIZ)
-    api.report.mockResolvedValue({ id: 8, status: 'PENDING_REVIEW' })
+    api.report.mockImplementation(acceptReport)
     const wrapper = mountGenerator('quiz')
     await submitTopic(wrapper, 'Food')
     await flushPromises()
@@ -179,7 +199,7 @@ describe('Quick quiz', () => {
 
   it('reports the quiz on screen under its own topic when a later one could not be made', async () => {
     api.quiz.mockResolvedValueOnce(QUIZ).mockResolvedValueOnce({ title: '', status: 'FAILED', questions: [] })
-    api.report.mockResolvedValue({ id: 9, status: 'PENDING_REVIEW' })
+    api.report.mockImplementation(acceptReport)
     const wrapper = mountGenerator('quiz')
     await submitTopic(wrapper, 'Food')
     await flushPromises()
@@ -205,7 +225,7 @@ describe('Quick quiz', () => {
   })
 
   it.each([true, false])('translates an existing error without regenerating (server reply=%s)', async (reply) => {
-    if (reply) api.quiz.mockResolvedValue({ status: 'UNAVAILABLE', questions: [] })
+    if (reply) api.quiz.mockResolvedValue({ title: null, status: 'UNAVAILABLE', questions: [] })
     else api.quiz.mockRejectedValue(new Error('offline'))
     const wrapper = mountGenerator('quiz')
     await submitTopic(wrapper, 'Food')
@@ -296,7 +316,7 @@ describe('Story generator', () => {
 
   it('reports a generated story through the report dialog and marks it reported', async () => {
     api.story.mockResolvedValue(STORY)
-    api.report.mockResolvedValue({ id: 9 })
+    api.report.mockImplementation(acceptReport)
     const wrapper = mountGenerator('story')
     await submitTopic(wrapper, 'A rainy day')
     await flushPromises()

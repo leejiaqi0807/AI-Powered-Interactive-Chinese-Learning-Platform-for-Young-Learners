@@ -1,10 +1,15 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiProviderResult.EMPTY_REPLY_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.FILTERED_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.PROVIDER_FAILED_ERROR;
+
 import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
 
-import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.util.AiInputSanitizer;
+import com.example.aichinese.util.TextUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import lombok.RequiredArgsConstructor;
@@ -13,26 +18,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 abstract class AiProtocol {
 
-    private static final AiProtocol RESPONSES = new OpenAiResponses();
-    private static final AiProtocol MESSAGES = new AnthropicMessages();
-    private static final AiProtocol COMPLETIONS = new ChatCompletions();
-
     /** Room for a model's own thinking on top of {@code app.ai.max-output-tokens}, which bounds the visible answer. */
     static final int THINKING_HEADROOM_TOKENS = 4096;
 
-    static final String FILTERED_ERROR = "Provider response was filtered.";
-    static final String INCOMPLETE_ERROR = "Provider response was incomplete.";
-
     final String path;
-
-    static AiProtocol forProvider(String provider) {
-        return switch (provider) {
-            case AiProperties.OPENAI -> RESPONSES;
-            case AiProperties.ANTHROPIC -> MESSAGES;
-            case AiProperties.DEEPSEEK, AiProperties.OPENAI_COMPATIBLE -> COMPLETIONS;
-            case null, default -> null;
-        };
-    }
 
     abstract Map<String, Object> request(AiTextTarget target, int maxTokens, AiProviderPrompt prompt, HttpHeaders headers);
 
@@ -41,7 +30,7 @@ abstract class AiProtocol {
             return AiProviderResult.failure("Provider returned an empty response body.");
         }
         return response.isObject() ? parseReply(response, expectJson)
-                : AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR);
+                : AiProviderResult.failure(PROVIDER_FAILED_ERROR);
     }
 
     abstract AiProviderResult parseReply(JsonNode response, boolean expectJson);
@@ -51,16 +40,45 @@ abstract class AiProtocol {
                 ? count.intValue() : null;
     }
 
-    /** The reply text as the result: a failure when it is missing or blank, otherwise stripped, with its token count. */
-    static AiProviderResult textResult(String text, Integer tokens) {
-        if (text == null || text.isBlank()) {
-            return AiProviderResult.failure(AiGateway.EMPTY_REPLY_ERROR, tokens);
-        }
-        return AiProviderResult.success(text.strip(), tokens);
+    /** Normalize protocol tags only. Spaces at the edges of adjacent text fragments can separate words. */
+    static String responseTag(JsonNode node, String field) {
+        return TextUtils.trimToNull(node.path(field).textValue());
     }
 
-    /** A chat answer that ran into the output limit is still worth reading. It ends with "…", so nobody takes it for whole. */
-    static AiProviderResult cutTextResult(String text, Integer tokens) {
-        return textResult(text == null || text.isBlank() ? text : text.strip() + "…", tokens);
+    /**
+     * Append visible text in order, skipping auxiliary blocks such as reasoning.
+     * A failure summary means the caller must discard the entire reply, including any earlier messages.
+     */
+    static String appendTextBlocks(JsonNode content, String textType, StringBuilder text) {
+        if (!content.isArray()) {
+            return PROVIDER_FAILED_ERROR;
+        }
+        for (JsonNode block : content) {
+            String type = responseTag(block, "type");
+            if (type == null) {
+                return PROVIDER_FAILED_ERROR;
+            }
+            if ("refusal".equals(type)) {
+                return FILTERED_ERROR;
+            }
+            if (!textType.equals(type)) {
+                continue;
+            }
+            String fragment = block.path("text").textValue();
+            if (fragment == null) {
+                return PROVIDER_FAILED_ERROR;
+            }
+            text.append(fragment);
+        }
+        return null;
+    }
+
+    /** Mark a truncated chat reply only if something readable precedes the ellipsis. Keep complete JSON intact. */
+    static AiProviderResult textResult(String text, Integer tokens, boolean cut) {
+        String answer = cut ? AiInputSanitizer.sanitizeUnbounded(text) : TextUtils.trimToNull(text);
+        if (answer == null) {
+            return AiProviderResult.failure(EMPTY_REPLY_ERROR, tokens);
+        }
+        return AiProviderResult.success(cut ? answer + "…" : answer, tokens);
     }
 }

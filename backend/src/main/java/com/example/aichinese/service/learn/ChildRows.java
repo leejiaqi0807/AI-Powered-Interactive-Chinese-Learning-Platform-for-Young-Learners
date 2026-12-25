@@ -1,10 +1,10 @@
 package com.example.aichinese.service.learn;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,25 +23,29 @@ final class ChildRows {
      * The largest set has 30 items. A null slot needs a fresh key. Only deleted rows remain in the working copy.
      */
     static <R> List<R> alignPractice(List<R> remaining, List<PracticeItemDto> items, Function<R, PracticeItemDto> read) {
-        List<R> aligned = new ArrayList<>(Collections.nCopies(items.size(), null));
-        // Snapshot each managed row at most once, including when all items have moved.
         var snapshots = new IdentityHashMap<R, PracticeItemDto>(remaining.size());
-        for (boolean exact : List.of(true, false)) {
-            for (int i = 0; i < items.size(); i++) {
-                if (aligned.get(i) != null) {
-                    continue;
-                }
-                PracticeItemDto next = items.get(i);
-                for (int old = 0; old < remaining.size(); old++) {
-                    PracticeItemDto previous = snapshots.computeIfAbsent(remaining.get(old), read);
-                    if (exact ? previous.equals(next) : sameExercise(previous, next)) {
-                        aligned.set(i, remaining.remove(old));
-                        break;
-                    }
-                }
+        remaining.forEach(row -> snapshots.put(row, read.apply(row)));
+
+        List<R> aligned = new ArrayList<>(items.size());
+        for (PracticeItemDto item : items) {
+            aligned.add(takeFirst(remaining, row -> item.equals(snapshots.get(row))));
+        }
+        for (int i = 0; i < items.size(); i++) {
+            if (aligned.get(i) == null) {
+                PracticeItemDto item = items.get(i);
+                aligned.set(i, takeFirst(remaining, row -> sameExercise(snapshots.get(row), item)));
             }
         }
         return aligned;
+    }
+
+    private static <R> R takeFirst(List<R> remaining, Predicate<R> matches) {
+        for (int i = 0; i < remaining.size(); i++) {
+            if (matches.test(remaining.get(i))) {
+                return remaining.remove(i);
+            }
+        }
+        return null;
     }
 
     /** Compared as answers are: a full stop or another split of the tiles makes no other exercise. */

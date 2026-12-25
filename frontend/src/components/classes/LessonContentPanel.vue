@@ -178,7 +178,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -196,7 +196,7 @@ import { truncateText } from '@/utils/truncateText'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 import { probeVideoMetadata } from '@/utils/videoMetadata'
 
-import { LessonOvertakenError, sendLessonChange } from './lessonChanges'
+import { type LessonChange, LessonOvertakenError, sendLessonChange } from './lessonChanges'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
 const VIDEO_TITLE_MAX_LENGTH = 200
@@ -242,7 +242,19 @@ const videoBusy = computed(() => props.writePending || videoOperation.value !== 
 const uploadingVideo = computed(() => videoOperation.value === 'upload')
 const removingVideo = computed(() => videoOperation.value === 'remove')
 const { failure, error: videoError } = useRequestFailure()
-const pendingVideo = ref<{ file: File; durationSeconds: number | null } | null>(null)
+interface VideoUpload {
+  file: File
+  durationSeconds: number | null
+}
+const pendingVideo = ref<VideoUpload | null>(null)
+const confirmingRemoval = ref(false)
+function clearConfirmations(): void {
+  pendingVideo.value = null
+  confirmingRemoval.value = false
+}
+
+// Neither permission to replace a video nor permission to remove it transfers to another recording.
+watch([() => props.editor.video?.id, () => props.editor.editable], clearConfirmations)
 const videoFileHint = computed(() =>
   t('lessonEditor.video.fileHint', { max: formatFileSize(props.editor.videoUploadMaxBytes) }),
 )
@@ -254,7 +266,7 @@ const guardPanel = useLessonPanelGuard({
   onReset: () => {
     videoOperation.value = null
     failure.value = null
-    pendingVideo.value = null
+    clearConfirmations()
   },
 })
 
@@ -269,12 +281,35 @@ function removePhrase(index: number): void {
 }
 
 /** A question that was deleted can be put back; an uploaded file cannot, so removing it is asked first. */
-const confirmingRemoval = ref(false)
 async function removeVideo(): Promise<void> {
+  const id = props.editor.video?.id
+  const { isCurrent } = guardPanel()
   confirmingRemoval.value = false
   await nextTick()
+  if (!isCurrent() || id === undefined || props.editor.video?.id !== id) return
   removeVideoButton.value?.focus()
   await writeVideo()
+}
+
+function videoChange(current: LessonEditor, upload: VideoUpload | null, signal: AbortSignal): LessonChange {
+  // A new id can be a working copy or a different upload with the same name and duration.
+  const stillApplies = ({ editable, video }: LessonEditor) => editable && video?.id === current.video?.id
+  if (!upload) {
+    return { send: lessonEditorApi.removeVideo, applied: (latest) => latest.video === null, stillApplies }
+  }
+
+  const { file, durationSeconds } = upload
+  const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
+  return {
+    send: (version) => lessonEditorApi.saveVideo(version, { title, file, durationSeconds }, signal),
+    applied: ({ video }, refused) =>
+      !refused &&
+      video?.id !== current.video?.id &&
+      video?.title === title &&
+      video.durationSeconds === durationSeconds &&
+      Boolean(video.streamPath),
+    stillApplies,
+  }
 }
 
 async function writeVideo(file?: File, confirmedDuration?: number | null): Promise<void> {
@@ -282,12 +317,6 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
   const { signal, isCurrent } = guardPanel()
   if (!isCurrent()) return
   const current = props.editor
-  // A working copy made elsewhere gives the same video another id.
-  const videoUnchanged = ({ editable, video }: LessonEditor) =>
-    editable &&
-    video?.title === current.video?.title &&
-    video?.durationSeconds === current.video?.durationSeconds &&
-    video?.externalUrl === current.video?.externalUrl
   const hadControlFocus =
     document.activeElement === removeVideoButton.value ||
     document.activeElement === videoFileField.value?.input ||
@@ -296,36 +325,17 @@ async function writeVideo(file?: File, confirmedDuration?: number | null): Promi
   failure.value = null
   if (!file) pendingVideo.value = null
   try {
-    let next: LessonEditor
+    let upload: VideoUpload | null = null
     if (file) {
       const metadata = confirmedDuration === undefined ? await probeVideoMetadata(file, signal) : null
       if (!isCurrent()) return
-      const durationSeconds = metadata?.durationSeconds ?? confirmedDuration ?? null
+      upload = { file, durationSeconds: metadata?.durationSeconds ?? confirmedDuration ?? null }
       if (metadata && !metadata.hasPicture) {
-        pendingVideo.value = { file, durationSeconds }
+        pendingVideo.value = upload
         return
       }
-      const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
-      next = await sendLessonChange(
-        current,
-        {
-          send: (version) => lessonEditorApi.saveVideo(version, { title, file, durationSeconds }, signal),
-          applied: (latest) => latest.video?.title === title && !videoUnchanged(latest),
-          stillApplies: videoUnchanged,
-        },
-        isCurrent,
-      )
-    } else {
-      next = await sendLessonChange(
-        current,
-        {
-          send: lessonEditorApi.removeVideo,
-          applied: (latest) => latest.video === null,
-          stillApplies: videoUnchanged,
-        },
-        isCurrent,
-      )
     }
+    const next = await sendLessonChange(current, videoChange(current, upload, signal), isCurrent)
     if (!isCurrent()) return
     pendingVideo.value = null
     emit('updated', next)

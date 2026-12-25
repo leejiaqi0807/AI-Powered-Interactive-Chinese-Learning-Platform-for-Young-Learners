@@ -171,19 +171,31 @@ class AnthropicAiProviderClientTests {
     void repliesWithoutUsageAreRejected(String body) throws Exception {
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> respondJson(exchange, body))) {
             assertThat(generate(properties(server), prompt(false, List.of(), null)))
-                    .isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR));
+                    .isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR));
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "{\"type\":\"text\"}", "null", "{}", "{\"type\":42}", "{\"type\":\" \"}" })
+    @ValueSource(strings = { "{\"type\":\"text\"}", "null", "{}", "{\"type\":42}",
+            "{\"type\":\" \"}", "{\"type\":\"\u00a0\"}" })
     void malformedContentFailsWithoutLosingReportedUsage(String brokenBlock) throws Exception {
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> respondJson(exchange, """
                 {"usage":{"input_tokens":3,"output_tokens":5},
                  "content":[{"type":"text","text":"partial"},%s]}
                 """.formatted(brokenBlock)))) {
             assertThat(generate(properties(server), prompt(false, List.of(), null)))
-                    .isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, 8));
+                    .isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR, 8));
+        }
+    }
+
+    @Test
+    void aRefusalBlockDiscardsEarlierTextEvenWithoutAStopReason() throws Exception {
+        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> respondJson(exchange, """
+                {"usage":{"input_tokens":3,"output_tokens":5},
+                 "content":[{"type":"text","text":"partial"},{"type":"refusal"}]}
+                """))) {
+            assertThat(generate(properties(server), prompt(false, List.of(), null)))
+                    .isEqualTo(AiProviderResult.failure(AiProviderResult.FILTERED_ERROR, 8));
         }
     }
 
@@ -194,7 +206,7 @@ class AnthropicAiProviderClientTests {
             AiProviderResult result = generate(properties(server), prompt(false, List.of(), null));
 
             assertThat(result.success()).isFalse();
-            assertThat(result.errorSummary()).isEqualTo(AiProtocol.FILTERED_ERROR);
+            assertThat(result.errorSummary()).isEqualTo(AiProviderResult.FILTERED_ERROR);
             assertThat(result.tokenCount()).isEqualTo(15);
         }
     }
@@ -208,7 +220,7 @@ class AnthropicAiProviderClientTests {
 
             if (expectJson) {
                 assertThat(result.success()).isFalse();
-                assertThat(result.errorSummary()).isEqualTo(AiProtocol.INCOMPLETE_ERROR);
+                assertThat(result.errorSummary()).isEqualTo(AiProviderResult.INCOMPLETE_ERROR);
             } else {
                 assertThat(result.success()).isTrue();
                 // A chat answer is kept, and shows that it was cut.
@@ -302,6 +314,7 @@ class AnthropicAiProviderClientTests {
 
     @Test
     void codeFenceIsRemovedOnlyWhenItWrapsTheWholeReply() {
+        assertThat(AnthropicMessages.withoutCodeFence("\uFEFF```json\n{}\n```\u00a0")).isEqualTo("{}");
         assertThat(AnthropicMessages.withoutCodeFence("```json\n{\"a\":1}\n```")).isEqualTo("{\"a\":1}");
         assertThat(AnthropicMessages.withoutCodeFence("```\n{\"a\":1}\n```  ")).isEqualTo("{\"a\":1}");
         assertThat(AnthropicMessages.withoutCodeFence("{\"a\":\"```\"}")).isEqualTo("{\"a\":\"```\"}");

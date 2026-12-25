@@ -5,8 +5,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -27,11 +29,7 @@ import com.example.aichinese.util.TextUtils;
 public final class LearnAnswers {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    /** Punctuation, but not the marks inside a number: "3.5" is not "35", "8:30" not "830" and "-5" not "5". */
-    private static final Pattern PUNCTUATION = Pattern.compile(
-            "(?!(?<=\\p{Nd})[.:/]\\p{Nd}|(?<!\\p{L})-\\p{Nd})\\p{P}");
-    /** A space with no Latin letter on either side. */
-    private static final Pattern SPACE_OUTSIDE_LATIN = Pattern.compile("(?<=\\P{IsLatin}) (?=\\P{IsLatin})");
+    private static final Pattern PUNCTUATION = Pattern.compile("\\p{P}");
 
     /**
      * The translations that say the same with the tiles of one exercise: the time phrase before or after the subject,
@@ -116,14 +114,19 @@ public final class LearnAnswers {
     }
 
     public static boolean isCorrect(LearnQuestionType type, String expected, String given) {
-        String key = normalize(expected);
         String response = normalize(given);
         if (response.isEmpty()) {
             return false;
         }
-        return response.equals(key) || translations(type, expected).contains(response)
-                || (type == LearnQuestionType.TRANSLATE_BUILD && !LONGER_SUBJECT.matcher(key).find()
-                        && pronounFirst(response).equals(pronounFirst(key)));
+        String key = normalize(expected);
+        if (response.equals(key)) {
+            return true;
+        }
+        if (type != LearnQuestionType.TRANSLATE_BUILD) {
+            return false;
+        }
+        return translationsOf(key).contains(response)
+                || (!LONGER_SUBJECT.matcher(key).find() && pronounFirst(response).equals(pronounFirst(key)));
     }
 
     /** Pronoun, time and the rest apart, in this order wherever the pronoun stands; any other sentence as it is. */
@@ -136,14 +139,49 @@ public final class LearnAnswers {
         return times + "(?!" + PRONOUN + times + ")";
     }
 
-    /** The other wordings listed for a translated sentence, normalized; none for any other question. */
-    static List<String> translations(LearnQuestionType type, String expected) {
-        return type == LearnQuestionType.TRANSLATE_BUILD
-                ? TRANSLATIONS_BY_SENTENCE.getOrDefault(normalize(expected), List.of()) : List.of();
+    /** A tile may span words that are adjacent only in another accepted translation. */
+    static List<String> sentenceKeys(LearnQuestionType type, String expected) {
+        String key = normalize(expected);
+        if (type != LearnQuestionType.TRANSLATE_BUILD) {
+            return List.of(key);
+        }
+        List<String> listed = translationsOf(key);
+        var order = PRONOUN_WITH_TIME.matcher(key);
+        if (!order.matches() || LONGER_SUBJECT.matcher(key).find()) {
+            return listed;
+        }
+        // The pronoun can also split a time phrase (今天我九点起床). Let the grader decide which splits work.
+        String time = Objects.toString(order.group(1), "") + Objects.toString(order.group(3), "");
+        List<String> accepted = new ArrayList<>(listed);
+        for (int split = 0; split <= time.length(); split++) {
+            String candidate = time.substring(0, split) + order.group(2) + time.substring(split) + order.group(4);
+            if (!listed.contains(candidate) && isCorrect(type, key, candidate)) {
+                accepted.add(candidate);
+            }
+        }
+        return accepted;
+    }
+
+    private static List<String> translationsOf(String normalized) {
+        return TRANSLATIONS_BY_SENTENCE.getOrDefault(normalized, List.of(normalized));
     }
 
     public static String normalize(String value) {
-        return PUNCTUATION.matcher(TextUtils.normalizeAnswerText(value)).replaceAll("");
+        String text = TextUtils.normalizeAnswerText(value);
+        return PUNCTUATION.matcher(text).replaceAll(mark -> isNumericMark(text, mark) ? mark.group() : "");
+    }
+
+    /** Keep 3.5, 8:30, 1/2 and -5 distinct. A hyphen after a letter (room-5) is a separator. */
+    private static boolean isNumericMark(String text, MatchResult mark) {
+        if (mark.end() == text.length() || !Character.isDigit(text.codePointAt(mark.end()))) {
+            return false;
+        }
+        int start = mark.start();
+        return switch (text.codePointAt(start)) {
+            case '.', ':', '/' -> start > 0 && Character.isDigit(text.codePointBefore(start));
+            case '-' -> start == 0 || !Character.isLetter(text.codePointBefore(start));
+            default -> false;
+        };
     }
 
     /**
@@ -173,7 +211,19 @@ public final class LearnAnswers {
      * with this rule too.
      */
     public static String joinTiles(String spaceSeparated) {
-        return SPACE_OUTSIDE_LATIN.matcher(String.join(" ", tiles(spaceSeparated))).replaceAll("");
+        StringBuilder sentence = new StringBuilder();
+        for (String tile : tiles(spaceSeparated)) {
+            if (!sentence.isEmpty()
+                    && (isLatin(sentence.codePointBefore(sentence.length())) || isLatin(tile.codePointAt(0)))) {
+                sentence.append(' ');
+            }
+            sentence.append(tile);
+        }
+        return sentence.toString();
+    }
+
+    private static boolean isLatin(int codePoint) {
+        return Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.LATIN;
     }
 
     /** Keep the board stable on reload and avoid starting with an accepted translation. */

@@ -174,7 +174,11 @@ async function changePassword(): Promise<void> {
     // A learner can already be on another page that uses the old session's cached hint rules.
     if (version !== getAuthSessionVersion() || !auth.replaceAccessToken(response.token, version)) return
     if (auth.roles.includes('STUDENT')) void reloadHintSettings()
-    if (isUnmounted()) return
+    if (isUnmounted()) {
+      // Account cannot handle the changed event, but the server still retired the old link.
+      auth.setEmailChangePending(false)
+      return
+    }
     Object.assign(password, emptyPassword)
     showPasswords.value = false
     emit('changed')

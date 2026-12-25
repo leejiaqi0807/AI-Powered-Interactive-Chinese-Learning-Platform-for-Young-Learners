@@ -387,28 +387,38 @@ class PlanViewAssembler {
         return plan.getStartsOn().plusWeeks(elapsed / 7);
     }
 
-    private static PlanResponses.Progress progress(LearningPlan plan, List<PlanResponses.Step> steps, Live live) {
-        int done = 0;
+    private record LessonTotals(int completed, int total, boolean hasLearnLessonsLeft) {
+    }
+
+    private static LessonTotals lessonTotals(List<PlanResponses.Step> steps) {
+        int completed = 0;
         int total = 0;
+        boolean hasLearnLessonsLeft = false;
         for (PlanResponses.Step step : steps) {
-            // A finished class still counts once the learner has left it.
-            if (step.kind() == PlanStepKind.LEARN_UNIT || step.joined() || step.status() == PlanResponses.StepStatus.DONE) {
-                // An archived joined class is read-only so its unfinished lessons can never be completed: keep
-                // credit for lessons already finished without permanently blocking 100% / COMPLETE.
-                boolean archivedJoined = step.status() == PlanResponses.StepStatus.ARCHIVED;
-                int stepDone = step.completedCount();
-                done += stepDone;
-                total += archivedJoined ? stepDone : step.lessonCount();
+            if (step.status() == PlanResponses.StepStatus.UNAVAILABLE) {
+                continue;
             }
+            // Only finished classes keep counting after the learner leaves.
+            if (step.kind() == PlanStepKind.CLASS && !step.joined() && step.status() != PlanResponses.StepStatus.DONE) {
+                continue;
+            }
+            if (step.kind() == PlanStepKind.LEARN_UNIT && step.completedCount() < step.lessonCount()) {
+                hasLearnLessonsLeft = true;
+            }
+            completed += step.completedCount();
+            // Archived classes are read-only. Keep earned credit without requiring unreachable lessons.
+            total += step.status() == PlanResponses.StepStatus.ARCHIVED ? step.completedCount() : step.lessonCount();
         }
-        // Class lessons give no XP, so with only those left the daily goal does not tell the days they were studied.
-        boolean dailyGoalTells = steps.stream().anyMatch(step -> step.kind() == PlanStepKind.LEARN_UNIT
-                && step.status() != PlanResponses.StepStatus.UNAVAILABLE && step.completedCount() < step.lessonCount());
-        int percent = RewardRules.progressPercent(done, total);
+        return new LessonTotals(completed, total, hasLearnLessonsLeft);
+    }
+
+    private static PlanResponses.Progress progress(LearningPlan plan, List<PlanResponses.Step> steps, Live live) {
+        LessonTotals lessons = lessonTotals(steps);
+        int percent = RewardRules.progressPercent(lessons.completed(), lessons.total());
         LocalDate today = live.today();
         LocalDate weekStart = weekStart(plan, today);
         int daysThisWeek = 0;
-        int daysBehind = 0;
+        int missedThisWeek = 0;
         // The current plan week is a suffix of the seven days on Home. Today can still be made up.
         for (TodayResponse.Day day : live.goalWeek()) {
             if (day.date().isBefore(weekStart)) {
@@ -416,26 +426,27 @@ class PlanViewAssembler {
             }
             if (day.goalReached()) {
                 daysThisWeek++;
-            } else if (dailyGoalTells && day.date().isBefore(today)) {
-                daysBehind++;
+            } else if (day.date().isBefore(today)) {
+                missedThisWeek++;
             }
         }
         boolean lessonsAdded = lessonsAdded(live, steps);
         // A plan may lose every required lesson to unpublishing or have only optional classes left.
-        if (total == 0) {
+        if (lessons.total() == 0) {
             return new PlanResponses.Progress(0, PlanResponses.PlanStatus.NO_LESSONS, daysThisWeek, 0, lessonsAdded);
         }
-        if (done >= total) {
+        if (lessons.completed() >= lessons.total()) {
             return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.COMPLETE, daysThisWeek, 0, false);
         }
-        if (!dailyGoalTells) {
+        // Class lessons give no XP, so missed daily goals cannot measure class study.
+        if (!lessons.hasLearnLessonsLeft()) {
             return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.CLASSES_LEFT, daysThisWeek, 0, lessonsAdded);
         }
         long elapsed = Math.max(0, ChronoUnit.DAYS.between(plan.getStartsOn(), today));
         long plannedDays = plannedDays(plan);
         int expected = (int) Math.min(100, elapsed * 100 / plannedDays);
-        // Whoever has done as much as the days so far ask for has earned a rest day. The percentage is rounded, so no use here.
-        boolean trails = elapsed * total > done * plannedDays;
+        // Compare exact fractions. Rounding the displayed percentage can hide a small shortfall.
+        boolean trails = elapsed * lessons.total() > lessons.completed() * plannedDays;
         // All seven days count here: a new plan week alone does not put a learner who stays away back on track.
         boolean missedDay = live.goalWeek().stream().anyMatch(day -> !day.goalReached()
                 && day.date().isBefore(today) && !day.date().isBefore(plan.getStartsOn()));
@@ -450,7 +461,7 @@ class PlanViewAssembler {
                     ? PlanResponses.PlanStatus.ON_TRACK
                     : PlanResponses.PlanStatus.BEHIND;
         }
-        return new PlanResponses.Progress(percent, status, daysThisWeek, trails ? daysBehind : 0, lessonsAdded);
+        return new PlanResponses.Progress(percent, status, daysThisWeek, trails ? missedThisWeek : 0, lessonsAdded);
     }
 
     /**

@@ -1,18 +1,15 @@
 import { useI18n } from 'vue-i18n'
 
 import { APP_LANGUAGES, type AppLanguage } from '@/types/api'
+import { isRecord } from '@/utils/isRecord'
 
 type MessageBundle = Record<AppLanguage, Record<string, unknown>>
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function extend(base: Record<string, unknown>, extra: Record<string, unknown>): Record<string, unknown> {
   const result = { ...base }
   for (const [key, value] of Object.entries(extra)) {
     const existing = base[key]
-    result[key] = isPlainRecord(existing) && isPlainRecord(value) ? extend(existing, value) : value
+    result[key] = isRecord(existing) && isRecord(value) ? extend(existing, value) : value
   }
   return result
 }

@@ -10,7 +10,6 @@ import java.util.function.IntSupplier;
 import java.util.function.LongFunction;
 
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.repository.SystemSettingRepository;
 
@@ -22,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 public class ScheduledJobRunner {
 
     private final SystemSettingRepository settingRepository;
-    private final TransactionTemplate transactionTemplate;
+    private final TransactionRunner transactions;
 
     /**
      * Runs {@code job} once for {@code period} (a platform day, or a week by its Monday), however many restarts and
@@ -36,13 +35,13 @@ public class ScheduledJobRunner {
             return 0;
         }
         LocalDateTime serverNow = LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault());
-        Integer result = transactionTemplate.execute(status -> {
+        // The recipient query must see preference changes committed while the queues were counted.
+        return transactions.writeReadCommitted(() -> {
             if (lastRun.isEmpty()) {
                 settingRepository.lockOrCreateEmpty(key, serverNow);
             }
             return settingRepository.advanceValue(key, day, serverNow) == 0 ? 0 : job.getAsInt();
         });
-        return result == null ? 0 : result;
     }
 
     /** Null cursor means that the last page of the period was processed. */
@@ -58,7 +57,8 @@ public class ScheduledJobRunner {
         int delivered = 0;
         LocalDateTime now = LocalDateTime.ofInstant(clock.instant(), ZoneId.systemDefault());
         while (true) {
-            Batch batch = transactionTemplate.execute(status -> {
+            // After waiting for the learner locks, read the XP and review totals that actually committed.
+            Batch batch = transactions.writeReadCommitted(() -> {
                 settingRepository.lockOrCreateEmpty(key, now);
                 var marker = settingRepository.findLockedBySettingKeyInOrderBySettingKeyAsc(List.of(key)).getFirst();
                 String value = marker.getSettingValue();

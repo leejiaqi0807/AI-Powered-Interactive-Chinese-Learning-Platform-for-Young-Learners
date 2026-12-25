@@ -1,15 +1,24 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import type { adminClassesApi } from '@/api/adminClasses'
+import type { publicClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
+import type { adminLearningApi } from '@/api/learn'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred, pageOf } from '@/test/helpers'
+import { adminPath, adminUnit } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { PageResponse } from '@/types/api'
 import type { AdminClassPage, AdminContentRow } from '@/types/adminClasses'
 
-const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), topics: vi.fn(), path: vi.fn() }))
+const api = vi.hoisted(() => ({
+  list: vi.fn<typeof adminClassesApi.list>(),
+  create: vi.fn<typeof adminClassesApi.create>(),
+  topics: vi.fn<typeof publicClassesApi.topics>(),
+  path: vi.fn<typeof adminLearningApi.path>(),
+}))
 
 vi.mock('@/api/adminClasses', () => ({ adminClassesApi: { list: api.list, create: api.create } }))
 vi.mock('@/api/classes', () => ({ publicClassesApi: { topics: api.topics } }))
@@ -74,10 +83,7 @@ describe('AdminClassesPage', () => {
       { id: 1, name: 'Daily life' },
       { id: 2, name: 'Study or exchange' },
     ])
-    api.path.mockResolvedValue({
-      unitCount: 2,
-      levels: [{ level: 1, hskLevel: 1, units: [{ number: 3, title: 'First sentences' }] }],
-    })
+    api.path.mockResolvedValue(adminPath([adminUnit(3, 'First sentences')]))
   })
 
   it('lists classes and lessons with their type, class, status and date, each opening its page (A3.01)', async () => {
@@ -107,7 +113,7 @@ describe('AdminClassesPage', () => {
 
   it('says which live lesson has edits that learners do not see yet', async () => {
     const live: AdminContentRow = { ...ROWS[1]!, id: 32, status: 'PUBLISHED', hasUnpublishedChanges: true }
-    api.list.mockResolvedValue({ items: [live, ...ROWS], page: 0, size: 10, totalItems: 3, totalPages: 1 })
+    api.list.mockResolvedValue(pageOf([live, ...ROWS]))
     const { wrapper } = await mountPage()
     const status = wrapper.findAll('[data-testid="admin-classes-row"]').map((row) => row.findAll('td')[3]!.text())
     expect(status).toEqual([expect.stringMatching(/^Published\s*Unpublished changes$/), 'Published', 'Draft'])
@@ -353,8 +359,8 @@ describe('AdminClassesPage', () => {
     expect(router.currentRoute.value.path).toBe('/admin/content')
   })
 
-  async function submitClass() {
-    const page = await mountPage()
+  async function submitClass(path?: string) {
+    const page = await mountPage(path)
     await page.wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
     await dialog(page.wrapper).get('[data-testid="class-title"]').setValue('Campus')
     await dialog(page.wrapper).get('form').trigger('submit')
@@ -424,17 +430,24 @@ describe('AdminClassesPage', () => {
     expect(api.create).not.toHaveBeenCalled()
   })
 
-  it('reads the list again when a new class is given up whose answer was lost', async () => {
-    api.create.mockRejectedValueOnce({ request: {} })
-    const { wrapper } = await submitClass()
-    await flushPromises()
-    const loads = api.list.mock.calls.length
-    await buttonNamed(dialog(wrapper), 'Cancel').trigger('click')
-    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="new-class-dialog"]').exists()).toBe(false)
-    expect(api.list).toHaveBeenCalledTimes(loads + 1)
-  })
+  it.each([true, false])(
+    'refreshes the list and total after an unconfirmed class creation (filtered: %s)',
+    async (filtered) => {
+      api.create.mockRejectedValueOnce({ request: {} })
+      const { wrapper } = await submitClass(filtered ? '/admin/content?status=PUBLISHED' : undefined)
+      await flushPromises()
+      const loads = api.list.mock.calls.length
+      await buttonNamed(dialog(wrapper), 'Cancel').trigger('click')
+      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="new-class-dialog"]').exists()).toBe(false)
+      expect(api.list).toHaveBeenCalledTimes(loads + 1)
+      const totalRequests = vi
+        .mocked(contentCounts.reloadContentCounts)
+        .mock.calls.filter(([options]) => options?.only === 'classes')
+      expect(totalRequests).toHaveLength(filtered ? 1 : 0)
+    },
+  )
 
   it('translates a class creation failure without losing the title or sending again', async () => {
     api.create.mockRejectedValueOnce(new Error('offline'))
@@ -457,29 +470,36 @@ describe('AdminClassesPage', () => {
   })
 
   it.each([
-    ['refreshes shared classes count when unmounted mid-create in the same session', false, 1],
-    ['skips count refresh when the auth session changed before create finished', true, 0],
-  ])('%s', async (_label, switchSession, expectedReloads) => {
-    const reloadSpy = vi.mocked(contentCounts.reloadContentCounts)
-    const pending = deferred<AdminClassPage>()
-    api.create.mockReturnValueOnce(pending.promise)
-    const { wrapper } = await mountPage()
-    reloadSpy.mockClear()
+    ['saved', false, 1],
+    ['lost', false, 1],
+    ['refused', false, 0],
+    ['saved', true, 0],
+    ['lost', true, 0],
+  ] as const)(
+    'updates shared totals after leaving during creation (%s, switched account: %s)',
+    async (outcome, switchSession, expectedReloads) => {
+      const reloadSpy = vi.mocked(contentCounts.reloadContentCounts)
+      const pending = deferred<AdminClassPage>()
+      api.create.mockReturnValueOnce(pending.promise)
+      const { wrapper } = await mountPage()
+      reloadSpy.mockClear()
 
-    await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
-    await dialog(wrapper).get('[data-testid="class-title"]').setValue('In-flight class')
-    await dialog(wrapper).get('form').trigger('submit')
-    wrapper.unmount()
-    if (switchSession) {
-      setAccessToken('another-admin-session')
-      onTestFinished(() => setAccessToken(null))
-    }
-    pending.resolve(created(12, 'In-flight class'))
-    await flushPromises()
+      await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
+      await dialog(wrapper).get('[data-testid="class-title"]').setValue('In-flight class')
+      await dialog(wrapper).get('form').trigger('submit')
+      wrapper.unmount()
+      if (switchSession) {
+        setAccessToken('another-admin-session')
+        onTestFinished(() => setAccessToken(null))
+      }
+      if (outcome === 'saved') pending.resolve(created(12, 'In-flight class'))
+      else pending.reject(outcome === 'lost' ? new Error('Offline') : { response: { status: 422 } })
+      await flushPromises()
 
-    expect(reloadSpy).toHaveBeenCalledTimes(expectedReloads)
-    if (expectedReloads > 0) {
-      expect(reloadSpy).toHaveBeenCalledWith({ only: 'classes' })
-    }
-  })
+      expect(reloadSpy).toHaveBeenCalledTimes(expectedReloads)
+      if (expectedReloads > 0) {
+        expect(reloadSpy).toHaveBeenCalledWith({ only: 'classes' })
+      }
+    },
+  )
 })

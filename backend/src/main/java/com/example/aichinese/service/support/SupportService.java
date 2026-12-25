@@ -170,7 +170,7 @@ public class SupportService {
                 SupportRequest request = requireOwned(owner, number);
                 refreshWithWriteLock(request);
                 receipts.run(operationId, owner.getId(), List.of("support.followUp", number, body, attachmentKey), Long.class, () -> {
-                    if (request.getStatus() == SupportRequestStatus.SOLVED || isAutoCloseDue(request, LocalDateTime.now())) {
+                    if (request.getStatus() == SupportRequestStatus.SOLVED || request.isAutoCloseDue(LocalDateTime.now())) {
                         throw new ResponseStatusException(CONFLICT, "This request has changed. Refresh it before replying.");
                     }
                     // An additional staff answer can leave the status ANSWERED. Check it only for a new operation, and
@@ -180,7 +180,7 @@ public class SupportService {
                     UploadedFile attachment = staged == null ? null : fileStorageService.saveStagedUpload(staged, owner);
                     SupportMessage message = addMessage(request, owner, false, body, attachment);
                     receipts.attachToSupportRequest(operationId, request);
-                    withdrawReplyNotice(request);
+                    withdrawRequesterNotice(request, REPLIED_TITLE);
                     if (request.getStatus() == SupportRequestStatus.ANSWERED) {
                         request.markWaiting();
                         notifyAdmins(request, () -> followUpDraft(request, owner.getDisplayName()));
@@ -208,14 +208,12 @@ public class SupportService {
         var messages = messageRepository.findLearnerMessages(request.getId());
         receipts.run(operationId, owner.getId(), List.of("support.solve", number, lastMessageId), Long.class, () -> {
             if (request.getStatus() != SupportRequestStatus.SOLVED) {
-                if (messages.isEmpty() || messages.getLast().id() != lastMessageId) {
-                    throw new ResponseStatusException(CONFLICT, "There are new messages. Read them before continuing.");
-                }
+                requireSeen(messages.isEmpty() ? null : messages.getLast().id(), lastMessageId);
                 requireUnchanged(request, expectedUpdatedAt);
                 request.markSolved(SupportClosedBy.REQUESTER, LocalDateTime.now());
                 withdrawAdminNotices(request);
-                withdrawReplyNotice(request);
-                withdrawReopenedNotice(request);
+                withdrawRequesterNotice(request, REPLIED_TITLE);
+                withdrawRequesterNotice(request, REOPENED_TITLE);
                 auditLogService.record(owner, "SUPPORT_REQUEST_SOLVED", target(request), null,
                         "The learner closed request #" + number + ".");
             }
@@ -233,7 +231,7 @@ public class SupportService {
 
     // Queue maintenance may not have run yet. The deadline still applies, even on read-only pages.
     private static LearnerSupport.Ticket ticket(SupportRequest request, LocalDateTime now) {
-        boolean expired = isAutoCloseDue(request, now);
+        boolean expired = request.isAutoCloseDue(now);
         return new LearnerSupport.Ticket(request.getNumber(), request.getSubject(), request.getTopic(),
                 request.getCreatedAt(), expired ? SupportRequestStatus.SOLVED : request.getStatus(),
                 expired ? null : request.getClosesAt(), request.getUpdatedAt());
@@ -283,7 +281,7 @@ public class SupportService {
     public SupportRequestDetailResponse get(Long requestId) {
         var detail = transactions.readOnly(() -> {
             SupportRequest request = require(requestId);
-            return isAutoCloseDue(request, LocalDateTime.now()) ? null : toDetail(request);
+            return request.isAutoCloseDue(LocalDateTime.now()) ? null : toDetail(request);
         });
         if (detail != null) {
             return detail;
@@ -354,7 +352,8 @@ public class SupportService {
             throw new ResponseStatusException(BAD_REQUEST, SOLVED_REQUEST);
         }
         User requester = request.getRequester();
-        if (!emailProperties.enabled() && !readsInbox(requester)) {
+        boolean canSignIn = readsInbox(requester);
+        if (!emailProperties.enabled() && !canSignIn) {
             throw new ResponseStatusException(CONFLICT,
                     "Email delivery is turned off. Your reply is still in the editor.");
         }
@@ -366,7 +365,6 @@ public class SupportService {
         }
         request.markWaiting();
         String language = requester == null ? request.getRequesterLanguage() : requester.getPreferredLanguage();
-        boolean canSignIn = readsInbox(requester);
         String helpLink = emailProperties.resolveFrontendUrl(
                 canSignIn ? learnerPath(request) : "help?request=" + request.getNumber() + "#contact");
         return new Delivery(message.getId(), emailDispatcher.supportReply(
@@ -388,17 +386,9 @@ public class SupportService {
         notificationService.withdrawAdminTask(TARGET_TYPE, request.getId(), requester == null ? null : requester.getId());
     }
 
-    /** The learner has answered or closed the request: a notice that asks them to read the reply is done with. */
-    private void withdrawReplyNotice(SupportRequest request) {
-        notificationRepository.deleteUnread(
-                List.of(request.getRequester().getId()), TARGET_TYPE, request.getId(), REPLIED_TITLE);
-    }
-
-    /** Answered or closed, the request is no longer "open again", waiting for a reply. */
-    private void withdrawReopenedNotice(SupportRequest request) {
+    private void withdrawRequesterNotice(SupportRequest request, String title) {
         if (request.getRequester() != null) {
-            notificationRepository.deleteUnread(
-                    List.of(request.getRequester().getId()), TARGET_TYPE, request.getId(), REOPENED_TITLE);
+            notificationRepository.deleteUnread(List.of(request.getRequester().getId()), TARGET_TYPE, request.getId(), title);
         }
     }
 
@@ -407,18 +397,20 @@ public class SupportService {
         message.setDeliveryStatus(SupportDeliveryStatus.IN_APP);
         auditLogService.record(locked.agent(), "SUPPORT_REPLY_SENT", target(request), null,
                 "Published a reply in the learner's support inbox for request #" + request.getNumber() + ".");
-        publishAnswer(request);
+        publishAnswer(request, message.getId());
     }
 
-    private void publishAnswer(SupportRequest request) {
+    private void publishAnswer(SupportRequest request, Long messageId) {
         request.recordSupportReply(LocalDateTime.now());
         withdrawAdminNotices(request);
-        withdrawReopenedNotice(request);
         if (request.getRequester() != null) {
-            notificationService.safeCreateNotification(request.getRequester(),
-                    NotificationService.draft(NotificationType.SUPPORT_REQUEST, REPLIED_TITLE,
-                            "Read the reply to request #" + request.getNumber() + " in Support.",
-                            TARGET_TYPE, request.getId(), learnerPath(request)));
+            // An email accepted after a manual close replaces the notice that no answer was coming.
+            String obsolete = request.getStatus() == SupportRequestStatus.SOLVED ? CLOSED_TITLE : REOPENED_TITLE;
+            withdrawRequesterNotice(request, obsolete);
+            Notification notice = NotificationService.draft(NotificationType.SUPPORT_REQUEST, REPLIED_TITLE,
+                    "Read the reply to request #" + request.getNumber() + " in Support.",
+                    TARGET_TYPE, request.getId(), learnerPath(request));
+            notifyRequester(request, notice, messageId);
         }
     }
 
@@ -433,7 +425,7 @@ public class SupportService {
             auditLogService.record(message.getAuthor(), "SUPPORT_REPLY_SENT", target(request), null,
                     "Email transport accepted the reply to request #" + request.getNumber() + ".");
             if (Objects.equals(messageId, messageRepository.latestMessageId(requestId))) {
-                publishAnswer(request);
+                publishAnswer(request, messageId);
             }
         }
     }
@@ -492,10 +484,10 @@ public class SupportService {
         request.markSolved(SupportClosedBy.SUPPORT, LocalDateTime.now());
         requestRepository.flush();
         withdrawAdminNotices(request);
-        withdrawReopenedNotice(request);
+        withdrawRequesterNotice(request, REOPENED_TITLE);
         // The page promised the learner a reply and a notification. A visitor's request (often a repeat) ends quietly.
         if (waiting && request.getRequester() != null) {
-            notificationService.safeCreateNotification(request.getRequester(), closedWithoutReplyDraft(request));
+            notifyRequester(request, closedWithoutReplyDraft(request), null);
         }
         auditLogService.record(agent, "SUPPORT_REQUEST_SOLVED", target(request), null,
                 "Support marked request #" + request.getNumber() + " as solved.");
@@ -518,25 +510,29 @@ public class SupportService {
         }
         request.reopen(LocalDateTime.now());
         requestRepository.flush();
-        // An undone close must not leave the learner told that nobody will answer: the notice goes, and if the last one
-        // they read says so and they have not written since, another tells them that the request is open again. An
-        // answered request closed without one.
-        User requester = request.getRequester();
-        if (requester != null) {
-            notificationRepository.deleteUnread(List.of(requester.getId()), TARGET_TYPE, requestId, CLOSED_TITLE);
-            boolean toldItIsClosed = notificationRepository
-                    .findFirstByUserIdAndTargetTypeAndTargetIdAndTitleInOrderByIdDesc(
-                            requester.getId(), TARGET_TYPE, requestId, List.of(CLOSED_TITLE, REOPENED_TITLE))
-                    .filter(latest -> CLOSED_TITLE.equals(latest.getTitle()) && !messageRepository
-                            .existsByRequestIdAndFromSupportFalseAndCreatedAtAfter(requestId, latest.getCreatedAt()))
-                    .isPresent();
-            if (toldItIsClosed && request.getStatus() == SupportRequestStatus.OPEN) {
-                notificationService.safeCreateNotification(requester, reopenedDraft(request));
-            }
-        }
+        reconcileClosureNotice(request);
         auditLogService.record(agent, "SUPPORT_REQUEST_REOPENED", target(request), null,
                 "Support reopened request #" + request.getNumber() + ".");
         return toDetail(request);
+    }
+
+    /** Only correct a closure the learner has already read and has not followed up on. */
+    private void reconcileClosureNotice(SupportRequest request) {
+        User requester = request.getRequester();
+        if (requester == null) {
+            return;
+        }
+        Long requestId = request.getId();
+        withdrawRequesterNotice(request, CLOSED_TITLE);
+        if (request.getStatus() != SupportRequestStatus.OPEN) {
+            return;
+        }
+        notificationRepository.findFirstByUserIdAndTargetTypeAndTargetIdAndTitleInOrderByIdDesc(
+                        requester.getId(), TARGET_TYPE, requestId, List.of(CLOSED_TITLE, REOPENED_TITLE))
+                .filter(latest -> CLOSED_TITLE.equals(latest.getTitle()))
+                .filter(latest -> !messageRepository.existsByRequestIdAndFromSupportFalseAndCreatedAtAfter(
+                        requestId, latest.getCreatedAt()))
+                .ifPresent(latest -> notifyRequester(request, reopenedDraft(request), null));
     }
 
     /** A solve/reopen cycle can leave the same status and last message but invalidate an earlier Undo. */
@@ -608,15 +604,9 @@ public class SupportService {
 
     private void expireIfDue(SupportRequest request) {
         LocalDateTime now = LocalDateTime.now();
-        if (isAutoCloseDue(request, now)) {
+        if (request.isAutoCloseDue(now)) {
             request.markSolved(SupportClosedBy.AUTO, now);
         }
-    }
-
-    private static boolean isAutoCloseDue(SupportRequest request, LocalDateTime now) {
-        return request.getStatus() == SupportRequestStatus.ANSWERED
-                && request.getClosesAt() != null
-                && !request.getClosesAt().isAfter(now);
     }
 
     private int createTicket(User requester, String email, String language, SupportTopic topic,
@@ -629,10 +619,11 @@ public class SupportService {
         request.setRequesterRole(requester == null ? SupportRequesterRole.VISITOR : SupportRequesterRole.STUDENT);
         request.setTopic(topic);
         request.setSubject(subject);
-        request.setWaitingSince(LocalDateTime.now());
+        request.waitFrom(LocalDateTime.now());
         requestRepository.save(request);
         addMessage(request, requester, false, message, attachment);
-        notifyAdminsOfNewRequest(request, requester == null ? "A visitor (" + email + ")" : requester.getDisplayName());
+        String sender = requester == null ? "A visitor (" + email + ")" : requester.getDisplayName();
+        notifyAdmins(request, () -> newRequestDraft(request, sender));
         receipts.attachToSupportRequest(operationId, request);
         return request.getNumber();
     }
@@ -691,14 +682,31 @@ public class SupportService {
                 TARGET_TYPE, request.getId(), learnerPath(request));
     }
 
-    private void notifyAdminsOfNewRequest(SupportRequest request, String sender) {
-        notifyAdmins(request, () -> newRequestDraft(request, sender));
-    }
-
     private void notifyAdmins(SupportRequest request, Supplier<Notification> draft) {
         Long requestId = request.getId();
-        notificationService.notifyActiveAdmins(draft,
-                TARGET_TYPE + ":" + requestId, () -> requestRepository.findIdWithReadLock(requestId).isPresent());
+        notificationService.notifyActiveAdmins(draft, TARGET_TYPE + ":" + requestId, null,
+                () -> requestRepository.findWithReadLockById(requestId)
+                        .filter(current -> current.getStatus() == SupportRequestStatus.OPEN)
+                        // A follow-up after an answer starts a fresh wait and sends its own notice.
+                        .filter(current -> request.getWaitingSince().equals(current.getWaitingSince()))
+                        .isPresent());
+    }
+
+    private void notifyRequester(SupportRequest request, Notification notice, Long replyId) {
+        Long requestId = request.getId();
+        notificationService.safeCreateNotification(request.getRequester(), notice, () -> {
+            SupportRequest current = requestRepository.findWithReadLockById(requestId).orElse(null);
+            if (current == null) {
+                return false;
+            }
+            if (current.getUpdatedAt().equals(request.getUpdatedAt())) {
+                return true;
+            }
+            // A status change supersedes an earlier close or reopen. The latest answer still needs reading
+            // even if support closed the ticket in the meantime. Only the learner can dismiss that answer.
+            return replyId != null && current.getClosedBy() != SupportClosedBy.REQUESTER
+                    && replyId.equals(messageRepository.latestLearnerMessageId(requestId));
+        });
     }
 
     private Map<SupportRequestStatus, Long> counts(String keyword, String number) {

@@ -92,12 +92,12 @@ export function useResource<T>(loader: () => Promise<T>, immediate = true): Reso
 
 /** Keep the current snapshot stable during an edit. Coalesce invalidations until the edit or its readback ends. */
 export function useDeferredReload<T>(resource: ResourceState<T>, busy: Readonly<Ref<boolean>>) {
-  let queued = false
+  const queued = shallowRef(false)
   // An explicit readback or a new record already requests the latest data.
   watch(
     resource.pending,
     (pending) => {
-      if (pending) queued = false
+      if (pending) queued.value = false
     },
     { flush: 'sync' },
   )
@@ -106,16 +106,21 @@ export function useDeferredReload<T>(resource: ResourceState<T>, busy: Readonly<
     (editing) => {
       if (editing && resource.pending.value && resource.data.value !== null) {
         resource.replace(resource.data.value)
-        queued = true
-      } else if (!editing && queued) {
-        queued = false
-        void resource.reload()
+        queued.value = true
       }
     },
     { flush: 'sync' },
   )
+  // A route change can end an edit and load a new record in the same tick. Let that read start first.
+  watch(
+    [busy, queued],
+    ([editing, needed]) => {
+      if (needed && !editing) void resource.reload()
+    },
+    { flush: 'post' },
+  )
   return () => {
-    if (busy.value) queued = true
+    if (busy.value) queued.value = true
     else void resource.reload()
   }
 }

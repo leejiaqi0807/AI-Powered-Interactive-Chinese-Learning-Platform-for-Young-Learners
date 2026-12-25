@@ -9,6 +9,7 @@ export const INVITE_ALREADY_ACCEPTED_MESSAGE = 'This invite was already accepted
 export const INVALID_INVITE_MESSAGE = 'This invite link is invalid or has expired. Ask an admin to send a new one.'
 export const ACCOUNT_CHANGED_MESSAGE = 'This account changed. Review the latest details before changing access.'
 export const QUESTION_CHANGED_MESSAGE = 'This question changed. Reopen it before saving your edits.'
+export const REPLY_NOT_FOUND_MESSAGE = 'Reply was not found.'
 
 /** Backend messages of the ops module, translated like the rows in utils/serverMessages.ts. */
 export const OPS_MESSAGES: readonly MessageRow[] = [
@@ -145,7 +146,7 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     'Penghantaran e-mel dimatikan. Balasan anda masih dalam editor.',
     '邮件发送已关闭。回复仍保存在编辑框中。',
   ],
-  ['Reply was not found.', 'Balasan tidak ditemui.', '找不到该回复。'],
+  [REPLY_NOT_FOUND_MESSAGE, 'Balasan tidak ditemui.', '找不到该回复。'],
   [
     "This requester can't open Support. Send the reply by email.",
     'Pemohon ini tidak boleh membuka Sokongan. Hantar balasan melalui e-mel.',

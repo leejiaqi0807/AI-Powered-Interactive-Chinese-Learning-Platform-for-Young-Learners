@@ -1,7 +1,39 @@
 import { describe, expect, it } from 'vitest'
 
-import { apiFieldErrors, hasServerMessage, isNetworkError, resolveApiError } from './apiError'
+import {
+  apiErrorStatus,
+  apiFieldErrors,
+  hasServerMessage,
+  isNetworkError,
+  isWriteOutcomeUnknown,
+  resolveApiError,
+  retryAfterSeconds,
+} from './apiError'
 import { SERVER_MESSAGE } from './serverMessages'
+
+describe('request failures', () => {
+  it.each([0, NaN, 409.5, '409', {}, 600])('treats an invalid status (%s) as a missing write receipt', (status) => {
+    const failure = { response: { status } }
+    expect(apiErrorStatus(failure)).toBeNull()
+    expect(isWriteOutcomeUnknown(failure)).toBe(true)
+  })
+
+  it.each([true, '5.1', '1e12', '0x10', '9007199254740992', ['10'], { toString: null }].map((header) => ({ header })))(
+    'ignores a malformed Retry-After header ($header)',
+    ({ header }) => {
+      const failure = { response: { status: 429, headers: { 'retry-after': header } } }
+      expect(retryAfterSeconds(failure)).toBeNull()
+      expect(resolveApiError(failure)).toBe('You are doing that too often. Please wait a moment and try again.')
+    },
+  )
+
+  it.each([' 61 ', 61])('accepts a positive delay (%j) in seconds and displays whole minutes', (header) => {
+    const failure = { response: { status: 429, headers: { 'retry-after': header } } }
+    expect(retryAfterSeconds(failure)).toBe(61)
+    expect(resolveApiError(failure)).toContain('2 min.')
+    expect(isWriteOutcomeUnknown(failure)).toBe(false)
+  })
+})
 
 describe('resolveApiError', () => {
   it('uses sanitized backend messages before generic fallbacks', () => {
@@ -152,5 +184,6 @@ describe('apiFieldErrors', () => {
     expect(apiFieldErrors(null)).toEqual({})
     expect(apiFieldErrors({ response: { status: 409, data: { message: 'Changed.' } } })).toEqual({})
     expect(apiFieldErrors({ response: { data: { fieldErrors: 'nope' } } })).toEqual({})
+    expect(apiFieldErrors({ response: { data: { fieldErrors: [['Not a field.']] } } })).toEqual({})
   })
 })

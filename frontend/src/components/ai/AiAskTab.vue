@@ -137,7 +137,7 @@
             <IconGlyph name="stop" :size="16" />
             {{ t('aiHelper.stop') }}
           </button>
-          <button v-else class="btn btn-primary" type="submit" :disabled="Boolean(blocked) || !question.trim()">
+          <button v-else class="btn btn-primary" type="submit" :disabled="Boolean(blocked) || !aiInputText(question)">
             {{ t('aiHelper.send') }}
             <IconGlyph name="send" :size="16" />
           </button>
@@ -195,7 +195,7 @@ import { appLocale } from '@/plugins/i18n'
 import { AI_QUESTION_LIMIT } from '@/types/ai'
 import { hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { redactAndTruncate } from '@/utils/personalDataRedactor'
+import { aiInputText, redactAndTruncate } from '@/utils/personalDataRedactor'
 import { isImeComposing } from '@/utils/questionShortcut'
 import { serverMessageOr } from '@/utils/serverMessages'
 
@@ -203,7 +203,7 @@ import AiChatHistory from './AiChatHistory.vue'
 import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiResultLabel from './AiResultLabel.vue'
-import type { AiBlockedReason } from './aiHelper'
+import { notifyAiUsed, type AiBlockedReason } from './aiHelper'
 import '@/styles/ai-ask.css'
 
 /**
@@ -238,7 +238,7 @@ const STARTERS = [
 ] as const
 const { t } = useLocalMessages({ aiHelper: aiAskBundle })
 const baseId = useId()
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, captureSession } = useStaleGuard()
 
 const question = ref(redactAndTruncate(props.initialQuestion ?? '', AI_QUESTION_LIMIT))
 const input = ref<HTMLTextAreaElement | null>(null)
@@ -336,12 +336,12 @@ function showLatest(): void {
 watch(() => [exchanges.value.length, exchanges.value.at(-1)?.answer, asking.value], scrollToEnd, { flush: 'post' })
 
 async function ask(text: string): Promise<void> {
-  const message = text.trim()
+  const message = aiInputText(text)
   if (!message || asking.value || props.blocked) return
   const hadPromptFocus = Boolean(
     composer.value?.contains(document.activeElement) || thread.value?.contains(document.activeElement),
   )
-  const isStale = guardRequest()
+  const { session, isStale } = captureSession()
   following.value = true
   failure.value = null
   // A sample sends its own question. Keep any different draft in the composer.
@@ -376,36 +376,33 @@ async function ask(text: string): Promise<void> {
     current.answer = reply.aiResponse
     current.messageId = reply.chatMessageId ?? null
     if (reply.sessionId) sessionId = reply.sessionId
-    // Not answered: the question is back in the box, to send again or to reword.
-    if (current.status === 'problem' && !question.value) question.value = message
   } catch (reason) {
-    if (isCurrentRequest()) {
-      // Another tab cleared this conversation. Keep the draft for a deliberate retry without the stale context.
-      if (sessionEnded(reason)) {
-        sessionId = undefined
-        exchanges.value = []
-      }
-      failure.value = { reason }
+    if (!isCurrentRequest()) return
+    // Another tab cleared this conversation. Retry without its stale context.
+    if (sessionEnded(reason)) {
+      sessionId = undefined
+      exchanges.value = []
     }
+    failure.value = { reason }
   } finally {
     stream = null
-    // Only one request can append at a time. A stopped partial answer remains readable.
+    const active = !isStale()
+    // Keep a deliberately stopped partial answer. Drop an unfinished exchange on any other failure.
     if (current.status === 'pending') {
-      if (!isStale() && controller.signal.aborted && current.answer.trim()) current.status = 'stopped'
-      else {
-        exchanges.value.pop()
-        if (!isStale() && !question.value) question.value = message
-      }
+      if (active && controller.signal.aborted && current.answer.trim()) current.status = 'stopped'
+      else if (exchanges.value.at(-1) === current) exchanges.value.pop()
     }
-    if (!isStale()) {
-      if (requestStarted) emit('used')
-      if (hadPromptFocus) {
-        void restoreFocusIfDropped(
-          () => input.value,
-          () => !isStale() && activeOnScreen && !props.blocked,
-          { preventScroll: true },
-        )
-      }
+    // Restore an unanswered question unless a newer draft or linked question took its place.
+    if (active && !question.value && (current.status === 'pending' || current.status === 'problem')) {
+      question.value = message
+    }
+    if (requestStarted) notifyAiUsed(session, active, emit)
+    if (hadPromptFocus) {
+      void restoreFocusIfDropped(
+        () => input.value,
+        () => !isStale() && activeOnScreen && !props.blocked,
+        { preventScroll: true },
+      )
     }
   }
 }

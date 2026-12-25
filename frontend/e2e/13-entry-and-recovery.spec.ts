@@ -1,5 +1,6 @@
+import type { SupportRequestCreated } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { CONNECTION_RESET, expect, signIn, signOut, test } from './support'
+import { CONNECTION_RESET, expect, resultOf, signIn, signOut, test } from './support'
 
 test('workspace and section shortcuts and old bookmarks open the intended destination', async ({ page }) => {
   await signIn(page, E2E_ACCOUNTS.student)
@@ -33,8 +34,7 @@ test('a visitor recovers the same request number after losing the response while
   const numbers: number[] = []
   await page.route('**/api/v1/public/support', async (route) => {
     const response = await route.fetch()
-    expect(response.status()).toBe(200)
-    numbers.push((await response.json()).data.number)
+    numbers.push((await resultOf<SupportRequestCreated>(response)).number)
     if (numbers.length === 1) await route.abort('connectionreset')
     else await route.fulfill({ response })
   })

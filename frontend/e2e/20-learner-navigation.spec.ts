@@ -1,5 +1,6 @@
+import type { AiHelperStatus } from '../src/types/ai'
 import { signInAmira } from './studentSupport'
-import { expect, registerStudent, test } from './support'
+import { expect, numberIn, registerStudent, requiredAttribute, requireFixture, test, vary } from './support'
 
 test('a temporary session rate limit preserves the signed-in learner and the exact protected link', async ({
   page,
@@ -28,22 +29,20 @@ test('a historical wrong answer carries its question into Ask without submitting
   await expect(page.locator('.quiz-review-item').first()).toBeVisible()
   // The demo runs without an AI provider. Nothing leads to a question box that is closed.
   await expect(page.locator('.quiz-review-ask')).toHaveCount(0)
-  await page.route('**/api/v1/ai/status', async (route) => {
-    const response = await route.fetch()
-    const body = await response.json()
-    body.data.features.CHAT_TUTOR = true
-    await route.fulfill({ response, json: body })
-  })
+  await vary<AiHelperStatus>(page, 'ai/status', ({ features }) => ({
+    features: { ...features, CHAT_TUTOR: true },
+  }))
   await page.reload()
   const ask = page.locator('.quiz-review-ask').first()
-  const prompt = new URL((await ask.getAttribute('href'))!, page.url()).searchParams.get('q')
+  const link = new URL(await requiredAttribute(ask, 'href'), page.url())
+  const prompt = requireFixture(link.searchParams.get('q'), 'review question in Ask link')
   expect(prompt).toBeTruthy()
   let sent = false
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().includes('/api/v1/ai/')) sent = true
   })
   await ask.click()
-  await expect(page.locator('.ai-ask-bar textarea')).toHaveValue(prompt!)
+  await expect(page.locator('.ai-ask-bar textarea')).toHaveValue(prompt)
   expect(sent).toBe(false)
 })
 
@@ -100,7 +99,7 @@ test('empty Revision leads through all flashcard sets to the next practice type 
     expect(seen.has(title), title).toBe(false)
     seen.add(title)
     const counter = page.getByText(/^Card 1 of \d+$/)
-    const count = Number((await counter.innerText()).split(' ').at(-1))
+    const count = await numberIn(counter.innerText(), /of (\d+)$/)
     expect(count).toBeGreaterThan(0)
     for (let card = 1; card <= count; card++) {
       await expect(page.getByText('Card ' + card + ' of ' + count, { exact: true })).toBeVisible()
@@ -114,9 +113,9 @@ test('empty Revision leads through all flashcard sets to the next practice type 
       break
     }
     const link = page.getByTestId('next-set')
-    const next = await link.getAttribute('href')
+    const next = await requiredAttribute(link, 'href')
     await link.click()
-    await expect(page).toHaveURL(next!)
+    await expect(page).toHaveURL(next)
     await expect(page.getByTestId('set-done')).toBeHidden()
   }
   expect(seen.size).toBeGreaterThan(1)

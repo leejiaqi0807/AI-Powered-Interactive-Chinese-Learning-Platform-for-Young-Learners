@@ -163,7 +163,7 @@ final class HintBuilder {
                 return !syllables.isEmpty() && firstSound(syllables.getFirst()).equals(clue.text());
             });
             case "FIRST_LETTER" -> wrong.stream().map(HintBuilder::firstLetter).allMatch(
-                    letter -> letter != null && letter.words().equals(firstLetter(answer.text()).words()));
+                    letter -> letter != null && letter.words().equals(clue.words()));
             default -> false;
         };
     }
@@ -313,11 +313,11 @@ final class HintBuilder {
         }
         // The player disables tiles by text. Keep spare copies, spellings and other wordings accepted by the grader.
         Set<String> required = answer.stream().map(LearnAnswers::normalize).collect(Collectors.toSet());
-        List<String> accepted = LearnAnswers.translations(item.type(), item.answer());
-        List<String> extra = item.tiles().stream()
-                .filter(tile -> !required.contains(LearnAnswers.normalize(tile))
-                        && accepted.stream().noneMatch(sentence -> sentence.contains(LearnAnswers.normalize(tile))))
-                .distinct().toList();
+        List<String> accepted = LearnAnswers.sentenceKeys(item.type(), item.answer());
+        List<String> extra = item.tiles().stream().distinct().filter(tile -> {
+            String word = LearnAnswers.normalize(tile);
+            return !required.contains(word) && accepted.stream().noneMatch(sentence -> sentence.contains(word));
+        }).toList();
         List<Step> rungs = new ArrayList<>();
         rungs.add(new Step("FIRST_TILE", List.of(answer.get(0)), List.of(), null, null, List.of()));
         if (!extra.isEmpty()) {

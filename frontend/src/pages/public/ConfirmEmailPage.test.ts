@@ -2,15 +2,17 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { reactive } from 'vue'
 
+import type { accountOpsApi } from '@/api/ops'
+import type { authApi } from '@/api/services'
 import type { UserRole } from '@/types/api'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, deferred } from '@/test/helpers'
 
 const mocks = vi.hoisted(() => ({
-  confirmEmail: vi.fn(),
-  confirmSignup: vi.fn(),
-  resend: vi.fn(),
+  confirmEmail: vi.fn<typeof authApi.confirmEmail>(),
+  confirmSignup: vi.fn<typeof authApi.confirmSignupEmail>(),
+  resend: vi.fn<typeof accountOpsApi.resendEmailConfirmation>(),
   clearSessionInAllTabs: vi.fn(),
   hasLiveSession: vi.fn(),
   logout: vi.fn(),
@@ -185,7 +187,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(mocks.confirmEmail).not.toHaveBeenCalled()
     // The page takes the token out of its address: a reload after a successful change comes back like this.
     expect(wrapper.get('h1').text()).toBe('Confirm your new email')
-    expect(wrapper.text()).toContain('If you have already opened it, sign in with your new address.')
+    expect(wrapper.text()).toContain('If your email has already changed, sign in with your new address.')
     expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('Open the confirmation link')
     expect(wrapper.get('a').attributes('href')).toBe('/auth')
 
@@ -221,14 +223,16 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
 
     expect(wrapper.get('[data-testid="confirm-email-error"]').text()).toContain('expired')
     expect(wrapper.text()).toContain(
-      'If you have already opened it, your email is confirmed. Otherwise, sign in: Home shows a notice where you can send a new link.',
+      'Sign in and open Home. If your email still needs confirmation, request a new link there.',
     )
+    expect(wrapper.text()).not.toContain('your email is confirmed')
     expect(wrapper.get('a').attributes('href')).toBe('/auth')
     expect(wrapper.find('[data-testid="confirm-email-send"]').exists()).toBe(false)
   })
 
   describe('for a signed-in learner whose sign-up link failed', () => {
     const SEND = '[data-testid="confirm-email-send"]'
+    const sent = { email: 'mei@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
 
     beforeEach(() => {
       mocks.route.query = { token: 'old-token', kind: 'signup' }
@@ -241,16 +245,13 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     })
 
     it('sends a new link from this page, since Home comes only after the plan setup', async () => {
-      const sent = { email: 'mei@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
       mocks.resend
         .mockRejectedValueOnce(
           apiStatusError(429, 'We just sent a link. Please wait a minute before asking for another one.'),
         )
         .mockResolvedValueOnce(sent)
       const wrapper = await mountPage()
-      expect(wrapper.text()).toContain(
-        'If you have already opened it, your email is confirmed. Otherwise, you can send a new link here.',
-      )
+      expect(wrapper.text()).toContain('You can request a new link for the account signed in here.')
       expect(wrapper.get('a').attributes('href')).toBe('/student/home')
 
       await wrapper.get(SEND).trigger('click')
@@ -265,6 +266,22 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
       )
     })
 
+    it('stops offering a new link when delivery turns out to be paused', async () => {
+      mocks.resend.mockResolvedValue({
+        email: 'mei@example.com',
+        confirmed: false,
+        deliveryAvailable: false,
+        linkOpen: false,
+      })
+      const wrapper = await mountPage()
+      await wrapper.get(SEND).trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="confirm-email-sent"]').text()).toContain('currently unavailable')
+      expect(wrapper.find(SEND).exists()).toBe(false)
+      expect(wrapper.text()).not.toMatch(/new link|your email is confirmed/)
+    })
+
     it('says so when that address turns out to be confirmed already', async () => {
       mocks.resend.mockRejectedValue(apiStatusError(400, 'Your email address is already confirmed.'))
       const wrapper = await mountPage()
@@ -277,15 +294,28 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
       expect(wrapper.get('a').attributes('href')).toBe('/student/home')
     })
 
+    it('clears a previous link request when a different student signs in', async () => {
+      mocks.resend.mockResolvedValueOnce(sent)
+      const wrapper = await mountPage()
+      await wrapper.get(SEND).trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('mei@example.com')
+
+      authStore.currentUser = { email: 'lin@example.com' }
+      await wrapper.vm.$nextTick()
+      expect(wrapper.text()).not.toContain('mei@example.com')
+      expect(wrapper.get(SEND).attributes('disabled')).toBeUndefined()
+    })
+
     it('keeps the answer to the account that asked', async () => {
-      const answer = deferred()
+      const answer = deferred<typeof sent>()
       mocks.resend.mockReturnValueOnce(answer.promise)
       onTestFinished(() => setAccessToken(null))
       const wrapper = await mountPage()
       await wrapper.get(SEND).trigger('click')
 
       setAccessToken('another-account')
-      answer.resolve({ email: 'mei@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true })
+      answer.resolve(sent)
       await flushPromises()
 
       expect(wrapper.find('[data-testid="confirm-email-sent"]').exists()).toBe(false)
@@ -372,7 +402,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
 
     const wrapper = await mountPage()
 
-    expect(wrapper.text()).toContain('Otherwise, sign in: Home shows a notice where you can send a new link.')
+    expect(wrapper.text()).toContain('Sign in and open Home.')
     expect(wrapper.find('a').exists()).toBe(false)
     await wrapper.get('[data-testid="confirm-email-switch-account"]').trigger('click')
     await flushPromises()

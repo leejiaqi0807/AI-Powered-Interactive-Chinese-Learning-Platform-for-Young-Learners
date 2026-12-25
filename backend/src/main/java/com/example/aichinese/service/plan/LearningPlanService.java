@@ -229,21 +229,50 @@ public class LearningPlanService {
             // current read: a plain read uses the snapshot taken before the account lock, which may predate the draft.
             LearningPlan plan = lockedDraft(studentId).orElseThrow();
             if (plan.getStartsOn().isBefore(today)) {
-                plan.setStartsOn(today);
-                if (plan.getDeadline() != null) {
-                    PlanComposer.Schedule rescheduled = PlanComposer.schedule(
-                            plan.getContentWeeks(),
-                            PlanComposer.weeksToDeadline(today, plan.getDeadline()),
-                            plan.getMilestoneWeek() != null);
-                    plan.setTotalWeeks(rescheduled.totalWeeks());
-                    plan.setMilestoneWeek(rescheduled.milestoneWeek());
-                }
+                rescheduleDraft(plan, today);
             }
             plan.setConfirmed(true);
             plan.setActive(true);
             return plan.getId();
         });
         return planView(currentUser, started);
+    }
+
+    /** Shift only the timing. Starting a draft keeps its steps, class choices and AI advice. */
+    private void rescheduleDraft(LearningPlan plan, LocalDate today) {
+        plan.setStartsOn(today);
+        if (plan.getDeadline() == null) {
+            return;
+        }
+        updateStepWeeks(plan);
+        PlanComposer.Schedule schedule = PlanComposer.schedule(plan.getContentWeeks(),
+                PlanComposer.weeksToDeadline(today, plan.getDeadline()), plan.getMilestoneWeek() != null);
+        plan.setTotalWeeks(schedule.totalWeeks());
+        plan.setMilestoneWeek(schedule.milestoneWeek());
+    }
+
+    private void updateStepWeeks(LearningPlan plan) {
+        var steps = stepRepository.findByPlanIdOrderByPositionAsc(plan.getId());
+        var units = planCatalogue.publishedUnits(plan.getStudent().getId());
+        // Keep the original duration if a withdrawn unit's study time is no longer available.
+        if (steps.stream().anyMatch(step -> step.getStepKind() == PlanStepKind.LEARN_UNIT
+                && !units.containsKey(step.getRefId()))) {
+            return;
+        }
+        var calendar = new PlanComposer.StudyCalendar(plan.getPace(), plan.getStartsOn(), plan.getDeadline());
+        int startWeek = 1;
+        for (LearningPlanStep step : steps) {
+            if (step.getStepKind() == PlanStepKind.LEARN_UNIT) {
+                var weeks = calendar.addUnit(units.get(step.getRefId()), step.isQuickReview());
+                startWeek = weeks.from();
+                step.setWeekTo(weeks.to());
+            }
+            // Classes start with the preceding unit and run until the end of the content.
+            step.setWeekFrom(startWeek);
+        }
+        plan.setContentWeeks(calendar.contentWeeks());
+        steps.stream().filter(step -> step.getStepKind() == PlanStepKind.CLASS)
+                .forEach(step -> step.setWeekTo(plan.getContentWeeks()));
     }
 
     /**
@@ -288,8 +317,7 @@ public class LearningPlanService {
 
         record RetakeSnapshot(
                 PlanSnapshot expected,
-                LevelCheckService.Placement result,
-                MandarinLevel level,
+                PlanComposer.Placement placement,
                 ComposeInputs rebuildInputs) {
         }
         Instant now = clock.now();
@@ -307,21 +335,21 @@ public class LearningPlanService {
             PlanComposer.Placement placement = placementOf(current.getSelfLevel(), result);
             boolean samePlacement = placement.level() == current.getPlacedLevel()
                     && placement.reviewsUnitOne() == expected.placement().reviewsUnitOne();
-            if (result.answeredCount() == 0 || samePlacement) {
-                return new RetakeSnapshot(expected, result, current.getPlacedLevel(), null);
+            if (placement.answered() == 0 || samePlacement) {
+                return new RetakeSnapshot(expected, placement, null);
             }
             PlanComposer.Goal effectiveGoal = PlanCodec.goal(current).startingOn(today);
             PlanCatalogue.Catalogue catalogue = planCatalogue.forNewPlan(student);
             PlanComposer.Candidates candidates = PlanComposer.candidates(effectiveGoal, placement, catalogue);
             // From the new level on there is no lesson to plan: the path the learner is on, or has finished, stays.
             if (candidates.units().isEmpty()) {
-                return new RetakeSnapshot(expected, result, placement.level(), null);
+                return new RetakeSnapshot(expected, placement, null);
             }
             ComposeInputs rebuildInputs = new ComposeInputs(
                     user, expected, null, effectiveGoal, placement, checkedAt, candidates, today);
-            return new RetakeSnapshot(expected, result, placement.level(), rebuildInputs);
+            return new RetakeSnapshot(expected, placement, rebuildInputs);
         });
-        if (snapshot.result().answeredCount() == 0) {
+        if (snapshot.placement().answered() == 0) {
             // No published question, so nothing was asked: the plan and its earlier check stay as they are, skills too.
             return retakeResult(currentUser, snapshot.expected().id(), snapshot.expected().id());
         }
@@ -331,14 +359,10 @@ public class LearningPlanService {
         } else {
             applied = saveSubmission(currentUser, submission, locked -> {
                 LearningPlan plan = lockUnchangedPlan(locked, snapshot.expected());
-                plan.setPlacedLevel(snapshot.level());
-                if (plan.getTargetLevel().compareTo(snapshot.level()) < 0) {
-                    plan.setTargetLevel(snapshot.level());
+                applyPlacement(plan, snapshot.placement(), checkedAt);
+                if (plan.getTargetLevel().compareTo(plan.getPlacedLevel()) < 0) {
+                    plan.setTargetLevel(plan.getPlacedLevel());
                 }
-                plan.setKnownSkills(PlanCodec.names(snapshot.result().knownSkills()));
-                plan.setNewSkills(PlanCodec.names(snapshot.result().newSkills()));
-                plan.setLevelCheckedAt(checkedAt);
-                plan.setLevelCheckAnswered(snapshot.result().answeredCount());
                 return plan;
             });
         }
@@ -463,12 +487,13 @@ public class LearningPlanService {
                 validateDeadline(effectiveGoal.deadline(), saveToday);
             }
         }
-        PlanComposer.Composed saveComposed = PlanComposer.compose(
+        PlanComposer.Composed composed = PlanComposer.compose(
                 effectiveGoal, inputs.placement(), inputs.candidates(), aiDraft, saveToday);
         LearningPlan rebuilt = current != null ? current : edited;
         Long pick = change != Change.BUILD && rebuilt != null ? rebuilt.getPickedClassId() : null;
-        return save(locked, effectiveGoal, inputs.placement(), saveComposed, aiDraft, saveToday,
-                inputs.checkedAt(), clock.serverTimeAt(saveInstant), inputs.expectedSetup() != null, pick);
+        LearningPlan plan = newVersion(locked, inputs.expectedSetup() != null, effectiveGoal, saveToday,
+                clock.serverTimeAt(saveInstant));
+        return save(plan, inputs.placement(), inputs.checkedAt(), composed, aiDraft, pick);
     }
 
     /**
@@ -487,27 +512,16 @@ public class LearningPlanService {
         PlanComposer.Goal goal = seeded.startingOn(startsOn);
         PlanComposer.Candidates candidates = PlanComposer.candidates(goal, placement, planCatalogue.forNewPlan(student));
         PlanComposer.Composed composed = PlanComposer.compose(goal, placement, candidates, draft, startsOn);
-        StudentProfile locked = accessService.lockProfile(student);
-        save(locked, goal, placement, composed, draft, startsOn, placement.checked() ? builtAt : null, builtAt, false,
-                null);
+        LearningPlan plan = newVersion(accessService.lockProfile(student), false, goal, startsOn, builtAt);
+        save(plan, placement, placement.checked() ? builtAt : null, composed, draft, null);
     }
 
     /**
      * Caller holds the student row lock; public writes also hold and validate the account. Any earlier draft goes; a
-     * draft leaves the learner's plan and setup state as they are, a plan replaces the active version. A picked class
-     * stays picked while the new version still has it.
+     * draft leaves the learner's plan and setup state as they are, a plan replaces the active version.
      */
-    private LearningPlan save(
-            StudentProfile student,
-            PlanComposer.Goal goal,
-            PlanComposer.Placement placement,
-            PlanComposer.Composed composed,
-            Optional<PlanComposer.AiDraft> aiDraft,
-            LocalDate startsOn,
-            LocalDateTime checkedAt,
-            LocalDateTime builtAt,
-            boolean draft,
-            Long pickedClassId) {
+    private LearningPlan newVersion(StudentProfile student, boolean draft, PlanComposer.Goal goal,
+            LocalDate startsOn, LocalDateTime builtAt) {
         Long studentId = student.getId();
         if (!draft) {
             // Update before the flushing bulk writes clear the persistence context so no second write-locked reload is needed.
@@ -523,6 +537,9 @@ public class LearningPlanService {
         plan.setVersion(version);
         plan.setActive(!draft);
         plan.setConfirmed(!draft);
+        plan.setStartsOn(startsOn);
+        plan.setCreatedAt(builtAt);
+        plan.setUpdatedAt(builtAt);
         plan.setReason(goal.reason());
         plan.setReasonText(goal.reasonText());
         plan.setGoalPicks(PlanCodec.names(goal.picks()));
@@ -530,16 +547,14 @@ public class LearningPlanService {
         plan.setDeadline(goal.deadline());
         plan.setPace(goal.pace());
         plan.setFocusSkills(PlanCodec.names(goal.focus()));
+        return plan;
+    }
+
+    private LearningPlan save(LearningPlan plan, PlanComposer.Placement placement, LocalDateTime checkedAt,
+            PlanComposer.Composed composed, Optional<PlanComposer.AiDraft> aiDraft, Long pickedClassId) {
         plan.setSelfLevel(placement.selfLevel());
-        plan.setPlacedLevel(placement.level());
         plan.setPathStartLevel(placement.pathStartLevel());
-        plan.setHeadStart(placement.headStart());
-        plan.setKnownSkills(PlanCodec.names(placement.knownSkills()));
-        plan.setNewSkills(PlanCodec.names(placement.newSkills()));
-        plan.setLevelCheckedAt(checkedAt);
-        plan.setCreatedAt(builtAt);
-        plan.setUpdatedAt(builtAt);
-        plan.setLevelCheckAnswered(placement.answered());
+        applyPlacement(plan, placement, checkedAt);
         plan.setTargetLevel(composed.targetLevel());
         plan.setAiAssisted(aiDraft.isPresent());
         aiDraft.ifPresent(found -> {
@@ -550,7 +565,6 @@ public class LearningPlanService {
             plan.setMilestoneText(composed.ambitious() ? found.milestone() : null);
         });
         plan.setMilestoneWeek(composed.milestoneWeek());
-        plan.setStartsOn(startsOn);
         plan.setTotalWeeks(composed.totalWeeks());
         plan.setContentWeeks(composed.contentWeeks());
         boolean pickStays = pickedClassId != null && composed.steps().stream()
@@ -559,6 +573,16 @@ public class LearningPlanService {
         LearningPlan saved = planRepository.save(plan);
         saveSteps(saved, composed.steps());
         return saved;
+    }
+
+    /** An in-place retake updates the assessment while preserving the original path and self-selection. */
+    private static void applyPlacement(LearningPlan plan, PlanComposer.Placement placement, LocalDateTime checkedAt) {
+        plan.setPlacedLevel(placement.level());
+        plan.setHeadStart(placement.headStart());
+        plan.setKnownSkills(PlanCodec.names(placement.knownSkills()));
+        plan.setNewSkills(PlanCodec.names(placement.newSkills()));
+        plan.setLevelCheckedAt(checkedAt);
+        plan.setLevelCheckAnswered(placement.answered());
     }
 
     /** Removes the student's plans that were built but never started, with their steps. */
@@ -674,12 +698,12 @@ public class LearningPlanService {
         if (input.skipped()) {
             MandarinLevel selected = input.selfLevel().selectedLevel();
             if (selected == null || !input.answers().isEmpty() || input.runToken() != null) {
-                throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
+                throw new ResponseStatusException(BAD_REQUEST, LevelCheckService.FINISH_FIRST_MESSAGE);
             }
             return new PlanComposer.Placement(input.selfLevel(), selected, List.of(), List.of(), 0, false);
         }
         if (input.selfLevel().selectedLevel() != null || input.answers().isEmpty()) {
-            throw new ResponseStatusException(BAD_REQUEST, "Finish the level check first.");
+            throw new ResponseStatusException(BAD_REQUEST, LevelCheckService.FINISH_FIRST_MESSAGE);
         }
         return placementOf(input.selfLevel(),
                 levelCheckService.evaluate(studentId, input.selfLevel().checkStart(), input.answers(), input.runToken()));

@@ -1,5 +1,15 @@
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
-import { CONFLICT, CONNECTION_RESET, expect, registerStudent, signIn, signOut, submitSignIn, test } from './support'
+import {
+  CONFLICT,
+  CONNECTION_RESET,
+  expect,
+  registerStudent,
+  resultOf,
+  signIn,
+  signOut,
+  submitSignIn,
+  test,
+} from './support'
 
 test('joining from the public catalogue preserves the chosen class and the registration form across policy tabs', async ({
   page,
@@ -73,8 +83,7 @@ test('a lost join response from a locked lesson recovers the membership without 
   await page.goto(lesson)
   let joins = 0
   await page.route('**/api/v1/students/classes/1/join*', async (route) => {
-    const response = await route.fetch()
-    expect(response.ok()).toBe(true)
+    await resultOf(route.fetch())
     joins++
     await route.abort('connectionreset')
   })

@@ -18,15 +18,15 @@ class AiProviderConfigTests {
 
     @Test
     void defaultProviderUsesOpenAiResponsesClient() {
-        assertThat(AiProtocol.forProvider(new AiProperties().getProvider())).isInstanceOf(OpenAiResponses.class);
-        assertThat(AiProtocol.forProvider("openai")).isInstanceOf(OpenAiResponses.class);
-        assertThat(AiProtocol.forProvider("unknown-provider")).isNull();
-        assertThat(AiProtocol.forProvider(null)).isNull();
+        assertThat(AiProviderClient.protocolFor(new AiProperties().getProvider())).isInstanceOf(OpenAiResponses.class);
+        assertThat(AiProviderClient.protocolFor("openai")).isInstanceOf(OpenAiResponses.class);
+        assertThat(AiProviderClient.protocolFor("unknown-provider")).isNull();
+        assertThat(AiProviderClient.protocolFor(null)).isNull();
     }
 
     @Test
     void anthropicProviderUsesClaudeClientWithItsOwnEndpointAndReadsPhotos() {
-        assertThat(AiProtocol.forProvider("anthropic")).isInstanceOf(AnthropicMessages.class);
+        assertThat(AiProviderClient.protocolFor("anthropic")).isInstanceOf(AnthropicMessages.class);
 
         AiProperties properties = new AiProperties();
         properties.setProvider(" Anthropic ");
@@ -58,8 +58,8 @@ class AiProviderConfigTests {
 
     @Test
     void alternativeProvidersUseOpenAiCompatibleClient() {
-        assertThat(AiProtocol.forProvider("deepseek")).isInstanceOf(ChatCompletions.class);
-        assertThat(AiProtocol.forProvider("openai-compatible")).isInstanceOf(ChatCompletions.class);
+        assertThat(AiProviderClient.protocolFor("deepseek")).isInstanceOf(ChatCompletions.class);
+        assertThat(AiProviderClient.protocolFor("openai-compatible")).isInstanceOf(ChatCompletions.class);
     }
 
     @Test

@@ -78,23 +78,20 @@ export const aiSafetyMessages = {
 
 /** Normalizes a stored notice for admin editing: a blank value maps to the English platform default. */
 export function normalizeEditableAiNotice(serverText: string | null | undefined): string {
-  const text = serverText?.trim()
-  return text || aiSafetyMessages.en.disclaimer
+  return serverText?.trim() || aiSafetyMessages.en.disclaimer
 }
 
 /**
- * The AI notice as a reader sees it (the rule of the Responsible AI page): an admin's own wording as written; the
- * platform default, which the server stores and sends in English (PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT,
- * the same words as `aiSafety.disclaimer` in `en`), or no text at all, as
- * `aiSafety.disclaimer` in the reader's language. `translate` is the page's `t`, with this bundle registered as
- * `aiSafety`.
+ * The server sends its default in English (PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT).
+ * Translate that default for readers and keep the admin's custom wording in its original language.
  */
 export function shownAiNotice(serverText: string | null | undefined, translate: (key: string) => string): string {
   const text = normalizeEditableAiNotice(serverText)
   return text === aiSafetyMessages.en.disclaimer ? translate('aiSafety.disclaimer') : text
 }
 
-/** Full i18n key (bundle registered as `aiSafety`) for every report reason the backend accepts. */
+type AiSafetyKey = `aiSafety.${keyof typeof aiSafetyMessages.en}`
+
 const AI_REPORT_REASON_KEYS = {
   INCORRECT_CONTENT: 'aiSafety.reasonIncorrect',
   UNCLEAR_EXPLANATION: 'aiSafety.reasonUnclear',
@@ -102,17 +99,14 @@ const AI_REPORT_REASON_KEYS = {
   SCORE_SEEMS_WRONG: 'aiSafety.reasonScore',
   DOES_NOT_MATCH_INPUT: 'aiSafety.reasonMismatch',
   OTHER: 'aiSafety.reasonOther',
-} as const satisfies Record<AiResponseReportReason, `aiSafety.${keyof (typeof aiSafetyMessages)['en']}`>
+} as const satisfies Record<AiResponseReportReason, AiSafetyKey>
 
-export function reportReasonKey(
-  reason: AiResponseReportReason,
-): (typeof AI_REPORT_REASON_KEYS)[AiResponseReportReason] {
+export function reportReasonKey(reason: AiResponseReportReason) {
   return AI_REPORT_REASON_KEYS[reason] ?? AI_REPORT_REASON_KEYS.OTHER
 }
 
-/** Full i18n key (bundle registered as `aiSafety`) for every report review status. */
 export const AI_REPORT_STATUS_KEYS = {
   PENDING_REVIEW: 'aiSafety.reportOpen',
   RESOLVED: 'aiSafety.reportResolved',
   DISMISSED: 'aiSafety.reportDismissed',
-} as const satisfies Record<AiResponseReportStatus, `aiSafety.${keyof (typeof aiSafetyMessages)['en']}`>
+} as const satisfies Record<AiResponseReportStatus, AiSafetyKey>

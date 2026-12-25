@@ -66,13 +66,14 @@ public class ClassCatalogueService {
         List<LearningModule> units = content.units(coursePackage);
         Map<Long, List<Lesson>> lessonsByUnit = content.lessonsByUnit(units);
         List<ClassResponses.UnitPreview> result = new ArrayList<>();
-        for (LearningModule unit : units) {
+        for (int index = 0; index < units.size(); index++) {
+            LearningModule unit = units.get(index);
             List<ClassResponses.LessonPreview> lessons = lessonsByUnit.getOrDefault(unit.getId(), List.of()).stream()
                     .filter(ClassContentSupport::isLessonLive)
                     .map(lesson -> new ClassResponses.LessonPreview(lesson.getId(), lesson.getTitle()))
                     .toList();
             if (!lessons.isEmpty()) {
-                result.add(new ClassResponses.UnitPreview(unit.getId(), units.indexOf(unit) + 1, unit.getTitle(), lessons));
+                result.add(new ClassResponses.UnitPreview(unit.getId(), index + 1, unit.getTitle(), lessons));
             }
         }
         if (result.isEmpty()) {

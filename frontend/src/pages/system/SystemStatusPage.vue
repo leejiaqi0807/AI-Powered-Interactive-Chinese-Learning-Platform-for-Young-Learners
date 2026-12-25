@@ -11,7 +11,7 @@
       <p class="system-copy" data-testid="system-copy">{{ t(texts.copy) }}</p>
 
       <div ref="actionsRef" class="btn-group">
-        <template v-if="kind === 'not-found'">
+        <template v-if="notFound">
           <RouterLink class="btn btn-primary btn-lg" :to="homeRoute" data-testid="system-home">
             {{ homeLabel }}
           </RouterLink>
@@ -109,13 +109,13 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
 import AppBrand from '@/components/layout/AppBrand.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { useRequestFailure } from '@/composables/useResource'
 import { systemMessages } from '@/plugins/systemMessages'
 import { useAuthStore } from '@/stores/auth'
 import { needsAccount, normalizeAppRoute, signedInDestination } from '@/utils/appRoute'
-import { isWriteOutcomeUnknown } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { firstQueryText } from '@/utils/routeQuery'
 import { defaultRouteForRole } from '@/utils/role'
@@ -162,8 +162,11 @@ const lockedClassId = computed(() => {
 const classRoute = computed<RouteLocationRaw | null>(() =>
   lockedClassId.value ? { name: 'student-class', params: { classId: lockedClassId.value } } : null,
 )
+const { failure: actionFailure, error: actionError, errorStatus } = useRequestFailure()
+const notFound = computed(() => props.kind === 'not-found' || (classRoute.value !== null && errorStatus.value === 404))
 const joinedLessonHref = ref<string | null>(null)
 const texts = computed(() => {
+  if (notFound.value) return TEXTS['not-found']
   if (joinedLessonHref.value) return { title: 'system.joinedTitle', copy: 'system.openLessonAgain' }
   if (props.kind === 'maintenance' && refusedPath.value && route.query.reason !== 'unavailable') {
     return { title: 'system.sessionCheckTitle', copy: 'system.sessionCheckCopy' }
@@ -185,7 +188,6 @@ const signInRoute = computed<RouteLocationRaw>(() =>
 
 const busy = ref(false)
 const actionsRef = ref<HTMLElement | null>(null)
-const { failure: actionFailure, error: actionError } = useRequestFailure()
 const checkingMembership = ref(false)
 const joinLabel = computed(() => {
   if (checkingMembership.value) return t(busy.value ? 'system.checking' : 'common.retry')
@@ -243,7 +245,27 @@ async function useAnotherAccount(): Promise<void> {
   await restoreActionFocus(started)
 }
 
-/** "Join class": joins the refused lesson's class and opens the lesson; a refusal (an archived class) says why. */
+/** After a missing reply, Retry checks membership without issuing another enrolment request. */
+async function ensureJoined(classId: number, session: number, stillHere: () => boolean): Promise<boolean> {
+  if (!checkingMembership.value) {
+    try {
+      await studentClassesApi.join(classId)
+    } catch (reason) {
+      if (!isWriteOutcomeUnknown(reason)) throw reason
+      if (stillHere()) checkingMembership.value = true
+    }
+    notifyDataChanged('study', session, { current: stillHere() })
+  }
+
+  if (!stillHere()) return false
+  if (!checkingMembership.value) return true
+  const membership = await studentClassesApi.classPage(classId)
+  if (!stillHere()) return false
+  checkingMembership.value = false
+  if (!membership.joined) actionFailure.value = { reason: null, fallback: () => t('system.joinError') }
+  return membership.joined
+}
+
 async function joinClass(): Promise<void> {
   const classId = lockedClassId.value
   const target = refusedPath.value
@@ -254,35 +276,19 @@ async function joinClass(): Promise<void> {
   busy.value = true
   actionFailure.value = null
   try {
-    if (!checkingMembership.value) {
-      try {
-        await studentClassesApi.join(Number(classId))
-      } catch (reason) {
-        if (!stillHere()) return
-        if (!isWriteOutcomeUnknown(reason)) throw reason
-        checkingMembership.value = true
-      }
-    }
-    if (!stillHere()) return
-    if (checkingMembership.value) {
-      // Retrying an uncertain join reads membership again, without issuing a second write.
-      const membership = await studentClassesApi.classPage(Number(classId))
-      if (!stillHere()) return
-      checkingMembership.value = false
-      if (!membership.joined) {
-        actionFailure.value = { reason: null, fallback: () => t('system.joinError') }
-        return
-      }
-    }
-    notifyOtherTabs('study')
+    if (!(await ensureJoined(Number(classId), version, stillHere)) || !stillHere()) return
     // A full-page link can retry a failed page download without another enrolment request.
     await router.replace(target).catch(() => undefined)
     if (stillHere()) joinedLessonHref.value = router.resolve(target).href
   } catch (reason) {
-    if (stillHere()) {
-      actionFailure.value = checkingMembership.value
-        ? { reason: null, fallback: () => t('common.membershipUnconfirmed') }
-        : { reason, fallback: () => t('system.joinError') }
+    if (!stillHere()) return
+    if (apiErrorStatus(reason) === 404) {
+      // Both Join and its readback can confirm that the class has left the catalogue.
+      actionFailure.value = { reason }
+    } else if (checkingMembership.value) {
+      actionFailure.value = { reason: null, fallback: () => t('common.membershipUnconfirmed') }
+    } else {
+      actionFailure.value = { reason, fallback: () => t('system.joinError') }
     }
   } finally {
     if (started === visit) busy.value = false

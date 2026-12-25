@@ -1,3 +1,5 @@
+import { isRecord } from './isRecord'
+
 export const storageKeys = {
   language: 'mandarin-spark.language',
   /** Written when a tab starts an access-token refresh, so the other tabs learn the refresh cookie may rotate. */
@@ -49,7 +51,9 @@ export function safeRemoveItem(key: string): void {
 export function sessionOwner(announcement = safeGetItem(storageKeys.sessionOwner)): number | null | undefined {
   if (!announcement) return undefined
   try {
-    const userId: unknown = JSON.parse(announcement)?.userId
+    const data: unknown = JSON.parse(announcement)
+    if (!isRecord(data)) return undefined
+    const { userId } = data
     return (typeof userId === 'number' && Number.isSafeInteger(userId) && userId > 0) || userId === null
       ? userId
       : undefined

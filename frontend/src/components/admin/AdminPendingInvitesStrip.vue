@@ -9,9 +9,7 @@
     <IconGlyph name="mail" :size="16" />
     <div class="admin-list-head">
       <strong>{{
-        pendingCount
-          ? t('adminUsers.invitesPending', { count: pendingCount }, pendingCount)
-          : t('adminUsers.invitesExpired', listed.length)
+        pendingCount ? t('adminUsers.invitesPending', pendingCount) : t('adminUsers.invitesExpired', listed.length)
       }}</strong>
       <span v-for="invite in listed" :key="invite.id" class="admin-users-invite">
         <span class="admin-meta">
@@ -63,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import { adminUsersApi } from '@/api/ops'
 import DataNotice from '@/components/common/DataNotice.vue'
@@ -99,13 +97,23 @@ const { isUnmounted, guardRequest } = useStaleGuard()
 
 const invites = useResource(adminUsersApi.invites)
 const resend = retryableSubmission()
-/** Also the invites nobody used in time: the mail may never have arrived. Their link is dead, so they can only go out again. */
-const listed = computed(() =>
-  (invites.data.value ?? []).map((invite) => ({
-    ...invite,
-    expired: (parseDate(invite.expiresAt)?.getTime() ?? Infinity) <= Date.now(),
-  })),
-)
+// At expiry, Cancel disappears and Resend becomes a new invitation. Wake only for the next deadline.
+const listed = shallowRef<ListedInvite[]>([])
+watch(invites.data, (rows, _, onCleanup) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function updateExpiry() {
+    const now = Date.now()
+    let next = Infinity
+    listed.value = (rows ?? []).map((invite) => {
+      const expires = parseDate(invite.expiresAt)?.getTime() ?? Infinity
+      if (expires > now) next = Math.min(next, expires)
+      return { ...invite, expired: expires <= now }
+    })
+    if (Number.isFinite(next)) timer = setTimeout(updateExpiry, Math.min(next - now, 2_147_483_647))
+  }
+  updateExpiry()
+  onCleanup(() => clearTimeout(timer))
+})
 const pendingCount = computed(() => listed.value.filter((invite) => !invite.expired).length)
 const busy = ref<{ id: number; action: InviteAction } | null>(null)
 const { failure: actionFailure, error: actionError } = useRequestFailure()
@@ -127,44 +135,49 @@ function reloadAfterInvite(): void {
 
 defineExpose({ reloadAfterInvite })
 
-async function submitInviteChange(
-  { id, email, sentAt, expired }: ListedInvite,
+/** A lost receipt is confirmed only for the original link, or a replacement link for Resend. */
+async function confirmInviteChange(
+  { id, sentAt }: ListedInvite,
   action: InviteAction,
   stale: () => boolean,
 ): Promise<boolean> {
+  const actual = await adminUsersApi.inviteStatus(id).catch(() => null)
+  if (stale()) return false
+  const expectedState = action === 'cancel' ? 'CANCELLED' : 'PENDING'
+  if (actual?.state === expectedState && actual.sentAt) {
+    const sameLink = actual.sentAt === sentAt
+    if (action === 'resend' ? !sameLink : sameLink) return true
+  }
+
+  await invites.reload()
+  if (stale()) return false
+  actionFailure.value = { reason: null, fallback: () => t('adminUsers.inviteUnconfirmed') }
+  if (actual?.state === 'REGISTERED') emit('accepted')
+  return false
+}
+
+async function submitInviteChange(invite: ListedInvite, action: InviteAction, stale: () => boolean): Promise<boolean> {
+  const { id, email, sentAt, expired } = invite
   try {
-    // The server sends a link again only while it works. After that it is a new invitation.
+    // Resending an expired link starts a new invitation.
     if (action === 'resend')
-      await resend.send(sentAt, (key) => adminUsersApi.invite(email, key, expired ? undefined : sentAt), id)
+      await resend.send([sentAt, expired], (key) => adminUsersApi.invite(email, key, expired ? undefined : sentAt), id)
     else if (action === 'cancel') await adminUsersApi.cancelInvite(id, sentAt)
     else await adminUsersApi.restoreInvite(id, sentAt)
+    return true
   } catch (failure) {
     if (stale()) return false
-    if (!isWriteOutcomeUnknown(failure)) {
-      actionFailure.value = { reason: failure, fallback: () => t(`adminUsers.${action}InviteFailed`) }
-      const status = apiErrorStatus(failure)
-      if (action === 'resend' && status === 409) resend.reset(id)
-      const registered = status === 400 && hasServerMessage(failure, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
-      const accepted = status === 409 && hasServerMessage(failure, SERVER_MESSAGE.INVITE_ACCEPTED)
-      if (status === 404 || status === 409 || registered) await invites.reload()
-      if (!stale() && (accepted || registered)) emit('accepted')
-      return false
-    }
+    if (isWriteOutcomeUnknown(failure)) return confirmInviteChange(invite, action, stale)
 
-    // A cancellation or undo must affect the original link. A resend must issue a different one.
-    const actual = await adminUsersApi.inviteStatus(id).catch(() => null)
-    if (stale()) return false
-    const expectedState = action === 'cancel' ? 'CANCELLED' : 'PENDING'
-    const expectedLink = action === 'resend' ? actual?.sentAt !== sentAt : actual?.sentAt === sentAt
-    if (actual?.state !== expectedState || !actual.sentAt || !expectedLink) {
-      await invites.reload()
-      if (stale()) return false
-      actionFailure.value = { reason: null, fallback: () => t('adminUsers.inviteUnconfirmed') }
-      if (actual?.state === 'REGISTERED') emit('accepted')
-      return false
-    }
+    actionFailure.value = { reason: failure, fallback: () => t(`adminUsers.${action}InviteFailed`) }
+    const status = apiErrorStatus(failure)
+    if (action === 'resend' && status === 409) resend.reset(id)
+    const registered = status === 400 && hasServerMessage(failure, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
+    const accepted = status === 409 && hasServerMessage(failure, SERVER_MESSAGE.INVITE_ACCEPTED)
+    if (status === 404 || status === 409 || registered) await invites.reload()
+    if (!stale() && (accepted || registered)) emit('accepted')
+    return false
   }
-  return true
 }
 
 async function changeInvite(invite: ListedInvite, action: InviteAction): Promise<void> {

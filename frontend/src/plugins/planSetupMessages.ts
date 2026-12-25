@@ -125,6 +125,7 @@ export const planSetupMessages = {
       setupSkipped: 'You can set up your plan later',
       letsStart: 'Let’s start',
       laterTitle: 'Set up your plan later?',
+      leaveEditedGoal: 'Leaving now could lose the changes to your goal. Stay here to keep editing.',
       laterMessage: 'You can build it any time from Home. Your answers so far aren’t saved.',
       outageMessage:
         'The service is not responding right now. Stay here to keep your answers and try again, or leave without them.',
@@ -378,6 +379,8 @@ export const planSetupMessages = {
       setupSkipped: 'Anda boleh menyediakan pelan anda kemudian',
       letsStart: 'Mari mula',
       laterTitle: 'Sediakan pelan anda kemudian?',
+      leaveEditedGoal:
+        'Jika anda keluar sekarang, perubahan pada matlamat anda mungkin hilang. Kekal di sini untuk terus mengedit.',
       laterMessage: 'Anda boleh membinanya bila-bila masa dari Laman Utama. Jawapan anda setakat ini tidak disimpan.',
       outageMessage:
         'Perkhidmatan tidak memberi respons buat masa ini. Kekal di sini untuk mengekalkan jawapan anda dan cuba lagi, atau keluar tanpanya.',
@@ -632,6 +635,7 @@ export const planSetupMessages = {
       setupSkipped: '你可以稍后设置学习计划',
       letsStart: '开始吧',
       laterTitle: '稍后再设置计划？',
+      leaveEditedGoal: '现在离开可能会丢失你对目标的修改。留在这里可以继续编辑。',
       laterMessage: '你可以随时从首页创建。目前的回答不会保存。',
       outageMessage: '服务暂时没有响应。留在这里可以保留你的回答，稍后重试；离开则不会保存。',
       readyTitle: '要丢弃这份计划草稿吗？',

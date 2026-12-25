@@ -24,15 +24,17 @@ import com.example.aichinese.entity.enums.MandarinLevel;
 public record LevelCheckNextRequest(
         MandarinLevel startLevel,
 
-        @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = "The level check has at most 8 questions.")
+        @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = LevelCheckNextRequest.TOO_MANY_ANSWERS)
         List<@NotNull(message = "Question is required.") @Valid Answer> answers,
 
-        @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = "Start the level check again.")
+        @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = LevelCheckNextRequest.RESTART_MESSAGE)
         String runToken) {
 
     public static final int MAX_ANSWERS = 8;
     /** Base64url transcript with eight pairs of 19-digit ids, signed grades, learner id, question signature and HMAC. */
     public static final int MAX_RUN_TOKEN_LENGTH = 1024;
+    public static final String TOO_MANY_ANSWERS = "The level check has at most " + MAX_ANSWERS + " questions.";
+    public static final String RESTART_MESSAGE = "Start the level check again.";
 
     public LevelCheckNextRequest {
         answers = immutableListOrEmpty(answers);

@@ -29,7 +29,7 @@
         :message="t('adminAi.noReportsHint')"
       />
     </div>
-    <div v-else class="admin-list-detail">
+    <div v-else class="list-detail">
       <section class="panel admin-list" :aria-labelledby="`${baseId}-list`">
         <header class="admin-list-head">
           <h2 :id="`${baseId}-list`" class="card-title">{{ t('adminAi.reports') }}</h2>
@@ -95,6 +95,12 @@
             <StatusPill :label="t(AI_REPORT_STATUS_KEYS[selected.status])" :tone="adminReportTone(selected.status)" />
           </header>
 
+          <DataNotice
+            v-if="offPageId !== null"
+            :error="detail.error.value"
+            :error-title="t('adminAi.reportsError')"
+            @retry="detail.reload"
+          />
           <dl class="kv-list admin-ai-facts">
             <dt>{{ t('roles.STUDENT') }}</dt>
             <dd v-if="selected.studentDeleted">{{ t('common.deletedAccount') }}</dd>
@@ -210,7 +216,6 @@
 import { computed, nextTick, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { adminAiApi } from '@/api/ai'
 import { adminReportTone, aiFeatureLabel } from '@/components/admin/adminDisplay'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
@@ -223,12 +228,12 @@ import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
-import { notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { usePageFilters, useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
 import { AI_REPORT_STATUS_KEYS, reportReasonKey } from '@/plugins/aiSafetyMessages'
@@ -276,8 +281,6 @@ const { toast, showToast } = useToast()
 
 const page = ref(pageFromQuery(route.query.page))
 const reportsResource = useResource(() => adminAiApi.reports({ page: page.value, size: PAGE_SIZE }))
-// The sidebar's badge counts new reports after a return or a change in another tab; the queue follows it.
-onDataChange(['progress', 'resume'], reportsResource.reload)
 const { items, displayedPage, totalPages, goToPage } = useServerPage(reportsResource, page, {
   stepBackFromEmpty: true,
   onPageChange: () => syncQuery({ query: { ...route.query, page: pageQuery(page.value) } }),
@@ -287,19 +290,34 @@ usePageFilters([], page, reportsResource, { keys: [], restore: () => undefined, 
 const detailPanel = ref<HTMLElement | null>(null)
 const linkedId = computed(() => (route.name === 'admin-ai-reports' ? parseRecordId(route.query.report) : null))
 const selectedId = ref<number | null>(null)
-const cachedReviewed = shallowRef<AdminAiResponseReportResponse | null>(null)
+const decisionReceipt = shallowRef<AdminAiResponseReportResponse | null>(null)
 let pendingPageSwitch = false
 const selectedRow = computed(() => items.value.find((report) => report.id === selectedId.value))
 // Queue rows already have the full detail. Only a link outside the current page needs another request.
 const offPageId = computed(() => {
   if (!reportsResource.data.value || selectedId.value !== linkedId.value || selectedRow.value) return null
-  if (cachedReviewed.value?.id === selectedId.value) return null
+  if (decisionReceipt.value?.id === selectedId.value) return null
   return linkedId.value
 })
 const detail = useRecordById(offPageId, adminAiApi.report)
+// A receipt bridges the first readback. External changes must still reach off-page reports.
+onDataChange(['progress', 'resume'], reportsResource.reload, () => {
+  if (offPageId.value !== null) void detail.reload()
+  if (!selectedRow.value) decisionReceipt.value = null
+})
+watch(selectedRow, (row) => {
+  const receipt = decisionReceipt.value
+  if (!receipt || !row || row === receipt || row.status === 'PENDING_REVIEW') return
+  // The queue has caught up. Never fall back to an earlier identity if the row moves to another page.
+  decisionReceipt.value = null
+  if (toast.value && row.studentDeleted && !receipt.studentDeleted) announceDecision(row)
+})
 const selected = computed(() => {
-  if (cachedReviewed.value?.id === selectedId.value) return cachedReviewed.value
-  if (selectedRow.value) return selectedRow.value
+  const row = selectedRow.value
+  // A closed row may carry fresher, anonymised account details. A stale pending row cannot undo a decision.
+  if (row && row.status !== 'PENDING_REVIEW') return row
+  if (decisionReceipt.value?.id === selectedId.value) return decisionReceipt.value
+  if (row) return row
   const linked = detail.data.value
   return linked?.id === offPageId.value ? linked : null
 })
@@ -317,6 +335,13 @@ const decisionLine = computed(() => {
     : t(resolved ? 'adminAi.resolvedByNoTime' : 'adminAi.dismissedByNoTime', { name })
 })
 const { draft: note, clearDraft, leaveDialog, trackSend } = useRecordDrafts('admin-ai-reports', () => selectedId.value)
+watch(detail.errorStatus, (status) => {
+  const id = offPageId.value
+  if (status !== 404 || id === null) return
+  // Keep the error and retry action. Retrying must not bring a removed report back on screen.
+  detail.data.value = null
+  clearDraft(id)
+})
 const noteField = ref<HTMLTextAreaElement | null>(null)
 /** Both decisions need the note, so its missing-note message names both, whichever was pressed. */
 const {
@@ -337,7 +362,7 @@ const { failure: decisionFailure, error: decisionError } = useRequestFailure((re
   isWriteOutcomeUnknown(reason) ? t('adminAi.decisionError') : resolveApiError(reason),
 )
 let expectedQueryId: number | null | undefined
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, captureSession } = useStaleGuard()
 
 watch(
   linkedId,
@@ -374,7 +399,7 @@ function select(id: number | null, { writeQuery = true, keepError = false, userI
     return
   }
   selectedId.value = id
-  cachedReviewed.value = null
+  decisionReceipt.value = null
   resetNoteError()
   if (!keepError) decisionFailure.value = null
   if (
@@ -415,30 +440,72 @@ function goToReportPage(next: number): void {
   goToPage(next)
 }
 
-/** Stores the decision. `reviewed`: with this note; `saved`: how the report was read after a lost answer. */
+/** A deleted report has no recipient. Remove it even when the subsequent queue read fails. */
+function forgetReport(id: number): void {
+  clearDraft(id)
+  if (offPageId.value === id) detail.replace(null)
+  const list = reportsResource.data.value
+  if (list?.items.some((row) => row.id === id)) {
+    reportsResource.data.value = { ...list, items: list.items.filter((row) => row.id !== id) }
+  }
+}
+
+/** Reading back another admin's decision updates the report but cannot confirm this note. */
 async function storeDecision(id: number, decision: Decision, isStale: () => boolean) {
   const reviewerNote = note.value.trim()
-  let reviewed: AdminAiResponseReportResponse | null = null
-  let saved: AdminAiResponseReportResponse | null = null
   try {
-    reviewed = await adminAiApi.reviewReport(id, decision, reviewerNote)
+    const report = await adminAiApi.reviewReport(id, decision, reviewerNote)
+    return { report, confirmed: true }
   } catch (reason) {
+    let failure = reason
+    let report: AdminAiResponseReportResponse | null = null
     if (!isStale() && isWriteOutcomeUnknown(reason)) {
-      saved = await adminAiApi.report(id).catch(() => null)
-      if (saved?.id === id && saved.status === decision && saved.reviewerNote === reviewerNote) reviewed = saved
+      const saved = await adminAiApi.report(id).catch((error: unknown) => {
+        if (apiErrorStatus(error) === 404) failure = error
+        return null
+      })
+      if (saved?.id === id) report = saved
+      if (report?.status === decision && report.reviewerNote === reviewerNote) return { report, confirmed: true }
     }
-    // Deleted with its learner's account: the note has nowhere to go.
-    if (!isStale() && apiErrorStatus(reason) === 404) clearDraft(id)
-    if (!isStale() && !reviewed && selectedId.value === id) decisionFailure.value = { reason }
+    if (!isStale()) {
+      if (apiErrorStatus(failure) === 404) forgetReport(id)
+      if (selectedId.value === id) decisionFailure.value = { reason: failure }
+    }
+    return { report, confirmed: false }
   }
-  return { reviewed, saved }
+}
+
+function announceDecision(report: AdminAiResponseReportResponse): void {
+  const notice = `adminAi.${report.status === 'RESOLVED' ? 'resolvedNotice' : 'dismissedNotice'}`
+  showToast(report.studentDeleted ? t(`${notice}Deleted`) : t(notice, { name: report.studentName }))
+}
+
+/** A closed report cannot be reopened. A more recent read may already have anonymised the account. */
+function applyDecision(report: AdminAiResponseReportResponse, confirmed: boolean): void {
+  const { id } = report
+  if (offPageId.value === id && detail.errorStatus.value === 404) return
+  const list = reportsResource.data.value
+  const row = list?.items.find((item) => item.id === id)
+  const current = row ?? (detail.data.value?.id === id ? detail.data.value : null)
+  const latest = current?.studentDeleted && !report.studentDeleted ? current : report
+
+  if (confirmed) {
+    clearDraft(id)
+    announceDecision(latest)
+    if (selectedId.value === id) decisionReceipt.value = latest
+  } else if (offPageId.value === id) {
+    detail.replace(latest)
+  }
+
+  if (list && row && latest.status !== 'PENDING_REVIEW') {
+    reportsResource.data.value = { ...list, items: list.items.map((item) => (item.id === id ? latest : item)) }
+  }
 }
 
 async function decide(decision: Decision): Promise<void> {
   const report = selected.value
   if (report?.status !== 'PENDING_REVIEW' || deciding.has(report.id)) return
-  const authSession = getAuthSessionVersion()
-  const isStale = () => isUnmounted() || authSession !== getAuthSessionVersion()
+  const { session, isStale } = captureSession()
   const hadFocus = Boolean(detailPanel.value?.contains(document.activeElement))
   const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
   decisionFailure.value = null
@@ -452,38 +519,17 @@ async function decide(decision: Decision): Promise<void> {
     // Leaving waits for the decision, not for the queue that is read after it.
     void trackSend(
       report.id,
-      stored.then(({ reviewed }) => reviewed !== null),
+      stored.then(({ confirmed }) => confirmed),
     )
-    const { reviewed, saved } = await stored
-
+    const result = await stored
     // Another admin might have closed the report. Even after navigation, refresh the current session's badges.
-    if (authSession !== getAuthSessionVersion()) return
-    notifyProgressChanged()
-    if (isUnmounted()) return
+    notifyDataChanged('progress', session, { current: !isStale() })
+    if (isStale()) return
     const wasOffPage = offPageId.value === report.id
-    if (reviewed) {
-      // The learner may have deleted the account while the report was open.
-      const notice = `adminAi.${decision === 'RESOLVED' ? 'resolvedNotice' : 'dismissedNotice'}`
-      showToast(reviewed.studentDeleted ? t(`${notice}Deleted`) : t(notice, { name: reviewed.studentName }))
-      clearDraft(report.id)
-      if (selectedId.value === report.id) cachedReviewed.value = reviewed
-    } else if (wasOffPage && saved?.id === report.id) {
-      detail.replace(saved)
-    }
-    // The decision is final even if refreshing the new order fails or the reviewer selects another row.
-    const confirmed = reviewed ?? saved
-    const list = reportsResource.data.value
-    if (confirmed?.id === report.id && confirmed.status !== 'PENDING_REVIEW' && list && !wasOffPage) {
-      reportsResource.data.value = {
-        ...list,
-        items: list.items.map((item) => (item.id === report.id ? confirmed : item)),
-      }
-    }
+    if (result.report) applyDecision(result.report, result.confirmed)
 
     await reportsResource.reload()
-    if (!isStale() && wasOffPage && !reviewed && saved?.id !== report.id && offPageId.value === report.id) {
-      await detail.reload()
-    }
+    if (!isStale() && wasOffPage && !result.report && offPageId.value === report.id) await detail.reload()
   } finally {
     deciding.delete(report.id)
     if (hadFocus && !isStale() && selectedId.value !== null && !isDecidingSelected.value) {

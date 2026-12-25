@@ -289,6 +289,29 @@ class HintBuilderTests {
     }
 
     @Test
+    void sentenceHintsKeepTilesThatJoinOrSplitWordsOfTheSameAnswer() {
+        var item = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD, null, "我去学校",
+                null, null, null, List.of(), List.of("我", "去", "学", "校", "学校", "我去", "吃"), "我 去 学校", null);
+        assertThat(item.isCorrect("我去 学 校")).isTrue();
+        assertThat(HintBuilder.single(HintBuilder.ladder(item), 2).ruledOut()).containsExactly("吃");
+    }
+
+    @Test
+    void aTileJoinedToThePronounCanBelongToAnotherAcceptedTimeOrder() {
+        List<String> tiles = List.of("我", "今天", "九点", "起床", "今天我", "我起床", "昨天");
+        var translation = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD,
+                null, "我今天九点起床", null, null, null, List.of(), tiles, "我 今天 九点 起床", null);
+        assertThat(translation.isCorrect("今天我 九点 起床")).isTrue();
+        assertThat(translation.isCorrect("今天 九点 我起床")).isTrue();
+        assertThat(HintBuilder.single(HintBuilder.ladder(translation), 2).ruledOut()).containsExactly("昨天");
+
+        var listening = new GradableItem(AnswerKind.BUILD, LearnQuestionType.LISTEN_BUILD,
+                null, "我今天九点起床", null, null, null, List.of(), tiles, translation.answer(), null);
+        assertThat(HintBuilder.single(HintBuilder.ladder(listening), 2).ruledOut())
+                .containsExactly("今天我", "我起床", "昨天");
+    }
+
+    @Test
     void sentenceHintsKeepTheTilesOfAnotherAcceptedWording() {
         var item = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD, null, "食堂在哪儿？",
                 null, null, null, List.of(), List.of("哪儿", "去", "食堂", "是", "在"), "食堂 在 哪儿", null);

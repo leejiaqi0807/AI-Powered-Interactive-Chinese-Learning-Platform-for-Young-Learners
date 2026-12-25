@@ -1,16 +1,18 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminAiApi } from '@/api/ai'
 import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { mountAtRoute, testRouter } from '@/test/routes'
 import type { AdminAiSettings } from '@/types/ai'
+import type { AdminHintPolicy, HintPolicyLevel } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
-  settings: vi.fn(),
-  updateSettings: vi.fn(),
-  hintPolicy: vi.fn(),
-  saveHintPolicy: vi.fn(),
+  settings: vi.fn<typeof adminAiApi.settings>(),
+  updateSettings: vi.fn<typeof adminAiApi.updateSettings>(),
+  hintPolicy: vi.fn<typeof adminAiApi.hintPolicy>(),
+  saveHintPolicy: vi.fn<typeof adminAiApi.saveHintPolicy>(),
 }))
 
 vi.mock('@/api/ai', () => ({ adminAiApi: api }))
@@ -46,7 +48,7 @@ describe('AdminAiSettingsPage', () => {
   })
 
   it('protects unsaved settings and hint rules independently when leaving', async () => {
-    const level = { tier: 'HSK1', delaySeconds: 15, perSet: 0 }
+    const level: HintPolicyLevel = { tier: 'HSK1', delaySeconds: 15, perSet: 0 }
     api.hintPolicy.mockResolvedValue({ levels: [level], revision: 'old' })
     const { wrapper, router } = await mountAtRoute(AdminAiSettingsPage, '/admin/ai/settings')
     await wrapper.get('textarea').setValue('My draft.')
@@ -59,7 +61,7 @@ describe('AdminAiSettingsPage', () => {
     expect(router.currentRoute.value.name).toBe('admin-ai-settings')
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
 
-    const save = deferred()
+    const save = deferred<AdminHintPolicy>()
     api.saveHintPolicy.mockReturnValueOnce(save.promise)
     await wrapper.getComponent({ name: 'AdminHintRules' }).get('form').trigger('submit')
     const leave = router.push('/admin/ai/providers')
@@ -166,6 +168,30 @@ describe('AdminAiSettingsPage', () => {
     ])
     expect(wrapper.text()).toContain('Settings saved.')
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('First. Second.')
+  })
+
+  it('stops replaying a lost edit after the admin loads the saved settings', async () => {
+    const wrapper = await mountPage()
+    api.updateSettings.mockRejectedValueOnce({ request: {} }).mockRejectedValue({ response: { status: 409 } })
+    api.settings
+      .mockResolvedValueOnce({ ...SETTINGS, revision: 'other' })
+      .mockResolvedValueOnce({ ...SETTINGS, revision: 'latest', aiNoticeText: 'New policy.' })
+      .mockResolvedValueOnce({ ...SETTINGS, revision: 'later', aiNoticeText: 'First.' })
+    async function submit(text: string) {
+      await wrapper.get('textarea').setValue(text)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+    }
+    await submit('First.')
+    await submit('Second.')
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    await submit('Third.')
+    expect(api.updateSettings.mock.calls.map(([, revision]) => revision)).toEqual([
+      SETTINGS.revision,
+      SETTINGS.revision,
+      'latest',
+    ])
   })
 
   it('retries the last-change lookup without replacing a local settings draft', async () => {

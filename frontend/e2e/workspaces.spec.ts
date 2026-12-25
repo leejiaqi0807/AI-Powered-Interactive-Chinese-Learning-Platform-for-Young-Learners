@@ -85,14 +85,11 @@ test('signing out hides private data and keeps a working sign-in link while the 
   await page.goto('/student/account')
   await expect(page.locator('#account-name')).toHaveValue('Private Workspace')
   // Hold the lazy route download until the user leaves the page.
-  let release!: () => void
-  const stalled = new Promise<void>((resolve) => {
-    release = resolve
-  })
+  const download = Promise.withResolvers<void>()
   await page.route(
     '**/assets/LandingPage-*.js',
     async (route) => {
-      await stalled
+      await download.promise
       await route.continue()
     },
     { times: 1 },
@@ -105,7 +102,7 @@ test('signing out hides private data and keeps a working sign-in link while the 
     await fallback.click()
     await expect(page.getByTestId('login-submit')).toBeVisible()
   } finally {
-    release()
+    download.resolve()
   }
   await page.goto('/student/account')
   await expect(page).toHaveURL(/\/auth\?redirect=/)

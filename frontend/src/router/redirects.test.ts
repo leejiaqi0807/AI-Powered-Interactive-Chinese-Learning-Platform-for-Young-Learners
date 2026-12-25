@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
-import type { RouteMeta, Router } from 'vue-router'
+import type { RouteMeta } from 'vue-router'
 
 import { deferred } from '@/test/helpers'
+import { testRouter } from '@/test/routes'
 import type { HealthStatusResponse } from '@/types/api'
 
 import { createMaintenanceCheck, sessionExpiredRedirect } from './redirects'
@@ -28,18 +28,15 @@ describe('sessionExpiredRedirect', () => {
 describe('createMaintenanceCheck', () => {
   const UP: HealthStatusResponse = { status: 'UP', ai: 'AVAILABLE' }
 
-  function setup(health: () => Promise<HealthStatusResponse>, routeName = 'help') {
-    const currentRoute = ref({ name: routeName, ...route('/' + routeName) })
-    const replace = vi.fn(async (to: { name: string }) => {
-      currentRoute.value = { name: to.name, ...route('/' + to.name) }
-    })
-    const router = { currentRoute, replace } as unknown as Pick<Router, 'currentRoute' | 'replace'>
-    return { check: createMaintenanceCheck(router, health), replace, currentRoute }
+  async function setup(health: () => Promise<HealthStatusResponse>, path = '/help') {
+    const router = await testRouter(path)
+    const replace = vi.spyOn(router, 'replace')
+    return { check: createMaintenanceCheck(router, health), replace, router }
   }
 
   it('stays on the page when the health check answers UP (the 503 was about one feature)', async () => {
     const health = vi.fn().mockResolvedValue(UP)
-    const { check, replace } = setup(health)
+    const { check, replace } = await setup(health)
 
     await check()
 
@@ -51,7 +48,7 @@ describe('createMaintenanceCheck', () => {
     ['does not answer', () => Promise.reject(new Error('503'))],
     ['answers DOWN', () => Promise.resolve<HealthStatusResponse>({ status: 'DOWN', ai: 'AVAILABLE' })],
   ])('opens the maintenance page when the health check %s', async (_case, answer) => {
-    const { check, replace } = setup(vi.fn(answer))
+    const { check, replace } = await setup(vi.fn(answer))
 
     await check()
 
@@ -62,12 +59,12 @@ describe('createMaintenanceCheck', () => {
   })
 
   it('keeps the address through an outage, and leaves the pages with a form or a link token open', async () => {
-    const { check, currentRoute, replace } = setup(async () => ({ ...UP, status: 'DOWN' }))
+    const { check, router, replace } = await setup(async () => ({ ...UP, status: 'DOWN' }))
     const fullPath = '/student/learn?unit=2'
-    currentRoute.value = { name: 'student-learn', ...route(fullPath, { roles: ['STUDENT'] }) }
+    await router.push(fullPath)
     await check()
     expect(replace).toHaveBeenCalledWith({ name: 'maintenance', query: { redirect: fullPath, reason: 'unavailable' } })
-    currentRoute.value = { name: 'class-detail', ...route('/classes/12') }
+    await router.push('/classes/12')
     await check()
     expect(replace).toHaveBeenLastCalledWith({
       name: 'maintenance',
@@ -75,7 +72,7 @@ describe('createMaintenanceCheck', () => {
     })
     replace.mockClear()
     for (const name of ['auth', 'forgot-password', 'reset-password', 'confirm-email']) {
-      currentRoute.value = { name, ...route(`/${name}?token=private`) }
+      await router.push(`/${name}?token=private`)
       await check()
     }
     expect(replace).not.toHaveBeenCalled()
@@ -84,7 +81,7 @@ describe('createMaintenanceCheck', () => {
   it('shares one health check between requests that fail together, and checks again later', async () => {
     const answer = deferred<HealthStatusResponse>()
     const health = vi.fn().mockReturnValueOnce(answer.promise).mockResolvedValue(UP)
-    const { check, replace } = setup(health)
+    const { check, replace } = await setup(health)
 
     const first = check()
     const second = check()
@@ -100,9 +97,10 @@ describe('createMaintenanceCheck', () => {
   it.each([false, true])('only redirects if the new page also reported a failure (%s)', async (alsoDown) => {
     const response = deferred<HealthStatusResponse>()
     const health = vi.fn().mockReturnValue(response.promise)
-    const { check, replace, currentRoute } = setup(health)
+    const { check, replace, router } = await setup(health)
     const first = check()
-    currentRoute.value = { name: 'student-practice', ...route('/student/practice/listening', { roles: ['STUDENT'] }) }
+    await router.push('/student/practice/listening')
+    expect(router.currentRoute.value.name).toBe('student-practice')
     if (alsoDown) void check()
     response.resolve({ status: 'DOWN', ai: 'AVAILABLE' })
     await first
@@ -112,7 +110,7 @@ describe('createMaintenanceCheck', () => {
 
   it('does nothing on the maintenance page itself, so it cannot loop', async () => {
     const health = vi.fn().mockRejectedValue(new Error('503'))
-    const { check, replace } = setup(health, 'maintenance')
+    const { check, replace } = await setup(health, '/maintenance')
 
     await check()
 
@@ -122,20 +120,19 @@ describe('createMaintenanceCheck', () => {
 
   it('opens the maintenance page once, then leaves it alone while it is shown', async () => {
     const health = vi.fn().mockRejectedValue(new Error('503'))
-    const { check, replace } = setup(health)
+    const { check, replace, router } = await setup(health)
 
     await check()
     await check()
 
     expect(health).toHaveBeenCalledOnce()
     expect(replace).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.name).toBe('maintenance')
   })
 
   it('survives a navigation that fails', async () => {
-    const currentRoute = ref({ name: 'student-home', ...route('/student/home', { roles: ['STUDENT'] }) })
-    const replace = vi.fn().mockRejectedValue(new Error('chunk failed'))
-    const router = { currentRoute, replace } as unknown as Pick<Router, 'currentRoute' | 'replace'>
-    const check = createMaintenanceCheck(router, () => Promise.reject(new Error('503')))
+    const { check, replace } = await setup(() => Promise.reject(new Error('503')), '/student/home')
+    replace.mockRejectedValueOnce(new Error('chunk failed'))
 
     await expect(check()).resolves.toBeUndefined()
   })

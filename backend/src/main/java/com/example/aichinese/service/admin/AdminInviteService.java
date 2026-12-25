@@ -1,5 +1,6 @@
 package com.example.aichinese.service.admin;
 
+import static com.example.aichinese.service.AuditLogService.ACTION_INVITE_CANCELLED;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -28,7 +29,6 @@ import com.example.aichinese.entity.AdminInvite;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.AdminInviteRepository;
-import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
@@ -58,7 +58,6 @@ import lombok.RequiredArgsConstructor;
 public class AdminInviteService {
 
     public static final String TARGET_TYPE = "AdminInvite";
-    public static final String ACTION_CANCELLED = "ADMIN_INVITE_CANCELLED";
     private static final String ACTION_SENT = "ADMIN_INVITE_SENT";
 
     private static final Duration INVITE_TTL = Duration.ofDays(7);
@@ -77,7 +76,6 @@ public class AdminInviteService {
     private final TransactionalEmailDispatcher emailDispatcher;
     private final EmailProperties emailProperties;
     private final AuditLogService auditLogService;
-    private final AuditLogRepository auditLogRepository;
     private final CurrentAccount currentAccount;
     private final EntityManager entityManager;
 
@@ -168,8 +166,8 @@ public class AdminInviteService {
         if (!invite.getExpiresAt().isAfter(now)) {
             throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
         }
-        inviteRepository.markCancelled(invite.getId(), now);
-        auditLogService.record(admin, ACTION_CANCELLED,
+        inviteRepository.markCancelled(invite.getId(), invite.getUpdatedAt(), now);
+        auditLogService.record(admin, ACTION_INVITE_CANCELLED,
                 new AuditTarget(TARGET_TYPE, invite.getId(), invite.getEmail()), null,
                 "Admin cancelled the admin invite.");
     }
@@ -181,14 +179,11 @@ public class AdminInviteService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void cancelSentBy(User sender, User admin) {
         LocalDateTime now = LocalDateTime.now();
-        for (AdminInviteResponse invite : inviteRepository.findPending(now)) {
-            boolean theirs = auditLogRepository.findFirstByTargetTypeAndTargetIdAndActionTypeOrderByIdDesc(
-                            TARGET_TYPE, invite.id(), ACTION_SENT)
-                    .filter(sent -> sent.getActorUser() != null && sender.getId().equals(sent.getActorUser().getId()))
-                    .isPresent();
-            if (theirs && inviteRepository.markCancelled(invite.id(), now) > 0) {
-                auditLogService.record(admin, ACTION_CANCELLED, new AuditTarget(TARGET_TYPE, invite.id(), invite.email()),
-                        null, "The admin invite was cancelled: the admin who sent it was deactivated.");
+        for (AdminInviteResponse invite : inviteRepository.findPendingSentBy(sender.getId(), now, TARGET_TYPE, ACTION_SENT)) {
+            if (inviteRepository.markCancelled(invite.id(), invite.sentAt(), now) > 0) {
+                auditLogService.record(admin, ACTION_INVITE_CANCELLED,
+                        new AuditTarget(TARGET_TYPE, invite.id(), invite.email()), null,
+                        "The admin invite was cancelled: the admin who sent it was deactivated.");
             }
         }
     }

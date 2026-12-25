@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
@@ -19,8 +20,10 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -31,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
+import com.example.aichinese.dto.communication.NotificationIdsRequest;
 import com.example.aichinese.dto.communication.NotificationPageResponse;
 import com.example.aichinese.dto.communication.NotificationResponse;
 import com.example.aichinese.dto.communication.NotificationUnreadCountResponse;
@@ -43,7 +47,6 @@ import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.AccountGuards;
-import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.PaginationUtils;
@@ -56,7 +59,7 @@ import com.example.aichinese.util.PaginationUtils;
 public class NotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
-    /** Maximum ids per notification update, undo or deletion batch. */
+    /** Maximum ids per internal update or deletion batch. */
     private static final int STATUS_BATCH_SIZE = 1000;
     /** Recipients locked and persisted per REQUIRES_NEW transaction during bulk learner delivery. */
     private static final int DELIVERY_BATCH_SIZE = 200;
@@ -64,12 +67,15 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final TransactionTemplate notificationTransactionTemplate;
     private final UserRepository userRepository;
+    private final JdbcClient jdbc;
 
     public NotificationService(
             NotificationRepository notificationRepository,
             PlatformTransactionManager transactionManager,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            JdbcClient jdbc) {
         this.notificationRepository = notificationRepository;
+        this.jdbc = jdbc;
         this.notificationTransactionTemplate = new TransactionTemplate(transactionManager);
         this.notificationTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         // A new record has no older notice to replace. At REPEATABLE READ that empty delete would lock the index gap all
@@ -83,12 +89,17 @@ public class NotificationService {
      * when there is none), so a failure is only logged and never fails or rolls back the caller.
      */
     public void safeCreateNotification(User recipient, Notification draft) {
+        safeCreateNotification(recipient, draft, () -> true);
+    }
+
+    /** Check time-sensitive notices after locking the recipient, in the transaction that inserts the notice. */
+    public void safeCreateNotification(User recipient, Notification draft, BooleanSupplier stillRelevant) {
         Long recipientId = recipient.getId();
-        AfterCommit.run(() -> runBestEffort(() -> {
+        AfterCommit.runDatabaseWork(() -> runBestEffort(() -> {
             // Account deletion removes notices too; single-account notices still allow inactive recipients (e.g.,
-            // reactivation or review updates), whereas batch broadcasts/reminders in deliverInChunks skip inactive accounts.
+            // reactivation or review updates), whereas broadcasts and reminders skip inactive accounts.
             User lockedRecipient = userRepository.findWithReadLockById(recipientId).orElse(null);
-            if (lockedRecipient != null && lockedRecipient.getDeletedAt() == null) {
+            if (lockedRecipient != null && lockedRecipient.getDeletedAt() == null && stillRelevant.getAsBoolean()) {
                 replaceUnread(List.of(recipientId), draft);
                 draft.setUser(lockedRecipient);
                 notificationRepository.save(draft);
@@ -98,15 +109,14 @@ public class NotificationService {
     }
 
     /**
-     * Best-effort batch notification for multiple recipients: streams ascending user-id keyset slices after the caller
-     * commits and locks each chunk in ascending id order under a single {@code REQUIRES_NEW} transaction per chunk,
-     * avoiding both N+1 transactions and unbounded recipient-id lists in memory.
+     * After commit, stream ascending recipient ids in bounded slices. Each batch gets its own transaction.
+     * Build the notices after locking the accounts, omitting recipients for whom the news no longer applies.
      */
     public void safeCreateNotifications(
             BiFunction<Long, Pageable, List<Long>> findNextRecipientIds,
-            Supplier<Notification> draftSupplier,
+            Function<Set<Long>, Map<Long, Notification>> buildBatch,
             String logContext) {
-        AfterCommit.run(() -> {
+        AfterCommit.runDatabaseWork(() -> {
             long afterId = 0L;
             Pageable slice = PageRequest.of(0, DELIVERY_BATCH_SIZE);
             while (true) {
@@ -126,7 +136,8 @@ public class NotificationService {
                 if (advancingIds.isEmpty()) {
                     return;
                 }
-                deliverInChunks(advancingIds, draftSupplier, logContext);
+                PaginationUtils.forEachBatch(advancingIds, DELIVERY_BATCH_SIZE,
+                        chunk -> deliverBatch(chunk, buildBatch, logContext));
                 if (recipientIds.size() < DELIVERY_BATCH_SIZE) {
                     return;
                 }
@@ -136,25 +147,48 @@ public class NotificationService {
     }
 
     /**
-     * Called inside the transaction that also records the scheduled job's last processed recipient. A reminder replaces
-     * the one before it that nobody has read: they say the same thing with an older number.
+     * Inside the job's checkpoint transaction, lock accounts before loading current amounts, in the same order
+     * as learner writes and account deletion. Replace only earlier unread reminders.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int persistReminderBatch(NotificationType type, Map<Long, Notification> reminders) {
-        if (reminders.isEmpty()) {
+    public int persistReminderBatch(NotificationType type, Collection<Long> candidates,
+            Supplier<Map<Long, Notification>> loadReminders) {
+        if (candidates.isEmpty()) {
             return 0;
         }
-        List<Long> recipientIds = reminders.keySet().stream().sorted().toList();
+        List<Long> recipientIds = candidates.stream().sorted().toList();
         List<User> recipients = userRepository.findWithReadLockByIdInOrderByIdAsc(recipientIds);
-        notificationRepository.deleteUnreadOfType(recipientIds, type);
-        return saveForActiveRecipients(recipients, user -> reminders.get(user.getId()));
+        Map<Long, Notification> reminders = loadReminders.get();
+        List<Long> replaced = recipientIds.stream().filter(reminders::containsKey).toList();
+        if (replaced.isEmpty()) {
+            return 0;
+        }
+        notificationRepository.deleteUnreadOfType(replaced, type);
+        return saveForActiveRecipients(recipients, reminders::get);
     }
 
-    /** Best-effort, once the caller's transaction commits: what this kind of reminder asked for is done. */
+    /**
+     * The learner's profile lock still excludes the reminder job. Capture the existing ids on this connection,
+     * then withdraw only those still unread after commit. A new goal or review can already have a new reminder.
+     */
     public void safeWithdrawReminder(Long userId, NotificationType type) {
-        AfterCommit.run(() -> runBestEffort(() -> notificationRepository.deleteUnreadOfType(List.of(userId), type),
-                exception -> log.warn("Withdrawing a {} notification failed for user id {}: {}",
-                        type, userId, ExceptionLogUtils.safeSummary(exception))));
+        List<Long> ids;
+        try {
+            ids = jdbc.sql("""
+                    select id from notifications
+                    where user_id = ? and notification_status = 'UNREAD' and notification_type = ?
+                    order by id
+                    """).params(userId, type.name()).query(Long.class).list();
+        } catch (DataAccessException exception) {
+            log.warn("Reminder lookup failed for user id {}: {}", userId, ExceptionLogUtils.safeSummary(exception));
+            ExceptionLogUtils.debugOrigin(log, exception);
+            return;
+        }
+        if (!ids.isEmpty()) {
+            AfterCommit.runDatabaseWork(() -> runBestEffort(() -> deleteInOrder(ids, NotificationStatus.UNREAD),
+                    exception -> log.warn("Withdrawing a {} notification failed for user id {}: {}",
+                            type, userId, ExceptionLogUtils.safeSummary(exception))));
+        }
     }
 
     /** Builds an unsaved notification so callers can supply distinct per-recipient texts to batch delivery. */
@@ -170,26 +204,30 @@ public class NotificationService {
         return notification;
     }
 
-    private void deliverInChunks(List<Long> orderedIds, Supplier<Notification> draftSupplier, String logContext) {
-        PaginationUtils.forEachBatch(orderedIds, DELIVERY_BATCH_SIZE, chunk ->
-                runBestEffort(() -> persistBatch(chunk, recipient -> draftSupplier.get()),
-                        exception -> log.warn("Batch notification creation failed for {} ({} recipients): {}",
-                                logContext, chunk.size(), ExceptionLogUtils.safeSummary(exception))));
+    /** Each recipient needs a separate entity, even when the text of the announcement is the same. */
+    public static Map<Long, Notification> drafts(Collection<Long> recipients, Supplier<Notification> draft) {
+        return recipients.stream().collect(Collectors.toMap(Function.identity(), ignored -> draft.get()));
     }
 
-    private int persistBatch(List<Long> recipientIds, Function<User, Notification> buildNotification) {
-        return saveForActiveRecipients(userRepository.findWithReadLockByIdInOrderByIdAsc(recipientIds), buildNotification);
+    private void deliverBatch(List<Long> ids, Function<Set<Long>, Map<Long, Notification>> buildBatch, String logContext) {
+        runBestEffort(() -> {
+            List<User> recipients = userRepository.findWithReadLockByIdInOrderByIdAsc(ids);
+            Map<Long, Notification> batch = buildBatch.apply(Set.copyOf(ids));
+            saveForActiveRecipients(recipients, batch::get);
+        }, exception -> log.warn("Batch notification creation failed for {} ({} recipients): {}",
+                logContext, ids.size(), ExceptionLogUtils.safeSummary(exception)));
     }
 
-    private int saveForActiveRecipients(List<User> recipients, Function<User, Notification> buildNotification) {
+    private int saveForActiveRecipients(List<User> recipients, Function<Long, Notification> draftForUser) {
         List<Notification> items = new ArrayList<>(recipients.size());
         for (User recipient : recipients) {
-            if (AccountGuards.isAvailable(recipient)) {
-                Notification item = buildNotification.apply(recipient);
-                if (item != null) {
-                    item.setUser(recipient);
-                    items.add(item);
-                }
+            if (!AccountGuards.isAvailable(recipient)) {
+                continue;
+            }
+            Notification item = draftForUser.apply(recipient.getId());
+            if (item != null) {
+                item.setUser(recipient);
+                items.add(item);
             }
         }
         if (!items.isEmpty()) {
@@ -210,31 +248,16 @@ public class NotificationService {
         }
     }
 
-    /** Checks the target under its read lock before saving: deletion may have removed these notices since commit. */
+    /**
+     * Lock all accounts in ascending id order, including the owner if the task can outlive their account.
+     * Then recheck the task under its own read lock. An admin may have completed it since the caller committed.
+     */
     public void notifyActiveAdmins(
             Supplier<Notification> draftSupplier,
             String logContext,
-            BooleanSupplier targetStillVisible) {
-        saveForActiveAdmins(draftSupplier, logContext, null, targetStillVisible);
-    }
-
-    /**
-     * Notifies every active admin when the target belongs to {@code targetUserId}. Locks {@code targetUserId} together
-     * with the admin rows in ascending id order so concurrent account deletion can never deadlock with this callback.
-     */
-    public void notifyActiveAdminsForUserTarget(
-            Supplier<Notification> draftSupplier,
-            String logContext,
-            Long targetUserId) {
-        saveForActiveAdmins(draftSupplier, logContext, targetUserId, () -> true);
-    }
-
-    private void saveForActiveAdmins(
-            Supplier<Notification> draftSupplier,
-            String logContext,
             Long targetUserId,
-            BooleanSupplier targetStillVisible) {
-        AfterCommit.run(() -> runBestEffort(() -> {
+            BooleanSupplier taskStillOpen) {
+        AfterCommit.runDatabaseWork(() -> runBestEffort(() -> {
             // Even a failed recipient lookup must leave the support request or AI report committed.
             List<Long> adminIds = userRepository.findActiveIdsByRoleName(RoleName.ADMIN);
             if (adminIds.isEmpty()) {
@@ -252,11 +275,11 @@ public class NotificationService {
                     return;
                 }
             }
-            if (!targetStillVisible.getAsBoolean()) {
+            if (!taskStillOpen.getAsBoolean()) {
                 return;
             }
             List<User> admins = adminIds.stream().map(lockedUsers::get).filter(Objects::nonNull).toList();
-            saveForActiveRecipients(admins, admin -> draftSupplier.get());
+            saveForActiveRecipients(admins, ignored -> draftSupplier.get());
         }, exception -> log.warn("Admin notification creation failed for {}: {}",
                 logContext, ExceptionLogUtils.safeSummary(exception))));
     }
@@ -350,14 +373,12 @@ public class NotificationService {
 
     /** Remove the learner's own notices first, then admin notices about their records in global id order. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void deleteForAccount(Long userId, List<Long> requestIds, List<Long> reportIds) {
+    public void deleteForAccount(Long userId, Map<String, List<Long>> targetIdsByType) {
         forEachLockedBatch(userId, null, notificationRepository::deleteByIdIn);
-        TreeSet<Long> ids = new TreeSet<>();
-        PaginationUtils.forEachBatch(requestIds, STATUS_BATCH_SIZE,
-                batch -> ids.addAll(notificationRepository.findIdsByTarget(SupportService.TARGET_TYPE, batch)));
-        PaginationUtils.forEachBatch(reportIds, STATUS_BATCH_SIZE,
-                batch -> ids.addAll(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, batch)));
-        deleteInOrder(List.copyOf(ids), null);
+        TreeSet<Long> noticeIds = new TreeSet<>();
+        targetIdsByType.forEach((type, ids) -> PaginationUtils.forEachBatch(ids, STATUS_BATCH_SIZE,
+                batch -> noticeIds.addAll(notificationRepository.findIdsByTarget(type, batch))));
+        deleteInOrder(List.copyOf(noticeIds), null);
     }
 
     /** The admins need not look at a record any more. {@code learnerId}, whom it is about, keeps their own notices. */
@@ -378,6 +399,11 @@ public class NotificationService {
         deleteInOrder(notificationRepository.findIdsAboutLessonsOfClass(userId, lessonType, classId), NotificationStatus.UNREAD);
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdrawCorrectedReviewReminders(Collection<String> itemRefs, LocalDateTime clearedAt) {
+        deleteInOrder(notificationRepository.findObsoleteReviewReminders(itemRefs, clearedAt), NotificationStatus.UNREAD);
+    }
+
     private void deleteInOrder(List<Long> ids, NotificationStatus status) {
         PaginationUtils.forEachBatch(ids, STATUS_BATCH_SIZE, batch -> {
             List<Long> locked = notificationRepository.lockIdsInOrder(batch, status);
@@ -393,9 +419,8 @@ public class NotificationService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<Long> markUnread(SecurityUserDetails currentUser, Collection<Long> ids) {
-        if (ids.size() > STATUS_BATCH_SIZE) {
-            throw new ResponseStatusException(BAD_REQUEST,
-                    "Too many notifications to mark as unread at once.");
+        if (ids.size() > NotificationIdsRequest.MAX_IDS) {
+            throw new ResponseStatusException(BAD_REQUEST, NotificationIdsRequest.TOO_MANY_IDS);
         }
         if (ids.isEmpty()) {
             return List.of();

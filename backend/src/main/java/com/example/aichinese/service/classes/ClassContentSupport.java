@@ -55,6 +55,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ClassContentSupport {
 
+    static final int UNITS_PER_CLASS = 2;
+    private static final int MIN_PUBLISHED_LESSONS = 4;
+    private static final int MAX_PUBLISHED_LESSONS = 6;
+
     static final String CLASS_NOT_FOUND = "Class was not found.";
     static final String LESSON_NOT_FOUND = "Lesson was not found.";
 
@@ -118,10 +122,20 @@ public class ClassContentSupport {
         return lessonRepository.countPublishedInClass(coursePackage.getId());
     }
 
-    /** Whether a live class has as many published lessons as it can: one more must wait until another is archived. */
+    /** Each unit must have a published lesson to count towards the class's two visible units. */
+    static boolean canPublish(CoursePackage coursePackage, List<Lesson> lessons) {
+        if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
+            return false;
+        }
+        List<Lesson> published = lessons.stream().filter(ClassContentSupport::isLive).toList();
+        return published.size() >= MIN_PUBLISHED_LESSONS && published.size() <= MAX_PUBLISHED_LESSONS
+                && published.stream().map(lesson -> lesson.getModule().getId()).distinct().count() == UNITS_PER_CLASS;
+    }
+
+    /** A live class at the limit needs to archive a lesson before publishing another. */
     boolean isFull(CoursePackage coursePackage) {
         return coursePackage.getContentStatus() == ContentStatus.PUBLISHED
-                && publishedLessonCount(coursePackage) >= ClassAuthoringService.MAX_LESSONS_TO_PUBLISH;
+                && publishedLessonCount(coursePackage) >= MAX_PUBLISHED_LESSONS;
     }
 
     /** The position of a new or moved lesson at the end of the unit. */

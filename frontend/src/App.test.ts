@@ -16,12 +16,17 @@ async function openWorkspace() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/workspace', meta: { roles: ['STUDENT'] }, component: { template: '<textarea />' } },
+      {
+        path: '/workspace',
+        meta: { roles: ['STUDENT'] },
+        component: { template: '<textarea /><RouterLink to="/progress">Progress</RouterLink>' },
+      },
+      { path: '/progress', name: 'progress', component: () => Promise.reject(new Error('chunk is gone')) },
       { path: '/auth', name: 'auth', component: { template: '<p>Public page</p>' } },
     ],
   })
   await router.push('/workspace')
-  const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+  const wrapper = mount(App, { attachTo: document.body, global: { plugins: [pinia, router] } })
   await wrapper.get('textarea').setValue('Private draft')
   return { auth, router, wrapper }
 }
@@ -31,7 +36,6 @@ describe('App links', () => {
     const { router, wrapper } = await openWorkspace()
     const open = vi.fn()
     vi.stubGlobal('location', { origin: window.location.origin, assign: open })
-    router.addRoute({ path: '/progress', component: () => Promise.reject(new Error('chunk is gone')) })
     const toast = () => document.querySelector('[data-testid="toast"]')
 
     // A page change of the app itself, or of a button, reports its own failure.
@@ -39,23 +43,59 @@ describe('App links', () => {
     await nextTick()
     expect(toast()).toBeNull()
 
-    const link = document.createElement('a')
-    link.href = '/progress'
-    link.addEventListener('click', (event) => {
-      event.preventDefault()
-      void router.push('/progress').catch(() => undefined)
-    })
-    document.body.append(link)
+    const link = wrapper.get<HTMLAnchorElement>('a').element
     link.click()
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/workspace')
     expect(toast()?.textContent).toContain('We couldn’t open that page. Please try again.')
     toast()!.querySelector('button')!.click()
     expect(open).toHaveBeenCalledExactlyOnceWith(link.href)
+  })
 
-    link.remove()
-    wrapper.unmount()
-    vi.unstubAllGlobals()
+  it('removes a link retry after a different page opens', async () => {
+    const { router, wrapper } = await openWorkspace()
+    await wrapper.get('a').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="toast"]')).not.toBeNull()
+    await router.push('/auth')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="toast"]')).toBeNull()
+  })
+
+  it('does not offer a late link retry on a different page', async () => {
+    const { router, wrapper } = await openWorkspace()
+    const page = deferred<never>()
+    router.addRoute({ path: '/progress', name: 'progress', component: () => page.promise })
+    await wrapper.get('a').trigger('click')
+    await flushPromises()
+    await router.push('/auth')
+    page.reject(new Error('chunk is gone'))
+    await flushPromises()
+    expect(wrapper.get('p').text()).toBe('Public page')
+    expect(document.querySelector('[data-testid="toast"]')).toBeNull()
+  })
+
+  it('offers a reload for a failed first page, then clears the fallback on successful navigation', async () => {
+    const failedImport = new Error('chunk is gone')
+    const warn = vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: () => Promise.reject(failedImport) },
+        { path: '/help', component: { template: '<p>Help</p>' } },
+      ],
+    })
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('We couldn’t open that page.')
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    await wrapper.get('button').trigger('click')
+    expect(reload).toHaveBeenCalledOnce()
+    await router.push('/help')
+    await flushPromises()
+    expect(wrapper.text()).toBe('Help')
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), failedImport)
   })
 })
 
@@ -144,12 +184,16 @@ describe('App held keys', () => {
 describe('App session boundaries', () => {
   it('removes private content immediately even if navigation to sign-in stalls and then fails', async () => {
     const { auth, router, wrapper } = await openWorkspace()
+    auth.unconfirmedLanguage = 'ms'
+    await nextTick()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Select it again to confirm')
     const pending = deferred<boolean>()
     router.beforeEach(() => pending.promise)
     auth.clearSession()
     const redirect = router.replace('/auth')
     await nextTick()
     expect(wrapper.find('textarea').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     pending.resolve(false)
     await redirect
     expect(wrapper.get('a').attributes('href')).toBe('/auth')

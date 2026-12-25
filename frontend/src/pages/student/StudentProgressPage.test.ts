@@ -1,6 +1,8 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { xpApi } from '@/api/learn'
+import type { planApi } from '@/api/plan'
 import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
 import { mountAtRoute } from '@/test/routes'
 import { deferred } from '@/test/helpers'
@@ -8,10 +10,10 @@ import { progressOverview } from '@/test/learnFixtures'
 import { planSummary } from '@/test/planFixtures'
 
 const api = vi.hoisted(() => ({
-  progress: vi.fn(),
-  skills: vi.fn(),
-  answers: vi.fn(),
-  overview: vi.fn(),
+  progress: vi.fn<typeof xpApi.progress>(),
+  skills: vi.fn<typeof xpApi.progressSkills>(),
+  answers: vi.fn<typeof xpApi.progressAnswers>(),
+  overview: vi.fn<typeof planApi.overview>(),
 }))
 
 vi.mock('@/api/learn', () => ({
@@ -20,6 +22,8 @@ vi.mock('@/api/learn', () => ({
 vi.mock('@/api/plan', () => ({ planApi: { overview: api.overview } }))
 
 import StudentProgressPage from './StudentProgressPage.vue'
+
+const SKILLS = ['VOCABULARY', 'LISTENING', 'CHARACTERS', 'SENTENCES'] as const
 
 async function mountPage() {
   return (await mountAtRoute(StudentProgressPage, '/student/progress')).wrapper
@@ -50,10 +54,10 @@ describe('StudentProgressPage', () => {
     })
     api.skills.mockResolvedValue({
       skills: [
-        { skill: 'VOCABULARY', percent: 72, weeklyChange: 4 },
-        { skill: 'LISTENING', percent: 45, weeklyChange: 2 },
-        { skill: 'CHARACTERS', percent: 58, weeklyChange: 0 },
-        { skill: 'SENTENCES', percent: 63, weeklyChange: 3 },
+        { skill: 'VOCABULARY', total: 100, percent: 72, weeklyChange: 4 },
+        { skill: 'LISTENING', total: 100, percent: 45, weeklyChange: 2 },
+        { skill: 'CHARACTERS', total: 100, percent: 58, weeklyChange: 0 },
+        { skill: 'SENTENCES', total: 100, percent: 63, weeklyChange: 3 },
       ],
       weakest: 'LISTENING',
       nextPractice: 'LISTENING',
@@ -93,7 +97,7 @@ describe('StudentProgressPage', () => {
     expect(skills.get('.progress-card-head .type-caption').text()).toBe(
       'Counts only Learn lessons and practice sets · Percentage points gained in the last 7 days',
     )
-    expect(skills.get('.progress-skill-change').text()).toBe('+4')
+    expect(skills.findAll('.progress-skill-change').map((item) => item.text())).toEqual(['+4', '+2', '', '+3'])
     expect(skills.text()).toContain('72%')
     expect(skills.text()).toContain('Lowest completion rate: Listening.')
     const practise = skills.get('.progress-skills-foot a')
@@ -102,7 +106,7 @@ describe('StudentProgressPage', () => {
   })
 
   it.each([
-    ['MATCHING', '/student/practice/matching'],
+    ['MATCHING' as const, '/student/practice/matching'],
     [null, '/student/learn'],
   ])('follows the available vocabulary work when flashcards are done (%s)', async (nextPractice, href) => {
     api.skills.mockResolvedValue({
@@ -135,12 +139,9 @@ describe('StudentProgressPage', () => {
 
   it('offers general practice when even the lowest skill is complete', async () => {
     api.skills.mockResolvedValue({
-      skills: ['VOCABULARY', 'LISTENING', 'CHARACTERS', 'SENTENCES'].map((skill) => ({
-        skill,
-        percent: 100,
-        weeklyChange: 2,
-      })),
+      skills: SKILLS.map((skill) => ({ skill, total: 50, percent: 100, weeklyChange: 2 })),
       weakest: 'VOCABULARY',
+      nextPractice: null,
     })
     const wrapper = await mountPage()
     const skills = wrapper.get('[data-testid="skills"]')
@@ -154,13 +155,9 @@ describe('StudentProgressPage', () => {
 
   it('offers the first lesson when skills are empty without implying that practice does not count', async () => {
     api.skills.mockResolvedValue({
-      skills: [
-        { skill: 'VOCABULARY', percent: 0, weeklyChange: 0 },
-        { skill: 'LISTENING', percent: 0, weeklyChange: 0 },
-        { skill: 'CHARACTERS', percent: 0, weeklyChange: 0 },
-        { skill: 'SENTENCES', percent: 0, weeklyChange: 0 },
-      ],
+      skills: SKILLS.map((skill) => ({ skill, total: 12, percent: 0, weeklyChange: 0 })),
       weakest: null,
+      nextPractice: null,
     })
     const wrapper = await mountPage()
 

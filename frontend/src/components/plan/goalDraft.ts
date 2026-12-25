@@ -68,11 +68,11 @@ function goalFields(draft: GoalDraft) {
   return {
     reason: draft.reason,
     reasonText: draft.reason === 'OTHER' ? draft.reasonText.trim() || null : null,
-    goals: draft.goals,
+    goals: [...draft.goals],
     goalText: draft.goalText.trim() || null,
     deadline: draft.deadline,
     pace: draft.pace,
-    focus: draft.focus,
+    focus: [...draft.focus],
   }
 }
 
@@ -84,11 +84,10 @@ export function goalInput(draft: GoalDraft): GoalInput {
 }
 
 export function goalSignature(draft: GoalDraft): string {
-  return JSON.stringify({
-    ...goalFields(draft),
-    goals: [...draft.goals].sort(),
-    focus: [...draft.focus].sort(),
-  })
+  const fields = goalFields(draft)
+  fields.goals.sort()
+  fields.focus.sort()
+  return JSON.stringify(fields)
 }
 
 /**

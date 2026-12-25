@@ -21,12 +21,11 @@
       <RouterLink
         :to="notificationsPath"
         class="topbar-icon-button"
-        :class="{ 'is-active': route.path === notificationsPath }"
-        :aria-current="route.path === notificationsPath ? 'page' : undefined"
+        exact-active-class="is-active"
         :aria-label="notificationAriaLabel"
         :title="notificationAriaLabel"
         data-testid="topbar-notifications"
-        @click="route.path === notificationsPath && refreshNotifications()"
+        @click="isNavItemActive(notificationsPath, route) && refreshNotifications()"
       >
         <IconGlyph name="bell" />
         <span v-if="notificationCount > 0" class="topbar-notification-badge" aria-hidden="true">{{
@@ -37,8 +36,7 @@
       <RouterLink
         :to="accountPath"
         class="topbar-user"
-        :class="{ 'is-active': route.path === accountPath }"
-        :aria-current="route.path === accountPath ? 'page' : undefined"
+        exact-active-class="is-active"
         :aria-label="t('dashboard.openAccount', { name: displayName })"
         :title="t('dashboard.openAccount', { name: displayName })"
         data-testid="topbar-account"
@@ -60,7 +58,7 @@ import PortraitAvatar from '@/components/common/PortraitAvatar.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { refreshNotifications } from '@/composables/useProgressRefresh'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
-import { activeNavItem } from '@/config/navigation'
+import { activeNavItem, isNavItemActive } from '@/config/navigation'
 import { dashboardMessages } from '@/plugins/dashboardMessages'
 import { routeTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'

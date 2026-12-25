@@ -1,10 +1,24 @@
-import type { Page } from '@playwright/test'
-
+import type { AiChatTurn, AiHelperStatus, PracticeCheck, PracticeCheckResult } from '../src/types/ai'
+import type { NotificationResponse } from '../src/types/api'
+import type { HintSettings, ProgressSkill, SkillProgress } from '../src/types/learn'
 import { useLocalSpeech, useSyntheticRecording } from './localSpeech'
 import { AMIRA, MY_CLASS, rankName, sidebarStatus, signInAmira } from './studentSupport'
-import { API_BASE_URL, apiAuthHeaders, bestEffortApi, expect, numberIn, sidebar, test, toast } from './support'
+import {
+  API_BASE_URL,
+  apiAuthHeaders,
+  bestEffortApi,
+  expect,
+  numberIn,
+  requiredAttribute,
+  requireFixture,
+  resultOf,
+  sidebar,
+  test,
+  toast,
+  vary,
+} from './support'
 
-const AI_OFF = {
+const AI_OFF: AiHelperStatus['features'] = {
   CHAT_TUTOR: false,
   XIAOMEI_CONVERSATION: false,
   QUIZ_GENERATOR: false,
@@ -13,29 +27,13 @@ const AI_OFF = {
   PRONUNCIATION_CHECK: false,
 }
 
-/** Lets the backend answer `url`, with `changes` merged into the `data` of its answer. */
-async function overrideData(page: Page, url: string, changes: Record<string, unknown>): Promise<void> {
-  await page.route(url, async (route) => {
-    const response = await route.fetch()
-    const body = await response.json()
-    Object.assign(body.data, changes)
-    await route.fulfill({ response, json: body })
-  })
-}
-
 // Pure API test: uses only the request fixture so no browser page is started.
 test('the AI endpoints say the AI is unavailable instead of making up an answer', async ({ request }) => {
   const headers = await apiAuthHeaders(request, AMIRA)
-  const call = async (path: string, data: object) => {
-    const response = await request.post(`${API_BASE_URL}${path}`, { headers, data })
-    expect(response.status(), path).toBe(200)
-    return ((await response.json()) as { data: Record<string, unknown> }).data
-  }
+  const call = (path: string, data: object) => resultOf(request.post(API_BASE_URL + path, { headers, data }))
   const unavailable = 'AI Helper is currently unavailable. Please try again later.'
 
-  const status = await request.get(`${API_BASE_URL}/ai/status`, { headers })
-  expect(status.status()).toBe(200)
-  const { features } = ((await status.json()) as { data: { features: Record<string, boolean> } }).data
+  const { features } = await resultOf<AiHelperStatus>(request.get(`${API_BASE_URL}/ai/status`, { headers }))
   expect(features).toEqual(AI_OFF)
   // The chat answers as a server-sent event stream; its final `complete` event carries the outcome.
   const stream = await request.post(`${API_BASE_URL}/ai/chat/stream`, {
@@ -81,8 +79,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       const unreadFilter = second.getByTestId('notifications-filter-unread')
       await unreadFilter.click()
       const firstButton = page.getByTestId('notification-mark-read').first()
-      const label = await firstButton.getAttribute('aria-label')
-      if (!label) throw new Error('Missing accessible name on the mark-as-read button')
+      const label = await requiredAttribute(firstButton, 'aria-label')
       const staleButton = second.getByRole('button', { name: label, exact: true }).first()
       await expect(staleButton).toBeVisible()
       const all = await numberIn(second.getByTestId('notifications-filter-all').textContent(), /(\d+)/)
@@ -90,14 +87,14 @@ test.describe('Notifications, AI Helper, and Progress', () => {
 
       const firstWrite = page.waitForResponse((res) => /\/notifications\/\d+\/read$/.test(res.url()))
       await firstButton.click()
-      const firstResult = (await (await firstWrite).json()).data
+      const firstResult = await resultOf<NotificationResponse & { changed: boolean }>(firstWrite)
       changedId = firstResult.id
       expect(firstResult.changed).toBe(true)
       await expect(page.getByTestId('toast').getByRole('button', { name: 'Undo' })).toBeVisible()
 
       const secondWrite = second.waitForResponse((res) => res.url().endsWith(`/notifications/${changedId}/read`))
       await staleButton.click()
-      expect((await (await secondWrite).json()).data).toMatchObject({ id: changedId, changed: false })
+      expect(await resultOf(secondWrite)).toMatchObject({ id: changedId, changed: false })
       await expect(second.getByTestId('notifications-filter-read')).toHaveText(`Read · ${read + 1}`)
       await expect(second.getByTestId('notifications-filter-all')).toHaveText(`All · ${all}`)
       await expect(unreadFilter).toHaveText(`Unread · ${all - read - 1}`)
@@ -141,9 +138,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
           response.url().endsWith('/api/v1/notifications/read-all') && response.request().method() === 'PATCH',
       )
       await page.getByRole('button', { name: 'Mark all as read' }).click()
-      const response = await readAll
-      expect(response.ok(), `PATCH /api/v1/notifications/read-all returned HTTP ${response.status()}`).toBe(true)
-      markedIds = ((await response.json()) as { data?: number[] }).data ?? []
+      markedIds = await resultOf<number[]>(readAll)
       expect(markedIds).toHaveLength(unread)
       expect(new Set(markedIds).size).toBe(unread)
       const marked = toast(page, 'All notifications marked as read.')
@@ -188,10 +183,10 @@ test.describe('Notifications, AI Helper, and Progress', () => {
 
   test('the Quick quiz hint and score agree when punctuation changes the answer', async ({ page }) => {
     // A fixed provider answer makes the punctuation contrast deterministic in the offline demo.
-    await overrideData(page, '**/api/v1/ai/status', {
+    await vary<AiHelperStatus>(page, 'ai/status', {
       features: { ...AI_OFF, QUIZ_GENERATOR: true },
     })
-    await overrideData(page, '**/api/v1/students/hint-settings', { mode: 'ON_REQUEST' })
+    await vary<HintSettings>(page, 'students/hint-settings', { mode: 'ON_REQUEST' })
     await page.route('**/api/v1/ai/quiz-generator', async (route) => {
       expect(route.request().postDataJSON()).toMatchObject({ topic: 'Punctuation', numberOfQuestions: 1 })
       await route.fulfill({
@@ -311,15 +306,17 @@ test.describe('Notifications, AI Helper, and Progress', () => {
 
     // The demo provider never creates a turn. Exercise the saved state without sending a real prompt.
     await page.route(/\/api\/v1\/ai\/chat\/history\?/, async (route) => {
-      const items = [
+      const items: AiChatTurn[] = [
         {
           chatMessageId: 37,
+          reported: false,
           question: 'How do I thank someone?',
           answer: '谢谢 (xièxie) means thank you.',
           createdAt: '2026-05-12T09:14:00Z',
         },
         {
           chatMessageId: 32,
+          reported: false,
           question: 'When should I say 早上好?',
           answer: 'Say it in the morning.',
           createdAt: '2026-05-12T09:10:00Z',
@@ -348,7 +345,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     const spoken = await useLocalSpeech(page)
     await useSyntheticRecording(page)
     page.setDefaultTimeout(9000)
-    await overrideData(page, '**/api/v1/ai/status', {
+    await vary<AiHelperStatus>(page, 'ai/status', {
       features: { ...AI_OFF, HANDWRITING_CHECK: true, PRONUNCIATION_CHECK: true },
     })
     let photosSubmitted = 0
@@ -375,8 +372,9 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       }
       submissions.push({ type, targetText, languagePreference, fileName: file.name })
       const isRecording = type === 'RECORDING'
-      const check = {
+      const check: PracticeCheck = {
         id: 999,
+        reported: false,
         type: isRecording ? 'RECORDING' : 'HANDWRITING',
         lessonTitle: null,
         targetText,
@@ -397,8 +395,9 @@ test.describe('Notifications, AI Helper, and Progress', () => {
             }
           : { feedback: 'The 女 component is wide.', tips: ['Make 女 narrower to leave room for 子.'] }),
       }
-      const data =
-        !isRecording && ++photosSubmitted === 1
+      if (!isRecording) photosSubmitted++
+      const data: PracticeCheckResult =
+        !isRecording && photosSubmitted === 1
           ? {
               status: 'FAILED',
               message:
@@ -504,13 +503,11 @@ test.describe('Notifications, AI Helper, and Progress', () => {
   })
 
   test('the Skills card shows her real numbers and points her to the weakest skill', async ({ page, request }) => {
-    const response = await request.get(`${API_BASE_URL}/students/progress/skills`, {
-      headers: await apiAuthHeaders(request, AMIRA),
-    })
-    expect(response.status()).toBe(200)
-    type Skills = { data: { skills: { skill: string; percent: number; weeklyChange: number }[]; weakest: string } }
-    const { skills, weakest } = ((await response.json()) as Skills).data
-    const SKILLS: Record<string, { label: string; tab: string }> = {
+    const headers = await apiAuthHeaders(request, AMIRA)
+    const { skills, weakest } = await resultOf<SkillProgress>(
+      request.get(`${API_BASE_URL}/students/progress/skills`, { headers }),
+    )
+    const SKILLS: Record<ProgressSkill, { label: string; tab: string }> = {
       VOCABULARY: { label: 'Vocabulary', tab: 'flashcards' },
       LISTENING: { label: 'Listening', tab: 'listening' },
       CHARACTERS: { label: 'Characters', tab: 'tracing' },
@@ -522,16 +519,14 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     const card = page.getByRole('region', { name: 'Skills' })
     await expect(card).toContainText('Percentage points gained in the last 7 days')
     for (const { skill, percent, weeklyChange } of skills) {
-      const { label } = SKILLS[skill]!
+      const { label } = SKILLS[skill]
       const row = card.getByRole('listitem').filter({ hasText: label })
       await expect(row).toContainText(`${percent}%`)
       if (percent === 0) await expect(row).toContainText('None completed yet')
       else if (weeklyChange > 0) await expect(row.locator('.progress-skill-change')).toHaveText(`+${weeklyChange}`)
       await expect(row.getByRole('progressbar', { name: label })).toHaveAttribute('aria-valuenow', String(percent))
     }
-    const weakestSkill = SKILLS[weakest]
-    if (!weakestSkill) throw new Error(`Unexpected weakest skill ${weakest}`)
-    const { label, tab } = weakestSkill
+    const { label, tab } = SKILLS[requireFixture(weakest, 'weakest skill')]
     await expect(card).toContainText(`Lowest completion rate: ${label}.`)
     await card.getByRole('link', { name: `Practise ${label.toLowerCase()}` }).click()
     await expect(page).toHaveURL(new RegExp(`/student/practice/${tab}$`))

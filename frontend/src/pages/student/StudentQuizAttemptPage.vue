@@ -87,7 +87,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRecordById } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import { classLessonRoute } from '@/utils/classes'
+import { classLessonRoute, verifyQuizAttempt } from '@/utils/classes'
 import { formatFullDateTime } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
@@ -97,7 +97,11 @@ const { t } = useLocalMessages({ classPlayer: classPlayerMessages, classes: clas
 const route = useRoute()
 
 const attemptId = computed(() => parseRecordId(route.params.attemptId))
-const resource = useRecordById(attemptId, studentClassesApi.quizResult)
+const resource = useRecordById(attemptId, async (id) => {
+  const score = await studentClassesApi.quizResult(id)
+  verifyQuizAttempt(score, { attemptId: id })
+  return score
+})
 const result = resource.data
 usePageRedirect(() => {
   const loaded = result.value

@@ -13,7 +13,7 @@ interface TextRun {
  * A Chinese run: Han characters and the CJK punctuation / full-width forms that sit next to them (，。？！（）：), so
  * `你好吗？` stays one run. Punctuation with no Han character beside it reads better in the surrounding font.
  */
-const CJK_RUN = /[\p{Script=Han}\u{3000}-\u{303f}\u{ff00}-\u{ffef}]+/gu
+const CJK_RUN = /(?:[\p{Script=Han}\u{3000}-\u{303f}\u{ff00}-\u{ffef}]\p{M}*)+/gu
 
 /** True for text with at least one Chinese character: it is then set in the Chinese font and marked `lang="zh-CN"`. */
 export function hasHan(text: string): boolean {
