@@ -67,7 +67,7 @@
       role="status"
       data-testid="check-bar"
     >
-      <IconGlyph name="hint" :size="18" />
+      <IconGlyph name="hint" :size="16" />
       <span>
         <strong
           >{{ t('practice.answerShown') }} · <span lang="zh-CN">{{ attempt.word.hanzi }}</span> —

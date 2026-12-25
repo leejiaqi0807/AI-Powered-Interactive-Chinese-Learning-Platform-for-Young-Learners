@@ -140,7 +140,7 @@
         tone="loading"
         spacious
         :title="t('adminClasses.page.loading')"
-        :message="t('nav.classes')"
+        :message="t('common.loadingMessage')"
       />
       <ClassLoadError
         v-else

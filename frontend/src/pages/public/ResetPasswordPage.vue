@@ -137,7 +137,7 @@
           @blur="validateName"
         />
         <p v-if="nameError" id="invite-name-error" class="field-error" role="alert">
-          <IconGlyph name="alert" :size="14" />{{ t(nameError) }}
+          {{ t(nameError) }}
         </p>
       </div>
 
@@ -157,7 +157,7 @@
           :aria-describedby="encodingIssue ? 'reset-password-error reset-readiness' : 'reset-readiness'"
         />
         <p v-if="encodingIssue" id="reset-password-error" class="field-error" role="alert">
-          <IconGlyph name="alert" :size="14" />{{ t(encodingIssue) }}
+          {{ t(encodingIssue) }}
         </p>
       </div>
 

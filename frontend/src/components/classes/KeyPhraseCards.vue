@@ -9,7 +9,7 @@
       <button
         v-if="canListen && phrase.chinese.trim()"
         type="button"
-        class="btn btn-ghost btn-sm"
+        class="btn btn-ghost btn-sm key-phrase-listen"
         :aria-label="t('classes.listenTo', { text: phrase.chinese })"
         @click="speak(phrase.chinese)"
       >
@@ -61,6 +61,11 @@ const { canSpeak: canListen, speak } = useMandarinReadAloud()
   font-size: var(--font-size-xs);
   line-height: var(--line-height-normal);
   overflow-wrap: anywhere;
+}
+
+/* A ghost button lined up with the card's right edge. */
+.key-phrase-listen {
+  margin-inline-end: calc(-1 * var(--space-2));
 }
 
 @media (max-width: 48rem) {

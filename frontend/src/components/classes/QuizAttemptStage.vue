@@ -22,7 +22,7 @@
         </p>
         <h2 ref="questionHeading" class="focus-title" tabindex="-1"><CjkText :text="questionParts.title" /></h2>
         <div v-if="questionParts.aside || instruction || question.audioUrl" class="class-player-row">
-          <p class="class-focus-sub">
+          <p v-if="questionParts.aside || instruction" class="class-focus-sub">
             <template v-if="questionParts.aside"><CjkText :text="questionParts.aside" />&nbsp;</template>
             {{ instruction }}
           </p>

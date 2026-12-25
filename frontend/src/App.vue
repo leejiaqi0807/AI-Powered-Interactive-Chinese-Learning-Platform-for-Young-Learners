@@ -1,6 +1,7 @@
 <template>
-  <p v-if="auth.unconfirmedLanguage" class="callout is-warning" role="alert">
-    {{ t('chrome.languageSaveUnconfirmed') }}
+  <p v-if="auth.unconfirmedLanguage" class="callout is-warning language-notice" role="alert">
+    <IconGlyph name="alert" :size="18" />
+    <span>{{ t('chrome.languageSaveUnconfirmed') }}</span>
   </p>
   <main v-if="initialRouteFailed || workspaceClosed" id="main-content" class="route-fallback">
     <h1 class="sr-only">MandarinSpark</h1>
@@ -27,6 +28,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 
 import AppToast from '@/components/common/AppToast.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { onOtherTabSignIn } from '@/composables/useOtherTabSignIn'
 import { useToast } from '@/composables/useToast'
@@ -149,6 +151,11 @@ onBeforeUnmount(
 </script>
 
 <style scoped>
+/* A band across the window, above the page. */
+.language-notice {
+  border-radius: 0;
+}
+
 .route-fallback {
   display: grid;
   min-height: 100dvh;

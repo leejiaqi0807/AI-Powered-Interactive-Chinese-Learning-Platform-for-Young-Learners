@@ -114,6 +114,9 @@ describe('LevelCheckRunner', () => {
       expect(wrapper.get('.page-eyebrow').text()).toBe(`Question ${number} of 8 · Vocabulary · 词语`)
       const bar = wrapper.get('[data-testid="check-bar"]')
       expect(bar.text()).toContain('No problem!')
+      // Neutral: "I don't know yet" is not a mistake, so the band has no red and no cross.
+      expect(bar.classes()).toContain('is-done')
+      expect(bar.classes()).not.toContain('is-wrong')
       expect(bar.text()).toContain('你好 (nǐ hǎo) means “Hello”.')
       // The right option is marked in place; nothing was picked, so nothing is marked wrong.
       expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-correct')
@@ -133,6 +136,7 @@ describe('LevelCheckRunner', () => {
     await checkChoice(wrapper, 2)
 
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Almost!')
+    expect(wrapper.get('[data-testid="check-bar"]').classes()).toContain('is-wrong')
     expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-correct')
     expect(wrapper.get('[data-testid="option-2"]').classes()).toContain('is-wrong')
   })

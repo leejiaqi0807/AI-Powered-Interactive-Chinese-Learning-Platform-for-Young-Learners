@@ -6,7 +6,7 @@
     class="callout admin-users-invites"
     data-testid="admin-users-invites"
   >
-    <IconGlyph name="mail" :size="16" />
+    <IconGlyph name="mail" :size="18" />
     <div class="admin-list-head">
       <strong>{{
         pendingCount ? t('adminUsers.invitesPending', pendingCount) : t('adminUsers.invitesExpired', listed.length)

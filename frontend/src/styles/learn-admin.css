@@ -64,6 +64,16 @@
   white-space: nowrap;
 }
 
+/* "HSK 1" stays in one piece when a long title takes the room. */
+.admin-cell-level {
+  white-space: nowrap;
+}
+
+/* A long word breaks inside its column instead of running over the next ones. */
+.admin-questions-table .admin-cell-strong {
+  overflow-wrap: anywhere;
+}
+
 .admin-questions-col-skill {
   width: 8rem;
 }
@@ -90,8 +100,9 @@
 }
 
 /* The list is at the foot of a long page. While it loads, its panel is as high as eight rows, so that the page does not
-   get shorter and move the search field away from the reader. */
+   get shorter and move the search field away from the reader. Its message stays near that field. */
 .state-panel.is-compact.admin-questions-loading {
+  align-content: start;
   min-height: 36rem;
 }
 

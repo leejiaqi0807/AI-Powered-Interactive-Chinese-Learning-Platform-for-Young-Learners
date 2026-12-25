@@ -120,6 +120,19 @@
   grid-template-rows: auto 1fr auto;
 }
 
+/* Cards of one row share their lines, also when one of them needs an extra line. */
+@supports (grid-template-rows: subgrid) {
+  .plan-choices.is-cards:has(.plan-choice-box) .plan-choice {
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+  }
+
+  .plan-choices.is-cards:has(.plan-choice-box) .plan-choice-copy {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+}
+
 .plan-choice-tick {
   position: absolute;
   top: var(--space-3);

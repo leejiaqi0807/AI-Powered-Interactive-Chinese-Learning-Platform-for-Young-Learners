@@ -148,6 +148,7 @@
                 data-row-remove
                 :disabled="form.items.length <= 1"
                 :aria-label="t('adminLearning.removeItem', { number: index + 1 })"
+                :title="t('adminLearning.removeItem', { number: index + 1 })"
                 @click="removeItem(index)"
               >
                 <IconGlyph name="trash" :size="16" />

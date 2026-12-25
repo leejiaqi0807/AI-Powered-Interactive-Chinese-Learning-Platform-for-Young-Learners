@@ -23,9 +23,9 @@
             <div class="ai-message is-bot">
               <p class="ai-message-who">SparkBot <AiResultLabel /></p>
               <p class="ai-answer">{{ turn.answer || t('aiHelper.missingAnswer') }}</p>
-              <span v-if="turn.reported || reported.has(turn.chatMessageId)" class="ai-reported">{{
-                t('aiSafety.reported')
-              }}</span>
+              <span v-if="turn.reported || reported.has(turn.chatMessageId)" class="ai-reported"
+                ><IconGlyph name="status" :size="14" />{{ t('aiSafety.reported') }}</span
+              >
               <button v-else class="btn btn-ghost btn-sm" type="button" @click="emit('report', turn.chatMessageId)">
                 <IconGlyph name="flag" :size="16" />{{ t('aiSafety.report') }}
               </button>
@@ -41,7 +41,7 @@
       />
       <button
         v-if="displayedPage === 0"
-        class="btn btn-ghost btn-sm"
+        class="btn btn-ghost btn-sm ai-history-clear"
         type="button"
         data-testid="clear-chats"
         @click="confirmClear"

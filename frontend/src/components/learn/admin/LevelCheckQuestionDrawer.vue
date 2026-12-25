@@ -165,6 +165,7 @@
             data-row-remove
             :disabled="form.options.length <= MIN_ANSWERS"
             :aria-label="t('adminLearning.removeAnswer', { number: index + 1 })"
+            :title="t('adminLearning.removeAnswer', { number: index + 1 })"
             @click="removeOption(index)"
           >
             <IconGlyph name="trash" :size="16" />

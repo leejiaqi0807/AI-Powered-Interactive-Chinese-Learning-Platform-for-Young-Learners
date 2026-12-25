@@ -46,6 +46,7 @@
     :hint="t('common.choiceKeysHint', { count: question.options.length })"
     :skip-label="t('plan.check.dontKnow')"
     :wrong-title="wrongTitle"
+    :neutral="after?.feedback?.skipped"
     :note="answers.at(-1)?.audioFailed && verdict ? t('learn.audioNotCounted') : ''"
     @check="answer(selectedOptionId)"
     @skip="answer(null)"

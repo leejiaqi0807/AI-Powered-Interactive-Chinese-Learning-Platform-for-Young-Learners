@@ -70,7 +70,7 @@
         tone="loading"
         spacious
         :title="t('classes.loading')"
-        :message="t('common.exploreClasses')"
+        :message="t('common.loadingMessage')"
       />
       <ClassLoadError
         v-else-if="error"

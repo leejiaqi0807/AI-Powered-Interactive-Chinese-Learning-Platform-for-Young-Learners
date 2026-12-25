@@ -19,7 +19,7 @@
       role="status"
       data-testid="ai-blocked"
     >
-      <IconGlyph name="alert" :size="16" />
+      <IconGlyph name="alert" :size="18" />
       <div>
         <template v-if="tab === 'talk' && tavusDeploymentId">
           <strong>{{ t(blocked === 'limit' ? 'aiHelper.talkReplyLimit' : 'aiHelper.talkReplyUnavailable') }}</strong>

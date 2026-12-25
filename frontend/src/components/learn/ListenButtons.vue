@@ -20,6 +20,7 @@
       :class="large || prompt ? 'btn-primary' : 'btn-secondary btn-sm'"
       type="button"
       :aria-label="t('learn.listenTo', { text: name })"
+      :title="large || prompt ? t('learn.listenTo', { text: name }) : undefined"
       @click="play()"
     >
       <IconGlyph name="audio" :size="large ? 30 : prompt ? 22 : 16" />

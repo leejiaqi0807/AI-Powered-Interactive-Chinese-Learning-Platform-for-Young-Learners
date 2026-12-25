@@ -129,7 +129,7 @@
             </div>
           </section>
 
-          <form v-if="selected.status === 'PENDING_REVIEW'" class="admin-section admin-ruled" @submit.prevent>
+          <form v-if="selected.status === 'PENDING_REVIEW'" class="form-grid admin-ruled" @submit.prevent>
             <div class="field">
               <label class="field-label" :for="`${baseId}-note`">
                 {{ noteLabel }}<span class="required-mark" aria-hidden="true">*</span>

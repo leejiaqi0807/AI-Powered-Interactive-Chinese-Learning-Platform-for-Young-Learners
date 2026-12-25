@@ -50,6 +50,7 @@
             id="admin-audit-from"
             v-model="from"
             class="input"
+            :class="{ 'is-empty': !from }"
             type="date"
             :min="MIN_AUDIT_DATE"
             :max="validTo || MAX_AUDIT_DATE"
@@ -64,6 +65,7 @@
             id="admin-audit-to"
             v-model="to"
             class="input"
+            :class="{ 'is-empty': !to }"
             type="date"
             :min="validFrom || MIN_AUDIT_DATE"
             :max="MAX_AUDIT_DATE"
@@ -174,6 +176,7 @@
                     class="btn btn-ghost btn-icon btn-sm"
                     type="button"
                     :aria-label="t('adminAudit.openEntry', { event: auditActionLabel(t, entry.actionType) })"
+                    :title="t('adminAudit.openEntry', { event: auditActionLabel(t, entry.actionType) })"
                     @click.stop="selectEntry(entry.id)"
                   >
                     <IconGlyph name="chevronRight" :size="16" />

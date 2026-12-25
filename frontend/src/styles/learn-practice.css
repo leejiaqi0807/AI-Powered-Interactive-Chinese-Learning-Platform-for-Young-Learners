@@ -42,6 +42,7 @@
 
 .practice-stage-state .skeleton {
   --skeleton-edge: var(--surface-card);
+  --skeleton-glow: var(--color-ink-50);
 }
 
 .practice-set-row-meta,
@@ -93,7 +94,6 @@
   scroll-padding-block: var(--space-2);
   padding: var(--space-4);
   overflow-y: auto;
-  scrollbar-width: thin;
   border-radius: var(--radius-2xl);
 }
 
@@ -125,7 +125,7 @@
 }
 
 .practice-set-group-toggle:hover {
-  background: var(--surface-subtle);
+  background: var(--surface-row-hover);
 }
 
 .practice-set-group-count {
@@ -162,7 +162,7 @@
 }
 
 .practice-set-row:hover {
-  background: var(--surface-subtle);
+  background: var(--surface-row-hover);
 }
 
 .practice-set-row[aria-current='true'] {
@@ -719,7 +719,6 @@
   padding: var(--space-1-5);
   overflow-y: auto;
   scroll-padding-block: var(--space-1-5);
-  scrollbar-width: thin;
 }
 
 /* Equal rows keep both lists aligned in browsers without subgrid. */
@@ -996,6 +995,14 @@
   .practice-card,
   .practice-card-face {
     padding-block: var(--space-4);
+  }
+}
+
+/* Four pairs, their verdict and the button also fit the window of a 768px high laptop. */
+@media (min-width: 64rem) and (max-height: 43.5rem) {
+  .practice-match-tile {
+    min-height: 60px;
+    padding-block: var(--space-1-5);
   }
 }
 

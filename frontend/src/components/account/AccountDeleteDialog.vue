@@ -9,7 +9,8 @@
     @close="emit('close')"
   >
     <p v-if="unconfirmedVersion !== null" :id="warningId" class="callout" role="alert">
-      {{ t('account.deleteUnconfirmed') }}
+      <IconGlyph name="info" :size="18" />
+      <span>{{ t('account.deleteUnconfirmed') }}</span>
     </p>
     <p v-else :id="warningId" class="callout is-danger">
       <IconGlyph name="alert" :size="18" />

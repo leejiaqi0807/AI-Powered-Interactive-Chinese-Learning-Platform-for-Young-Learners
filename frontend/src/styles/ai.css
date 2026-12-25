@@ -51,6 +51,8 @@
 .ai-expression-listen,
 .ai-story-read,
 .ai-check-report,
+.ai-history-clear,
+.ai-history-list .btn-ghost,
 .ai-message-actions .btn-ghost {
   justify-self: start;
   margin-left: calc(-1 * var(--space-2));

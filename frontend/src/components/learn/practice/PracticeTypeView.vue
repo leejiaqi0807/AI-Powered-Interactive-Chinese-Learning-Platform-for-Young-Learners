@@ -8,6 +8,7 @@
       :type="type"
     >
       <div v-if="setList.length && sets.error.value" class="callout is-compact" role="status">
+        <IconGlyph name="alert" :size="16" />
         <p>{{ t(completion ? 'practice.setsRefreshError' : 'practice.setsError') }}</p>
         <button class="btn btn-secondary btn-sm" type="button" @click="sets.reload">{{ t('common.retry') }}</button>
       </div>
@@ -110,6 +111,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { practiceApi } from '@/api/learn'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import StatePanel from '@/components/common/StatePanel.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'

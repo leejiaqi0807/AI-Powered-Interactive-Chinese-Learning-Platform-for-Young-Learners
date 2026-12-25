@@ -22,6 +22,7 @@
       tabindex="-1"
       :data-testid="setupError.testId"
     >
+      <IconGlyph name="alert" :size="18" />
       <span>{{ setupError.message() }}</span>
       <button
         v-if="setupError.action === 'rebuild'"

@@ -240,4 +240,5 @@
 .account-forgot {
   justify-self: start;
   min-height: var(--space-6);
+  font-size: var(--type-label-size);
 }

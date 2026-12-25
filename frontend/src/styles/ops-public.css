@@ -1539,6 +1539,11 @@ body:has(.public-nav) .toast-region {
   min-height: var(--space-6);
 }
 
+/* The arrow's point, not its box, starts on the column's edge. */
+.auth-text-link > .icon-glyph:first-child {
+  margin-inline-start: calc(-1 * var(--space-1));
+}
+
 .auth-form-row > .auth-text-link {
   font-size: var(--type-label-size);
 }

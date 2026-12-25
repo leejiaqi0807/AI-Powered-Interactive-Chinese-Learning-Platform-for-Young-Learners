@@ -23,7 +23,7 @@
           <p class="admin-meta">{{ t('adminAi.providers.intro') }}</p>
         </div>
         <div v-if="!providers.masterSwitchOn" class="callout is-warning" data-testid="ai-master-switch-off">
-          <IconGlyph name="alert" :size="16" />
+          <IconGlyph name="alert" :size="18" />
           <span>
             <strong class="row-list-title">{{ t('adminAi.providers.masterOffTitle') }}</strong>
             <span class="admin-meta">{{ t('adminAi.providers.masterOffHint') }}</span>

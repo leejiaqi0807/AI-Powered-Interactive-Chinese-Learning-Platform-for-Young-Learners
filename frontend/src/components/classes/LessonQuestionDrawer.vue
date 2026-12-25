@@ -146,6 +146,7 @@
               data-row-remove
               :disabled="busy || activeDraft.options.length <= 2"
               :aria-label="t('lessonEditor.question.removeOption', { number: index + 1 })"
+              :title="t('lessonEditor.question.removeOption', { number: index + 1 })"
               @click="removeOption(index)"
             >
               <IconGlyph name="trash" :size="16" />

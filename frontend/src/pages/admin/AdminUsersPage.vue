@@ -134,6 +134,7 @@
                       class="btn btn-ghost btn-icon btn-sm"
                       type="button"
                       :aria-label="t('adminUsers.openUser', { name: user.fullName })"
+                      :title="t('adminUsers.openUser', { name: user.fullName })"
                       :aria-current="user.id === selectedId ? 'true' : undefined"
                       @click.stop="selectUser(user.id)"
                     >

@@ -74,6 +74,7 @@
               data-row-remove
               :disabled="busy || rows.length <= rowSet.min"
               :aria-label="t(rowSet.remove, { number: index + 1 })"
+              :title="t(rowSet.remove, { number: index + 1 })"
               @click="removeRow(index)"
             >
               <IconGlyph name="trash" :size="16" />

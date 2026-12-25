@@ -24,7 +24,7 @@
         </div>
 
         <div v-if="error" class="callout is-danger" role="alert">
-          <IconGlyph name="alert" :size="16" />
+          <IconGlyph name="alert" :size="18" />
           <span>{{ error }}</span>
           <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="emit('retry')">
             {{ t('common.retry') }}

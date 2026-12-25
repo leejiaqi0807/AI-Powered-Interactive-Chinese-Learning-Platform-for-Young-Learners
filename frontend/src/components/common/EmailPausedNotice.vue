@@ -1,6 +1,6 @@
 <template>
   <div class="callout is-warning" role="status">
-    <IconGlyph name="mail" :size="16" />
+    <IconGlyph name="mail" :size="18" />
     <span>
       <span>{{ message || t('common.emailLinksPaused') }}</span>
       <span v-if="asked && !checking">{{ t('common.stillUnavailable') }}</span>

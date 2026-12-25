@@ -9,7 +9,7 @@
       >
         <h3 :id="`${baseId}-${section.id}`" class="ai-guidance-title">{{ section.title }}</h3>
         <p v-if="section.note" class="callout ai-guidance-note">
-          <IconGlyph name="shield" :size="16" />
+          <IconGlyph name="shield" :size="18" />
           <span>
             <strong>{{ section.note.label }}</strong> {{ section.note.text }}
           </span>

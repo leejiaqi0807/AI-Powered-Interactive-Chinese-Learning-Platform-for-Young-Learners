@@ -54,7 +54,7 @@
         :aria-busy="sending"
         :data-testid="`${testIdPrefix}-send`"
       >
-        <IconGlyph v-if="!sending" name="flag" :size="16" />
+        <IconGlyph name="flag" :size="16" />
         {{ t('aiSafety.sendReport') }}
       </button>
     </template>

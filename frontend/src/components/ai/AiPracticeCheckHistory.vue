@@ -111,7 +111,7 @@
         :aria-busy="deleting"
         @click="deleteCheck(openCheck)"
       >
-        <IconGlyph v-if="!deleting" name="trash" :size="16" />
+        <IconGlyph name="trash" :size="16" />
         {{ t('aiHelper.delete') }}
       </button>
       <button class="btn btn-secondary" type="button" :disabled="deleting" @click="openCheck = null">

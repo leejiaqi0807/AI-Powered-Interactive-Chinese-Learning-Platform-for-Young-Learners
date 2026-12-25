@@ -17,6 +17,7 @@
 
     <ResourcePanel
       v-if="!settings"
+      class="admin-ai-settings-loading"
       heading-tag="h2"
       :resource="settingsResource"
       :loading-title="t('adminAi.settingsLoading')"
