@@ -6,6 +6,12 @@ import { routes } from '@/router/routes'
 
 const Blank = defineComponent({ render: () => h('div') })
 
+/** Keep the public links, route names and metadata when a test supplies its own page components. */
+export function publicTestPages(componentFor: (page: RouteRecordRaw) => Component): RouteRecordRaw[] {
+  const pages = routes.find((record) => record.path === '/')?.children ?? []
+  return pages.map((page) => ({ ...page, component: componentFor(page) }) as RouteRecordRaw)
+}
+
 /**
  * The app's routes with a blank component for every page and layout: the page under test is mounted directly, and a
  * navigation never loads the real (lazy) components.

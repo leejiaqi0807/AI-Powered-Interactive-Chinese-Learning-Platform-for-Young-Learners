@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, chooseFile, deferred, fileWithSize } from '@/test/helpers'
+import { apiStatusError, buttonNamed, canUnload, chooseFile, deferred, fileWithSize } from '@/test/helpers'
 import { draftLesson, editorActivity, editorQuestion, editorVideo } from '@/test/lessonEditorFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { EditorQuestion, LessonEditor } from '@/types/adminClasses'
@@ -129,6 +129,12 @@ const statusLine = (wrapper: VueWrapper) => wrapper.find('[data-testid="lesson-s
 const publishHint = (wrapper: VueWrapper) => wrapper.find('[data-testid="publish-hint"]')
 const publishButton = (wrapper: VueWrapper) => wrapper.get<HTMLButtonElement>('[data-testid="open-publish"]')
 const saveDraftButton = (wrapper: VueWrapper) => wrapper.get<HTMLButtonElement>('[data-testid="save-draft"]')
+
+async function confirmLessonPublication(wrapper: VueWrapper): Promise<void> {
+  await publishButton(wrapper).trigger('click')
+  await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
+  await flushPromises()
+}
 
 describe('AdminLessonEditorPage', () => {
   beforeEach(() => {
@@ -400,9 +406,7 @@ describe('AdminLessonEditorPage', () => {
     api.get.mockResolvedValue(lesson(13, { status: 'DRAFT', classStatus: 'DRAFT' }))
     api.publish.mockResolvedValue(lesson(13, { status: 'PUBLISHED', classStatus: 'DRAFT' }))
     const { wrapper } = await mountEditor()
-    await publishButton(wrapper).trigger('click')
-    await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmLessonPublication(wrapper)
     expect(statusLine(wrapper).text()).toContain('Learners can open published lessons once you publish the class.')
     expect(wrapper.text()).not.toContain('Learners see this version now.')
     expect(statusLine(wrapper).get('a').attributes('href')).toBe('/admin/content/classes/5')
@@ -549,9 +553,7 @@ describe('AdminLessonEditorPage', () => {
       }),
     )
     await wrapper.get('#lesson-title').setValue('Edited')
-    await publishButton(wrapper).trigger('click')
-    await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmLessonPublication(wrapper)
     expect(api.publish).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="publish-dialog"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toContain('Review the latest lesson')
@@ -613,9 +615,7 @@ describe('AdminLessonEditorPage', () => {
     api.get.mockResolvedValue(lesson(13, { status: 'DRAFT' }))
     api.publish.mockRejectedValue(new Error('offline'))
     const { wrapper } = await mountEditor()
-    await publishButton(wrapper).trigger('click')
-    await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmLessonPublication(wrapper)
     i18n.global.locale.value = 'ms'
     await flushPromises()
     expect(wrapper.get('[data-testid="publish-dialog"] [role="alert"]').text()).toBe(
@@ -677,14 +677,10 @@ describe('AdminLessonEditorPage', () => {
 
   it('keeps the publish dialog open with the reason when publishing is refused', async () => {
     api.get.mockResolvedValue(lesson(13, { status: 'DRAFT' }))
-    api.publish.mockRejectedValue({
-      response: { status: 400, data: { message: 'Add pinyin to every new word before you publish.' } },
-    })
+    api.publish.mockRejectedValue(apiStatusError(400, 'Add pinyin to every new word before you publish.'))
     const { wrapper } = await mountEditor()
 
-    await publishButton(wrapper).trigger('click')
-    await wrapper.get('[data-testid="publish-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmLessonPublication(wrapper)
 
     expect(wrapper.get('[data-testid="publish-dialog"] [role="alert"]').text()).toBe(
       'Add pinyin to every new word before you publish.',
@@ -976,7 +972,7 @@ describe('AdminLessonEditorPage', () => {
     const field = wrapper.get<HTMLInputElement>('.lesson-rows-grid input')
     const original = field.element.value
     await field.setValue('修改')
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    expect(canUnload()).toBe(false)
     await buttonNamed(wrapper, 'Cancel').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
     expect(field.element.value).toBe('修改')
@@ -984,7 +980,7 @@ describe('AdminLessonEditorPage', () => {
     await buttonNamed(wrapper, 'Cancel').trigger('click')
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+    expect(canUnload()).toBe(true)
   })
 
   it('deletes a question at once and puts it back in its place with Undo (A3.36)', async () => {
@@ -1279,9 +1275,7 @@ describe('AdminLessonEditorPage', () => {
 
   it('keeps the discard dialog open with the server error when discarding changes fails', async () => {
     api.get.mockResolvedValue(lesson(13, { status: 'PUBLISHED', hasUnpublishedChanges: true }))
-    api.discardChanges.mockRejectedValueOnce({
-      response: { status: 500, data: { message: 'Temporary database error.' } },
-    })
+    api.discardChanges.mockRejectedValueOnce(apiStatusError(500, 'Temporary database error.'))
     const { wrapper } = await mountEditor()
 
     await wrapper.get('[data-testid="discard-changes"]').trigger('click')

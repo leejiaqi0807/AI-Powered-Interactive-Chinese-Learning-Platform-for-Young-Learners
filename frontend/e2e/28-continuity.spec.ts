@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto'
 import type { APIRequestContext, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { skipLessonQuestions, submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
+  adminUnitUrl,
   apiAuthHeaders,
   bestEffortApi,
   CONFLICT,
@@ -85,17 +87,7 @@ async function openLesson(page: Page, request: APIRequestContext, name: string, 
       }
       expect((await resultOf(request.post(matching + '/check', { headers, data: { pairs } }))).done).toBe(true)
     },
-    async submitQuizElsewhere() {
-      const attempt = await resultOf(request.post(`${classes}/quizzes/${lesson.quiz.id}/attempts`, { headers }))
-      const saved = `${classes}/quiz-attempts/${attempt.attemptId}`
-      let expectedUpdatedAt = attempt.updatedAt
-      for (const { id: questionId, options } of attempt.questions) {
-        const data = options.length ? { questionId, optionId: options[0].id } : { questionId, answerText: '好' }
-        const params = { expectedUpdatedAt }
-        expectedUpdatedAt = (await resultOf(request.put(saved + '/answers', { headers, params, data }))).updatedAt
-      }
-      await resultOf(request.post(saved + '/submit', { headers }))
-    },
+    submitQuizElsewhere: () => submitClassQuiz(request, headers, lesson.quiz.id),
     async reviewCards() {
       await page.goto(`${lessonPath}/activities/flashcards/${activityId('FLASHCARDS')}`)
       const finish = page.getByTestId('activity-finish')
@@ -148,13 +140,10 @@ test('the last step finishes the lesson, also when it is its first activity', as
 
 /** Finishes every lesson of HSK 1 that is on the path, each question skipped. */
 async function skipLessonsOfLevelOne(request: APIRequestContext, headers: Record<string, string>): Promise<void> {
-  const learn = API_BASE_URL + '/students/learn'
-  const path = await resultOf(request.get(learn + '/path', { headers }))
+  const path = await resultOf(request.get(API_BASE_URL + '/students/learn/path', { headers }))
   for (const unit of path.levels[0].units) {
     for (const stop of unit.lessons.filter((item: { kind: string }) => item.kind !== 'BONUS')) {
-      const { questions } = await resultOf(request.get(`${learn}/lessons/${stop.id}`, { headers }))
-      const answers = questions.map((question: { id: number }) => ({ questionId: question.id, answer: null }))
-      await resultOf(request.post(`${learn}/lessons/${stop.id}/complete`, { headers, data: { answers } }))
+      await skipLessonQuestions(request, headers, stop.id)
     }
   }
 }
@@ -165,16 +154,13 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
   expectedConsoleErrors,
 }) => {
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-  const base = API_BASE_URL + '/admin/learning-path'
-  const { levels } = await resultOf(request.get(base, { headers: admin }))
-  const units = levels.flatMap((level: { units: { id: number; number: number }[] }) => level.units)
-  const last = units.find((unit: { number: number }) => unit.number === 4)
+  const lastUnit = await adminUnitUrl(request, admin, 4)
   const email = await registerStudent(page, 'Gate Keeper', 'level-gate')
   await expect(page).toHaveURL('/student/setup')
   const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name: 'Gate Keeper' })
 
   try {
-    await resultOf(request.post(`${base}/units/${last.id}/unpublish`, { headers: admin }))
+    await resultOf(request.post(`${lastUnit}/unpublish`, { headers: admin }))
     await skipLessonsOfLevelOne(request, headers)
     await page.goto('/student/learn')
     const checkpoint = page.getByTestId('checkpoint').filter({ hasText: 'HSK 1 checkpoint' })
@@ -186,7 +172,7 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
     await checkpoint.getByTestId('checkpoint-start').click()
     await page.getByTestId('skip').click()
     await page.getByTestId('continue').click()
-    await resultOf(request.post(`${base}/units/${last.id}/publish`, { headers: admin }))
+    await resultOf(request.post(`${lastUnit}/publish`, { headers: admin }))
     expectedConsoleErrors.push(CONFLICT)
     await page.getByTestId('skip').click()
     // A listening question has an alert of its own where the browser has no Mandarin voice.
@@ -204,7 +190,7 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
     await expect(page).toHaveURL(/\/student\/learn\/lessons\/\d+$/)
     await page.getByTestId('skip').click()
     await page.getByTestId('continue').click()
-    await resultOf(request.post(`${base}/units/${last.id}/unpublish`, { headers: admin }))
+    await resultOf(request.post(`${lastUnit}/unpublish`, { headers: admin }))
     expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 404\b/)
     await page.getByTestId('skip').click()
     await expect(page.getByRole('alert').filter({ hasText: 'This lesson is not on the learning path.' })).toBeVisible()
@@ -212,9 +198,7 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
     await expect(page).toHaveURL('/student/learn')
     await expect(checkpoint.getByTestId('checkpoint-start')).toBeVisible()
   } finally {
-    await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) =>
-      request.post(`${base}/units/${last.id}/publish`, { headers: auth }),
-    )
+    await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) => request.post(`${lastUnit}/publish`, { headers: auth }))
   }
 })
 
@@ -224,22 +208,21 @@ test('a checkpoint that gains questions while it is taken starts again with all 
   expectedConsoleErrors,
 }) => {
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-  const base = API_BASE_URL + '/admin/learning-path'
-  const { levels } = await resultOf(request.get(base, { headers: admin }))
-  const units = levels.flatMap((level: { units: { id: number; number: number }[] }) => level.units)
-  const last = units.find((unit: { number: number }) => unit.number === 4)
+  const lastUnit = await adminUnitUrl(request, admin, 4)
   const name = 'New Questions'
   const email = await registerStudent(page, name, 'new-questions')
   await expect(page).toHaveURL('/student/setup')
   const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
   await skipLessonsOfLevelOne(request, headers)
 
+  let needsPublish = true
   try {
-    await resultOf(request.post(`${base}/units/${last.id}/unpublish`, { headers: admin }))
+    await resultOf(request.post(`${lastUnit}/unpublish`, { headers: admin }))
     await page.goto('/student/learn')
     await page.getByTestId('checkpoint-start').first().click()
     await expect(page.getByTestId('skip')).toBeVisible()
-    await resultOf(request.post(`${base}/units/${last.id}/publish`, { headers: admin }))
+    await resultOf(request.post(`${lastUnit}/publish`, { headers: admin }))
+    needsPublish = false
     expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
     for (let question = 0; question < 8; question++) {
       await page.getByTestId('skip').click()
@@ -254,9 +237,9 @@ test('a checkpoint that gains questions while it is taken starts again with all 
     }
     await expect(page.getByText('Not passed yet')).toBeVisible()
   } finally {
-    await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) =>
-      request.post(`${base}/units/${last.id}/publish`, { headers: auth }),
-    )
+    if (needsPublish) {
+      await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) => request.post(`${lastUnit}/publish`, { headers: auth }))
+    }
   }
 })
 

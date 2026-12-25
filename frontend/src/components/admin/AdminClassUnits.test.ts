@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
+import { apiStatusError } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { testRouter } from '@/test/routes'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
@@ -87,7 +88,7 @@ describe('AdminClassUnits', () => {
   it('leaves it to the page to show and explain a version made elsewhere', async () => {
     const showLatest = vi.fn(async () => true)
     const wrapper = await mountUnits(UNITS, true, showLatest)
-    const refused = { response: { status: 409, data: { message: 'This content has changed.' } } }
+    const refused = apiStatusError(409, 'This content has changed.')
     api.moveLessonEarlier.mockRejectedValueOnce(refused)
     await wrapper.get('[data-testid="move-earlier-12"]').trigger('click')
     await flushPromises()
@@ -230,7 +231,7 @@ describe('AdminClassUnits', () => {
 
   it('keeps the dialog open with the server’s reason when the unit cannot be saved', async () => {
     // Another admin added the second unit meanwhile.
-    api.addUnit.mockRejectedValue({ response: { status: 409, data: { message: 'A class has 2 units.' } } })
+    api.addUnit.mockRejectedValue(apiStatusError(409, 'A class has 2 units.'))
     const wrapper = await mountUnits([FIRST_UNIT])
 
     await wrapper.get('[data-testid="add-unit"]').trigger('click')

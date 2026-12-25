@@ -240,7 +240,7 @@ public class PracticeLibraryService {
      */
     private boolean hasBeenLive(PracticeType type, Long id) {
         if (recentActions(type, id, Set.of(CREATE_ACTION), 1).isEmpty()) {
-            return !recentStatusChanges(type, id, 1).isEmpty();
+            return !recentActions(type, id, STATUS_ACTIONS, 1).isEmpty();
         }
         // Newest first, so every publication follows the entry that ended it.
         AuditLog ended = null;
@@ -266,10 +266,6 @@ public class PracticeLibraryService {
                 changeStatus(admin, type, set, ContentStatus.ARCHIVED, ARCHIVE_ACTION, "archived");
         learnerNotifications.practiceSetWithdrawn(type, id);
         return archived;
-    }
-
-    private List<String> recentStatusChanges(PracticeType type, Long id, int count) {
-        return recentActions(type, id, STATUS_ACTIONS, count);
     }
 
     private List<String> recentActions(PracticeType type, Long id, Set<String> actions, int count) {

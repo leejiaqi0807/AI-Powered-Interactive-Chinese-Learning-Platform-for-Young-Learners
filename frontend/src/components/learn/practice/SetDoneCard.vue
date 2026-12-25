@@ -53,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, useId, useTemplateRef } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -64,7 +64,7 @@ import { nextPracticeType, PRACTICE_ACTIVITIES, practiceSetRoute } from '@/confi
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeResult, PracticeSet } from '@/types/learn'
-import { focusStayedOrDropped } from '@/utils/focus'
+import { useStepHeading } from '@/utils/focus'
 import { tracingGlyphs } from '@/utils/tracing'
 
 import type { PracticeCompletion } from './practiceTypes'
@@ -92,11 +92,7 @@ const emit = defineEmits<{ again: [] }>()
 
 const { t } = useLocalMessages({ practice: practiceMessages, badges: learnBadgeMessages })
 const titleId = useId()
-const heading = ref<HTMLHeadingElement | null>(null)
-
-onMounted(() => {
-  if (focusStayedOrDropped(null)) heading.value?.focus({ preventScroll: true })
-})
+useStepHeading(useTemplateRef('heading'))
 
 /** Every item right; a reviewed flashcard set is complete whatever the ratings (cards still learned go to Revision). */
 const complete = computed(() => props.result.allCorrect || props.result.type === 'FLASHCARDS')

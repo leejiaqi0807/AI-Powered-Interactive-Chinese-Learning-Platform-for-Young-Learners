@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard, StudentClass } from '@/types/classes'
 
@@ -197,7 +197,7 @@ describe('StudentClassPage', () => {
   })
 
   it('says that the class is gone when it was archived before the learner joined', async () => {
-    const gone = { response: { status: 404, data: { message: 'Class was not found.' } } }
+    const gone = apiStatusError(404, 'Class was not found.')
     api.classPage.mockResolvedValueOnce(preview()).mockRejectedValue(gone)
     api.join.mockRejectedValue(gone)
     const { wrapper } = await mountPage()
@@ -390,7 +390,7 @@ describe('StudentClassPage', () => {
       enrolment: { id: 38, requestId: null },
     })
     const message = 'You joined this class again. Your new membership is unchanged.'
-    api.leave.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+    api.leave.mockRejectedValueOnce(apiStatusError(409, message))
     const { wrapper } = await mountPage()
     const confirmLeave = async () => {
       await wrapper.get('[data-testid="leave-class"]').trigger('click')

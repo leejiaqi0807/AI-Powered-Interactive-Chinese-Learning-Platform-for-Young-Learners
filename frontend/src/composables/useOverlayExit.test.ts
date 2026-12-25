@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import AppOverlay from '@/components/common/AppOverlay.vue'
-import { i18n } from '@/plugins/i18n'
 
 /** jsdom has no Web Animations: each test decides when a fade ends. */
 const animations: { onfinish: (() => void) | null; oncancel: (() => void) | null }[] = []
@@ -12,7 +11,6 @@ function mountOverlay(props: Record<string, unknown> = {}) {
   return mount(AppOverlay, {
     props: { title: 'Rename unit', testId: 'rename', ...props },
     slots: { default: '<input id="unit-name" name="unit" />' },
-    global: { plugins: [i18n] },
     attachTo: document.body,
   })
 }

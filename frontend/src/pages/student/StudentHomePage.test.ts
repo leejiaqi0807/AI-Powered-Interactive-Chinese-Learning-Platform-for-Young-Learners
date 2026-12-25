@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import { today } from '@/test/learnFixtures'
 import { homeView, planSummary } from '@/test/planFixtures'
@@ -536,9 +536,7 @@ describe('StudentHomePage', () => {
     api.home.mockResolvedValue(
       homeView({ email: { email: 'new@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true } }),
     )
-    api.resend.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Your email address is already confirmed.' } },
-    })
+    api.resend.mockRejectedValueOnce(apiStatusError(400, 'Your email address is already confirmed.'))
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="send-again"]').trigger('click')
     await flushPromises()
@@ -551,9 +549,7 @@ describe('StudentHomePage', () => {
     const email = { email: 'learner@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
     const refresh = deferred<HomeView>()
     api.home.mockResolvedValueOnce(homeView({ email })).mockReturnValueOnce(refresh.promise)
-    api.resend.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Your email address is already confirmed.' } },
-    })
+    api.resend.mockRejectedValueOnce(apiStatusError(400, 'Your email address is already confirmed.'))
     const { wrapper } = await mountPage()
     window.dispatchEvent(new Event('offline'))
     window.dispatchEvent(new Event('online'))

@@ -37,9 +37,9 @@ export function safeSetItem(key: string, value: string, storage = browserStorage
   }
 }
 
-export function safeRemoveItem(key: string, storage = browserStorage()): void {
+export function safeRemoveItem(key: string): void {
   try {
-    storage?.removeItem(key)
+    browserStorage()?.removeItem(key)
   } catch {
     // As above: persistence is best-effort.
   }

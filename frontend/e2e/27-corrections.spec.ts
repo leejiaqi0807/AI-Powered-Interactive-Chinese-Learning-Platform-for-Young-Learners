@@ -1,8 +1,10 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { skipLessonQuestions } from './studentSupport'
 import {
   API_BASE_URL,
+  adminUnitUrl,
   apiAuthHeaders,
   bestEffortApi,
   expect,
@@ -37,15 +39,12 @@ async function startPlan(page: Page, name: string, label: string, { goal, level 
 
 /** Finishes a unit's lessons with every question skipped: a lesson is done whatever its score. */
 async function finishUnit(request: APIRequestContext, headers: Record<string, string>, unitNumber: number) {
-  const learn = API_BASE_URL + '/students/learn'
-  const { levels } = await resultOf(request.get(learn + '/path', { headers }))
+  const { levels } = await resultOf(request.get(API_BASE_URL + '/students/learn/path', { headers }))
   const unit = levels
     .flatMap((item: { units: { number: number; lessons: { id: number }[] }[] }) => item.units)
     .find((item: { number: number }) => item.number === unitNumber)
   for (const stop of unit.lessons) {
-    const { questions } = await resultOf(request.get(`${learn}/lessons/${stop.id}`, { headers }))
-    const answers = questions.map((question: { id: number }) => ({ questionId: question.id, answer: null }))
-    await resultOf(request.post(`${learn}/lessons/${stop.id}/complete`, { headers, data: { answers } }))
+    await skipLessonQuestions(request, headers, stop.id)
   }
 }
 
@@ -108,14 +107,11 @@ test('a plan says when lessons were published on its way and counts them once it
   request,
 }) => {
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-  const base = API_BASE_URL + '/admin/learning-path'
-  const { levels } = await resultOf(request.get(base, { headers: admin }))
-  const units = levels.flatMap((level: { units: { id: number; number: number }[] }) => level.units)
-  const added = units.find((unit: { number: number }) => unit.number === 7)
+  const addedUnit = await adminUnitUrl(request, admin, 7)
   await startPlan(page, 'Growing Path', 'added-lessons', { goal: 'TELL_TIME', level: 'BEGINNER_2' })
 
   try {
-    await resultOf(request.post(`${base}/units/${added.id}/publish`, { headers: admin }))
+    await resultOf(request.post(`${addedUnit}/publish`, { headers: admin }))
     await page.goto('/student/progress/plan')
     const path = page.getByTestId('plan-path')
     await expect(path).not.toContainText('Unit 7')
@@ -126,18 +122,13 @@ test('a plan says when lessons were published on its way and counts them once it
     await expect(notice).toBeHidden()
     await expect(path).toContainText('Unit 7')
   } finally {
-    await bestEffortApi(request, E2E_ACCOUNTS.admin, (headers) =>
-      request.post(`${base}/units/${added.id}/unpublish`, { headers }),
-    )
+    await bestEffortApi(request, E2E_ACCOUNTS.admin, (headers) => request.post(`${addedUnit}/unpublish`, { headers }))
   }
 })
 
 test('a checkpoint asks nothing about a unit that left the path', async ({ page, request }) => {
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
-  const base = API_BASE_URL + '/admin/learning-path'
-  const { levels } = await resultOf(request.get(base, { headers: admin }))
-  const units = levels.flatMap((level: { units: { id: number; number: number }[] }) => level.units)
-  const withdrawn = units.find((unit: { number: number }) => unit.number === 9)
+  const withdrawnUnit = await adminUnitUrl(request, admin, 9)
   const learner = await startPlan(page, 'Level Three', 'checkpoint-unit', {
     goal: 'GET_AROUND',
     level: 'ELEMENTARY',
@@ -148,7 +139,7 @@ test('a checkpoint asks nothing about a unit that left the path', async ({ page,
   await expect(checkpoint).toContainText('10 questions')
 
   try {
-    await resultOf(request.post(`${base}/units/${withdrawn.id}/unpublish`, { headers: admin }))
+    await resultOf(request.post(`${withdrawnUnit}/unpublish`, { headers: admin }))
     await finishUnit(request, headers, 10)
     await page.reload()
     await expect(checkpoint).toContainText('6 questions')
@@ -158,7 +149,7 @@ test('a checkpoint asks nothing about a unit that left the path', async ({ page,
     await expect(page.getByTestId('check')).toBeVisible()
   } finally {
     await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) =>
-      request.post(`${base}/units/${withdrawn.id}/publish`, { headers: auth }),
+      request.post(`${withdrawnUnit}/publish`, { headers: auth }),
     )
   }
 })

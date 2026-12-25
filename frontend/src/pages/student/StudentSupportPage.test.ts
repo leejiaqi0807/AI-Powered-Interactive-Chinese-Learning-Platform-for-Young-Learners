@@ -1,4 +1,4 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { chooseFile, deferred, fileWithSize, pageOf } from '@/test/helpers'
@@ -34,6 +34,12 @@ function thread(number: number, status: SupportStatus = 'ANSWERED') {
     },
     messages: [{ id: number + 1, body: 'Hello ' + number, fromSupport: false, createdAt }],
   }
+}
+
+async function confirmTicketClosure(wrapper: VueWrapper): Promise<void> {
+  await wrapper.get('[data-testid="ticket-close"]').trigger('click')
+  await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+  await flushPromises()
 }
 
 describe('My requests', () => {
@@ -217,9 +223,7 @@ describe('My requests', () => {
     await wrapper.get('[data-testid="ticket-close"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
     expect(api.solve).not.toHaveBeenCalled()
-    await wrapper.get('[data-testid="ticket-close"]').trigger('click')
-    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmTicketClosure(wrapper)
     expect(api.solve).toHaveBeenCalledWith(101, 102, expect.any(String), createdAt)
     expect(wrapper.text()).toContain('Hello 101')
     expect(wrapper.text()).toContain('This request is closed.')
@@ -255,9 +259,7 @@ describe('My requests', () => {
     const { wrapper, router } = await mountAtRoute(StudentSupportPage, path + '?request=101')
     for (const status of ['ANSWERED', 'SOLVED'] as const) {
       api.get.mockResolvedValueOnce(thread(101, status))
-      await wrapper.get('[data-testid="ticket-close"]').trigger('click')
-      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-      await flushPromises()
+      await confirmTicketClosure(wrapper)
       if (status === 'ANSWERED') expect(wrapper.get('.field-error').text()).toContain('Check the request status')
     }
     expect(api.solve.mock.calls[0]).toEqual(api.solve.mock.calls[1])
@@ -269,9 +271,7 @@ describe('My requests', () => {
     await router.push(path + '?request=101')
     await flushPromises()
     api.solve.mockResolvedValueOnce(thread(101, 'SOLVED'))
-    await wrapper.get('[data-testid="ticket-close"]').trigger('click')
-    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmTicketClosure(wrapper)
     expect(api.solve.mock.calls[2]![2]).not.toBe(api.solve.mock.calls[0]![2])
     expect(wrapper.text()).toContain('This request is closed.')
   })
@@ -312,9 +312,7 @@ describe('My requests', () => {
 
     // A closed request shows no file any more, so leaving does not speak of one.
     await chooseFile(input, screenshot)
-    await wrapper.get('[data-testid="ticket-close"]').trigger('click')
-    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmTicketClosure(wrapper)
     await router.push('/student/home')
     expect(router.currentRoute.value.path).toBe('/student/home')
     wrapper.unmount()

@@ -110,6 +110,15 @@ async function fillInvite(wrapper: VueWrapper) {
   return wrapper.get('#admin-users-invite-form')
 }
 
+async function startInvite() {
+  const invite = deferred()
+  usersApi.invite.mockReturnValue(invite.promise)
+  const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+  const form = await fillInvite(wrapper)
+  await form.trigger('submit')
+  return { wrapper, form, invite }
+}
+
 describe('AdminUsersPage', () => {
   beforeEach(() => {
     platformSettings.mockResolvedValue({ emailDeliveryAvailable: true })
@@ -1019,11 +1028,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('sends an invite only once while the form is pending', async () => {
-    const invite = deferred()
-    usersApi.invite.mockReturnValue(invite.promise)
-    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
-    const form = await fillInvite(wrapper)
-    await form.trigger('submit')
+    const { form, invite } = await startInvite()
     await form.trigger('submit')
     invite.resolve({})
     await flushPromises()
@@ -1032,11 +1037,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('keeps the submitted invite draft locked until a failure permits retry', async () => {
-    const invite = deferred()
-    usersApi.invite.mockReturnValue(invite.promise)
-    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
-    const form = await fillInvite(wrapper)
-    await form.trigger('submit')
+    const { wrapper, invite } = await startInvite()
     const dialog = wrapper.get('[data-testid="admin-users-invite-dialog"]')
     const buttons = dialog.findAll('button')
     const locked = buttons.every((button) => button.attributes('disabled') !== undefined)
@@ -1184,11 +1185,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('does not reload invites when a pending invitation finishes after unmount', async () => {
-    const invite = deferred()
-    usersApi.invite.mockReturnValue(invite.promise)
-    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
-    const form = await fillInvite(wrapper)
-    await form.trigger('submit')
+    const { wrapper, invite } = await startInvite()
     const calls = usersApi.invites.mock.calls.length
     wrapper.unmount()
     invite.resolve({})

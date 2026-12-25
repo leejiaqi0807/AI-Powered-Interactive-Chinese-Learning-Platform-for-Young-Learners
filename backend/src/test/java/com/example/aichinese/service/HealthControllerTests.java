@@ -54,9 +54,8 @@ class HealthControllerTests {
     void reportsDownWhenConnectionIsInvalidAndCoalescesProbesWithinTtl() throws Exception {
         DataSource dataSource = mock(DataSource.class);
         Connection invalid = mock(Connection.class);
-        Connection valid = mock(Connection.class);
+        Connection valid = validConnection();
         when(invalid.isValid(2)).thenReturn(false);
-        when(valid.isValid(2)).thenReturn(true);
         when(dataSource.getConnection()).thenReturn(invalid, valid);
 
         AtomicLong now = new AtomicLong(1_000L);
@@ -92,10 +91,7 @@ class HealthControllerTests {
      */
     @Test
     void readsTheAiSettingsOncePerProbeAndReportsAFailedReadAsUnavailable() throws Exception {
-        DataSource dataSource = mock(DataSource.class);
-        Connection valid = mock(Connection.class);
-        when(valid.isValid(2)).thenReturn(true);
-        when(dataSource.getConnection()).thenReturn(valid);
+        DataSource dataSource = healthyDataSource();
         AtomicInteger aiReads = new AtomicInteger();
         AtomicBoolean settingsUnreadable = new AtomicBoolean(false);
         BooleanSupplier aiCheck = () -> {
@@ -134,10 +130,7 @@ class HealthControllerTests {
     /** Wired to the AI settings: AVAILABLE only while a text feature can reach its provider. */
     @Test
     void reportsAiAvailableOnlyWhenATextFeatureCanBeUsed() throws Exception {
-        DataSource dataSource = mock(DataSource.class);
-        Connection valid = mock(Connection.class);
-        when(valid.isValid(2)).thenReturn(true);
-        when(dataSource.getConnection()).thenReturn(valid);
+        DataSource dataSource = healthyDataSource();
         AiProperties configured = new AiProperties();
         configured.setEnableRealProvider(true);
         configured.setApiKey("server-key");
@@ -153,10 +146,7 @@ class HealthControllerTests {
 
     @Test
     void stalledAiSettingsNeverTurnAHealthyDatabaseIntoAnOutage() throws Exception {
-        DataSource dataSource = mock(DataSource.class);
-        Connection valid = mock(Connection.class);
-        when(valid.isValid(2)).thenReturn(true);
-        when(dataSource.getConnection()).thenReturn(valid);
+        DataSource dataSource = healthyDataSource();
         AtomicLong now = new AtomicLong();
         AtomicInteger reads = new AtomicInteger();
         CountDownLatch release = new CountDownLatch(1);
@@ -195,8 +185,7 @@ class HealthControllerTests {
         CountDownLatch interrupted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicBoolean stall = new AtomicBoolean(false);
-        Connection valid = mock(Connection.class);
-        when(valid.isValid(2)).thenReturn(true);
+        Connection valid = validConnection();
         DataSource stalled = mock(DataSource.class);
         when(stalled.getConnection()).thenAnswer(invocation -> {
             if (!stall.get()) {
@@ -244,8 +233,7 @@ class HealthControllerTests {
         CountDownLatch release = new CountDownLatch(1);
         AtomicBoolean blockFirst = new AtomicBoolean(true);
         DataSource dataSource = mock(DataSource.class);
-        Connection valid = mock(Connection.class);
-        when(valid.isValid(2)).thenReturn(true);
+        Connection valid = validConnection();
         when(dataSource.getConnection()).thenAnswer(invocation -> {
             if (blockFirst.compareAndSet(true, false)) {
                 release.await(2, TimeUnit.SECONDS);
@@ -266,6 +254,19 @@ class HealthControllerTests {
             release.countDown();
             Thread.interrupted();
         }
+    }
+
+    private static DataSource healthyDataSource() throws SQLException {
+        DataSource dataSource = mock(DataSource.class);
+        Connection valid = validConnection();
+        when(dataSource.getConnection()).thenReturn(valid);
+        return dataSource;
+    }
+
+    private static Connection validConnection() throws SQLException {
+        Connection valid = mock(Connection.class);
+        when(valid.isValid(2)).thenReturn(true);
+        return valid;
     }
 
     private static boolean awaitRecovery(BooleanSupplier available, AtomicLong now) throws InterruptedException {

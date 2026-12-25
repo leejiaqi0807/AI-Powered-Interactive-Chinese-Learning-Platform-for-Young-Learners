@@ -180,8 +180,7 @@ describe('auth store account management (FRAUTH07, FRAUTH08)', () => {
 })
 
 describe('the language chosen with the switch is kept on the account (its sign-in and e-mails use it)', () => {
-  const signedInWithLanguage = (preferredLanguage: CurrentUserResponse['preferredLanguage'] = 'en') =>
-    signedIn({ preferredLanguage })
+  const signedInWithLanguage = () => signedIn({ preferredLanguage: 'en' })
 
   it('saves the language alone, so a name changed elsewhere is never written back', async () => {
     mocks.updateProfile.mockResolvedValue({ ...studentUser, fullName: 'Name from the server', preferredLanguage: 'ms' })

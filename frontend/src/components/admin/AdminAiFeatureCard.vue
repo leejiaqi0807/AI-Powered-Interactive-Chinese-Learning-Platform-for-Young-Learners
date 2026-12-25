@@ -527,7 +527,7 @@ function fieldError(field: FieldName): string | null {
   return message ? localizeServerMessage(message, appLocale.value) : null
 }
 
-function fieldAttrs(field: FieldName, hasHint = false) {
+function fieldAttrs(field: FieldName, hasHint: boolean) {
   const error = fieldError(field)
   const describedBy = [error ? `${fieldId(field)}-error` : null, hasHint ? `${fieldId(field)}-hint` : null]
     .filter(Boolean)

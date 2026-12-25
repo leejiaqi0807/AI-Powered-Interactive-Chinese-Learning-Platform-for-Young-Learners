@@ -3,7 +3,7 @@
     <IconGlyph name="mail" :size="16" />
     <span>
       <span>{{ message || t('common.emailLinksPaused') }}</span>
-      <span v-if="asked && !checking" data-testid="email-still-paused">{{ t('common.stillUnavailable') }}</span>
+      <span v-if="asked && !checking">{{ t('common.stillUnavailable') }}</span>
     </span>
     <button
       ref="checkButton"

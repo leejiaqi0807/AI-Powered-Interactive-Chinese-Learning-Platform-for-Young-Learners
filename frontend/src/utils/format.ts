@@ -288,11 +288,11 @@ const DAY_MS = 24 * HOUR_MS
  * "10 min ago", "2 hr ago", "yesterday" in the interface language (Intl.RelativeTimeFormat), or "--" when there is no
  * time; after a week the caller usually shows the date instead. `now` is injectable for tests.
  */
-export function formatRelativeTime(value: DateValue, now: Date = new Date(), locale?: string): string {
+export function formatRelativeTime(value: DateValue, now: Date = new Date()): string {
   const date = parseDate(value)
   if (!date || !Number.isFinite(now.getTime())) return '--'
   const elapsed = date.getTime() - now.getTime()
-  const displayLocale = getDisplayLocale(locale)
+  const displayLocale = getDisplayLocale()
   const format = cached(
     relativeTimeFormats,
     displayLocale,

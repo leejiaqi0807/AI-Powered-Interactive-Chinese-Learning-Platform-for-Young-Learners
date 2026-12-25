@@ -3,6 +3,7 @@ import path from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
 import { E2E_ACCOUNTS, E2E_BACKEND_PORT, E2E_FRONTEND_PORT, E2E_PROVIDER_PORT, E2E_SMTP_PORT } from './e2e/accounts'
+import { E2E_DATABASE } from './e2e/localDatabase'
 
 /**
  * End-to-end tests run against the real stack: the Spring Boot backend in its `demo` profile (the demo personas and
@@ -58,7 +59,7 @@ export default defineConfig({
         DEFAULT_ADMIN_EMAIL: E2E_ACCOUNTS.admin.email,
         DEFAULT_ADMIN_PASSWORD: E2E_ACCOUNTS.admin.password,
         DEMO_STUDENT_PASSWORD: E2E_ACCOUNTS.student.password,
-        DEMO_DB_NAME: 'ai_chinese_learning_e2e',
+        DEMO_DB_NAME: E2E_DATABASE,
         // All isolated browser contexts share one loopback address. The suite exceeds 300
         // session bootstrap requests in 15 minutes. Keep a finite budget on this test server.
         REGISTER_REQUESTS_PER_WINDOW: '200',

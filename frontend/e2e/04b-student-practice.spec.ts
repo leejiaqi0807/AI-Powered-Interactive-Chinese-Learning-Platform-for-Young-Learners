@@ -202,6 +202,12 @@ test.describe('Practice', () => {
     await expect(page.getByRole('link', { name: 'Next set: Greetings' })).toBeVisible()
   })
 
+  async function selectPracticeSet(page: Page, title: string): Promise<void> {
+    const sets = page.getByRole('navigation', { name: 'Practice sets' })
+    await sets.getByRole('searchbox').fill(title)
+    await sets.getByRole('link', { name: new RegExp('^' + title) }).click()
+  }
+
   async function pairWords(page: Page, pairs: [string, string][]): Promise<void> {
     const words = page.getByRole('list', { name: 'Words' })
     const meanings = page.getByRole('list', { name: 'Meanings' })
@@ -251,9 +257,7 @@ test.describe('Practice', () => {
     const xpBefore = await numberIn(sidebarStatus(progress).innerText(), /(\d+) XP/)
     const rankBar = progress.getByRole('progressbar', { name: 'Progress to the next rank' })
     await expect(rankBar).toHaveAttribute('aria-valuenow', String(xpBefore % 100))
-    const sets = page.getByRole('navigation', { name: 'Practice sets' })
-    await sets.getByRole('searchbox').fill('Days of the Week')
-    await sets.getByRole('link', { name: /^Days of the Week/ }).click()
+    await selectPracticeSet(page, 'Days of the Week')
     await expect(page).toHaveURL(/\/student\/practice\/matching\?set=\d+$/)
     const second = await context.newPage()
     await second.goto(page.url())
@@ -499,9 +503,7 @@ test.describe('Practice', () => {
     context,
   }) => {
     await signInAmira(page, '/student/practice/matching')
-    const sets = page.getByRole('navigation', { name: 'Practice sets' })
-    await sets.getByRole('searchbox').fill('Numbers Match')
-    await sets.getByRole('link', { name: /^Numbers Match/ }).click()
+    await selectPracticeSet(page, 'Numbers Match')
     await pairWords(page, [['三', 'five']])
     await expect(page.getByTestId('check-bar')).toContainText('Try another meaning for 三')
     await expect(page.getByTestId('practice-counter')).toContainText('0 of 4 paired')
@@ -537,9 +539,7 @@ test.describe('Practice', () => {
     expectedConsoleErrors,
   }) => {
     await signInAmira(page, '/student/practice/matching')
-    const sets = page.getByRole('navigation', { name: 'Practice sets' })
-    await sets.getByRole('searchbox').fill('Family Words')
-    await sets.getByRole('link', { name: /^Family Words/ }).click()
+    await selectPracticeSet(page, 'Family Words')
     const counter = page.getByTestId('practice-counter')
     const feedback = page.getByTestId('check-bar')
     await pairWords(page, [['爸爸', 'mum']])
@@ -590,9 +590,7 @@ test.describe('Practice', () => {
 
   test('Matching keeps each word’s tries separate and resets them only for a new run', async ({ page }) => {
     await signInAmira(page, '/student/practice/matching')
-    const sets = page.getByRole('navigation', { name: 'Practice sets' })
-    await sets.getByRole('searchbox').fill('Colours')
-    await sets.getByRole('link', { name: /^Colours/ }).click()
+    await selectPracticeSet(page, 'Colours')
     const counter = page.getByTestId('practice-counter')
     await pairWords(page, [['红色', 'white']])
     await expect(counter).toContainText('红色 · 2 tries left')
@@ -616,8 +614,7 @@ test.describe('Practice', () => {
     await activities(page)
       .getByRole('link', { name: /^Matching/ })
       .click()
-    await sets.getByRole('searchbox').fill('Colours')
-    await sets.getByRole('link', { name: /^Colours/ }).click()
+    await selectPracticeSet(page, 'Colours')
     await page.getByRole('list', { name: 'Words' }).getByRole('button', { name: /黑色/ }).click()
     await expect(counter).toContainText('0 of 4 paired · 黑色 · 3 tries left')
   })
@@ -627,9 +624,7 @@ test.describe('Practice', () => {
     context,
   }) => {
     await signInAmira(page, '/student/practice/matching')
-    const sets = page.getByRole('navigation', { name: 'Practice sets' })
-    await sets.getByRole('searchbox').fill('Numbers Match')
-    await sets.getByRole('link', { name: /^Numbers Match/ }).click()
+    await selectPracticeSet(page, 'Numbers Match')
     const counter = page.getByTestId('practice-counter')
     const badge = activities(page).getByRole('link', { name: /^Revision/ })
     await expect(badge).toHaveText(/^Revision\s*\d+$/)
@@ -687,9 +682,7 @@ test.describe('Practice', () => {
     expectedConsoleErrors,
   }) => {
     await signInAmira(page, '/student/practice/matching')
-    const sets = page.getByRole('navigation', { name: 'Practice sets' })
-    await sets.getByRole('searchbox').fill('Numbers Match')
-    await sets.getByRole('link', { name: /^Numbers Match/ }).click()
+    await selectPracticeSet(page, 'Numbers Match')
     const counter = page.getByTestId('practice-counter')
     const feedback = page.getByTestId('check-bar')
     await pairWords(page, [['五', 'three']])
@@ -756,9 +749,7 @@ test.describe('Practice', () => {
       body.data.matchingChoices.unshift(...extra.map((item) => item.key))
       await route.fulfill({ response, json: body })
     })
-    const sets = page.getByRole('navigation', { name: 'Practice sets' })
-    await sets.getByRole('searchbox').fill('Places on Campus')
-    await sets.getByRole('link', { name: /^Places on Campus/ }).click()
+    await selectPracticeSet(page, 'Places on Campus')
     const counter = page.getByTestId('practice-counter')
     const feedback = page.getByTestId('check-bar')
     await expect(counter).toContainText('0 of 30 paired')

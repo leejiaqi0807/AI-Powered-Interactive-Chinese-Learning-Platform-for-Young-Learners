@@ -9,6 +9,7 @@ import {
   type MessageParts,
   type NotificationText,
 } from '@/test/backendMessageScanner'
+import { apiStatusError } from '@/test/helpers'
 
 import { resolveApiError } from './apiError'
 import { localizeNotificationMessage, placeholderNames } from './notificationMessages'
@@ -22,10 +23,6 @@ import {
   SERVER_MESSAGE,
   serverMessageOr,
 } from './serverMessages'
-
-function apiError(status: number, message: string) {
-  return { response: { status, data: { message } } }
-}
 
 function translations(message: string) {
   return { ms: localizeServerMessage(message, 'ms'), 'zh-CN': localizeServerMessage(message, 'zh-CN') }
@@ -135,19 +132,23 @@ describe('localised backend error messages (FRLANG02)', () => {
 
   it('resolveApiError shows the login, registration, reset and validation errors in the interface language', () => {
     document.documentElement.lang = 'ms'
-    expect(resolveApiError(apiError(401, 'Invalid email or password.'))).toBe('E-mel atau kata laluan tidak sah.')
-    expect(resolveApiError(apiError(400, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED))).toBe('E-mel ini sudah didaftarkan.')
+    expect(resolveApiError(apiStatusError(401, 'Invalid email or password.'))).toBe('E-mel atau kata laluan tidak sah.')
+    expect(resolveApiError(apiStatusError(400, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED))).toBe(
+      'E-mel ini sudah didaftarkan.',
+    )
 
     document.documentElement.lang = 'zh-CN'
-    expect(resolveApiError(apiError(400, 'Reset token has expired. Please request a new one.'))).toBe(
+    expect(resolveApiError(apiStatusError(400, 'Reset token has expired. Please request a new one.'))).toBe(
       '重置链接已过期，请重新申请。',
     )
     expect(
       resolveApiError(
-        apiError(400, 'The information you entered is incomplete or invalid. Please check it and try again.'),
+        apiStatusError(400, 'The information you entered is incomplete or invalid. Please check it and try again.'),
       ),
     ).toBe('输入的信息不完整或无效，请检查后重试。')
-    expect(resolveApiError(apiError(400, 'Something only the server knows.'))).toBe('Something only the server knows.')
+    expect(resolveApiError(apiStatusError(400, 'Something only the server knows.'))).toBe(
+      'Something only the server knows.',
+    )
   })
 
   it('keeps every SERVER_MESSAGE constant registered in MESSAGE_ROWS', () => {
@@ -181,11 +182,11 @@ describe('request messages and catalogue consistency (FRLANG02)', () => {
     expect(localizeServerMessage('Title is required.', 'zh-CN')).toBe('请填写标题。')
 
     document.documentElement.lang = 'ms'
-    expect(resolveApiError(apiError(400, 'Selected learning category does not exist.'))).toBe(
+    expect(resolveApiError(apiStatusError(400, 'Selected learning category does not exist.'))).toBe(
       'Kategori pembelajaran yang dipilih tidak wujud.',
     )
     document.documentElement.lang = 'zh-CN'
-    expect(resolveApiError(apiError(404, 'Practice check was not found.'))).toBe('找不到这次练习的评分记录。')
+    expect(resolveApiError(apiStatusError(404, 'Practice check was not found.'))).toBe('找不到这次练习的评分记录。')
   })
 
   it('translates the link rule that the backend builds with the word Audio or Image', () => {

@@ -77,6 +77,20 @@ async function submitRecording(wrapper: Voice) {
   await wrapper.get('form').trigger('submit')
 }
 
+async function mountWithMicrophone(status = STATUS) {
+  vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } })
+  vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
+  return mountVoice(status)
+}
+
+async function startRecording() {
+  const wrapper = await mountWithMicrophone()
+  await wrapper.get('input.cjk-text').setValue('谢谢')
+  await wrapper.get('[data-testid="ai-record"]').trigger('click')
+  await flushPromises()
+  return wrapper
+}
+
 function stubMicrophonePrompt(permission: Promise<{ state: PermissionState }> = Promise.resolve({ state: 'prompt' })) {
   const getUserMedia = vi.fn(() => new Promise<MediaStream>(() => {}))
   vi.stubGlobal('navigator', {
@@ -477,9 +491,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
   )
 
   it('applies the audio limit to a recording made in the browser', async () => {
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [] }) } })
-    vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
-    const wrapper = await mountVoice({ ...STATUS, audioUploadMaxBytes: 4 })
+    const wrapper = await mountWithMicrophone({ ...STATUS, audioUploadMaxBytes: 4 })
     await wrapper.get('input.cjk-text').setValue('谢')
     await wrapper.get('[data-testid="ai-record"]').trigger('click')
     await flushPromises()
@@ -650,15 +662,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
 
   it('shows Stop and the clock with what to say while recording, then the recording to check', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('navigator', {
-      mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) },
-    })
-    vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
-    const wrapper = await mountVoice()
-    await wrapper.get('input.cjk-text').setValue('谢谢')
-
-    await wrapper.get('[data-testid="ai-record"]').trigger('click')
-    await flushPromises()
+    const wrapper = await startRecording()
     await vi.advanceTimersByTimeAsync(3000)
 
     expect(wrapper.get('[data-testid="ai-record-stop"]').text()).toBe('Stop')
@@ -697,12 +701,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
   })
 
   it('reuses the recording’s submission ID after removing an invalid file selection', async () => {
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) } })
-    vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
-    const wrapper = await mountVoice()
-    await wrapper.get('input.cjk-text').setValue('谢谢')
-    await wrapper.get('[data-testid="ai-record"]').trigger('click')
-    await flushPromises()
+    const wrapper = await startRecording()
     await wrapper.get('[data-testid="ai-record-stop"]').trigger('click')
     api.checkPractice.mockRejectedValue(new Error('Response lost'))
     await wrapper.get('form').trigger('submit')
@@ -716,12 +715,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
   })
 
   it('keeps a submission refusal when an interrupted preview rejects later', async () => {
-    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) } })
-    vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
-    const wrapper = await mountVoice()
-    await wrapper.get('input.cjk-text').setValue('谢谢')
-    await wrapper.get('[data-testid="ai-record"]').trigger('click')
-    await flushPromises()
+    const wrapper = await startRecording()
     await wrapper.get('[data-testid="ai-record-stop"]').trigger('click')
     await flushPromises()
     await wrapper.get('audio').trigger('play')
@@ -855,11 +849,7 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
 
   it('says the recording stopped at its limit, so a cut reading is noticed before it is checked', async () => {
     vi.useFakeTimers()
-    vi.stubGlobal('navigator', {
-      mediaDevices: { getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [] }) },
-    })
-    vi.stubGlobal('MediaRecorder', FakeMediaRecorder)
-    const wrapper = await mountVoice()
+    const wrapper = await mountWithMicrophone()
     const status = () => wrapper.get('[data-testid="ai-recorder-status"]').text()
     expect(status()).toBe('Up to 1 minute. The recording stays on this device until you check it.')
     await wrapper.get('[data-testid="ai-record"]').trigger('click')

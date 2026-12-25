@@ -1,7 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred, pageOf } from '@/test/helpers'
+import { classCard, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard } from '@/types/classes'
 
@@ -11,10 +11,6 @@ vi.mock('@/api/classes', () => ({ publicClassesApi: api }))
 import PublicClassesPage from './PublicClassesPage.vue'
 
 const SEE_ALL = '[data-testid="catalogue-see-all"]'
-
-function card(id: number, title: string, topicName: string, bestAfterUnit: number | null = null): ClassCard {
-  return { id, title, description: null, topicName, bestAfterUnit, lessonCount: 5 }
-}
 
 async function mountPage(path = '/classes'): Promise<VueWrapper> {
   return (await mountAtRoute(PublicClassesPage, path, { attachTo: document.body })).wrapper
@@ -34,9 +30,9 @@ beforeEach(() => {
   api.search.mockResolvedValue(
     pageOf(
       [
-        card(1, 'Shopping and Prices', 'Travel', 4),
-        card(2, 'Everyday Conversations', 'Daily life', 3),
-        card(3, 'Travel Mandarin', 'Travel', 3),
+        classCard(1, 'Shopping and Prices', 'Travel', 4),
+        classCard(2, 'Everyday Conversations', 'Daily life', 3),
+        classCard(3, 'Travel Mandarin', 'Travel', 3),
       ],
       0,
       3,
@@ -131,7 +127,7 @@ describe('PublicClassesPage', () => {
 
     const leaving = router.push('/help')
     await flushPromises()
-    catalogue.resolve(pageOf([card(1, 'Shopping', 'Travel')]))
+    catalogue.resolve(pageOf([classCard(1, 'Shopping', 'Travel')]))
     await flushPromises()
     destination.resolve(true)
     await leaving

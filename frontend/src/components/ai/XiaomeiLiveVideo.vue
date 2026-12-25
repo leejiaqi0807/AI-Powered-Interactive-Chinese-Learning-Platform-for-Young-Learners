@@ -61,7 +61,7 @@ let connected = false
 /** Blocked for this site, or not plugged in. A browser that can't tell counts as having one. */
 async function microphoneMissing(): Promise<boolean> {
   try {
-    const permission = await navigator.permissions?.query({ name: 'microphone' as PermissionName })
+    const permission = await navigator.permissions?.query({ name: 'microphone' })
     if (permission?.state === 'denied') return true
     const devices = await navigator.mediaDevices?.enumerateDevices()
     return devices ? !devices.some(({ kind }) => kind === 'audioinput') : false

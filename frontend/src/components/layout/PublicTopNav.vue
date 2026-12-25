@@ -16,7 +16,7 @@
       </nav>
 
       <div class="public-nav-actions">
-        <LanguageSwitcher class="public-languages" />
+        <LanguageSwitcher />
         <div class="public-nav-account">
           <RouterLink v-if="!auth.isAuthenticated" class="public-sign-in" :to="{ path: '/auth', query: returnQuery }">
             {{ t('common.signIn') }}

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { progressVersion, receiveProgressChange } from '@/composables/useProgressRefresh'
-import { buttonNamed, deferred, pageOf } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 import type { SupportQueueResponse, SupportRequestDetail, SupportRequestSummary, SupportStatus } from '@/types/ops'
@@ -246,7 +246,7 @@ describe('AdminSupportPage', () => {
     supportApi.queue.mockImplementation(async (status: SupportStatus) =>
       queueOf(status, status === 'OPEN' ? [summary()] : []),
     )
-    supportApi.get.mockRejectedValueOnce({ response: { status: 404, data: { message: 'Support request not found.' } } })
+    supportApi.get.mockRejectedValueOnce(apiStatusError(404, 'Support request not found.'))
     await wrapper.get('[data-testid="admin-support-refresh"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('Support request not found.')
@@ -671,9 +671,7 @@ describe('AdminSupportPage', () => {
     await itemAt(wrapper.findAll('[data-testid="admin-support-item"]'), 1).trigger('click')
     await flushPromises()
     if (outcome === 'refused') {
-      sending.reject({
-        response: { status: 400, data: { message: 'This request is solved. Reopen it first if you need to reply.' } },
-      })
+      sending.reject(apiStatusError(400, 'This request is solved. Reopen it first if you need to reply.'))
     } else {
       const answered = detailOf(summary())
       const deliveryStatus = outcome === 'recorded' ? ('ACCEPTED' as const) : ('UNCONFIRMED' as const)
@@ -942,9 +940,7 @@ describe('AdminSupportPage', () => {
 
   it('says when an undo could not reopen the request', async () => {
     supportApi.solve.mockResolvedValue(solved(summary()))
-    supportApi.reopen.mockRejectedValue({
-      response: { status: 409, data: { message: 'Only a solved request can be reopened.' } },
-    })
+    supportApi.reopen.mockRejectedValue(apiStatusError(409, 'Only a solved request can be reopened.'))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
 
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
@@ -956,9 +952,7 @@ describe('AdminSupportPage', () => {
   })
 
   it('reports a reply that could not be sent, keeps the text, and resyncs stale server state on 409', async () => {
-    supportApi.reply.mockRejectedValue({
-      response: { status: 409, data: { message: 'This request is already solved.' } },
-    })
+    supportApi.reply.mockRejectedValue(apiStatusError(409, 'This request is already solved.'))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     const beforeProgress = progressVersion.value
     const refresh = deferred<SupportRequestDetail>()
@@ -999,9 +993,7 @@ describe('AdminSupportPage', () => {
 
     supportApi.get.mockClear()
     supportApi.queue.mockResolvedValueOnce(queueOf('SOLVED', []))
-    supportApi.solve.mockRejectedValueOnce({
-      response: { status: 404, data: { message: 'Support request not found.' } },
-    })
+    supportApi.solve.mockRejectedValueOnce(apiStatusError(404, 'Support request not found.'))
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('Support request not found.')

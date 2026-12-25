@@ -83,6 +83,17 @@ async function reachLevelPicker(page: Page, reason: 'TRAVEL' | 'STUDY' = 'TRAVEL
   return next
 }
 
+async function skipToBeginnerResult(page: Page, next: Locator): Promise<void> {
+  await page.locator('[data-value="NOT_SURE"]').click()
+  await next.click()
+  for (let i = 0; i < 3; i++) {
+    await page.getByTestId('skip').click()
+    await page.getByTestId('continue').click()
+  }
+  await expect(page.getByTestId('level-check-done')).toContainText('Pre-HSK')
+  await next.click()
+}
+
 async function buildSetupDraft(tab: Page, reason: 'TRAVEL' | 'STUDY'): Promise<void> {
   const next = await reachLevelPicker(tab, reason)
   await tab.locator('[data-value="NEW"]').click()
@@ -404,14 +415,7 @@ test('returning from a completed check to choose HSK 2 drops the answers and kee
   await registerStudent(page, 'Amina Lee', 'change-placement')
   const next = await reachLevelPicker(page)
   const back = page.getByTestId('setup-secondary')
-  await page.locator('[data-value="NOT_SURE"]').click()
-  await next.click()
-  for (let i = 0; i < 3; i++) {
-    await page.getByTestId('skip').click()
-    await page.getByTestId('continue').click()
-  }
-  await expect(page.getByTestId('level-check-done')).toContainText('Pre-HSK')
-  await next.click()
+  await skipToBeginnerResult(page, next)
   await expect(page.getByRole('heading', { name: 'What do you want to get better at?' })).toBeVisible()
   await back.click()
   await back.click()
@@ -684,14 +688,7 @@ test('a rejected placement can restart from plan creation and a higher reassessm
   await useLocalSpeech(page)
   await registerStudent(page, 'Recheck Learner', 'recheck-learner')
   const next = await reachLevelPicker(page)
-  await page.locator('[data-value="NOT_SURE"]').click()
-  await next.click()
-  for (let i = 0; i < 3; i++) {
-    await page.getByTestId('skip').click()
-    await page.getByTestId('continue').click()
-  }
-  await expect(page.getByTestId('level-check-done')).toContainText('Pre-HSK')
-  await next.click()
+  await skipToBeginnerResult(page, next)
   await page.route(
     '**/api/v1/students/plan',
     (route) =>

@@ -81,6 +81,17 @@ type Panel = ReturnType<typeof mountPanel>
 const draftPanel = (wrapper: Panel) => wrapper.findComponent({ name: 'AdminQuizDraftPanel' })
 const addQuestionButton = (wrapper: Panel) => wrapper.get<HTMLButtonElement>('[data-testid="add-question"]')
 
+async function submitThreeQuestionDraft(wrapper: Panel) {
+  generator.draft.mockResolvedValueOnce(draft(3))
+  await flushPromises()
+  const panel = draftPanel(wrapper)
+  await panel.get('[data-testid="quiz-draft-topic"]').setValue('Food')
+  await panel.get('[data-testid="quiz-draft-count"]').setValue(3)
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  return panel
+}
+
 describe('LessonQuizPanel', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
@@ -206,13 +217,7 @@ describe('LessonQuizPanel', () => {
       .mockRejectedValueOnce(new Error('lost acknowledgement'))
       .mockResolvedValueOnce(second)
       .mockResolvedValueOnce(third)
-    generator.draft.mockResolvedValueOnce(draft(3))
-    await flushPromises()
-    const panel = draftPanel(wrapper)
-    await panel.get('[data-testid="quiz-draft-topic"]').setValue('Food')
-    await panel.get('[data-testid="quiz-draft-count"]').setValue(3)
-    await panel.get('form').trigger('submit')
-    await flushPromises()
+    const panel = await submitThreeQuestionDraft(wrapper)
     await wrapper.setProps({ editor: first })
     expect(wrapper.get('[role="alert"]').text()).toContain('Questions awaiting confirmation: 2.')
     expect(draftPanel(wrapper).props('disabled')).toBe(true)
@@ -243,13 +248,7 @@ describe('LessonQuizPanel', () => {
     const wrapper = mountPanel()
     const first = lesson({ questions: questions(1) }, { updatedAt: 'after-first' })
     api.addQuestion.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error('offline'))
-    generator.draft.mockResolvedValueOnce(draft(3))
-    await flushPromises()
-    const panel = draftPanel(wrapper)
-    await panel.get('[data-testid="quiz-draft-topic"]').setValue('Food')
-    await panel.get('[data-testid="quiz-draft-count"]').setValue(3)
-    await panel.get('form').trigger('submit')
-    await flushPromises()
+    await submitThreeQuestionDraft(wrapper)
     await wrapper.setProps({ editor: first })
     api.get.mockResolvedValueOnce(first)
     await buttonNamed(wrapper, 'Discard remaining draft').trigger('click')

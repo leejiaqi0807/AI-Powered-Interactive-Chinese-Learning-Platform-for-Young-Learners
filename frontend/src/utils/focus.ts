@@ -1,4 +1,4 @@
-import { nextTick } from 'vue'
+import { nextTick, onMounted, watch, type TemplateRef, type WatchSource } from 'vue'
 
 type FocusTarget = HTMLElement | (() => void) | null | undefined
 
@@ -6,6 +6,15 @@ type FocusTarget = HTMLElement | (() => void) | null | undefined
 export function focusStayedOrDropped(previous: Element | null): boolean {
   const active = document.activeElement
   return !active || active === document.body || !active.isConnected || active === previous
+}
+
+/** When Continue or Next disappears, focus the new step's heading unless the learner already moved focus. */
+export function useStepHeading(heading: TemplateRef<HTMLHeadingElement>, step?: WatchSource): void {
+  function focusHeading() {
+    if (focusStayedOrDropped(null)) heading.value?.focus({ preventScroll: true })
+  }
+  onMounted(focusHeading)
+  if (step) watch(step, focusHeading, { flush: 'post' })
 }
 
 /**

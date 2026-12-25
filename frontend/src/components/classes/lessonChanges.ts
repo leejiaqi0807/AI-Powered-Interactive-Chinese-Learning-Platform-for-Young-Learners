@@ -14,6 +14,42 @@ export class LessonOvertakenError extends Error {
   }
 }
 
+/** A lost reply leaves a possible save behind. Recognise our own edits if the same drawer is reopened. */
+export function trackDrawerChanges(options: {
+  editor: () => LessonEditor
+  guardPanel: () => { isCurrent: () => boolean }
+  canRefresh: () => boolean
+  update: (latest: LessonEditor) => void
+}) {
+  const unconfirmed = new Set<string>()
+  let lastKey: string | number | undefined
+  let readAgain = false
+
+  function open(key: typeof lastKey): void {
+    if (!readAgain || key !== lastKey) unconfirmed.clear()
+    lastKey = key
+  }
+
+  function reset(): void {
+    readAgain = false
+    unconfirmed.clear()
+  }
+
+  async function refreshOnClose(): Promise<void> {
+    readAgain ||= unconfirmed.size > 0
+    if (!readAgain) return
+    const shown = options.editor()
+    const { isCurrent } = options.guardPanel()
+    const latest = await lessonEditorApi.get(shown.lessonId).catch(() => null)
+    // Another drawer must keep the version it opened from so that its save can detect intervening edits.
+    if (!latest || !isCurrent() || !options.canRefresh() || options.editor() !== shown) return
+    reset()
+    options.update(latest)
+  }
+
+  return { unconfirmed, open, reset, refreshOnClose }
+}
+
 interface LessonChange {
   /** Takes the ids from `version`: a working copy made elsewhere gives every part of the lesson a new one. */
   send: (version: LessonEditor) => Promise<LessonEditor>

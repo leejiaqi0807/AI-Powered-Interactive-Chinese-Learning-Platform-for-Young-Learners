@@ -57,7 +57,7 @@ public class XiaomeiService {
     public XiaomeiResponses.Reply reply(SecurityUserDetails currentUser, XiaomeiReplyRequest request) {
         User user = currentAccount.require(currentUser);
         String language = LanguageCodes.forRequest(request.languagePreference(), user.getPreferredLanguage());
-        String message = PersonalDataRedactor.redact(AiInputSanitizer.requireLong(request.message(), "Message is required."));
+        String message = PersonalDataRedactor.redact(AiInputSanitizer.requireMessage(request.message()));
         String prompt = scenario(request.scenario())
                 + memory.chatContext(user)
                 + " The learner now says: \"" + message + "\"."

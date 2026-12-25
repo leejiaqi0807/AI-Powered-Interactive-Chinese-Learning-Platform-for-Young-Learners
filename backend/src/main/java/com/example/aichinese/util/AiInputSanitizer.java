@@ -167,14 +167,12 @@ public final class AiInputSanitizer {
         return sanitize(input, DEFAULT_LONG_INPUT_LIMIT);
     }
 
-    /** Sanitises text at {@link #DEFAULT_SHORT_INPUT_LIMIT}; 400 with {@code message} when blank after cleaning. */
-    public static String requireShort(String value, String message) {
-        return requireText(value, DEFAULT_SHORT_INPUT_LIMIT, message);
+    public static String requireTopic(String value) {
+        return requireText(value, DEFAULT_SHORT_INPUT_LIMIT, "Topic is required.");
     }
 
-    /** Sanitises text at {@link #DEFAULT_LONG_INPUT_LIMIT}; 400 with {@code message} when blank after cleaning. */
-    public static String requireLong(String value, String message) {
-        return requireText(value, DEFAULT_LONG_INPUT_LIMIT, message);
+    public static String requireMessage(String value) {
+        return requireText(value, DEFAULT_LONG_INPUT_LIMIT, "Message is required.");
     }
 
     /** Sanitises text with an explicit length cap; 400 with {@code message} when nothing is left of it. */

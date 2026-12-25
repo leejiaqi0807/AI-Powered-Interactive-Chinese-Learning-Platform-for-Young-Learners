@@ -180,9 +180,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.practice-set-row-title {
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-normal);

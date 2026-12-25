@@ -94,6 +94,15 @@ async function submitRegistration(wrapper: VueWrapper): Promise<void> {
   await flushPromises()
 }
 
+async function startRegistration() {
+  const registration = deferred<void>()
+  registerStudent.mockReturnValue(registration.promise)
+  const wrapper = mountPage()
+  await fillRegistration(wrapper)
+  await submitRegistration(wrapper)
+  return { wrapper, registration }
+}
+
 beforeEach(() => {
   for (const mock of [auth.login, auth.bootstrap, registerStudent, router.enter, router.replace]) {
     mock.mockReset()
@@ -881,11 +890,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   ])(
     'offers sign-in with the submitted address when registration is unconfirmed after a %s failure',
     async (_kind, failure) => {
-      const registration = deferred<void>()
-      registerStudent.mockReturnValue(registration.promise)
-      const wrapper = mountPage()
-      await fillRegistration(wrapper)
-      await submitRegistration(wrapper)
+      const { wrapper, registration } = await startRegistration()
       await wrapper.get('#register-email').setValue('another@example.com')
       registration.reject(failure)
       await flushPromises()
@@ -970,11 +975,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   })
 
   it('keeps a newer login when an earlier registration finishes', async () => {
-    const registration = deferred<void>()
-    registerStudent.mockReturnValue(registration.promise)
-    const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    const { registration } = await startRegistration()
     setAccessToken('newer-session')
     try {
       registration.resolve()
@@ -1000,11 +1001,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   })
 
   it('does not sign in when the registration finishes after the visitor moved to Sign in', async () => {
-    const registration = deferred<void>()
-    registerStudent.mockReturnValue(registration.promise)
-    const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    const { wrapper, registration } = await startRegistration()
 
     await wrapper.get('#auth-tab-signin').trigger('click')
     registration.resolve()
@@ -1016,11 +1013,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
   })
 
   it('finishes registration with the submitted password after the form changes', async () => {
-    const registration = deferred<void>()
-    registerStudent.mockReturnValue(registration.promise)
-    const wrapper = mountPage()
-    await fillRegistration(wrapper)
-    await submitRegistration(wrapper)
+    const { wrapper, registration } = await startRegistration()
 
     await wrapper.get('#register-password').setValue('Different-after-submit')
     registration.resolve()

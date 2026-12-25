@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
-import { buttonNamed, checkChoice, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, canUnload, checkChoice, deferred } from '@/test/helpers'
 import { answerCheck, hintSettings, hintStep, lessonPlay, lessonResult, today, xpResult } from '@/test/learnFixtures'
 import type { AnswerCheck, TodaySummary } from '@/types/learn'
 
@@ -414,7 +414,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     ['taken off the path', 404, 'This lesson is not on the learning path.'],
   ])('leads back to the path when the stop is %s while it is being taken', async (_, status, message) => {
     api.lesson.mockResolvedValue(singleQuestionCheckpoint())
-    api.checkLesson.mockRejectedValueOnce({ response: { status, data: { message } } })
+    api.checkLesson.mockRejectedValueOnce(apiStatusError(status, message))
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="skip"]').trigger('click')
     await flushPromises()
@@ -482,11 +482,10 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
   it('protects a skipped answer on navigation, reload and a second navigation after cancellation', async () => {
     api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
     const { wrapper, router } = await mountAtRoute(StudentLessonPlayerPage, '/student/learn/lessons/13')
-    const unload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
-    expect(unload()).toBe(true)
+    expect(canUnload()).toBe(true)
     await wrapper.get('[data-testid="skip"]').trigger('click')
     await flushPromises()
-    expect(unload()).toBe(false)
+    expect(canUnload()).toBe(false)
     await router.push('/student/home')
     expect(router.currentRoute.value.name).toBe('student-learn-lesson')
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
@@ -495,7 +494,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.params.lessonId).toBe('14')
-    expect(unload()).toBe(true)
+    expect(canUnload()).toBe(true)
   })
 
   it('asks before leaving a lesson in progress: Keep going stays, Leave goes back to the path', async () => {
@@ -625,9 +624,9 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     const checkpoint = singleQuestionCheckpoint()
     api.lesson.mockResolvedValue(checkpoint)
     api.checkLesson.mockResolvedValue(answerCheck())
-    api.completeLesson.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Answer or skip every question before you finish the lesson.' } },
-    })
+    api.completeLesson.mockRejectedValueOnce(
+      apiStatusError(400, 'Answer or skip every question before you finish the lesson.'),
+    )
     const { wrapper } = await mountPage()
     await skipToResult(wrapper)
     expect(wrapper.get('[role="alert"]').text()).toContain('This checkpoint has new questions')
@@ -681,9 +680,9 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
   })
 
   it('shows why a locked lesson cannot be opened', async () => {
-    api.lesson.mockRejectedValue({
-      response: { status: 409, data: { message: 'This lesson is still locked. Finish the lessons before it first.' } },
-    })
+    api.lesson.mockRejectedValue(
+      apiStatusError(409, 'This lesson is still locked. Finish the lessons before it first.'),
+    )
     const { wrapper } = await mountPage()
 
     expect(wrapper.text()).toContain('This lesson is still locked. Finish the lessons before it first.')
@@ -701,9 +700,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
   })
 
   it('shows an alert icon rather than a lock icon when a 409 conflict reports an empty lesson', async () => {
-    api.lesson.mockRejectedValue({
-      response: { status: 409, data: { message: 'This lesson has no questions yet.' } },
-    })
+    api.lesson.mockRejectedValue(apiStatusError(409, 'This lesson has no questions yet.'))
     const { wrapper } = await mountPage()
 
     expect(wrapper.text()).toContain('This lesson has no questions yet.')

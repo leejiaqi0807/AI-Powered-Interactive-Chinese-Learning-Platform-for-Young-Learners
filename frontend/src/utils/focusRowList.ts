@@ -2,18 +2,17 @@ import { nextTick, type Ref } from 'vue'
 
 import { focusStayedOrDropped } from './focus'
 
-function ownFirst<T extends HTMLElement>(row: HTMLElement, selector: string): T | null {
-  return Array.from(row.querySelectorAll<T>(selector)).find((el) => el.closest('[data-row-item]') === row) ?? null
+function ownFirst(row: HTMLElement, selector: string): HTMLElement | null {
+  return (
+    Array.from(row.querySelectorAll<HTMLElement>(selector)).find((el) => el.closest('[data-row-item]') === row) ?? null
+  )
 }
 
 const ROW_TEXT_INPUT_SELECTOR =
   'input:not(:disabled):not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled)'
 
 function firstRowInput(row: HTMLElement): HTMLElement | null {
-  return (
-    ownFirst<HTMLElement>(row, ROW_TEXT_INPUT_SELECTOR) ??
-    ownFirst<HTMLInputElement>(row, 'input:not(:disabled):not([type="hidden"])')
-  )
+  return ownFirst(row, ROW_TEXT_INPUT_SELECTOR) ?? ownFirst(row, 'input:not(:disabled):not([type="hidden"])')
 }
 
 /** After an edit, stay in this list. Nested answer rows belong to their own container. */

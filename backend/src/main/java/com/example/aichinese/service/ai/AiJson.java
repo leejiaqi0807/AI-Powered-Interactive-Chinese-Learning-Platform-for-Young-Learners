@@ -89,10 +89,6 @@ public final class AiJson {
         return map == null ? null : map.get(key);
     }
 
-    public static boolean hasText(Map<?, ?> map, String key) {
-        return text(map, key) != null;
-    }
-
     /** A Chinese line with both pronunciation and meaning, as used in stories and conversations. */
     public static AiStoryLineResponse translatedLine(Map<?, ?> value) {
         String chinese = text(value, "chinese");

@@ -3,6 +3,8 @@ import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { setTimeout as wait } from 'node:timers/promises'
 
+import type { Page } from '@playwright/test'
+
 import { E2E_ACCOUNTS, E2E_FRONTEND_PORT, E2E_SMTP_PORT, NEW_STUDENT_PASSWORD } from './accounts'
 import {
   API_BASE_URL,
@@ -72,6 +74,13 @@ async function nextLink(to: string, path: string) {
   return link
 }
 
+async function requestEmailChange(page: Page, replacement: string): Promise<void> {
+  await page.getByTestId('account-change-email').click()
+  await page.locator('#account-new-email').fill(replacement)
+  await page.locator('#account-email-password').fill(NEW_STUDENT_PASSWORD)
+  await page.getByTestId('account-email-send').click()
+}
+
 test('signup confirmation, email replacement, password reset and account deletion use the same learner', async ({
   page,
   context,
@@ -115,10 +124,7 @@ test('signup confirmation, email replacement, password reset and account deletio
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('account-email-pending')).toBeHidden()
   async function changeEmail() {
-    await page.getByTestId('account-change-email').click()
-    await page.locator('#account-new-email').fill(replacement)
-    await page.locator('#account-email-password').fill(NEW_STUDENT_PASSWORD)
-    await page.getByTestId('account-email-send').click()
+    await requestEmailChange(page, replacement)
     await expect(page.getByTestId('account-email-pending')).toContainText(replacement)
     return nextLink(replacement, 'confirm-email')
   }
@@ -187,10 +193,7 @@ test('an email link belonging to a different learner offers both staying and swi
     await page.goto(await nextLink(email, 'confirm-email'))
     await expect(page.getByTestId('confirm-email-done')).toContainText(email)
     await page.goto('/student/account')
-    await page.getByTestId('account-change-email').click()
-    await page.locator('#account-new-email').fill(replacement)
-    await page.locator('#account-email-password').fill(NEW_STUDENT_PASSWORD)
-    await page.getByTestId('account-email-send').click()
+    await requestEmailChange(page, replacement)
     await expect(page.getByTestId('account-email-pending')).toContainText(replacement)
     const link = await nextLink(replacement, 'confirm-email')
     await signOut(page, { name, email, password: NEW_STUDENT_PASSWORD })
@@ -443,10 +446,7 @@ test('an email change confirmed on another device does not leave the old address
   await nextMail(email)
   await page.goto('/student/account')
   const replacement = 'updated.' + email
-  await page.getByTestId('account-change-email').click()
-  await page.locator('#account-new-email').fill(replacement)
-  await page.locator('#account-email-password').fill(NEW_STUDENT_PASSWORD)
-  await page.getByTestId('account-email-send').click()
+  await requestEmailChange(page, replacement)
   const link = await nextLink(replacement, 'confirm-email')
   const phone = await browser.newContext()
   const other = await phone.newPage()

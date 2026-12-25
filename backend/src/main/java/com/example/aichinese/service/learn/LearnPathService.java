@@ -165,7 +165,7 @@ public class LearnPathService {
         GradableItem item = gradable(question);
         AnswerCheckResponse result = item.check(given.answer());
         if (!result.correct() && !isUncountedSkip(question, given)) {
-            mistakeService.record(student, MistakeSource.LEARN, mistakeRef(question), title, item, given.answer(), false);
+            mistakeService.record(student, MistakeSource.LEARN, mistakeRef(question), title, item, given.answer());
         }
         return result;
     }

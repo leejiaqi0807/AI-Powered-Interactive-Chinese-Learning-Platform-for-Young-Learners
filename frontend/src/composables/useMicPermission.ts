@@ -10,7 +10,7 @@ interface Options {
 
 async function queryPermission(): Promise<PermissionStatus | null> {
   try {
-    return (await navigator.permissions?.query({ name: 'microphone' as PermissionName })) ?? null
+    return (await navigator.permissions?.query({ name: 'microphone' })) ?? null
   } catch {
     return null
   }

@@ -1,7 +1,29 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
-import { signIn } from './support'
+import { API_BASE_URL, resultOf, signIn } from './support'
+
+/** Finish a lesson by skipping every question. A lesson counts as done regardless of the score. */
+export async function skipLessonQuestions(request: APIRequestContext, headers: Record<string, string>, id: number) {
+  const lesson = `${API_BASE_URL}/students/learn/lessons/${id}`
+  const { questions } = await resultOf(request.get(lesson, { headers }))
+  const answers = questions.map((question: { id: number }) => ({ questionId: question.id, answer: null }))
+  await resultOf(request.post(lesson + '/complete', { headers, data: { answers } }))
+}
+
+/** Take a class quiz over the API, carrying the saved version forward between answers. */
+export async function submitClassQuiz(request: APIRequestContext, headers: Record<string, string>, quizId: number) {
+  const classes = API_BASE_URL + '/students/classes'
+  const attempt = await resultOf(request.post(`${classes}/quizzes/${quizId}/attempts`, { headers }))
+  const saved = `${classes}/quiz-attempts/${attempt.attemptId}`
+  let expectedUpdatedAt = attempt.updatedAt
+  for (const { id: questionId, options } of attempt.questions) {
+    const data = options.length ? { questionId, optionId: options[0].id } : { questionId, answerText: '好' }
+    const params = { expectedUpdatedAt }
+    expectedUpdatedAt = (await resultOf(request.put(saved + '/answers', { headers, params, data }))).updatedAt
+  }
+  await resultOf(request.post(saved + '/submit', { headers }))
+}
 
 /**
  * Shared helpers for the demo learner Amira Hassan's E2E suites (`04a`–`04d`), which run sequentially against one

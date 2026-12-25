@@ -1,8 +1,7 @@
-import { execFileSync } from 'node:child_process'
-
 import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { fixtureSql } from './localDatabase'
 import { expect, registerStudent, signIn, signOut, test } from './support'
 
 interface LessonPlay {
@@ -23,25 +22,7 @@ interface LearnPath {
 
 // Read the instructor key only from the disposable demo fixture. All writes are performed by the browser.
 function readFixture<T>(select: string): T[] {
-  const { DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD } = process.env
-  if (!['localhost', '127.0.0.1'].includes(DB_HOST ?? 'localhost') || !DB_USERNAME || !DB_PASSWORD) {
-    throw new Error('The curriculum check needs local disposable database credentials')
-  }
-  const rows = execFileSync(
-    'mysql',
-    [
-      '--no-defaults',
-      '--host=127.0.0.1',
-      '--port=' + (DB_PORT ?? '3307'),
-      '--user=' + DB_USERNAME,
-      '--default-character-set=utf8mb4',
-      '--batch',
-      '--skip-column-names',
-      'ai_chinese_learning_e2e',
-    ],
-    { input: select, env: { ...process.env, MYSQL_PWD: DB_PASSWORD }, encoding: 'utf8' },
-  )
-  return rows
+  return fixtureSql(select)
     .trim()
     .split(/\r?\n/)
     .filter(Boolean)

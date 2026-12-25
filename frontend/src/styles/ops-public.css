@@ -82,10 +82,6 @@
   color: var(--color-ink-700);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
-}
-
-.public-nav-link,
-.public-sign-in {
   text-decoration: underline 2px transparent;
   text-underline-offset: 6px;
   transition:

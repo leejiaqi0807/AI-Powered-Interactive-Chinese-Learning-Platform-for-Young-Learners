@@ -41,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import { xpApi } from '@/api/learn'
 import NewBadges from '@/components/learn/NewBadges.vue'
@@ -50,7 +50,7 @@ import { useResource } from '@/composables/useResource'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { learnMessages } from '@/plugins/learnMessages'
 import type { LessonResult } from '@/types/learn'
-import { focusStayedOrDropped } from '@/utils/focus'
+import { useStepHeading } from '@/utils/focus'
 
 /**
  * The end of a lesson, in the place of its questions: the seal (棒, or 加 for a checkpoint not passed yet), the XP
@@ -62,10 +62,7 @@ const props = defineProps<{ result: LessonResult }>()
 
 const { t } = useLocalMessages({ learn: learnMessages, badges: learnBadgeMessages })
 
-const heading = ref<HTMLHeadingElement | null>(null)
-onMounted(() => {
-  if (focusStayedOrDropped(null)) heading.value?.focus({ preventScroll: true })
-})
+useStepHeading(useTemplateRef('heading'))
 const today = useResource(xpApi.today)
 const week = computed(() => today.data.value?.week ?? [])
 
