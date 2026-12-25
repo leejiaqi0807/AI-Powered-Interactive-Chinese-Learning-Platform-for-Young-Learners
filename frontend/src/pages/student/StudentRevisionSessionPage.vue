@@ -420,6 +420,7 @@ function requestLeave(): void {
   justify-items: center;
   gap: var(--space-4);
   text-align: center;
+  animation: rise-in var(--duration-base) var(--ease-out);
 }
 
 .practice-review-streak {

@@ -1,5 +1,5 @@
 /* Practice: the tabs and one stage per tab (a set's players, result, and Revision list).
-   Shared DailyGoalMeter, ListenButtons, QuestionStage, tile, RankUpDialog and learn-rise primitives live in learn-shared.css. */
+   Shared DailyGoalMeter, ListenButtons, QuestionStage, tile and RankUpDialog primitives live in learn-shared.css. */
 
 /* The section fills the content column to the bottom of the window; the stage takes what the tabs and the goal leave. */
 .practice-page {
@@ -9,6 +9,12 @@
 
 .practice-goal-line {
   min-height: var(--space-5);
+}
+
+.practice-goal-skeleton {
+  height: var(--space-2);
+  margin-block: var(--space-1-5);
+  border-radius: var(--radius-pill);
 }
 
 /* The stage: one card that keeps its height between states */
@@ -30,19 +36,9 @@
   line-height: var(--line-height-snug);
 }
 
-/* A loading, error or empty state takes the stage's activity area, on the same sunken fill as a card. */
+/* A loading, error or empty state stands in the middle of the stage. */
 .practice-stage-state {
   flex: 1 1 auto;
-  background: var(--surface-sunken);
-}
-
-.practice-stage-state .state-icon {
-  background: var(--surface-card);
-}
-
-.practice-stage-state .skeleton {
-  --skeleton-edge: var(--surface-card);
-  --skeleton-glow: var(--color-ink-50);
 }
 
 .practice-set-row-meta,
@@ -144,6 +140,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  animation: content-in var(--duration-base) var(--ease-out);
 }
 
 /* A set: name over its size and XP, its status at the end; the open one has a 2px ring that does not move its text. */
@@ -221,6 +218,7 @@
 
 /* Players: the counter, the activity, a footer pinned to the bottom of the stage */
 .practice-player {
+  animation: content-in var(--duration-base) var(--ease-out);
   /* Its longest state (four pairs and a feedback bar), so the stage keeps its height in a short window too. */
   min-height: 472px;
 }
@@ -255,7 +253,7 @@
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-btn-lg);
   font-size: var(--type-body-size);
-  animation: learn-rise var(--duration-base) var(--ease-out);
+  animation: rise-in var(--duration-base) var(--ease-out);
 }
 
 .practice-feedback.is-correct {
@@ -320,6 +318,7 @@
   display: grid;
   gap: var(--space-3);
   min-width: 0;
+  animation: rise-in var(--duration-base) var(--ease-out);
 }
 
 .practice-typing-label {
@@ -437,32 +436,38 @@
   justify-items: center;
   align-content: center;
   gap: var(--space-3);
-  width: min(100%, 440px);
-  min-height: 220px;
+  /* Larger in a tall window, where the paper around it would otherwise be mostly empty. */
+  width: min(100%, clamp(440px, 48vh, 620px));
+  min-height: clamp(220px, 24vh, 340px);
   padding: var(--space-8) var(--space-6);
   border-radius: var(--radius-2xl);
   background: var(--surface-card);
   box-shadow:
     inset 0 0 0 1px var(--border-subtle),
-    var(--shadow-md);
-  transition: box-shadow var(--duration-base) var(--ease-standard);
+    var(--card-lift, var(--shadow-md));
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .practice-card:hover .practice-card-face {
   box-shadow:
     inset 0 0 0 1px var(--border-interactive),
-    var(--shadow-md);
+    var(--card-lift, var(--shadow-md));
 }
 
 /* After the hover, so a turned card keeps its edge under the pointer. */
 .practice-card.is-flipped .practice-card-face {
   box-shadow:
     inset 0 0 0 var(--border-width-thick) var(--color-primary-500),
-    var(--shadow-md);
+    var(--card-lift, var(--shadow-md));
+}
+
+/* Pressed, the card lies flat on its paper. A press on one of its buttons is not a press on the card. */
+.practice-card:active:not(:has(button:active)) {
+  --card-lift: var(--shadow-xs);
 }
 
 .practice-card-hanzi {
-  font-size: var(--font-size-6xl);
+  font-size: clamp(var(--font-size-6xl), 6.2vh, var(--font-size-8xl));
   line-height: var(--line-height-tight);
 }
 

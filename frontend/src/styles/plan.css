@@ -153,6 +153,7 @@
 
 .plan-choices.is-rows .plan-choice {
   grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
   align-items: center;
   padding: var(--space-3);
   padding-right: var(--space-10);
@@ -209,8 +210,17 @@
   min-width: 0;
 }
 
+/* The field after a group of choices is a question of its own: further from the group than its rows from each other. */
+.plan-form-section > .plan-choices + .field {
+  margin-top: var(--space-3);
+}
+
 .plan-goal-form.is-compact {
   gap: var(--space-4);
+}
+
+.plan-goal-form.is-compact .plan-choices + .field {
+  margin-top: var(--space-1);
 }
 
 .plan-form-label {
@@ -394,6 +404,10 @@
 .plan-calendar-day.is-path {
   border-radius: 0;
   background: var(--color-primary-50);
+}
+
+.plan-calendar-day.is-path:where(:hover:not(:disabled)) {
+  background: var(--color-primary-100);
 }
 
 .plan-calendar-day.is-today {
@@ -1031,9 +1045,18 @@
   overflow-wrap: anywhere;
 }
 
+a.plan-task-title {
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
+}
+
 a.plan-task-title:is(:hover, :focus-visible) {
   color: var(--text-link);
-  text-decoration: underline;
+  text-decoration-color: currentColor;
+}
+
+a.plan-task-title:active {
+  color: var(--color-primary-900);
 }
 
 /* Responsive */

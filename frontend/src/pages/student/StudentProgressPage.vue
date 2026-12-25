@@ -13,13 +13,23 @@
             {{ t('progress.skillsCounted') }}<template v-if="weakest"> · {{ t('progress.skillsChange') }}</template>
           </p>
         </div>
-        <ResourcePanel
-          v-if="skills.loading.value || skills.error.value"
+        <!-- The four skills in outline, so that the answers under them stay where they are. -->
+        <template v-if="skills.loading.value">
+          <p class="sr-only" role="status">{{ t('common.loadingTitle') }}</p>
+          <div class="progress-skill-grid" aria-hidden="true">
+            <div v-for="row in 4" :key="row" class="progress-skill-loading">
+              <span class="skeleton skeleton-line is-short" />
+              <span class="skeleton progress-skeleton-bar" />
+            </div>
+          </div>
+        </template>
+        <StatePanel
+          v-else-if="skills.error.value"
+          tone="error"
           spacious
-          :resource="skills"
-          :loading-title="t('common.loadingTitle')"
-          :loading-message="t('common.loadingMessage')"
-          :error-title="t('common.errorTitle')"
+          :title="t('common.errorTitle')"
+          :message="skills.error.value"
+          @retry="skills.reload"
         />
         <ul v-else class="progress-skill-grid">
           <li v-for="row in skillRows" :key="row.skill" class="progress-skill">
@@ -58,15 +68,27 @@
       </section>
 
       <!-- The rank, kept small: progress is about skills first. -->
-      <ResourcePanel
-        v-if="(overview.loading.value || overview.error.value) && !data"
+      <div v-if="overview.loading.value && !data" class="panel progress-level">
+        <p class="sr-only" role="status">{{ t('common.loadingTitle') }}</p>
+        <span class="skeleton skeleton-line is-short" aria-hidden="true" />
+        <div class="progress-level-head" aria-hidden="true">
+          <span class="skeleton progress-skeleton-medal" />
+          <span class="skeleton skeleton-line is-short" />
+        </div>
+        <div class="progress-level-foot" aria-hidden="true">
+          <span class="skeleton progress-skeleton-bar" />
+          <span class="skeleton skeleton-line" />
+        </div>
+      </div>
+      <StatePanel
+        v-else-if="overview.error.value && !data"
         class="panel"
         heading-tag="h2"
+        tone="error"
         spacious
-        :resource="overview"
-        :loading-title="t('common.loadingTitle')"
-        :loading-message="t('common.loadingMessage')"
-        :error-title="t('common.errorTitle')"
+        :title="t('common.errorTitle')"
+        :message="overview.error.value"
+        @retry="overview.reload"
       />
       <section
         v-else-if="data"
@@ -180,7 +202,7 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
-import ResourcePanel from '@/components/common/ResourcePanel.vue'
+import StatePanel from '@/components/common/StatePanel.vue'
 import ProgressAnswers from '@/components/learn/ProgressAnswers.vue'
 import StreakCalendar from '@/components/learn/StreakCalendar.vue'
 import PlanProgressCard from '@/components/plan/PlanProgressCard.vue'

@@ -95,6 +95,11 @@
   text-decoration-color: var(--border-strong);
 }
 
+.public-nav-link:active,
+.public-sign-in:active {
+  color: var(--text-brand);
+}
+
 .public-nav-link[aria-current] {
   color: var(--text-brand);
   text-decoration-color: currentColor;
@@ -373,6 +378,10 @@ body:has(.public-nav) .toast-region {
 
 .postcard-controls button:hover {
   background: #efe3d3;
+}
+
+.postcard-controls button:active {
+  background: #e3d2bd;
 }
 
 .postcard-controls button:focus-visible {
@@ -1083,13 +1092,17 @@ body:has(.public-nav) .toast-region {
   color: var(--color-ink-700);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 5px;
 }
 
 .public-footer-link:hover {
   color: var(--text-brand);
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
+  text-decoration-color: currentColor;
+}
+
+.public-footer-link:active {
+  color: var(--color-primary-900);
 }
 
 /* Help and the legal pages: breadcrumb, the public H1, a rail beside white cards */
@@ -1251,6 +1264,13 @@ body:has(.public-nav) .toast-region {
   color: var(--text-link-hover);
 }
 
+.help-answer a:active,
+.auth-consent a:active,
+.legal-section a:active,
+.auth-notice-link:active {
+  color: var(--color-primary-900);
+}
+
 .help-form,
 .auth-form {
   display: grid;
@@ -1339,20 +1359,28 @@ body:has(.public-nav) .toast-region {
   background: var(--surface-card);
 }
 
-/* Sign-in, create account, recovery and invite (AuthShell): one centred card, the brand side beside the form side */
+/* Sign-in, create account, recovery and invite (AuthShell): one centred card, the brand side beside the form side. The
+   card hangs from where it is centred at its usual height: errors make a form longer downwards, and its fields stay. */
 .auth-page {
+  --auth-margin: clamp(var(--space-4), 50vh - 19.5rem, var(--space-10));
   display: grid;
-  place-items: center;
+  align-items: start;
+  justify-items: center;
   min-height: 100vh;
-  padding: clamp(var(--space-4), 50vh - 18rem, var(--space-10)) var(--space-10);
+  padding: max(var(--space-4), 50vh - 19.5rem) var(--space-10) var(--auth-margin);
 }
 
-/* Every page keeps one card, so moving between them does not move its edges. */
+/* Every page keeps one card, tall enough for its longest form (Create account), so moving between them does not move
+   its edges. */
 .auth-card {
+  --auth-height: min(39rem, 100vh - 2 * var(--auth-margin));
+  --auth-head: 42px;
+  --auth-inset: clamp(26px, 3vw, 46px);
+  --auth-inset-block: var(--auth-inset);
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
   width: min(100%, 66rem);
-  min-height: 36rem;
+  min-height: var(--auth-height);
   overflow: hidden;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-xl);
@@ -1360,17 +1388,27 @@ body:has(.public-nav) .toast-region {
   box-shadow: var(--shadow-md);
 }
 
-/* The brand side: the night surface under the practice-paper grid, the first word a learner meets on white tiles. */
+/* The brand side: the night surface under the practice-paper grid, the first word a learner meets on white tiles. The
+   word stays in the middle of the card's usual height when a form makes the card longer. */
 .auth-side {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows:
+    auto
+    calc(var(--auth-height) - 2px - 2 * var(--auth-inset-block) - var(--auth-head) - var(--space-4));
+  align-content: start;
   gap: var(--space-4);
   min-width: 0;
-  padding: var(--space-8);
+  padding: var(--auth-inset-block) var(--auth-inset);
   background:
     var(--pattern-grid-night) 0 0 / var(--pattern-grid-size),
     var(--surface-brand);
   color: var(--text-on-dark);
+}
+
+/* The brand and the page's title stand on one line across the two sides. */
+.auth-side .brand,
+.auth-panel-top {
+  min-height: var(--auth-head);
 }
 
 .auth-side .brand-mark {
@@ -1417,13 +1455,14 @@ body:has(.public-nav) .toast-region {
   line-height: 1.5;
 }
 
+/* From the top, so the title and the tabs stay under the pointer when the other tab has a longer form. */
 .auth-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-content: center;
+  align-content: start;
   gap: var(--space-6);
   min-width: 0;
-  padding: clamp(26px, 3vw, 46px);
+  padding: var(--auth-inset-block) var(--auth-inset);
 }
 
 /* The page's title, or the way back to signing in; the language switch keeps the right end either way. */
@@ -1481,7 +1520,9 @@ body:has(.public-nav) .toast-region {
   align-self: center;
 }
 
-.auth-recovery .auth-form {
+/* The short forms have the room; Create account keeps the tighter rows of .auth-form. */
+.auth-recovery .auth-form,
+#auth-panel-signin .auth-form {
   gap: var(--space-5);
 }
 
@@ -1827,19 +1868,18 @@ body:has(.public-nav) .toast-region {
 }
 
 @media (min-width: 64rem) and (max-height: 44rem) {
+  .auth-card {
+    --auth-inset-block: var(--space-6);
+  }
+
   .auth-panel {
     gap: var(--space-4);
-    padding-block: var(--space-6);
   }
 }
 
 @media (max-width: 56rem) {
   .auth-page {
-    padding: var(--page-gutter);
-  }
-
-  .auth-side {
-    padding: var(--space-5);
+    padding-inline: var(--page-gutter);
   }
 
   .hanzi-tile.auth-word-tile {
@@ -1868,6 +1908,10 @@ body:has(.public-nav) .toast-region {
   .auth-checks,
   .pub-class-hero {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-side {
+    grid-template-rows: auto auto;
   }
 
   .landing-hero {

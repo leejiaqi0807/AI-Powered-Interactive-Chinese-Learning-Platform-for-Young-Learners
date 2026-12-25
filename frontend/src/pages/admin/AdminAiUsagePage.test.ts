@@ -55,7 +55,13 @@ const ROWS = [
     status: 'FAILED',
     errorSummary: 'The provider timed out.',
   }),
-  logRow({ id: 3, userName: 'Daniel Tan', featureKey: 'STORY_GENERATOR', status: 'UNAVAILABLE' }),
+  logRow({
+    id: 3,
+    userName: 'Daniel Tan',
+    featureKey: 'STORY_GENERATOR',
+    status: 'UNAVAILABLE',
+    errorSummary: 'No AI provider is set up.',
+  }),
 ]
 
 const NO_FILTERS = { featureType: '', status: '', userRole: '' }
@@ -148,6 +154,11 @@ describe('AdminAiUsagePage', () => {
     expect(rows[1]!.findAll('td')[4]!.attributes('title')).toBe('The provider timed out.')
     await wrapper.get('[data-testid="admin-ai-error-toggle-2"]').trigger('click')
     expect(wrapper.get('.admin-ai-log-detail').text()).toBe('The provider timed out.')
+    // Another one opens beside it: were the first to close, the button would move away from under the pointer.
+    await wrapper.get('[data-testid="admin-ai-error-toggle-3"]').trigger('click')
+    expect(wrapper.findAll('.admin-ai-log-detail')).toHaveLength(2)
+    await wrapper.get('[data-testid="admin-ai-error-toggle-2"]').trigger('click')
+    expect(wrapper.findAll('.admin-ai-log-detail')).toHaveLength(1)
     expect(wrapper.text()).toContain('For prompts and replies, the usage log records only their length.')
   })
 

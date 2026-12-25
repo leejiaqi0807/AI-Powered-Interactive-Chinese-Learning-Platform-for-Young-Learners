@@ -5,6 +5,7 @@
     <!-- Holds its line while today's numbers load, so the stage does not jump. -->
     <div class="practice-goal-line">
       <DailyGoalMeter v-if="today.data.value" strip :today="today.data.value" />
+      <span v-else-if="today.loading.value" class="skeleton practice-goal-skeleton" aria-hidden="true" />
       <DataNotice :error="today.error.value" @retry="today.reload" />
     </div>
     <PracticeRevisionPanel v-if="view === 'revision'" @total="revisionCount = $event" />

@@ -10,23 +10,21 @@
       :error-title="t('practice.revisionError')"
     />
 
-    <template v-else-if="counts.all === 0">
-      <StatePanel
-        class="practice-stage-state"
-        heading-tag="h2"
-        tone="empty"
-        icon="correct"
-        :title="t('practice.emptyRevisionTitle')"
-        :message="t('practice.emptyRevisionHint')"
-      />
-      <div class="practice-footer">
-        <div class="practice-footer-end">
-          <RouterLink class="btn btn-primary" :to="{ name: 'student-practice', params: { type: 'flashcards' } }">
-            {{ t('practice.startWithFlashcards') }}
-          </RouterLink>
-        </div>
-      </div>
-    </template>
+    <StatePanel
+      v-else-if="counts.all === 0"
+      class="practice-stage-state"
+      heading-tag="h2"
+      tone="empty"
+      icon="correct"
+      :title="t('practice.emptyRevisionTitle')"
+      :message="t('practice.emptyRevisionHint')"
+    >
+      <template #actions>
+        <RouterLink class="btn btn-primary" :to="{ name: 'student-practice', params: { type: 'flashcards' } }">
+          {{ t('practice.startWithFlashcards') }}
+        </RouterLink>
+      </template>
+    </StatePanel>
 
     <template v-else>
       <!-- The chips carry the counts; the heading names the stage for assistive technology. -->
@@ -54,9 +52,13 @@
         :message="revisionList.error.value"
         @retry="revisionList.reload"
       />
-      <p v-else-if="revisionList.loading.value || changingSource" class="type-caption" role="status">
-        {{ t('practice.revisionLoading') }}
-      </p>
+      <StatePanel
+        v-else-if="revisionList.loading.value || changingSource"
+        class="practice-stage-state"
+        tone="loading"
+        :title="t('practice.revisionLoading')"
+        :message="t('practice.revisionLoadingHint')"
+      />
       <template v-else>
         <ul v-if="rows.length" class="practice-revision-list">
           <li v-for="row in rows" :key="row.id" class="practice-revision-item" data-testid="revision-row">

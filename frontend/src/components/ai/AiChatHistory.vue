@@ -17,8 +17,11 @@
         <li v-for="turn in items" :key="turn.chatMessageId">
           <details>
             <summary>
-              <time class="type-caption" :datetime="turn.createdAt">{{ formatDateTime(turn.createdAt) }}</time>
-              <strong>{{ turn.question || t('aiHelper.missingQuestion') }}</strong>
+              <span class="row-list-copy">
+                <time class="type-caption" :datetime="turn.createdAt">{{ formatDateTime(turn.createdAt) }}</time>
+                <strong>{{ turn.question || t('aiHelper.missingQuestion') }}</strong>
+              </span>
+              <IconGlyph name="chevronDown" :size="16" />
             </summary>
             <div class="ai-message is-bot">
               <p class="ai-message-who">SparkBot <AiResultLabel /></p>

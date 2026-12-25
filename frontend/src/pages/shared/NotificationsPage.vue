@@ -24,7 +24,7 @@
       </StatePanel>
     </section>
 
-    <section v-else class="panel notifications-feed" aria-labelledby="notifications-title">
+    <section v-else v-hold-height="loadingList" class="panel notifications-feed" aria-labelledby="notifications-title">
       <h2 id="notifications-title" class="sr-only">{{ t('notifications.allNotifications') }}</h2>
       <div ref="toolbar" class="notifications-toolbar">
         <FilterChips
@@ -178,6 +178,7 @@ import { apiErrorStatus } from '@/utils/apiError'
 import { normalizeAppRoute } from '@/utils/appRoute'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
+import { vHoldHeight } from '@/utils/holdHeight'
 import { defaultRouteForRole } from '@/utils/role'
 import { localizeNotificationMessage } from '@/utils/notificationMessages'
 import { pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'

@@ -14,7 +14,7 @@
       @retry="openPage(classRoute(unopenedClass.id))"
     />
 
-    <section class="panel admin-table-card">
+    <section v-hold-height="resource.loading.value" class="panel admin-table-card">
       <h2 id="admin-classes-list-title" class="sr-only">{{ t('adminClasses.list.tableLabel') }}</h2>
       <form class="admin-filters" role="search" @submit.prevent>
         <div class="field is-search">
@@ -233,6 +233,7 @@ import type { AdminClassPage, AdminContentRow, AdminContentType } from '@/types/
 import { CONTENT_STATUSES } from '@/types/api'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { formatShortDate } from '@/utils/format'
+import { vHoldHeight } from '@/utils/holdHeight'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 

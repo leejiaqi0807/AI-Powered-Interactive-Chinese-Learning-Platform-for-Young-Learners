@@ -505,6 +505,25 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.emitted('used')).toHaveLength(1)
   })
 
+  it('keeps the room of her last line under the dots while she thinks, so the stage does not move', async () => {
+    const pending = deferred<XiaomeiReply>()
+    api.xiaomeiReply.mockReturnValueOnce(pending.promise)
+    const wrapper = mountTalk()
+    const now = () => wrapper.get('.ai-talk-now')
+    expect(now().find('.ai-dots').exists()).toBe(false)
+
+    await typeAndSend(wrapper, '你好')
+    expect(now().classes()).toContain('is-thinking')
+    expect(now().find('.ai-dots').exists()).toBe(true)
+    expect(now().get('[data-testid="ai-talk-line"]').text()).toBe(OPENER)
+
+    pending.resolve(replyWith('我很好。'))
+    await flushPromises()
+    expect(now().classes()).not.toContain('is-thinking')
+    expect(now().find('.ai-dots').exists()).toBe(false)
+    expect(now().get('[data-testid="ai-talk-line"]').text()).toBe('我很好。')
+  })
+
   it('takes the reply back and keeps the typed text when SparkBot is unavailable', async () => {
     api.xiaomeiReply.mockResolvedValue({
       status: 'UNAVAILABLE',

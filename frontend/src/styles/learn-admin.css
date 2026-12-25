@@ -131,6 +131,20 @@
   container-type: inline-size;
 }
 
+/* A group of items (cards, sentences, the characters to trace, the answers) is a part of the form of its own: under a
+   hairline, with a heading over the labels of its fields. */
+.admin-learning-form > .field-set {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.admin-learning-form > .field-set > legend {
+  margin-bottom: var(--space-1);
+  font-size: var(--type-card-title-size);
+  font-weight: var(--font-weight-heading);
+  line-height: 1.375;
+}
+
 /* A card, pair or sentence: its fields in one row. */
 .admin-learning-words {
   display: grid;

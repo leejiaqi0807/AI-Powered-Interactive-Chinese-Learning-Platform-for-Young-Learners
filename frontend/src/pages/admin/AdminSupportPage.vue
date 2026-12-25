@@ -5,7 +5,7 @@
     <DataNotice :error="actionError" :error-title="t('adminSupport.noticeFailed')" />
 
     <div class="list-detail">
-      <section class="panel admin-list" aria-labelledby="admin-support-queue-title">
+      <section v-hold-height="queue.loading.value" class="panel admin-list" aria-labelledby="admin-support-queue-title">
         <h2 id="admin-support-queue-title" class="sr-only">{{ t('adminSupport.queueLabel') }}</h2>
         <div class="admin-support-find">
           <form role="search" @submit.prevent="applySearch()">
@@ -47,6 +47,7 @@
         <ResourcePanel
           v-if="queue.loading.value || queue.error.value"
           :resource="queue"
+          :skeleton="false"
           :loading-title="t('adminSupport.listLoading')"
           :loading-message="t('adminSupport.listLoadingHint')"
           :error-title="t('adminSupport.listError')"
@@ -84,7 +85,12 @@
         />
       </section>
 
-      <div ref="detailRef" class="admin-detail-slot" tabindex="-1">
+      <div
+        ref="detailRef"
+        v-hold-height="selectedId === null ? queue.loading.value : detail.loading.value"
+        class="admin-detail-slot"
+        tabindex="-1"
+      >
         <StatePanel
           v-if="selectedId === null && !queue.loading.value && !requests.length"
           class="panel"
@@ -345,6 +351,7 @@ import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiErro
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime, formatFileSize, formatRelativeTime } from '@/utils/format'
+import { vHoldHeight } from '@/utils/holdHeight'
 import { openFileDownload } from '@/utils/download'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'

@@ -66,6 +66,19 @@ describe('StudentHomePage', () => {
     expect(wrapper.find('[data-testid="home-plan-notice"]').exists()).toBe(false)
   })
 
+  it('shows the outline of the page while it loads, with its message for assistive technology', async () => {
+    const loading = deferred<HomeView>()
+    api.home.mockReturnValueOnce(loading.promise)
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="home-loading"] [role="status"]').text()).toBe('Loading your Home')
+    expect(wrapper.find('[data-testid="home-next"]').exists()).toBe(false)
+
+    loading.resolve(homeView())
+    await flushPromises()
+    expect(wrapper.find('[data-testid="home-loading"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="home-next"]').exists()).toBe(true)
+  })
+
   it('keeps an actionable review on Home after the last lesson', async () => {
     api.home.mockResolvedValue(
       homeView({

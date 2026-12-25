@@ -171,6 +171,7 @@
   min-width: 0;
   max-width: var(--focus-column);
   margin: 0 auto;
+  animation: rise-in var(--duration-base) var(--ease-out);
 }
 
 .learn-question-context {
@@ -367,7 +368,7 @@
   align-items: center;
   gap: var(--space-4);
   min-width: 0;
-  animation: learn-rise var(--duration-base) var(--ease-out);
+  animation: rise-in var(--duration-base) var(--ease-out);
 }
 
 .learn-checkbar-icon {
@@ -468,18 +469,6 @@
 
 .learn-done-stats .is-xp dd {
   color: var(--text-brand);
-}
-
-@keyframes learn-rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 @keyframes learn-pop {

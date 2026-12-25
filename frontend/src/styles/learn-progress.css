@@ -76,6 +76,24 @@
   grid-column: 1 / -1;
 }
 
+/* The skills and the rank in outline, in the sizes of what is coming. */
+.progress-skill-loading {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-1);
+}
+
+.progress-skeleton-bar {
+  height: var(--space-1-5);
+  border-radius: var(--radius-pill);
+}
+
+.progress-skeleton-medal {
+  width: 100px;
+  height: 100px;
+  border-radius: var(--radius-round);
+}
+
 /* Answers and hints of the week: a label, its counts as tags, the action at the end of the row. */
 .progress-answers {
   display: grid;
@@ -272,13 +290,14 @@
 button.progress-day {
   width: 100%;
   padding: 0;
+  text-decoration: underline transparent;
+  text-underline-offset: 0.2em;
   cursor: pointer;
 }
 
 button.progress-day:hover,
 button.progress-day:focus-visible {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  text-decoration-color: currentColor;
 }
 
 .progress-day.is-partial,

@@ -1,7 +1,7 @@
 <template>
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.auditLog') }}</h1>
-    <section class="panel admin-table-card">
+    <section v-hold-height="log.loading.value" class="panel admin-table-card">
       <div class="section-header">
         <h2 id="admin-audit-table-title" class="card-title">{{ t('adminAudit.tableLabel') }}</h2>
         <button
@@ -253,6 +253,7 @@ import {
   matchingAuditCodes,
 } from '@/utils/auditActions'
 import { formatDateTime, formatNumber, isoDay, parseDate } from '@/utils/format'
+import { vHoldHeight } from '@/utils/holdHeight'
 import { firstQueryText, pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/admin-shared.css'

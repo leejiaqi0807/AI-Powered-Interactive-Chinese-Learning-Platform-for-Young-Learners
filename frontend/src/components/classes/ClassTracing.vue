@@ -18,8 +18,11 @@
     <div v-else-if="current" class="class-tracing">
       <div class="class-tracing-model">
         <span class="page-eyebrow">{{ t('classPlayer.tracing.model') }}</span>
-        <strong class="hanzi class-tracing-glyph" lang="zh-CN">{{ current.character }}</strong>
-        <span class="class-tracing-meaning">{{ [current.pinyin, current.meaning].filter(Boolean).join(' · ') }}</span>
+        <!-- Keyed: the next character comes in like the next flashcard. -->
+        <strong :key="`glyph-${index}`" class="hanzi class-tracing-glyph" lang="zh-CN">{{ current.character }}</strong>
+        <span :key="`meaning-${index}`" class="class-tracing-meaning">{{
+          [current.pinyin, current.meaning].filter(Boolean).join(' · ')
+        }}</span>
         <!-- Keyed by position: a word such as 谢谢 traces the same character twice. -->
         <span v-for="(character, position) in traced" :key="position" class="type-caption class-tracing-done">
           {{ t('classPlayer.tracing.traced', { character }) }}<IconGlyph name="check" :size="12" />

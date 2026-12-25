@@ -80,6 +80,22 @@
             : t('aiHelper.storyMakingHint', { topic: cleanTopic })
         }}
       </p>
+      <!-- What is coming, in outline: the questions, or the lines of the story beside its words. -->
+      <div v-if="making" class="ai-panel-making" aria-hidden="true">
+        <div v-if="isQuiz" class="ai-questions">
+          <div v-for="row in count" :key="row" class="ai-question">
+            <span class="skeleton skeleton-line" />
+            <div class="ai-options">
+              <span v-for="option in 3" :key="option" class="skeleton ai-making-option" />
+            </div>
+          </div>
+        </div>
+        <div v-else class="ai-story-columns">
+          <div v-for="column in 2" :key="column" class="ai-story-lines">
+            <span v-for="row in 4" :key="row" class="skeleton ai-making-option" />
+          </div>
+        </div>
+      </div>
       <div v-if="generation" v-show="!making" class="ai-panel-body">
         <AiStoryResult
           v-if="generation.story"

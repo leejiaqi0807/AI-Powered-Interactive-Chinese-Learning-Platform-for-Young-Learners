@@ -8,7 +8,6 @@
 .ai-summary-rail {
   display: flex;
   flex-direction: column;
-  border-radius: var(--radius-2xl);
 }
 
 /* The transcript: Talk's rail and the summary's rail. */
@@ -96,7 +95,7 @@
     'face face';
   column-gap: var(--space-2);
   min-block-size: 7.5rem;
-  max-block-size: clamp(176px, 28vh, 246px);
+  max-block-size: clamp(176px, 28vh, 360px);
   position: relative;
   padding: var(--ai-floor-padding);
   overflow: hidden;
@@ -199,7 +198,7 @@
   align-self: end;
   justify-self: center;
   width: auto;
-  height: min(202px, calc(100% + var(--ai-floor-padding)));
+  height: min(max(202px, 22vh), calc(100% + var(--ai-floor-padding)));
   min-height: 0;
   aspect-ratio: 1;
   margin-bottom: calc(-1 * var(--ai-floor-padding));
@@ -242,10 +241,12 @@
   color: var(--text-on-primary);
 }
 
+/* Between Xiaomei and the microphone: once her floor has its full height, in the middle of the room that is left. */
 .ai-talk-middle {
   display: grid;
   gap: var(--space-3);
   min-height: 0;
+  margin-block: auto;
   padding: var(--space-2) 0 var(--space-1);
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
@@ -306,7 +307,36 @@
   font-family: var(--font-cjk);
 }
 
-/* The subtitle: Xiaomei's line. */
+/* The subtitle: Xiaomei's line with its pinyin and translation. While she thinks, the dots take its place and it keeps
+   its room; the reply then rises in, with its tip. */
+.ai-talk-now {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ai-talk-now,
+.ai-talk-tip {
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
+/* The strip under the live video has no room to rise in without a scrollbar. */
+.ai-talk.is-live .ai-talk-now {
+  animation-name: content-in;
+}
+
+.ai-talk-now.is-thinking > :not(.ai-dots) {
+  visibility: hidden;
+}
+
+.ai-talk-now > .ai-dots {
+  position: absolute;
+  inset: 0;
+  justify-content: center;
+}
+
 .ai-talk-line {
   color: var(--text-primary);
   font-size: clamp(1.375rem, 2.5vw, var(--type-h1-size));
@@ -322,11 +352,6 @@
   color: var(--color-ink-500);
   font-size: var(--type-question-size);
   line-height: var(--line-height-snug);
-}
-
-/* Modifier on .ai-dots keeping the reply line's vertical height stable while Xiaomei composes. */
-.ai-talk-typing {
-  min-height: 36px;
 }
 
 .ai-talk-gloss {
@@ -412,7 +437,6 @@
   justify-items: center;
   align-items: center;
   gap: var(--space-3);
-  margin-top: auto;
   padding-top: var(--space-3);
   border-top: 1px solid var(--border-subtle);
 }
@@ -601,6 +625,7 @@
   border-radius: var(--radius-lg);
   border-start-start-radius: var(--radius-sm);
   background: var(--color-primary-50);
+  animation: content-in var(--duration-base) var(--ease-out);
 }
 
 .ai-talk-history li.is-student {

@@ -94,8 +94,10 @@
               <template v-if="lastReply.tip"> {{ lastReply.tip }}</template>
             </span>
           </p>
-          <p v-if="thinking" class="ai-dots ai-talk-typing" aria-hidden="true"><span /><span /><span /></p>
-          <template v-else>
+          <!-- While she thinks, her last line keeps its room under the dots, so nothing around it moves. Keyed: a reply
+               rises in. -->
+          <div :key="currentEntry.id" class="ai-talk-now" :class="{ 'is-thinking': thinking }">
+            <p v-if="thinking" class="ai-dots" aria-hidden="true"><span /><span /><span /></p>
             <p class="ai-talk-line hanzi" lang="zh-CN" data-testid="ai-talk-line">{{ currentEntry.chinese }}</p>
             <div
               v-if="(showPinyin && currentEntry.pinyin) || (showTranslation && currentTranslation)"
@@ -108,7 +110,7 @@
                 {{ currentTranslation }}
               </p>
             </div>
-          </template>
+          </div>
           <div v-if="!liveCall" class="ai-talk-tools" role="group" :aria-label="t('aiHelper.lineOptions')">
             <button
               v-if="speech.canSpeak.value"
