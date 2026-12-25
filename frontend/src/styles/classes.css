@@ -405,7 +405,7 @@ a.student-lesson-activity {
 
 a.student-class-lesson:is(:hover, :focus-visible),
 a.student-lesson-activity:is(:hover, :focus-visible) {
-  background: var(--surface-subtle);
+  background: var(--surface-row-hover);
 }
 
 .student-class-lesson-title {
@@ -905,7 +905,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 /* Tracing: the model on a sunken tile, the pad beside it. */
 .class-tracing {
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4);
 }
 
@@ -915,7 +915,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   align-content: center;
   gap: var(--space-2);
   padding: var(--space-4) var(--space-3);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-2xl);
   background: var(--surface-sunken);
   text-align: center;
 }
@@ -939,13 +939,20 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   gap: var(--space-1);
 }
 
+/* The frame is the writing square itself, as in Practice: it shows where a stroke counts. */
 .class-tracing-pad {
-  display: grid;
-  place-items: center;
+  justify-self: center;
   min-width: 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: var(--border-width-thick) solid var(--color-primary-500);
+  border-radius: var(--radius-2xl);
   background: var(--surface-card);
+}
+
+.class-tracing-pad:has(:focus-visible) {
+  outline: var(--border-width-focus) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: var(--focus-halo);
 }
 
 .class-tracing-canvas {
@@ -953,8 +960,11 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   width: 280px;
   max-width: 100%;
   aspect-ratio: 1;
-  border-radius: var(--radius-md);
   cursor: crosshair;
+}
+
+.class-tracing-canvas:focus-visible {
+  outline: none;
 }
 
 /* Matching: two columns of equal-height tiles using the shared primary/success/danger visual states. */

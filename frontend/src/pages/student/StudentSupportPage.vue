@@ -119,20 +119,26 @@
         >
           <fieldset v-show="!selected" class="form-grid" :disabled="!!selected || sending">
             <div class="field">
-              <label for="ticket-topic" class="field-label">{{ t('inbox.topic') }}</label>
-              <select id="ticket-topic" v-model="topic" class="select">
+              <label for="ticket-topic" class="field-label">
+                {{ t('inbox.topic') }}<span class="required-mark" aria-hidden="true">*</span>
+              </label>
+              <select id="ticket-topic" v-model="topic" class="select" required>
                 <option v-for="option in SUPPORT_TOPICS" :key="option" :value="option">
                   {{ t(SUPPORT_TOPIC_KEYS[option]) }}
                 </option>
               </select>
             </div>
             <div class="field">
-              <label for="ticket-subject" class="field-label">{{ t('inbox.subject') }}</label>
+              <label for="ticket-subject" class="field-label">
+                {{ t('inbox.subject') }}<span class="required-mark" aria-hidden="true">*</span>
+              </label>
               <input id="ticket-subject" v-model="subject" class="input" required maxlength="150" />
             </div>
           </fieldset>
           <div class="field">
-            <label for="ticket-body" class="field-label">{{ t('inbox.message') }}</label>
+            <label for="ticket-body" class="field-label">
+              {{ t('inbox.message') }}<span class="required-mark" aria-hidden="true">*</span>
+            </label>
             <textarea
               id="ticket-body"
               ref="messageField"
@@ -168,6 +174,7 @@
                 type="button"
                 class="btn btn-ghost btn-icon btn-sm"
                 :aria-label="t('inbox.removeScreenshot')"
+                :title="t('inbox.removeScreenshot')"
                 :disabled="sending"
                 data-testid="ticket-file-remove"
                 @click="removeScreenshot"
@@ -196,6 +203,7 @@
               class="btn btn-primary"
               data-testid="ticket-send"
               :disabled="sending || !body.trim() || (selected ? !canReply : !subject.trim())"
+              :aria-busy="sending"
             >
               {{ t(sending ? 'common.sending' : selected ? 'inbox.followUp' : 'inbox.send') }}
             </button>

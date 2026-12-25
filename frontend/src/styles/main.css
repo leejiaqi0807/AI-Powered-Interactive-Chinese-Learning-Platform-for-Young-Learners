@@ -10,25 +10,40 @@
 
 /* Keep the scrollbar gutter the colour of the page, focus task, drawer or dialog scrim beside it. */
 html {
+  --canvas: var(--surface-page);
   scrollbar-gutter: stable;
+  scrollbar-color: var(--color-ink-400) transparent;
   scroll-padding-top: calc(var(--topbar-sticky-offset) + var(--space-4));
-  background-color: var(--surface-page);
+  background-color: var(--canvas);
+}
+
+/* The window keeps its full scrollbar; areas that scroll inside the page have the slim one. */
+:where(body *) {
+  scrollbar-width: thin;
 }
 
 html:has(.focus-main) {
   scroll-padding-top: calc(var(--focus-bar-top) + var(--control-height-md) + var(--space-3) + var(--space-4));
   scroll-padding-bottom: calc(var(--focus-footer-clearance, var(--focus-footer-height)) + var(--space-4));
-  background-color: var(--surface-card);
+}
+
+html:has(.focus-main),
+html.has-overlay-open:has(.overlay--drawer:not(.is-leaving)):not(:has(.overlay .sidebar)) {
+  --canvas: var(--surface-card);
 }
 
 html.has-overlay-open {
   overflow: hidden;
-  background-color: color-mix(in srgb, var(--color-ink-900) 38%, var(--surface-page));
+  background-color: color-mix(in srgb, var(--color-ink-900) 38%, var(--canvas));
   transition: background-color var(--duration-base) var(--ease-out);
 }
 
-html.has-overlay-open:has(.overlay--drawer):not(:has(.overlay .sidebar)) {
-  background-color: var(--surface-card);
+/* The gutter belongs to an open drawer beside it, until a dialog over the drawer dims both. */
+html.has-overlay-open:has(.overlay--drawer:not(.is-leaving)):not(
+    :has(.overlay .sidebar),
+    :has(.overlay--drawer ~ .overlay:not(.is-leaving))
+  ) {
+  background-color: var(--canvas);
 }
 
 body {
@@ -227,6 +242,7 @@ input:is([type='checkbox'], [type='radio']):not(.switch, .sr-only):checked:disab
 
 /* Typography helpers */
 .type-caption {
+  margin: 0;
   font-size: var(--type-caption-size);
   line-height: var(--line-height-normal);
   color: var(--text-secondary);
@@ -512,7 +528,7 @@ a.sidebar-status:hover {
 }
 
 /* The streak flame is the spark: the brand's orange. */
-.sidebar-status-meta > .icon-glyph {
+:is(.sidebar-status-meta, .practice-review-streak) > .icon-glyph {
   color: var(--color-brand-orange);
 }
 
@@ -874,7 +890,6 @@ a.sidebar-status:hover {
   color: var(--color-ink-700);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-weight-heading);
-  font-variant-numeric: tabular-nums;
   line-height: 1.2;
   text-align: center;
 }
@@ -1181,10 +1196,15 @@ a.sidebar-status:hover {
   cursor: progress;
 }
 
+/* The spinner takes the place, and about the size, of the button's icon. */
+.btn[aria-busy='true'] > .icon-glyph {
+  display: none;
+}
+
 .btn[aria-busy='true']::before {
   content: '';
-  width: 1em;
-  height: 1em;
+  width: 1.15em;
+  height: 1.15em;
   flex: 0 0 auto;
   border: 2px solid currentColor;
   border-right-color: transparent;
@@ -1338,9 +1358,15 @@ a.sidebar-status:hover {
   visibility: visible;
 }
 
-.field-hint .btn-link {
+:is(.field-hint, .field-error) .btn-link {
   min-height: var(--space-6);
   font-size: inherit;
+}
+
+/* Retry stands on the first line of the error it belongs to. */
+.field-error > .btn-link {
+  flex: none;
+  margin-block: calc(-1 * var(--space-0-5));
 }
 
 .btn-link:not(:disabled, [aria-disabled='true']):hover {
@@ -1499,6 +1525,7 @@ a.sidebar-status:hover {
   flex-shrink: 0;
 }
 
+/* What is wrong, always with the same mark: under a field, beside an action or at the foot of a dialog. */
 .field-error {
   display: flex;
   align-items: flex-start;
@@ -1510,8 +1537,14 @@ a.sidebar-status:hover {
   line-height: var(--line-height-normal);
 }
 
-.field-error .icon-glyph {
+.field-error::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
   margin-top: var(--space-0-5);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c0262d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01'/%3E%3C/svg%3E")
+    center / contain no-repeat;
 }
 
 .input,
@@ -1592,6 +1625,26 @@ a.sidebar-status:hover {
   min-height: 112px;
   padding: var(--space-2-5) var(--space-3);
   resize: vertical;
+}
+
+/* A date field: the browser's calendar behind our own icon, and "dd/mm/yyyy" as quiet as any placeholder. */
+.input[type='date']::-webkit-calendar-picker-indicator {
+  width: 16px;
+  height: 16px;
+  margin-inline-start: var(--space-1);
+  padding: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23535c79' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01'/%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3C/svg%3E");
+  cursor: pointer;
+}
+
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .input[type='date']::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+}
+
+.input[type='date'].is-empty:not(:focus) {
+  color: var(--color-ink-500);
 }
 
 /* A search field is cleared by the page's own "Clear search", so the browser's × is not shown twice. */
@@ -2225,6 +2278,7 @@ a.sidebar-status:hover {
   color: var(--text-primary);
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .callout:has(> .icon-glyph) {
@@ -2496,14 +2550,16 @@ a.sidebar-status:hover {
   border-width: 2px;
 }
 
+/* Both tones are darker than the page, so a bar never fades into it while the light passes. On a sunken surface the
+   bars are white instead (--skeleton-edge, --skeleton-glow). */
 .skeleton {
   display: block;
   border-radius: var(--radius-xs);
   background: linear-gradient(
     90deg,
-    var(--skeleton-edge, var(--color-ink-100)),
-    var(--color-ink-50),
-    var(--skeleton-edge, var(--color-ink-100))
+    var(--skeleton-edge, var(--color-ink-200)),
+    var(--skeleton-glow, var(--color-ink-100)),
+    var(--skeleton-edge, var(--color-ink-200))
   );
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
@@ -2605,7 +2661,7 @@ a.sidebar-status:hover {
 }
 
 .data-table tbody tr:is(:hover, :focus-within) :is(td, th) {
-  background: var(--color-ink-25);
+  background: var(--surface-row-hover);
 }
 
 .data-table-wrap:focus-visible,

@@ -48,7 +48,7 @@
         class="field-error"
         :aria-live="summaryShown ? undefined : 'polite'"
       >
-        <IconGlyph name="alert" :size="14" />{{ t(errors.fullName) }}
+        {{ t(errors.fullName) }}
       </p>
     </div>
 
@@ -75,7 +75,7 @@
         class="field-error"
         :aria-live="summaryShown ? undefined : 'polite'"
       >
-        <IconGlyph name="alert" :size="14" />{{ t(errors.email) }}
+        {{ t(errors.email) }}
       </p>
     </div>
 
@@ -101,7 +101,7 @@
             class="field-error"
             :aria-live="summaryShown ? undefined : 'polite'"
           >
-            <IconGlyph name="alert" :size="14" />{{ t(errors.password) }}
+            {{ t(errors.password) }}
           </p>
         </div>
         <div class="field">
@@ -124,7 +124,7 @@
             class="field-error"
             :aria-live="summaryShown ? undefined : 'polite'"
           >
-            <IconGlyph name="alert" :size="14" />{{ t(errors.confirmPassword) }}
+            {{ t(errors.confirmPassword) }}
           </p>
         </div>
       </div>
@@ -165,7 +165,7 @@
         class="field-error"
         :aria-live="summaryShown ? undefined : 'polite'"
       >
-        <IconGlyph name="alert" :size="14" />{{ t(errors.consent) }}
+        {{ t(errors.consent) }}
       </p>
     </div>
 

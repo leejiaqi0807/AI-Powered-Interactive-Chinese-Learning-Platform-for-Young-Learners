@@ -9,7 +9,7 @@
     @close="emit('cancel')"
   >
     <div :id="impactId" class="callout" data-testid="admin-users-impact">
-      <IconGlyph name="alert" :size="16" />
+      <IconGlyph name="alert" :size="18" />
       <span>
         <strong>{{ t('adminUsers.impactSignedOut', { name: user.fullName }) }}</strong>
         <span>{{ t(user.role === 'STUDENT' ? 'adminUsers.impactKept' : 'adminUsers.impactInvites') }}</span>

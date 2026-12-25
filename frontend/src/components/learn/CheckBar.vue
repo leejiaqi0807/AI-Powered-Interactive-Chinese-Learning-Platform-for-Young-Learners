@@ -3,7 +3,7 @@
     <template #start>
       <div v-if="check" :id="feedbackId" class="learn-checkbar-feedback" role="status" aria-live="polite">
         <span class="learn-checkbar-icon" aria-hidden="true">
-          <IconGlyph :name="check.correct ? 'check' : 'close'" :size="26" />
+          <IconGlyph :name="check.correct ? 'check' : tone === 'done' ? 'hint' : 'close'" :size="26" />
         </span>
         <div class="learn-checkbar-copy">
           <p class="learn-checkbar-title">{{ title }}</p>
@@ -97,6 +97,8 @@ interface Props {
   skipLabel?: string
   /** The answer was skipped: the verdict says "Skipped". */
   skipped?: boolean
+  /** Nothing was answered and nothing is held against the learner ("I don’t know yet"): a neutral band, without a cross. */
+  neutral?: boolean
   /** Writes the right answer under the title ("Correct answer: …"): for an answer the question cannot mark in place. */
   answerLine?: boolean
   /** A line after the explanation: what happens to the question now ("It stays on your Revision list."). */
@@ -121,7 +123,8 @@ let focusAtRequest: Element | null = null
 
 const tone = computed(() => {
   if (!props.check) return null
-  return props.check.correct ? 'correct' : 'wrong'
+  if (props.check.correct) return 'correct'
+  return props.neutral ? 'done' : 'wrong'
 })
 
 const title = computed(() => {

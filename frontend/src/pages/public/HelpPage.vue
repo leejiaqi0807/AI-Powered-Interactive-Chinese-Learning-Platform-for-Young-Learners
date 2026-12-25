@@ -89,7 +89,7 @@
             <IconGlyph name="chevronRight" :size="16" />
           </RouterLink>
           <p v-if="mailPaused" class="callout is-warning" role="status">
-            <IconGlyph name="mail" :size="16" />
+            <IconGlyph name="mail" :size="18" />
             <span>{{ t('help.paused') }}</span>
           </p>
           <!-- The toast announces the send; the card keeps the confirmation where the form was. -->
@@ -138,7 +138,7 @@
                   @blur="validateEmail"
                 />
                 <p v-if="emailError" id="help-email-error" class="field-error" role="alert">
-                  <IconGlyph name="alert" :size="14" />{{ t(emailError) }}
+                  {{ t(emailError) }}
                 </p>
               </div>
               <div class="field">
@@ -171,7 +171,7 @@
                 @blur="validateMessage"
               />
               <p v-if="messageError" id="help-message-error" class="field-error" role="alert">
-                <IconGlyph name="alert" :size="14" />{{ t(messageError) }}
+                {{ t(messageError) }}
               </p>
             </div>
             <!-- Beside the button that sends again, so the visitor sees it where they are; nothing typed is lost. -->

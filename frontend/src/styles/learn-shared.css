@@ -305,11 +305,6 @@
   gap: var(--space-2);
 }
 
-.focus-stage .learn-build-bank {
-  padding-top: var(--space-6);
-  border-top: var(--border-width-thick) solid var(--border-default);
-}
-
 .learn-tile {
   overflow-wrap: anywhere;
   min-width: 52px;
@@ -363,7 +358,7 @@
 
 /* Check bar: the shared footer (FocusFooter) of a question. After the answer it is a band with the verdict on the left
    and Continue on the right. */
-.learn-checkbar:is(.is-correct, .is-wrong) .focus-footer-inner {
+.learn-checkbar:is(.is-correct, .is-wrong, .is-done) .focus-footer-inner {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
@@ -389,6 +384,11 @@
 
 .learn-checkbar.is-wrong .learn-checkbar-icon {
   background: var(--color-danger-strong);
+}
+
+.learn-checkbar.is-done .learn-checkbar-icon {
+  background: var(--surface-card);
+  color: var(--color-primary-600);
 }
 
 .learn-checkbar-copy {
@@ -510,7 +510,7 @@
     border-left: 0;
   }
 
-  .learn-checkbar:is(.is-correct, .is-wrong) .focus-footer-inner {
+  .learn-checkbar:is(.is-correct, .is-wrong, .is-done) .focus-footer-inner {
     grid-template-columns: minmax(0, 1fr);
   }
 

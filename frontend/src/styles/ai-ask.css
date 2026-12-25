@@ -55,6 +55,12 @@
   white-space: pre-wrap;
 }
 
+/* A row that opens: its question is underlined when pointed at, as in the other lists. */
+.ai-history-list summary:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .ai-history-list .ai-answer {
   max-width: 100%;
 }

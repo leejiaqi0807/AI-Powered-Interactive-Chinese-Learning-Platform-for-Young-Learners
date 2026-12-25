@@ -228,7 +228,7 @@
           <p v-if="statusNote" class="admin-meta">{{ statusNote }}</p>
 
           <!-- A solved request takes no reply. -->
-          <form v-if="current.request.status !== 'SOLVED'" class="admin-section" novalidate @submit.prevent="sendReply">
+          <form v-if="current.request.status !== 'SOLVED'" class="form-grid" novalidate @submit.prevent="sendReply">
             <EmailPausedNotice
               v-if="replyPaused"
               id="support-email-paused"

@@ -102,8 +102,9 @@
             <span>{{ t('plan.page.planComplete') }}</span>
             <button class="btn btn-link" type="button" @click="openUpdate">{{ t('plan.retake.setNewGoal') }}</button>
           </p>
-          <p v-else-if="data.progress.status === 'NO_LESSONS'" class="callout" data-testid="no-plan-lessons">
-            {{ t('plan.cards.noLessonsHint') }}
+          <p v-else-if="data.progress.status === 'NO_LESSONS'" class="callout is-info" data-testid="no-plan-lessons">
+            <IconGlyph name="info" :size="18" />
+            <span>{{ t('plan.cards.noLessonsHint') }}</span>
             <RouterLink class="btn btn-link" to="/student/practice">{{ t('common.openPractice') }}</RouterLink>
           </p>
           <PlanPath :plan="data" live :picked="picked" @pick="trackSave(togglePick($event))" />
@@ -171,7 +172,7 @@
         tabindex="-1"
         data-testid="rebuild-error"
       >
-        {{ actionError }}
+        <IconGlyph name="alert" :size="18" /><span>{{ actionError }}</span>
       </p>
       <template v-if="drawerOptions">
         <p

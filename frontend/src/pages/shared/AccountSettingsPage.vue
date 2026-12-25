@@ -267,7 +267,7 @@
 
       <section v-if="isLearner && !isAdmin" class="panel account-danger" aria-labelledby="account-danger-title">
         <div class="row-list-copy">
-          <h2 id="account-danger-title" class="row-list-title">{{ t('account.dangerZone') }}</h2>
+          <h2 id="account-danger-title" class="card-title">{{ t('account.dangerZone') }}</h2>
           <p class="row-list-meta">{{ t('account.dangerHint') }}</p>
         </div>
         <button

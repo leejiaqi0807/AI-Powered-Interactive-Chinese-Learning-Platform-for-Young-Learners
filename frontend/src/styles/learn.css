@@ -50,7 +50,6 @@
   margin-right: calc(-1 * var(--space-4));
   overflow: hidden auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .learn-path-scroll:focus-visible {
@@ -661,6 +660,7 @@
 .learn-map.is-loading .skeleton,
 .learn-rail.is-loading .skeleton {
   --skeleton-edge: var(--surface-card);
+  --skeleton-glow: var(--color-ink-50);
 }
 
 .learn-skeleton-band {

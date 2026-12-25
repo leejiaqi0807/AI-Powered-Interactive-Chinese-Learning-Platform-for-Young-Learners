@@ -287,12 +287,12 @@
 }
 
 .admin-home-row:is(:hover, :focus-visible) {
-  background: var(--surface-hover);
+  background: var(--surface-row-hover);
 }
 
 .admin-home-row:is(:hover, :focus-visible) .row-list-title {
-  color: var(--text-link);
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .admin-home-row-title {
@@ -439,15 +439,20 @@
   margin: 0;
 }
 
-/* While they load, the figures and the ten rows of the log keep the room they will take. */
+/* While they load, the figures, the ten rows of the log and the settings card keep the room they will take. */
 .admin-ai-totals.is-loading > .admin-figure {
   align-content: center;
   gap: var(--space-3);
   min-height: 7.75rem;
 }
 
-.state-panel.is-compact.is-loading.admin-ai-log-loading {
+.state-panel.is-compact.is-loading:is(.admin-ai-log-loading, .admin-ai-settings-loading) {
+  align-content: start;
   min-height: 36rem;
+}
+
+.state-panel.is-compact.is-loading.admin-ai-settings-loading {
+  min-height: 30rem;
 }
 
 .admin-ai-usage {
@@ -603,7 +608,9 @@
   gap: var(--space-2) var(--space-5);
 }
 
-.admin-ai-provider-wide {
+/* The key, and before it a field that would leave the other half of its row empty. */
+.admin-ai-provider-wide,
+.field:nth-child(odd):has(+ .admin-ai-provider-wide) {
   grid-column: 1 / -1;
 }
 

@@ -35,7 +35,7 @@
           @blur="validateEmail"
         />
         <p v-if="emailError" id="forgot-email-error" class="field-error" role="alert">
-          <IconGlyph name="alert" :size="14" />{{ t(emailError) }}
+          {{ t(emailError) }}
         </p>
       </div>
       <p v-if="sendError" id="forgot-send-error" class="callout is-danger" role="alert">
@@ -51,7 +51,7 @@
         role="status"
         data-testid="forgot-sent"
       >
-        <IconGlyph name="inbox" :size="20" />
+        <IconGlyph name="inbox" :size="18" />
         <span>
           <strong>{{ t('recovery.sentTitle') }}</strong>
           <span>{{ t('recovery.sentCopy') }}</span>
@@ -81,7 +81,7 @@
         data-testid="forgot-submit"
         @mousedown.prevent
       >
-        <IconGlyph v-if="!submitting" :name="sent ? 'refresh' : 'mail'" :size="18" />
+        <IconGlyph :name="sent ? 'refresh' : 'mail'" :size="18" />
         <span>{{ submitLabel }}</span>
       </button>
       <!-- An address without an active account gets no mail, which must not show here: everyone is offered this. -->

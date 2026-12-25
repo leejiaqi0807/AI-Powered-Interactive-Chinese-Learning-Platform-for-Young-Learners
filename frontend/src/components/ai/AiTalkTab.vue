@@ -193,6 +193,7 @@
             type="button"
             :disabled="!listening && !canStartMic"
             :aria-label="micLabel"
+            :title="micLabel"
             :aria-describedby="`${baseId}-mic-status`"
             data-testid="ai-talk-mic"
             @click="useMicrophone"

@@ -209,7 +209,9 @@
                 </td>
                 <td class="admin-cell-muted">{{ t(SKILL_KEYS[row.skill]) }}</td>
                 <td class="admin-cell-muted">{{ t(DIFFICULTY_KEYS[row.difficulty]) }}</td>
-                <td class="admin-cell-muted">{{ t('hsk.number', { level: LEVEL_HSK[row.level] }) }}</td>
+                <td class="admin-cell-muted admin-cell-level">
+                  {{ t('hsk.number', { level: LEVEL_HSK[row.level] }) }}
+                </td>
                 <td><StatusPill :label="t(setStatusKey(row.status))" :tone="contentStatusTone(row.status)" /></td>
                 <td class="col-actions">
                   <span class="admin-questions-actions">

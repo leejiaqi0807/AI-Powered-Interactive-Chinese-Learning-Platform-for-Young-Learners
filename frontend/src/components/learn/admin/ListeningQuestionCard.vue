@@ -7,6 +7,7 @@
       data-row-remove
       :disabled="!canRemove"
       :aria-label="t('adminLearning.removeItem', { number: index + 1 })"
+      :title="t('adminLearning.removeItem', { number: index + 1 })"
       @click="emit('remove')"
     >
       <IconGlyph name="trash" :size="16" />
@@ -82,9 +83,10 @@
         data-row-remove
         :disabled="item.options.length <= MIN_ANSWERS"
         :aria-label="t('adminLearning.removeAnswer', { number: optionIndex + 1 })"
+        :title="t('adminLearning.removeAnswer', { number: optionIndex + 1 })"
         @click="removeOption(optionIndex)"
       >
-        <IconGlyph name="close" :size="14" />
+        <IconGlyph name="trash" :size="16" />
       </button>
     </div>
     <button

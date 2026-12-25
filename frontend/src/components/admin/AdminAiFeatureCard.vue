@@ -103,8 +103,8 @@
         </div>
         <div v-if="config.kind !== 'VIDEO'" class="field admin-ai-provider-wide">
           <label class="field-label" :for="fieldId(keyField)">
-            {{ t(textLike ? 'adminAi.providers.apiKey' : 'adminAi.providers.secretKey') }}
-            <span v-if="keyNeeded" class="required-mark" aria-hidden="true">*</span>
+            {{ t(textLike ? 'adminAi.providers.apiKey' : 'adminAi.providers.secretKey')
+            }}<span v-if="keyNeeded" class="required-mark" aria-hidden="true">*</span>
           </label>
           <!-- Keep the admin's sign-in password out of provider credentials. -->
           <PasswordInput

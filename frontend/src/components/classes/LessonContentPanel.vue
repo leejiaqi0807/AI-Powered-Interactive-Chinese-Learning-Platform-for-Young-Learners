@@ -88,6 +88,7 @@
               class="btn btn-ghost btn-icon btn-sm"
               data-row-remove
               :aria-label="t('lessonEditor.phrases.remove', { number: index + 1 })"
+              :title="t('lessonEditor.phrases.remove', { number: index + 1 })"
               @click="removePhrase(index)"
             >
               <IconGlyph name="trash" :size="16" />

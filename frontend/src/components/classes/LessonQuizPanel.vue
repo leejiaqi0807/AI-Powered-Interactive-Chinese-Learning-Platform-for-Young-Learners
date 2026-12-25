@@ -63,7 +63,7 @@
                   :class="option.correct ? 'is-strong' : 'is-outline'"
                 >
                   <IconGlyph v-if="option.correct" name="check" :size="14" />
-                  <CjkText :text="option.text" />
+                  <span><CjkText :text="option.text" /></span>
                   <span v-if="option.correct" class="sr-only"> ({{ t('lessonEditor.question.correctAnswer') }})</span>
                 </span>
               </span>
@@ -139,7 +139,7 @@
 
     <div class="lesson-rail">
       <section v-if="pendingDraft && draftError" class="panel authoring-card">
-        <p role="alert">
+        <p class="field-error" role="alert">
           {{ discardReadFailed ? t('lessonEditor.quiz.discardReadFailed') : draftError }}
           {{ t('lessonEditor.quiz.pendingDraft', { count: pendingDraft.length }) }}
         </p>

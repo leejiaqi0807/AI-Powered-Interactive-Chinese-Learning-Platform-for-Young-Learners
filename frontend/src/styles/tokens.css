@@ -86,6 +86,8 @@
   --surface-sunken: var(--color-ink-100);
   --surface-subtle: var(--color-ink-25);
   --surface-hover: var(--color-primary-50);
+  /* A list or table row under the pointer: neutral, so that violet keeps marking the selected one. */
+  --surface-row-hover: var(--color-ink-50);
   --surface-inverse: var(--color-ink-900);
   --surface-scrim: var(--color-ink-a38);
   /* The sticky header: the page shows through, softened. */

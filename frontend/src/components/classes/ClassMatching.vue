@@ -37,7 +37,7 @@
           </span>
           <span v-if="pairs[word.id]" class="class-matching-pair">
             <IconGlyph :name="markIcon(word.id)" :size="14" />
-            <CjkText :text="pairs[word.id]" />
+            <span><CjkText :text="pairs[word.id]" /></span>
             <span v-if="results[word.id] !== undefined" class="sr-only">{{
               t(results[word.id] ? 'classPlayer.matching.rightPair' : 'classPlayer.matching.wrongPair')
             }}</span>

@@ -51,6 +51,7 @@
 
       <!-- A unit that came back meanwhile adds its questions: only a new run can answer them. -->
       <div v-if="questionsAdded" class="callout is-danger" role="alert">
+        <IconGlyph name="alert" :size="18" />
         <span>{{ t('learn.checkpointChanged') }}</span>
         <button class="btn btn-secondary btn-sm" type="button" data-testid="lesson-restart" @click="tryAgain">
           {{ t('learn.tryAgain') }}
@@ -58,12 +59,16 @@
       </div>
       <!-- A unit joined or left the path meanwhile, so this stop is locked or gone: nothing more can be answered. -->
       <div v-else-if="closedMeanwhile" class="callout is-danger" role="alert">
+        <IconGlyph name="alert" :size="18" />
         <span>{{ actionError }}</span>
         <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-learn' }" data-testid="lesson-closed-back">
           {{ t('learn.backToPath') }}
         </RouterLink>
       </div>
-      <p v-else-if="actionError" class="callout is-danger" role="alert">{{ actionError }}</p>
+      <p v-else-if="actionError" class="callout is-danger" role="alert">
+        <IconGlyph name="alert" :size="18" />
+        <span>{{ actionError }}</span>
+      </p>
     </div>
 
     <FocusFooter v-if="result">
@@ -176,6 +181,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { learnApi } from '@/api/learn'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'

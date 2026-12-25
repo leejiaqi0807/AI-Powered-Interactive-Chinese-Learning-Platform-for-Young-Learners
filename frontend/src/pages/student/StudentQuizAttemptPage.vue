@@ -56,7 +56,7 @@
         tone="loading"
         spacious
         :title="t('classes.loading')"
-        :message="t('classes.lessonQuiz')"
+        :message="t('common.loadingMessage')"
       />
       <ClassLoadError
         v-else

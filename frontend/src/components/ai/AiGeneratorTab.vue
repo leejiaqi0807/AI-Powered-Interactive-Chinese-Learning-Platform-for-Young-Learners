@@ -26,7 +26,7 @@
       </div>
       <button class="btn btn-primary" type="submit" :disabled="locked || !cleanTopic" :aria-busy="making">
         {{ making ? t('aiHelper.making') : t(isQuiz ? 'aiHelper.makeQuiz' : 'aiHelper.makeStory') }}
-        <IconGlyph v-if="!making" name="chevronRight" :size="16" />
+        <IconGlyph name="chevronRight" :size="16" />
       </button>
     </form>
 

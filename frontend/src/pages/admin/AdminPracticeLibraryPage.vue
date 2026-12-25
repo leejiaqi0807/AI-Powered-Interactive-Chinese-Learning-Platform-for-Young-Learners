@@ -104,7 +104,7 @@
                 <td>
                   <span class="tag is-outline">{{ t(`practiceType.${row.type}`) }}</span>
                 </td>
-                <td class="admin-cell-muted">
+                <td class="admin-cell-muted admin-cell-level">
                   {{ row.hskLevel ? t('hsk.number', { level: row.hskLevel }) : '—' }}
                 </td>
                 <td><StatusPill :label="t(setStatusKey(row.status))" :tone="contentStatusTone(row.status)" /></td>

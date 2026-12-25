@@ -134,7 +134,7 @@
             />
             <div class="btn-group is-sm">
               <button class="btn btn-ghost btn-sm" type="button" :disabled="checking" @click="togglePreview">
-                <IconGlyph :name="previewPlaying ? 'stop' : 'play'" :size="16" />
+                <IconGlyph :name="previewPlaying ? 'pause' : 'play'" :size="16" />
                 {{ previewPlaying ? t('aiHelper.pause') : t('aiHelper.play') }}
               </button>
               <button class="btn btn-ghost btn-sm" type="button" :disabled="checking" @click="removeRecording">
@@ -144,7 +144,6 @@
             </div>
           </div>
           <p v-if="!chosenFile && fileError" class="field-error" role="alert">
-            <IconGlyph name="alert" :size="16" />
             {{ fileError }}
           </p>
         </div>
@@ -170,6 +169,7 @@
               class="btn btn-ghost btn-icon btn-sm"
               type="button"
               :aria-label="t('aiHelper.remove')"
+              :title="t('aiHelper.remove')"
               :disabled="checking"
               @click="clearChosenFile"
             >
@@ -177,7 +177,6 @@
             </button>
           </div>
           <p v-if="chosenFileError" :id="`${baseId}-file-error`" class="field-error" role="alert">
-            <IconGlyph name="alert" :size="16" />
             {{ chosenFileError }}
           </p>
           <p :id="`${baseId}-file-hint`" class="field-hint">{{ fileHint }}</p>
@@ -203,7 +202,7 @@
         <div class="card-footer">
           <p v-if="checking" class="field-hint ai-check-status" role="status">{{ checkingLine }}</p>
           <button ref="submitButton" class="btn btn-primary" type="submit" :disabled="!canCheck" :aria-busy="checking">
-            <IconGlyph v-if="!checking" name="send" :size="16" />
+            <IconGlyph name="send" :size="16" />
             {{ checking ? t('aiHelper.checking') : t(mode.submitKey) }}
           </button>
         </div>
