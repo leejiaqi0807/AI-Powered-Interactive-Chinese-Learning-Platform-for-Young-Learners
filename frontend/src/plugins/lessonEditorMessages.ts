@@ -4,6 +4,7 @@ export const lessonEditorMessages = {
     created: 'Lesson created as a draft.',
     copy: {
       action: 'Copy as a new draft',
+      created: 'Lesson copied as a draft.',
       done: 'Copied as a draft. Correct it here, then publish it.',
       error: 'The lesson could not be copied.',
     },
@@ -263,6 +264,7 @@ export const lessonEditorMessages = {
     created: 'Pelajaran dicipta sebagai draf.',
     copy: {
       action: 'Salin sebagai draf baharu',
+      created: 'Pelajaran disalin sebagai draf.',
       done: 'Disalin sebagai draf. Betulkan di sini, kemudian terbitkan.',
       error: 'Pelajaran tidak dapat disalin.',
     },
@@ -530,6 +532,7 @@ export const lessonEditorMessages = {
     created: '课时已创建为草稿。',
     copy: {
       action: '复制为新草稿',
+      created: '课时已复制为草稿。',
       done: '已复制为草稿。请在此更正，然后发布。',
       error: '课时复制失败。',
     },

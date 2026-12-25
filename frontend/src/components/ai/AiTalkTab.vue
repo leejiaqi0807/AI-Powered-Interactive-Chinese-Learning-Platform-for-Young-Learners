@@ -165,7 +165,7 @@
       </div>
 
       <div v-if="!liveCall" ref="replyDock" class="ai-talk-reply">
-        <form v-if="typing" class="ai-talk-dock ai-talk-type" @submit.prevent="send(draft, 'typed')">
+        <form v-if="typing" class="ai-talk-dock ai-talk-type" @submit.prevent="send(cleanDraft, 'typed')">
           <label class="sr-only" :for="`${baseId}-draft`">{{ t('aiHelper.typeReplyLabel') }}</label>
           <input
             :id="`${baseId}-draft`"
@@ -178,7 +178,7 @@
             :disabled="!canSend"
             :placeholder="blocked ? t('aiHelper.talkBlockedPlaceholder') : t('aiHelper.typeReplyPlaceholder')"
           />
-          <button class="btn btn-primary" type="submit" :disabled="!canSend || !draft.trim()" :aria-busy="thinking">
+          <button class="btn btn-primary" type="submit" :disabled="!canSend || !cleanDraft" :aria-busy="thinking">
             {{ t('aiHelper.send') }}
           </button>
         </form>
@@ -361,7 +361,7 @@ import { appLocale } from '@/plugins/i18n'
 import type { XiaomeiScenario, XiaomeiTurn } from '@/types/ai'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
-import { redactAndTruncate } from '@/utils/personalDataRedactor'
+import { aiInputText, redactAndTruncate } from '@/utils/personalDataRedactor'
 import { serverMessageOr } from '@/utils/serverMessages'
 
 import AiMemoryNotes from './AiMemoryNotes.vue'
@@ -371,7 +371,7 @@ import AiResultLabel from './AiResultLabel.vue'
 import AiTalkSummary from './AiTalkSummary.vue'
 import XiaomeiAvatar, { type XiaomeiState } from './XiaomeiAvatar.vue'
 import XiaomeiLiveVideo from './XiaomeiLiveVideo.vue'
-import type { AiBlockedReason } from './aiHelper'
+import { notifyAiUsed, type AiBlockedReason } from './aiHelper'
 import { useXiaomeiSummaryMemory } from './useXiaomeiSummaryMemory'
 import {
   MICROPHONE_MISSING,
@@ -403,8 +403,9 @@ const { t } = useLocalMessages({ aiHelper: aiTalkBundle })
 const speech = useMandarinSpeech()
 const baseId = useId()
 // The transcript and its pending recognition belong to the account that opened this tab.
-const { guardRequest } = useStaleGuard()
-const isStale = guardRequest()
+const { captureSession } = useStaleGuard()
+const { session, isStale } = captureSession()
+const onUsed = () => notifyAiUsed(session, !isStale(), emit)
 
 const scenario = ref<XiaomeiScenario>('MEET_XIAOMEI')
 const entries = ref<TalkEntry[]>([])
@@ -412,6 +413,7 @@ const ended = ref(false)
 const minutes = ref(1)
 const thinking = ref(false)
 const draft = ref('')
+const cleanDraft = computed(() => aiInputText(draft.value))
 const draftInput = ref<HTMLInputElement | null>(null)
 const micButton = ref<HTMLButtonElement | null>(null)
 const hangupButton = ref<HTMLButtonElement | null>(null)
@@ -469,9 +471,7 @@ const {
   showsNotes: () => (ended.value || notesOpen.value) && onScreen,
   hasNotesView: () => (ended.value || notesOpen.value) && !isStale(),
   t,
-  onUsed: () => {
-    if (!isStale()) emit('used')
-  },
+  onUsed,
   onToast: (message, action) => {
     if (!isStale()) emit('toast', message, action)
   },
@@ -623,7 +623,7 @@ async function recordLiveCall(): Promise<void> {
   call.recorded = true
   try {
     await aiHelperApi.xiaomeiLiveCall()
-    if (!isStale()) emit('used')
+    onUsed()
   } catch {
     call.recorded = false
   }
@@ -655,7 +655,7 @@ const mic = useMicPermission(() => {
     const key = problem === 'denied' ? 'aiHelper.micDenied' : 'aiHelper.micUnavailable'
     failure.value = { reason: null, fallback: () => t(key) }
     // What was heard before that need not be typed again.
-    const heard = speech.heard.value
+    const heard = aiInputText(speech.heard.value)
     speech.cancelListening()
     if (heard) keepDraft(withinLimit(heard))
     chooseTyping()
@@ -670,7 +670,7 @@ function chooseTyping(): void {
 }
 
 function sendHeard(): void {
-  const text = speech.heard.value
+  const text = aiInputText(speech.heard.value)
   speech.cancelListening()
   if (text) void send(text, 'voice')
   else notHeard.value = true
@@ -694,7 +694,7 @@ function cancelVoiceReply(): void {
 async function retryMicrophone(): Promise<void> {
   if (!canStartMic.value) return
   // Return to the draft after this voice turn, even if recognition is cancelled.
-  typedMode.value = Boolean(draft.value.trim())
+  typedMode.value = Boolean(cleanDraft.value)
   failure.value = null
   useMicrophone()
   if (!hasLiveVideo.value && !mic.asking.value && !typing.value) {
@@ -757,7 +757,7 @@ restart(scenario.value)
 
 function chooseScenario(key: XiaomeiScenario): void {
   if (key === scenario.value) return
-  if (!dialogue.value.replies && !draft.value.trim()) return restart(key)
+  if (!dialogue.value.replies && !cleanDraft.value) return restart(key)
   mic.cancel()
   pendingScenario.value = key
 }
@@ -769,12 +769,12 @@ function withinLimit(text: string): string {
 
 function keepDraft(message: string): void {
   // A microphone retry may have an earlier, unsent draft of its own.
-  if (!draft.value.trim()) draft.value = message
+  if (!cleanDraft.value) draft.value = message
   typedMode.value = true
 }
 
 async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<void> {
-  const message = withinLimit(text.trim())
+  const message = withinLimit(text)
   if (!message || isStale()) return
   if (!canSend.value) {
     if (via === 'voice' && props.blocked) keepDraft(message)
@@ -814,7 +814,7 @@ async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<v
   } catch (reason) {
     if (stillCurrent()) failSend(reason)
   } finally {
-    if (!isStale()) emit('used')
+    onUsed()
     if (mine === conversation) {
       // No other turn can start while waiting. Remove the optimistic line if it has no reply.
       if (entries.value.at(-1) === student) entries.value.pop()

@@ -540,10 +540,6 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         assertThat(fifth.path("xp").path("newBadges").toString()).contains("LESSON_FINISHER");
     }
 
-    /**
-     * The checkpoint is the gate of Level 1, not part of its last unit: Unit 4 is done, with Unit Champion, once its
-     * lessons are, and the checkpoint is then the path's next step until it is passed and opens Level 2.
-     */
     @Test
     void aListeningQuestionWhoseAudioDidNotPlayIsLeftOutOfTheScoreAndTheRevisionList() throws Exception {
         String token = api.registerStudent(uniqueEmail("path-unheard"));
@@ -578,6 +574,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.accuracy").value(100));
     }
 
+    /** Unit 4 earns Unit Champion before the Level 1 checkpoint opens Level 2. */
     @Test
     void theCheckpointMustBePassedToOpenLevelTwo() throws Exception {
         String email = uniqueEmail("path-checkpoint");
@@ -698,15 +695,28 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet(PATH, token))
                     .andExpect(jsonPath("$.data.levels[2].checkpoint.state").value("AVAILABLE"))
                     .andExpect(jsonPath(count).value(6));
-            List<Long> asked = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(checkpoint.getId()).stream()
+            List<LearnQuestion> questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(checkpoint.getId());
+            List<Long> asked = questions.stream()
                     .filter(question -> question.getSourceUnit().getPosition() == 10).map(LearnQuestion::getId).toList();
             JsonNode run = api.data(mockMvc.perform(api.authGet(LESSONS + checkpoint.getId(), token))
                     .andExpect(status().isOk()).andReturn());
             assertThat(run.path("questions")).extracting(question -> question.path("id").asLong())
                     .containsExactlyElementsOf(asked);
+
+            // An open player may still submit a question from before Unit 9 was withdrawn.
+            LearnQuestion withdrawn = questions.stream().filter(question -> question.getSourceUnit().getPosition() == 9)
+                    .findFirst().orElseThrow();
+            String check = LESSONS + checkpoint.getId() + "/check";
+            mockMvc.perform(api.jsonPost(check, token, Map.of("questionId", withdrawn.getId(), "answer", "wrong")))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.message").value("This question is not part of the lesson."));
+            mockMvc.perform(api.authGet("/api/v1/students/mistakes", token)).andExpect(jsonPath("$.data.learn").value(0));
+
             // Three of the six right is not enough; five are.
             List<Map<String, Object>> right = rightAnswers(checkpoint).stream()
                     .filter(answer -> asked.contains(((Number) answer.get("questionId")).longValue())).toList();
+            mockMvc.perform(api.jsonPost(check, token, right.getFirst()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
             for (int correct : List.of(3, 5)) {
                 List<Map<String, Object>> answers = new ArrayList<>(right.subList(0, correct));
                 answers.addAll(skipAll(right.subList(correct, right.size())));

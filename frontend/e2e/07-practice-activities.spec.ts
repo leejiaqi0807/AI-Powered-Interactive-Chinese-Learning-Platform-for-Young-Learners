@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test'
 
+import type { RewardSummaryResponse } from '../src/types/api'
+import type { TodaySummary } from '../src/types/learn'
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, expectLeaveStep, test } from './support'
+import { CONNECTION_RESET, expect, expectLeaveStep, requireFixture, test, vary } from './support'
 
 async function openSet(page: Page, slug: string, title: string) {
   await signInAmira(page, '/student/practice/' + slug)
@@ -17,21 +19,15 @@ test('a platform day rollover updates the XP meter without restarting an unfinis
 }) => {
   await page.clock.install()
   let tomorrow = false
-  await page.route('**/api/v1/students/rewards', async (route) => {
-    const response = await route.fetch()
-    const body = await response.json()
-    Object.assign(body.data, {
-      platformDay: tomorrow ? '2027-01-01' : '2026-12-31',
-      nextDayInMillis: tomorrow ? 86400000 : 60000,
-    })
-    await route.fulfill({ response, json: body })
-  })
-  await page.route('**/api/v1/students/today', async (route) => {
-    const response = await route.fetch()
-    const body = await response.json()
-    Object.assign(body.data, { todayXp: tomorrow ? 0 : 15, dailyGoalXp: 20, goalReached: false })
-    await route.fulfill({ response, json: body })
-  })
+  await vary<RewardSummaryResponse>(page, 'students/rewards', () => ({
+    platformDay: tomorrow ? '2027-01-01' : '2026-12-31',
+    nextDayInMillis: tomorrow ? 86_400_000 : 60_000,
+  }))
+  await vary<TodaySummary>(page, 'students/today', () => ({
+    todayXp: tomorrow ? 0 : 15,
+    dailyGoalXp: 20,
+    goalReached: false,
+  }))
   await openSet(page, 'typing', 'Greetings')
   const input = page.getByTestId('typing-input')
   const meter = page.getByTestId('daily-goal')
@@ -163,15 +159,15 @@ test('Tracing keeps the first character and requires the second one before compl
       [493, 223],
       [555, 251],
     ],
-  ]
+  ] as const
   const tools = page.locator('.practice-trace')
   const undo = tools.getByRole('button', { name: 'Undo', exact: true })
   const clear = tools.getByRole('button', { name: 'Clear', exact: true })
-  for (const [index, stroke] of [strokes[0]!, strokes[0]!, ...strokes].entries()) {
+  for (const [index, stroke] of [strokes[0], strokes[0], ...strokes].entries()) {
     await canvas.scrollIntoViewIfNeeded()
-    const box = (await canvas.boundingBox())!
+    const box = requireFixture(await canvas.boundingBox(), 'tracing pad')
     for (const [point, [x, y]] of stroke.entries()) {
-      await page.mouse.move(box.x + (x! * box.width) / 600, box.y + (y! * box.height) / 300, { steps: point ? 6 : 1 })
+      await page.mouse.move(box.x + (x * box.width) / 600, box.y + (y * box.height) / 300, { steps: point ? 6 : 1 })
       if (!point) await page.mouse.down()
     }
     await page.mouse.up()

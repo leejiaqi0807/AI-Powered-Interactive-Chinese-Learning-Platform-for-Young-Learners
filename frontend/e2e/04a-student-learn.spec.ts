@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
+import type { LearnPath } from '../src/types/learn'
 import { useSyntheticRecording } from './localSpeech'
 import { AMIRA, GOAL_BONUS_XP, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
 import {
@@ -10,6 +11,7 @@ import {
   expectFocusMode,
   expectLeaveStep,
   numberIn,
+  resultOf,
   sidebar,
   test,
   toast,
@@ -26,14 +28,9 @@ function dailyGoalCard(page: Page): Locator {
 
 /** Id of a lesson of Amira's Learn path (GET /students/learn/path). */
 async function learnLessonId(request: APIRequestContext, title: string): Promise<number> {
-  const response = await request.get(`${API_BASE_URL}/students/learn/path`, {
-    headers: await apiAuthHeaders(request, AMIRA),
-  })
-  expect(response.status()).toBe(200)
-  type Path = { data: { levels: { units: { lessons: { id: number; title: string }[] }[] }[] } }
-  const lessons = ((await response.json()) as Path).data.levels.flatMap((level) =>
-    level.units.flatMap((unit) => unit.lessons),
-  )
+  const headers = await apiAuthHeaders(request, AMIRA)
+  const { levels } = await resultOf<LearnPath>(request.get(`${API_BASE_URL}/students/learn/path`, { headers }))
+  const lessons = levels.flatMap((level) => level.units.flatMap((unit) => unit.lessons))
   const lesson = lessons.find((candidate) => candidate.title === title)
   if (!lesson) throw new Error(`Missing lesson "${title}" on the Learn path`)
   return lesson.id

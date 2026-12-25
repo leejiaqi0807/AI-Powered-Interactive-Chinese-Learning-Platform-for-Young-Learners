@@ -111,7 +111,7 @@ interface EditorQuestionOption {
 export interface EditorQuestion {
   id: number
   number: number
-  type: string
+  type: QuizQuestionType
   text: string
   points: number
   correctAnswerText: string | null

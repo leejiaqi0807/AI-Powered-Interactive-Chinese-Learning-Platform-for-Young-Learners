@@ -266,6 +266,14 @@ const { error: nameError, validate: validateName } = useFieldCheck(fullName, (na
 )
 const password = ref('')
 const confirmPassword = ref('')
+// The form can be restored after rechecking a link whose first submission lost its reply.
+let submittedSession: number | undefined
+function clearForm(): void {
+  fullName.value = ''
+  password.value = confirmPassword.value = ''
+  submittedSession = undefined
+}
+
 const submitting = ref(false)
 const mutationCompleted = computed(() => state.value === 'completed')
 const submitFailure = shallowRef<{ reason: unknown } | null>(null)
@@ -342,13 +350,19 @@ async function checkLink(): Promise<void> {
   try {
     const link = isInvite ? await authApi.checkAdminInvite(token) : await authApi.checkResetLink(token)
     if (isUnmounted()) return
+    if (
+      submittedSession !== undefined &&
+      (submittedSession !== getAuthSessionVersion() || linkEmail.value !== link.email)
+    ) {
+      clearForm()
+    }
     linkEmail.value = link.email
     state.value = 'ready'
   } catch (reason) {
     if (isUnmounted()) return
     checkFailure.value = reason
     if (apiErrorStatus(reason) === 400) {
-      password.value = confirmPassword.value = ''
+      clearForm()
       state.value = 'invalid'
     } else {
       state.value = 'unchecked'
@@ -370,6 +384,40 @@ function linkRefused(reason: unknown): boolean {
   return messages.some((message) => hasServerMessage(reason, message))
 }
 
+/** A missing receipt permits a read-only link check. Only a valid link can reopen the form. */
+async function submitPassword(session: number): Promise<boolean> {
+  submittedSession = session
+  const request = { token, password: password.value, confirmPassword: confirmPassword.value }
+  try {
+    if (isInvite) {
+      await authApi.acceptAdminInvite({
+        ...request,
+        fullName: fullName.value.trim(),
+        preferredLanguage: appLocale.value,
+      })
+    } else {
+      await authApi.resetPassword(request)
+    }
+    clearForm()
+    state.value = 'completed'
+    return true
+  } catch (reason) {
+    if (isUnmounted()) return false
+    if (session !== getAuthSessionVersion()) clearForm()
+    if (linkRefused(reason)) {
+      checkFailure.value = reason
+      clearForm()
+      linkEmail.value = ''
+      state.value = 'invalid'
+    } else if (isWriteOutcomeUnknown(reason)) {
+      state.value = 'unconfirmed'
+    } else {
+      submitFailure.value = { reason }
+    }
+    return false
+  }
+}
+
 async function submit(): Promise<void> {
   if (submitting.value || state.value === 'checking') return
   const writePassword = state.value === 'ready'
@@ -382,25 +430,8 @@ async function submit(): Promise<void> {
   }
   submitting.value = true
   const sessionVersion = getAuthSessionVersion()
-  const target = showUnconfirmed.value
-    ? { name: 'auth' }
-    : { name: 'auth', query: isInvite ? { invite: 'done' } : { reset: 'done' } }
   try {
-    if (writePassword) {
-      const request = { token, password: password.value, confirmPassword: confirmPassword.value }
-      if (isInvite) {
-        // The new admin account takes the language of this page, as a sign-up does: its sign-in and e-mails use it.
-        await authApi.acceptAdminInvite({
-          ...request,
-          fullName: fullName.value.trim(),
-          preferredLanguage: appLocale.value,
-        })
-      } else {
-        await authApi.resetPassword(request)
-      }
-      password.value = confirmPassword.value = ''
-      state.value = 'completed'
-    }
+    if (writePassword && !(await submitPassword(sessionVersion))) return
     if (sessionVersion !== getAuthSessionVersion()) return
     if (writePassword && !isInvite && auth.currentUser?.email.toLowerCase() === linkEmail.value.toLowerCase()) {
       // The server revoked this account's sessions with the password reset.
@@ -411,21 +442,12 @@ async function submit(): Promise<void> {
       return
     }
 
+    const target = mutationCompleted.value
+      ? { name: 'auth', query: isInvite ? { invite: 'done' } : { reset: 'done' } }
+      : { name: 'auth' }
     await finishSessionEndNavigation(router, target, !isUnmounted())
   } catch (reason) {
-    if (isUnmounted()) return
-    const awaitingConfirmation = state.value === 'ready'
-    if (awaitingConfirmation && sessionVersion !== getAuthSessionVersion()) return
-    if (awaitingConfirmation && linkRefused(reason)) {
-      checkFailure.value = reason
-      password.value = confirmPassword.value = ''
-      linkEmail.value = ''
-      state.value = 'invalid'
-    } else if (awaitingConfirmation && isWriteOutcomeUnknown(reason)) {
-      state.value = 'unconfirmed'
-    } else {
-      submitFailure.value = { reason }
-    }
+    if (!isUnmounted()) submitFailure.value = { reason }
   } finally {
     if (!isUnmounted()) {
       submitting.value = false

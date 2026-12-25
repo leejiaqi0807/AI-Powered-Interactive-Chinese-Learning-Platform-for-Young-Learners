@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.dto.support.CreateSupportRequest;
 import com.example.aichinese.dto.support.VisitorSupportRequest;
+import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.enums.SupportClosedBy;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.entity.enums.SupportTopic;
@@ -175,6 +177,87 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         assertThat(solved.updatedAt()).isAfter(ahead);
         assertThat(reopened.updatedAt()).isAfter(solved.updatedAt());
         assertThat(supportService.get(automatic).request().updatedAt()).isAfter(ahead);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "solve", "add context", "follow up after answer" })
+    void delayedAdminNoticeBelongsOnlyToTheOriginalWaitForSupport(String action) throws Exception {
+        var learner = requester();
+        var admin = principalFor(ADMIN_EMAIL);
+        // Pause after the ticket commits, before the notification transaction locks its recipients.
+        withPausedOperation(pause -> withAfterMethod(userRepository, "findActiveIdsByRoleName", pause,
+                () -> createRequest(learner)), () -> {
+            int number = supportService.mine(learner, 0, 1).items().getFirst().number();
+            Long id = supportRequestId(number);
+            if ("solve".equals(action)) {
+                supportService.solve(admin, id, null, null);
+                return;
+            }
+            if ("follow up after answer".equals(action)) {
+                supportService.reply(admin, id, "Please try again.", null, null, null);
+            }
+            var last = supportService.conversation(learner, number).messages().getLast();
+            supportService.followUp(learner, number, "A detail.", null, UUID.randomUUID(), last.id(), null);
+        });
+
+        var ticket = supportService.mine(learner, 0, 1).items().getFirst();
+        Long id = supportRequestId(ticket.number());
+        var notices = notificationsOf(ADMIN_EMAIL).stream()
+                .filter(n -> SupportService.TARGET_TYPE.equals(n.getTargetType()) && id.equals(n.getTargetId()))
+                .map(Notification::getTitle).toList();
+        switch (action) {
+            case "solve" -> assertThat(notices).isEmpty();
+            case "add context" -> assertThat(notices).containsExactly("New support request");
+            case "follow up after answer" -> assertThat(notices).containsExactly("Support follow-up");
+            default -> throw new AssertionError(action);
+        }
+    }
+
+    @Test
+    void undoBeforeDeliveryCancelsTheLearnersClosureNotice() throws Exception {
+        var learner = requester();
+        var admin = principalFor(ADMIN_EMAIL);
+        Long id = createRequest(learner);
+
+        beforeLearnerNotice(() -> supportService.solve(admin, id, null, null),
+                () -> supportService.reopen(admin, id, null));
+
+        assertThat(supportService.get(id).request().status()).isEqualTo(SupportRequestStatus.OPEN);
+        assertThat(notificationsOf(learner.getUsername())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "follow-up", "learner closes", "support closes" })
+    void onlyTheLearnerCanClearAnAnswerNoticeBeforeDelivery(String action) throws Exception {
+        var learner = requester();
+        var admin = principalFor(ADMIN_EMAIL);
+        Long id = createRequest(learner);
+        int number = supportService.get(id).request().number();
+
+        beforeLearnerNotice(() -> supportService.reply(admin, id, "Please try again.", null, null, null), () -> {
+            var last = supportService.conversation(learner, number).messages().getLast();
+            assertThat(last.body()).isEqualTo("Please try again.");
+            switch (action) {
+                case "follow-up" -> supportService.followUp(learner, number, "Thanks.", null, UUID.randomUUID(),
+                        last.id(), null);
+                case "learner closes" -> supportService.solveMine(learner, number, last.id(), UUID.randomUUID(), null);
+                case "support closes" -> supportService.solve(admin, id, last.id(), null);
+                default -> throw new AssertionError(action);
+            }
+        });
+
+        var notices = notificationsOf(learner.getUsername());
+        if (action.equals("support closes")) {
+            assertThat(notices).singleElement().satisfies(notice -> assertThat(notice.getTitle()).isEqualTo("Support replied"));
+        } else {
+            assertThat(notices).isEmpty();
+        }
+    }
+
+    // Queue the pause ahead of delivery, after the transaction has released both the learner and the ticket.
+    private void beforeLearnerNotice(Runnable change, Runnable concurrentChange) throws Exception {
+        withPausedOperation(pause -> withAfterMethod(notificationRepository, "deleteUnread",
+                () -> AfterCommit.run(pause), change), concurrentChange);
     }
 
     @Test

@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { hintApi as learnHintApi, practiceApi } from '@/api/learn'
 import { progressVersion } from '@/composables/useProgressRefresh'
 import { deferred, mountPlayer } from '@/test/helpers'
 import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
@@ -26,8 +27,12 @@ const fourPairs: PracticeSet = {
   matchingChoices: [...matchingSet.matchingChoices, 'student', 'teacher'],
 }
 
-const api = vi.hoisted(() => ({ check: vi.fn(), complete: vi.fn(), hint: vi.fn() }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
+const api = vi.hoisted(() => ({
+  check: vi.fn<typeof practiceApi.check>(),
+  complete: vi.fn<typeof practiceApi.complete>(),
+  hint: vi.fn<typeof practiceApi.hint>(),
+}))
+const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
 
 vi.mock('@/api/learn', () => ({ practiceApi: api, hintApi }))
 

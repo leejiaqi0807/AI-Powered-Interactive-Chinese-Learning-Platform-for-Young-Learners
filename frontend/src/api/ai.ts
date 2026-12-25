@@ -29,7 +29,7 @@ import type {
   XiaomeiSummary,
   XiaomeiTurn,
 } from '@/types/ai'
-import type { HintPolicyLevel } from '@/types/learn'
+import type { AdminHintPolicy, HintPolicyLevel } from '@/types/learn'
 import { AI_REPORT_SNAPSHOT_LIMIT } from '@/types/ai'
 import { redactAndTruncate } from '@/utils/personalDataRedactor'
 
@@ -54,7 +54,7 @@ interface XiaomeiContext {
   languagePreference: AppLanguage
 }
 
-interface PracticeCheckUpload {
+export interface PracticeCheckUpload {
   operationId?: string
   type: PracticeCheckType
   file: File
@@ -153,11 +153,6 @@ export const aiHelperApi = {
 /** Drops the "all" (empty) filters so the request only names real ones. */
 function usageParams(filters: AdminAiUsageFilters): Record<string, string> {
   return Object.fromEntries(Object.entries(filters).filter(([, value]) => Boolean(value)))
-}
-
-interface AdminHintPolicy {
-  levels: HintPolicyLevel[]
-  revision: string
 }
 
 export const adminAiApi = {

@@ -37,7 +37,7 @@ public final class AiTestSupport {
         long started = System.nanoTime();
         AiProviderResult result = generate(properties, prompt);
         long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
-        assertThat(result).isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR));
+        assertThat(result).isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR));
         assertThat(elapsedMillis).as("provider call with a 1 s timeout").isBetween(900L, 5_000L);
     }
 

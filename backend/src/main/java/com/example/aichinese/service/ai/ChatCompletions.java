@@ -1,5 +1,8 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiProviderResult.FILTERED_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.INCOMPLETE_ERROR;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,7 +60,7 @@ final class ChatCompletions extends AiProtocol {
         if (!first.isObject()) {
             return AiProviderResult.failure("Provider response choice format was invalid.", tokens);
         }
-        String finish = first.path("finish_reason").textValue();
+        String finish = responseTag(first, "finish_reason");
         if ("content_filter".equals(finish)) {
             return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
@@ -74,6 +77,6 @@ final class ChatCompletions extends AiProtocol {
             return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
         String text = message.path("content").textValue();
-        return cut ? cutTextResult(text, tokens) : textResult(text, tokens);
+        return textResult(text, tokens, cut);
     }
 }

@@ -1,27 +1,29 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminUsersApi } from '@/api/ops'
+import type { publicApi } from '@/api/services'
 import type { PageResponse } from '@/types/api'
 import type { AdminInvite, AdminUserDetail, AdminUserListItem, AdminUserQuery, AuditEntry } from '@/types/ops'
 
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred, EXPANDING_EMAIL, pageOf } from '@/test/helpers'
+import { buttonNamed, deferred, EXPANDING_EMAIL, pageOf, publicSettings } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 
 const usersApi = vi.hoisted(() => ({
-  list: vi.fn(),
-  get: vi.fn(),
-  deactivate: vi.fn(),
-  reactivate: vi.fn(),
-  invites: vi.fn(),
-  inviteStatus: vi.fn(),
-  invite: vi.fn(),
-  cancelInvite: vi.fn(),
-  restoreInvite: vi.fn(),
+  list: vi.fn<typeof adminUsersApi.list>(),
+  get: vi.fn<typeof adminUsersApi.get>(),
+  deactivate: vi.fn<typeof adminUsersApi.deactivate>(),
+  reactivate: vi.fn<typeof adminUsersApi.reactivate>(),
+  invites: vi.fn<typeof adminUsersApi.invites>(),
+  inviteStatus: vi.fn<typeof adminUsersApi.inviteStatus>(),
+  invite: vi.fn<typeof adminUsersApi.invite>(),
+  cancelInvite: vi.fn<typeof adminUsersApi.cancelInvite>(),
+  restoreInvite: vi.fn<typeof adminUsersApi.restoreInvite>(),
 }))
 vi.mock('@/api/ops', () => ({ adminUsersApi: usersApi }))
-const platformSettings = vi.hoisted(() => vi.fn())
+const platformSettings = vi.hoisted(() => vi.fn<typeof publicApi.platformSettings>())
 vi.mock('@/api/services', () => ({ publicApi: { platformSettings } }))
 
 import AdminUsersPage from './AdminUsersPage.vue'
@@ -111,7 +113,7 @@ async function fillInvite(wrapper: VueWrapper) {
 }
 
 async function startInvite() {
-  const invite = deferred()
+  const invite = deferred<AdminInvite>()
   usersApi.invite.mockReturnValue(invite.promise)
   const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
   const form = await fillInvite(wrapper)
@@ -121,7 +123,7 @@ async function startInvite() {
 
 describe('AdminUsersPage', () => {
   beforeEach(() => {
-    platformSettings.mockResolvedValue({ emailDeliveryAvailable: true })
+    platformSettings.mockResolvedValue(publicSettings({ emailDeliveryAvailable: true }))
     Object.values(usersApi).forEach((fn) => fn.mockReset())
     usersApi.list.mockResolvedValue(pageOf([farah, daniel]))
     usersApi.invites.mockResolvedValue([])
@@ -174,9 +176,9 @@ describe('AdminUsersPage', () => {
     )
 
     expect(listQueries()).toEqual([{ keyword: 'Dan', role: 'STUDENT', active: false, page: 1, size: 10 }])
-    expect((wrapper.get('[data-testid="admin-users-search"]').element as HTMLInputElement).value).toBe('Dan')
-    expect((wrapper.get('[data-testid="admin-users-role"]').element as HTMLSelectElement).value).toBe('STUDENT')
-    expect((wrapper.get('[data-testid="admin-users-account"]').element as HTMLSelectElement).value).toBe('DEACTIVATED')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="admin-users-search"]').element.value).toBe('Dan')
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="admin-users-role"]').element.value).toBe('STUDENT')
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="admin-users-account"]').element.value).toBe('DEACTIVATED')
     expect(wrapper.get('nav.pagination').text()).toContain('Page 2 of 2')
     expect(router.currentRoute.value.query).toEqual({
       q: 'Dan',
@@ -187,6 +189,22 @@ describe('AdminUsersPage', () => {
     })
   })
 
+  it('retries the filtered list and missing account count together after going offline', async () => {
+    usersApi.list
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementation(async (query) => (query.size === 1 ? pageOf([olivia], 0, 23, 1) : pageOf([farah])))
+    const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users?role=STUDENT')
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+
+    const query = { page: 0, size: 10, role: 'STUDENT' }
+    expect(listQueries()).toEqual([query, query])
+    expect(wrapper.get('[data-testid="admin-users-tab-all"] .route-tab-count').text()).toBe('23')
+    expect(wrapper.get('[data-testid="admin-users-detail"]').text()).toContain(farah.fullName)
+    expect(router.currentRoute.value.query).toEqual({ role: 'STUDENT', user: '7' })
+  })
+
   it('ignores filter values in the address that are not options', async () => {
     await mountAtRoute(AdminUsersPage, '/admin/users?role=OWNER&account=maybe&page=zero')
 
@@ -194,9 +212,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('writes the page and every filter change to the address, back to the first page', async () => {
-    usersApi.list.mockImplementation(async (query: { page: number; size: number }) =>
-      pageOf(query.page === 1 ? [daniel] : [farah], query.page, 11),
-    )
+    usersApi.list.mockImplementation(async (query) => pageOf(query.page === 1 ? [daniel] : [farah], query.page, 11))
     const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users')
 
     await wrapper.get('nav.pagination button[aria-label="Next"]').trigger('click')
@@ -212,9 +228,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('follows the address when the Users link opens the page again without a query', async () => {
-    usersApi.list.mockImplementation(async (query: { page: number; size: number }) =>
-      pageOf([query.page === 1 ? daniel : farah], query.page, 11),
-    )
+    usersApi.list.mockImplementation(async (query) => pageOf([query.page === 1 ? daniel : farah], query.page, 11))
     const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users?q=Tan&role=STUDENT&page=2')
     expect(listQueries().at(-1)).toEqual({ keyword: 'Tan', role: 'STUDENT', page: 1, size: 10 })
 
@@ -222,8 +236,8 @@ describe('AdminUsersPage', () => {
     await flushPromises()
 
     expect(listQueries().at(-1)).toEqual({ page: 0, size: 10 })
-    expect((wrapper.get('[data-testid="admin-users-search"]').element as HTMLInputElement).value).toBe('')
-    expect((wrapper.get('[data-testid="admin-users-role"]').element as HTMLSelectElement).value).toBe('')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="admin-users-search"]').element.value).toBe('')
+    expect(wrapper.get<HTMLSelectElement>('[data-testid="admin-users-role"]').element.value).toBe('')
     expect(router.currentRoute.value.query).toEqual({ user: '7' })
 
     // Only the page in the address changes: the same list, that page.
@@ -239,8 +253,8 @@ describe('AdminUsersPage', () => {
   })
 
   it('steps back to the last page with accounts when its page is left empty', async () => {
-    usersApi.list.mockImplementation(async (query: { page: number; size: number }) =>
-      query.page >= 1 ? pageOf([], query.page, 10) : pageOf([farah, daniel], 0, 10),
+    usersApi.list.mockImplementation(async (query) =>
+      (query.page ?? 0) >= 1 ? pageOf([], query.page, 10) : pageOf([farah, daniel], 0, 10),
     )
     const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users?account=ACTIVE&page=2')
 
@@ -253,7 +267,7 @@ describe('AdminUsersPage', () => {
 
   it('steps back a page when deactivating its last account leaves it empty', async () => {
     let deactivated = false
-    usersApi.list.mockImplementation(async (query: { page: number; size: number }) => {
+    usersApi.list.mockImplementation(async (query) => {
       const total = deactivated ? 10 : 11
       return query.page === 1 ? pageOf(deactivated ? [] : [farah], 1, total) : pageOf([daniel], 0, total)
     })
@@ -557,7 +571,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('keeps pending invites cancellable while sending and resending are paused', async () => {
-    platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
+    platformSettings.mockResolvedValueOnce(publicSettings({ emailDeliveryAvailable: false }))
     usersApi.invites.mockResolvedValue([inviteForMei])
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     // Only a setting on the server ends this pause, so the notice names it instead of asking to try later.
@@ -652,7 +666,7 @@ describe('AdminUsersPage', () => {
   it('opens the first match of a new search, and nobody from the last list while it loads', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const searched = deferred<PageResponse<AdminUserListItem>>()
-    usersApi.list.mockImplementation(async (query: { keyword?: string }) =>
+    usersApi.list.mockImplementation(async (query) =>
       query.keyword === 'Daniel' ? searched.promise : pageOf([farah, daniel]),
     )
     const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users')
@@ -676,9 +690,7 @@ describe('AdminUsersPage', () => {
   it('chooses nobody when a new search finds no one', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const searched = deferred<PageResponse<AdminUserListItem>>()
-    usersApi.list.mockImplementation(async (query: { keyword?: string }) =>
-      query.keyword ? searched.promise : pageOf([farah, daniel]),
-    )
+    usersApi.list.mockImplementation(async (query) => (query.keyword ? searched.promise : pageOf([farah, daniel])))
     const { wrapper, router } = await mountAtRoute(AdminUsersPage, '/admin/users')
     expect(router.currentRoute.value.query.user).toBe('7')
 
@@ -694,7 +706,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('names the filters, not a search, when only filters leave the list empty', async () => {
-    usersApi.list.mockImplementation(async (query: { role?: string }) => pageOf(query.role ? [] : [farah, daniel]))
+    usersApi.list.mockImplementation(async (query) => pageOf(query.role ? [] : [farah, daniel]))
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
 
     await wrapper.get('[data-testid="admin-users-role"]').setValue('ADMIN')
@@ -718,7 +730,7 @@ describe('AdminUsersPage', () => {
 
   it('invites an admin and lists the invites waiting for a password', async () => {
     vi.setSystemTime(new Date(2026, 5, 1))
-    usersApi.invite.mockResolvedValue({})
+    usersApi.invite.mockResolvedValue(inviteForMei)
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     expect(wrapper.find('[data-testid="admin-users-invites"]').exists()).toBe(false)
 
@@ -825,6 +837,29 @@ describe('AdminUsersPage', () => {
     expect(strip().get('strong').text()).toBe('Admin invite pending')
   })
 
+  it('expires an invite on screen and treats a send after expiry as a new operation', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.setSystemTime(new Date('2026-05-25T09:59:59Z'))
+    const expiring = { ...inviteForMei, expiresAt: '2026-05-25T10:00:00Z' }
+    usersApi.invites.mockResolvedValue([expiring])
+    usersApi.invite.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(inviteForMei)
+    usersApi.inviteStatus.mockRejectedValueOnce(new Error('Offline'))
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    const resend = wrapper.get('[data-testid="admin-users-resend-invite"]')
+    await resend.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-users-cancel-invite"]').exists()).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.find('[data-testid="admin-users-cancel-invite"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="admin-users-invites"] strong').text()).toBe('Admin invite expired')
+    expect(usersApi.invites).toHaveBeenCalledTimes(2)
+    await resend.trigger('click')
+    await flushPromises()
+    expect(usersApi.invite).toHaveBeenLastCalledWith(expiring.email, expect.any(String), undefined)
+    expect(itemAt(usersApi.invite.mock.calls, 1)[1]).not.toBe(itemAt(usersApi.invite.mock.calls, 0)[1])
+  })
+
   it('checks the link generation after a lost resend and finishes only a confirmed submission', async () => {
     usersApi.invites.mockResolvedValue([inviteForMei])
     usersApi.invite.mockRejectedValue({ request: {} })
@@ -849,7 +884,7 @@ describe('AdminUsersPage', () => {
   it('keeps an unconfirmed resend retryable after sending a different invitation', async () => {
     const other = { ...inviteForMei, id: 4, email: 'other@example.com' }
     usersApi.invites.mockResolvedValue([inviteForMei, other])
-    usersApi.invite.mockRejectedValueOnce({ request: {} }).mockResolvedValue({})
+    usersApi.invite.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(other).mockResolvedValue(inviteForMei)
     usersApi.inviteStatus.mockResolvedValue({ state: 'PENDING', sentAt: inviteForMei.sentAt })
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     for (const index of [0, 1, 0]) {
@@ -865,7 +900,7 @@ describe('AdminUsersPage', () => {
     const updated = { ...inviteForMei, sentAt: '2026-05-19T09:00:00' }
     usersApi.invites.mockResolvedValueOnce([inviteForMei]).mockResolvedValue([updated])
     usersApi.invite.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(updated)
-    usersApi.inviteStatus.mockResolvedValueOnce({ state: 'PENDING' })
+    vi.mocked(usersApi.inviteStatus, { partial: true }).mockResolvedValueOnce({ state: 'PENDING' })
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     const resend = wrapper.get('[data-testid="admin-users-resend-invite"]')
     await resend.trigger('click')
@@ -1030,7 +1065,7 @@ describe('AdminUsersPage', () => {
   it('sends an invite only once while the form is pending', async () => {
     const { form, invite } = await startInvite()
     await form.trigger('submit')
-    invite.resolve({})
+    invite.resolve(inviteForMei)
     await flushPromises()
 
     expect(usersApi.invite).toHaveBeenCalledTimes(1)
@@ -1057,7 +1092,7 @@ describe('AdminUsersPage', () => {
     expect(wrapper.get('#admin-users-invite-error').text()).toContain('暂时无法确认邀请请求')
     expect(wrapper.get('[data-testid="admin-users-invite-email"]').element).toHaveProperty('value', 'mei@example.com')
     expect(wrapper.get('[data-testid="admin-users-send-invite"]').attributes('disabled')).toBeUndefined()
-    usersApi.invite.mockResolvedValue({})
+    usersApi.invite.mockResolvedValue(inviteForMei)
     await wrapper.get('#admin-users-invite-form').trigger('submit')
     await flushPromises()
     expect(usersApi.invite).toHaveBeenCalledTimes(2)
@@ -1069,7 +1104,9 @@ describe('AdminUsersPage', () => {
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     const form = await fillInvite(wrapper)
     const message = 'This invite has changed. Check the latest invitation before trying again.'
-    usersApi.invite.mockRejectedValueOnce({ response: { status: 409, data: { message } } }).mockResolvedValue({})
+    usersApi.invite
+      .mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+      .mockResolvedValue(inviteForMei)
     usersApi.invites.mockResolvedValue([inviteForMei])
     await form.trigger('submit')
     await flushPromises()
@@ -1103,7 +1140,7 @@ describe('AdminUsersPage', () => {
   it.each(['deactivate', 'reactivate'] as const)(
     'does not reload page data when a pending %s finishes after unmount',
     async (kind) => {
-      const change = deferred()
+      const change = deferred<AdminUserDetail>()
       usersApi[kind].mockReturnValue(change.promise)
       const user = kind === 'deactivate' ? farah : daniel
       const { wrapper } = await mountAtRoute(AdminUsersPage, `/admin/users?user=${user.id}`)
@@ -1188,7 +1225,7 @@ describe('AdminUsersPage', () => {
     const { wrapper, invite } = await startInvite()
     const calls = usersApi.invites.mock.calls.length
     wrapper.unmount()
-    invite.resolve({})
+    invite.resolve(inviteForMei)
     await flushPromises()
     expect(usersApi.invites).toHaveBeenCalledTimes(calls)
   })

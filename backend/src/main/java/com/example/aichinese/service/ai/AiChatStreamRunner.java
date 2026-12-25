@@ -67,19 +67,21 @@ public class AiChatStreamRunner {
 
     public SseEmitter stream(SecurityUserDetails currentUser, AiService.PreparedChat prepared) {
         Long userId = prepared.user().getId();
+        SseEmitter emitter = new SseEmitter(CHAT_STREAM_TIMEOUT_MS);
+        String requestId = RequestIdHolder.get();
+        FutureTask<Void> task = new FutureTask<>(
+                () -> sendTurn(emitter, currentUser, prepared, requestId), null);
+        emitter.onCompletion(() -> task.cancel(true));
+        emitter.onError(ignored -> task.cancel(true));
+        emitter.onTimeout(() -> {
+            completeQuietly(emitter);
+            task.cancel(true);
+        });
+
         acquireSlot(userId);
         try {
-            SseEmitter emitter = new SseEmitter(CHAT_STREAM_TIMEOUT_MS);
-            String requestId = RequestIdHolder.get();
-            FutureTask<Void> task = new FutureTask<>(
-                    () -> sendTurn(emitter, currentUser, prepared, requestId), null);
-            emitter.onCompletion(() -> task.cancel(true));
-            emitter.onError(ignored -> task.cancel(true));
-            emitter.onTimeout(() -> {
-                completeQuietly(emitter);
-                task.cancel(true);
-            });
-            // Always run the outer cleanup, even when the emitter cancelled the inner task before it started.
+            // Start the watcher first. Once accepted, the worker alone owns the slot until it exits.
+            streamExecutor.execute(() -> watchConnection(emitter, task));
             streamExecutor.execute(() -> {
                 try {
                     task.run();
@@ -87,9 +89,9 @@ public class AiChatStreamRunner {
                     releaseSlot(userId);
                 }
             });
-            streamExecutor.execute(() -> watchConnection(emitter, task));
             return emitter;
         } catch (RuntimeException | Error startupFailure) {
+            task.cancel(false);
             releaseSlot(userId);
             throw startupFailure;
         }

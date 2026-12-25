@@ -45,7 +45,6 @@ import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.account.EmailConfirmationService;
-import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.LanguageCodes;
 import com.example.aichinese.util.TextUtils;
@@ -108,7 +107,7 @@ public class AuthService {
         auditUser(savedUser, ACTION_ACCOUNT_CREATED, "User created a learner account.");
         if (inviteCancelled) {
             // It leaves the pending invites without an admin's doing: say why where an admin looks.
-            auditUser(savedUser, AdminInviteService.ACTION_CANCELLED,
+            auditUser(savedUser, AuditLogService.ACTION_INVITE_CANCELLED,
                     "The admin invite to this address was cancelled: the address now belongs to a learner account.");
         }
 
@@ -182,7 +181,7 @@ public class AuthService {
         AccountGuards.requireAvailable(user);
 
         RefreshTokenIssue refreshToken = refreshTokenService.issue(user, request.keepSignedIn());
-        AfterCommit.run(() -> loginAttemptLimiter.recordSuccess(email, clientIp));
+        liftSignInPause(user, clientIp);
         return sessionWithAccessToken(user, refreshToken);
     }
 
@@ -193,7 +192,7 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public CurrentUserResponse getCurrentUser(SecurityUserDetails currentUser) {
-        return currentUserResponse(currentAccount.findWithRolesById(currentUser.getUserId()));
+        return currentUserResponse(currentAccount.require(currentUser));
     }
 
     private CurrentUserResponse currentUserResponse(User user) {
@@ -412,7 +411,7 @@ public class AuthService {
         if (!checkedHash.equals(user.getPasswordHash())) {
             checkCurrentPassword(currentPassword, user.getPasswordHash(), limiterKey, clientIp);
         }
-        AfterCommit.run(() -> loginAttemptLimiter.recordSuccess(limiterKey, clientIp));
+        liftSignInPause(user, clientIp);
         return user;
     }
 
@@ -475,7 +474,7 @@ public class AuthService {
 
     private void recordLoginFailure(String email, String clientIp) {
         if (loginAttemptLimiter.recordFailure(email, clientIp)) {
-            // Written at once: a wrong current password rolls its request back, and the lockout must stay.
+            // The lockout survives the rejected request, so its audit must survive rollback too.
             auditLogService.safeRecordInNewTransaction("LOGIN_LOCKOUT", AuditLogService.TARGET_USER,
                     "Login lockout engaged after repeated failed attempts.");
         }

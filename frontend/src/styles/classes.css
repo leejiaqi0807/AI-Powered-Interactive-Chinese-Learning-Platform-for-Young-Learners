@@ -288,16 +288,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 }
 
 /* Public and learner catalogues */
-.class-catalogue-results,
-.student-lesson-content,
-.student-lesson-side {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
 .class-catalogue-results {
+  display: grid;
   gap: var(--space-5);
+  min-width: 0;
 }
 
 .class-catalogue-grid {
@@ -423,15 +417,21 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 }
 
 /* A lesson: the Content card on the left, Activities and the Lesson quiz in the rail. */
-.student-lesson-layout {
+.student-lesson-layout,
+.student-lesson-side {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 34%, 420px);
-  align-items: start;
   gap: var(--grid-gap);
+  min-width: 0;
 }
 
-.student-lesson-side {
-  gap: var(--grid-gap);
+.student-lesson-layout {
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 34%, 420px);
+  align-items: start;
+}
+
+.student-lesson-content {
+  display: grid;
+  gap: var(--space-4);
 }
 
 .student-lesson-block,
@@ -793,15 +793,10 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 }
 
 /* The activity players (flashcards, tracing, matching), and a quiz's review. */
-.class-player,
-.quiz-review {
+.class-player {
   display: grid;
   gap: var(--space-6);
   min-width: 0;
-}
-
-.quiz-review {
-  gap: var(--space-2);
 }
 
 .class-player-row {
@@ -1072,6 +1067,12 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 }
 
 /* A quiz's review: under the result in focus mode and on an earlier attempt's page. */
+.quiz-review {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
 .quiz-review-item-head {
   display: flex;
   flex-wrap: wrap;

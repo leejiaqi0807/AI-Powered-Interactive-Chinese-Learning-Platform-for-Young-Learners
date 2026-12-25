@@ -1,9 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { publicApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
+import { publicSettings } from '@/test/helpers'
 
-const mocks = vi.hoisted(() => ({ platformSettings: vi.fn() }))
+const mocks = vi.hoisted(() => ({ platformSettings: vi.fn<typeof publicApi.platformSettings>() }))
 
 vi.mock('vue-router', async () => (await import('@/test/helpers')).staticPageRouter)
 vi.mock('@/api/services', () => ({ publicApi: { platformSettings: mocks.platformSettings } }))
@@ -21,7 +23,7 @@ async function mountPage(): Promise<ReturnType<typeof mount>> {
 const text = (wrapper: ReturnType<typeof mount>) => wrapper.get('#ai-provider').text()
 
 beforeEach(() => {
-  mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], pronunciationAvailable: true })
+  mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'], pronunciationAvailable: true }))
 })
 
 describe('PrivacyPage', () => {
@@ -68,7 +70,9 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('names a Chat Completions provider and promises only what holds for it', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['deepseek'] })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({ aiProviders: ['deepseek'], pronunciationAvailable: true }),
+    )
 
     const wrapper = await mountPage()
 
@@ -83,7 +87,9 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('names the Claude API, photos included, and makes no OpenAI promise when the server uses Anthropic', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['anthropic'], handwritingProvider: 'anthropic' })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({ aiProviders: ['anthropic'], handwritingProvider: 'anthropic' }),
+    )
 
     const wrapper = await mountPage()
 
@@ -99,7 +105,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('shows recording handling separately while the text and photo service is unavailable', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: [] })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: [], pronunciationAvailable: true }))
 
     const wrapper = await mountPage()
 
@@ -122,7 +128,7 @@ describe('PrivacyPage AI provider paragraph', () => {
     'says what Talk with Xiaomei adds and how to forget it (%s)',
     async (provider) => {
       if (provider === 'unknown') mocks.platformSettings.mockRejectedValue(new Error('offline'))
-      else mocks.platformSettings.mockResolvedValue({ aiProviders: [provider] })
+      else mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: [provider] }))
 
       const wrapper = await mountPage()
 
@@ -139,7 +145,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   it.each([{ aiProviders: [] }, { aiProviders: ['openai'] }])(
     'omits Xiaomei’s notes when her text route is disabled (%j)',
     async ({ aiProviders }) => {
-      mocks.platformSettings.mockResolvedValue({ aiProviders, textConversationAvailable: false })
+      mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders, textConversationAvailable: false }))
 
       const wrapper = await mountPage()
 
@@ -149,14 +155,14 @@ describe('PrivacyPage AI provider paragraph', () => {
 
   it('says a plan goal is sent only while SparkBot writes learning plans', async () => {
     const sentence = 'When your learning plan is built or changed'
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], learningPlanAvailable: true })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'], learningPlanAvailable: true }))
     expect(text(await mountPage())).toContain(sentence)
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], learningPlanAvailable: false })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'], learningPlanAvailable: false }))
     expect(text(await mountPage())).not.toContain(sentence)
   })
 
   it('discloses the live call provider independently of the text service', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'example' })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId: 'example' }))
     const wrapper = await mountPage()
     expect(text(wrapper)).toContain('The AI text and photo service is currently unavailable.')
     expect(text(wrapper)).toContain('Tavus receives the call audio and any recent messages')
@@ -164,10 +170,12 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('names every provider the AI features use as alternatives, where photos go, and each one’s handling', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiProviders: ['anthropic', 'deepseek', 'openai'],
-      handwritingProvider: 'openai',
-    })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({
+        aiProviders: ['anthropic', 'deepseek', 'openai'],
+        handwritingProvider: 'openai',
+      }),
+    )
 
     const wrapper = await mountPage()
 
@@ -197,7 +205,9 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('names no photo while the handwriting check is unavailable, whatever the providers can read', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['anthropic', 'deepseek'], handwritingProvider: null })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({ aiProviders: ['anthropic', 'deepseek'], handwritingProvider: null }),
+    )
 
     const wrapper = await mountPage()
 
@@ -208,7 +218,7 @@ describe('PrivacyPage AI provider paragraph', () => {
   })
 
   it('leaves out the recording paragraph once the server says pronunciation checks are unavailable', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], pronunciationAvailable: false })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'], pronunciationAvailable: false }))
 
     const wrapper = await mountPage()
 

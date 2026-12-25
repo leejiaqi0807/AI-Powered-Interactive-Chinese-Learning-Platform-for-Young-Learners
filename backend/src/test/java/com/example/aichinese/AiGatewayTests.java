@@ -110,7 +110,7 @@ class AiGatewayTests {
         var result = gateway.execute(tutorCall("Hello"));
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.UNAVAILABLE);
-        assertThat(result.userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
+        assertThat(result.userMessage()).isEqualTo(AiExecutionResult.UNAVAILABLE_MESSAGE);
         verify(client, never()).generateText(any(), any());
         verify(limiter, never()).checkProviderCallAllowed(any(), any());
         assertThat(loggedEntry().errorSummary()).contains("disabled");
@@ -262,7 +262,7 @@ class AiGatewayTests {
 
         var failed = gateway.execute(call);
         assertThat(failed.status()).isEqualTo(AiRequestStatus.FAILED);
-        assertThat(failed.userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
+        assertThat(failed.userMessage()).isEqualTo(AiExecutionResult.UNAVAILABLE_MESSAGE);
 
         var withheld = gateway.execute(call);
         assertThat(withheld.status()).isEqualTo(AiRequestStatus.FAILED);
@@ -281,7 +281,7 @@ class AiGatewayTests {
                 .withImage(new AiProviderPrompt.AiImageInput(new byte[] { 1, 2, 3 }, "image/png")));
 
         assertThat(result.status()).isEqualTo(AiRequestStatus.UNAVAILABLE);
-        assertThat(result.userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
+        assertThat(result.userMessage()).isEqualTo(AiExecutionResult.UNAVAILABLE_MESSAGE);
         verifyNoInteractions(limiter, client);
         assertThat(loggedEntry().errorSummary()).contains("image input");
     }
@@ -298,7 +298,7 @@ class AiGatewayTests {
         when(pronunciation.assess(any(), eq(RECORDING), eq("谢谢"))).thenThrow(new IllegalStateException("socket reset"));
         var failed = gateway.assessPronunciation(student, "session-1", "en", "谢谢", RECORDING);
         assertThat(failed.status()).isEqualTo(AiRequestStatus.FAILED);
-        assertThat(failed.message()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
+        assertThat(failed.message()).isEqualTo(AiExecutionResult.UNAVAILABLE_MESSAGE);
         assertThat(loggedEntries(2))
                 .extracting(AiLogService.UsageEntry::errorSummary)
                 .containsExactly(AiGateway.BLOCKED_INPUT_LOG, "Provider request failed or timed out.");
@@ -368,15 +368,16 @@ class AiGatewayTests {
                 .thenReturn(AiProviderResult.success("Here is your story", 2))
                 .thenReturn(AiProviderResult.success("{\"title\":\"A story\"}", 2))
                 .thenReturn(AiProviderResult.failure("Provider response was incomplete.", 2))
+                .thenReturn(AiProviderResult.failure("Provider response text was empty.", 1))
                 .thenReturn(AiProviderResult.failure("Provider answered with HTTP 503.", null));
         var call = AiGateway.AiCall.json(student, "s", AiFeatureKey.STORY_GENERATOR, "en", "Story", json -> null);
 
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < 4; attempt++) {
             var result = gateway.execute(call);
             assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
             assertThat(result.userMessage()).isEqualTo("The AI answer came back incomplete. Please try again.");
         }
-        assertThat(gateway.execute(call).userMessage()).isEqualTo(AiAvailabilityService.FRIENDLY_UNAVAILABLE_MESSAGE);
+        assertThat(gateway.execute(call).userMessage()).isEqualTo(AiExecutionResult.UNAVAILABLE_MESSAGE);
     }
 
     /** Waiting does not help with a question the provider declines: the learner has to word it differently. */
@@ -393,6 +394,24 @@ class AiGatewayTests {
             assertThat(entry.errorSummary()).isEqualTo("Provider response was filtered.");
             assertThat(entry.tokenCount()).isEqualTo(8);
         });
+    }
+
+    @Test
+    void aChatStoppedDuringScreeningUsesNoQuotaAndNeverCallsTheProvider() {
+        when(client.generateText(any(), any())).thenReturn(AiProviderResult.success("Late answer", 2));
+        doAnswer(invocation -> {
+            Thread.currentThread().interrupt();
+            return false;
+        }).when(safetyGuard).blocksAiRequest(any());
+        try {
+            var result = gateway.execute(tutorCall("Hello"));
+            assertThat(result.status()).isEqualTo(AiRequestStatus.FAILED);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        verifyNoInteractions(limiter, client);
+        assertThat(loggedEntry().errorSummary()).isEqualTo("Stopped before the answer arrived.");
     }
 
     /**
@@ -566,7 +585,6 @@ class AiGatewayTests {
                 json -> json.containsKey("reply") ? json : null);
     }
 
-    /** The single usage-log row written by one gateway request. */
     /** What the provider was asked in the only request since the last {@code clearInvocations}. */
     private AiProviderPrompt sentPrompt() {
         ArgumentCaptor<AiProviderPrompt> prompt = ArgumentCaptor.forClass(AiProviderPrompt.class);
@@ -574,6 +592,7 @@ class AiGatewayTests {
         return prompt.getValue();
     }
 
+    /** The single usage-log row written by one gateway request. */
     private AiLogService.UsageEntry loggedEntry() {
         return loggedEntries(1).getFirst();
     }

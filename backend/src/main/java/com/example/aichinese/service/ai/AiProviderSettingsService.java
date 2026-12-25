@@ -1,5 +1,7 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiProviderResult.EMPTY_REPLY_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.PROVIDER_FAILED_ERROR;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -9,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -34,7 +35,7 @@ import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.DatabaseHealthProbe;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.AfterCommit;
-import com.example.aichinese.util.TextUtils;
+import com.example.aichinese.util.AiInputSanitizer;
 
 import lombok.RequiredArgsConstructor;
 
@@ -163,8 +164,8 @@ public class AiProviderSettingsService {
         row.setUpdatedByUser(editor);
         configs.saveAndFlush(row);
         AfterCommit.run(healthProbe::expire);
-        auditLogService.record(admin, UPDATE_ACTION,
-                new AuditLogService.AuditTarget(TARGET_TYPE, null, feature.name()), describe(feature, wanted));
+        auditLogService.record(editor, UPDATE_ACTION,
+                new AuditLogService.AuditTarget(TARGET_TYPE, null, feature.name()), null, describe(feature, wanted));
         return overview();
     }
 
@@ -223,8 +224,8 @@ public class AiProviderSettingsService {
             configs.saveAllAndFlush(changed);
             AfterCommit.run(healthProbe::expire);
             String names = changed.stream().map(row -> row.getFeature().name()).collect(Collectors.joining(", "));
-            auditLogService.record(admin, APPLY_ALL_ACTION,
-                    new AuditLogService.AuditTarget(TARGET_TYPE, null, from.name()),
+            auditLogService.record(editor, APPLY_ALL_ACTION,
+                    new AuditLogService.AuditTarget(TARGET_TYPE, null, from.name()), null,
                     "Admin used the " + from.name() + " AI provider settings (" + source.getProvider() + ") for "
                             + names + ".");
         }
@@ -254,24 +255,27 @@ public class AiProviderSettingsService {
         if (!route.available()) {
             return new AdminAiProvidersDto.TestResponse(false, problemMessage(route.problem()), null);
         }
+        // Resolving the provider can take time. Recheck the session before starting a billable request.
+        currentAccount.require(admin);
         AiProviderResult result;
         try {
             result = providerClient.generateText(route.text(), new AiProviderPrompt("CONNECTION_TEST",
                     "This is a connection test from the MandarinSpark admin page. " + TEST_PROMPT,
                     TEST_PROMPT, false, List.of(), null));
         } catch (RuntimeException failure) {
-            result = AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR);
+            result = AiProviderResult.failure(PROVIDER_FAILED_ERROR);
         }
-        if (result.success()) {
+        if (result.success() && AiInputSanitizer.sanitizeUnbounded(result.text()) != null) {
             return new AdminAiProvidersDto.TestResponse(true, TEST_ANSWERED_MESSAGE, null);
         }
-        return new AdminAiProvidersDto.TestResponse(false, TEST_NO_ANSWER_MESSAGE, safeSummary(result));
+        String detail = result.success() ? EMPTY_REPLY_ERROR : safeSummary(result);
+        return new AdminAiProvidersDto.TestResponse(false, TEST_NO_ANSWER_MESSAGE, detail);
     }
 
     /** The provider clients' summaries are fixed sentences (an HTTP status at most); anything else is generic. */
     private static String safeSummary(AiProviderResult result) {
         String summary = result.errorSummary();
-        return summary == null || summary.length() > MAX_TEST_SUMMARY_LENGTH ? AiGateway.PROVIDER_FAILED_ERROR : summary;
+        return summary == null || summary.length() > MAX_TEST_SUMMARY_LENGTH ? PROVIDER_FAILED_ERROR : summary;
     }
 
     /** The fixed sentence "Test connection" shows for an unavailable feature. */
@@ -389,27 +393,22 @@ public class AiProviderSettingsService {
      */
     private Wanted validate(AiFeature feature, AdminAiProvidersDto.UpdateRequest request, AiFeatureConfig row,
             Errors errors) {
-        String provider = TextUtils.trimToNull(request.provider());
-        String apiBaseUrl = TextUtils.trimToNull(request.apiBaseUrl());
-        String modelName = TextUtils.trimToNull(request.modelName());
-        String effort = TextUtils.trimToNull(request.effort());
-        String apiKey = TextUtils.trimToNull(request.apiKey());
-        String secretId = TextUtils.trimToNull(request.secretId());
-        String secretKey = TextUtils.trimToNull(request.secretKey());
-        String appId = TextUtils.trimToNull(request.appId());
-        String deploymentId = TextUtils.trimToNull(request.deploymentId());
-
         AiFeature.Kind kind = feature.kind();
-        boolean text = kind.textProvider();
-        errors.unlessNull(!text, "provider", provider);
-        errors.unlessNull(!text, "apiBaseUrl", apiBaseUrl);
-        errors.unlessNull(!text, "modelName", modelName);
-        errors.unlessNull(!text, "effort", effort);
-        errors.unlessNull(!text, "apiKey", apiKey);
-        errors.unlessNull(kind != AiFeature.Kind.SPEECH, "secretId", secretId);
-        errors.unlessNull(kind != AiFeature.Kind.SPEECH, "secretKey", secretKey);
-        errors.unlessNull(kind != AiFeature.Kind.SPEECH, "appId", appId);
-        errors.unlessNull(kind != AiFeature.Kind.VIDEO, "deploymentId", deploymentId);
+        if (!kind.textProvider()) {
+            errors.rejectIfPresent("provider", request.provider());
+            errors.rejectIfPresent("apiBaseUrl", request.apiBaseUrl());
+            errors.rejectIfPresent("modelName", request.modelName());
+            errors.rejectIfPresent("effort", request.effort());
+            errors.rejectIfPresent("apiKey", request.apiKey());
+        }
+        if (kind != AiFeature.Kind.SPEECH) {
+            errors.rejectIfPresent("secretId", request.secretId());
+            errors.rejectIfPresent("secretKey", request.secretKey());
+            errors.rejectIfPresent("appId", request.appId());
+        }
+        if (kind != AiFeature.Kind.VIDEO) {
+            errors.rejectIfPresent("deploymentId", request.deploymentId());
+        }
         if (request.source() == null) {
             errors.add("source", "Choose where this feature's settings come from.");
         }
@@ -418,9 +417,9 @@ public class AiProviderSettingsService {
             return Wanted.keeping(request.source(), row);
         }
         return switch (kind) {
-            case TEXT, IMAGE -> validateText(kind, provider, apiBaseUrl, modelName, effort, apiKey, row, errors);
-            case SPEECH -> validateSpeech(secretId, secretKey, appId, errors);
-            case VIDEO -> validateVideo(deploymentId, errors);
+            case TEXT, IMAGE -> validateText(kind, request, row, errors);
+            case SPEECH -> validateSpeech(request.secretId(), request.secretKey(), request.appId(), errors);
+            case VIDEO -> validateVideo(request.deploymentId(), errors);
         };
     }
 
@@ -446,9 +445,9 @@ public class AiProviderSettingsService {
         }
     }
 
-    private Wanted validateText(AiFeature.Kind kind, String rawProvider, String rawUrl, String modelName,
-            String rawEffort, String apiKey, AiFeatureConfig row, Errors errors) {
-        String provider = rawProvider == null ? null : rawProvider.toLowerCase(Locale.ROOT);
+    private Wanted validateText(AiFeature.Kind kind, AdminAiProvidersDto.UpdateRequest request,
+            AiFeatureConfig row, Errors errors) {
+        String provider = request.provider();
         if (provider == null) {
             errors.add("provider", "Choose an AI provider.");
         } else if (!AiProperties.SUPPORTED_PROVIDERS.contains(provider)) {
@@ -458,6 +457,7 @@ public class AiProviderSettingsService {
             errors.add("provider", "Handwriting checks need OpenAI or Anthropic, which can read images.");
         }
 
+        String rawUrl = request.apiBaseUrl();
         String apiBaseUrl = null;
         if (rawUrl != null && rawUrl.length() > MAX_BASE_URL_LENGTH) {
             errors.add("apiBaseUrl", "Enter an API base URL of up to 500 characters.");
@@ -473,19 +473,21 @@ public class AiProviderSettingsService {
             errors.add("apiBaseUrl", "Enter the API base URL of the OpenAI-compatible provider.");
         }
 
+        String modelName = request.modelName();
         if (modelName != null && (modelName.length() > MAX_MODEL_LENGTH || !AiProperties.isPrintableToken(modelName))) {
             errors.add("modelName", "Enter a model name of up to 120 characters without spaces.");
         } else if (modelName == null && provider != null && AiProperties.defaultModel(provider) == null) {
             errors.add("modelName", "Enter the model name for this provider.");
         }
 
-        String effort = rawEffort == null ? null : rawEffort.toLowerCase(Locale.ROOT);
+        String effort = request.effort();
         if (effort != null && provider != null && !AiProperties.ANTHROPIC.equals(provider)) {
             errors.add("effort", "Effort applies to Anthropic models only. Leave it empty.");
         } else if (effort != null && !AiProperties.EFFORT_LEVELS.contains(effort)) {
             errors.add("effort", "Choose low, medium, high, xhigh or max, or leave effort empty.");
         }
 
+        String apiKey = request.apiKey();
         if (apiKey != null && !AiProperties.isValidSecret(apiKey)) {
             errors.add("apiKey", "Enter an API key of up to 400 printable characters without spaces.");
         }
@@ -528,8 +530,8 @@ public class AiProviderSettingsService {
         }
 
         /** A field of another kind of feature must be empty. */
-        void unlessNull(boolean foreign, String field, String value) {
-            if (foreign && value != null) {
+        void rejectIfPresent(String field, String value) {
+            if (value != null) {
                 add(field, NOT_FOR_THIS_FEATURE);
             }
         }

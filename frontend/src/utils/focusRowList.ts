@@ -9,7 +9,7 @@ function ownFirst(row: HTMLElement, selector: string): HTMLElement | null {
 }
 
 const ROW_TEXT_INPUT_SELECTOR =
-  'input:not(:disabled):not([type="radio"]):not([type="checkbox"]):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled)'
+  ':is(input, textarea, select):not(:disabled, [type="radio"], [type="checkbox"], [type="hidden"])'
 
 function firstRowInput(row: HTMLElement): HTMLElement | null {
   return ownFirst(row, ROW_TEXT_INPUT_SELECTOR) ?? ownFirst(row, 'input:not(:disabled):not([type="hidden"])')

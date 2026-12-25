@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { NEW_STUDENT_PASSWORD } from './accounts'
-import { CONFLICT, CONNECTION_RESET, expect, registerStudent, submitSignIn, test } from './support'
+import { CONFLICT, CONNECTION_RESET, expect, loseNextReply, registerStudent, submitSignIn, test } from './support'
 
 test.use({ actionTimeout: 9000 })
 
@@ -128,18 +128,7 @@ test('registration, password change and account closure remain recoverable when 
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
   const recorded: string[] = []
-  async function interrupt(path: string) {
-    await page.route(
-      '**/api/v1/' + path,
-      async (route) => {
-        const response = await route.fetch()
-        expect(response.ok()).toBe(true)
-        recorded.push(path)
-        await route.abort('connectionreset')
-      },
-      { times: 1 },
-    )
-  }
+  const interrupt = (path: string) => loseNextReply(page, '**/api/v1/' + path, () => recorded.push(path))
   const name = 'Account recovery learner'
   await interrupt('auth/register/student')
   const email = await registerStudent(page, name, 'account-receipt')

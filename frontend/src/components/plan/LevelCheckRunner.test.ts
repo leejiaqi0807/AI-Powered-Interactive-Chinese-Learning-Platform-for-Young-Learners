@@ -1,11 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { levelCheckApi } from '@/api/learn'
 import { checkChoice, deferred } from '@/test/helpers'
 import { checkDone, checkStep } from '@/test/planFixtures'
-import type { LevelCheckResult, LevelCheckStep } from '@/types/learn'
+import type { LevelCheckStep } from '@/types/learn'
 
-const api = vi.hoisted(() => ({ next: vi.fn() }))
+const api = vi.hoisted(() => ({ next: vi.fn<typeof levelCheckApi.next>() }))
 
 vi.mock('@/api/learn', () => ({ levelCheckApi: { next: api.next } }))
 
@@ -250,10 +251,9 @@ describe('LevelCheckRunner', () => {
     await wrapper.get('[data-testid="continue"]').trigger('click')
     await flushPromises()
 
-    const [answers, result, runToken] = wrapper.emitted('finished')![0] as [unknown, LevelCheckResult, string]
-    expect(answers).toEqual([{ questionId: 1, optionId: 12 }])
-    expect(result).toMatchObject({ level: 'BEGINNER_1' })
-    expect(runToken).toBe('signed-result')
+    expect(wrapper.emitted('finished')).toEqual([
+      [[{ questionId: 1, optionId: 12 }], expect.objectContaining({ level: 'BEGINNER_1' }), 'signed-result'],
+    ])
   })
 
   it('forwards the server-signed runToken across steps and into finished', async () => {
@@ -267,7 +267,7 @@ describe('LevelCheckRunner', () => {
     await wrapper.get('[data-testid="continue"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.emitted('finished')![0]![2]).toBe('v1.done.sig')
+    expect(wrapper.emitted('finished')?.[0]?.[2]).toBe('v1.done.sig')
   })
 
   it('keeps the learner’s new focus when an expired check offers a restart', async () => {

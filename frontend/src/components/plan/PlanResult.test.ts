@@ -1,11 +1,15 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { xpApi } from '@/api/learn'
 import { i18n } from '@/plugins/i18n'
 import { learningPlan, planStep } from '@/test/planFixtures'
 import type { LearningPlan } from '@/types/plan'
 
-const xp = vi.hoisted(() => ({ dailyGoal: vi.fn(), setDailyGoal: vi.fn() }))
+const xp = vi.hoisted(() => ({
+  dailyGoal: vi.fn<typeof xpApi.dailyGoal>(),
+  setDailyGoal: vi.fn<typeof xpApi.setDailyGoal>(),
+}))
 vi.mock('@/api/learn', () => ({ xpApi: xp }))
 
 import PlanResult from './PlanResult.vue'
@@ -255,6 +259,29 @@ describe('PlanResult', () => {
       }),
     )
     expect(wrapper.get('[data-testid="plan-result-skipped"]').text()).toContain('No lessons currently in this plan')
+  })
+
+  it('only recommends remaining units and classes when a draft is reopened', async () => {
+    const plan = learningPlan()
+    const withdrawn = planStep({ status: 'UNAVAILABLE', nextLesson: null })
+    const finished = planStep({ position: 2, title: 'Numbers', status: 'DONE', nextLesson: null })
+    const course = planStep({ position: 4, kind: 'CLASS', status: 'DONE', joined: false, nextLesson: null })
+    const remaining = planStep({ position: 3, title: 'Food and drink', status: 'NEXT' })
+    const draft = {
+      ...plan,
+      level: { ...plan.level, knownSkills: [] },
+      milestone: { date: '2026-06-01', text: null, stepPositions: [1, 2, 3] },
+      steps: [withdrawn, finished, remaining, course],
+    }
+    const wrapper = mountResult(draft)
+    expect(wrapper.findAll('[data-testid="plan-result-known"] li').map((item) => item.text())).toEqual([
+      'Food and drink',
+    ])
+    expect(wrapper.get('.plan-result-quote').text()).toBe('First milestone by Mon 1 Jun: Food and drink.')
+    expect(wrapper.get('.plan-result-week-meta').text()).toBe('Learn lessons')
+
+    await wrapper.setProps({ plan: { ...draft, milestone: null, steps: [withdrawn, finished] } })
+    expect(wrapper.find('[data-testid="plan-result-known"]').exists()).toBe(false)
   })
 
   it('sets the daily goal in place in the typical week, with what it means in lessons (S1.09)', async () => {

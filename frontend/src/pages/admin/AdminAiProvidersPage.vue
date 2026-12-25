@@ -79,7 +79,7 @@
       :busy="applying"
       :error="applyError"
       @cancel="closeApplyAll"
-      @confirm="applyAll"
+      @confirm="trackSave(applyAll())"
     />
     <ConfirmDialog v-bind="leaveDialog" :message="t('adminAi.providers.leaveMessage')" />
     <AppToast :message="toast" />
@@ -100,13 +100,13 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages, adminAiProviderLabel } from '@/plugins/adminAiMessages'
 import type { AdminAiFeatureConfig, AdminAiProviders, AiProviderFeature } from '@/types/ai'
-import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -129,7 +129,7 @@ const GROUPS = [
 const { t } = useLocalMessages({ adminAi: adminAiMessages })
 const baseId = useId()
 const { toast, showToast } = useToast()
-const { guardRequest } = useStaleGuard()
+const { captureSession } = useStaleGuard()
 
 const resource = useResource(adminAiApi.providers)
 const providers = resource.data
@@ -153,8 +153,6 @@ async function reloadProviders(onLoaded?: () => void): Promise<void> {
  */
 function saved(updated: AdminAiProviders, message: string): void {
   showToast(message)
-  // The sidebar says whether the AI answers, here and in other tabs.
-  notifyProgressChanged()
   retryLoad.value = undefined
   resource.replace({
     ...updated,
@@ -230,22 +228,25 @@ function closeApplyAll(): void {
   if (!applying.value) applyFrom.value = null
 }
 
-async function applyAll(): Promise<void> {
+async function applyAll(): Promise<boolean> {
   const from = applyFrom.value
-  if (!from || applying.value) return
-  const isStale = guardRequest()
+  if (!from || applying.value) return false
+  const { session, isStale } = captureSession()
   applying.value = true
   applyFailure.value = null
   try {
     const updated = await adminAiApi.applyProviderToAll(from.feature, from.revision, from.targets)
-    if (isStale()) return
+    notifyDataChanged('progress', session, { current: !isStale() })
+    if (isStale()) return false
     const copied = updated.features.some(
       ({ feature, revision }) => from.targets[feature] !== undefined && from.targets[feature] !== revision,
     )
     saved(updated, t(copied ? 'adminAi.providers.applyAllDone' : 'adminAi.providers.applyAllNothing'))
     applyFrom.value = null
+    return true
   } catch (reason) {
-    if (isStale()) return
+    if (isWriteOutcomeUnknown(reason)) notifyDataChanged('progress', session, { current: !isStale() })
+    if (isStale()) return false
     if (apiErrorStatus(reason) === 409) {
       // A source or target changed. Reload the cards and preserve any unsaved drafts.
       applyFrom.value = null
@@ -254,6 +255,7 @@ async function applyAll(): Promise<void> {
     } else {
       applyFailure.value = { reason }
     }
+    return false
   } finally {
     if (!isStale()) applying.value = false
   }

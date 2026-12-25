@@ -213,8 +213,10 @@ const { error: noticeError, validate: validateNotice } = useFieldCheck(toRef(for
   text.trim() ? null : t('adminAi.noticeRequired'),
 )
 
+const update = versionedSave<AdminAiSettings, AdminAiSettingsUpdate>(adminAiApi.settings, holdsFields)
 watch(settings, (value) => {
   if (!value) return
+  update.reset()
   // A hint save can supersede the audit entry of an overlapping GET or PUT.
   if (hintsChanged) void history.reload()
   else history.replace(value)
@@ -255,8 +257,6 @@ function save(): void {
   }
   void trackSave(saveSettings(original.revision))
 }
-
-const update = versionedSave<AdminAiSettings, AdminAiSettingsUpdate>(adminAiApi.settings, holdsFields)
 
 async function saveSettings(revision: string): Promise<boolean> {
   const isStale = guardRequest()

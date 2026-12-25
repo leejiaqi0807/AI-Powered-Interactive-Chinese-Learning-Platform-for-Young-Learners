@@ -1,11 +1,13 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { publicApi } from '@/api/services'
 import { aiSafetyMessages } from '@/plugins/aiSafetyMessages'
 import { i18n } from '@/plugins/i18n'
+import { publicSettings } from '@/test/helpers'
 
 const mocks = vi.hoisted(() => ({
-  platformSettings: vi.fn(),
+  platformSettings: vi.fn<typeof publicApi.platformSettings>(),
 }))
 
 vi.mock('vue-router', async () => (await import('@/test/helpers')).staticPageRouter)
@@ -35,7 +37,7 @@ const OPENAI_ONLY = /OpenAI|store=false/
 describe('ResponsibleAiPage (FRPUB02)', () => {
   beforeEach(() => {
     mocks.platformSettings.mockReset()
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'] })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'] }))
   })
 
   it('has the seven sections of the guidance in the rail', async () => {
@@ -88,7 +90,7 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
   it.each([['openai'], [null]])(
     'separates browser calls from server requests with text provider %s',
     async (provider) => {
-      mocks.platformSettings.mockResolvedValue({
+      vi.mocked(mocks.platformSettings, { partial: true }).mockResolvedValue({
         aiProviders: provider ? [provider] : undefined,
         liveVideoDeploymentId: 'example',
       })
@@ -100,23 +102,25 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
   )
 
   it('describes live call data in the public guidance when the server names a live video deployment', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'example' })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId: 'example' }))
     const wrapper = await mountPage()
     expect(dataSectionText(wrapper)).toContain('The AI text and photo service is currently unavailable.')
     expect(dataSectionText(wrapper)).toContain('Tavus receives the call audio and any recent messages')
     // The word list only sees what passes our server.
     const safety = (page: VueWrapper) => page.get('#responsible-ai-safety').text()
     expect(safety(wrapper)).toContain('this list does not screen them')
-    mocks.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: null })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId: null }))
     expect(safety(await mountPage())).not.toContain('Live calls')
   })
 
   it('keeps video separate from memory when only other AI features can use text', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiProviders: ['deepseek'],
-      textConversationAvailable: false,
-      liveVideoDeploymentId: 'example',
-    })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({
+        aiProviders: ['deepseek'],
+        textConversationAvailable: false,
+        liveVideoDeploymentId: 'example',
+      }),
+    )
     const text = dataSectionText(await mountPage())
     expect(text).toContain('DeepSeek')
     expect(text).toContain('Tavus')
@@ -125,18 +129,22 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
 
   it('quotes the AI notice an admin set, and the default notice in the reader’s language', async () => {
     const notice = (wrapper: VueWrapper) => wrapper.get('#responsible-ai-limits .legal-note').text()
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: ' Check AI answers with care. ',
-      aiProviders: [],
-    })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({
+        aiDisclaimerText: ' Check AI answers with care. ',
+        aiProviders: [],
+      }),
+    )
     const adminWording = await mountPage()
     expect(notice(adminWording)).toBe('Shown in the AI Helper: Check AI answers with care.')
 
     // The server stores and sends the platform default in English.
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: aiSafetyMessages.en.disclaimer,
-      aiProviders: [],
-    })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({
+        aiDisclaimerText: aiSafetyMessages.en.disclaimer,
+        aiProviders: [],
+      }),
+    )
     const defaultWording = await mountPage()
     i18n.global.locale.value = 'ms'
     await flushPromises()
@@ -150,11 +158,14 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   })
 
   it('says what is sent (with the earlier messages of the chat), then the OpenAI handling', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiDisclaimerText: 'Admin wording.',
-      aiProviders: ['openai'],
-      handwritingProvider: 'openai',
-    })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({
+        aiDisclaimerText: 'Admin wording.',
+        aiProviders: ['openai'],
+        handwritingProvider: 'openai',
+        pronunciationAvailable: true,
+      }),
+    )
 
     const wrapper = await mountPage()
 
@@ -171,7 +182,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   it.each([['openai'], ['deepseek']])(
     'says that Talk with Xiaomei also sends the plan goal and the notes she remembers (%s)',
     async (provider) => {
-      mocks.platformSettings.mockResolvedValue({ aiProviders: [provider] })
+      mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: [provider] }))
 
       const wrapper = await mountPage()
 
@@ -187,7 +198,9 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   )
 
   it('names the Claude API, photos included, when the server uses Anthropic', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['anthropic'], handwritingProvider: 'anthropic' })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({ aiProviders: ['anthropic'], handwritingProvider: 'anthropic' }),
+    )
 
     const wrapper = await mountPage()
 
@@ -200,7 +213,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   })
 
   it('names photos only while the handwriting check works, even with a provider that reads them', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['anthropic'], handwritingProvider: null })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['anthropic'], handwritingProvider: null }))
 
     const text = dataSectionText(await mountPage())
     expect(text).toContain('The request uses the text you submit, plus relevant context')
@@ -208,10 +221,12 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   })
 
   it('names every provider the AI features use as alternatives, where photos go, then the handling of each', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiProviders: ['anthropic', 'deepseek'],
-      handwritingProvider: 'anthropic',
-    })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({
+        aiProviders: ['anthropic', 'deepseek'],
+        handwritingProvider: 'anthropic',
+      }),
+    )
 
     const wrapper = await mountPage()
 
@@ -248,7 +263,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
       'How long an OpenAI-compatible AI service keeps',
     ],
   ])('makes no OpenAI promise for the %s provider, which only receives text', async (provider, target, terms) => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: [provider] })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: [provider], pronunciationAvailable: true }))
 
     const wrapper = await mountPage()
 
@@ -263,7 +278,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   })
 
   it('distinguishes the text and photo outage from recording handling', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: [] })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ pronunciationAvailable: true }))
 
     const wrapper = await mountPage()
 

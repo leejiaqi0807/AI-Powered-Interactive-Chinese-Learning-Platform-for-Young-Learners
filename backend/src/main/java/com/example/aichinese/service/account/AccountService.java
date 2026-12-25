@@ -24,7 +24,7 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public AccountSettingsResponse settings(SecurityUserDetails currentUser) {
-        User user = currentAccount.findWithRolesById(currentUser.getUserId());
+        User user = currentAccount.require(currentUser);
         RoleName role = user.requirePrimaryRole();
         return new AccountSettingsResponse(
                 user.getDisplayName(),

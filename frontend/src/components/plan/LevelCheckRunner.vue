@@ -102,6 +102,8 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ plan: planSetupMessages, learn: learnSharedMessages })
 
 const answers = shallowRef<LevelCheckAnswer[]>([])
+// The first answer is already at risk while the progress bar still shows question one.
+defineExpose({ hasAnswers: computed(() => answers.value.length > 0) })
 const audioFailed = ref(false)
 const current = shallowRef<LevelCheckStep | null>(null)
 const after = shallowRef<LevelCheckStep | null>(null)
@@ -192,6 +194,7 @@ function show(step: LevelCheckStep): void {
 
 function restart(): void {
   if (pending.value) return
+  answers.value = []
   current.value = after.value = null
   choice.value = null
   void request([])

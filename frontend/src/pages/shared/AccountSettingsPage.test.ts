@@ -1,29 +1,40 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
-import { routerKey, type NavigationGuard, type Router } from 'vue-router'
+import { NavigationFailureType, routerKey } from 'vue-router'
 
+import type { hintApi as learnHintApi, xpApi as learnXpApi } from '@/api/learn'
+import type { accountOpsApi as accountApi } from '@/api/ops'
 import type { AccountSettingsResponse } from '@/types/ops'
-import type { UserRole } from '@/types/api'
+import type { CurrentUserResponse, UserRole } from '@/types/api'
 import { getAuthSessionVersion, setAccessToken } from '@/api/http'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, buttonNamed, deferred, routerLinkStub } from '@/test/helpers'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
+import { storageKeys } from '@/utils/storage'
 import { hintSettings } from '@/test/learnFixtures'
+import { testRouter } from '@/test/routes'
 
 const accountOpsApi = vi.hoisted(() => ({
-  settings: vi.fn(),
-  session: vi.fn(),
-  updateProfile: vi.fn(),
-  updatePreferences: vi.fn(),
-  requestEmailChange: vi.fn(),
-  resendEmailChange: vi.fn(),
-  cancelEmailChange: vi.fn(),
-  changePassword: vi.fn(),
-  deleteAccount: vi.fn(),
+  settings: vi.fn<typeof accountApi.settings>(),
+  session: vi.fn<typeof accountApi.session>(),
+  updateProfile: vi.fn<typeof accountApi.updateProfile>(),
+  updatePreferences: vi.fn<typeof accountApi.updatePreferences>(),
+  requestEmailChange: vi.fn<typeof accountApi.requestEmailChange>(),
+  resendEmailChange: vi.fn<typeof accountApi.resendEmailChange>(),
+  cancelEmailChange: vi.fn<typeof accountApi.cancelEmailChange>(),
+  changePassword: vi.fn<typeof accountApi.changePassword>(),
+  deleteAccount: vi.fn<typeof accountApi.deleteAccount>(),
 }))
-const xpApi = vi.hoisted(() => ({ dailyGoal: vi.fn(), setDailyGoal: vi.fn() }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn(), setMode: vi.fn() }))
+const xpApi = vi.hoisted(() => ({
+  dailyGoal: vi.fn<typeof learnXpApi.dailyGoal>(),
+  setDailyGoal: vi.fn<typeof learnXpApi.setDailyGoal>(),
+}))
+const hintApi = vi.hoisted(() => ({
+  settings: vi.fn<typeof learnHintApi.settings>(),
+  setMode: vi.fn<typeof learnHintApi.setMode>(),
+}))
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 const currentRoute = vi.hoisted(() => ({ value: { meta: {} } as { name?: string; meta: { roles?: UserRole[] } } }))
 
@@ -58,6 +69,10 @@ import AccountSettingsPage from './AccountSettingsPage.vue'
 const CHROME_ON_WINDOWS =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
 
+function profile(fullName: string): CurrentUserResponse {
+  return { id: 1, fullName, email: 'amira.hassan@example.com', roles: ['STUDENT'] }
+}
+
 function settings(overrides: Partial<AccountSettingsResponse> = {}): AccountSettingsResponse {
   return {
     fullName: 'Amira Hassan',
@@ -79,7 +94,16 @@ async function mountPage(attachTo?: HTMLElement, provide = {}) {
   return wrapper
 }
 
-async function submitPasswordChange(wrapper: Awaited<ReturnType<typeof mountPage>>): Promise<void> {
+type AccountPage = Awaited<ReturnType<typeof mountPage>>
+
+async function submitEmailChange(wrapper: AccountPage): Promise<void> {
+  await wrapper.get('[data-testid="account-change-email"]').trigger('click')
+  await wrapper.get('#account-new-email').setValue('new@example.com')
+  await wrapper.get('#account-email-password').setValue('Password123!')
+  await wrapper.get('#account-email-form').trigger('submit')
+}
+
+async function submitPasswordChange(wrapper: AccountPage): Promise<void> {
   await wrapper.get('#account-currentPassword').setValue('OldPassword1!')
   await wrapper.get('#account-newPassword').setValue('NewPassword1!')
   await wrapper.get('#account-confirmPassword').setValue('NewPassword1!')
@@ -109,7 +133,7 @@ describe('AccountSettingsPage', () => {
     auth.logout.mockResolvedValue(true)
     auth.roles = ['STUDENT']
     accountOpsApi.settings.mockResolvedValue(settings())
-    accountOpsApi.updateProfile.mockResolvedValue({ id: 1, fullName: 'Amira H.' })
+    accountOpsApi.updateProfile.mockResolvedValue(profile('Amira H.'))
     accountOpsApi.updatePreferences.mockImplementation(async (change: object) => ({
       ...settings().notifications,
       ...change,
@@ -398,10 +422,7 @@ describe('AccountSettingsPage', () => {
     const wrapper = await mountPage()
     accountOpsApi.requestEmailChange.mockRejectedValueOnce({ request: {} })
     accountOpsApi.settings.mockResolvedValueOnce(settings({ pendingEmail: 'new@example.com' }))
-    await wrapper.get('[data-testid="account-change-email"]').trigger('click')
-    await wrapper.get('#account-new-email').setValue('new@example.com')
-    await wrapper.get('#account-email-password').setValue('Password123!')
-    await wrapper.get('#account-email-form').trigger('submit')
+    await submitEmailChange(wrapper)
     await flushPromises()
 
     expect(wrapper.get('[data-testid="account-email-pending"]').text()).toContain('new@example.com')
@@ -413,10 +434,7 @@ describe('AccountSettingsPage', () => {
     accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'new@example.com' }))
     accountOpsApi.requestEmailChange.mockRejectedValueOnce({ request: {} })
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="account-change-email"]').trigger('click')
-    await wrapper.get('#account-new-email').setValue('new@example.com')
-    await wrapper.get('#account-email-password').setValue('Password123!')
-    await wrapper.get('#account-email-form').trigger('submit')
+    await submitEmailChange(wrapper)
     await flushPromises()
     expect(wrapper.get('#account-email-error').text()).toContain('couldn’t confirm the request')
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
@@ -448,6 +466,24 @@ describe('AccountSettingsPage', () => {
     },
   )
 
+  it.each([
+    [SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED, 'account-new-email'],
+    [SERVER_MESSAGE.WRONG_CURRENT_PASSWORD, 'account-email-password'],
+    ['Request cannot be processed.', null],
+  ] as const)('associates an email change refusal with only the relevant field (%s)', async (reason, target) => {
+    const wrapper = await mountPage()
+    accountOpsApi.requestEmailChange.mockRejectedValueOnce(apiStatusError(400, reason))
+    await submitEmailChange(wrapper)
+    await flushPromises()
+    expect(wrapper.get('#account-email-error').text()).toContain(reason)
+    for (const id of ['account-new-email', 'account-email-password']) {
+      const field = wrapper.get('#' + id)
+      expect(field.attributes('aria-invalid')).toBe(String(id === target))
+      expect(field.attributes('aria-describedby')).toBe(id === target ? 'account-email-error' : undefined)
+    }
+    expect(accountOpsApi.settings).toHaveBeenCalledOnce()
+  })
+
   it('keeps the refused password associated with its translated email change error', async () => {
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="account-change-email"]').trigger('click')
@@ -477,6 +513,26 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get<HTMLInputElement>('#account-name').element.value).toBe('Unsaved name')
     expect(accountOpsApi.cancelEmailChange).toHaveBeenCalledOnce()
   })
+
+  it.each([true, false])(
+    'settles an unconfirmed cancellation after leaving for its own session (switched: %s)',
+    async (switched) => {
+      const read = deferred<AccountSettingsResponse>()
+      accountOpsApi.settings
+        .mockResolvedValueOnce(settings({ pendingEmail: 'new@example.test' }))
+        .mockReturnValueOnce(read.promise)
+      const wrapper = await mountPage()
+      accountOpsApi.cancelEmailChange.mockRejectedValueOnce(new Error('Lost receipt'))
+      await wrapper.get('[data-testid="account-email-cancel"]').trigger('click')
+      await flushPromises()
+      expect(accountOpsApi.settings).toHaveBeenCalledTimes(2)
+      wrapper.unmount()
+      if (switched) setAccessToken('other-session')
+      read.resolve(settings())
+      await flushPromises()
+      expect(auth.setEmailChangePending).toHaveBeenLastCalledWith(switched)
+    },
+  )
 
   it('suggests checking the newest email when a resend is unconfirmed', async () => {
     accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'new@example.com' }))
@@ -705,7 +761,7 @@ describe('AccountSettingsPage', () => {
   })
 
   it('waits for a profile save to finish before changing the password', async () => {
-    const save = deferred<{ id: number; fullName: string }>()
+    const save = deferred<CurrentUserResponse>()
     accountOpsApi.updateProfile.mockReturnValueOnce(save.promise)
     const wrapper = await mountPage()
     await wrapper.get('#account-name').setValue('New name')
@@ -713,7 +769,7 @@ describe('AccountSettingsPage', () => {
     await submitPasswordChange(wrapper)
     expect(accountOpsApi.changePassword).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="account-change-password"]').attributes('disabled')).toBeDefined()
-    save.resolve({ id: 1, fullName: 'New name' })
+    save.resolve(profile('New name'))
     await flushPromises()
     expect(wrapper.get('[data-testid="account-change-password"]').attributes('disabled')).toBeUndefined()
   })
@@ -854,13 +910,13 @@ describe('AccountSettingsPage', () => {
   })
 
   it('does not apply or announce a profile save after another session starts', async () => {
-    const save = deferred<{ id: number; fullName: string }>()
+    const save = deferred<CurrentUserResponse>()
     accountOpsApi.updateProfile.mockReturnValueOnce(save.promise)
     const wrapper = await mountPage()
     await wrapper.get('#account-name').setValue('Old profile')
     await wrapper.get('#account-profile-form').trigger('submit')
     setAccessToken('another-session')
-    save.resolve({ id: 1, fullName: 'Old profile' })
+    save.resolve(profile('Old profile'))
     await flushPromises()
     expect(auth.applySavedName).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
@@ -868,6 +924,7 @@ describe('AccountSettingsPage', () => {
 
   it('rotates the access token when a password change finishes after leaving the page', async () => {
     const response = deferred<{ token: string }>()
+    accountOpsApi.settings.mockResolvedValueOnce(settings({ pendingEmail: 'new@example.test' }))
     accountOpsApi.changePassword.mockReturnValueOnce(response.promise)
     const wrapper = await mountPage()
     const version = getAuthSessionVersion()
@@ -876,6 +933,7 @@ describe('AccountSettingsPage', () => {
     response.resolve({ token: 'password-token' })
     await flushPromises()
     expect(auth.replaceAccessToken).toHaveBeenCalledWith('password-token', version)
+    expect(auth.setEmailChangePending).toHaveBeenLastCalledWith(false)
   })
 
   it('ignores a stale password change response after another session starts', async () => {
@@ -910,11 +968,11 @@ describe('AccountSettingsPage', () => {
   })
 
   it('does not clear or redirect a newer session after an old account deletion', async () => {
-    const deletion = deferred<void>()
+    const deletion = deferred<null>()
     accountOpsApi.deleteAccount.mockReturnValueOnce(deletion.promise)
     await submitAccountDeletion()
     setAccessToken('another-session')
-    deletion.resolve()
+    deletion.resolve(null)
     await flushPromises()
     expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
@@ -937,22 +995,17 @@ describe('AccountSettingsPage', () => {
   })
 
   it('asks before a chosen goal or a new name is lost, by leaving the page or by signing out', async () => {
-    let guard: NavigationGuard | undefined
-    const guarded: Partial<Router> = {
-      beforeEach: (added) => {
-        guard = added
-        return () => undefined
-      },
-    }
+    const guarded = await testRouter('/student/account')
     currentRoute.value = { name: 'student-account', meta: {} }
-    const wrapper = await mountPage(undefined, { [routerKey as symbol]: guarded })
-    const leave = () =>
-      guard!({ name: 'student-home' } as never, { name: 'student-account', meta: {} } as never, vi.fn())
+    const wrapper = await mountPage(undefined, { [routerKey]: guarded })
+    const leave = () => guarded.push('/student/home')
     const question = () => wrapper.find('[data-testid="confirm-dialog"]')
     expect(await leave()).toBeUndefined()
+    await guarded.push('/student/account')
 
     await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
-    expect(await leave()).toBe(false)
+    expect(await leave()).toMatchObject({ type: NavigationFailureType.aborted })
+    expect(guarded.currentRoute.value.name).toBe('student-account')
     expect(question().text()).toContain('Leave without saving?')
     expect(question().text()).toContain('Your profile changes aren’t saved yet.')
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
@@ -969,12 +1022,13 @@ describe('AccountSettingsPage', () => {
     await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
     await wrapper.get('#account-profile-form').trigger('submit')
     const left = vi.fn()
-    void Promise.resolve(leave()).then(left)
+    void leave().then(left)
     await flushPromises()
     expect(left).not.toHaveBeenCalled()
     saving.resolve({ dailyGoalXp: 30 })
     await flushPromises()
     expect(left).toHaveBeenCalledExactlyOnceWith(undefined)
+    expect(guarded.currentRoute.value.name).toBe('student-home')
   })
 
   it('does not redirect when sign-out belongs to an earlier session', async () => {
@@ -1037,7 +1091,7 @@ describe('AccountSettingsPage', () => {
   it.each(['profile', 'goal'] as const)(
     'waits for both writes when %s fails first, then permits retry',
     async (first) => {
-      const profileSave = deferred()
+      const profileSave = deferred<CurrentUserResponse>()
       const goalSave = deferred<{ dailyGoalXp: number }>()
       accountOpsApi.updateProfile.mockReturnValue(profileSave.promise)
       xpApi.setDailyGoal.mockReturnValue(goalSave.promise)
@@ -1051,7 +1105,7 @@ describe('AccountSettingsPage', () => {
       const remainedBusy = wrapper.get('[data-testid="account-save"]').attributes('disabled')
       await wrapper.get('#account-profile-form').trigger('submit')
       if (first === 'profile') goalSave.resolve({ dailyGoalXp: 30 })
-      else profileSave.resolve({ id: 1, fullName: 'Amira H.' })
+      else profileSave.resolve(profile('Amira H.'))
       await flushPromises()
 
       expect(remainedBusy).toBeDefined()
@@ -1065,7 +1119,7 @@ describe('AccountSettingsPage', () => {
       expect(wrapper.find('#account-name-error').exists()).toBe(false)
       expect(wrapper.get('#account-name').attributes('aria-invalid')).toBe('false')
       expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
-      accountOpsApi.updateProfile.mockResolvedValue({ id: 1, fullName: 'Amira H.' })
+      accountOpsApi.updateProfile.mockResolvedValue(profile('Amira H.'))
       xpApi.setDailyGoal.mockResolvedValue({ dailyGoalXp: 30 })
       await wrapper.get('#account-profile-form').trigger('submit')
       await flushPromises()
@@ -1088,6 +1142,62 @@ describe('AccountSettingsPage', () => {
     expect(auth.setEmailChangePending).toHaveBeenLastCalledWith(true)
   })
 
+  it.each([true, false])(
+    'rechecks an initial account read overtaken by another tab’s email change (pending: %s)',
+    async (pending) => {
+      const earlier = deferred<AccountSettingsResponse>()
+      const change = settings({ pendingEmail: 'new@example.test' })
+      accountOpsApi.settings.mockReturnValueOnce(earlier.promise).mockResolvedValueOnce(pending ? change : settings())
+      if (!pending) localStorage.setItem(storageKeys.emailChange, 'previous-mark')
+      const wrapper = await mountPage()
+      if (pending) localStorage.setItem(storageKeys.emailChange, 'new-mark')
+      else localStorage.removeItem(storageKeys.emailChange)
+
+      earlier.resolve(pending ? settings() : change)
+      await flushPromises()
+
+      expect(accountOpsApi.settings).toHaveBeenCalledTimes(2)
+      expect(auth.setEmailChangePending).not.toHaveBeenCalledWith(!pending)
+      expect(wrapper.find('[data-testid="account-email-pending"]').exists()).toBe(pending)
+    },
+  )
+
+  it('does not overwrite another tab’s email change marker when only the name was saved', async () => {
+    const wrapper = await mountPage()
+    auth.setEmailChangePending.mockClear()
+    await wrapper.get('#account-name').setValue('Amira H.')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await flushPromises()
+    expect(auth.setEmailChangePending).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { switched: false, responseLost: false },
+    { switched: true, responseLost: false },
+    { switched: false, responseLost: true },
+    { switched: true, responseLost: true },
+  ])('keeps a late email change marker only for the same session %j', async ({ switched, responseLost }) => {
+    const pending = deferred<{ pendingEmail: string; pendingChangeId: number }>()
+    accountOpsApi.requestEmailChange.mockReturnValueOnce(pending.promise)
+    const wrapper = await mountPage()
+    await submitEmailChange(wrapper)
+    wrapper.unmount()
+    const change = { pendingEmail: 'new@example.com', pendingChangeId: 12 }
+    const confirmation = deferred<AccountSettingsResponse>()
+    if (responseLost) {
+      accountOpsApi.settings.mockReturnValueOnce(confirmation.promise)
+      pending.reject({ request: {} })
+      await flushPromises()
+      expect(accountOpsApi.settings).toHaveBeenCalledTimes(2)
+    }
+    if (switched) setAccessToken('other-session')
+    if (responseLost) confirmation.resolve(settings(change))
+    else pending.resolve(change)
+    await flushPromises()
+    expect(auth.setEmailChangePending).toHaveBeenLastCalledWith(!switched)
+    expect(accountOpsApi.requestEmailChange).toHaveBeenCalledOnce()
+  })
+
   it('says what a lower goal earned even when the name could not be saved with it', async () => {
     const wrapper = await mountPage()
     accountOpsApi.updateProfile.mockRejectedValueOnce(apiStatusError(400, 'Enter your name.'))
@@ -1106,6 +1216,37 @@ describe('AccountSettingsPage', () => {
     )
   })
 
+  it('refreshes an initial goal read invalidated by a change in another tab', async () => {
+    const earlier = deferred<{ dailyGoalXp: number }>()
+    xpApi.dailyGoal.mockReturnValueOnce(earlier.promise).mockResolvedValue({ dailyGoalXp: 30 })
+    const wrapper = await mountPage()
+    receiveProgressChange('progress')
+    await flushPromises()
+    earlier.resolve({ dailyGoalXp: 20 })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="account-goal-30"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the original goal selected again during a save even after an older reload returns', async () => {
+    const wrapper = await mountPage()
+    const earlier = deferred<{ dailyGoalXp: number }>()
+    xpApi.dailyGoal.mockReturnValueOnce(earlier.promise)
+    receiveProgressChange('progress')
+    await flushPromises()
+    const save = deferred<{ dailyGoalXp: number }>()
+    xpApi.setDailyGoal.mockReturnValueOnce(save.promise)
+    await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    await wrapper.get('[data-testid="account-goal-20"]').trigger('click')
+    save.resolve({ dailyGoalXp: 30 })
+    await flushPromises()
+    earlier.resolve({ dailyGoalXp: 20 })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="account-goal-20"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('follows a daily goal set in another tab, unless another one is waiting to be saved here', async () => {
     const wrapper = await mountPage()
     const pressed = (goal: number) => wrapper.get(`[data-testid="account-goal-${goal}"]`).attributes('aria-pressed')
@@ -1121,6 +1262,16 @@ describe('AccountSettingsPage', () => {
     await flushPromises()
     expect(xpApi.dailyGoal).not.toHaveBeenCalled()
     expect(pressed(10)).toBe('true')
+
+    // Abandon the draft. Several updates while editing only need one fresh read.
+    xpApi.dailyGoal.mockResolvedValue({ dailyGoalXp: 20 })
+    receiveProgressChange('progress')
+    await flushPromises()
+    await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
+    await flushPromises()
+    expect(xpApi.dailyGoal).toHaveBeenCalledOnce()
+    expect(pressed(20)).toBe('true')
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
   })
 
   it('keeps an untouched profile quiet, including submission with Enter', async () => {
@@ -1203,8 +1354,27 @@ describe('AccountSettingsPage', () => {
     expect(accountOpsApi.updateProfile).not.toHaveBeenCalled()
   })
 
+  it.each([false, true])(
+    'rechecks an uncertain goal in a reopened account only for the original session (switched=%s)',
+    async (switched) => {
+      const goal = deferred<never>()
+      xpApi.setDailyGoal.mockReturnValueOnce(goal.promise)
+      const first = await mountPage()
+      await first.get('[data-testid="account-goal-30"]').trigger('click')
+      await first.get('#account-profile-form').trigger('submit')
+      first.unmount()
+      if (switched) setAccessToken('new-session')
+      const current = await mountPage()
+      xpApi.dailyGoal.mockResolvedValue({ dailyGoalXp: 30 })
+      goal.reject({ request: {} })
+      await flushPromises()
+      expect(xpApi.dailyGoal).toHaveBeenCalledTimes(switched ? 2 : 3)
+      expect(current.get('[data-testid="account-goal-30"]').attributes('aria-pressed')).toBe(String(!switched))
+    },
+  )
+
   it('still applies a saved name to the same session after the page was left, so the header shows it', async () => {
-    const profileSave = deferred()
+    const profileSave = deferred<CurrentUserResponse>()
     const goalSave = deferred<{ dailyGoalXp: number }>()
     accountOpsApi.updateProfile.mockReturnValue(profileSave.promise)
     xpApi.setDailyGoal.mockReturnValue(goalSave.promise)
@@ -1214,10 +1384,10 @@ describe('AccountSettingsPage', () => {
     await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
     await wrapper.get('#account-profile-form').trigger('submit')
     wrapper.unmount()
-    profileSave.resolve({ id: 1, fullName: 'Amira H.' })
+    profileSave.resolve(profile('Amira H.'))
     goalSave.resolve({ dailyGoalXp: 30 })
     await flushPromises()
     // The store itself refuses an update for another account or session.
-    expect(auth.applySavedName).toHaveBeenCalledExactlyOnceWith({ id: 1, fullName: 'Amira H.' }, version)
+    expect(auth.applySavedName).toHaveBeenCalledExactlyOnceWith(profile('Amira H.'), version)
   })
 })

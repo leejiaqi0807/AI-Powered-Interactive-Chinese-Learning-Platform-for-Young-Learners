@@ -1,28 +1,73 @@
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
+import type { PageResponse } from '../src/types/api'
+import type { ClassCard, QuizSession, StudentClass, StudentLesson } from '../src/types/classes'
+import type { LessonPlay } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
-import { API_BASE_URL, resultOf, signIn } from './support'
+import { API_BASE_URL, requireFixture, resultOf, signIn } from './support'
 
 /** Finish a lesson by skipping every question. A lesson counts as done regardless of the score. */
 export async function skipLessonQuestions(request: APIRequestContext, headers: Record<string, string>, id: number) {
   const lesson = `${API_BASE_URL}/students/learn/lessons/${id}`
-  const { questions } = await resultOf(request.get(lesson, { headers }))
-  const answers = questions.map((question: { id: number }) => ({ questionId: question.id, answer: null }))
+  const { questions } = await resultOf<LessonPlay>(request.get(lesson, { headers }))
+  const answers = questions.map((question) => ({ questionId: question.id, answer: null }))
   await resultOf(request.post(lesson + '/complete', { headers, data: { answers } }))
 }
 
-/** Take a class quiz over the API, carrying the saved version forward between answers. */
-export async function submitClassQuiz(request: APIRequestContext, headers: Record<string, string>, quizId: number) {
+export async function classNamed(request: APIRequestContext, title: string): Promise<number> {
+  const { items } = await resultOf<PageResponse<ClassCard>>(
+    request.get(API_BASE_URL + '/public/classes?page=0&size=20'),
+  )
+  return requireFixture(
+    items.find((item) => item.title === title),
+    `class "${title}"`,
+  ).id
+}
+
+/** Join a published class through the API and open its first lesson on the learner's other device. */
+export async function joinFirstLesson(request: APIRequestContext, headers: Record<string, string>, classId: number) {
   const classes = API_BASE_URL + '/students/classes'
-  const attempt = await resultOf(request.post(`${classes}/quizzes/${quizId}/attempts`, { headers }))
+  await resultOf(request.post(`${classes}/${classId}/join`, { headers, params: { requestId: crypto.randomUUID() } }))
+  const { units } = await resultOf<StudentClass>(request.get(`${classes}/${classId}`, { headers }))
+  const first = requireFixture(units[0]?.lessons[0], `first lesson of class ${classId}`)
+  const lesson = await resultOf<StudentLesson>(request.get(`${classes}/lessons/${first.id}`, { headers }))
+  const quiz = requireFixture(lesson.quiz, `quiz of lesson ${first.id}`)
+  return { lesson, lessonId: first.id, quiz }
+}
+
+/** Draw a horizontal stroke on the class tracing pad with the mouse. */
+export async function drawClassStroke(page: Page): Promise<void> {
+  const pad = page.locator('canvas.tracing-pad-canvas')
+  await pad.scrollIntoViewIfNeeded()
+  const box = await pad.boundingBox()
+  if (!box) throw new Error('Missing tracing pad')
+  const y = box.y + box.height * 0.45
+  await page.mouse.move(box.x + box.width * 0.25, y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.75, y, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.getByTestId('tracing-progress')).toContainText('1 stroke')
+}
+
+/** Take a class quiz over the API, carrying the saved version forward between answers. */
+export async function submitClassQuiz(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+  quizId: number,
+): Promise<number> {
+  const classes = API_BASE_URL + '/students/classes'
+  const attempt = await resultOf<QuizSession>(request.post(`${classes}/quizzes/${quizId}/attempts`, { headers }))
   const saved = `${classes}/quiz-attempts/${attempt.attemptId}`
   let expectedUpdatedAt = attempt.updatedAt
   for (const { id: questionId, options } of attempt.questions) {
-    const data = options.length ? { questionId, optionId: options[0].id } : { questionId, answerText: '好' }
+    const data = options[0] ? { questionId, optionId: options[0].id } : { questionId, answerText: '好' }
     const params = { expectedUpdatedAt }
-    expectedUpdatedAt = (await resultOf(request.put(saved + '/answers', { headers, params, data }))).updatedAt
+    expectedUpdatedAt = (
+      await resultOf<{ updatedAt: string }>(request.put(saved + '/answers', { headers, params, data }))
+    ).updatedAt
   }
   await resultOf(request.post(saved + '/submit', { headers }))
+  return attempt.attemptId
 }
 
 /**

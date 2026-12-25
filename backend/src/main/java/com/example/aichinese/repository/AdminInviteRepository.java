@@ -40,30 +40,39 @@ public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> 
     @Query(PENDING + " order by i.updatedAt desc, i.id desc")
     List<AdminInviteResponse> findPending(@Param("now") LocalDateTime now);
 
+    /** Resends reuse the invite id. Only the most recent sending determines who owns the current link. */
+    @Query(PENDING + """
+              and (select a.actorUser.id from AuditLog a
+                   where a.targetType = :targetType and a.targetId = i.id and a.actionType = :sent
+                   order by a.id desc limit 1) = :senderId
+            order by i.id
+            """)
+    List<AdminInviteResponse> findPendingSentBy(@Param("senderId") Long senderId, @Param("now") LocalDateTime now,
+            @Param("targetType") String targetType, @Param("sent") String sent);
+
     /** Cancels any open invite for an address that has now been registered or claimed by an account. */
     @Modifying(flushAutomatically = true)
     @Query("update AdminInvite i set i.cancelledAt = :at"
             + " where i.email = :email and i.acceptedAt is null and i.cancelledAt is null and i.expiresAt > :at")
     int cancelOpenForEmail(@Param("email") String email, @Param("at") LocalDateTime at);
 
-    /**
-     * Removes unaccepted invites for a confirmed address of a deleted account, so it cannot linger or resurface. An
-     * invite sent after {@code until}, when the account gave the address up, is somebody else's.
-     */
+    /** A resend reuses the row. Attribute the link by its most recent sending within this ownership period. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("delete from AdminInvite i"
-            + " where i.email = :email and i.acceptedAt is null and (:until is null or i.updatedAt < :until)")
-    int deleteUnacceptedByEmail(@Param("email") String email, @Param("until") LocalDateTime until);
+    @Query("""
+            delete from AdminInvite i where i.email = :email and i.acceptedAt is null
+              and (:since is null or i.updatedAt >= :since) and (:until is null or i.updatedAt < :until)
+            """)
+    int deleteUnacceptedByEmail(@Param("email") String email,
+            @Param("since") LocalDateTime since, @Param("until") LocalDateTime until);
 
     /**
-     * Cancels an invite that is still waiting. A bulk update, so the invite's updated_at (when it was last sent) stays
-     * as it is: an Undo then lists the invite exactly as before. Deliberately omits {@code clearAutomatically} so the
-     * caller's locked acting admin entity stays managed for audit logging.
+     * Cancel only the sending we checked. A concurrent resend changes updated_at while this update waits.
+     * Leave that timestamp intact for Undo and keep the locked admin managed for audit logging.
      */
     @Modifying(flushAutomatically = true)
     @Query("update AdminInvite i set i.cancelledAt = :at"
-            + " where i.id = :id and i.acceptedAt is null and i.cancelledAt is null")
-    int markCancelled(@Param("id") Long id, @Param("at") LocalDateTime at);
+            + " where i.id = :id and i.updatedAt = :sentAt and i.acceptedAt is null and i.cancelledAt is null")
+    int markCancelled(@Param("id") Long id, @Param("sentAt") LocalDateTime sentAt, @Param("at") LocalDateTime at);
 
     /**
      * Accepts the invite of a link once, while that link still works (not accepted, cancelled, replaced by a newer

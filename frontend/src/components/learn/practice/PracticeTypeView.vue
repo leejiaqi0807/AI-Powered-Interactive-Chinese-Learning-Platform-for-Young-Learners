@@ -216,7 +216,7 @@ const meta = computed(() => {
   const strokes = detail.data.value?.id === set.id ? detail.data.value.strokeCount : null
   const units = props.type === 'TRACING' ? strokes : set.itemCount
   const parts = [t(`practiceType.${props.type}`)]
-  if (units !== null) parts.push(t(PRACTICE_ACTIVITIES[props.type].unitKey, { count: units }, units))
+  if (units !== null) parts.push(t(PRACTICE_ACTIVITIES[props.type].unitKey, units))
   if (set.hskLevel) parts.push(t('hsk.number', { level: set.hskLevel }))
   parts.push(practiceXpClaimed(props.type, set) ? t('practice.xpClaimed') : t('practice.xpTag', { xp: set.xpReward }))
   return parts.join(' · ')

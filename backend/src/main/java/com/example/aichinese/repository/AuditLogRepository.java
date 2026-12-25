@@ -25,18 +25,21 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     List<AuditLog> findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
             String targetType, Long targetId, Collection<String> actionTypes, Pageable pageable);
 
-    /** Changes to one account hold its row lock. Insert order survives clock corrections between decisions. */
+    /** Changes to a single target hold its row lock. Insert order survives clock corrections between decisions. */
     @EntityGraph(attributePaths = { "actorUser" })
     Optional<AuditLog> findFirstByTargetTypeAndTargetIdAndActionTypeOrderByIdDesc(
             String targetType, Long targetId, String actionType);
 
-    /** Status transitions only, newest first by monotonic id, independent of clock skew or unrelated events since. */
+    record Action(long id, String type, LocalDateTime at) {
+    }
+
+    /** Only the transition and its time. Order by id since two decisions can share a clock tick. */
     @Query("""
-            select a.actionType from AuditLog a
+            select a.id, a.actionType, a.createdAt from AuditLog a
             where a.targetType = :targetType and a.targetId = :targetId and a.actionType in :actions
             order by a.id desc
             """)
-    List<String> findRecentActions(@Param("targetType") String targetType, @Param("targetId") Long targetId,
+    List<Action> findRecentActions(@Param("targetType") String targetType, @Param("targetId") Long targetId,
             @Param("actions") Collection<String> actions, Pageable pageable);
 
     /** The latest entry of one action (the platform settings' "last changed"). */
@@ -47,21 +50,50 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     record ConfirmedAddress(String email, LocalDateTime since) {
     }
 
-    /** The addresses an account confirmed, in turn: each one was given up when the next one was confirmed. */
-    @Query("""
-            select new com.example.aichinese.repository.AuditLogRepository$ConfirmedAddress(a.actorEmail, a.createdAt)
+    String CONFIRMED_ADDRESSES = """
             from AuditLog a
             where a.actorUser.id = :userId and a.actionType in ('EMAIL_CONFIRMED', 'EMAIL_CHANGED')
-            order by a.id asc
+            """;
+
+    @Query("select exists (select 1 " + CONFIRMED_ADDRESSES + ")")
+    boolean hasConfirmedAddress(@Param("userId") Long userId);
+
+    /**
+     * Each address was given up when the next was confirmed. The initial confirmation used to be logged after
+     * commit, so its id can follow a later change. Address changes themselves are serialized by the account lock.
+     */
+    @Query("""
+            select new com.example.aichinese.repository.AuditLogRepository$ConfirmedAddress(a.actorEmail, a.createdAt)
+            """ + CONFIRMED_ADDRESSES + """
+            order by case when a.actionType = 'EMAIL_CONFIRMED' then 0 else 1 end, a.id
             """)
     List<ConfirmedAddress> findConfirmedAddresses(@Param("userId") Long userId);
 
-    /** Every address an account has acted with. */
-    @Query("select distinct a.actorEmail from AuditLog a where a.actorUser.id = :userId and a.actorEmail is not null")
+    record AddressRelease(String email, LocalDateTime at) {
+    }
+
+    /**
+     * A confirmed address can pass between accounts. Pair each other owner's confirmation with their first
+     * subsequent change, including a legacy signup confirmation logged after that change.
+     */
+    @Query("""
+            select new com.example.aichinese.repository.AuditLogRepository$AddressRelease(a.actorEmail, replacement.createdAt)
+            from AuditLog a join AuditLog replacement on replacement.actorUser = a.actorUser
+            where a.actorUser.id <> :userId and a.actionType in ('EMAIL_CONFIRMED', 'EMAIL_CHANGED')
+              and collate(a.actorEmail as utf8mb4_0900_bin) in :emails
+              and replacement.id = (select min(c.id) from AuditLog c
+                  where c.actorUser = a.actorUser and c.actionType = 'EMAIL_CHANGED'
+                    and (a.actionType = 'EMAIL_CONFIRMED' or c.id > a.id))
+            """)
+    List<AddressRelease> findOtherAddressReleases(@Param("userId") Long userId, @Param("emails") Collection<String> emails);
+
+    /** Deletion needs every spelling of an address or name, including accents ignored by the audit table's collation. */
+    @Query("select distinct collate(a.actorEmail as utf8mb4_0900_bin) from AuditLog a"
+            + " where a.actorUser.id = :userId and a.actorEmail is not null")
     List<String> findActorEmails(@Param("userId") Long userId);
 
     /** Every name a record has had in the entries about it. */
-    @Query("select distinct a.targetLabel from AuditLog a"
+    @Query("select distinct collate(a.targetLabel as utf8mb4_0900_bin) from AuditLog a"
             + " where a.targetType = :targetType and a.targetId = :targetId and a.targetLabel is not null")
     List<String> findTargetLabels(@Param("targetType") String targetType, @Param("targetId") Long targetId);
 
@@ -82,11 +114,12 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     @Query("""
             update AuditLog a set a.targetLabel = :anonymousLabel
             where a.targetType = :targetType and collate(a.targetLabel as utf8mb4_0900_bin) = :email
-                and (:until is null or a.createdAt < :until)
+                and (:since is null or a.createdAt >= :since) and (:until is null or a.createdAt < :until)
             """)
     int anonymiseTargetLabelByEmail(
             @Param("targetType") String targetType,
             @Param("email") String email,
+            @Param("since") LocalDateTime since,
             @Param("until") LocalDateTime until,
             @Param("anonymousLabel") String anonymousLabel);
 

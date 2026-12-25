@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, shallowRef } from 'vue'
 
+import type { adminQuizDraftApi, lessonEditorApi } from '@/api/adminClasses'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
@@ -12,16 +13,19 @@ import type { AiQuizGeneratorResponse } from '@/types/api'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
 const api = vi.hoisted(() => ({
-  get: vi.fn(),
-  addQuestion: vi.fn(),
-  addQuiz: vi.fn(),
-  updateQuiz: vi.fn(),
-  updateQuestion: vi.fn(),
-  deleteQuestion: vi.fn(),
-  keepQuestion: vi.fn(),
+  get: vi.fn<typeof lessonEditorApi.get>(),
+  addQuestion: vi.fn<typeof lessonEditorApi.addQuestion>(),
+  addQuiz: vi.fn<typeof lessonEditorApi.addQuiz>(),
+  updateQuiz: vi.fn<typeof lessonEditorApi.updateQuiz>(),
+  updateQuestion: vi.fn<typeof lessonEditorApi.updateQuestion>(),
+  deleteQuestion: vi.fn<typeof lessonEditorApi.deleteQuestion>(),
+  keepQuestion: vi.fn<typeof lessonEditorApi.keepQuestion>(),
 }))
 
-const generator = vi.hoisted(() => ({ availability: async () => ({ available: true }), draft: vi.fn() }))
+const generator = vi.hoisted(() => ({
+  availability: async () => ({ available: true }),
+  draft: vi.fn<typeof adminQuizDraftApi.draft>(),
+}))
 vi.mock('@/api/adminClasses', () => ({ lessonEditorApi: api, adminQuizDraftApi: generator }))
 
 import LessonQuizPanel from './LessonQuizPanel.vue'
@@ -358,6 +362,20 @@ describe('LessonQuizPanel', () => {
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Edit question 5')
   })
 
+  it('keeps the write precondition of an open question through a refresh', async () => {
+    const wrapper = mountPanel(lesson({ questions: questions(1) }))
+    await wrapper.get('button[aria-label="Edit question 1"]').trigger('click')
+    const latest = lesson({ questions: [question(100, 1, 'Their question?')] }, { updatedAt: 'newer' })
+    await wrapper.setProps({ editor: latest })
+    api.updateQuestion.mockRejectedValueOnce({ response: { status: 409 } })
+    api.get.mockResolvedValueOnce(latest)
+
+    await saveQuestionText(wrapper, 'My edit')
+    expect(api.updateQuestion.mock.calls.map(([version]) => version.updatedAt)).toEqual(['lesson-version'])
+    expect(wrapper.get<HTMLTextAreaElement>('[role="dialog"] textarea').element.value).toBe('My edit')
+    expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('Copy your edits before reloading the page.')
+  })
+
   it('saves an edited question although the lesson was changed elsewhere, unless it was that question', async () => {
     const wrapper = mountPanel(lesson({ questions: questions(5) }))
     const edit = async () => {
@@ -381,6 +399,42 @@ describe('LessonQuizPanel', () => {
     expect(api.updateQuestion).toHaveBeenCalledOnce()
     expect(wrapper.get('[role="dialog"] [role="alert"]').text()).toContain('Copy your edits before reloading the page.')
     expect(wrapper.get<HTMLTextAreaElement>('[role="dialog"] textarea').element.value).toBe('My question?')
+  })
+
+  it.each([
+    ['text', { text: 'Changed elsewhere' }],
+    ['points', { points: 4 }],
+  ] as const)(
+    'protects the selected row after a concurrent %s change even with an identical neighbour',
+    async (_, edit) => {
+      const first = question(100, 1)
+      const second = { ...first, id: 101, number: 2 }
+      const wrapper = mountPanel(lesson({ questions: [first, second] }))
+      api.updateQuestion.mockRejectedValueOnce({ response: { status: 409 } })
+      api.get.mockResolvedValueOnce(lesson({ questions: [first, { ...second, ...edit }] }, { updatedAt: 'theirs' }))
+
+      await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+      await saveQuestionText(wrapper, 'My edit')
+
+      expect(api.updateQuestion).toHaveBeenCalledOnce()
+      expect(wrapper.get<HTMLTextAreaElement>('[role="dialog"] textarea').element.value).toBe('My edit')
+      expect(wrapper.emitted('notice')).toBeUndefined()
+    },
+  )
+
+  it('does not mistake a matching neighbour for the edit whose reply was lost', async () => {
+    const first = question(100, 1)
+    const second = { ...first, id: 101, number: 2, text: 'Another question?' }
+    const current = lesson({ questions: [first, second] })
+    const wrapper = mountPanel(current)
+    api.updateQuestion.mockRejectedValueOnce({ request: {} })
+    api.get.mockResolvedValueOnce(current)
+
+    await wrapper.get('button[aria-label="Edit question 2"]').trigger('click')
+    await saveQuestionText(wrapper, first.text)
+
+    expect(wrapper.emitted('notice')).toBeUndefined()
+    expect(wrapper.find('[role="dialog"] [role="alert"]').exists()).toBe(true)
   })
 
   it('goes on from its own save whose answer was lost, and shows it when the question is given up', async () => {
@@ -544,6 +598,31 @@ describe('LessonQuizPanel', () => {
     expect(api.addQuiz).toHaveBeenCalledOnce()
     expect(api.addQuestion).toHaveBeenCalledWith(theirs, 9, expect.anything(), expect.any(String))
     expect(wrapper.emitted('updated')).toEqual([[theirs], [saved]])
+  })
+
+  it('deletes just the selected copy of a repeated question after a revision or lost reply', async () => {
+    const first = question(100, 1)
+    const second = { ...first, id: 101, number: 2 }
+    const wrapper = mountPanel(lesson({ questions: [first, second] }))
+    const cloned = [
+      { ...first, id: 300 },
+      { ...second, id: 301 },
+    ]
+    const revision = lesson({ id: 9, questions: cloned }, { updatedAt: 'revision' })
+    const after = lesson({ id: 9, questions: cloned.slice(0, 1) }, { updatedAt: 'after' })
+    api.deleteQuestion.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(after)
+    api.get.mockResolvedValueOnce(revision)
+    await wrapper.get('button[aria-label="Delete question 2"]').trigger('click')
+    await flushPromises()
+    expect(api.deleteQuestion).toHaveBeenLastCalledWith(revision, 301)
+
+    await wrapper.setProps({ editor: revision })
+    api.deleteQuestion.mockRejectedValueOnce({ request: {} })
+    api.get.mockResolvedValueOnce(after)
+    await wrapper.get('button[aria-label="Delete question 2"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('deleted')).toHaveLength(2)
+    expect(wrapper.emitted('error')).toBeUndefined()
   })
 
   it('does not delete a question that was rewritten elsewhere', async () => {
@@ -745,7 +824,7 @@ describe('LessonQuizPanel', () => {
     expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])
   })
 
-  it('resets state and suppresses late emissions when switching to another lesson mid-mutation', async () => {
+  it.each(['saved', 'locked'])('ignores a late %s result after switching lessons', async (outcome) => {
     const pendingDelete = deferred<LessonEditor>()
     api.deleteQuestion.mockReturnValueOnce(pendingDelete.promise)
     const wrapper = mountPanel(lesson({ questions: questions(2) }))
@@ -756,8 +835,14 @@ describe('LessonQuizPanel', () => {
     await wrapper.setProps({ editor: lesson({ questions: questions(1) }, { lessonId: 99 }) })
     expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])
 
-    pendingDelete.resolve(lesson({ questions: questions(1) }))
+    if (outcome === 'locked') {
+      pendingDelete.reject({ response: { status: 400, data: { message: SERVER_MESSAGE.QUIZ_QUESTIONS_LOCKED } } })
+    } else {
+      pendingDelete.resolve(lesson({ questions: questions(1) }))
+    }
     await flushPromises()
+    expect(api.get).not.toHaveBeenCalled()
+    expect(wrapper.emitted('error')).toBeUndefined()
     expect(wrapper.emitted('deleted')).toBeUndefined()
     expect(wrapper.emitted('updated')).toBeUndefined()
   })

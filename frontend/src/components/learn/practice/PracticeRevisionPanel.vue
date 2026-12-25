@@ -30,7 +30,7 @@
 
     <template v-else>
       <!-- The chips carry the counts; the heading names the stage for assistive technology. -->
-      <h2 :id="titleId" class="sr-only">{{ t('practice.revisionItemCount', { count: counts.all }, counts.all) }}</h2>
+      <h2 :id="titleId" class="sr-only">{{ t('practice.revisionItemCount', counts.all) }}</h2>
       <div class="practice-review-actions">
         <FilterChips
           :model-value="source"
@@ -188,9 +188,7 @@ const reviewLine = computed(() => {
   const total = reviewTotal.value
   const review = revisionSessionInfo(total)
   const values = { ...review, total, reward: t('common.revisionReward', { xp: review.xp }) }
-  return total <= REVISION_SESSION_SIZE
-    ? t('practice.reviewAll', values, review.count)
-    : t('practice.reviewSome', values)
+  return t(total <= REVISION_SESSION_SIZE ? 'practice.reviewAll' : 'practice.reviewSome', values)
 })
 
 const filters = computed(() => [

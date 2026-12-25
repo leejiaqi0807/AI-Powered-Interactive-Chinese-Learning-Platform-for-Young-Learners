@@ -2,6 +2,7 @@ package com.example.aichinese.entity;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 
 import com.example.aichinese.entity.base.BaseEntity;
 import com.example.aichinese.entity.enums.SupportClosedBy;
@@ -100,6 +101,11 @@ public class SupportRequest extends BaseEntity {
         }
     }
 
+    /** Read-only views also honor the deadline before the queue has applied the transition. */
+    public boolean isAutoCloseDue(LocalDateTime now) {
+        return status == SupportRequestStatus.ANSWERED && closesAt != null && !closesAt.isAfter(now);
+    }
+
     /** Automatic closure takes effect at the deadline even if the request is checked later. */
     public void markSolved(SupportClosedBy by, LocalDateTime now) {
         solvedAt = by == SupportClosedBy.AUTO ? closesAt : now;
@@ -124,9 +130,10 @@ public class SupportRequest extends BaseEntity {
     }
 
     /** Nobody loses their place in the queue: a requester who is waiting already goes on waiting. */
-    private void waitFrom(LocalDateTime now) {
+    public void waitFrom(LocalDateTime now) {
         if (waitingSince == null) {
-            waitingSince = now;
+            // A delayed admin notice compares this value to the one stored in DATETIME(6).
+            waitingSince = now.truncatedTo(ChronoUnit.MICROS);
         }
     }
 }

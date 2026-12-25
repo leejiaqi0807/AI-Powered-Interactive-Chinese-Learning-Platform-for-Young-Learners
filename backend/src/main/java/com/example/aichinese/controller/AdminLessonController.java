@@ -28,6 +28,7 @@ import com.example.aichinese.dto.classes.QuizRequest;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.classes.LessonEditorService;
 
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 
 import lombok.RequiredArgsConstructor;
@@ -58,6 +59,10 @@ public class AdminLessonController {
                 editor.saveContent(currentUser, lessonId, expectedUpdatedAt, request));
     }
 
+    @Operation(description = """
+            Upload a `file` (MP4, WebM or MOV) and a `title`. Include the lesson's `expectedUpdatedAt` in the form
+            or query string to prevent overwriting a newer edit.
+            """)
     @PostMapping(value = "/video", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<LessonEditor> saveVideo(
             @AuthenticationPrincipal SecurityUserDetails currentUser,

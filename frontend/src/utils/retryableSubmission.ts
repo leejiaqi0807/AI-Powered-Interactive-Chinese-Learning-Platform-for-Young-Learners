@@ -10,24 +10,40 @@ export function operationId(): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 
-/** Keep the operation ID until acknowledgement. List editors can retry each record independently. */
-export function retryableSubmission(scope: 'session' | 'public' = 'session') {
-  const pending = new Map<number | undefined, { signature: string; id: string }>()
-
+/** Reuse the original request and its ID until acknowledged. List editors retry each record independently. */
+export function retryableSubmission<Input = unknown>(
+  scope: 'session' | 'public' = 'session',
+  options: {
+    /** The fields that identify the intent. Retries keep incidental details such as language or thread version. */
+    keyOf?: (input: Input) => unknown
+    resetOnError?: (reason: unknown) => boolean
+  } = {},
+) {
+  const pending = new Map<number | undefined, { signature: string; id: string; input: Input }>()
   return {
     reset(recordId?: number) {
       pending.delete(recordId)
     },
-    async send<T>(input: unknown, submit: (operationId: string) => Promise<T>, recordId?: number): Promise<T> {
-      const signature = JSON.stringify([scope === 'session' ? getAuthSessionVersion() : null, input])
+    async send<T>(
+      input: Input,
+      submit: (operationId: string, original: Input) => Promise<T>,
+      recordId?: number,
+    ): Promise<T> {
+      const key = options.keyOf ? options.keyOf(input) : input
+      const signature = JSON.stringify([scope === 'session' ? getAuthSessionVersion() : null, key])
       let attempt = pending.get(recordId)
       if (attempt?.signature !== signature) {
-        attempt = { signature, id: operationId() }
+        attempt = { signature, id: operationId(), input }
         pending.set(recordId, attempt)
       }
-      const result = await submit(attempt.id)
-      if (pending.get(recordId) === attempt) pending.delete(recordId)
-      return result
+      try {
+        const result = await submit(attempt.id, attempt.input)
+        if (pending.get(recordId) === attempt) pending.delete(recordId)
+        return result
+      } catch (reason) {
+        if (pending.get(recordId) === attempt && options.resetOnError?.(reason)) pending.delete(recordId)
+        throw reason
+      }
     },
   }
 }

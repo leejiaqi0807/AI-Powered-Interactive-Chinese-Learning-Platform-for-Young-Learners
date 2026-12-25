@@ -2,21 +2,24 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, ref } from 'vue'
 
+import type { aiHelperApi } from '@/api/ai'
 import { setAccessToken } from '@/api/http'
 import { publicApi } from '@/api/services'
+import { onDataChange, receiveProgressChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
 import { FakeRecognition, stubSpeech } from '@/test/fakeSpeech'
-import { buttonNamed, deferred, lastActionToast } from '@/test/helpers'
+import { acceptReport, buttonNamed, deferred, lastActionToast, withSetup } from '@/test/helpers'
 import type { XiaomeiMemoryNote, XiaomeiReply, XiaomeiSummary } from '@/types/ai'
+import { storageKeys } from '@/utils/storage'
 
 const api = vi.hoisted(() => ({
-  xiaomeiReply: vi.fn(),
-  xiaomeiSummary: vi.fn(),
-  xiaomeiLiveCall: vi.fn(),
-  xiaomeiMemory: vi.fn(),
-  forgetXiaomeiNote: vi.fn(),
-  restoreXiaomeiNote: vi.fn(),
-  report: vi.fn(),
+  xiaomeiReply: vi.fn<typeof aiHelperApi.xiaomeiReply>(),
+  xiaomeiSummary: vi.fn<typeof aiHelperApi.xiaomeiSummary>(),
+  xiaomeiLiveCall: vi.fn<typeof aiHelperApi.xiaomeiLiveCall>(),
+  xiaomeiMemory: vi.fn<typeof aiHelperApi.xiaomeiMemory>(),
+  forgetXiaomeiNote: vi.fn<typeof aiHelperApi.forgetXiaomeiNote>(),
+  restoreXiaomeiNote: vi.fn<typeof aiHelperApi.restoreXiaomeiNote>(),
+  report: vi.fn<typeof aiHelperApi.report>(),
 }))
 
 vi.mock('@/api/ai', () => ({ aiHelperApi: api }))
@@ -463,7 +466,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     await typeAndSend(wrapper, '你好')
     await typeAndSend(wrapper, '谢谢')
     const safeReply = prefix + '[EMAIL]'
-    expect(api.xiaomeiReply.mock.lastCall?.[0].turns.at(-1).text).toBe(safeReply)
+    expect(api.xiaomeiReply.mock.lastCall?.[0].turns.at(-1)?.text).toBe(safeReply)
     expect(wrapper.get('.ai-talk-rail').text()).toContain(longReply)
 
     await buttonNamed(wrapper, 'Use the microphone').trigger('click')
@@ -475,7 +478,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     await buttonNamed(wrapper.get('.ai-talk-live-controls'), 'Hang up').trigger('click')
     await wrapper.get('[data-testid="ai-talk-end"]').trigger('click')
     await flushPromises()
-    expect(api.xiaomeiSummary.mock.lastCall?.[0].turns[2].text).toBe(safeReply)
+    expect(api.xiaomeiSummary.mock.lastCall?.[0].turns[2]?.text).toBe(safeReply)
   })
 
   it('sends the reply with the earlier turns and shows her answer with a more natural version', async () => {
@@ -515,6 +518,45 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.findAll('.ai-transcript li')).toHaveLength(1)
     expect(wrapper.get<HTMLInputElement>('.ai-talk-type input').element.value).toBe('你好')
     expect(wrapper.get('.callout.is-danger').text()).toBe('AI Helper is currently unavailable. Please try again later.')
+  })
+
+  it('ignores pasted controls without adding an empty line to the conversation', async () => {
+    const wrapper = mountTalk()
+    await typeAndSend(wrapper, '\u200b \u2060')
+    expect(api.xiaomeiReply).not.toHaveBeenCalled()
+    expect(wrapper.get<HTMLButtonElement>('.ai-talk-type button').element.disabled).toBe(true)
+
+    api.xiaomeiReply.mockResolvedValue(replyWith('你好！'))
+    await typeAndSend(wrapper, ' 你\u200b好 ')
+    expect(api.xiaomeiReply.mock.lastCall?.[0].message).toBe('你好')
+  })
+
+  it('silences the current line and pending replies until voice is turned back on', async () => {
+    const speech = stubSpeech([{ lang: 'zh-CN' }])
+    const pending = deferred<XiaomeiReply>()
+    api.xiaomeiReply
+      .mockResolvedValueOnce(replyWith('我很好。'))
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(replyWith('再见！'))
+    const wrapper = mountTalk()
+    await typeAndSend(wrapper, '你好')
+    expect(speech.utterance().text).toBe('我很好。')
+    const originalRate = speech.utterance().rate
+    speech.cancel.mockClear()
+
+    await typeAndSend(wrapper, '你呢')
+    await buttonNamed(wrapper, 'Voice on').trigger('click')
+    expect(speech.cancel).toHaveBeenCalledOnce()
+    pending.resolve(replyWith('一样。'))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="ai-talk-line"]').text()).toBe('一样。')
+    expect(speech.speak).toHaveBeenCalledOnce()
+
+    await buttonNamed(wrapper, 'Voice off').trigger('click')
+    await buttonNamed(wrapper, 'Slow').trigger('click')
+    await typeAndSend(wrapper, '谢谢')
+    expect(speech.utterance().text).toBe('再见！')
+    expect(speech.utterance().rate).toBeLessThan(originalRate)
   })
 
   it('ends the conversation with a summary from the whole conversation', async () => {
@@ -684,7 +726,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
       naturalVersion: '我在学校学习中文。',
       tip: 'Place comes before the verb.',
     })
-    api.report.mockResolvedValue({ id: 3, status: 'PENDING_REVIEW' })
+    api.report.mockImplementation(acceptReport)
     const wrapper = mountTalk()
     await typeAndSend(wrapper, '我学习中文在学校。')
 
@@ -729,7 +771,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
       newExpressions: [{ chinese: '下次见', pinyin: 'xià cì jiàn', translation: 'see you next time' }],
       wordsUsed: [],
     })
-    api.report.mockResolvedValue({ id: 5, status: 'PENDING_REVIEW' })
+    api.report.mockImplementation(acceptReport)
     const wrapper = mountTalk()
     await endAfterTwoReplies(wrapper, '我很好')
 
@@ -751,7 +793,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
 
   it('keeps the latest question with the reported reply when older turns would fill the snapshot', async () => {
     api.xiaomeiReply.mockResolvedValueOnce(replyWith('很'.repeat(4000))).mockResolvedValueOnce(replyWith('不客气。'))
-    api.report.mockResolvedValue({ id: 5, status: 'PENDING_REVIEW' })
+    api.report.mockImplementation(acceptReport)
     const wrapper = mountTalk()
     await typeAndSend(wrapper, '你好')
     await typeAndSend(wrapper, '谢谢')
@@ -775,7 +817,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     await typeAndSend(wrapper, '谢谢')
 
     const turns = api.xiaomeiReply.mock.lastCall?.[0].turns
-    expect(turns.at(-1)).toEqual({ speaker: 'XIAOMEI', text: '很'.repeat(300) })
+    expect(turns?.at(-1)).toEqual({ speaker: 'XIAOMEI', text: '很'.repeat(300) })
     // The stage still shows her whole line.
     expect(wrapper.get('.ai-transcript li:nth-child(3)').text()).toContain(long)
   })
@@ -788,7 +830,7 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
 
     const turns = api.xiaomeiReply.mock.lastCall?.[0].turns
     expect(turns).toHaveLength(24)
-    expect(turns.at(-2)).toEqual({ speaker: 'STUDENT', text: '第12句' })
+    expect(turns?.at(-2)).toEqual({ speaker: 'STUDENT', text: '第12句' })
     expect(wrapper.findAll('.ai-transcript li')).toHaveLength(27)
   })
 })
@@ -830,6 +872,44 @@ describe('AiTalkTab: what Xiaomei will remember (S7.14, S7.15)', () => {
     await toggle().trigger('click')
     expect(wrapper.find('[data-testid="ai-talk-memory"]').exists()).toBe(false)
     expect(api.xiaomeiReply).not.toHaveBeenCalled()
+  })
+
+  it('refreshes an open notes panel after another tab forgets a fact or changes the plan', async () => {
+    api.xiaomeiMemory
+      .mockResolvedValueOnce([PLAN_GOAL, FACT])
+      .mockResolvedValueOnce([PLAN_GOAL])
+      .mockResolvedValueOnce([])
+    const wrapper = mountTalk()
+    receiveProgressChange('memory')
+    await flushPromises()
+    expect(api.xiaomeiMemory).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="ai-talk-notes"]').trigger('click')
+    await flushPromises()
+    expect(notes(wrapper)).toHaveLength(2)
+
+    receiveProgressChange('memory')
+    await flushPromises()
+    expect(notes(wrapper)).toEqual(['Travel to Shanghai (your plan)'])
+    receiveProgressChange('study')
+    await flushPromises()
+    expect(notes(wrapper)).toEqual([])
+    expect(api.xiaomeiSummary).not.toHaveBeenCalled()
+    expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
+  })
+
+  it('removes a note the server says is already gone even if the list cannot be refreshed', async () => {
+    mockSummary([PLAN_GOAL, FACT])
+    api.forgetXiaomeiNote.mockRejectedValueOnce({
+      response: { status: 404, data: { message: 'Xiaomei no longer remembers this.' } },
+    })
+    api.xiaomeiMemory.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mountTalk()
+    await endAfterTwoReplies(wrapper, '我在学校学中文')
+    await buttonNamed(memorySection(wrapper), 'Forget').trigger('click')
+    await flushPromises()
+    expect(notes(wrapper)).toEqual([FACT.text])
+    expect(memorySection(wrapper).get('[role="alert"]').text()).toBe('Xiaomei no longer remembers this.')
+    expect(wrapper.emitted('toast')).toBeUndefined()
   })
 
   it('does not carry a failed look at the notes over to the summary that shows them', async () => {
@@ -876,11 +956,15 @@ describe('AiTalkTab: what Xiaomei will remember (S7.14, S7.15)', () => {
 
     const [message, undo] = lastActionToast(wrapper)
     expect(message).toBe('Xiaomei will forget this.')
+    const marker = localStorage.getItem(storageKeys.progressMarker)
+    expect(marker).toMatch(/^memory:\d+-[\d.e-]+$/)
     expect(undo.label).toBe('Undo')
     undo.run()
     await flushPromises()
 
     expect(api.restoreXiaomeiNote).toHaveBeenCalledWith(1)
+    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^memory:/)
+    expect(localStorage.getItem(storageKeys.progressMarker)).not.toBe(marker)
     expect(notes(wrapper)).toEqual(['Travel to Shanghai (your plan)', 'Studies Chinese at school'])
   })
 
@@ -1013,17 +1097,27 @@ describe('AiTalkTab reading Xiaomei aloud', () => {
     expect(state()).toBe('Your turn')
   })
 
-  it('does not read a pending reply after the conversation page is unmounted', async () => {
-    const pending = deferred<XiaomeiReply>()
-    api.xiaomeiReply.mockReturnValueOnce(pending.promise)
-    const wrapper = mountTalk()
-    await typeAndSend(wrapper, '你好')
-    wrapper.unmount()
-    pending.resolve(replyWith('你好！'))
-    await flushPromises()
-
-    expect(synthesis.speak).not.toHaveBeenCalled()
-  })
+  it.each([false, true])(
+    'keeps late replies silent and refreshes the plan only in the same account (switched=%s)',
+    async (switched) => {
+      const pending = deferred<XiaomeiReply>()
+      api.xiaomeiReply.mockReturnValueOnce(pending.promise)
+      const wrapper = mountTalk()
+      await typeAndSend(wrapper, '我想去上海')
+      wrapper.unmount()
+      if (switched) setAccessToken(null)
+      const refresh = vi.fn()
+      withSetup(() => onDataChange(['ai'], refresh))
+      pending.resolve(replyWith('好！'))
+      await flushPromises()
+      expect(refresh).toHaveBeenCalledTimes(switched ? 0 : 1)
+      const marker = localStorage.getItem(storageKeys.progressMarker)
+      if (switched) expect(marker).toBeNull()
+      else expect(marker).toMatch(/^ai:/)
+      expect(wrapper.emitted('used')).toBeUndefined()
+      expect(synthesis.speak).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('AiTalkTab voice replies', () => {
@@ -1171,7 +1265,7 @@ describe('AiTalkTab voice replies', () => {
     FakeRecognition.started().hear('谢谢')
     FakeRecognition.started().stop()
     await flushPromises()
-    expect(api.xiaomeiReply.mock.lastCall?.[0].turns[1].text).toBe(protectedText)
+    expect(api.xiaomeiReply.mock.lastCall?.[0].turns[1]?.text).toBe(protectedText)
   })
 
   it('keeps recognized text for a manual retry when the quota runs out during listening', async () => {

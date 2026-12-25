@@ -74,10 +74,6 @@ public class StudentClassService {
         return new ClassResponses.MyClasses(joinedCards(student, joined), catalogue.countFor(student.getId()));
     }
 
-    private static boolean hasResults(ClassProgressService.LessonState state) {
-        return state.quiz() != null && state.quiz().submitted();
-    }
-
     /** Progress for the joined classes on the learner's plan. */
     @Transactional(readOnly = true)
     public List<ClassResponses.MyClassCard> joinedCards(StudentProfile student, Set<Long> classIds) {
@@ -162,6 +158,8 @@ public class StudentClassService {
             throw new ResponseStatusException(CONFLICT, "You joined this class again. Your new membership is unchanged.");
         }
         enrolmentRepository.delete(membership.existing());
+        // Delivery locks the enrolment. Wait for it before looking up notices to withdraw.
+        enrolmentRepository.flush();
         learnerNotifications.classLeft(student.getUser(), classId);
     }
 
@@ -233,24 +231,25 @@ public class StudentClassService {
         List<ClassResponses.LessonProgressRow> rows = new ArrayList<>();
         int completed = 0;
         ClassResponses.NextStep nextStep = null;
-        for (LearningModule unit : units) {
+        for (int index = 0; index < units.size(); index++) {
+            LearningModule unit = units.get(index);
             List<ClassResponses.LessonProgressRow> unitRows = new ArrayList<>();
             int unitCompleted = 0;
             int unitLessonCount = 0;
             for (Lesson lesson : lessonsByUnit.getOrDefault(unit.getId(), List.of())) {
                 ClassProgressService.LessonState state = states.get(lesson.getId());
-                if (!ClassContentSupport.isLessonLive(lesson)) {
-                    // A lesson no longer available stays in its unit, unnumbered, once the learner started it.
-                    if (state != null && state.started()) {
-                        unitRows.add(new ClassResponses.LessonProgressRow(
-                                lesson.getId(), lesson.getTitle(), state.status(), false, hasResults(state)));
-                    }
+                boolean live = ClassContentSupport.isLessonLive(lesson);
+                if (!live && (state == null || !state.started())) {
+                    continue;
+                }
+                ClassResponses.LessonProgressRow row = new ClassResponses.LessonProgressRow(
+                        lesson.getId(), lesson.getTitle(), state.status(), live, state.hasQuizResults());
+                unitRows.add(row);
+                // A withdrawn lesson the learner started stays in its unit, outside the numbered path.
+                if (!live) {
                     continue;
                 }
                 unitLessonCount++;
-                ClassResponses.LessonProgressRow row = new ClassResponses.LessonProgressRow(
-                        lesson.getId(), lesson.getTitle(), state.status(), true, hasResults(state));
-                unitRows.add(row);
                 rows.add(row);
                 if (state.completed()) {
                     unitCompleted++;
@@ -261,7 +260,7 @@ public class StudentClassService {
             }
             if (!unitRows.isEmpty()) {
                 unitViews.add(new ClassResponses.UnitProgress(
-                        unit.getId(), units.indexOf(unit) + 1, unit.getTitle(), unitLessonCount, unitCompleted, unitRows));
+                        unit.getId(), index + 1, unit.getTitle(), unitLessonCount, unitCompleted, unitRows));
             }
             completed += unitCompleted;
         }
@@ -320,7 +319,7 @@ public class StudentClassService {
         boolean archived = coursePackage.getContentStatus() == ContentStatus.ARCHIVED;
         ClassProgressService.LessonState state = progress.lessonState(student, lesson);
         if (!available) {
-            var history = state.quiz() != null && state.quiz().submitted() ? quizCard(student, state.quiz(), true) : null;
+            var history = state.hasQuizResults() ? quizCard(student, state.quiz(), true) : null;
             return new LessonResponses.StudentLesson(coursePackage.getId(), coursePackage.getTitle(), lesson.getTitle(),
                     false, null, List.of(), List.of(), history,
                     state.stepsDone(), state.stepsTotal(), state.status(), archived);

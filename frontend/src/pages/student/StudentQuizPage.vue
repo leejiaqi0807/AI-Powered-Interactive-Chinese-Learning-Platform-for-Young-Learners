@@ -115,13 +115,13 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import { usePageActive, usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { QuizIntro, QuizResult, QuizSession, StudentLesson } from '@/types/classes'
-import { apiErrorStatus } from '@/utils/apiError'
-import { classLessonRoute, lessonClosed } from '@/utils/classes'
+import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { classLessonRoute, lessonClosed, verifyQuizAttempt } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
@@ -235,7 +235,6 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
   leaving.value = false
   discardedTarget.value = null
   closedQuiz.value = null
-  startAt.value = 0
   actionFailure.value = null
   if (id === null) {
     opening.value = null
@@ -244,17 +243,14 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
   opening.value = { id, result: readResult }
   try {
     const next = readResult ? await studentClassesApi.quizResult(id) : await studentClassesApi.startQuiz(id)
-    if (!readResult && account === getAuthSessionVersion()) notifyOtherTabs('study')
+    verifyQuizAttempt(next, readResult ? { attemptId: id } : { quizId: id })
+    if (!readResult) notifyDataChanged('study', account, { current: ownsView(version) })
     if (!ownsView(version)) return
-    if ('answers' in next) {
-      attemptVersion.value = next.updatedAt
-      if (next.revised) showRevision(next)
-    }
-    attempt.value = next
-    justSubmitted.value = false
-    void readLesson(next.quiz.lessonId)
+    showAttempt(next)
     if (kind === 'retake') focusQuestion(version)
   } catch (reason) {
+    if (!readResult && isWriteOutcomeUnknown(reason))
+      notifyDataChanged('study', account, { current: ownsView(version) })
     if (!ownsView(version)) return
     actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
     // Read again, the lesson offers neither another attempt nor its activities.
@@ -280,17 +276,11 @@ async function reloadAttempt(): Promise<void> {
   try {
     const next = await studentClassesApi.attemptState(current.attemptId)
     if (!ownsView(version)) return
+    verifyQuizAttempt(next, current)
     actionFailure.value = null
     reloadFailed.value = false
     reloadCount.value++
-    startAt.value = 0
-    if ('answers' in next) {
-      attemptVersion.value = next.updatedAt
-      const questionIds = ({ questions }: QuizSession) => questions.map((question) => question.id).join()
-      if (questionIds(next) !== questionIds(current)) showRevision(next)
-    }
-    attempt.value = next
-    void readLesson(next.quiz.lessonId)
+    showAttempt(next, current)
     focusQuestion(version)
   } catch (reason) {
     if (!ownsView(version) || closeIfOver(reason)) return
@@ -301,6 +291,22 @@ async function reloadAttempt(): Promise<void> {
   } finally {
     if (ownsView(version)) reloading.value = false
   }
+}
+
+function showAttempt(next: QuizSession | QuizResult, previous?: QuizSession): void {
+  startAt.value = 0
+  if ('answers' in next) {
+    attemptVersion.value = next.updatedAt
+    // On reload we can distinguish a changed question list from an answer saved in another tab.
+    const revised = previous
+      ? next.questions.length !== previous.questions.length ||
+        next.questions.some((question, index) => question.id !== previous.questions[index]?.id)
+      : next.revised
+    if (revised) showRevision(next)
+  }
+  attempt.value = next
+  justSubmitted.value = false
+  void readLesson(next.quiz.lessonId)
 }
 
 /** A published revision replaced questions and removed their answers: say so, and open the first one to answer. */
@@ -343,7 +349,6 @@ function retake(): void {
 
 function onSubmitted(next: QuizResult): void {
   if (activeSession.value?.attemptId !== next.attemptId || account !== getAuthSessionVersion()) return
-  notifyOtherTabs('study')
   viewVersion += 1
   attempt.value = next
   submitting.value = false
@@ -390,8 +395,9 @@ async function leave(): Promise<void> {
     actionFailure.value = null
     try {
       await studentClassesApi.discardAttempt(current.attemptId, attemptVersion.value)
-      if (account === getAuthSessionVersion()) notifyOtherTabs('study')
+      notifyDataChanged('study', account, { current: ownsView(version) })
     } catch (reason) {
+      if (isWriteOutcomeUnknown(reason)) notifyDataChanged('study', account, { current: ownsView(version) })
       if (ownsView(version) && !closeIfOver(reason)) {
         actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.leaveError') }
         leaving.value = false

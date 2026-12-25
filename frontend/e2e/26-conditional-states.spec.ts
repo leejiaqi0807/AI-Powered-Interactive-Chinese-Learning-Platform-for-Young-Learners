@@ -1,10 +1,14 @@
+import type { PageResponse } from '../src/types/api'
+import type { StudentLesson } from '../src/types/classes'
+import type { AnswerInsights, SkillProgress } from '../src/types/learn'
+import type { LearningPlan } from '../src/types/plan'
 import { E2E_ACCOUNTS } from './accounts'
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, signIn, test, vary } from './support'
+import { CONNECTION_RESET, expect, requiredAttribute, requireFixture, signIn, test, vary } from './support'
 
 test.use({ actionTimeout: 8500 })
 
-const empty = { items: [], page: 0, totalItems: 0, totalPages: 0 }
+const empty: PageResponse<never> = { items: [], page: 0, totalItems: 0, totalPages: 0 }
 
 test('an empty class catalogue distinguishes failed membership from having joined all classes', async ({
   page,
@@ -34,7 +38,7 @@ test('unavailable class content returns to its class and a disabled AI tool chec
   page,
 }) => {
   await signInAmira(page)
-  await vary(page, 'students/classes/lessons/1', { available: false, archived: true })
+  await vary<StudentLesson>(page, 'students/classes/lessons/1', { available: false, archived: true })
   await page.goto('/student/classes/1/lessons/1')
   await page.locator('.state-panel a[href="/student/classes/1"]').click()
   await expect(page).toHaveURL('/student/classes/1')
@@ -55,16 +59,13 @@ test('a plan with no lessons and Progress with incorrect answers lead to usable 
   page,
 }) => {
   await signInAmira(page)
-  await page.route('**/api/v1/students/plan', async (route) => {
-    const response = await route.fetch()
-    const json = await response.json()
-    json.data.progress.status = 'NO_LESSONS'
-    await route.fulfill({ response, json })
-  })
+  await vary<LearningPlan>(page, 'students/plan', ({ progress }) => ({
+    progress: { ...progress, status: 'NO_LESSONS' },
+  }))
   await page.goto('/student/progress/plan')
   await page.getByTestId('no-plan-lessons').getByRole('link').click()
   await expect(page).toHaveURL(/\/student\/practice\//)
-  await vary(page, 'students/progress/answers', { sureButWrong: 1 })
+  await vary<AnswerInsights>(page, 'students/progress/answers', { sureButWrong: 1 })
   await page.goto('/student/progress')
   await page.getByTestId('answers-this-week').getByRole('link').click()
   await expect(page).toHaveURL('/student/practice/revision')
@@ -74,21 +75,15 @@ test('progress routes a full skills record to practice and offers the map when n
   page,
 }) => {
   await signInAmira(page)
-  const url = '**/api/v1/students/progress/skills'
   for (const complete of [true, false]) {
-    await page.route(
-      url,
-      async (route) => {
-        const response = await route.fetch()
-        const json = await response.json()
-        for (const row of json.data.skills) {
-          row.total = 1
-          row.percent = complete ? 100 : 0
-        }
-        json.data.weakest = json.data.skills[0].skill
-        json.data.nextPractice = null
-        await route.fulfill({ response, json })
-      },
+    await vary<SkillProgress>(
+      page,
+      'students/progress/skills',
+      ({ skills }) => ({
+        skills: skills.map((row) => ({ ...row, total: 1, percent: complete ? 100 : 0 })),
+        weakest: requireFixture(skills[0], 'progress skill').skill,
+        nextPractice: null,
+      }),
       { times: 1 },
     )
     await page.goto('/student/progress')
@@ -102,9 +97,9 @@ test('empty content lists allow authoring and cancellation and a restored class 
 }) => {
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/content')
   const row = page.getByTestId('admin-classes-row').first()
-  const link = await row.getByRole('link').getAttribute('href')
+  const link = await requiredAttribute(row.getByRole('link'), 'href')
   await row.locator('td').first().click()
-  await expect(page).toHaveURL(link!)
+  await expect(page).toHaveURL(link)
   for (const [target, api] of [
     ['classes', 'classes'],
     ['learning-path', 'learning-path/level-check-questions'],

@@ -1,13 +1,15 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminOverviewApi } from '@/api/ops'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
+import type { saveBlobDownload } from '@/utils/download'
 import type { AdminAnalyticsResponse } from '@/types/ops'
 
-const overview = vi.hoisted(() => ({ analytics: vi.fn() }))
-const download = vi.hoisted(() => ({ saveBlobDownload: vi.fn() }))
+const overview = vi.hoisted(() => ({ analytics: vi.fn<typeof adminOverviewApi.analytics>() }))
+const download = vi.hoisted(() => ({ saveBlobDownload: vi.fn<typeof saveBlobDownload>() }))
 
 vi.mock('@/api/ops', () => ({ adminOverviewApi: overview }))
 vi.mock('@/utils/download', () => download)
@@ -39,7 +41,8 @@ function analytics(days: AdminAnalyticsResponse['days']): AdminAnalyticsResponse
 
 /** The CSV text handed to the download, without the byte-order mark. */
 async function savedCsv(): Promise<{ text: string; fileName: string }> {
-  const [payload] = download.saveBlobDownload.mock.calls.at(-1) as [{ blob: Blob; fileName: string }]
+  const payload = download.saveBlobDownload.mock.lastCall?.[0]
+  if (!payload?.fileName) throw new Error('Expected a CSV download with a file name.')
   const text = await payload.blob.text()
   return { text: text.replace(/^\uFEFF/, ''), fileName: payload.fileName }
 }

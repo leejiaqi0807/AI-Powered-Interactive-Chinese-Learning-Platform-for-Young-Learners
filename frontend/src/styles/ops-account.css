@@ -144,10 +144,14 @@
 
 .account-email-row .input {
   flex: 1 1 12rem;
-  border-color: var(--border-default);
-  box-shadow: none;
   background: var(--surface-subtle);
   color: var(--text-secondary);
+}
+
+/* The read-only address can still receive keyboard focus for copying. */
+.account-email-row .input:not(:focus) {
+  border-color: var(--border-default);
+  box-shadow: none;
 }
 
 .account-email-row .btn {

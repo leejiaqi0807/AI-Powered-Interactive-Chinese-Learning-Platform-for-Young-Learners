@@ -17,8 +17,10 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
@@ -26,13 +28,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -41,12 +47,14 @@ import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.NotificationStatus;
 import com.example.aichinese.entity.enums.NotificationType;
+import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.NotificationService;
+import com.example.aichinese.service.learn.LearnerNotifications;
 import com.example.aichinese.service.support.SupportService;
 
 /**
@@ -69,6 +77,10 @@ class NotificationServiceTests {
     private PlatformTransactionManager transactionManager;
     @Mock
     private TransactionStatus transactionStatus;
+    @Mock
+    private JdbcClient jdbc;
+    @InjectMocks
+    private LearnerNotifications announcements;
 
     private final SecurityUserDetails learner =
             new SecurityUserDetails(user(USER_ID, RoleName.STUDENT, true), true, "session-1");
@@ -79,11 +91,42 @@ class NotificationServiceTests {
 
     @BeforeEach
     void createService() {
-        service = new NotificationService(notificationRepository, transactionManager, userRepository);
+        service = new NotificationService(notificationRepository, transactionManager, userRepository, jdbc);
     }
 
     private void stubTransaction() {
         when(transactionManager.getTransaction(any(TransactionDefinition.class))).thenReturn(transactionStatus);
+    }
+
+    /** The frontend expands every PracticeType into these labels when checking the notification translations. */
+    @ParameterizedTest
+    @EnumSource(PracticeType.class)
+    void practiceNotificationsKeepTheTranslatedTextAndLinkToTheRightSet(PracticeType type) {
+        Notification notice = LearnerNotifications.newPracticeSetDraft(type, 17L, "校园");
+        String activity = type.name().toLowerCase(Locale.ROOT);
+        String slug = activity.replace('_', '-');
+        assertThat(notice.getMessage()).isEqualTo("A new " + activity.replace("_", " & ") + " set is ready: “校园”.");
+        assertThat(notice.getTargetPath()).isEqualTo("/student/practice/" + slug + "?set=17");
+        assertThat(PracticeType.tryFrom(slug)).contains(type);
+    }
+
+    @Test
+    void aFailedAudienceLookupCannotRollBackLessonPublication(CapturedOutput output) {
+        when(jdbc.sql(any(String.class))).thenThrow(new DataAccessResourceFailureException("unavailable token=secret"));
+
+        announcements.lessonUpdated(7L, 42L);
+
+        assertThat(output).contains("Notification lookup failed for lesson 42").doesNotContain("token=secret");
+    }
+
+    @Test
+    void aFailedReminderLookupDoesNotRollBackLearnerProgress(CapturedOutput output) {
+        when(jdbc.sql(any(String.class))).thenThrow(new DataAccessResourceFailureException("unavailable token=secret"));
+
+        service.safeWithdrawReminder(USER_ID, NotificationType.DAILY_GOAL_REMINDER);
+
+        verifyNoInteractions(transactionManager, notificationRepository);
+        assertThat(output).contains("Reminder lookup failed for user id " + USER_ID).doesNotContain("token=secret");
     }
 
     @Test
@@ -126,7 +169,7 @@ class NotificationServiceTests {
         service.notifyActiveAdmins(
                 () -> NotificationService.draft(NotificationType.SUPPORT_REQUEST, "New support request", "#1042",
                         "SupportRequest", 9L, "/admin/support?request=9"),
-                "SupportRequest:9", () -> targetVisible);
+                "SupportRequest:9", null, () -> targetVisible);
 
         if (targetVisible) {
             verify(notificationRepository).saveAll(savedBatch.capture());
@@ -145,7 +188,7 @@ class NotificationServiceTests {
         assertThatCode(() -> service.notifyActiveAdmins(
                 () -> NotificationService.draft(NotificationType.SUPPORT_REQUEST, "New support request", "#1042",
                         "SupportRequest", 9L, "/admin/support?request=9"),
-                "SupportRequest:9", () -> true))
+                "SupportRequest:9", null, () -> true))
                 .doesNotThrowAnyException();
 
         verify(transactionManager).rollback(transactionStatus);
@@ -154,7 +197,7 @@ class NotificationServiceTests {
     }
 
     @Test
-    void notifyActiveAdminsForUserTargetLocksUsersInAscendingIdOrder() {
+    void adminNotificationsLockAdminsAndOwnerInAscendingIdOrder() {
         stubTransaction();
         User targetStudent = user(3L, RoleName.STUDENT, true);
         User adminHigh = user(10L, RoleName.ADMIN, true);
@@ -163,10 +206,10 @@ class NotificationServiceTests {
         when(userRepository.findWithReadLockByIdInOrderByIdAsc(List.of(1L, 3L, 10L)))
                 .thenReturn(List.of(adminLow, targetStudent, adminHigh));
 
-        service.notifyActiveAdminsForUserTarget(
+        service.notifyActiveAdmins(
                 () -> NotificationService.draft(NotificationType.ADMIN_TASK, "AI report needs review", "Report",
                         "AI_RESPONSE_REPORT", 55L, "/admin/ai?report=55"),
-                "AI_RESPONSE_REPORT:55", 3L);
+                "AI_RESPONSE_REPORT:55", 3L, () -> true);
 
         verify(userRepository).findWithReadLockByIdInOrderByIdAsc(List.of(1L, 3L, 10L));
         verify(notificationRepository).saveAll(savedBatch.capture());
@@ -174,7 +217,7 @@ class NotificationServiceTests {
     }
 
     @Test
-    void notifyActiveAdminsForUserTargetSkipsWhenTargetUserWasDeleted() {
+    void adminNotificationsAreSkippedWhenTheOwnerWasDeleted() {
         stubTransaction();
         User deletedStudent = user(3L, RoleName.STUDENT, false);
         deletedStudent.setDeletedAt(LocalDateTime.now().minusMinutes(1));
@@ -183,10 +226,10 @@ class NotificationServiceTests {
         when(userRepository.findWithReadLockByIdInOrderByIdAsc(List.of(1L, 3L)))
                 .thenReturn(List.of(admin, deletedStudent));
 
-        service.notifyActiveAdminsForUserTarget(
+        service.notifyActiveAdmins(
                 () -> NotificationService.draft(NotificationType.ADMIN_TASK, "AI report needs review", "Report",
                         "AI_RESPONSE_REPORT", 55L, "/admin/ai?report=55"),
-                "AI_RESPONSE_REPORT:55", 3L);
+                "AI_RESPONSE_REPORT:55", 3L, () -> true);
 
         verify(notificationRepository, never()).saveAll(any());
     }
@@ -206,7 +249,8 @@ class NotificationServiceTests {
                 13L, NotificationService.draft(NotificationType.DAILY_GOAL_REMINDER, "Daily goal reminder",
                         "Inactive learner should be skipped.", null, null, "/student/learn"));
 
-        assertThat(service.persistReminderBatch(NotificationType.DAILY_GOAL_REMINDER, drafts)).isEqualTo(2);
+        assertThat(service.persistReminderBatch(NotificationType.DAILY_GOAL_REMINDER, drafts.keySet(), () -> drafts))
+                .isEqualTo(2);
 
         // An unread reminder from before says the same with an older number.
         verify(notificationRepository).deleteUnreadOfType(List.of(11L, 12L, 13L), NotificationType.DAILY_GOAL_REMINDER);
@@ -216,6 +260,11 @@ class NotificationServiceTests {
                 .containsExactlyInAnyOrder(
                         tuple(11L, "You are 10 XP away from today's goal."),
                         tuple(12L, "You are 5 XP away from today's goal."));
+    }
+
+    private static Map<Long, Notification> lessonNotices(Set<Long> recipients) {
+        return NotificationService.drafts(recipients,
+                () -> LearnerNotifications.lessonUpdatedDraft(7L, "Greetings", 42L, "Hello"));
     }
 
     @Test
@@ -240,8 +289,7 @@ class NotificationServiceTests {
                 return secondSliceIds;
             }
             throw new AssertionError("Unexpected cursor " + afterId);
-        }, () -> NotificationService.draft(NotificationType.LESSON_UPDATED, "Lesson updated", "Fresh content.",
-                null, null, "/student/classes"), "LESSON:42");
+        }, NotificationServiceTests::lessonNotices, "LESSON:42");
 
         assertThat(seenCursors).containsExactly(0L, (long) DELIVERY_BATCH);
         verify(notificationRepository, times(2)).saveAll(savedBatch.capture());
@@ -255,8 +303,7 @@ class NotificationServiceTests {
 
         assertThatCode(() -> service.safeCreateNotifications((afterId, pageable) -> {
             throw new RuntimeException("recipient query failed token=secret-broadcast-token");
-        }, () -> NotificationService.draft(NotificationType.LESSON_UPDATED, "Lesson updated", "Fresh content.",
-                null, null, null), "LESSON:99"))
+        }, NotificationServiceTests::lessonNotices, "LESSON:99"))
                 .doesNotThrowAnyException();
 
         verify(transactionManager).rollback(transactionStatus);
@@ -279,8 +326,7 @@ class NotificationServiceTests {
                 throw new AssertionError("Non-advancing cursor looped past termination guard.");
             }
             return fullSlice;
-        }, () -> NotificationService.draft(NotificationType.LESSON_UPDATED, "Lesson updated", "Fresh content.",
-                null, null, null), "LESSON:stalled");
+        }, NotificationServiceTests::lessonNotices, "LESSON:stalled");
 
         assertThat(lookups.get()).isEqualTo(2);
         verify(notificationRepository, times(1)).saveAll(any());
@@ -305,8 +351,8 @@ class NotificationServiceTests {
         AtomicInteger slices = new AtomicInteger();
         assertThatCode(() -> service.safeCreateNotifications((afterId, pageable) ->
                 slices.getAndIncrement() == 0 ? oversizedSlice : List.of(),
-                () -> NotificationService.draft(NotificationType.NEW_PRACTICE_SET, "New set", "Ready.",
-                        null, null, null), "SET:12"))
+                ids -> NotificationService.drafts(ids, () -> NotificationService.draft(
+                        NotificationType.NEW_PRACTICE_SET, "New set", "Ready.", null, null, null)), "SET:12"))
                 .doesNotThrowAnyException();
 
         verify(notificationRepository, times(2)).saveAll(savedBatch.capture());
@@ -330,7 +376,9 @@ class NotificationServiceTests {
         when(notificationRepository.lockIdsInOrder(first, null)).thenReturn(first);
         when(notificationRepository.lockIdsInOrder(last, null)).thenReturn(last);
 
-        service.deleteForAccount(USER_ID, requests, List.of(42L));
+        service.deleteForAccount(USER_ID, Map.of(
+                SupportService.TARGET_TYPE, requests,
+                AiResponseReportService.TARGET_TYPE, List.of(42L)));
 
         var order = inOrder(notificationRepository);
         order.verify(notificationRepository).lockIdsInOrder(first, null);

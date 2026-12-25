@@ -4,7 +4,7 @@
       <h2 class="learn-rail-overline">{{ t('learn.nextGoal') }}</h2>
       <template v-if="goal.kind === 'lessons'">
         <p class="learn-rail-title">{{ goal.title }}</p>
-        <p class="learn-rail-text">{{ t('learn.lessonsToGo', { count: goal.remaining }, goal.remaining) }}</p>
+        <p class="learn-rail-text">{{ t('learn.lessonsToGo', goal.remaining) }}</p>
       </template>
       <template v-else-if="goal.kind === 'checkpoint'">
         <p class="learn-rail-title">{{ t('learn.checkpointOverline', { hsk: goal.hskLevel }) }}</p>
@@ -43,7 +43,7 @@
     <section v-if="today && today.mistakesWaiting > 0" class="learn-rail-section" data-testid="practise-card">
       <h2 class="learn-rail-heading">{{ t('learn.practiseWhatYouLearned') }}</h2>
       <p class="learn-rail-note">
-        {{ t('learn.revisionItemsWaiting', { count: today.mistakesWaiting }, today.mistakesWaiting) }}
+        {{ t('learn.revisionItemsWaiting', today.mistakesWaiting) }}
       </p>
       <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-practice', params: { type: 'revision' } }">
         {{ t('common.openRevision') }}

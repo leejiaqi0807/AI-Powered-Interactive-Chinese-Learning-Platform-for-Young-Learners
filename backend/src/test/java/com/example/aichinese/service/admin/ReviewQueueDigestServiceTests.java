@@ -18,7 +18,6 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.config.PlatformProperties;
@@ -26,6 +25,7 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.ScheduledJobRunner;
+import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
 import com.example.aichinese.service.TransactionalEmailDispatcher.ReviewQueue;
 import com.example.aichinese.service.TransactionalEmailDispatcher.WaitingQueue;
@@ -51,7 +51,7 @@ class ReviewQueueDigestServiceTests {
     private final ReviewQueueDigestService service = new ReviewQueueDigestService(
             navCountService,
             userRepository,
-            new ScheduledJobRunner(settingRepository, new TransactionTemplate(mock(PlatformTransactionManager.class))),
+            new ScheduledJobRunner(settingRepository, new TransactionRunner(mock(PlatformTransactionManager.class))),
             emailDispatcher,
             new EmailProperties(true, null, "https://app.example.com/reset-password"),
             new LearnClock(new PlatformProperties("Asia/Singapore")));

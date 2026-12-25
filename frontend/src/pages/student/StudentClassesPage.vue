@@ -113,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
@@ -127,15 +127,15 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { usePageActive } from '@/composables/usePageNavigation'
-import { useResource } from '@/composables/useResource'
+import { useDeferredReload, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { MyClassCard } from '@/types/classes'
-import { resolveApiError } from '@/utils/apiError'
+import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { classLessonRoute } from '@/utils/classes'
 import { formatShortDate } from '@/utils/format'
 import '@/styles/classes.css'
@@ -149,7 +149,8 @@ const router = useRouter()
 const pageActive = usePageActive()
 
 const resource = useResource(studentClassesApi.myClasses)
-onDataChange(['study', 'resume'], resource.reload)
+const undoing = ref(false)
+onDataChange(['study', 'resume'], useDeferredReload(resource, undoing))
 const overview = resource.data
 const undoFailure = shallowRef<'unconfirmed' | { reason: unknown; title: string } | null>(null)
 // The message describes the membership at the last readback, which can change in another tab.
@@ -164,27 +165,27 @@ const undoError = computed(() => {
   }
   return resolveApiError(failure.reason, t('studentClasses.mine.undoError', { title: failure.title }))
 })
-let undoing = false
-const { guardRequest } = useStaleGuard()
+const { captureSession } = useStaleGuard()
 
 /**
  * Undo of a join that ended here: the class is left again and the learner is back in Find classes, where it is listed
  * again. If navigation stops after the class was left, refresh this list to show the saved membership.
  */
 async function undoJoin(classId: number, enrolmentId: number): Promise<void> {
-  if (undoing) return
-  undoing = true
+  if (undoing.value) return
+  const { session, isStale } = captureSession()
+  const refreshMembership = () =>
+    notifyDataChanged('study', session, { current: !isStale(), notificationsChanged: true })
+  undoing.value = true
   undoFailure.value = null
-  const isStale = guardRequest()
 
   try {
     await studentClassesApi.leave(classId, enrolmentId)
   } catch (reason) {
-    if (isStale()) return
-    await resource.reload()
-    if (isStale()) return
-    if (resource.error.value || !overview.value) {
-      undoFailure.value = 'unconfirmed'
+    if (!isStale()) await resource.reload()
+    if (isStale() || resource.error.value || !overview.value) {
+      if (isWriteOutcomeUnknown(reason)) refreshMembership()
+      if (!isStale()) undoFailure.value = 'unconfirmed'
       return
     }
     const stillJoined = overview.value.classes.find((entry) => entry.summary.id === classId)
@@ -193,10 +194,10 @@ async function undoJoin(classId: number, enrolmentId: number): Promise<void> {
       return
     }
   } finally {
-    undoing = false
+    undoing.value = false
   }
+  refreshMembership()
   if (isStale()) return
-  notifyOtherTabs('study')
   if (pageActive.value) await router.push({ name: 'student-classes-find' }).catch(() => undefined)
   if (
     !isStale() &&

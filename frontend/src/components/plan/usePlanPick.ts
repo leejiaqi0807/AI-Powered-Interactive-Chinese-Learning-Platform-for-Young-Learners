@@ -7,7 +7,7 @@ import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
-import { notifyOtherTabs } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import type { LearningPlan, PlanStep } from '@/types/plan'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -76,9 +76,9 @@ export function usePlanPick(
     return options.length > 1 && options.some((step) => step.refId === value) ? value : null
   })
 
-  function togglePick(classId: number): void {
+  async function togglePick(classId: number): Promise<boolean> {
     const basePlanId = plan.value?.id
-    if (basePlanId === undefined) return
+    if (basePlanId === undefined) return false
     const request = { classId: picked.value === classId ? null : classId }
     const epoch = planEpoch
     const session = getAuthSessionVersion()
@@ -86,12 +86,14 @@ export function usePlanPick(
     pickFailure.value = null
 
     const samePlan = () => epoch === planEpoch && session === getAuthSessionVersion()
-    function confirm(saved: LearningPlan) {
-      if (!samePlan() || !plan.value || saved.id !== basePlanId) return
+    const currentRequest = () => samePlan() && request === pending.value
+
+    function reconcile(saved: LearningPlan | null) {
+      if (target === 'active') notifyDataChanged('study', session, { current: samePlan() })
+      if (!saved || saved.id !== basePlanId || !samePlan() || !plan.value) return
       patching = true
       try {
         plan.value = { ...plan.value, pickedClassId: saved.pickedClassId }
-        if (target === 'active') notifyOtherTabs('study')
       } finally {
         patching = false
       }
@@ -99,23 +101,22 @@ export function usePlanPick(
 
     saving = saving.then(async () => {
       try {
-        if (samePlan() && request === pending.value) {
-          confirm(await planApi.pickClass(request.classId, { basePlanId, draftOnly: target === 'draft' }))
-        }
+        if (!currentRequest()) return
+        const saved = await planApi.pickClass(request.classId, { basePlanId, draftOnly: target === 'draft' })
+        reconcile(saved)
       } catch (reason) {
-        if (!samePlan() || request !== pending.value) return
         if (isWriteOutcomeUnknown(reason)) {
-          const current = await planApi.plan(true).catch(() => null)
-          if (current?.id === basePlanId) {
-            confirm(current)
-            if (current.pickedClassId === request.classId) return
-          }
+          const latest = currentRequest() ? await planApi.plan(true).catch(() => null) : null
+          reconcile(latest)
+          if (latest?.id === basePlanId && latest.pickedClassId === request.classId) return
         }
-        if (samePlan() && request === pending.value) pickFailure.value = { reason }
+        if (currentRequest()) pickFailure.value = { reason }
       } finally {
         if (request === pending.value) pending.value = null
       }
     })
+    await saving
+    return pickFailure.value === null
   }
 
   return { picked, picking: computed(() => pending.value !== null), togglePick, pickError, whenSaved: () => saving }

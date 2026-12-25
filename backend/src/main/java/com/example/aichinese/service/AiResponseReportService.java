@@ -261,10 +261,13 @@ public class AiResponseReportService {
 
     private void notifyAdmins(AiResponseReport report, User student) {
         String studentName = student.getDisplayName();
-        notificationService.notifyActiveAdminsForUserTarget(
+        Long reportId = report.getId();
+        notificationService.notifyActiveAdmins(
                 () -> needsReviewDraft(report, studentName),
-                TARGET_TYPE + ":" + report.getId(),
-                student.getId());
+                TARGET_TYPE + ":" + reportId,
+                student.getId(),
+                () -> aiResponseReportRepository.findStatusWithReadLock(reportId).orElse(null)
+                        == AiResponseReportStatus.PENDING_REVIEW);
     }
 
     private static String snapshot(String value) {

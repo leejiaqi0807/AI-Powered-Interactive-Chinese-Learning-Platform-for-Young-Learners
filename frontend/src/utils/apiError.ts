@@ -1,6 +1,7 @@
 import { isCancel } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
+import { isRecord } from '@/utils/isRecord'
 import {
   cleanServerMessage,
   isKnownServerMessage,
@@ -20,21 +21,18 @@ export class ApiEnvelopeError extends Error {
   }
 }
 
-type ApiErrorPayload = {
-  response?: {
-    status?: number
-    headers?: Record<string, unknown>
-    data?: {
-      message?: unknown
-      fieldErrors?: unknown
-    }
-  }
-  request?: unknown
-  code?: string
+/** Axios and streaming failures can both carry a response. Transport errors may have none. */
+export function apiErrorResponse(reason: unknown) {
+  return isRecord(reason) && isRecord(reason.response) ? reason.response : undefined
+}
+
+function errorData(reason: unknown) {
+  const data = apiErrorResponse(reason)?.data
+  return isRecord(data) ? data : undefined
 }
 
 /** Maps an HTTP status code to its generic SDD Table 6.3 message, or null when no status-specific message applies. */
-export function httpStatusMessage(status: number | undefined, fallback?: string): string | null {
+export function httpStatusMessage(status: number | null | undefined, fallback?: string): string | null {
   if (status === 401) return apiClientMessage('unauthorized')
   if (status === 403) return apiClientMessage('forbidden')
   if (status === 404) return fallback ?? apiClientMessage('notFound')
@@ -50,12 +48,12 @@ export function httpStatusMessage(status: number | undefined, fallback?: string)
  * other failure without a more specific message.
  */
 export function resolveApiError(reason: unknown, fallback?: string): string {
-  const payload = reason as ApiErrorPayload | null
-  const serverMessage = cleanServerMessage(payload?.response?.data?.message)
+  const status = apiErrorStatus(reason)
+  const serverMessage = cleanServerMessage(errorData(reason)?.message)
 
   // The server says how long a pause lasts, after too many wrong passwords or too many requests.
-  const pause = retryAfterSeconds(reason)
-  if (payload?.response?.status === 429 && pause !== null) {
+  const pause = status === 429 ? retryAfterSeconds(reason) : null
+  if (pause !== null) {
     const key = matchesMessage(serverMessage, SERVER_MESSAGE.TOO_MANY_PASSWORDS) ? 'passwordPaused' : 'rateLimitedFor'
     return apiClientMessage(key).replace('{minutes}', String(Math.ceil(pause / 60)))
   }
@@ -68,39 +66,39 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
     return localizeServerMessage(detail ?? serverMessage)
   }
 
-  const statusMessage = httpStatusMessage(payload?.response?.status, fallback)
+  const statusMessage = httpStatusMessage(status, fallback)
   if (statusMessage) return statusMessage
 
-  if (isTimeoutCode(payload?.code)) return apiClientMessage('timeout')
-
-  if (isNetworkError(reason)) {
-    return apiClientMessage('network')
-  }
+  if (isRecord(reason) && isTimeoutCode(reason.code)) return apiClientMessage('timeout')
+  if (isNetworkError(reason)) return apiClientMessage('network')
 
   return fallback ?? apiClientMessage('fallback')
 }
 
 /** The seconds of a refused request's Retry-After header, or null without one. */
 export function retryAfterSeconds(reason: unknown): number | null {
-  const seconds = Number((reason as ApiErrorPayload | null)?.response?.headers?.['retry-after'])
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : null
+  const headers = apiErrorResponse(reason)?.headers
+  if (!isRecord(headers)) return null
+  const raw = headers['retry-after']
+  const seconds = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw
+  return typeof seconds === 'number' && Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null
 }
 
-function isTimeoutCode(code: string | undefined): boolean {
+function isTimeoutCode(code: unknown): boolean {
   return code === 'ECONNABORTED' || code === 'ETIMEDOUT'
 }
 
 /** True when a request failed at the transport layer with no HTTP response, and was neither cancelled nor timed out. */
 export function isNetworkError(reason: unknown): boolean {
-  if (isCancel(reason)) return false
-  const payload = reason as ApiErrorPayload | null
-  if (payload?.code === 'ERR_CANCELED' || isTimeoutCode(payload?.code)) return false
-  return Boolean(payload?.request) && !payload?.response
+  if (!isRecord(reason) || isCancel(reason)) return false
+  if (reason.code === 'ERR_CANCELED' || isTimeoutCode(reason.code)) return false
+  return Boolean(reason.request) && !reason.response
 }
 
 /** HTTP status of a failed request, or null for network errors and non-HTTP failures. */
 export function apiErrorStatus(reason: unknown): number | null {
-  return (reason as ApiErrorPayload | null)?.response?.status ?? null
+  const status = apiErrorResponse(reason)?.status
+  return typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599 ? status : null
 }
 
 /** A missing confirmation, request timeout or server error can follow a committed write. */
@@ -115,7 +113,7 @@ export function isWriteOutcomeUnknown(reason: unknown): boolean {
  * not matter.
  */
 export function hasServerMessage(reason: unknown, message: string): boolean {
-  const sent = cleanServerMessage((reason as ApiErrorPayload | null)?.response?.data?.message)
+  const sent = cleanServerMessage(errorData(reason)?.message)
   return matchesMessage(sent, message)
 }
 
@@ -128,8 +126,8 @@ function matchesMessage(sent: string | null, message: string): boolean {
  * message per field). Empty when the failure names no field.
  */
 export function apiFieldErrors(reason: unknown): Record<string, string> {
-  const fieldErrors = (reason as ApiErrorPayload | null)?.response?.data?.fieldErrors
-  if (!fieldErrors || typeof fieldErrors !== 'object') return {}
+  const fieldErrors = errorData(reason)?.fieldErrors
+  if (!isRecord(fieldErrors)) return {}
   const found: Record<string, string> = {}
   for (const [field, messages] of Object.entries(fieldErrors)) {
     if (!Array.isArray(messages)) continue

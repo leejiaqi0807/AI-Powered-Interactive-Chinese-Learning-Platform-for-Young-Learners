@@ -4,14 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const mocks = vi.hoisted(() => ({
-  rewards: vi.fn(),
-  unreadCount: vi.fn(),
-  notificationPage: vi.fn(),
-  markAsRead: vi.fn(),
-  navCounts: vi.fn(),
-  health: vi.fn(),
-  lesson: vi.fn(),
-  checkLesson: vi.fn(),
+  rewards: vi.fn<typeof xpApi.rewards>(),
+  unreadCount: vi.fn<typeof notificationsApi.unreadCount>(),
+  notificationPage: vi.fn<typeof notificationsApi.page>(),
+  markAsRead: vi.fn<typeof notificationsApi.markAsRead>(),
+  navCounts: vi.fn<typeof shellApi.navCounts>(),
+  health: vi.fn<typeof systemApi.health>(),
+  lesson: vi.fn<typeof learnApi.lesson>(),
+  checkLesson: vi.fn<typeof learnApi.checkLesson>(),
 }))
 
 vi.mock('@/api/services', () => ({
@@ -25,18 +25,26 @@ vi.mock('@/api/services', () => ({
 }))
 vi.mock('@/api/learn', () => ({
   learnApi: { lesson: mocks.lesson, checkLesson: mocks.checkLesson },
-  hintApi: { settings: async () => null },
+  hintApi: { settings: async () => hintSettings({ mode: 'OFF' }) },
   xpApi: { rewards: mocks.rewards },
 }))
 
+import type { learnApi, xpApi } from '@/api/learn'
+import type { notificationsApi, shellApi, systemApi } from '@/api/services'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
 import { notifyProgressChanged } from '@/composables/useProgressRefresh'
 import NotificationsPage from '@/pages/shared/NotificationsPage.vue'
 import StudentLessonPlayerPage from '@/pages/student/StudentLessonPlayerPage.vue'
 import { useAuthStore } from '@/stores/auth'
 import { deferred, pageOf } from '@/test/helpers'
-import { answerCheck, lessonPlay } from '@/test/learnFixtures'
-import type { HealthStatusResponse, NotificationResponse, RewardSummaryResponse, UserRole } from '@/types/api'
+import { answerCheck, hintSettings, lessonPlay } from '@/test/learnFixtures'
+import type {
+  HealthStatusResponse,
+  NotificationReadResult,
+  NotificationResponse,
+  RewardSummaryResponse,
+  UserRole,
+} from '@/types/api'
 
 import DashboardLayout from './DashboardLayout.vue'
 
@@ -159,10 +167,14 @@ describe('DashboardLayout', () => {
     expect(mocks.unreadCount).toHaveBeenCalledTimes(3)
   })
 
-  it('reads the feed again when the bell is clicked on the notifications page itself', async () => {
-    const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
+  it.each(['notifications', 'notifications/'])('reads the feed again when the bell is clicked on %s', async (page) => {
+    mocks.notificationPage.mockResolvedValue({ ...pageOf([]), counts: { read: 0, unread: 0 } })
+    const { wrapper } = await mountSignedIn('STUDENT', page)
     const reads = mocks.notificationPage.mock.calls.length
-    await wrapper.get('[data-testid="topbar-notifications"]').trigger('click')
+    const bell = wrapper.get('[data-testid="topbar-notifications"]')
+    expect(bell.classes()).toContain('is-active')
+    expect(bell.attributes('aria-current')).toBe('page')
+    await bell.trigger('click')
     await flushPromises()
     expect(mocks.notificationPage).toHaveBeenCalledTimes(reads + 1)
   })
@@ -193,23 +205,53 @@ describe('DashboardLayout', () => {
     expect(wrapper.text()).toContain('No notifications yet')
   })
 
+  it('updates the reopened feed as well as the bell when an earlier write finishes', async () => {
+    const read = deferred<NotificationReadResult>()
+    mocks.markAsRead.mockReturnValueOnce(read.promise)
+    const notice: NotificationResponse = {
+      id: 1,
+      title: 'New lesson',
+      message: 'Your lesson is ready.',
+      type: 'LESSON_UPDATED',
+      status: 'UNREAD',
+      targetPath: null,
+      createdAt: '2026-05-18T15:30:00',
+    }
+    mocks.notificationPage.mockResolvedValue({ ...pageOf([notice]), counts: { read: 0, unread: 1 } })
+    const { router, wrapper } = await mountSignedIn('STUDENT', 'notifications')
+    const mark = '[data-testid="notification-mark-read"]'
+    await wrapper.get(mark).trigger('click')
+    await router.push('/student/home')
+    await flushPromises()
+    await router.push('/student/notifications')
+    await flushPromises()
+    expect(wrapper.find(mark).exists()).toBe(true)
+
+    mocks.notificationPage.mockResolvedValue({
+      ...pageOf([{ ...notice, status: 'READ' }]),
+      counts: { read: 1, unread: 0 },
+    })
+    read.resolve({ ...notice, status: 'READ', changed: true })
+    await flushPromises()
+    expect(wrapper.find('.topbar-notification-badge').exists()).toBe(false)
+    expect(wrapper.find(mark).exists()).toBe(false)
+    expect(wrapper.get('[data-testid="notifications-filter-read"]').text()).toContain('1')
+    expect(mocks.unreadCount).toHaveBeenCalledOnce()
+  })
+
   it('shares one unread count between the bell and the feed, including after marking a row read', async () => {
     mocks.unreadCount.mockResolvedValue({ unreadCount: 1 })
-    mocks.notificationPage.mockResolvedValue({
-      ...pageOf<NotificationResponse>(
-        [1, 2].map((id) => ({
-          id,
-          title: `Notice ${id}`,
-          message: 'Your practice is ready.',
-          type: 'DAILY_GOAL',
-          status: 'UNREAD',
-          targetPath: null,
-          createdAt: '2026-05-18T15:30:00',
-        })),
-      ),
-      counts: { read: 0, unread: 2 },
-    })
-    mocks.markAsRead.mockResolvedValue({ changed: true })
+    const notices: NotificationResponse[] = [1, 2].map((id) => ({
+      id,
+      title: `Notice ${id}`,
+      message: 'Your practice is ready.',
+      type: 'DAILY_GOAL',
+      status: 'UNREAD',
+      targetPath: null,
+      createdAt: '2026-05-18T15:30:00',
+    }))
+    mocks.notificationPage.mockResolvedValue({ ...pageOf(notices), counts: { read: 0, unread: 2 } })
+    mocks.markAsRead.mockResolvedValue({ ...notices[0]!, status: 'READ', changed: true })
     const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
     const bell = () => wrapper.get('.topbar-notification-badge').text()
     const unread = () => wrapper.get('[data-testid="notifications-filter-unread"]').text().replace(/\s+/g, ' ')

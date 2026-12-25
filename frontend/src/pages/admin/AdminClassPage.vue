@@ -83,16 +83,17 @@
         <IconGlyph name="archive" :size="18" /><span>{{ t('adminClasses.page.archivedNotice') }}</span>
       </p>
 
-      <RouteTabs :tabs="tabs" :label="t('adminClasses.page.tabsLabel')" />
+      <RouteTabs :tabs="tabs" :label="t('adminClasses.page.tabsLabel')" :disabled="unitsSaving" />
 
       <AdminClassUnits
         v-if="tab === 'lessons'"
+        ref="unitsPanel"
         :key="page.id"
         :class-id="page.id"
         :units="page.units"
         :updated-at="page.updatedAt"
         :editable="editable"
-        :class-saving="saving"
+        :class-saving="classSaving"
         :show-latest="showLatest"
         @reload="resource.reload"
         @updated="showUnits"
@@ -217,8 +218,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { useRoute, useRouter, type RouteLocationNormalized } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
 import AdminClassUnits from '@/components/admin/AdminClassUnits.vue'
@@ -258,8 +259,11 @@ const router = useRouter()
 const { toast, showToast, hideToast } = useToast()
 const noticeId = useId()
 
-/** One write at a time (see `run`); its error shows under the header, or in the dialog that started it. */
-const saving = ref(false)
+/** Class actions and unit edits both replace the same class snapshot. */
+const classSaving = ref(false)
+const unitsPanel = ref<InstanceType<typeof AdminClassUnits> | null>(null)
+const unitsSaving = computed(() => unitsPanel.value?.busy ?? false)
+const saving = computed(() => classSaving.value || unitsSaving.value)
 const deletedTitle = ref<string | null>(null)
 const detailsConflict = ref(false)
 const { failure: actionFailure, error: actionError } = useRequestFailure(describeFailure)
@@ -308,7 +312,7 @@ const guardClass = useRecordGuard(classId, () => {
   detailsSave.reset()
   deletedTitle.value = null
   detailsConflict.value = false
-  saving.value = false
+  classSaving.value = false
   dialog.value = null
   actionFailure.value = null
   hideToast()
@@ -373,6 +377,7 @@ const publishClassButton = ref<HTMLButtonElement | null>(null)
 const deleteClassButton = ref<HTMLButtonElement | null>(null)
 const restoreClassButton = ref<HTMLButtonElement | null>(null)
 function fillDetails(current: AdminClassPage): void {
+  detailsSave.reset()
   detailsBase = current
   detailsConflict.value = false
   resetForm(current)
@@ -406,6 +411,8 @@ function replaceFromDetailsSave(saved: AdminClassPage, syncForm: boolean): void 
  */
 watch(page, (current, previous) => {
   if (!current || current === detailsBase) return
+  // A late readback after an unconfirmed edit can change what the open dialog would act on.
+  if (dialog.value && previous?.id === current.id && previous.updatedAt !== current.updatedAt) requireClassReview()
   if (previous?.id !== current.id || detailsSnapshot.value === detailsSnapshotOf(previous)) {
     fillDetails(current)
   }
@@ -423,11 +430,12 @@ function showUnits(next: AdminClassPage): void {
   showPage(next)
 }
 
-/**
- * After a refusal (409): another tab or admin has changed the class, so the page shows that version and says so. A dialog
- * closes, because what it asked to confirm may no longer be true. False when the class is as this page shows it: the
- * server had another reason, which it has named.
- */
+function requireClassReview(): void {
+  dialog.value = null
+  actionFailure.value = { reason: null, fallback: () => t('adminClasses.page.classChanged') }
+}
+
+/** A 409 on an unchanged class has a specific reason. Keep that error in the dialog. */
 async function showLatest(): Promise<boolean> {
   const id = classId.value
   if (id === null) return false
@@ -435,8 +443,7 @@ async function showLatest(): Promise<boolean> {
   const latest = await adminClassesApi.classPage(id).catch(() => null)
   if (!latest || !isCurrent() || latest.updatedAt === page.value?.updatedAt) return false
   showPage(latest)
-  dialog.value = null
-  actionFailure.value = { reason: null, fallback: () => t('adminClasses.page.changedElsewhere') }
+  requireClassReview()
   return true
 }
 
@@ -459,11 +466,18 @@ async function openCreatedLesson(lessonId: number): Promise<void> {
   if (isCurrent()) await resource.reload()
 }
 
-const { leaveDialog, leaveTo, trackSave } = useEditorLeaveGuard(
-  (target) =>
-    target.name === 'admin-class' && classId.value !== null && parseRecordId(target.params.classId) === classId.value,
-  detailsDirty,
+function isCurrentClass(target: RouteLocationNormalized): boolean {
+  return (
+    target.name === 'admin-class' && classId.value !== null && parseRecordId(target.params.classId) === classId.value
+  )
+}
+
+// Keep the panel mounted for its receipt or error, including when using browser history.
+const removeTabGuard = router.beforeEach(
+  (to) => !unitsSaving.value || !isCurrentClass(to) || to.params.tab !== 'details',
 )
+onBeforeUnmount(removeTabGuard)
+const { leaveDialog, leaveTo, trackSave } = useEditorLeaveGuard(isCurrentClass, detailsDirty)
 
 /**
  * Runs one write transaction of the open class; only the class still open may apply UI effects. A write from a dialog
@@ -477,7 +491,7 @@ async function run(
   const id = classId.value
   const isCurrent = guardClass()
   const fromDialog = dialog.value !== null
-  saving.value = true
+  classSaving.value = true
   actionFailure.value = null
   dialogFailure.value = null
   try {
@@ -491,7 +505,7 @@ async function run(
     failure.value = { reason, fallback: () => t(errorKey) }
     return false
   } finally {
-    if (isCurrent()) saving.value = false
+    if (isCurrent()) classSaving.value = false
   }
 }
 
@@ -601,7 +615,7 @@ async function changeStatus(action: 'publish' | 'archive'): Promise<void> {
   const publishing = action === 'publish'
   await run(publishing ? 'adminClasses.publish.error' : 'adminClasses.archive.error', async (id, isCurrent) => {
     if (!(await saveDirtyDetails(id, isCurrent)) || !isCurrent()) return
-    if (!page.value) return
+    if (!page.value || dialog.value !== action) return
     const updated = await adminClassesApi[action](id, page.value.updatedAt)
     if (!isCurrent()) return
     resource.replace(updated)

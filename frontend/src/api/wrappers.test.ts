@@ -208,6 +208,12 @@ describe('shared REST API wrappers', () => {
       'Export is temporarily unavailable.',
     ],
     [
+      'HTTP 200 truncated JSON response',
+      'application/json',
+      '{"success":',
+      'The server returned an unexpected response format.',
+    ],
+    [
       'HTTP 200 unexpected JSON payload',
       'application/json; charset=utf-8',
       JSON.stringify({ unexpected: true }),

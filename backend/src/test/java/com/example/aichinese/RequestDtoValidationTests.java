@@ -240,89 +240,72 @@ class RequestDtoValidationTests {
     }
 
     @Test
-    void dtoConstructorsNormalizeBoundaryTextBeforeValidation() {
-        ClassRequests.ClassDetails classDetails = new ClassRequests.ClassDetails(
-                ideographicWrapped("Class title"),
-                IDEOGRAPHIC_SPACE,
-                1L,
-                null);
-        ClassRequests.KeyPhrase keyPhrase = new ClassRequests.KeyPhrase(
-                ideographicWrapped("你好"), ideographicWrapped("nǐ hǎo"), ideographicWrapped("hello"));
-        AiChatRequest chatRequest = new AiChatRequest(
-                ideographicWrapped("你好"),
-                ideographicWrapped("zh"),
-                null);
-        AiStoryGeneratorRequest storyGeneratorRequest = new AiStoryGeneratorRequest(
-                ideographicWrapped("food"),
-                ideographicWrapped("en"));
-        XiaomeiReplyRequest xiaomeiRequest = new XiaomeiReplyRequest(
-                XiaomeiScenario.CAFE,
-                List.of(new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.XIAOMEI, ideographicWrapped("你好！"))),
-                ideographicWrapped("我要一杯咖啡"),
-                ideographicWrapped("en"));
-        CreateAiResponseReportRequest aiReportRequest = new CreateAiResponseReportRequest(
-                null,
-                null,
-                null,
-                ideographicWrapped("CHAT_TUTOR"),
-                ideographicWrapped("OTHER"),
-                ideographicWrapped("Description"),
-                ideographicWrapped("Prompt"),
-                ideographicWrapped("Response"));
-        ReviewAiResponseReportRequest reportReviewRequest = new ReviewAiResponseReportRequest(
-                ideographicWrapped("RESOLVED"),
-                ideographicWrapped("Handled"));
-        QuizRequest quizRequest = new QuizRequest(ideographicWrapped("Quiz 1"), null);
-        QuizOptionRequest optionRequest = new QuizOptionRequest(ideographicWrapped("Option A"), true, null);
-        QuizSubmissionAnswerRequest quizAnswerRequest =
-                new QuizSubmissionAnswerRequest(1L, null, ideographicWrapped("Answer A"));
-        AdminAiSettingsUpdateRequest settingsRequest = new AdminAiSettingsUpdateRequest(
-                ideographicWrapped("AI can make mistakes"),
-                true,
-                true);
-        AiQuizGeneratorRequest quizGeneratorRequest = new AiQuizGeneratorRequest(
-                ideographicWrapped("tones"),
-                3,
-                " en ");
-        QuizDraftRequest quizDraftRequest = new QuizDraftRequest(
-                1L,
-                ideographicWrapped("greetings"),
-                ideographicWrapped("beginner"),
-                2,
-                " en ");
+    void classAndQuizRequestsTrimFormTextAndClearBlankDescriptions() {
+        var details = new ClassRequests.ClassDetails(ideographicWrapped("Class title"), IDEOGRAPHIC_SPACE, 1L, null);
+        assertThat(details.title()).isEqualTo("Class title");
+        assertThat(details.description()).isNull();
 
-        assertThat(classDetails.title()).isEqualTo("Class title");
-        assertThat(classDetails.description()).isNull();
-        assertThat(keyPhrase.chinese()).isEqualTo("你好");
-        assertThat(keyPhrase.pinyin()).isEqualTo("nǐ hǎo");
-        assertThat(keyPhrase.meaning()).isEqualTo("hello");
-        assertThat(chatRequest.message()).isEqualTo("你好");
-        assertThat(chatRequest.languagePreference()).isEqualTo("zh");
-        assertThat(storyGeneratorRequest.topic()).isEqualTo("food");
-        assertThat(storyGeneratorRequest.languagePreference()).isEqualTo("en");
-        assertThat(xiaomeiRequest.message()).isEqualTo("我要一杯咖啡");
-        assertThat(xiaomeiRequest.turns().get(0).text()).isEqualTo("你好！");
-        assertThat(xiaomeiRequest.languagePreference()).isEqualTo("en");
-        assertThat(aiReportRequest.featureKey()).isEqualTo("CHAT_TUTOR");
-        assertThat(aiReportRequest.reasonCategory()).isEqualTo("OTHER");
-        assertThat(aiReportRequest.description()).isEqualTo("Description");
-        assertThat(aiReportRequest.promptSnapshot()).isEqualTo("Prompt");
-        assertThat(aiReportRequest.aiResponseSnapshot()).isEqualTo("Response");
-        assertThat(reportReviewRequest.status()).isEqualTo("RESOLVED");
-        assertThat(reportReviewRequest.reviewerNote()).isEqualTo("Handled");
-        assertThat(quizRequest.title()).isEqualTo("Quiz 1");
-        assertThat(optionRequest.optionText()).isEqualTo("Option A");
-        assertThat(quizAnswerRequest.answerText()).isEqualTo("Answer A");
-        assertThat(settingsRequest.aiNoticeText()).isEqualTo("AI can make mistakes");
-        assertThat(quizGeneratorRequest.topic()).isEqualTo("tones");
-        assertThat(quizGeneratorRequest.languagePreference()).isEqualTo("en");
-        assertThat(quizDraftRequest.topic()).isEqualTo("greetings");
-        assertThat(quizDraftRequest.level()).isEqualTo("beginner");
-        assertThat(quizDraftRequest.languagePreference()).isEqualTo("en");
+        var phrase = new ClassRequests.KeyPhrase(
+                ideographicWrapped("你好"), ideographicWrapped("nǐ hǎo"), ideographicWrapped("hello"));
+        assertThat(phrase.chinese()).isEqualTo("你好");
+        assertThat(phrase.pinyin()).isEqualTo("nǐ hǎo");
+        assertThat(phrase.meaning()).isEqualTo("hello");
+
+        assertThat(new QuizRequest(ideographicWrapped("Quiz 1"), null).title()).isEqualTo("Quiz 1");
+        assertThat(new QuizOptionRequest(ideographicWrapped("Option A"), true, null).optionText()).isEqualTo("Option A");
+        assertThat(new QuizSubmissionAnswerRequest(1L, null, ideographicWrapped("Answer A")).answerText())
+                .isEqualTo("Answer A");
     }
 
     @Test
-    void listBackedRequestDtosAreDefensivelyCopiedAndImmutable() {
+    void chatAndConversationRequestsTrimMessagesAndLanguagePreferences() {
+        var chat = new AiChatRequest(ideographicWrapped("你好"), ideographicWrapped("zh"), null);
+        assertThat(chat.message()).isEqualTo("你好");
+        assertThat(chat.languagePreference()).isEqualTo("zh");
+
+        var reply = new XiaomeiReplyRequest(
+                XiaomeiScenario.CAFE,
+                List.of(new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.XIAOMEI, ideographicWrapped("你好！"))),
+                ideographicWrapped("我要一杯咖啡"), ideographicWrapped("en"));
+        assertThat(reply.message()).isEqualTo("我要一杯咖啡");
+        assertThat(reply.turns().getFirst().text()).isEqualTo("你好！");
+        assertThat(reply.languagePreference()).isEqualTo("en");
+    }
+
+    @Test
+    void aiReportAndReviewRequestsTrimCategoriesAndFreeText() {
+        var report = new CreateAiResponseReportRequest(null, null, null,
+                ideographicWrapped("CHAT_TUTOR"), ideographicWrapped("OTHER"),
+                ideographicWrapped("Description"), ideographicWrapped("Prompt"), ideographicWrapped("Response"));
+        assertThat(report.featureKey()).isEqualTo("CHAT_TUTOR");
+        assertThat(report.reasonCategory()).isEqualTo("OTHER");
+        assertThat(report.description()).isEqualTo("Description");
+        assertThat(report.promptSnapshot()).isEqualTo("Prompt");
+        assertThat(report.aiResponseSnapshot()).isEqualTo("Response");
+
+        var review = new ReviewAiResponseReportRequest(ideographicWrapped("RESOLVED"), ideographicWrapped("Handled"));
+        assertThat(review.status()).isEqualTo("RESOLVED");
+        assertThat(review.reviewerNote()).isEqualTo("Handled");
+    }
+
+    @Test
+    void generatorsTrimTopicsLevelsAndLanguagePreferences() {
+        var story = new AiStoryGeneratorRequest(ideographicWrapped("food"), ideographicWrapped("en"));
+        assertThat(story.topic()).isEqualTo("food");
+        assertThat(story.languagePreference()).isEqualTo("en");
+
+        var quiz = new AiQuizGeneratorRequest(ideographicWrapped("tones"), 3, " en ");
+        assertThat(quiz.topic()).isEqualTo("tones");
+        assertThat(quiz.languagePreference()).isEqualTo("en");
+
+        var draft = new QuizDraftRequest(1L, ideographicWrapped("greetings"), ideographicWrapped("beginner"), 2, " en ");
+        assertThat(draft.topic()).isEqualTo("greetings");
+        assertThat(draft.level()).isEqualTo("beginner");
+        assertThat(draft.languagePreference()).isEqualTo("en");
+    }
+
+    @Test
+    void conversationRequestsKeepAnImmutableCopyOfEarlierTurns() {
         List<XiaomeiTurnRequest> turns = new ArrayList<>(List.of(
                 new XiaomeiTurnRequest(XiaomeiTurnRequest.Speaker.XIAOMEI, ideographicWrapped("你好！"))));
         XiaomeiConversationRequest conversationRequest = new XiaomeiConversationRequest(
@@ -356,7 +339,9 @@ class RequestDtoValidationTests {
     }
 
     @Test
-    void freeTextAndAnswerDtosStripInvisibleControlsAndNormalizeLineBreaks() {
+    void freeTextRequestsStripInvisibleControlsAndNormalizeLineBreaks() {
+        assertThat(new AdminAiSettingsUpdateRequest(ideographicWrapped("AI can make mistakes"), true, true).aiNoticeText())
+                .isEqualTo("AI can make mistakes");
         assertViolationPathsContain(new AdminAiSettingsUpdateRequest("\u200B\u202E", true, true), "aiNoticeText");
         assertThat(new AdminAiSettingsUpdateRequest("Line 1\r\nLine 2\u200B", true, true).aiNoticeText())
                 .isEqualTo("Line 1\nLine 2");
@@ -371,6 +356,12 @@ class RequestDtoValidationTests {
         assertViolationPathsContain(
                 new CreateSupportRequest(SupportTopic.ACCOUNT, "\u0000\u200B", "\u202E"), "subject", "message");
 
+        assertThat(new AiChatRequest("Line 1\r\nLine 2\u200B", "en", null).message()).isEqualTo("Line 1\nLine 2");
+        assertViolationPathsContain(new AiChatRequest("\u200B\u202E", "en", null), "message");
+    }
+
+    @Test
+    void answerRequestsStripInvisibleControlsAndTreatBlankAnswersAsSkips() {
         assertThat(new PracticeItemAnswerRequest(" item-1 ", ideographicWrapped("GOT_IT"), null, false).answer())
                 .isEqualTo("GOT_IT");
         assertThat(new PracticeItemAnswerRequest("item-1", IDEOGRAPHIC_SPACE, null, false).answer()).isNull();
@@ -380,9 +371,6 @@ class RequestDtoValidationTests {
         assertThat(new QuestionAnswerRequest(1L, IDEOGRAPHIC_SPACE).answer()).isNull();
         assertThat(new QuestionAnswerRequest(1L, "\u200B\u202E\u0007").answer()).isNull();
         assertThat(new QuestionAnswerRequest(1L, " 你好\u202E ").answer()).isEqualTo("你好");
-
-        assertThat(new AiChatRequest("Line 1\r\nLine 2\u200B", "en", null).message()).isEqualTo("Line 1\nLine 2");
-        assertViolationPathsContain(new AiChatRequest("\u200B\u202E", "en", null), "message");
 
         assertThat(new QuizSubmissionAnswerRequest(1L, null, "\u200B\u202E\u0007").answerText()).isNull();
         assertThat(new QuizSubmissionAnswerRequest(1L, null, " 你好\u200B ").answerText()).isEqualTo("你好");

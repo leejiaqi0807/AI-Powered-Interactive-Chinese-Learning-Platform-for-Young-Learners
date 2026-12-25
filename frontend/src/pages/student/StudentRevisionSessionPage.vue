@@ -62,7 +62,7 @@
         </dl>
         <p v-if="xpNote" class="type-caption" data-testid="review-xp-note">{{ xpNote }}</p>
         <p v-if="result.changed" role="status" class="type-caption">
-          {{ t('learn.reviewChanged', { count: result.changed }, result.changed) }}
+          {{ t('learn.reviewChanged', result.changed) }}
         </p>
         <p class="practice-review-streak">
           <IconGlyph name="streak" :size="16" />
@@ -269,6 +269,7 @@ const {
   reset,
 } = useQuestionRun({
   questions,
+  recordsMistakesOnCheck: false,
   grade: (answer) => revisionApi.check(withVersion(answer)),
   saveResult: (answers, key) => revisionApi.complete(answers.map(withVersion), key),
   t,
@@ -374,9 +375,7 @@ const doneLine = computed(() => {
   const xp = result.value?.xp
   if (!xp) return ''
   const values = { xp: xp.todayXp, goal: xp.dailyGoalXp, days: xp.currentStreak }
-  return xp.currentStreak > 0
-    ? t('learn.reviewDoneLine', values, xp.currentStreak)
-    : t('learn.reviewDoneLineNoStreak', values)
+  return t(xp.currentStreak > 0 ? 'learn.reviewDoneLine' : 'learn.reviewDoneLineNoStreak', values)
 })
 
 const doneAnnouncement = computed(() => {

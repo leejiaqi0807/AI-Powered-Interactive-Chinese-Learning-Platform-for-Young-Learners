@@ -128,11 +128,10 @@ const tile = computed(() => {
     const phraseLine = next.phrase
       ? t(next.quickReview ? 'studentHome.youKnowThis' : 'studentHome.firstWord', { meaning: next.phrase.meaning })
       : ''
-    const metaLine = t(
-      next.quickReview ? 'studentHome.reviewUnit' : 'studentHome.startUnitCopy',
-      { count: next.stops.length, minutes: next.unitMinutesLeft },
-      next.stops.length,
-    )
+    const metaLine = t(next.quickReview ? 'studentHome.reviewUnit' : 'studentHome.startUnitCopy', {
+      count: next.stops.length,
+      minutes: next.unitMinutesLeft,
+    })
     return {
       ...base,
       eyebrow: t(inPlan ? 'studentHome.firstInPlan' : 'studentHome.startHere', { number: next.unitNumber }),

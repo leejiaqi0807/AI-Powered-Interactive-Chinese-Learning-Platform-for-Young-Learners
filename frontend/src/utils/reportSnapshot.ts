@@ -25,15 +25,18 @@ export function reportPrompt({ featureKey, promptSnapshot: prompt }: Snapshot): 
 }
 
 /** The reported answer. A pronunciation score is a list of fixed phrases, read in the interface language. */
-export function reportAnswer({ featureKey, aiResponseSnapshot: answer }: Snapshot): string | null | undefined {
-  if (featureKey !== 'PRACTICE_CHECK' || !answer?.split('\n', 1)[0]!.endsWith(` / 100 · ${PRONUNCIATION_HEADLINE}`)) {
-    return answer
-  }
+export function reportAnswer({
+  featureKey,
+  promptSnapshot,
+  aiResponseSnapshot: answer,
+}: Snapshot): string | null | undefined {
+  if (featureKey !== 'PRACTICE_CHECK' || !answer || promptSnapshot?.startsWith('Handwriting · ')) return answer
+  const lines = answer.split('\n')
+  if (!lines[0]?.endsWith(` / 100 · ${PRONUNCIATION_HEADLINE}`)) return answer
   const words = aiVoiceMessages[appLocale.value]
   const score = (value: string) => (value === '-' ? words.notMeasured : value)
   const tone = (value: string) => words[`pronunciationTone${value as '1' | '2' | '3' | '4'}`]
-  return answer
-    .split('\n')
+  return lines
     .map((line, index) => {
       if (index === 0) return line.replace(PRONUNCIATION_HEADLINE, words.pronunciationResult)
       const parts = /^Accuracy (\d+|-) · Fluency (\d+|-) · Completeness (\d+|-)$/.exec(line)

@@ -4,6 +4,7 @@ import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_STROKES_PER
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TOTAL_STROKES;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TRACING_CHARACTERS;
 import static com.example.aichinese.util.TextUtils.collapseWhitespaceToNull;
+import static com.example.aichinese.util.TextUtils.normalizeAnswerText;
 import static com.example.aichinese.util.TextUtils.tracingCharacterCount;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
@@ -56,8 +57,7 @@ import lombok.RequiredArgsConstructor;
  * The Practice library's six set types on top of their activity tables. A practice set is platform content: an
  * activity created by an admin (or seeded, with no author). The activities of class lessons belong to their lessons
  * and are never practice sets. For each type this class reads a set's items with their answer keys, and writes an
- * admin's request back to the entity and its child rows. Every write is checked in full ({@link #update}), so a stored
- * set, draft or published, always has playable material.
+ * admin's request back to the entity and its child rows. Saving and publishing both check for playable material.
  */
 @Component
 @RequiredArgsConstructor
@@ -184,11 +184,28 @@ public class PracticeCatalog {
         return new PracticeSetRequest(request.title(), request.stage(), request.hskLevel(), items, total, strokes);
     }
 
-    /** Validate and persist the result of {@link #editableFields}. */
-    void update(PracticeActivityContent set, PracticeSetRequest request) {
+    /** A stored draft may predate today's rules. Validate without rewriting any of its rows or item keys. */
+    static void validate(PracticeActivityContent set, PracticeSetRequest request) {
+        if (normalizeAnswerText(request.title()).isEmpty()) {
+            throw new ResponseStatusException(BAD_REQUEST, "Title is required.");
+        }
         if (request.items().isEmpty() && !(set instanceof TracingExercise) && !(set instanceof MatchingGame)) {
             throw new ResponseStatusException(BAD_REQUEST, "Add at least one item to this set.");
         }
+        switch (set) {
+            case Flashcard ignored -> validateFlashcards(request);
+            case ListeningExercise ignored -> validateListening(request);
+            case TracingExercise ignored -> validateTracing(request);
+            case DragDropActivity ignored -> validateDragDrop(request);
+            case MatchingGame ignored -> validateMatching(request);
+            case TypingExercise ignored -> validateTyping(request);
+            default -> throw new IllegalArgumentException("Unknown practice set " + set.getClass());
+        }
+    }
+
+    /** Validate and persist the result of {@link #editableFields}. */
+    void update(PracticeActivityContent set, PracticeSetRequest request) {
+        validate(set, request);
         switch (set) {
             case Flashcard cards -> writeFlashcards(cards, request);
             case ListeningExercise exercise -> writeListening(exercise, request);
@@ -284,7 +301,6 @@ public class PracticeCatalog {
     }
 
     private void writeFlashcards(Flashcard saved, PracticeSetRequest request) {
-        validateFlashcards(request);
         List<FlashcardItem> existing = saved.getId() == null ? List.of()
                 : flashcardItems.findByFlashcardIdOrderBySortOrderAscIdAsc(saved.getId());
         save(PracticeType.FLASHCARDS, saved, request);
@@ -306,7 +322,7 @@ public class PracticeCatalog {
      * "answer":"一杯茶","explanation":"..."}]}}. The Chinese is read aloud by speech synthesis.
      */
     private static void validateListening(PracticeSetRequest request) {
-        if (request.items().stream().anyMatch(question -> question.audioText() == null)) {
+        if (request.items().stream().anyMatch(question -> normalizeAnswerText(question.audioText()).isEmpty())) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "Every listening question needs the Chinese that is read aloud.");
         }
@@ -341,14 +357,14 @@ public class PracticeCatalog {
     }
 
     private void writeListening(ListeningExercise entity, PracticeSetRequest request) {
-        validateListening(request);
         List<String> keys = itemKeys(entity.getId() == null ? null : readListening(entity), request.items());
         ObjectNode root = JsonNodeFactory.instance.objectNode();
         ArrayNode questions = root.putArray("questions");
-        for (PracticeItemDto data : request.items()) {
+        for (int index = 0; index < request.items().size(); index++) {
+            PracticeItemDto data = request.items().get(index);
             List<ChoiceOptionDto> options = data.options();
             ObjectNode question = questions.addObject();
-            question.put("key", keys.get(questions.size() - 1));
+            question.put("key", keys.get(index));
             question.put("question", data.prompt());
             question.put("audioText", data.audioText());
             question.set("options", LearnAnswers.optionsNode(options));
@@ -411,7 +427,6 @@ public class PracticeCatalog {
     }
 
     private void writeTracing(TracingExercise entity, PracticeSetRequest request) {
-        validateTracing(request);
         PracticeItemDto data = request.items().getFirst();
         entity.setTargetCharacter(data.hanzi());
         entity.setPinyin(data.pinyin());
@@ -425,14 +440,14 @@ public class PracticeCatalog {
 
     private static void validateDragDrop(PracticeSetRequest request) {
         boolean complete = request.items().stream()
-                .allMatch(sentence -> hasSentenceAndMeaning(sentence) && LearnAnswers.tiles(sentence.hanzi()).size() >= 2);
+                .allMatch(sentence -> hasChineseAndMeaning(sentence) && LearnAnswers.tiles(sentence.hanzi()).size() >= 2);
         if (!complete) {
             throw new ResponseStatusException(BAD_REQUEST, "Every sentence needs at least 2 tiles and a meaning.");
         }
     }
 
-    private static boolean hasSentenceAndMeaning(PracticeItemDto sentence) {
-        return !LearnAnswers.normalize(sentence.hanzi()).isEmpty() && sentence.meaning() != null;
+    private static boolean hasChineseAndMeaning(PracticeItemDto item) {
+        return !LearnAnswers.normalize(item.hanzi()).isEmpty() && !LearnAnswers.normalize(item.meaning()).isEmpty();
     }
 
     private List<Item> readDragDrop(DragDropActivity entity) {
@@ -455,7 +470,6 @@ public class PracticeCatalog {
     }
 
     private void writeDragDrop(DragDropActivity saved, PracticeSetRequest request) {
-        validateDragDrop(request);
         List<DragDropItem> existing = saved.getId() == null ? List.of() : dragDropItems.findInDisplayOrder(saved.getId());
         save(PracticeType.DRAG_DROP, saved, request);
         ChildRows.writePractice(existing, request.items(),
@@ -511,7 +525,6 @@ public class PracticeCatalog {
     }
 
     private void writeMatching(MatchingGame saved, PracticeSetRequest request) {
-        validateMatching(request);
         List<MatchingGameItem> existing = saved.getId() == null ? List.of() : matchingItems.findInDisplayOrder(saved.getId());
         save(PracticeType.MATCHING, saved, request);
         ChildRows.writePractice(existing, request.items(), PracticeCatalog::pairData, MatchingGameItem::new, matchingItems,
@@ -530,17 +543,19 @@ public class PracticeCatalog {
      * among those candidates, so a waiting mistake can be reviewed as "Which one is “thank you”?".
      */
     private static void validateTyping(PracticeSetRequest request) {
-        if (request.items().stream().anyMatch(PracticeCatalog::missingWord)) {
+        if (request.items().stream().anyMatch(word -> word.pinyin() == null || !hasChineseAndMeaning(word))) {
             throw new ResponseStatusException(BAD_REQUEST, "Every word needs Chinese, pinyin and a meaning.");
         }
         if (request.items().stream().anyMatch(word -> Pinyin.typed(word.pinyin()).isEmpty())) {
             throw new ResponseStatusException(BAD_REQUEST, "Write the pinyin in letters, for example xièxie.");
         }
-    }
-
-    private static boolean missingWord(PracticeItemDto word) {
-        return LearnAnswers.normalize(word.hanzi()).isEmpty()
-                || word.pinyin() == null || word.meaning() == null;
+        for (PracticeItemDto word : request.items()) {
+            List<String> decoys = distinctTiles(word.distractors());
+            if (decoys.size() < 2 || decoys.stream().anyMatch(decoy -> LearnAnswers.matches(decoy, word.hanzi()))) {
+                throw new ResponseStatusException(BAD_REQUEST,
+                        "Every word needs at least 2 look-alike words that are not the answer.");
+            }
+        }
     }
 
     private static List<Item> readTyping(TypingExercise entity) {
@@ -569,18 +584,13 @@ public class PracticeCatalog {
     }
 
     private void writeTyping(TypingExercise entity, PracticeSetRequest request) {
-        validateTyping(request);
         List<String> keys = itemKeys(entity.getId() == null ? null : readTyping(entity), request.items());
         ObjectNode root = JsonNodeFactory.instance.objectNode();
         ArrayNode words = root.putArray("words");
-        for (PracticeItemDto data : request.items()) {
-            List<String> decoys = LearnAnswers.tiles(data.distractors());
-            if (decoys.size() < 2 || decoys.stream().anyMatch(decoy -> LearnAnswers.matches(decoy, data.hanzi()))) {
-                throw new ResponseStatusException(BAD_REQUEST,
-                        "Every word needs at least 2 look-alike words that are not the answer.");
-            }
+        for (int index = 0; index < request.items().size(); index++) {
+            PracticeItemDto data = request.items().get(index);
             ObjectNode word = words.addObject();
-            word.put("key", keys.get(words.size() - 1));
+            word.put("key", keys.get(index));
             word.put("meaning", data.meaning());
             word.put("hanzi", data.hanzi());
             word.put("pinyin", data.pinyin());

@@ -329,7 +329,7 @@ describe('apiChatStream', () => {
 
     setAccessToken(STALE_TOKEN)
     window.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      const headers = init?.headers as Headers
+      const headers = new Headers(init?.headers)
       urls.push(String(input))
       authorizations.push(headers.get('Authorization'))
       return Promise.resolve(
@@ -645,5 +645,34 @@ describe('apiChatStream', () => {
   it('maps a fetch TypeError into a network error rather than leaking a raw TypeError', async () => {
     window.fetch = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await streamErrorExpectation('We cannot reach the learning service right now. Check your connection and try again.')
+  })
+
+  it('releases the reader and reports a network failure when the body disconnects', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new TypeError('connection lost'))
+      },
+    })
+    mockFetchResponse(sseResponse(body))
+    await streamErrorExpectation('We cannot reach the learning service right now. Check your connection and try again.')
+    expect(body.locked).toBe(false)
+  })
+
+  it('discards a late malformed chunk before decoding it in the next session', async () => {
+    const chunk = deferred<Uint8Array>()
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(await chunk.promise)
+        controller.close()
+      },
+    })
+    mockFetchResponse(sseResponse(body))
+    setAccessToken(STALE_TOKEN)
+    const request = apiChatStream(chatRequest())
+    await flushPromises()
+    setAccessToken(FRESH_TOKEN)
+    chunk.resolve(Uint8Array.of(0xff))
+    await expect(request).rejects.toMatchObject({ code: 'ERR_CANCELED' })
+    expect(body.locked).toBe(false)
   })
 })

@@ -208,7 +208,6 @@ import { getAuthSessionVersion } from '@/api/http'
 import { adminLearningApi } from '@/api/learn'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
-import { reloadContentCounts } from '@/components/admin/adminContentCounts'
 import { useAdminContentList } from '@/components/admin/useAdminContentList'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
@@ -225,18 +224,20 @@ import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
-import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import { CONTENT_STATUSES } from '@/types/api'
-import type {
-  AdminPracticeSetDetail,
-  AdminPracticeSetRow,
-  PracticeSetAction,
-  PracticeSetPayload,
-  PracticeType,
+import {
+  PRACTICE_TYPES,
+  type AdminPracticeSetDetail,
+  type AdminPracticeSetRow,
+  type PracticeSetAction,
+  type PracticeSetPayload,
+  type PracticeType,
 } from '@/types/learn'
+import { practiceTiles, typingDistractors } from '@/utils/answerText'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { tracingGlyphs } from '@/utils/tracing'
 import { holdsFields, versionedSave } from '@/utils/versionedSave'
 import { formatShortDate } from '@/utils/format'
 import { setStatusKey } from '@/utils/learnLabels'
@@ -264,6 +265,7 @@ const { toast, toastAction, showToast, hideToast } = useToast()
 // The list, kept in the address (q, type, status and page).
 const {
   resource: library,
+  reloadAfterCreation,
   items: rows,
   displayedPage,
   totalPages,
@@ -290,7 +292,10 @@ function onRowClick(row: AdminPracticeSetRow): void {
 // The details drawer
 
 const openRow = ref<SetKey | null>(null)
-const details = useResource(() => adminLearningApi.practiceSet(openRow.value!.type, openRow.value!.id), false)
+const details = useResource(async () => {
+  const row = openRow.value
+  return row ? adminLearningApi.practiceSet(row.type, row.id) : null
+}, false)
 /** A failed action on the set in the open drawer, shown there: the drawer's scrim covers the page notice. */
 const { failure: detailsActionFailure, error: detailsActionError } = useRequestFailure()
 /** The drawer opened on a set that was just saved, and says so: its scrim covers the toast too. */
@@ -300,8 +305,8 @@ function inDrawer(set: SetKey): boolean {
   return openRow.value?.type === set.type && openRow.value.id === set.id
 }
 
-function showActionFailure(set: SetKey | null, reason: unknown): void {
-  const target = set && inDrawer(set) ? detailsActionFailure : actionFailure
+function showActionFailure(set: SetKey, reason: unknown): void {
+  const target = inDrawer(set) ? detailsActionFailure : actionFailure
   target.value = { reason, fallback: () => t('adminLearning.saveFailed') }
 }
 
@@ -326,33 +331,55 @@ function openDetails(set: SetKey, loaded: AdminPracticeSetDetail | null = null):
 // The editor
 
 const { isUnmounted, guardRequest } = useStaleGuard()
-interface EditorSession {
-  readonly existing: AdminPracticeSetDetail | null
-  readonly creation: ReturnType<typeof retryableSubmission>
-  readonly update: ReturnType<typeof versionedSave<AdminPracticeSetDetail, PracticeSetPayload>>
-  /** The answer to a save was lost, which may be stored all the same: the list is read again on closing. */
+type EditorSession = {
+  /** A save with a missing receipt requires refreshing the library when the editor closes. */
   unconfirmed: boolean
-}
+} & (
+  | { existing: null; creation: ReturnType<typeof retryableSubmission> }
+  | {
+      existing: AdminPracticeSetDetail
+      update: ReturnType<typeof versionedSave<AdminPracticeSetDetail, PracticeSetPayload>>
+    }
+)
 const editor = shallowRef<EditorSession | null>(null)
+
+/** Only the fields that PracticeCatalog.editableFields normalizes need special handling on readback. */
+function storedPayload(type: PracticeType, sent: PracticeSetPayload): PracticeSetPayload {
+  if (type === 'TRACING' && sent.strokeCount !== null && tracingGlyphs(sent.items[0]?.hanzi ?? '').length === 1) {
+    return { ...sent, characterStrokes: [sent.strokeCount] }
+  }
+  if (type !== 'DRAG_DROP' && type !== 'TYPING') return sent
+  const items = sent.items.map((item) => {
+    if (type === 'TYPING') return { ...item, distractors: [...typingDistractors(item.distractors).values()].join(' ') }
+    return {
+      ...item,
+      hanzi: practiceTiles(item.hanzi).join(' '),
+      distractors: practiceTiles(item.distractors).join(' '),
+    }
+  })
+  return { ...sent, items }
+}
 
 function openEditor(existing: AdminPracticeSetDetail | null): void {
   if (toastAction.value) hideToast()
-  editor.value = {
-    existing,
-    creation: retryableSubmission(),
-    // The server works out the strokes of a single character itself.
-    update: versionedSave(
-      () => adminLearningApi.practiceSet(existing!.type, existing!.id),
-      (stored, { characterStrokes, ...sent }) =>
-        holdsFields(stored, characterStrokes.length ? { ...sent, characterStrokes } : sent),
-    ),
-    unconfirmed: false,
+  if (existing) {
+    const { type, id, status } = existing
+    const update = versionedSave(
+      () => adminLearningApi.practiceSet(type, id),
+      (stored, sent: PracticeSetPayload) => holdsFields(stored, { type, id, status, ...storedPayload(type, sent) }),
+    )
+    editor.value = { existing, update, unconfirmed: false }
+  } else {
+    editor.value = { existing, creation: retryableSubmission(), unconfirmed: false }
   }
   closeDetails()
 }
 
 function closeEditor(): void {
-  if (editor.value?.unconfirmed) void library.reload()
+  if (editor.value?.unconfirmed) {
+    if (editor.value.existing) void library.reload()
+    else void reloadAfterCreation()
+  }
   editor.value = null
 }
 
@@ -363,31 +390,34 @@ function inspectSavedVersion(set: AdminPracticeSetDetail): void {
 
 /** A committed save refreshes the library even if its answer comes after the page was left. The editor shows a refusal. */
 const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payload) => {
-  const session = editor.value!
+  const session = editor.value
+  if (!session || (session.existing?.id ?? null) !== id || (session.existing && session.existing.type !== type)) {
+    throw new Error('The practice editor has changed.')
+  }
   const authSession = getAuthSessionVersion()
   const key = id === null ? null : setKeyString({ type, id })
   if (key !== null) busyKeys.add(key)
   try {
     const set =
-      id === null
+      session.existing === null
         ? await session.creation.send([type, payload], (operationId) =>
             adminLearningApi.savePracticeSet(type, null, payload, { operationId }),
           )
         : await session.update.send(payload, (own) =>
             adminLearningApi.savePracticeSet(type, id, payload, {
-              expectedRevision: (own ?? session.existing)?.revision,
+              expectedRevision: (own ?? session.existing).revision,
             }),
           )
     if (authSession !== getAuthSessionVersion()) return set
-    if (id === null && (isUnmounted() || hasFilters.value)) {
-      void reloadContentCounts({ only: 'practice' })
-    }
-    if (isUnmounted()) return set
-    void library.reload()
-    if (inDrawer(set)) details.replace(set)
+    if (id === null) void reloadAfterCreation()
+    else void library.reload()
+    if (!isUnmounted() && inDrawer(set)) details.replace(set)
     return set
   } catch (reason) {
-    if (isWriteOutcomeUnknown(reason)) session.unconfirmed = true
+    if (authSession === getAuthSessionVersion() && isWriteOutcomeUnknown(reason)) {
+      session.unconfirmed = true
+      if (id === null && isUnmounted()) void reloadAfterCreation()
+    }
     throw reason
   } finally {
     if (key !== null) busyKeys.delete(key)
@@ -437,6 +467,15 @@ function onDetailsAction(action: PracticeSetAction): void {
   if (details.data.value) void runAction(action, details.data.value, { fromDrawer: true })
 }
 
+/** A concurrent edit can reach the list or a newly opened drawer before the status receipt. */
+function hasAnotherRevision(before: AdminPracticeSetRow, after: AdminPracticeSetRow): boolean {
+  const listed = rows.value.find((row) => row.id === after.id && row.type === after.type)
+  const displayed = inDrawer(after) ? details.data.value : null
+  return [listed, displayed].some(
+    (set) => set && set.updatedAt !== before.updatedAt && set.updatedAt !== after.updatedAt,
+  )
+}
+
 /**
  * Runs a status change of a set from its drawer or its row. Run from the drawer, the drawer then closes on the list,
  * which shows the new status; a drawer opened on the set meanwhile shows it instead. The toast's Undo runs the reverse
@@ -453,7 +492,7 @@ async function runAction(
   const active = document.activeElement
   const hadRowFocus = !fromDrawer && Boolean(active && tableWrapRef.value?.contains(active))
   hideToast()
-  const drawer = openRow.value
+  const drawer = fromDrawer ? openRow.value : null
   busyKeys.add(key)
   actionFailure.value = null
   if (fromDrawer) {
@@ -463,27 +502,26 @@ async function runAction(
   try {
     const updated = await adminLearningApi.changePracticeSet(target.type, target.id, action, target.updatedAt)
     if (isStale()) return
-    if (inDrawer(target)) {
-      if (fromDrawer && drawer === openRow.value) closeDetails()
-      else {
-        details.replace(updated)
-        detailsActionFailure.value = null
-      }
-    }
+    if (drawer && drawer === openRow.value) closeDetails()
     await library.reload()
     if (isStale()) return
-    const undo = undoable && !updated.fromReadback ? UNDO_ACTIONS[action] : undefined
+    const changedAgain = hasAnotherRevision(target, updated)
+    if (inDrawer(target)) {
+      detailsActionFailure.value = null
+      if (changedAgain) void details.clearAndReload()
+      else details.replace(updated)
+    }
+    const undo = undoable && !updated.fromReadback && !changedAgain ? UNDO_ACTIONS[action] : undefined
     showToast(
       outcome(action, updated),
       undo ? { label: t('common.undo'), run: () => void runAction(undo, updated, { undoable: false }) } : undefined,
     )
   } catch (reason) {
-    if (!isStale()) {
-      showActionFailure(target, reason)
-      if (apiErrorStatus(reason) === 409) {
-        if (inDrawer(target)) void details.clearAndReload()
-        await library.reload()
-      }
+    if (isStale()) return
+    showActionFailure(target, reason)
+    if (apiErrorStatus(reason) === 409) {
+      if (inDrawer(target)) void details.clearAndReload()
+      await library.reload()
     }
   } finally {
     busyKeys.delete(key)

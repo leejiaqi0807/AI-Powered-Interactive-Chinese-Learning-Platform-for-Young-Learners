@@ -8,6 +8,7 @@ import type {
   AdminAnalyticsResponse,
   AdminDashboardResponse,
   AdminInvite,
+  AdminInviteStatus,
   AdminUserDetail,
   AdminUserListItem,
   AdminUserQuery,
@@ -132,9 +133,7 @@ export const adminUsersApi = {
     return apiGet<AdminInvite[]>('/admin/admin-invites')
   },
   inviteStatus(id: number) {
-    return apiGet<{ state: 'PENDING' | 'CANCELLED' | 'EXPIRED' | 'REGISTERED'; sentAt: string }>(
-      `/admin/admin-invites/${id}`,
-    )
+    return apiGet<AdminInviteStatus>(`/admin/admin-invites/${id}`)
   },
   /** Sends an invite, or sends a pending one again ("Resend"): a new link replaces the one sent before. */
   invite(email: string, operationId: string, expectedSentAt?: string) {

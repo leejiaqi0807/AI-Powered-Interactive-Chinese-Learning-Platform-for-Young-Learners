@@ -1,5 +1,7 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
+import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -27,6 +30,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.example.aichinese.entity.enums.AiFeature;
+import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.ai.AiProviderSettingsService;
 import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.support.ApiIntegrationTest;
@@ -162,7 +166,11 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
     void aRetryOfTheSameValuesSucceedsWithoutAuditWhileAStaleRevisionIsAConflict() throws Exception {
         String admin = api.adminToken();
         mockMvc.perform(save(admin, "QUIZ_DRAFT", 0, customOpenAi(KEY))).andExpect(status().isOk());
-        mockMvc.perform(save(admin, "QUIZ_DRAFT", 0, customOpenAi(KEY)))
+        var same = customOpenAi(" " + KEY + " ");
+        same.put("provider", " OpenAI ");
+        same.put("apiBaseUrl", provider.baseUrl() + "/ ");
+        same.put("secretId", " ");
+        mockMvc.perform(save(admin, "QUIZ_DRAFT", 0, same))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.features[5].revision").value(1));
         assertThat(auditDescriptions(AiProviderSettingsService.UPDATE_ACTION)).hasSize(1);
@@ -448,6 +456,17 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.detail").value("Provider answered with HTTP 401."));
         assertThat(jdbc.queryForObject("select count(*) from ai_usage_logs", Long.class)).isEqualTo(usageRows);
         mockMvc.perform(api.authPost(PROVIDERS + "/PRONUNCIATION_CHECK/test", admin)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aConnectionTestCannotStartAfterTheBrowserSignsOut(
+            @Autowired AuthService auth, @Autowired AiProviderSettingsService settings) throws Exception {
+        mockMvc.perform(save(api.adminToken(), "CHAT_TUTOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
+        var browser = principalFor(ADMIN_EMAIL);
+        auth.logout(browser);
+
+        assertHttpError(() -> settings.test(browser, AiFeature.CHAT_TUTOR), 401);
+        assertThat(AUTHORIZATIONS).isEmpty();
     }
 
     /** Each "Test connection" may be a paid provider call: a few per admin, then 429. */

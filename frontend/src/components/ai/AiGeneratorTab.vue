@@ -24,7 +24,7 @@
           <option v-for="value in QUESTION_COUNTS" :key="value" :value="value">{{ value }}</option>
         </select>
       </div>
-      <button class="btn btn-primary" type="submit" :disabled="locked || !topic.trim()" :aria-busy="making">
+      <button class="btn btn-primary" type="submit" :disabled="locked || !cleanTopic" :aria-busy="making">
         {{ making ? t('aiHelper.making') : t(isQuiz ? 'aiHelper.makeQuiz' : 'aiHelper.makeStory') }}
         <IconGlyph v-if="!making" name="chevronRight" :size="16" />
       </button>
@@ -76,8 +76,8 @@
       <p v-if="making" class="ai-result-title" role="status" aria-live="polite">
         {{
           isQuiz
-            ? t('aiHelper.quizMakingHint', { count, topic: topic.trim() }, count)
-            : t('aiHelper.storyMakingHint', { topic: topic.trim() })
+            ? t('aiHelper.quizMakingHint', { count, topic: cleanTopic })
+            : t('aiHelper.storyMakingHint', { topic: cleanTopic })
         }}
       </p>
       <div v-if="generation" v-show="!making" class="ai-panel-body">
@@ -127,6 +127,7 @@ import { appLocale } from '@/plugins/i18n'
 import type { AiStoryGeneratorResponse, ChoiceQuestion } from '@/types/ai'
 import { storyVocabularyRows } from '@/utils/aiPracticeQuiz'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { aiInputText } from '@/utils/personalDataRedactor'
 import { serverMessageOr } from '@/utils/serverMessages'
 
 import AiChoiceQuestions from './AiChoiceQuestions.vue'
@@ -134,7 +135,7 @@ import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiResultLabel from './AiResultLabel.vue'
 import AiStoryResult from './AiStoryResult.vue'
-import { revealResult, type AiBlockedReason, type AiReportTarget } from './aiHelper'
+import { notifyAiUsed, revealResult, type AiBlockedReason, type AiReportTarget } from './aiHelper'
 import '@/styles/ai-generator.css'
 
 /** A topic generates a quiz or a story for self-practice. Answers are checked in the browser. */
@@ -177,6 +178,7 @@ const isQuiz = computed(() => props.kind === 'quiz')
 const errorKey = computed(() => (isQuiz.value ? 'aiHelper.quizError' : 'aiHelper.storyError'))
 
 const topic = ref('')
+const cleanTopic = computed(() => aiInputText(topic.value))
 const count = ref(3)
 const making = ref(false)
 const locked = computed(() => Boolean(props.blocked) || making.value)
@@ -192,7 +194,7 @@ const reportTarget = shallowRef<AiReportTarget | null>(null)
 const topicField = ref<HTMLInputElement | null>(null)
 const resultEl = ref<HTMLElement | null>(null)
 const storyResultRef = ref<InstanceType<typeof AiStoryResult> | null>(null)
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, captureSession } = useStaleGuard()
 
 const topicOptions = computed(() =>
   (isQuiz.value ? QUIZ_TOPICS : STORY_TOPICS).map((key) => {
@@ -201,15 +203,15 @@ const topicOptions = computed(() =>
   }),
 )
 async function make(): Promise<void> {
-  const cleanTopic = topic.value.trim()
-  if (!cleanTopic || locked.value) return
-  const isStale = guardRequest()
+  const submittedTopic = cleanTopic.value
+  if (!submittedTopic || locked.value) return
+  const { session, isStale } = captureSession()
   let made = false
   storyResultRef.value?.stopReading()
   failure.value = null
   making.value = true
   try {
-    const request = { topic: cleanTopic, languagePreference: appLocale.value }
+    const request = { topic: submittedTopic, languagePreference: appLocale.value }
     const result = isQuiz.value
       ? await aiHelperApi.quiz({ ...request, numberOfQuestions: count.value })
       : await aiHelperApi.story(request)
@@ -221,7 +223,7 @@ async function make(): Promise<void> {
       return
     }
     generation.value = {
-      topic: cleanTopic,
+      topic: submittedTopic,
       title: result.title,
       story: 'lines' in result ? result : null,
       questions:
@@ -241,7 +243,7 @@ async function make(): Promise<void> {
     return
   } finally {
     if (!isUnmounted()) making.value = false
-    if (!isStale()) emit('used')
+    notifyAiUsed(session, !isStale(), emit)
     // The form was disabled meanwhile, which dropped the focus: on to the result, or back to the topic.
     const target = made ? resultEl : topicField
     void restoreFocusIfDropped(

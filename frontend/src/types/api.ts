@@ -105,6 +105,11 @@ export interface NotificationResponse {
   createdAt: string
 }
 
+/** A second reader sees the same notification but has no change of their own to undo. */
+export interface NotificationReadResult extends NotificationResponse {
+  changed: boolean
+}
+
 export interface NotificationPageResponse extends PageResponse<NotificationResponse> {
   counts: { read: number; unread: number }
 }

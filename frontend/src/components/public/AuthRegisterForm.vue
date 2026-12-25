@@ -309,6 +309,19 @@ async function showSummary(previous = document.activeElement): Promise<void> {
   if (isShown() && focusStayedOrDropped(previous)) summaryRef.value?.focus()
 }
 
+/** A second tab may have registered the address and signed in while this form was open. */
+async function handleDuplicate(email: string, focusAtSubmit: Element | null): Promise<void> {
+  await auth.bootstrap().catch(() => undefined)
+  if (!isShown()) return
+  if (auth.currentUser?.email === email) {
+    if (address.value === email) await enter(signedInDestination(route.query.redirect, auth.roles))
+    return
+  }
+  takenEmails.add(email)
+  validateField('email')
+  await showSummary(focusAtSubmit)
+}
+
 async function registerAndSignIn(
   email: string,
   sessionVersion: number,
@@ -326,15 +339,7 @@ async function registerAndSignIn(
   } catch (reason) {
     if (!isShown() || isCancel(reason) || sessionVersion !== getAuthSessionVersion()) return false
     if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) {
-      // Another tab may have created this very account and signed it in: this form opens the Terms in one.
-      await auth.bootstrap().catch(() => undefined)
-      if (auth.currentUser?.email === email) {
-        await enter(signedInDestination(route.query.redirect, auth.roles))
-        return false
-      }
-      takenEmails.add(email)
-      validateField('email')
-      await showSummary(focusAtSubmit)
+      await handleDuplicate(email, focusAtSubmit)
     } else {
       registerFailure.value = { reason, email: isWriteOutcomeUnknown(reason) ? email : undefined }
     }

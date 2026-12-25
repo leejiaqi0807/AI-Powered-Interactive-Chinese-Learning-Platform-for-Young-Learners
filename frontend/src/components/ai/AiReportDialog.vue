@@ -68,6 +68,7 @@ import { useI18n } from 'vue-i18n'
 import { aiHelperApi } from '@/api/ai'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { reportReasonKey } from '@/plugins/aiSafetyMessages'
@@ -116,19 +117,21 @@ const sending = ref(false)
 const { failure, error } = useRequestFailure((cause) =>
   isWriteOutcomeUnknown(cause) ? t('aiSafety.reportError') : resolveApiError(cause),
 )
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, captureSession } = useStaleGuard()
 const submission = retryableSubmission()
 
 async function send(): Promise<void> {
   if (sending.value) return
-  const isStale = guardRequest()
+  const { session, isStale } = captureSession()
   sending.value = true
   failure.value = null
   try {
     const payload = { ...props.payload, reasonCategory: reason.value, description: note.value.trim() || undefined }
     await submission.send(payload, (operationId) => aiHelperApi.report(payload, operationId))
+    notifyDataChanged('reports', session, { current: !isStale() })
     if (!isStale()) emit('sent')
   } catch (cause) {
+    if (isWriteOutcomeUnknown(cause)) notifyDataChanged('reports', session, { current: !isStale() })
     if (!isStale()) failure.value = { reason: cause }
   } finally {
     if (!isUnmounted()) sending.value = false

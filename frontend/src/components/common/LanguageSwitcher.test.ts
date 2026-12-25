@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { accountOpsApi } from '@/api/ops'
 import { useAuthStore } from '@/stores/auth'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed } from '@/test/helpers'
@@ -9,7 +10,7 @@ import { storageKeys } from '@/utils/storage'
 
 import LanguageSwitcher from './LanguageSwitcher.vue'
 
-const mocks = vi.hoisted(() => ({ updateProfile: vi.fn() }))
+const mocks = vi.hoisted(() => ({ updateProfile: vi.fn<typeof accountOpsApi.updateProfile>() }))
 
 vi.mock('@/api/ops', () => ({ accountOpsApi: { updateProfile: mocks.updateProfile } }))
 

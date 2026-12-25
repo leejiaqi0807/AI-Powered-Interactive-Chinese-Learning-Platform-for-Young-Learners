@@ -1,9 +1,11 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { aiHelperApi as aiApi } from '@/api/ai'
 import { setAccessToken } from '@/api/http'
+import type { hintApi as learnHintApi, practiceApi } from '@/api/learn'
 import { stubSpeech } from '@/test/fakeSpeech'
-import { buttonNamed, deferred, mountPlayer } from '@/test/helpers'
+import { acceptReport, buttonNamed, deferred, mountPlayer } from '@/test/helpers'
 import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { AnswerCheck, HintStep, PracticeItemAnswer, PracticeSet } from '@/types/learn'
 
@@ -65,9 +67,14 @@ async function enterSpelling(wrapper: VueWrapper, text: string): Promise<void> {
   await flushPromises()
 }
 
-const api = vi.hoisted(() => ({ check: vi.fn(), complete: vi.fn(), hint: vi.fn(), candidates: vi.fn() }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
-const aiHelperApi = vi.hoisted(() => ({ report: vi.fn() }))
+const api = vi.hoisted(() => ({
+  check: vi.fn<typeof practiceApi.check>(),
+  complete: vi.fn<typeof practiceApi.complete>(),
+  hint: vi.fn<typeof practiceApi.hint>(),
+  candidates: vi.fn<typeof practiceApi.candidates>(),
+}))
+const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
+const aiHelperApi = vi.hoisted(() => ({ report: vi.fn<typeof aiApi.report>() }))
 
 vi.mock('@/api/learn', () => ({ practiceApi: api, hintApi }))
 vi.mock('@/api/ai', () => ({ aiHelperApi }))
@@ -330,6 +337,23 @@ describe('AnswerPlayer', () => {
       await wrapper.get('[data-testid="continue"]').trigger('click')
       await flushPromises()
       expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { answered: 1, revisionItems: 0, unsure } })
+    })
+
+    it('keeps an earlier uncertain miss when the replacement answer also needs a retry', async () => {
+      api.check
+        .mockRejectedValueOnce(new Error('First receipt lost'))
+        .mockRejectedValueOnce(new Error('Second receipt lost'))
+        .mockResolvedValue(answerCheck())
+      const wrapper = await mountPlayer(AnswerPlayer, { ...menuSet, items: menuSet.items.slice(0, 1) })
+      for (const option of [0, 1, 1]) {
+        await wrapper.get(`[data-testid="option-${option}"]`).trigger('click')
+        await wrapper.get('[data-testid="answer-sure"]').trigger('click')
+        await flushPromises()
+      }
+      expect(api.check.mock.calls[1]).toEqual(api.check.mock.calls[2])
+      await wrapper.get('[data-testid="continue"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.emitted('finished')![0]![0]).toMatchObject({ tally: { unsure: true } })
     })
 
     it('counts every check that went to Revision, and the first answers given, for the done card', async () => {
@@ -671,6 +695,16 @@ describe('AnswerPlayer', () => {
       expect(wrapper.find('[data-testid="candidates"]').exists()).toBe(false)
     })
 
+    it('counts textbook and full-width letters, ignoring tones and separators in a short prefix', async () => {
+      api.candidates.mockResolvedValue([])
+      const wrapper = await mountPlayer(AnswerPlayer, typingSet)
+
+      await enterSpelling(wrapper, "ɡɑ\u0304'1")
+      expect(wrapper.text()).not.toContain('has no match')
+      await enterSpelling(wrapper, 'ɡɑ\u0304ｎ')
+      expect(wrapper.text()).toContain('“ɡɑ\u0304ｎ” has no match')
+    })
+
     it('keeps additional candidates clickable without advertising a two-digit shortcut', async () => {
       api.candidates.mockResolvedValue(Array.from('一二三四五六七八九十'))
       const wrapper = await mountPlayer(AnswerPlayer, typingSet)
@@ -742,7 +776,7 @@ describe('AnswerPlayer', () => {
       expect(reset().attributes('aria-disabled')).toBe('false')
 
       await reset().trigger('click')
-      expect((wrapper.get('[data-testid="typing-input"]').element as HTMLInputElement).value).toBe('')
+      expect(wrapper.get<HTMLInputElement>('[data-testid="typing-input"]').element.value).toBe('')
       expect(wrapper.find('[data-testid="candidates"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="answer-sure"]').attributes('disabled')).toBeDefined()
       expect(document.activeElement).toBe(wrapper.get('[data-testid="typing-input"]').element)
@@ -956,8 +990,11 @@ describe('AnswerPlayer', () => {
       expect(api.hint).toHaveBeenCalledOnce()
       wrapper.unmount()
 
+      // Isolate the offer timer from the storage event that refreshes other tabs.
+      const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {})
       pending.resolve(hintStep())
       await flushPromises()
+      expect(storage).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/^answers:/))
       expect(vi.getTimerCount()).toBe(0)
     })
 
@@ -977,7 +1014,7 @@ describe('AnswerPlayer', () => {
     it('reports a hint as an AI answer, and only a sent report makes the hint say Reported', async () => {
       hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
       api.hint.mockResolvedValueOnce(hintStep())
-      aiHelperApi.report.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined)
+      aiHelperApi.report.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(acceptReport)
       const wrapper = await mountPlayer(AnswerPlayer, menuSet)
       await wrapper.get('[data-testid="hint-show"]').trigger('click')
       await flushPromises()
@@ -1006,18 +1043,13 @@ describe('AnswerPlayer', () => {
 
       await send()
       expect(aiHelperApi.report).toHaveBeenCalledTimes(2)
-      const sent = aiHelperApi.report.mock.calls[1]![0] as {
-        featureKey: string
-        reasonCategory: string
-        description: string
-        promptSnapshot: string
-        aiResponseSnapshot: string
-      }
-      expect(sent.featureKey).toBe('HINT')
-      expect(sent.reasonCategory).toBe('INCORRECT_CONTENT')
-      expect(sent.description).toBe('Cup is the right answer.')
-      expect(sent.promptSnapshot).toMatch(/^Greetings · Question 1 · LISTENING #14 \/ 1 · \//)
-      expect(sent.aiResponseSnapshot).toBe('It isn’t answer 4: Cup.')
+      expect(aiHelperApi.report.mock.calls[1]?.[0]).toMatchObject({
+        featureKey: 'HINT',
+        reasonCategory: 'INCORRECT_CONTENT',
+        description: 'Cup is the right answer.',
+        promptSnapshot: expect.stringMatching(/^Greetings · Question 1 · LISTENING #14 \/ 1 · \//),
+        aiResponseSnapshot: 'It isn’t answer 4: Cup.',
+      })
 
       // Closed, confirmed by the shared toast, and this hint cannot be reported twice.
       expect(wrapper.find('[data-testid="hint-report-dialog"]').exists()).toBe(false)

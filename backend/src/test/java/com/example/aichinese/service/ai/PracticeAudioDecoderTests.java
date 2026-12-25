@@ -28,17 +28,38 @@ class PracticeAudioDecoderTests {
     @ParameterizedTest
     @CsvSource({"webm,audio/webm,libopus", "wav,audio/wav,pcm_s16le", "mp3,audio/mpeg,libmp3lame"})
     void convertsAnUploadedRecordingTo16KhzMonoPcm(String suffix, String mimeType, String codec) throws Exception {
-        Path file = directory.resolve("voice." + suffix);
+        byte[] audio = fixture("voice." + suffix, "sine=frequency=440:sample_rate=48000:duration=1", 2, codec);
+        byte[] pcm = decoder().pcm(new PracticeUpload(audio, mimeType));
+        assertThat(pcm.length).isBetween(31_900, 33_100);
+        assertThat(pcm.length % Short.BYTES).isZero();
+    }
+
+    @EnabledIfEnvironmentVariable(named = "AI_FFMPEG_PATH", matches = ".+")
+    @Test
+    void acceptsFiveMinutesAndRejectsLongerAudioWithoutSilentlyTruncatingIt() throws Exception {
+        var decoder = decoder();
+        assertThat(decoder.pcm(silentRecording(300))).hasSize(300 * 16_000 * Short.BYTES);
+        PracticeUpload tooLong = silentRecording(301);
+        assertThatThrownBy(() -> decoder.pcm(tooLong))
+                .isInstanceOfSatisfying(PracticeAudioDecoder.DecodeException.class,
+                        error -> assertThat(error.failure()).isEqualTo(TencentPronunciationClient.Failure.AUDIO_TOO_LONG));
+    }
+
+    private PracticeUpload silentRecording(int seconds) throws Exception {
+        byte[] audio = fixture(seconds + ".wav", "anullsrc=r=16000:cl=mono:d=" + seconds, 1, "pcm_s16le");
+        return new PracticeUpload(audio, "audio/wav");
+    }
+
+    private byte[] fixture(String name, String source, int channels, String codec) throws Exception {
+        Path file = directory.resolve(name);
         Process fixture = new ProcessBuilder(ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
-                "sine=frequency=440:sample_rate=48000:duration=1", "-ac", "2", "-c:a", codec, file.toString())
+                source, "-ac", Integer.toString(channels), "-c:a", codec, file.toString())
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.INHERIT).start();
         try {
             assertThat(fixture.waitFor(10, TimeUnit.SECONDS)).isTrue();
             assertThat(fixture.exitValue()).isZero();
-            byte[] pcm = decoder().pcm(new PracticeUpload(Files.readAllBytes(file), mimeType));
-            assertThat(pcm.length).isBetween(31_900, 33_100);
-            assertThat(pcm.length % Short.BYTES).isZero();
+            return Files.readAllBytes(file);
         } finally {
             fixture.destroyForcibly();
         }

@@ -9,6 +9,8 @@ import {
   DEFAULT_QUESTION_POINTS,
   lessonPublishBlocker,
   normalizeKeyPhrases,
+  questionAdded,
+  questionChange,
   questionPayload,
   quizDraftToQuestionPayloads,
   sameLessonContent,
@@ -35,6 +37,30 @@ describe('sameLessonContent', () => {
     expect(sameLessonContent(version(1), version(1, 'green tea'))).toBe(false)
     expect(sameLessonContent(version(1), version(1, 'tea', 'What is 水?'))).toBe(false)
     expect(sameLessonContent(version(1), { ...version(1), video: null })).toBe(false)
+  })
+})
+
+describe('quiz changes after reading a newer lesson', () => {
+  it('confirms Add or Undo only when there is another copy of the question', () => {
+    const before = readyLesson()
+    const payload = questionPayload(itemAt(before.quiz!.questions, 0))
+    before.quiz!.questions.pop()
+    expect(questionAdded(before, before, payload)).toBe(false)
+    expect(questionAdded(before, readyLesson(), payload)).toBe(true)
+  })
+
+  it('keeps a moved question only when it can be identified uniquely in the working copy', () => {
+    const before = readyLesson()
+    const target = itemAt(before.quiz!.questions, 1)
+    target.text = 'Which one?'
+    const copy = readyLesson()
+    const moved = { ...target, id: 300, number: 1 }
+    copy.quiz!.questions = [moved, editorQuestion({ id: 301, number: 2 })]
+    const change = questionChange(before, target, null)
+    expect(change.stillApplies(copy)).toBe(true)
+    expect(change.idIn(copy)).toBe(moved.id)
+    copy.quiz!.questions.push({ ...moved, id: 302, number: 3 })
+    expect(change.stillApplies(copy)).toBe(false)
   })
 })
 

@@ -6,12 +6,11 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
-import java.util.function.ToLongFunction;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -87,10 +86,19 @@ public class LearnerReminderJobs {
         LocalDateTime activeSince = learnClock.startOf(today.minusDays(ACTIVE_DAYS - 1L));
         LocalDateTime dayStart = learnClock.startOf(today);
         LocalDateTime dayEnd = learnClock.startOf(today.plusDays(1));
-        return jobs.runBatches(DAILY_GOAL_LAST_RUN_KEY, today, clock, cursor -> dispatchPage(NotificationType.DAILY_GOAL_REMINDER,
-                studentProfileRepository.findDailyGoalsForReminder(activeSince, dayStart, dayEnd, cursor, BATCH),
-                StudentProfileRepository.DailyGoal::learnerId,
-                goal -> LearnerNotifications.dailyGoalReminderDraft(goal.remainingXp())));
+        return jobs.runBatches(DAILY_GOAL_LAST_RUN_KEY, today, clock, cursor -> {
+            List<Long> candidates = studentProfileRepository.findDailyGoalCandidates(activeSince, dayEnd, cursor, BATCH);
+            return dispatchPage(NotificationType.DAILY_GOAL_REMINDER, candidates,
+                    ids -> dailyGoalReminders(ids, dayStart, dayEnd));
+        });
+    }
+
+    private Map<Long, Notification> dailyGoalReminders(List<Long> ids, LocalDateTime dayStart, LocalDateTime dayEnd) {
+        Map<Long, Notification> reminders = new HashMap<>();
+        for (var goal : studentProfileRepository.findDailyGoalsForReminder(ids, dayStart, dayEnd)) {
+            reminders.put(goal.userId(), LearnerNotifications.dailyGoalReminderDraft(goal.remainingXp()));
+        }
+        return reminders;
     }
 
     /** The week's mistakes reminders, if due (from Monday 10:00); returns how many learners were reminded. */
@@ -100,19 +108,28 @@ public class LearnerReminderJobs {
         if (now.toLocalDate().equals(monday) && now.toLocalTime().isBefore(MISTAKES_FROM)) {
             return 0;
         }
-        return jobs.runBatches(MISTAKES_LAST_RUN_KEY, monday, clock, cursor -> dispatchPage(NotificationType.MISTAKES_TO_REVIEW,
-                mistakeRepository.findLearnersWithWaitingMistakes(MIN_MISTAKES, cursor, BATCH),
-                LearningMistakeRepository.Waiting::userId,
-                waiting -> LearnerNotifications.mistakesToReviewDraft(waiting.waiting())));
+        return jobs.runBatches(MISTAKES_LAST_RUN_KEY, monday, clock, cursor -> {
+            List<Long> candidates = mistakeRepository.findLearnersWithWaitingMistakes(MIN_MISTAKES, cursor, BATCH);
+            return dispatchPage(NotificationType.MISTAKES_TO_REVIEW, candidates, this::mistakeReminders);
+        });
     }
 
-    private <T> ScheduledJobRunner.Batch dispatchPage(NotificationType type, List<T> slice,
-            ToLongFunction<T> userIdOf, Function<T, Notification> draftOf) {
-        Map<Long, Notification> reminders = new LinkedHashMap<>(slice.size());
-        for (T item : slice) {
-            reminders.put(userIdOf.applyAsLong(item), draftOf.apply(item));
+    private Map<Long, Notification> mistakeReminders(List<Long> ids) {
+        Map<Long, Notification> reminders = new HashMap<>();
+        for (var count : mistakeRepository.countForReminder(ids, MIN_MISTAKES)) {
+            reminders.put(count.userId(), LearnerNotifications.mistakesToReviewDraft(count.waiting()));
         }
-        Long next = slice.size() == BATCH.getPageSize() ? userIdOf.applyAsLong(slice.getLast()) : null;
-        return new ScheduledJobRunner.Batch(notificationService.persistReminderBatch(type, reminders), next);
+        return reminders;
+    }
+
+    private ScheduledJobRunner.Batch dispatchPage(NotificationType type, List<Long> candidates,
+            Function<List<Long>, Map<Long, Notification>> buildReminders) {
+        int sent = notificationService.persistReminderBatch(type, candidates, () -> {
+            studentProfileRepository.lockForNotifications(candidates);
+            return buildReminders.apply(candidates);
+        });
+        // Even a page where every learner just finished must advance past the original candidates.
+        Long next = candidates.size() == BATCH.getPageSize() ? candidates.getLast() : null;
+        return new ScheduledJobRunner.Batch(sent, next);
     }
 }

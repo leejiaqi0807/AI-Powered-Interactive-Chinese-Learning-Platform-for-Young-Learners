@@ -1,14 +1,17 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { aiHelperApi as aiApi } from '@/api/ai'
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
+import type { hintApi as learnHintApi } from '@/api/learn'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
-import { apiStatusError, buttonNamed, canUnload, deferred } from '@/test/helpers'
+import { acceptReport, apiStatusError, buttonNamed, canUnload, deferred, withSetup } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { hintSettings } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
-import type { QuizIntro, QuizResult, QuizSession, SavedAnswer, StudentLesson } from '@/types/classes'
+import type { QuizIntro, QuizResult, QuizSession, SavedAnswerReceipt, StudentLesson } from '@/types/classes'
 import type { HintMode } from '@/types/learn'
 import { formatDateTime } from '@/utils/format'
 
@@ -16,15 +19,15 @@ const api = vi.hoisted(() => ({
   startQuiz: vi.fn<typeof studentClassesApi.startQuiz>(),
   attemptState: vi.fn<typeof studentClassesApi.attemptState>(),
   saveAnswer: vi.fn<typeof studentClassesApi.saveAnswer>(),
-  clearAnswer: vi.fn(),
-  hint: vi.fn(),
-  submitQuiz: vi.fn(),
-  quizResult: vi.fn(),
-  lesson: vi.fn(),
-  discardAttempt: vi.fn(),
+  clearAnswer: vi.fn<typeof studentClassesApi.clearAnswer>(),
+  hint: vi.fn<typeof studentClassesApi.hint>(),
+  submitQuiz: vi.fn<typeof studentClassesApi.submitQuiz>(),
+  quizResult: vi.fn<typeof studentClassesApi.quizResult>(),
+  lesson: vi.fn<typeof studentClassesApi.lesson>(),
+  discardAttempt: vi.fn<typeof studentClassesApi.discardAttempt>(),
 }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
-const aiHelperApi = vi.hoisted(() => ({ report: vi.fn(), status: vi.fn() }))
+const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
+const aiHelperApi = vi.hoisted(() => ({ report: vi.fn<typeof aiApi.report>(), status: vi.fn<typeof aiApi.status>() }))
 const queueClassNoticeOnPlainClick = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/classes', () => ({
@@ -229,7 +232,7 @@ describe('StudentQuizPage', () => {
     Object.values(api).forEach((fn) => fn.mockReset())
     queueClassNoticeOnPlainClick.mockReset()
     aiHelperApi.report.mockReset()
-    aiHelperApi.status.mockReset().mockReturnValue(deferred().promise)
+    aiHelperApi.status.mockReset().mockReturnValue(deferred<never>().promise)
     setAccessToken(null)
     useMode('OFF')
     api.startQuiz.mockResolvedValue(session)
@@ -317,22 +320,38 @@ describe('StudentQuizPage', () => {
     expect(api.startQuiz).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps the current attempt through a failed reload and opens a score submitted elsewhere without a retake', async () => {
+  it('keeps the requested quiz address when another quiz arrives and retries the original request', async () => {
+    api.startQuiz.mockResolvedValueOnce({ ...session, quiz: { ...intro, id: 10 } })
     const { wrapper, router } = await mountQuiz()
-    api.saveAnswer.mockRejectedValueOnce(apiStatusError(409, 'This quiz attempt has already been submitted.'))
-    api.attemptState.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(result)
-    await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
+    expect(router.currentRoute.value.path).toBe('/student/quiz/9')
+    expect(api.lesson).not.toHaveBeenCalled()
+    await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 1 of 2')
-    await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
-    await flushPromises()
-    expect(api.attemptState).toHaveBeenCalledWith(40)
-    expect(router.currentRoute.value.query.attempt).toBe('40')
-    expect(wrapper.get('[data-testid="quiz-result"]').text()).toContain('50%')
-    expect(api.startQuiz).toHaveBeenCalledTimes(1)
+    expect(api.startQuiz.mock.calls).toEqual([[9], [9]])
+    expect(wrapper.find('[data-testid="quiz-position"]').exists()).toBe(true)
   })
+
+  it.each(['offline', 'another attempt'])(
+    'keeps the current attempt through a failed reload (%s) and opens a score submitted elsewhere',
+    async (failure) => {
+      const { wrapper, router } = await mountQuiz()
+      api.saveAnswer.mockRejectedValueOnce(apiStatusError(409, 'This quiz attempt has already been submitted.'))
+      if (failure === 'offline') api.attemptState.mockRejectedValueOnce(new Error('offline'))
+      else api.attemptState.mockResolvedValueOnce({ ...result, attemptId: 41 })
+      api.attemptState.mockResolvedValueOnce(result)
+      await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 1 of 2')
+      await wrapper.get('[data-testid="quiz-reload"]').trigger('click')
+      await flushPromises()
+      expect(api.attemptState).toHaveBeenCalledWith(40)
+      expect(router.currentRoute.value.query.attempt).toBe('40')
+      expect(wrapper.get('[data-testid="quiz-result"]').text()).toContain('50%')
+      expect(api.startQuiz).toHaveBeenCalledTimes(1)
+    },
+  )
 
   it('finishes the lesson when this attempt completed it, with the lesson page confirming it', async () => {
     api.lesson.mockResolvedValue(
@@ -445,7 +464,7 @@ describe('StudentQuizPage', () => {
     expect(router.currentRoute.value.name).toBe('student-quiz')
     expect(wrapper.text()).toContain('This answer could not be saved. Try again.')
     expect(box.element.value).toBe('  你好  ')
-    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    const save = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(save.promise)
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     await wrapper.get('[data-testid="quiz-pause"]').trigger('click')
@@ -478,7 +497,7 @@ describe('StudentQuizPage', () => {
 
   it('offers to leave without an unsaved edit at once, also while the edit is being saved again', async () => {
     api.startQuiz.mockResolvedValue(typedSession())
-    const retry = deferred<SavedAnswer & { updatedAt: string }>()
+    const retry = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockRejectedValueOnce(new Error('offline')).mockReturnValueOnce(retry.promise)
     const { wrapper } = await mountQuiz()
     const box = wrapper.get('#answer-1')
@@ -502,7 +521,7 @@ describe('StudentQuizPage', () => {
 
   it('waits for an option to save before leaving and stays if the save fails', async () => {
     const { wrapper, router } = await mountQuiz()
-    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    const save = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(save.promise)
     await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
     const pending = router.push({ name: 'student-classes' })
@@ -563,7 +582,7 @@ describe('StudentQuizPage', () => {
   it('offers the SparkBot hint at once in “Only when I ask”, keeps it with its question, and lets it be reported', async () => {
     useMode('ON_REQUEST')
     api.hint.mockResolvedValue({ hint: '叫 means “to be called”. Say 我叫 + your name.' })
-    aiHelperApi.report.mockResolvedValue(undefined)
+    aiHelperApi.report.mockImplementation(acceptReport)
     const { wrapper } = await mountQuiz()
 
     expect(wrapper.get('[data-testid="class-hint-offer"]').text()).toContain('Stuck? SparkBot can give you a hint.')
@@ -685,6 +704,49 @@ describe('StudentQuizPage', () => {
     expect(wrapper.text()).not.toContain('The hint could not be loaded')
   })
 
+  it('wraps focus and choice together with arrow keys, waiting for the selected option to save', async () => {
+    const pending = deferred<SavedAnswerReceipt>()
+    api.saveAnswer.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountQuiz('/student/quiz/9', { attachTo: document.body })
+    const first = wrapper.get<HTMLButtonElement>('[data-testid="quiz-option-101"]')
+    const last = wrapper.get<HTMLButtonElement>('[data-testid="quiz-option-102"]')
+    first.element.focus()
+    await first.trigger('keydown', { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(last.element)
+    expect(last.attributes('aria-checked')).toBe('true')
+    expect(last.element.tabIndex).toBe(0)
+    expect(first.element.tabIndex).toBe(-1)
+    await last.trigger('keydown', { key: 'ArrowDown' })
+    expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith(40, { questionId: 1, optionId: 102 }, 'v1')
+    expect(document.activeElement).toBe(last.element)
+
+    pending.resolve({ questionId: 1, optionId: 102, answerText: null, updatedAt: 'v2' })
+    await flushPromises()
+    await last.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(document.activeElement).toBe(first.element)
+    expect(first.attributes('aria-checked')).toBe('true')
+    expect(api.saveAnswer).toHaveBeenLastCalledWith(40, { questionId: 1, optionId: 101 }, 'v2')
+  })
+
+  it('leaves Enter to the Chinese input method and submits only the completed answer once', async () => {
+    api.startQuiz.mockResolvedValue(typedSession())
+    const { wrapper } = await mountQuiz('/student/quiz/9', { attachTo: document.body })
+    const input = wrapper.get<HTMLInputElement>('#answer-1')
+    input.element.focus()
+    await input.setValue('ni hao')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    await input.trigger('keydown', { key: 'Enter', repeat: true })
+    await flushPromises()
+    expect(api.submitQuiz).not.toHaveBeenCalled()
+
+    await input.setValue(' 你好 ')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith(40, { questionId: 1, answerText: '你好' }, 'v1')
+    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40, [{ questionId: 1, answerText: '你好' }])
+  })
+
   it('picks an answer with its number key and goes on with Enter', async () => {
     const { wrapper } = await mountQuiz()
     // Each answer shows the key that picks it.
@@ -731,7 +793,7 @@ describe('StudentQuizPage', () => {
     const { wrapper } = await mountQuiz('/student/quiz/9', { attachTo: document.body })
     expect(document.activeElement).toBe(document.body)
 
-    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    const save = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(save.promise)
     await wrapper.get('#answer-1').setValue('我叫')
     const next = wrapper.get<HTMLButtonElement>('[data-testid="quiz-next"]')
@@ -746,7 +808,7 @@ describe('StudentQuizPage', () => {
   })
 
   it('keeps a choice pending until it is saved and permits retry after failure', async () => {
-    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    const save = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(save.promise)
     const { wrapper } = await mountQuiz()
     await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
@@ -764,7 +826,7 @@ describe('StudentQuizPage', () => {
 
   it('saves newer typed text after the pending text without overlapping or duplicate writes', async () => {
     api.startQuiz.mockResolvedValue(typedSession())
-    const first = deferred<SavedAnswer & { updatedAt: string }>()
+    const first = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(first.promise)
     const { wrapper } = await mountQuiz()
     const box = wrapper.get('#answer-1')
@@ -785,7 +847,7 @@ describe('StudentQuizPage', () => {
 
   it.each(['saved', 'response lost'])('keeps a cleared answer empty after an earlier write (%s)', async (outcome) => {
     api.startQuiz.mockResolvedValue(typedSession())
-    const pending = deferred<SavedAnswer & { updatedAt: string }>()
+    const pending = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(pending.promise)
     const { wrapper } = await mountQuiz()
     const box = wrapper.get('#answer-1')
@@ -810,7 +872,7 @@ describe('StudentQuizPage', () => {
       ...typedSession(),
       answers: [{ questionId: 1, optionId: null, answerText: 'original' }],
     })
-    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    const save = deferred<SavedAnswerReceipt>()
     const discard = deferred<void>()
     api.saveAnswer.mockReturnValueOnce(save.promise)
     api.discardAttempt.mockReturnValueOnce(discard.promise)
@@ -836,7 +898,7 @@ describe('StudentQuizPage', () => {
       ...typedSession(),
       answers: [{ questionId: 1, optionId: null, answerText: 'saved' }],
     })
-    const save = deferred<SavedAnswer & { updatedAt: string }>()
+    const save = deferred<SavedAnswerReceipt>()
     const submit = deferred<QuizResult>()
     api.saveAnswer.mockReturnValueOnce(save.promise)
     api.submitQuiz.mockReturnValueOnce(submit.promise)
@@ -889,7 +951,7 @@ describe('StudentQuizPage', () => {
     await flushPromises()
     await buttonNamed(wrapper, 'Previous').trigger('click')
     await wrapper.get('#answer-8').setValue('edited first')
-    const pending = deferred<SavedAnswer & { updatedAt: string }>()
+    const pending = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(pending.promise)
     await wrapper.get('[data-testid="quiz-next"]').trigger('click')
     await wrapper.get('[data-testid="quiz-next"]').trigger('click')
@@ -916,7 +978,7 @@ describe('StudentQuizPage', () => {
       ...typedSession(),
       answers: [{ questionId: 1, optionId: null, answerText: 'old' }],
     })
-    const pending = deferred<SavedAnswer & { updatedAt: string }>()
+    const pending = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(pending.promise)
     const { wrapper } = await mountQuiz()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -945,7 +1007,7 @@ describe('StudentQuizPage', () => {
       ...typedSession(),
       questions: [...typedSession().questions, listeningQuestion],
     })
-    const pending = deferred<SavedAnswer & { updatedAt: string }>()
+    const pending = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(pending.promise)
     const { wrapper } = await mountQuiz()
 
@@ -964,7 +1026,7 @@ describe('StudentQuizPage', () => {
 
   it('keeps Submit enabled on a brand-new typed answer after a debounced save fails, and retries on submit', async () => {
     api.startQuiz.mockResolvedValue(typedSession())
-    const pending = deferred<SavedAnswer & { updatedAt: string }>()
+    const pending = deferred<SavedAnswerReceipt>()
     api.saveAnswer.mockReturnValueOnce(pending.promise)
     const { wrapper } = await mountQuiz()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -1049,19 +1111,52 @@ describe('StudentQuizPage', () => {
     expect(wrapper.get('[data-testid="quiz-option-101"]').attributes('aria-checked')).toBe('true')
   })
 
-  it('does not rewrite the next page after a submitted result arrives late', async () => {
-    api.startQuiz.mockResolvedValue(answeredSession())
-    const submit = deferred<QuizResult>()
-    api.submitQuiz.mockReturnValueOnce(submit.promise)
-    const { wrapper, router } = await mountQuiz()
-    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
-    await flushPromises()
-    wrapper.unmount()
-    await router.push('/student/classes/7/lessons/11')
-    submit.resolve(result)
-    await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/student/classes/7/lessons/11')
-  })
+  it.each([
+    ['open', 'confirmed'],
+    ['open', 'lost'],
+    ['discard', 'confirmed'],
+    ['discard', 'lost'],
+  ] as const)(
+    'refreshes the lesson when the previous quiz finishes %s after leaving (%s response)',
+    async (action, response) => {
+      const pending = deferred<void>()
+      if (action === 'open') api.startQuiz.mockReturnValueOnce(pending.promise.then(() => session))
+      else api.discardAttempt.mockReturnValueOnce(pending.promise)
+      const { wrapper } = await mountQuiz()
+      if (action === 'discard') {
+        await wrapper.get('[data-testid="focus-close"]').trigger('click')
+        await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+      }
+      wrapper.unmount()
+      const reload = vi.fn()
+      withSetup(() => onDataChange(['study'], reload))
+      if (response === 'confirmed') pending.resolve()
+      else pending.reject(new Error('Response lost'))
+      await flushPromises()
+      expect(reload).toHaveBeenCalledOnce()
+    },
+  )
+
+  it.each(['confirmed', 'lost'])(
+    'refreshes the next page without navigating when a submitted result arrives late (%s response)',
+    async (response) => {
+      api.startQuiz.mockResolvedValue(answeredSession())
+      const submit = deferred<QuizResult>()
+      api.submitQuiz.mockReturnValueOnce(submit.promise)
+      const { wrapper, router } = await mountQuiz()
+      await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+      await flushPromises()
+      wrapper.unmount()
+      await router.push('/student/classes/7/lessons/11')
+      const reload = vi.fn()
+      withSetup(() => onDataChange(['study'], reload))
+      if (response === 'confirmed') submit.resolve(result)
+      else submit.reject(new Error('Response lost'))
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/student/classes/7/lessons/11')
+      expect(reload).toHaveBeenCalledOnce()
+    },
+  )
 
   it('keeps the newer attempt result when an earlier result finishes last', async () => {
     const earlier = deferred<QuizResult>()
@@ -1103,8 +1198,10 @@ describe('StudentQuizPage', () => {
     expect(router.currentRoute.value.query.attempt).toBe('40')
   })
 
-  it('retries the requested result without opening a different attempt', async () => {
-    api.quizResult.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(result)
+  it.each(['offline', 'another result'])('retries only the requested result after %s', async (failure) => {
+    if (failure === 'offline') api.quizResult.mockRejectedValueOnce(new Error('offline'))
+    else api.quizResult.mockResolvedValueOnce({ ...result, attemptId: 41 })
+    api.quizResult.mockResolvedValueOnce(result)
     const { wrapper } = await mountQuiz('/student/quiz/9?attempt=40')
     await buttonNamed(wrapper, 'Try again').trigger('click')
     await flushPromises()
@@ -1303,6 +1400,63 @@ describe('StudentQuizPage', () => {
     await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).not.toContain('This answer could not be saved. Try again.')
+  })
+
+  it('saves and submits the same visible text, ignoring pasted controls without changing tones or spaces', async () => {
+    api.startQuiz.mockResolvedValue(typedSession())
+    const { wrapper } = await mountQuiz()
+    const box = wrapper.get('#answer-1')
+    const submit = wrapper.get<HTMLButtonElement>('[data-testid="quiz-submit"]')
+
+    await box.setValue('\u200B \u2060')
+    await box.trigger('blur')
+    await flushPromises()
+    expect(submit.element.disabled).toBe(true)
+    expect(api.saveAnswer).not.toHaveBeenCalled()
+    expect(api.clearAnswer).not.toHaveBeenCalled()
+
+    await box.setValue('\u200B  nǐ\u2060 hǎo  \u200B')
+    await submit.trigger('click')
+    await flushPromises()
+    const answer = { questionId: 1, answerText: 'nǐ hǎo' }
+    expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith(40, answer, 'v1')
+    expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40, [answer])
+  })
+
+  it.each([
+    { questionId: 2, optionId: 101, updatedAt: 'wrong-question' },
+    { questionId: 1, optionId: 102, updatedAt: 'wrong-option' },
+    { questionId: 1, optionId: 101, updatedAt: '  ' },
+  ])('keeps the previous version after an unconfirmed choice ($updatedAt)', async (receipt) => {
+    api.saveAnswer.mockResolvedValueOnce({ ...receipt, answerText: null })
+    const { wrapper } = await mountQuiz()
+    const choice = wrapper.get('[data-testid="quiz-option-101"]')
+    await choice.trigger('click')
+    await flushPromises()
+
+    expect(choice.attributes('aria-checked')).toBe('false')
+    expect(wrapper.text()).toContain('This answer could not be saved.')
+    await choice.trigger('click')
+    await flushPromises()
+    expect(api.saveAnswer).toHaveBeenLastCalledWith(40, { questionId: 1, optionId: 101 }, 'v1')
+    expect(choice.attributes('aria-checked')).toBe('true')
+  })
+
+  it('keeps an edit unsaved when a reply acknowledges other text', async () => {
+    api.startQuiz.mockResolvedValue(typedSession())
+    api.saveAnswer.mockResolvedValueOnce({ questionId: 1, optionId: null, answerText: 'old', updatedAt: 'v2' })
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('#answer-1').setValue('new')
+    const submit = wrapper.get('[data-testid="quiz-submit"]')
+    await submit.trigger('click')
+    await flushPromises()
+    expect(api.submitQuiz).not.toHaveBeenCalled()
+    expect(canUnload()).toBe(false)
+
+    await submit.trigger('click')
+    await flushPromises()
+    expect(api.saveAnswer).toHaveBeenLastCalledWith(40, { questionId: 1, answerText: 'new' }, 'v1')
+    expect(api.submitQuiz).toHaveBeenCalledOnce()
   })
 
   it('counts a typed answer only while its box holds text, and does not submit over a failed save', async () => {
@@ -1545,9 +1699,12 @@ describe('StudentQuizPage', () => {
     expect(wrapper.text()).toContain('Retake quiz')
   })
 
-  it('ignores a stale submit response whose attemptId does not match the active session', async () => {
+  it.each([
+    ['attempt', { ...result, attemptId: 999 }],
+    ['quiz', { ...result, quiz: { ...intro, id: 10 } }],
+  ] as const)('keeps the current answers and offers retry when the score belongs to another %s', async (_, other) => {
     api.startQuiz.mockResolvedValueOnce(answeredSession())
-    api.submitQuiz.mockResolvedValueOnce({ ...result, attemptId: 999 })
+    api.submitQuiz.mockResolvedValueOnce(other)
     const { wrapper } = await mountQuiz()
     const submit = wrapper.get<HTMLButtonElement>('[data-testid="quiz-submit"]')
     await submit.trigger('click')
@@ -1557,6 +1714,10 @@ describe('StudentQuizPage', () => {
     expect(wrapper.find('[data-testid="quiz-result"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="quiz-option-101"]').exists()).toBe(true)
     expect(submit.element.disabled).toBe(false)
+    expect(wrapper.get('[data-testid="quiz-submit-error"]').text()).toContain('Try again.')
+    await submit.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="quiz-result"]').exists()).toBe(true)
   })
 
   it('uses a fresh document to reopen the lesson when navigation after discard fails', async () => {

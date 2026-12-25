@@ -18,6 +18,7 @@ import org.springframework.http.MediaType;
 
 import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.entity.enums.AiRequestStatus;
+import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -87,24 +88,27 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         JsonNode usageParams = paths.required("/api/v1/admin/ai/usage-logs").requiredAt("/get/parameters");
         assertTrue(hasQueryParam(usageParams, "featureType"));
         assertTrue(hasQueryParam(usageParams, "status"));
+    }
 
-        JsonNode videoBody = multipartProperties(document, paths.required("/api/v1/admin/lessons/{lessonId}/video").required("post"));
-        assertTrue(videoBody.has("title"));
-        assertTrue(videoBody.has("file"));
-        assertEquals("binary", videoBody.requiredAt("/file/format").textValue());
+    @Test
+    void documentsMultipartRequirementsWithoutHidingTheGeneratedFields() throws Exception {
+        JsonNode document = apiDocument();
+        JsonNode video = multipartProperties(document, "/api/v1/admin/lessons/{lessonId}/video", "title", "file");
+        assertEquals("binary", video.requiredAt("/file/format").textValue());
+        assertEquals("date-time", video.requiredAt("/expectedUpdatedAt/format").textValue());
 
-        JsonNode checkBody = multipartProperties(document, paths.required("/api/v1/ai/practice-checks").required("post"));
-        assertTrue(checkBody.has("type"));
-        assertTrue(checkBody.has("targetText"));
-        assertTrue(checkBody.has("file"));
-        assertEquals("binary", checkBody.requiredAt("/file/format").textValue());
+        JsonNode check = multipartProperties(document, "/api/v1/ai/practice-checks", "type", "targetText", "file");
+        assertEquals("binary", check.requiredAt("/file/format").textValue());
+        assertEquals(100, check.requiredAt("/targetText/maxLength").intValue());
 
-        JsonNode supportBody = multipartProperties(document, paths.required("/api/v1/users/me/support").required("post"));
-        assertTrue(supportBody.has("topic"));
-        assertTrue(supportBody.has("subject"));
-        assertTrue(supportBody.has("message"));
-        assertTrue(supportBody.has("screenshot"));
-        assertEquals("binary", supportBody.requiredAt("/screenshot/format").textValue());
+        String tickets = "/api/v1/users/me/support";
+        JsonNode ticket = multipartProperties(document, tickets, "topic", "subject", "message");
+        assertEquals("binary", ticket.requiredAt("/screenshot/format").textValue());
+
+        JsonNode reply = multipartProperties(document, tickets + "/{number}/replies", "body", "operationId");
+        assertEquals("uuid", reply.requiredAt("/operationId/format").textValue());
+        assertEquals("binary", reply.requiredAt("/screenshot/format").textValue());
+        assertEquals(4000, reply.requiredAt("/body/maxLength").intValue());
     }
 
     @Test
@@ -156,16 +160,44 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertEquals(3, jsonRequest(document, hints.required("put")).requiredAt("/properties/levels/maxItems").intValue());
     }
 
+    @Test
+    void distinguishesAdminSupportMessagesFromTheLearnersCopy() throws Exception {
+        JsonNode document = apiDocument();
+        JsonNode paths = document.required("paths");
+        JsonNode admin = responseData(document, paths.required("/api/v1/admin/support/{id}").required("get"));
+        JsonNode message = component(document, admin.requiredAt("/properties/messages/items"));
+        JsonNode fields = message.required("properties");
+        assertTrue(fields.has("authorName"));
+        assertEquals(objectMapper.valueToTree(SupportDeliveryStatus.values()), fields.requiredAt("/deliveryStatus/enum"));
+        JsonNode attachment = component(document, fields.required("attachment")).required("properties");
+        assertTrue(attachment.has("fileName"));
+        assertTrue(attachment.has("fileSize"));
+
+        JsonNode learner = responseData(document, paths.required("/api/v1/users/me/support/{number}").required("get"));
+        JsonNode copy = component(document, learner.requiredAt("/properties/messages/items")).required("properties");
+        assertTrue(copy.has("hasScreenshot"));
+        assertFalse(copy.has("authorName"));
+        assertFalse(copy.has("deliveryStatus"));
+        assertFalse(copy.has("attachment"));
+    }
+
     private static JsonNode jsonRequest(JsonNode document, JsonNode operation) {
         return component(document, operation.required("requestBody").required("content")
                 .required(MediaType.APPLICATION_JSON_VALUE).required("schema"));
     }
 
-    private static JsonNode multipartProperties(JsonNode document, JsonNode operation) {
+    private static JsonNode multipartProperties(JsonNode document, String path, String... requiredFields) {
+        JsonNode operation = document.required("paths").required(path).required("post");
         JsonNode schema = operation.required("requestBody").required("content")
                 .required(MediaType.MULTIPART_FORM_DATA_VALUE).required("schema");
         JsonNode resolved = schema.has("$ref") ? component(document, schema) : schema;
-        return resolved.required("properties");
+        JsonNode fields = resolved.required("properties");
+        String description = operation.path("description").asText();
+        for (String field : requiredFields) {
+            assertTrue(fields.has(field), path + " missing " + field);
+            assertTrue(description.contains("`" + field + "`"), path + " does not explain " + field);
+        }
+        return fields;
     }
 
     private static boolean hasQueryParam(JsonNode parameters, String name) {

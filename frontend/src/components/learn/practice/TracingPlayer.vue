@@ -83,7 +83,6 @@ import { practiceApi } from '@/api/learn'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import TracingPad from '@/components/learning/TracingPad.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs } from '@/composables/useProgressRefresh'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSet } from '@/types/learn'
 import { tracingGlyphs, type StrokePoint } from '@/utils/tracing'
@@ -161,10 +160,6 @@ const hint = useStuckHint({
 
 // A stroke is progress: the student is not stuck.
 watch(() => strokes.value.length, hint.poke)
-// Tracing is the only activity whose hints count before a graded answer.
-watch(hint.used, (used) => {
-  if (used) notifyOtherTabs('answers')
-})
 
 // With no stroke to take back, Undo and Clear stay focusable (aria-disabled) and do nothing.
 function undo(): void {

@@ -213,6 +213,7 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminAiMessages, adminAiProviderLabel } from '@/plugins/adminAiMessages'
@@ -228,7 +229,7 @@ import {
   type AiProviderFeature,
   type AiProviderSource,
 } from '@/types/ai'
-import { apiErrorStatus, apiFieldErrors, resolveApiError } from '@/utils/apiError'
+import { apiErrorStatus, apiFieldErrors, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { formatDateTime } from '@/utils/format'
 import { INVALID_SECRET_ID } from '@/utils/serverMessageRows/ai'
@@ -289,7 +290,7 @@ const baseId = useId()
 const formRef = ref<HTMLFormElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const testButton = ref<HTMLButtonElement | null>(null)
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, guardRequest, captureSession } = useStaleGuard()
 
 function draftFrom(config: AdminAiFeatureConfig): Draft {
   return {
@@ -645,6 +646,29 @@ function loadSaved(): void {
   })
 }
 
+/** Show visible field errors inline and collect the others in the form's notice. */
+function showSaveFailure(reason: unknown): FieldName | null {
+  // A concurrent save on another card may already have supplied a newer revision.
+  conflict.value ||= apiErrorStatus(reason) === 409
+  if (conflict.value) return null
+
+  const messages = apiFieldErrors(reason)
+  if (!Object.keys(messages).length) {
+    saveFailure.value = { reason }
+    return null
+  }
+
+  let first: FieldName | null = null
+  const unplaced = { ...messages }
+  for (const field of FIELD_ORDER) {
+    if (!messages[field] || !fieldElement(field)) continue
+    first ??= field
+    delete unplaced[field]
+  }
+  serverErrors.value = { messages, unplaced: Object.values(unplaced) }
+  return first
+}
+
 async function save(): Promise<void> {
   if (locked.value || conflict.value || !dirty.value) return
   const invalid = validateAll()
@@ -652,7 +676,7 @@ async function save(): Promise<void> {
     focusField(invalid)
     return
   }
-  const isStale = guardRequest()
+  const { session, isStale } = captureSession()
   const version = draftVersion
   const feature = props.config.feature
   const focusedBefore = document.activeElement
@@ -660,9 +684,10 @@ async function save(): Promise<void> {
   saving.value = true
   saveFailure.value = null
   serverErrors.value = null
-  const result = (async () => {
+  async function submit(): Promise<boolean> {
     try {
       const updated = await adminAiApi.saveProvider(feature, payload(), props.config.revision)
+      notifyDataChanged('progress', session, { current: !isStale() })
       if (isStale()) return false
       emit('saved', updated, t('adminAi.providers.saved', { feature: name.value }))
       // Use the page's merged revision, including a newer answer from a concurrent save.
@@ -671,25 +696,13 @@ async function save(): Promise<void> {
       resetDraft()
       return true
     } catch (reason) {
-      if (isStale()) return false
-      // A different card may already have supplied a newer revision during this request.
-      conflict.value ||= apiErrorStatus(reason) === 409
-      if (!conflict.value) {
-        const messages = apiFieldErrors(reason)
-        if (Object.keys(messages).length) {
-          const unplaced = { ...messages }
-          for (const field of FIELD_ORDER) {
-            if (messages[field] && fieldElement(field)) {
-              invalidField ??= field
-              delete unplaced[field]
-            }
-          }
-          serverErrors.value = { messages, unplaced: Object.values(unplaced) }
-        } else saveFailure.value = { reason }
-      }
+      if (isWriteOutcomeUnknown(reason)) notifyDataChanged('progress', session, { current: !isStale() })
+      if (!isStale()) invalidField = showSaveFailure(reason)
       return false
     }
-  })()
+  }
+
+  const result = submit()
   emit('saving', result, () => version === draftVersion)
   await result
   if (isStale()) return

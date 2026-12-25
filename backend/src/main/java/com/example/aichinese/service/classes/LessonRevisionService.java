@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -190,37 +189,26 @@ public class LessonRevisionService {
         boolean changed = LessonRevisionDiff.detailsChanged(lesson, revision);
         lesson.setTitle(revision.getTitle());
 
-        var phrases = content.keyPhraseViewsByLesson(List.of(lesson.getId(), revision.getId()));
+        var lessonIds = List.of(lesson.getId(), revision.getId());
+        var phrases = content.keyPhraseViewsByLesson(lessonIds);
         if (!Objects.equals(phrases.get(lesson.getId()), phrases.get(revision.getId()))) {
             changed = true;
             keyPhraseRepository.deleteByLessonId(lesson.getId());
             keyPhraseRepository.copyTo(revision.getId(), lesson.getId(), LocalDateTime.now());
         }
-        changed |= applyVideo(revision, lesson);
-        changed |= applyActivities(revision, lesson);
-        changed |= applyQuiz(revision, lesson);
-        boolean settingChanged = applyHintSetting(revision, lesson);
+        var quizzes = content.quizByLesson(lessonIds);
+        Quiz quizCopy = quizzes.get(revision.getId());
+        boolean locked = quizCopy != null && quizCopy.getRevisionSourceId() != null && diff.questionsLocked(quizCopy);
+        boolean keepRevision = locked && diff.questionVersions(quizCopy).changed();
+        changed |= applyVideo(revision, lesson, keepRevision);
+        changed |= applyActivities(revision, lesson, keepRevision);
+        Applied quiz = applyQuiz(lesson, quizzes.get(lesson.getId()), quizCopy, locked);
         entityManager.flush();
 
-        if (diff.correctionsWaiting(revision)) {
-            refill(revision, lesson);
-        } else {
+        if (!keepRevision) {
             deleteLessonTree(revision);
         }
-        return new Applied(changed, settingChanged);
-    }
-
-    /** A video or activity that was new in the working copy has moved to the lesson: the copy gets its own again. */
-    private void refill(Lesson revision, Lesson lesson) {
-        if (content.video(revision.getId()).isEmpty()) {
-            content.video(lesson.getId()).ifPresent(video -> copyVideo(video, revision));
-        }
-        List<Long> kept = content.activities(revision.getId()).stream().map(LessonActivity::getRevisionSourceId).toList();
-        for (LessonActivity activity : content.activities(lesson.getId())) {
-            if (!kept.contains(activity.getId())) {
-                copyActivityTo(activity, revision);
-            }
-        }
+        return new Applied(changed || quiz.content(), quiz.setting());
     }
 
     /** A new draft of the lesson has taken over the corrections that cannot go live: the working copy gives them up. */
@@ -235,7 +223,7 @@ public class LessonRevisionService {
     }
 
     /** A replacement must take the active slot only after the previous video has released it. */
-    private boolean applyVideo(Lesson revision, Lesson lesson) {
+    private boolean applyVideo(Lesson revision, Lesson lesson, boolean keepRevision) {
         var videos = content.videoByLesson(List.of(lesson.getId(), revision.getId()));
         RecordedLessonVideo live = videos.get(lesson.getId());
         RecordedLessonVideo replacement = videos.get(revision.getId());
@@ -257,14 +245,20 @@ public class LessonRevisionService {
         }
         if (replacement != null) {
             replacement.setLesson(lesson);
+            if (keepRevision) {
+                videoRepository.flush();
+                copyVideo(replacement, revision);
+            }
         }
         return true;
     }
 
-    private boolean applyActivities(Lesson revision, Lesson lesson) {
-        Map<ActivityKey, LessonActivity> sources = LessonRevisionDiff.indexActivities(content.activities(lesson.getId()));
+    private boolean applyActivities(Lesson revision, Lesson lesson, boolean keepRevision) {
+        var activities = content.activitiesByLesson(List.of(lesson.getId(), revision.getId()));
+        Map<ActivityKey, LessonActivity> sources = LessonRevisionDiff.indexActivities(
+                activities.getOrDefault(lesson.getId(), List.of()));
         boolean changed = false;
-        for (LessonActivity copy : content.activities(revision.getId())) {
+        for (LessonActivity copy : activities.getOrDefault(revision.getId(), List.of())) {
             LessonActivity source = LessonRevisionDiff.sourceOf(copy, sources);
             if (source != null) {
                 boolean metaOrTracingChanged = LessonRevisionDiff.activityMetaOrTracingChanged(source, copy);
@@ -278,6 +272,11 @@ public class LessonRevisionService {
             } else {
                 copy.setLesson(lesson);
                 copy.setContentStatus(ContentStatus.PUBLISHED);
+                if (keepRevision) {
+                    // Free this activity's slot before giving the working copy its own rows again.
+                    entityManager.flush();
+                    copyActivityTo(copy, revision);
+                }
                 changed = true;
             }
         }
@@ -304,54 +303,38 @@ public class LessonRevisionService {
         return true;
     }
 
-    private boolean applyQuiz(Lesson revision, Lesson lesson) {
-        var quizzes = content.quizByLesson(List.of(lesson.getId(), revision.getId()));
-        Quiz copy = quizzes.get(revision.getId());
+    private Applied applyQuiz(Lesson lesson, Quiz source, Quiz copy, boolean locked) {
         if (copy == null) {
-            return false;
+            return new Applied(false, false);
         }
-        Quiz source = quizzes.get(lesson.getId());
         if (source == null) {
             copy.setLesson(lesson);
             copy.setContentStatus(ContentStatus.PUBLISHED);
-            return true;
+            return new Applied(true, false);
         }
         if (!source.getId().equals(copy.getRevisionSourceId())) {
             throw new IllegalStateException("The working copy must reference the published quiz.");
         }
-        boolean changed = false;
-        if (!diff.questionsLocked(source)) {
-            List<QuizQuestion> sourceQuestions = content.questions(source.getId());
-            List<QuizQuestion> copyQuestions = content.questions(copy.getId());
-            changed = applyQuestions(source, sourceQuestions, copyQuestions);
-        }
-        return changed;
-    }
-
-    /** The hint setting is not a question: it is applied to a quiz learners have taken too. */
-    private boolean applyHintSetting(Lesson revision, Lesson lesson) {
-        var quizzes = content.quizByLesson(List.of(lesson.getId(), revision.getId()));
-        Quiz copy = quizzes.get(revision.getId());
-        Quiz source = quizzes.get(lesson.getId());
-        if (copy == null || source == null || source.isHintsAllowed() == copy.isHintsAllowed()) {
-            return false;
-        }
+        // Learners can lock the questions, but the hint setting can still be published.
+        boolean settingChanged = source.isHintsAllowed() != copy.isHintsAllowed();
         source.setHintsAllowed(copy.isHintsAllowed());
-        return true;
+        boolean questionsChanged = !locked && applyQuestions(source, diff.questionVersions(copy));
+        return new Applied(questionsChanged, settingChanged);
     }
 
     /**
      * Retain the original question and option ids for identical content, even when questions move. Consume each
      * match once so duplicate prompts cannot share answers. Unused copies disappear with the working lesson.
      */
-    private boolean applyQuestions(Quiz source, List<QuizQuestion> published, List<QuizQuestion> copies) {
-        var options = quizOptionRepository.findForQuestions(Stream.concat(published.stream(), copies.stream()).toList());
+    private boolean applyQuestions(Quiz source, LessonRevisionDiff.QuestionVersions versions) {
+        var published = versions.published();
+        var copies = versions.revised();
         var remaining = new ArrayList<>(published);
         var ordered = new ArrayList<QuizQuestion>(copies.size());
         for (QuizQuestion copy : copies) {
-            var revised = LessonRevisionDiff.questionContent(copy, options.getOrDefault(copy.getId(), List.of()));
+            var revised = versions.contentOf(copy);
             QuizQuestion match = remaining.stream()
-                    .filter(q -> revised.equals(LessonRevisionDiff.questionContent(q, options.getOrDefault(q.getId(), List.of()))))
+                    .filter(question -> revised.equals(versions.contentOf(question)))
                     .findFirst().orElse(null);
             if (match != null) {
                 remaining.remove(match);

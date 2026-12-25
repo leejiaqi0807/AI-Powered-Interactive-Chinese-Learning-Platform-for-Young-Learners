@@ -90,13 +90,16 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                                 + ADMIN_EMAIL + "&from=" + from + "&to=" + today + "&keyword=" + email, adminToken))
                 .andExpect(status().isOk())
                 .andReturn());
-        String localized = "?actionType=ADMIN_USER_DEACTIVATE&matchedActions=ADMIN_USER_DEACTIVATE&keyword=Akaun";
-        mockMvc.perform(api.authGet(AUDIT + localized, adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[0].actionType").value("ADMIN_USER_DEACTIVATE"));
-        String export = mockMvc.perform(api.authGet(AUDIT + "/export" + localized, adminToken))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        assertThat(export).contains("ADMIN_USER_DEACTIVATE");
+        // A translated keyword can match several labels. The page sends their codes in one comma-separated parameter.
+        for (String codes : List.of("ADMIN_USER_DEACTIVATE", "ACCOUNT_CREATED,ADMIN_USER_DEACTIVATE")) {
+            String localized = "?actionType=ADMIN_USER_DEACTIVATE&keyword=Akaun&matchedActions=" + codes;
+            mockMvc.perform(api.authGet(AUDIT + localized, adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.items[0].actionType").value("ADMIN_USER_DEACTIVATE"));
+            String export = mockMvc.perform(api.authGet(AUDIT + "/export" + localized, adminToken))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            assertThat(export).contains("ADMIN_USER_DEACTIVATE");
+        }
         JsonNode entry = page.path("items").get(0);
         assertThat(entry.path("actionType").asText()).isEqualTo("ADMIN_USER_DEACTIVATE");
         assertThat(entry.path("category").asText()).isEqualTo("ACCOUNT");
@@ -126,9 +129,11 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
             String token = api.adminToken();
             String search = "?keyword=Ask SparkBot";
             mockMvc.perform(api.authGet(AUDIT + search, token)).andExpect(jsonPath("$.data.totalItems").value(0));
-            mockMvc.perform(api.authGet(AUDIT + search + "&matchedFeatures=CHAT_TUTOR", token))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.items[0].id").value(id));
+            for (String features : List.of("CHAT_TUTOR", "LEARNING_PLAN,CHAT_TUTOR")) {
+                mockMvc.perform(api.authGet(AUDIT + search + "&matchedFeatures=" + features, token))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items[0].id").value(id));
+            }
         } finally {
             auditLogRepository.deleteById(id);
         }

@@ -149,9 +149,18 @@ class LessonEditorAssembler {
     private AdminClassResponses.Quiz quizView(Quiz quiz) {
         boolean locked = diff.questionsLocked(quiz);
         // A locked quiz's published questions can no longer change, so show the live questions even on a working copy.
-        Long questionsQuizId = locked && quiz.getRevisionSourceId() != null ? quiz.getRevisionSourceId() : quiz.getId();
-        List<QuizQuestion> questions = content.questions(questionsQuizId);
-        Map<Long, List<QuizOption>> options = quizOptionRepository.findForQuestions(questions);
+        boolean correctionsWaiting = false;
+        List<QuizQuestion> questions;
+        Map<Long, List<QuizOption>> options;
+        if (locked && quiz.getRevisionSourceId() != null) {
+            var versions = diff.questionVersions(quiz);
+            questions = versions.published();
+            options = versions.options();
+            correctionsWaiting = versions.changed();
+        } else {
+            questions = content.questions(quiz.getId());
+            options = quizOptionRepository.findForQuestions(questions);
+        }
         List<AdminClassResponses.Question> questionViews = new ArrayList<>();
         int number = 1;
         for (QuizQuestion question : questions) {
@@ -173,7 +182,7 @@ class LessonEditorAssembler {
                     question.isAiDraft()));
         }
         return new AdminClassResponses.Quiz(
-                quiz.getId(), quiz.isHintsAllowed(), locked, diff.correctionsWaiting(quiz), questionViews);
+                quiz.getId(), quiz.isHintsAllowed(), locked, correctionsWaiting, questionViews);
     }
 
     record EditorContent(
@@ -195,7 +204,7 @@ class LessonEditorAssembler {
                     .distinct()
                     .count() == ClassActivityType.values().length;
             boolean quizReady = quiz != null && (quiz.questionsLocked()
-                    || (quiz.questions().size() == LessonEditorService.QUIZ_QUESTIONS
+                    || (quiz.questions().size() == LessonQuizEditor.QUESTION_COUNT
                             && quiz.questions().stream().allMatch(LessonEditorAssembler::readyQuestion)));
             boolean aiDraftsChecked = quiz == null || quiz.questionsLocked()
                     || quiz.questions().stream().noneMatch(AdminClassResponses.Question::aiDraft);

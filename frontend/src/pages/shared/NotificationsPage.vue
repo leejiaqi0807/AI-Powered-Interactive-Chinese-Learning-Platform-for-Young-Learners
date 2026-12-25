@@ -167,7 +167,7 @@ import { unreadNotificationsKey } from '@/composables/navigationCounts'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive, useQuerySync } from '@/composables/usePageNavigation'
-import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyOtherTabs, onDataChange, refreshNotifications } from '@/composables/useProgressRefresh'
 import { usePageFilters, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
@@ -219,7 +219,7 @@ const OTHER_KIND: NotificationKind = { icon: 'bell', tone: 'neutral' }
 
 function kindOf({ type, targetPath }: NotificationResponse): NotificationKind {
   if (type === 'LESSON_UPDATED' && targetPath === '/student/learn') return LEARN_KIND
-  return NOTIFICATION_KINDS[type] ?? OTHER_KIND
+  return Object.hasOwn(NOTIFICATION_KINDS, type) ? NOTIFICATION_KINDS[type]! : OTHER_KIND
 }
 
 const { t } = useLocalMessages({ notifications: notificationsMessages })
@@ -234,6 +234,8 @@ const { toast, toastAction, showToast, hideToast } = useToast()
 const addressFilter = (): NotificationFilter => queryOption(route.query.status, FILTERS) ?? 'ALL'
 const filter = ref(addressFilter())
 const page = ref(pageFromQuery(route.query.page))
+// A newer Open, filter or page selection supersedes the destination of an unfinished read.
+let navigationSequence = 0
 /** The notifications being marked as read: each row waits for its own request only. */
 const markingIds = reactive(new Set<number>())
 const markingAll = ref(false)
@@ -287,6 +289,7 @@ usePageFilters([filter], page, resource, {
   keys: ['status'],
   onEdit: writeAddress,
   restore() {
+    navigationSequence++
     filter.value = addressFilter()
   },
 })
@@ -424,9 +427,6 @@ const startPage = computed(() => ({
   label: role.value === 'ADMIN' ? t('notifications.goToDashboard') : t('notifications.goToHome'),
 }))
 
-// A newer Open, filter or page selection supersedes the destination of an unfinished read.
-let navigationSequence = 0
-
 function selectPage(next: number): void {
   navigationSequence++
   // Rows read on Unread have left the server's list, so as many of the next ones moved up to this page. Going on, it is
@@ -466,11 +466,17 @@ function showStatus(ids: readonly number[], status: NotificationStatus): void {
   }
 }
 
-// A write can finish after navigation. The header still needs the latest unread count.
+function finishWrite(version: number): void {
+  if (version !== getAuthSessionVersion()) return
+  notifyOtherTabs('notifications')
+  // A different page or a reopened feed now owns the bell. Let it read its own rows and totals.
+  if (isUnmounted()) refreshNotifications()
+}
+
 function refreshFeed(): Promise<void> {
   // This read includes earlier changes. A receipt arriving during the read still queues another refresh.
   syncPending.value = false
-  return isUnmounted() ? reloadUnread() : resource.reload()
+  return resource.reload()
 }
 
 /**
@@ -488,6 +494,7 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
       const batch = ids.slice(start, start + UNREAD_BATCH_SIZE)
       const restored = await notificationsApi.markUnread(batch)
       if (version !== getAuthSessionVersion()) return
+      if (isUnmounted()) continue // Finish the remaining batches without patching the new page's count.
       // A partial result can mean another tab already restored a row. Read the authoritative totals once.
       refreshList ||=
         resource.pending.value ||
@@ -496,7 +503,7 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
         restored.some((id) => !items.value.some((row) => row.id === id && row.status === 'READ'))
       if (!refreshList) showStatus(restored, 'UNREAD')
     }
-    await (refreshList ? refreshFeed() : reloadUnread())
+    if (!isUnmounted()) await (refreshList ? refreshFeed() : reloadUnread())
   } catch (reason) {
     if (version !== getAuthSessionVersion()) return
     await refreshFeed()
@@ -510,7 +517,7 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
     }
   } finally {
     pendingUndos.value -= 1
-    if (version === getAuthSessionVersion()) notifyOtherTabs('notifications')
+    finishWrite(version)
   }
 }
 
@@ -521,7 +528,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
   actionFailure.value = null
   try {
     const { changed } = await notificationsApi.markAsRead(item.id)
-    if (version !== getAuthSessionVersion()) return false
+    if (version !== getAuthSessionVersion() || isUnmounted()) return false
     if (!changed) {
       // Another tab already read this item. Refresh the counts without offering to undo its change.
       await refreshFeed()
@@ -554,7 +561,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     return false
   } finally {
     markingIds.delete(item.id)
-    if (version === getAuthSessionVersion()) notifyOtherTabs('notifications')
+    finishWrite(version)
   }
 }
 
@@ -578,7 +585,7 @@ async function markAllRead(): Promise<void> {
   actionFailure.value = null
   try {
     const ids = await notificationsApi.markAllRead()
-    if (version !== getAuthSessionVersion()) return
+    if (version !== getAuthSessionVersion() || isUnmounted()) return
     showStatus(ids, 'READ')
     if (filter.value === 'UNREAD') {
       page.value = 0
@@ -598,7 +605,7 @@ async function markAllRead(): Promise<void> {
     }
   } finally {
     markingAll.value = false
-    if (version === getAuthSessionVersion()) notifyOtherTabs('notifications')
+    finishWrite(version)
   }
   await restoreFocusIfDropped(() => (unreadTotal.value === 0 ? selectedFilterChip() : markAllButton.value))
 }

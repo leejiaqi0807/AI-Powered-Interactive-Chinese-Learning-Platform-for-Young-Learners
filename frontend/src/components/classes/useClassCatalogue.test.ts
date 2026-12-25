@@ -52,7 +52,7 @@ describe('useClassCatalogue', () => {
 
   it('uses one request for an empty or small catalogue', async () => {
     const loader = vi
-      .fn()
+      .fn<typeof publicClassesApi.search>()
       .mockResolvedValueOnce(pageOf([], 0, 0, 100))
       .mockResolvedValueOnce(pageOf([card(1)], 0, 1, 100))
     const { result } = withSetup(() => useClassCatalogue(loader))
@@ -96,7 +96,7 @@ describe('useClassCatalogue', () => {
     const order = deferred<{ id: number; name: string }[]>()
     vi.mocked(publicClassesApi.topics).mockClear().mockReturnValueOnce(order.promise)
     const loader = vi
-      .fn()
+      .fn<typeof publicClassesApi.search>()
       .mockRejectedValueOnce(new Error())
       .mockResolvedValueOnce(pageOf([card(1, 'New'), card(2, 'Travel'), { ...card(3), topicName: null }]))
     const { result } = withSetup(() => useClassCatalogue(loader))
@@ -118,7 +118,7 @@ describe('useClassCatalogue', () => {
   it('counts a class once when publication shifts it across a page boundary during loading', async () => {
     const first = Array.from({ length: 100 }, (_, index) => card(101 - index))
     const loader = vi
-      .fn()
+      .fn<typeof publicClassesApi.search>()
       .mockResolvedValueOnce(pageOf(first, 0, 101, 100))
       .mockResolvedValueOnce(pageOf([card(2), card(1, 'Travel')], 1, 102, 100))
     const { result } = withSetup(() => useClassCatalogue(loader))
@@ -138,7 +138,7 @@ describe('useClassCatalogue', () => {
       100,
     )
     const loader = vi
-      .fn()
+      .fn<typeof publicClassesApi.search>()
       .mockResolvedValueOnce(firstPage)
       .mockRejectedValueOnce({ response: { status: 500, data: {} } })
       .mockResolvedValueOnce(firstPage)

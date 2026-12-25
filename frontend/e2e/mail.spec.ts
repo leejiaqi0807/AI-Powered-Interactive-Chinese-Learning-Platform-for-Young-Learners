@@ -5,6 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 import type { Page } from '@playwright/test'
 
+import type { AdminInvite, AdminInviteStatus } from '../src/types/ops'
 import { E2E_ACCOUNTS, E2E_FRONTEND_PORT, E2E_SMTP_PORT, NEW_STUDENT_PASSWORD } from './accounts'
 import {
   API_BASE_URL,
@@ -12,6 +13,7 @@ import {
   CONNECTION_RESET,
   expect,
   registerStudent,
+  requireFixture,
   resultOf,
   signIn,
   signOut,
@@ -52,18 +54,19 @@ const mailbox = createServer((socket) => {
   })
 })
 
-test.beforeAll(async () => {
+async function startMailbox() {
   mailbox.listen(E2E_SMTP_PORT, '127.0.0.1')
   await once(mailbox, 'listening')
-})
+}
+
+test.beforeAll(startMailbox)
 test.afterAll(() => mailbox.close())
 
 async function nextMail(to: string) {
-  await expect.poll(() => inbox.some((mail) => mail.to === to)).toBe(true)
-  return inbox.splice(
-    inbox.findIndex((mail) => mail.to === to),
-    1,
-  )[0]!.body
+  const nextIndex = () => inbox.findIndex((mail) => mail.to === to)
+  await expect.poll(nextIndex).toBeGreaterThanOrEqual(0)
+  const [mail] = inbox.splice(nextIndex(), 1)
+  return requireFixture(mail, 'local email').body
 }
 
 async function nextLink(to: string, path: string) {
@@ -212,7 +215,7 @@ test('an email link belonging to a different learner offers both staying and swi
         '**/api/v1/auth/confirm-email',
         async (route) => {
           const response = await route.fetch()
-          expect(response.ok()).toBe(true)
+          await resultOf(response)
           await page.route('**/api/v1/auth/refresh', (pending) => pending.abort('connectionreset'), { times: 1 })
           await route.fulfill({ response })
         },
@@ -258,10 +261,12 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
   const invite = page.locator('.admin-users-invite').filter({ hasText: email })
   const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const path = API_BASE_URL + '/admin/admin-invites'
-  const pending: { email: string; id: number }[] = await resultOf(request.get(path, { headers }))
-  const id = pending.find((row) => row.email === email)?.id
-  expect(id).toBeDefined()
-  const status = () => resultOf(request.get(path + '/' + id, { headers }))
+  const pending = await resultOf<AdminInvite[]>(request.get(path, { headers }))
+  const { id } = requireFixture(
+    pending.find((row) => row.email === email),
+    'pending admin invitation',
+  )
+  const status = () => resultOf<AdminInviteStatus>(request.get(path + '/' + id, { headers }))
   expect((await status()).state).toBe('PENDING')
   await invite.getByTestId('admin-users-cancel-invite').click()
   await expect(invite).toHaveCount(0)
@@ -323,8 +328,7 @@ test('a lost reset confirmation and a spent link allow a replacement request or 
   expectedConsoleErrors.push(CONNECTION_RESET, /^Failed to load resource: the server responded with a status of 400\b/)
   let writes = 0
   await page.route('**/api/v1/auth/reset-password', async (route) => {
-    const response = await route.fetch()
-    expect(response.ok()).toBe(true)
+    await resultOf(route.fetch())
     writes++
     await route.abort('connectionreset')
   })
@@ -420,8 +424,7 @@ test('an answer whose email cannot be sent still reaches the learner in Support'
     await expect(detail.locator('header')).toContainText('Answered')
     await signOut(page, E2E_ACCOUNTS.admin)
   } finally {
-    mailbox.listen(E2E_SMTP_PORT, '127.0.0.1')
-    await once(mailbox, 'listening')
+    await startMailbox()
   }
 
   await signIn(page, { email, password: NEW_STUDENT_PASSWORD, name }, '/student/notifications')
@@ -448,11 +451,13 @@ test('an email change confirmed on another device does not leave the old address
   const replacement = 'updated.' + email
   await requestEmailChange(page, replacement)
   const link = await nextLink(replacement, 'confirm-email')
-  const phone = await browser.newContext()
-  const other = await phone.newPage()
-  await other.goto(link)
-  await expect(other.getByTestId('confirm-email-done')).toContainText(replacement)
-  await phone.close()
+  const other = await browser.newPage()
+  try {
+    await other.goto(link)
+    await expect(other.getByTestId('confirm-email-done')).toContainText(replacement)
+  } finally {
+    await other.close()
+  }
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn', exact: true }).click()
   await expect(page).toHaveURL(/\/auth\?/)

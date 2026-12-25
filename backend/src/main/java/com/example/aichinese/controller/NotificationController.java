@@ -42,10 +42,9 @@ public class NotificationController {
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        NotificationStatus statusFilter = status == null || status.isBlank() || "ALL".equalsIgnoreCase(status.strip())
-                ? null
-                : EnumLookups.tryFrom(NotificationStatus.class, status)
-                        .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Status must be UNREAD, READ or ALL."));
+        String key = EnumLookups.filterValue(status);
+        NotificationStatus statusFilter = key == null ? null : EnumLookups.tryFrom(NotificationStatus.class, key)
+                .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Status must be UNREAD, READ or ALL."));
         return ApiResponse.success(
                 "Notifications retrieved successfully.",
                 notificationService.getCurrentUserNotifications(currentUser, statusFilter, page, size));

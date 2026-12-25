@@ -3,6 +3,7 @@ package com.example.aichinese.repository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -52,10 +53,11 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
             """)
     Optional<HomeResponse.ClassLesson> nextClassLesson(@Param("studentId") Long studentId);
 
-    /** Bounded ascending slice of active learner user ids who joined the class ("Lesson updated"). */
+    /** Bounded ascending slice of active learners who had joined the class by publication. */
     @Query("""
             select e.student.user.id from ClassEnrolment e
             where e.coursePackage.id = :classId
+              and e.id <= :lastEnrolmentId
               and e.student.user.active = true
               and e.student.user.deletedAt is null
               and e.student.user.id > :afterUserId
@@ -63,6 +65,23 @@ public interface ClassEnrolmentRepository extends JpaRepository<ClassEnrolment, 
             """)
     List<Long> findActiveLearnerIdsOfClassAfter(
             @Param("classId") Long classId,
+            @Param("lastEnrolmentId") long lastEnrolmentId,
             @Param("afterUserId") Long afterUserId,
             Pageable pageable);
+
+    /**
+     * Recheck membership under lock, excluding re-joins and anyone already told of a later edit, even if read.
+     * Avoid locking profiles after enrolments: leaving locks them first.
+     */
+    @Query(value = """
+            select s.user_id from class_enrolments e
+            join student_profiles s on s.id = e.student_id
+            where e.course_package_id = :classId and e.id <= :lastEnrolmentId and s.user_id in :userIds
+              and not exists (select 1 from notifications n
+                  where n.user_id = s.user_id and n.target_type = 'LESSON' and n.target_id = :lessonId
+                    and n.title = :title and n.id > :lastNoticeId)
+            for share of e
+            """, nativeQuery = true)
+    Set<Long> lockLessonRecipients(Long classId, Long lessonId, String title,
+            long lastEnrolmentId, long lastNoticeId, Set<Long> userIds);
 }

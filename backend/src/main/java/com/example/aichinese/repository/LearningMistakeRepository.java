@@ -109,17 +109,26 @@ public interface LearningMistakeRepository extends JpaRepository<LearningMistake
 
     /** Bounded keyset slice of active learners with at least {@code minimum} mistakes waiting. */
     @Query("""
-            select new com.example.aichinese.repository.LearningMistakeRepository$Waiting(
-                m.student.user.id, count(m))
-            from LearningMistake m
+            select m.student.user.id from LearningMistake m
             where m.clearedAt is null and m.student.user.id > :afterUserId
               and m.student.user.active = true and m.student.user.deletedAt is null
             group by m.student.user.id
             having count(m) >= :minimum
             order by m.student.user.id asc
             """)
-    List<Waiting> findLearnersWithWaitingMistakes(
+    List<Long> findLearnersWithWaitingMistakes(
             @Param("minimum") long minimum,
             @Param("afterUserId") Long afterUserId,
             Pageable pageable);
+
+    /** Lock the counted rows against answer corrections. Hibernate's follow-on lock misses aggregate projections. */
+    @Query(value = """
+            select s.user_id, count(*)
+            from student_profiles s join learning_mistakes m on m.student_id = s.id
+            where s.user_id in :userIds and m.cleared_at is null
+            group by s.user_id
+            having count(*) >= :minimum
+            for share of m
+            """, nativeQuery = true)
+    List<Waiting> countForReminder(@Param("userIds") Collection<Long> userIds, @Param("minimum") long minimum);
 }

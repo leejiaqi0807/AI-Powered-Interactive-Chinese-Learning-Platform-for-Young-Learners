@@ -655,11 +655,6 @@ body:has(.public-nav) .toast-region {
   text-wrap: pretty;
 }
 
-.confirm-email h1 {
-  font-size: var(--type-h1-size);
-  letter-spacing: var(--letter-spacing-display);
-}
-
 .landing-section-title {
   color: var(--landing-ink);
   font-size: clamp(1.65rem, 2.45vw, 2.25rem);
@@ -1643,6 +1638,11 @@ body:has(.public-nav) .toast-region {
 
 .confirm-email > :is(.btn, .btn-group) {
   margin-top: var(--space-2);
+}
+
+.confirm-email h1 {
+  font-size: var(--type-h1-size);
+  letter-spacing: var(--letter-spacing-display);
 }
 
 .confirm-email p {

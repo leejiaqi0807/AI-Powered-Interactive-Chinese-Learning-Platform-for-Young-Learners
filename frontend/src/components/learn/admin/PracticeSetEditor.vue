@@ -281,10 +281,16 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { PRACTICE_TYPES } from '@/config/practiceActivities'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
-import type { AdminPracticeSetDetail, PracticeItemData, PracticeType } from '@/types/learn'
-import { learnAnswerKey, practiceChoiceProblem } from '@/utils/answerText'
+import { PRACTICE_TYPES, type AdminPracticeSetDetail, type PracticeItemData, type PracticeType } from '@/types/learn'
+import {
+  learnAnswerKey,
+  normalizeAnswerText,
+  pinyinLetterCount,
+  practiceChoiceProblem,
+  practiceTiles,
+  typingDistractors,
+} from '@/utils/answerText'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatNumber } from '@/utils/format'
@@ -319,7 +325,10 @@ const serverRule = (message: string) => localizeServerMessage(message, locale.va
 const formId = `set-${useId()}`
 const { isUnmounted, guardRequest } = useStaleGuard()
 const conflict = ref(false)
-const latest = useResource(() => adminLearningApi.practiceSet(props.existing!.type, props.existing!.id), false)
+const latest = useResource(async () => {
+  const set = props.existing
+  return set ? adminLearningApi.practiceSet(set.type, set.id) : null
+}, false)
 const { pending: inspecting, error: inspectFailed } = latest
 
 async function inspectSaved(): Promise<void> {
@@ -376,7 +385,7 @@ function requestClose(): void {
 }
 const { error: titleError, validate: validateTitle } = useFieldCheck(
   computed(() => form.title),
-  (title) => (title.trim() ? null : t('adminLearning.titleRequired')),
+  (title) => (normalizeAnswerText(title) ? null : t('adminLearning.titleRequired')),
 )
 
 const usesWords = computed(() => type.value !== 'LISTENING')
@@ -449,10 +458,11 @@ function hasEnteredContent(): boolean {
 }
 
 function changeType(event: Event): void {
-  const select = event.target as HTMLSelectElement
-  const next = select.value as PracticeType
+  const select = event.currentTarget
+  if (!(select instanceof HTMLSelectElement)) return
+  const next = PRACTICE_TYPES.find((kind) => kind === select.value)
   select.value = type.value
-  if (saving.value || next === type.value || props.existing) return
+  if (!next || saving.value || next === type.value || props.existing) return
   pendingType.value = next
   if (!hasEnteredContent()) applyType()
 }
@@ -476,24 +486,19 @@ const invalid = (item: number, field: string) =>
     ? { 'aria-invalid': true, 'aria-errormessage': `${formId}-error` }
     : {}
 
-const words = (text: string | null) => (text ?? '').split(/\s+/u).filter(Boolean)
-
-/** As Pinyin.typed on the server: full-width and tone-marked letters count, Chinese and digits don't. */
-const hasPinyinLetters = (pinyin: string) => /[a-z]/i.test(pinyin.normalize('NFKD'))
-
 /** The first row the server would refuse, so that its field can be shown. Rules about the whole set stay with it. */
-function wordProblem(): FormError | null {
+function itemProblem(): FormError | null {
+  const kind = type.value
+  if (kind === 'LISTENING') return listeningProblem()
+  if (kind === 'TRACING') return null
+
   const seen = { hanzi: new Set<string>(), meaning: new Set<string>() }
   for (const [item, word] of form.items.entries()) {
     const problem = problemAt(item)
     const hanzi = learnAnswerKey(word.hanzi ?? '')
     const meaning = learnAnswerKey(word.meaning ?? '')
-    const missing = !hanzi
-      ? 'hanzi'
-      : type.value === 'TYPING' && !word.pinyin?.trim()
-        ? 'pinyin'
-        : !meaning && 'meaning'
-    switch (type.value) {
+    const missing = !hanzi ? 'hanzi' : !meaning ? 'meaning' : null
+    switch (kind) {
       case 'FLASHCARDS':
         if (missing) return problem(missing, CARD_REQUIRED_MESSAGE)
         break
@@ -501,19 +506,22 @@ function wordProblem(): FormError | null {
         if (missing) return problem(missing, PAIR_REQUIRED_MESSAGE)
         if (seen.hanzi.has(hanzi)) return problem('hanzi', PAIR_CHINESE_REPEATED_MESSAGE)
         if (seen.meaning.has(meaning)) return problem('meaning', PAIR_MEANING_REPEATED_MESSAGE)
+        seen.hanzi.add(hanzi)
+        seen.meaning.add(meaning)
         break
       case 'DRAG_DROP':
-        if (missing || words(word.hanzi).length < 2) return problem(missing || 'hanzi', SENTENCE_REQUIRED_MESSAGE)
+        if (missing || practiceTiles(word.hanzi).length < 2)
+          return problem(missing ?? 'hanzi', SENTENCE_REQUIRED_MESSAGE)
         break
       case 'TYPING': {
-        if (missing) return problem(missing, WORD_REQUIRED_MESSAGE)
-        if (!hasPinyinLetters(word.pinyin ?? '')) return problem('pinyin', PINYIN_LETTERS_REQUIRED_MESSAGE)
-        const decoys = new Set(words(word.distractors).map(learnAnswerKey).filter(Boolean))
+        if (!hanzi) return problem('hanzi', WORD_REQUIRED_MESSAGE)
+        if (!word.pinyin?.trim()) return problem('pinyin', WORD_REQUIRED_MESSAGE)
+        if (!meaning) return problem('meaning', WORD_REQUIRED_MESSAGE)
+        if (pinyinLetterCount(word.pinyin) === 0) return problem('pinyin', PINYIN_LETTERS_REQUIRED_MESSAGE)
+        const decoys = typingDistractors(word.distractors)
         if (decoys.size < 2 || decoys.has(hanzi)) return problem('distractors', LOOK_ALIKES_REQUIRED_MESSAGE)
       }
     }
-    seen.hanzi.add(hanzi)
-    seen.meaning.add(meaning)
   }
   return null
 }
@@ -523,7 +531,7 @@ function listeningProblem(): FormError | null {
     const problem = problemAt(item)
     if (question.correctIndex === null || !question.options[question.correctIndex])
       return problem('correct-0', RIGHT_ANSWER_REQUIRED_MESSAGE)
-    if (!question.audioText?.trim()) return problem('audio', LISTENING_TEXT_REQUIRED_MESSAGE)
+    if (!normalizeAnswerText(question.audioText ?? '')) return problem('audio', LISTENING_TEXT_REQUIRED_MESSAGE)
     const issue = practiceChoiceProblem(question.options)
     if (issue) return problem(`answer-${issue.index}`, issue.message)
   }
@@ -537,7 +545,7 @@ async function save(): Promise<void> {
     titleField.value?.focus()
     return
   }
-  if (type.value !== 'TRACING') formError.value = type.value === 'LISTENING' ? listeningProblem() : wordProblem()
+  formError.value = itemProblem()
   const tracingData = tracing.validate()
   if (formError.value || !tracingData) {
     await nextTick()

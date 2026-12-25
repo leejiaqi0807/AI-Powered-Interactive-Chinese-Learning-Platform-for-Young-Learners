@@ -117,7 +117,10 @@ class OpenAiCompatibleAiProviderClientTests {
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             false | {"choices":[{"message":{"content":""}}],"usage":{"total_tokens":17}} | Provider response text was empty. | 17
+            false | {"choices":[{"message":{"content":"\\u00a0\\ufeff"}}],"usage":{"total_tokens":13}} | Provider response text was empty. | 13
+            false | {"choices":[{"finish_reason":"length","message":{"content":"\\u200b"}}],"usage":{"total_tokens":19}} | Provider response text was empty. | 19
             false | {"choices":[{"finish_reason":"content_filter","message":{"content":"partial"}}],"usage":{"total_tokens":21}} | Provider response was filtered. | 21
+            false | {"choices":[{"finish_reason":" content_filter\u00a0","message":{"content":"partial"}}],"usage":{"total_tokens":6}} | Provider response was filtered. | 6
             true  | {"choices":[{"finish_reason":"length","message":{"content":"{\\"title\\":\\"trun"}}],"usage":{"total_tokens":99}} | Provider response was incomplete. | 99
             false | {"choices":[{"finish_reason":"stop","message":{"content":null,"refusal":"Cannot comply"}}],"usage":{"total_tokens":14}} | Provider response was filtered. | 14
             """)

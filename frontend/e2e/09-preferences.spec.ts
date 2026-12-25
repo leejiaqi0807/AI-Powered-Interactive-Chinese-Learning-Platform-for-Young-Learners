@@ -1,5 +1,5 @@
 import { E2E_ACCOUNTS } from './accounts'
-import { expect, signIn, test } from './support'
+import { expect, requiredAttribute, signIn, test } from './support'
 
 test('learner preferences persist, daily XP is shared with Practice and unit guidebooks open from Learn', async ({
   page,
@@ -54,8 +54,7 @@ test('an updated study pace and a preferred class survive refetching the plan', 
   const choices = page.locator('button[data-testid^=pick-class-]')
   await expect(choices).toHaveCount(2)
   const pick = choices.first()
-  const id = await pick.getAttribute('data-testid')
-  if (!id) throw new Error('No class on the plan')
+  const id = await requiredAttribute(pick, 'data-testid')
   const selected = page.getByTestId(id)
   for (const pressed of ['true', 'false']) {
     const saved = page.waitForResponse((response) => response.url().includes('/plan/class-pick'))

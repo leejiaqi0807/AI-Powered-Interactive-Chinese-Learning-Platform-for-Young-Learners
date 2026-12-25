@@ -62,8 +62,7 @@ export const adminClassesMessages = {
       restored: '“{title}” is restored and published.',
       restoredDraft: '“{title}” is restored as a draft.',
       restoreError: 'The class could not be restored.',
-      changedElsewhere:
-        'This class was changed in another tab or by another admin. You see the latest version now. Check it, then try again.',
+      classChanged: 'This class has changed. Review the latest version, then try again.',
       tabsLabel: 'Class sections',
       tabLessons: 'Lessons',
       tabDetails: 'Details',
@@ -216,8 +215,7 @@ export const adminClassesMessages = {
       restored: '“{title}” telah dipulihkan dan diterbitkan.',
       restoredDraft: '“{title}” telah dipulihkan sebagai draf.',
       restoreError: 'Kelas tidak dapat dipulihkan.',
-      changedElsewhere:
-        'Kelas ini telah diubah dalam tab lain atau oleh pentadbir lain. Versi terkini dipaparkan sekarang. Semak, kemudian cuba lagi.',
+      classChanged: 'Kelas ini telah berubah. Semak versi terkini, kemudian cuba lagi.',
       tabsLabel: 'Bahagian kelas',
       tabLessons: 'Pelajaran',
       tabDetails: 'Butiran',
@@ -366,7 +364,7 @@ export const adminClassesMessages = {
       restored: '已恢复并发布“{title}”。',
       restoredDraft: '已将“{title}”恢复为草稿。',
       restoreError: '无法恢复课堂。',
-      changedElsewhere: '这个课堂已在其他标签页或由其他管理员修改。现在显示的是最新版本，请核对后重试。',
+      classChanged: '这个课堂已有更改。请核对最新版本后重试。',
       tabsLabel: '课堂分区',
       tabLessons: '课时',
       tabDetails: '详情',

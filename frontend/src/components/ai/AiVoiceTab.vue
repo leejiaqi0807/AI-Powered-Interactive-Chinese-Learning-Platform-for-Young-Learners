@@ -66,7 +66,7 @@
             <span class="ai-topics-label" aria-hidden="true">{{ phraseChips.label }}</span>
             <div lang="zh-CN">
               <FilterChips
-                :model-value="target.trim()"
+                :model-value="cleanTarget"
                 :options="phraseChips.options"
                 size="sm"
                 :disabled="locked"
@@ -241,9 +241,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onDeactivated, reactive, ref, shallowRef, useId, watch } from 'vue'
+import { computed, nextTick, onDeactivated, reactive, ref, shallowReactive, shallowRef, useId, watch } from 'vue'
 
-import { aiHelperApi } from '@/api/ai'
+import { aiHelperApi, type PracticeCheckUpload } from '@/api/ai'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import FileField from '@/components/common/FileField.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
@@ -253,7 +253,7 @@ import { MAX_RECORDING_SECONDS, useAudioRecorder, useRecordingPreview } from '@/
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { useObjectUrl } from '@/composables/useObjectUrl'
-import { onDataChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastEvent } from '@/composables/useToast'
@@ -263,7 +263,8 @@ import type { AiHelperStatus, PracticeCheck, PracticeCheckLesson, PracticeCheckT
 import { hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatClock, formatFileSize } from '@/utils/format'
-import { retryableSubmission } from '@/utils/retryableSubmission'
+import { aiInputText } from '@/utils/personalDataRedactor'
+import { operationId } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE, serverMessageOr } from '@/utils/serverMessages'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 
@@ -272,7 +273,7 @@ import AiPracticeCheckHistory from './AiPracticeCheckHistory.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiVoiceResult from './AiVoiceResult.vue'
 import '@/styles/ai-voice.css'
-import type { AiBlockedReason } from './aiHelper'
+import { notifyAiUsed, type AiBlockedReason } from './aiHelper'
 
 const props = defineProps<{
   blocked: AiBlockedReason
@@ -287,7 +288,7 @@ const emit = defineEmits<{
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceBundle })
 const baseId = useId()
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, captureSession } = useStaleGuard()
 const recorder = useAudioRecorder()
 const mic = useMicPermission(startRecording)
 
@@ -326,6 +327,7 @@ const checkTypeOptions = computed<SegmentedOption<PracticeCheckType>[]>(() => [
 ])
 const lessonId = ref<number | null>(null)
 const target = ref('')
+const cleanTarget = computed(() => aiInputText(target.value))
 const targetInput = ref<HTMLInputElement | null>(null)
 const submitButton = ref<HTMLButtonElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
@@ -358,8 +360,12 @@ const typeAvailable = computed(() =>
 const locked = computed(() => checking.value || recorder.isBusy.value)
 
 const lessonDropped = ref(false)
-/** A check may have been scored without its answer reaching this tab. Only the same check, lesson included, finds it. */
-const unconfirmed = computed(() => Boolean(failure.value?.reason) && isWriteOutcomeUnknown(failure.value?.reason))
+// An invalid file can temporarily hide a recording. Keep its retry until the take is discarded or scored.
+const retries = shallowReactive(new WeakMap<File, { session: number; request: PracticeCheckUpload }>())
+const unconfirmed = computed(() => {
+  const file = recorder.recording.value ?? chosenFile.value
+  return file !== null && retries.has(file)
+})
 // Classes are joined and left in other tabs too. The lesson never blocks a check: once it is gone, it is let go.
 const refreshLessons = useDeferredReload(
   lessonsResource,
@@ -384,7 +390,7 @@ const phraseChips = computed(() => {
   const lesson = lessons.value.find((item) => item.id === lessonId.value)
   if (!lesson) return null
   const texts = lesson.phrases
-    .map((phrase) => phrase.chinese.trim())
+    .map((phrase) => aiInputText(phrase.chinese))
     .filter((text) => text && (type.value !== 'RECORDING' || !NOT_ASSESSED.test(text)))
   if (!texts.length) return null
   return {
@@ -393,8 +399,6 @@ const phraseChips = computed(() => {
   }
 })
 const upload = computed(() => chosenFile.value ?? (type.value === 'RECORDING' ? recorder.recording.value : null))
-// A take keeps its retry ID while an invalid selection temporarily hides it. Never retain discarded files.
-const submissions = new WeakMap<File, ReturnType<typeof retryableSubmission>>()
 const maxBytes = computed(() =>
   type.value === 'RECORDING' ? props.status?.audioUploadMaxBytes : props.status?.imageUploadMaxBytes,
 )
@@ -427,12 +431,7 @@ const photoUrl = useObjectUrl(() =>
 )
 const canCheck = computed(
   () =>
-    !props.blocked &&
-    typeAvailable.value &&
-    !locked.value &&
-    !!target.value.trim() &&
-    !!upload.value &&
-    !fileError.value,
+    !props.blocked && typeAvailable.value && !locked.value && !!cleanTarget.value && !!upload.value && !fileError.value,
 )
 
 watch(recorder.recording, (file) => {
@@ -440,7 +439,7 @@ watch(recorder.recording, (file) => {
 })
 
 const recordingLine = computed(() => {
-  const say = target.value.trim()
+  const say = cleanTarget.value
   return [say ? t('aiHelper.recordingSay', { target: say }) : '', t('aiHelper.recordingStaysHere')]
     .filter(Boolean)
     .join(' ')
@@ -508,11 +507,31 @@ function togglePreview(): void {
   void playPreview()
 }
 
+/** The server matches all fields, including the language when the check was first sent. */
+function checkRequest(file: File, session: number): PracticeCheckUpload {
+  const previous = retries.get(file)
+  const targetText = cleanTarget.value
+  if (previous?.session === session) {
+    const { request } = previous
+    if (request.type === type.value && request.targetText === targetText && request.lessonId === lessonId.value) {
+      return request
+    }
+  }
+  return {
+    type: type.value,
+    file,
+    targetText,
+    lessonId: lessonId.value,
+    languagePreference: appLocale.value,
+    operationId: operationId(),
+  }
+}
+
 async function submit(): Promise<void> {
   const chosen = upload.value
-  const kind = type.value
   if (!canCheck.value || !chosen) return
-  const isStale = guardRequest()
+  const { session, isStale } = captureSession()
+  const request = checkRequest(chosen, session)
   mic.cancel()
   pausePreview()
   const fileName = chosenFile.value?.name ?? null
@@ -520,39 +539,36 @@ async function submit(): Promise<void> {
   failure.value = null
   lessonDropped.value = false
   try {
-    const fields = {
-      type: kind,
-      targetText: target.value.trim(),
-      lessonId: lessonId.value,
-      languagePreference: appLocale.value,
-    }
-    const submission = submissions.get(chosen) ?? retryableSubmission()
-    submissions.set(chosen, submission)
-    const outcome = await submission.send(fields, (operationId) =>
-      aiHelperApi.checkPractice({ ...fields, file: chosen, operationId }),
-    )
+    retries.delete(chosen)
+    const outcome = await aiHelperApi.checkPractice(request)
+    if (outcome.check) notifyDataChanged('checks', session, { current: !isStale() })
     if (isStale()) return
     if (outcome.status !== 'SUCCESS' || !outcome.check) {
       const { message } = outcome
       failure.value = { reason: null, fallback: () => serverMessageOr(message, t('aiHelper.checkError')) }
       return
     }
-    result.value = { check: outcome.check, fileName, photo: kind === 'HANDWRITING' ? chosen : null }
+    result.value = { check: outcome.check, fileName, photo: request.type === 'HANDWRITING' ? chosen : null }
     clearFile()
     recorder.reset()
     historyRef.value?.showNewest()
   } catch (reason) {
+    const unknown = isWriteOutcomeUnknown(reason)
+    if (unknown) notifyDataChanged('checks', session, { current: !isStale() })
     if (isStale()) return
     if (lessonId.value !== null && hasServerMessage(reason, SERVER_MESSAGE.LESSON_NOT_FOUND)) {
       dropLesson()
       void lessonsResource.reload()
       return
     }
+    if (unknown || hasServerMessage(reason, SERVER_MESSAGE.CHECK_IN_PROGRESS)) {
+      retries.set(chosen, { session, request })
+    }
     failure.value = { reason, fallback: () => t('aiHelper.checkError') }
     historyRef.value?.showNewest()
   } finally {
     if (!isUnmounted()) checking.value = false
-    if (!isStale()) emit('used')
+    notifyAiUsed(session, !isStale(), emit)
     if (!result.value) {
       void restoreFocusIfDropped(
         () => (submitButton.value?.disabled ? targetInput.value : submitButton.value),

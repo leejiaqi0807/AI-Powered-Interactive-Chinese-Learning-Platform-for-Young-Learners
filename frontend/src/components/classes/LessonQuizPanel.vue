@@ -210,8 +210,8 @@
     </div>
 
     <LessonQuestionDrawer
-      v-if="editingQuestion !== undefined"
-      :question="editingQuestion"
+      v-if="drawer"
+      :question="drawer.question"
       :busy="busy"
       :error="drawerError"
       @close="closeQuestion"
@@ -221,7 +221,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch, type Ref } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'
 import AdminQuizDraftPanel from '@/components/classes/AdminQuizDraftPanel.vue'
@@ -239,11 +239,10 @@ import { questionTypeKey } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import {
   QUIZ_SIZE,
-  hasQuestion,
   hasRoomForQuestion,
-  hasSameQuestion,
+  questionAdded,
+  questionChange,
   questionContent,
-  questionIn,
   questionPayload,
   quizDraftToQuestionPayloads,
 } from '@/utils/lessonEditor'
@@ -348,8 +347,8 @@ const busy = ref(false)
 const generating = ref(false)
 /** A write or an AI draft is out: no other change starts meanwhile. */
 const working = computed(() => busy.value || generating.value)
-/** Undefined closes the drawer; null opens it for a new question. */
-const editingQuestion = ref<EditorQuestion | null>()
+/** An edit must use the version the drawer opened on, even if the page refreshes meanwhile. */
+const drawer = shallowRef<{ lesson: LessonEditor; question: EditorQuestion | null } | null>(null)
 const { failure: drawerFailure, error: drawerError } = useRequestFailure(questionError)
 const addQuestionButton = ref<HTMLButtonElement | null>(null)
 const draftPanel = ref<InstanceType<typeof AdminQuizDraftPanel> | null>(null)
@@ -372,7 +371,7 @@ const guardPanel = useLessonPanelGuard({
     resetDraft()
     quizCreation.reset()
     questionChanges.reset()
-    editingQuestion.value = undefined
+    drawer.value = null
     drawerFailure.value = null
     savingHints.value = null
     busy.value = false
@@ -397,8 +396,11 @@ async function runBusyAction(
   try {
     await work(isCurrent)
   } catch (reason) {
-    if (questionsLocked(reason)) await showLock(reason, isCurrent)
     if (!isCurrent()) return
+    if (questionsLocked(reason)) {
+      await showLock(reason, isCurrent)
+      if (!isCurrent()) return
+    }
     if (isWriteOutcomeUnknown(reason)) options.unanswered?.()
     if (options.failure) options.failure.value = { reason }
     else emit('error', reason, 'lessonEditor.quiz.error')
@@ -517,7 +519,7 @@ async function setHints(input: HTMLInputElement): Promise<void> {
 const questionChanges = trackDrawerChanges({
   editor: () => props.editor,
   guardPanel,
-  canRefresh: () => !working.value && editingQuestion.value === undefined,
+  canRefresh: () => !working.value && !drawer.value,
   update: (latest) => emit('updated', latest),
 })
 
@@ -525,19 +527,18 @@ function openQuestion(question: EditorQuestion | null): void {
   if (working.value || !canEdit.value || (!question && full.value)) return
   manualQuestion.reset()
   questionChanges.open(question?.id)
-  editingQuestion.value = question
+  drawer.value = { lesson: props.editor, question }
   drawerFailure.value = null
 }
 
 function closeQuestion(): Promise<void> {
-  editingQuestion.value = undefined
+  drawer.value = null
   return questionChanges.refreshOnClose()
 }
 
 async function saveQuestion(payload: QuestionPayload): Promise<void> {
-  const question = editingQuestion.value
-  if (question === undefined || busy.value || !canEdit.value) return
-  const current = props.editor
+  if (!drawer.value || busy.value || !canEdit.value) return
+  const { question, lesson } = drawer.value
   const targetNumber = question ? question.number : questions.value.length + 1
   const content = questionContent(payload)
   drawerFailure.value = null
@@ -546,22 +547,18 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
       let next: LessonEditor
       if (question) {
         // Saved by the admin: the server checks an AI draft too.
+        const change = questionChange(lesson, question, payload, questionChanges.unconfirmed)
         next = await sendLessonChange(
-          current,
+          lesson,
           {
-            send: (version) =>
-              lessonEditorApi.updateQuestion(
-                version,
-                (questionIn(version, question, questionChanges.unconfirmed) ?? question).id,
-                payload,
-              ),
-            applied: (latest) => hasQuestion(latest, payload),
-            stillApplies: (latest) => hasSameQuestion(latest, question, questionChanges.unconfirmed),
+            send: (version) => lessonEditorApi.updateQuestion(version, change.idIn(version), payload),
+            applied: change.applied,
+            stillApplies: change.stillApplies,
           },
           isCurrent,
         )
       } else {
-        const target = await ensureQuiz(current, isCurrent)
+        const target = await ensureQuiz(props.editor, isCurrent)
         if (!target?.quiz || !isCurrent()) return
         const created = target.quiz
         next = await sendLessonChange(
@@ -573,7 +570,7 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
                 lessonEditorApi.addQuestion(version, quizId, payload, key),
               )
             },
-            applied: (latest) => hasQuestion(latest, payload),
+            applied: (latest) => questionAdded(target, latest, payload),
             stillApplies: hasRoomForQuestion,
           },
           isCurrent,
@@ -584,7 +581,7 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
       // X1.18: one confirmation for a new question and an edited one.
       emit('notice', t('lessonEditor.question.saved'))
       questionChanges.reset()
-      editingQuestion.value = undefined
+      drawer.value = null
     },
     {
       failure: drawerFailure,
@@ -604,21 +601,19 @@ async function changeQuestion(question: EditorQuestion, action: 'delete' | 'keep
   if (working.value || !canEdit.value || quizId === undefined) return
   await runBusyAction(
     async (isCurrent) => {
-      const count = questions.value.length
+      const replacement = action === 'delete' ? null : { ...questionPayload(question), aiDraft: false }
+      const change = questionChange(props.editor, question, replacement)
       const next = await sendLessonChange(
         props.editor,
         {
           send: (version) => {
-            const { id } = questionIn(version, question) ?? question
+            const id = change.idIn(version)
             return action === 'delete'
               ? lessonEditorApi.deleteQuestion(version, id)
               : lessonEditorApi.keepQuestion(version, id)
           },
-          applied: (latest) =>
-            action === 'delete'
-              ? !hasQuestion(latest, questionPayload(question)) && (latest.quiz?.questions.length ?? 0) < count
-              : hasQuestion(latest, { ...questionPayload(question), aiDraft: false }),
-          stillApplies: (latest) => hasSameQuestion(latest, question),
+          applied: change.applied,
+          stillApplies: change.stillApplies,
         },
         isCurrent,
       )

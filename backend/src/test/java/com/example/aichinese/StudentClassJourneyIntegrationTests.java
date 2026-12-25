@@ -544,22 +544,33 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                         Map.of("questionId", first.path("id").asLong())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.hint").value("It starts with 你."));
-        mockMvc.perform(api.saveAnswer(studentToken, attemptId, firstAnswer)).andExpect(status().isOk());
+        JsonNode choice = api.data(mockMvc.perform(api.saveAnswer(studentToken, attemptId, firstAnswer))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(choice.required("questionId").asLong()).isEqualTo(firstAnswer.get("questionId"));
+        assertThat(choice.required("optionId").asLong()).isEqualTo(firstAnswer.get("optionId"));
+        assertThat(choice.required("answerText").isNull()).isTrue();
 
         // Resuming returns the same attempt with the saved answer.
         JsonNode resumed = api.startQuiz(studentToken, hintedQuiz);
         assertThat(resumed.path("attemptId").asLong()).isEqualTo(attemptId);
         assertThat(resumed.path("answers")).hasSize(1);
         String version = resumed.required("updatedAt").asText();
+        assertThat(choice.required("updatedAt").asText()).isEqualTo(version);
         mockMvc.perform(api.saveAnswer(studentToken, attemptId, firstAnswer).param("expectedUpdatedAt", version))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.updatedAt").value(version));
 
         long typedQuestionId = questions.get(1).path("id").asLong();
         String typedAnswerPath = STUDENT + "/quiz-attempts/" + attemptId + "/answers/" + typedQuestionId;
-        mockMvc.perform(api.saveAnswer(studentToken, attemptId, Map.of("questionId", typedQuestionId, "answerText", "draft")))
-                .andExpect(status().isOk());
-        assertThat(api.startQuiz(studentToken, hintedQuiz).path("answers")).hasSize(2);
+        JsonNode typed = api.data(mockMvc.perform(api.saveAnswer(studentToken, attemptId,
+                        Map.of("questionId", typedQuestionId, "answerText", "\u200B  nǐ\u2060 hǎo  \u200B")))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(typed.required("questionId").asLong()).isEqualTo(typedQuestionId);
+        assertThat(typed.required("optionId").isNull()).isTrue();
+        assertThat(typed.required("answerText").asText()).isEqualTo("nǐ hǎo");
+        JsonNode withDraft = api.startQuiz(studentToken, hintedQuiz);
+        assertThat(withDraft.required("answers")).hasSize(2);
+        assertThat(typed.required("updatedAt")).isEqualTo(withDraft.required("updatedAt"));
         mockMvc.perform(api.authDelete(typedAnswerPath, studentToken)).andExpect(status().isOk());
         mockMvc.perform(api.authDelete(typedAnswerPath, studentToken)).andExpect(status().isOk());
         JsonNode remainingAnswers = api.startQuiz(studentToken, hintedQuiz).path("answers");

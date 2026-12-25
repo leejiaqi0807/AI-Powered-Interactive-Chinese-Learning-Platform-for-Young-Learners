@@ -2,11 +2,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { hintApi as learnHintApi } from '@/api/learn'
 import { deferred, lastActionToast } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 import type { HintSettings } from '@/types/learn'
 
-const hintApi = vi.hoisted(() => ({ settings: vi.fn(), setMode: vi.fn() }))
+const hintApi = vi.hoisted(() => ({
+  settings: vi.fn<typeof learnHintApi.settings>(),
+  setMode: vi.fn<typeof learnHintApi.setMode>(),
+}))
 
 vi.mock('@/api/learn', () => ({ hintApi }))
 

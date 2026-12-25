@@ -1,6 +1,7 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRead;
+import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
@@ -54,6 +55,7 @@ import com.example.aichinese.service.account.EmailConfirmationService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.WithEmailDelivery;
+import com.example.aichinese.util.AfterCommit;
 
 /** Real concurrent transactions: an earlier account edit must not restore unrelated, stale account fields. */
 @WithEmailDelivery
@@ -339,6 +341,56 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
                 : "We just sent a link. Please wait a minute before asking for another one.");
         assertThat(jdbc.queryForObject("select count(*) from email_confirmation_tokens where user_id = ?",
                 Long.class, student.getId())).isEqualTo(dailyLimit ? 5L : 2L);
+    }
+
+    @Test
+    void profileAndSettingsCannotReturnAccountDetailsAfterTheBrowserSignsOut() {
+        var otherBrowser = signedIn(student);
+        authService.logout(principal);
+
+        assertHttpError(() -> authService.getCurrentUser(principal), 401);
+        assertHttpError(() -> accountService.settings(principal), 401);
+        assertThat(authService.getCurrentUser(otherBrowser).email()).isEqualTo(student.getEmail());
+        assertThat(accountService.settings(otherBrowser).email()).isEqualTo(student.getEmail());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void confirmedAddressesRemainInOwnershipOrderWhenTheNextLinkOpensImmediately(boolean legacy) throws Exception {
+        String first = student.getEmail();
+        String second = uniqueEmail("next-owner-address");
+        String change = createEmailLink(false, second);
+
+        if (legacy) {
+            // Older confirmations could be recorded after a subsequent change.
+            confirmEmail(false, change);
+            auditLogService.safeRecord(student, "EMAIL_CONFIRMED", AuditLogService.TARGET_USER,
+                    student.getId(), "Earlier address confirmed.");
+        } else {
+            String signup = createEmailLink(true, first);
+            withPausedOperation(pause -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                AfterCommit.run(pause);
+                confirmEmail(true, signup);
+            }), () -> {
+                assertThat(auditLogRepository.findConfirmedAddresses(student.getId())).hasSize(1);
+                confirmEmail(false, change);
+            });
+        }
+
+        // Account deletion uses this history to distinguish the owner's requests from the next mailbox owner's.
+        assertThat(auditLogRepository.findConfirmedAddresses(student.getId()))
+                .extracting(address -> address.email()).containsExactly(first, second);
+    }
+
+    @Test
+    void returningToTheSignupAddressCannotReviveItsOldConfirmationLink() {
+        String first = student.getEmail();
+        String signup = createEmailLink(true, first);
+        confirmEmail(false, createEmailLink(false, uniqueEmail("temporary-address")));
+        confirmEmail(false, createEmailLink(false, first));
+
+        assertHttpError(() -> confirmEmail(true, signup), 400, "This confirmation link is invalid or has already been used.");
+        assertThat(user(first).getEmailVerifiedAt()).isNotNull();
     }
 
     @Test

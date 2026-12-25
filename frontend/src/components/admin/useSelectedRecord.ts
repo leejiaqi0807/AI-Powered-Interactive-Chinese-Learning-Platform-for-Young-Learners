@@ -1,7 +1,7 @@
 import { computed, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 
-import { usePageActive } from '@/composables/usePageNavigation'
+import { pauseDuringNavigation } from '@/composables/usePageNavigation'
 import { useRecordById } from '@/composables/useResource'
 import { parseRecordId } from '@/utils/recordId'
 
@@ -21,24 +21,27 @@ export function useSelectedRecord<T>(
   const route = useRoute()
   const router = useRouter()
   const pageName = route.name
-  const pageActive = usePageActive()
   const selectedId = computed(() => (route.name === pageName ? parseRecordId(route.query[param]) : null))
   const detail = useRecordById(selectedId, load)
 
   function select(id: number | null) {
     if (route.name !== pageName) return Promise.resolve()
-    return router.replace({
-      query: { ...route.query, ...listQuery(), [param]: id === null ? undefined : String(id) },
-    })
+    return router
+      .replace({
+        query: { ...route.query, ...listQuery(), [param]: id === null ? undefined : String(id) },
+      })
+      .catch(() => undefined)
   }
 
-  watch(
-    [pageActive, firstId, selectedId],
-    ([active, first, id]) => {
-      if (active && id === null && first !== undefined) void select(first)
+  // A cancelled selection reactivates the page. Only a change to the list or selected id warrants another try.
+  const selectFirst = watch(
+    [firstId, selectedId],
+    ([first, id]) => {
+      if (id === null && first !== undefined) void select(first)
     },
     { immediate: true },
   )
+  pauseDuringNavigation(selectFirst)
 
   return { selectedId, detail, select }
 }

@@ -1,8 +1,9 @@
+import type { IconName } from '@/components/common/IconGlyph.vue'
 import type { BadgeKey } from '@/types/learn'
 
 /** How each badge looks and reads: its icon, its name and its earning rule (full keys of the `badges` bundle). */
 interface BadgeMeta {
-  readonly icon: string
+  readonly icon: IconName
   readonly nameKey: string
   readonly ruleKey: string
 }

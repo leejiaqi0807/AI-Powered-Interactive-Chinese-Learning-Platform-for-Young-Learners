@@ -214,7 +214,7 @@ const dateFieldText = computed(() => {
   const { deadline } = model.value
   if (!deadline) return t('plan.date.placeholder')
   const date = formatWeekdayLongDate(deadline, locale.value)
-  return props.compact ? date : t('plan.date.fieldDays', { date, count: daysToGo.value }, daysToGo.value)
+  return props.compact ? date : t('plan.date.fieldDays', { date, count: daysToGo.value })
 })
 
 /**

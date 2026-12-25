@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test'
 
+import type { SupportMessage, SupportRequestDetail } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { CONFLICT, CONNECTION_RESET, expect, signIn, test } from './support'
+import { CONFLICT, CONNECTION_RESET, expect, requiredAttribute, signIn, test, vary } from './support'
 
 test.use({ actionTimeout: 10000 })
 
@@ -102,12 +103,12 @@ test('the external lesson link opens separately, and a failed watched marker can
   await signIn(page, E2E_ACCOUNTS.student, '/student/classes/1/lessons/3')
   const video = page.locator('.lesson-video-row')
   const link = video.getByRole('link')
-  const destination = await link.getAttribute('href')
+  const destination = await requiredAttribute(link, 'href')
   expect(destination).toMatch(/^https:\/\/www\.youtube\.com\/results\?search_query=/)
   const opened = page.waitForEvent('popup')
   await link.click()
   const external = await opened
-  await expect(external).toHaveURL(destination!)
+  await expect(external).toHaveURL(destination)
   await expect(external.locator('body')).toContainText('External lesson test destination')
   await external.close()
   const marker = video.getByRole('button')
@@ -165,27 +166,24 @@ test('a stale practice editor inspects the newer saved activity and cannot overw
 
 test('pending visitor delivery can be checked again and copied without resending it', async ({ page }) => {
   const draft = 'We can review the request when you reply.'
-  let deliveryStatus = 'PENDING'
+  let deliveryStatus: SupportMessage['deliveryStatus'] = 'PENDING'
   const writes: string[] = []
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().includes('/admin/support/')) writes.push(r.url())
   })
   // No mail leaves the test. Vary the delivery state while retaining the real ticket.
-  await page.route('**/api/v1/admin/support/*', async (route) => {
-    const response = await route.fetch()
-    const result = await response.json()
-    if (result.data.request.subject.includes('resetting my password')) {
-      result.data.messages.push({
-        id: 9999,
-        fromSupport: true,
-        body: draft,
-        authorName: 'Support',
-        attachment: null,
-        createdAt: '2026-01-05T10:45:00Z',
-        deliveryStatus,
-      })
+  await vary<SupportRequestDetail>(page, 'admin/support/*', ({ request, messages }) => {
+    if (!request.subject.includes('resetting my password')) return {}
+    const reply: SupportMessage = {
+      id: 9999,
+      fromSupport: true,
+      body: draft,
+      authorName: 'Support',
+      attachment: null,
+      createdAt: '2026-01-05T10:45:00Z',
+      deliveryStatus,
     }
-    await route.fulfill({ response, json: result })
+    return { messages: [...messages, reply] }
   })
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
   await page.getByRole('button', { name: /#1041.*resetting my password/ }).click()

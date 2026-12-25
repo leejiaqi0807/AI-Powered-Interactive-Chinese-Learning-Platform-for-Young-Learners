@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -367,9 +368,8 @@ class LessonEditorServiceTests {
         when(content.revisionOf(published)).thenReturn(Optional.of(revision));
         when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(publishedQuestion));
         when(content.quiz(50L)).thenReturn(Optional.of(revisedQuiz));
-        when(content.questions(88L)).thenReturn(List.of(publishedQuestion));
-        when(content.questions(99L)).thenReturn(List.of());
-        when(revisionDiff.sameQuestions(List.of(publishedQuestion), List.of())).thenReturn(false);
+        when(revisionDiff.questionVersions(revisedQuiz)).thenReturn(
+                new LessonRevisionDiff.QuestionVersions(List.of(publishedQuestion), List.of(), Map.of()));
 
         assertHttpError(() -> editor.keepQuestion(LESSON_ID, null, QUESTION_ID),
                 409, "This quiz has changed. Reload the lesson before editing its questions.");

@@ -71,14 +71,16 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
+import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useStaleGuard } from '@/composables/useStaleGuard'
 import { accountMessages } from '@/plugins/accountMessages'
+import { useAuthStore } from '@/stores/auth'
 import type { EmailChangeResponse } from '@/types/ops'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
@@ -93,7 +95,8 @@ const emit = defineEmits<{ close: []; requested: [change: EmailChangeResponse] }
 
 const { t } = useLocalMessages({ account: accountMessages })
 
-const { isUnmounted, guardRequest } = useStaleGuard()
+const auth = useAuthStore()
+const isUnmounted = useIsUnmounted()
 
 const sending = ref(false)
 const failure = shallowRef<{ message: () => string; target?: 'email' | 'password' } | null>(null)
@@ -119,13 +122,35 @@ watch(form, () => {
   failure.value = null
 })
 
+/** A request with no response is confirmed only by a new link for the submitted address. */
+async function reconcileRequest(requestedEmail: string, version: number): Promise<void> {
+  const latest = await accountOpsApi.settings().catch(() => null)
+  if (version !== getAuthSessionVersion()) return
+  if (isUnmounted()) {
+    if (latest?.pendingEmail) auth.setEmailChangePending(true)
+    return
+  }
+  const id = latest?.pendingChangeId
+  if (id && id !== props.pendingChangeId && latest.pendingEmail === requestedEmail) {
+    emit('requested', { pendingEmail: requestedEmail, pendingChangeId: id })
+  } else {
+    failure.value = { message: () => t('account.emailRequestUnconfirmed', { email: requestedEmail }) }
+  }
+}
+
+function rejectedField(reason: unknown): 'email' | 'password' | undefined {
+  if (hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)) return 'password'
+  if (hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)) return 'email'
+  return undefined
+}
+
 async function submit(): Promise<void> {
   if (sending.value || !canSend.value) return
   if (passwordEncodingIssue(form.password)) {
     failure.value = { message: () => t('account.currentPasswordWrong'), target: 'password' }
     return
   }
-  const isStale = guardRequest()
+  const version = getAuthSessionVersion()
   const requestedEmail = normalizedEmail.value
   sending.value = true
   failure.value = null
@@ -134,29 +159,16 @@ async function submit(): Promise<void> {
       newEmail: requestedEmail,
       currentPassword: form.password,
     })
-    if (isStale()) return
-    emit('requested', result)
+    if (version !== getAuthSessionVersion()) return
+    // A link can still be confirmed after the owner has left Account.
+    if (isUnmounted()) auth.setEmailChangePending(true)
+    else emit('requested', result)
   } catch (reason) {
-    if (isStale()) return
+    if (version !== getAuthSessionVersion()) return
     if (isWriteOutcomeUnknown(reason)) {
-      const latest = await accountOpsApi.settings().catch(() => null)
-      if (isStale()) return
-      if (
-        latest?.pendingEmail === requestedEmail &&
-        latest.pendingChangeId &&
-        latest.pendingChangeId !== props.pendingChangeId
-      ) {
-        emit('requested', { pendingEmail: requestedEmail, pendingChangeId: latest.pendingChangeId })
-      } else {
-        failure.value = { message: () => t('account.emailRequestUnconfirmed', { email: requestedEmail }) }
-      }
-    } else {
-      const target = hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)
-        ? 'password'
-        : hasServerMessage(reason, SERVER_MESSAGE.EMAIL_ALREADY_REGISTERED)
-          ? 'email'
-          : undefined
-      failure.value = { message: () => resolveApiError(reason, t('account.emailError')), target }
+      await reconcileRequest(requestedEmail, version)
+    } else if (!isUnmounted()) {
+      failure.value = { message: () => resolveApiError(reason, t('account.emailError')), target: rejectedField(reason) }
     }
   } finally {
     if (!isUnmounted()) sending.value = false

@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.service.UploadStorageSupport.FileSignature;
+import com.example.aichinese.service.UploadStorageSupport.ManagedFileRef;
 import com.example.aichinese.service.UploadStorageSupport.UploadMetadata;
 import com.example.aichinese.support.TestTransactions;
 import com.example.aichinese.support.TestUploadFixtures;
@@ -144,9 +145,25 @@ class UploadStorageSupportTests {
     }
 
     private void deleteSingleManagedFile(String storedFileName) {
-        UploadStorageSupport.deleteManagedFileRefs(
-                tempDir.toString(),
-                List.of(UploadStorageSupport.ManagedFileRef.of(uploadedFile(storedFileName))));
+        UploadStorageSupport.deleteManagedFileRefs(tempDir.toString(), List.of(new ManagedFileRef(1L, storedFileName)));
+    }
+
+    @Test
+    void batchDeletionSkipsBadRowsAndDirectoriesWithoutLosingTheValidDeletion() throws IOException {
+        Path retained = Files.writeString(tempDir.resolve(STORED_FILE_NAME), CONTENT);
+        Path directory = Files.createDirectory(tempDir.resolve("subdirectory"));
+        Path removed = Files.writeString(tempDir.resolve("removed.png"), CONTENT);
+
+        transaction.executeWithoutResult(status -> UploadStorageSupport.deleteManagedFileRefs(tempDir.toString(), List.of(
+                new ManagedFileRef(1L, " " + STORED_FILE_NAME),
+                new ManagedFileRef(2L, directory.getFileName().toString()),
+                new ManagedFileRef(3L, BLANK_STORED_FILE_NAME),
+                new ManagedFileRef(4L, ESCAPING_FILE_NAME),
+                new ManagedFileRef(5L, removed.getFileName().toString()))));
+
+        assertThat(removed).doesNotExist();
+        assertThat(retained).hasContent(CONTENT);
+        assertThat(directory).isDirectory();
     }
 
     @Test
@@ -192,6 +209,30 @@ class UploadStorageSupportTests {
         assertNotFoundWhenLoading(null);
         assertNotFoundWhenLoading(uploadedFile(BLANK_STORED_FILE_NAME));
         assertNotFoundWhenLoading(uploadedFile(ESCAPING_FILE_NAME));
+    }
+
+    @Test
+    void downloadsNeverRedirectMalformedNamesToAnExistingUpload() throws IOException {
+        Files.writeString(tempDir.resolve(STORED_FILE_NAME), CONTENT);
+        UploadedFile alias = uploadedFile(" " + STORED_FILE_NAME);
+        alias.setFileSize((long) CONTENT.length());
+        assertNotFoundWhenLoading(alias);
+        alias.setStoredFileName(STORED_FILE_NAME + ".");
+        assertNotFoundWhenLoading(alias);
+    }
+
+    @Test
+    void missingUploadsAndDirectoriesStayMissingAfterReadAndCleanup() throws IOException {
+        var file = uploadedFile(STORED_FILE_NAME);
+        assertNotFoundWhenLoading(file);
+        Files.createDirectory(tempDir.resolve(STORED_FILE_NAME));
+        assertNotFoundWhenLoading(file);
+
+        Path gone = tempDir.resolve("gone");
+        assertHttpError(() -> UploadStorageSupport.loadManagedFile(gone.toString(), file, FILE_NOT_FOUND_MESSAGE),
+                404, FILE_NOT_FOUND_MESSAGE);
+        UploadStorageSupport.deleteManagedFileRefs(gone.toString(), List.of(ManagedFileRef.of(file)));
+        assertThat(gone).doesNotExist();
     }
 
     @Test

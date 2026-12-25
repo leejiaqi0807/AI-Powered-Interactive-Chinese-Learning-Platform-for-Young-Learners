@@ -4,13 +4,14 @@ import { reactive } from 'vue'
 import { CanceledError } from 'axios'
 
 import { setAccessToken } from '@/api/http'
+import type { authApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import type { UserRole } from '@/types/api'
 
 const { router, registerStudent } = vi.hoisted(() => ({
-  registerStudent: vi.fn(),
+  registerStudent: vi.fn<typeof authApi.registerStudent>(),
   /** `enter` is the navigation after sign-in, which replaces this page in the history. */
   router: { replace: vi.fn(), enter: vi.fn() },
 }))
@@ -31,9 +32,11 @@ const auth = reactive({
   bootstrap: vi.fn(),
   loading: false,
   isAuthenticated: false,
-  currentUser: null as { email: string } | null,
+  currentUser: null as { id?: number; email: string } | null,
   roles: [] as UserRole[],
   endedSessionEmail: null as string | null,
+  endedAccountId: null as number | null,
+  signedInElsewhere: null as number | null,
 })
 const route = reactive({
   path: '/auth',
@@ -66,9 +69,9 @@ function apiError(status: number, extra: Record<string, unknown> = {}) {
   return { response: { status, data: {}, ...extra } }
 }
 
-async function signIn(wrapper: VueWrapper): Promise<void> {
+async function signIn(wrapper: VueWrapper, password = PASSWORD): Promise<void> {
   await wrapper.get('#login-email').setValue(' Mei@Example.com ')
-  await wrapper.get('#login-password').setValue(PASSWORD)
+  await wrapper.get('#login-password').setValue(password)
   await wrapper.get('#auth-panel-signin form').trigger('submit')
   await flushPromises()
 }
@@ -95,7 +98,7 @@ async function submitRegistration(wrapper: VueWrapper): Promise<void> {
 }
 
 async function startRegistration() {
-  const registration = deferred<void>()
+  const registration = deferred<{ email: string }>()
   registerStudent.mockReturnValue(registration.promise)
   const wrapper = mountPage()
   await fillRegistration(wrapper)
@@ -120,11 +123,56 @@ beforeEach(() => {
   auth.currentUser = null
   auth.roles = []
   auth.endedSessionEmail = null
+  auth.endedAccountId = null
+  auth.signedInElsewhere = null
   route.path = '/auth'
   route.query = {}
 })
 
 describe('AuthPage sign in (FRAUTH03)', () => {
+  it.each(['insertText', 'insertReplacementText'])(
+    'checks for edits made during another tab’s sign-in (%s)',
+    async (inputType) => {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      const restoring = deferred<void>()
+      auth.bootstrap.mockReturnValueOnce(restoring.promise)
+      const wrapper = mountPage()
+      auth.signedInElsewhere = 7
+      await flushPromises()
+      expect(auth.bootstrap).toHaveBeenCalledOnce()
+
+      const email = wrapper.get<HTMLInputElement>('#login-email').element
+      email.value = 'mei@example.com'
+      email.dispatchEvent(new InputEvent('input', { inputType, bubbles: true }))
+      auth.roles = ['STUDENT']
+      auth.isAuthenticated = true
+      restoring.resolve()
+      await flushPromises()
+      if (inputType === 'insertText') expect(router.enter).not.toHaveBeenCalled()
+      else expect(router.enter).toHaveBeenCalledExactlyOnceWith('/student/home')
+    },
+  )
+
+  it.each([7, 8])(
+    'only follows a restored sign-in for the offered account after expiration (restored: %s)',
+    async (id) => {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      route.query = { reason: 'expired' }
+      auth.endedSessionEmail = 'mei@example.com'
+      auth.endedAccountId = 7
+      auth.signedInElsewhere = 7
+      auth.bootstrap.mockImplementationOnce(async () => {
+        auth.currentUser = { id, email: id === 7 ? 'mei@example.com' : 'other@example.com' }
+        auth.roles = ['STUDENT']
+        auth.isAuthenticated = true
+      })
+      mountPage()
+      await flushPromises()
+      expect(auth.bootstrap).toHaveBeenCalledOnce()
+      expect(router.enter).toHaveBeenCalledTimes(id === 7 ? 1 : 0)
+    },
+  )
+
   it('shows one visible heading and two greeting tiles with pinyin and meaning', () => {
     const wrapper = mountPage()
 
@@ -285,6 +333,15 @@ describe('AuthPage sign in (FRAUTH03)', () => {
     expect(router.enter).not.toHaveBeenCalled()
   })
 
+  it('rejects a password beyond the encoded byte limit before sending it', async () => {
+    const wrapper = mountPage(document.body)
+    await signIn(wrapper, '密'.repeat(25))
+    expect(auth.login).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="auth-error"]').text()).toContain('The email or password is incorrect.')
+    expect(wrapper.get<HTMLInputElement>('#login-password').element.value).toBe('')
+    expect(document.activeElement).toBe(wrapper.get('#login-password').element)
+  })
+
   it('says the email or password is incorrect, without saying which, and waits in the emptied password field', async () => {
     auth.login.mockRejectedValue(apiError(401))
     const wrapper = mountPage(document.body)
@@ -433,7 +490,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
 
   it('announces a delayed registration error without interrupting navigation elsewhere in the form', async () => {
     route.query = { tab: 'register' }
-    const pending = deferred<void>()
+    const pending = deferred<never>()
     registerStudent.mockReturnValue(pending.promise)
     const wrapper = mountPage(document.body)
     await fillRegistration(wrapper)
@@ -852,6 +909,26 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(wrapper.get('#auth-panel-signin').attributes('hidden')).toBeUndefined()
   })
 
+  it.each(['signin', 'register'])('keeps a newer %s address while checking a duplicate registration', async (tab) => {
+    const checking = deferred<void>()
+    registerStudent.mockRejectedValueOnce(EMAIL_TAKEN)
+    auth.bootstrap.mockReturnValueOnce(checking.promise)
+    const wrapper = mountPage()
+    await fillRegistration(wrapper)
+    await submitRegistration(wrapper)
+    expect(auth.bootstrap).toHaveBeenCalledOnce()
+    if (tab === 'signin') await wrapper.get('#auth-tab-signin').trigger('click')
+    const email = wrapper.get<HTMLInputElement>(tab === 'signin' ? '#login-email' : '#register-email')
+    await email.setValue('different@example.com')
+    auth.currentUser = { email: 'mei@example.com' }
+    auth.isAuthenticated = true
+    auth.roles = ['STUDENT']
+    checking.resolve()
+    await flushPromises()
+    expect(router.enter).not.toHaveBeenCalled()
+    expect(email.element.value).toBe('different@example.com')
+  })
+
   it('goes on with the account that another tab created and signed in, instead of calling its address taken', async () => {
     route.query = { tab: 'register', redirect: '/student/classes/7' }
     registerStudent.mockRejectedValue(EMAIL_TAKEN)
@@ -978,7 +1055,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     const { registration } = await startRegistration()
     setAccessToken('newer-session')
     try {
-      registration.resolve()
+      registration.resolve({ email: 'mei@example.com' })
       await flushPromises()
       expect(auth.login).not.toHaveBeenCalled()
       expect(router.enter).not.toHaveBeenCalled()
@@ -1004,7 +1081,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     const { wrapper, registration } = await startRegistration()
 
     await wrapper.get('#auth-tab-signin').trigger('click')
-    registration.resolve()
+    registration.resolve({ email: 'mei@example.com' })
     await flushPromises()
 
     expect(auth.login).not.toHaveBeenCalled()
@@ -1016,7 +1093,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     const { wrapper, registration } = await startRegistration()
 
     await wrapper.get('#register-password').setValue('Different-after-submit')
-    registration.resolve()
+    registration.resolve({ email: 'mei@example.com' })
     await flushPromises()
 
     expect(registerStudent).toHaveBeenCalledWith(expect.objectContaining({ password: PASSWORD }))

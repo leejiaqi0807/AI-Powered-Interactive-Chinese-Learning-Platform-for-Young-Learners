@@ -26,13 +26,13 @@ export function useOverlayExit(shown: Ref<boolean>, overlay: Ref<HTMLElement | n
     copy.inert = true
     copy.classList.add('is-leaving')
     document.body.append(copy)
-    // A copy starts scrolled to the top and with its fields empty.
-    const scrolled = element.querySelector('.overlay-body')?.scrollTop ?? 0
-    if (scrolled) copy.querySelector('.overlay-body')?.scrollTo(0, scrolled)
+    // Keep the visible field values and scroll position throughout the fade.
     const fields = element.querySelectorAll<Field>(FIELD_SELECTOR)
     copy.querySelectorAll<Field>(FIELD_SELECTOR).forEach((field, index) => {
       field.value = fields[index]!.value
     })
+    const body = copy.querySelector('.overlay-body')
+    if (body) body.scrollTop = element.querySelector('.overlay-body')?.scrollTop ?? 0
 
     const timing = { duration: EXIT_MS, easing: EXIT_EASING, fill: 'forwards' } as const
     const slide = element.classList.contains('overlay--drawer')

@@ -63,11 +63,11 @@ function loadPlayer(): Promise<PlayerConstructor> {
       window.clearInterval(ready)
       window.clearTimeout(timer)
       script.onerror = null
+      pending = undefined
     }
     function fail() {
       cleanup()
       script.remove()
-      pending = undefined
       reject(new Error('YouTube player unavailable'))
     }
     script.src = 'https://www.youtube.com/iframe_api'
@@ -87,6 +87,7 @@ export async function playYoutube(
   onError: (position?: number) => void,
   start = 0,
 ): Promise<void> {
+  if (signal.aborted) return
   const YoutubePlayer = await loadPlayer()
   if (signal.aborted) return
   const mount = document.createElement('div')
@@ -116,5 +117,7 @@ export async function playYoutube(
       },
     },
   })
-  signal.addEventListener('abort', () => player.destroy(), { once: true })
+  // A synchronous startup error can close the lesson player before the constructor returns.
+  if (signal.aborted) player.destroy()
+  else signal.addEventListener('abort', () => player.destroy(), { once: true })
 }

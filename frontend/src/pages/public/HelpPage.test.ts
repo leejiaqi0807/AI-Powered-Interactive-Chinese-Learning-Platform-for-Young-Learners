@@ -3,10 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 
 import { setAccessToken } from '@/api/http'
+import type { publicApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
-import { deferred, EXPANDING_EMAIL, toastMessageStub } from '@/test/helpers'
+import { deferred, EXPANDING_EMAIL, publicSettings, toastMessageStub } from '@/test/helpers'
 
-const mocks = vi.hoisted(() => ({ sendHelpMessage: vi.fn(), platformSettings: vi.fn(), roles: [] as string[] }))
+const mocks = vi.hoisted(() => ({
+  sendHelpMessage: vi.fn<typeof publicApi.sendHelpMessage>(),
+  platformSettings: vi.fn<typeof publicApi.platformSettings>(),
+  roles: [] as string[],
+}))
 const router = vi.hoisted(() => ({ route: { query: {} as Record<string, unknown>, hash: '' } }))
 
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ roles: mocks.roles }) }))
@@ -27,6 +32,7 @@ const SEND = '[data-testid="help-send"]'
 const RESULTS = '[data-testid="help-search-results"]'
 const TOAST = '[data-testid="toast"]'
 const NETWORK_FAILURE = { request: {} }
+const CREATED = { number: 1001, email: 'mei@example.com' }
 
 function mountPage(attachTo?: HTMLElement): VueWrapper {
   return mount(HelpPage, {
@@ -65,11 +71,14 @@ function questions(wrapper: VueWrapper): string[] {
 beforeEach(() => {
   mocks.roles = []
   mocks.sendHelpMessage.mockReset()
-  mocks.platformSettings.mockReset().mockResolvedValue({
-    aiProviders: ['openai'],
-    liveVideoDeploymentId: null,
-    emailDeliveryAvailable: true,
-  })
+  mocks.platformSettings.mockReset().mockResolvedValue(
+    publicSettings({
+      aiProviders: ['openai'],
+      handwritingProvider: 'openai',
+      pronunciationAvailable: true,
+      emailDeliveryAvailable: true,
+    }),
+  )
   router.route = reactive({ query: {}, hash: '' })
 })
 
@@ -85,7 +94,7 @@ describe('HelpPage (FRSUP01)', () => {
 
   it('confirms the ticket without promising delivery when the mail status is unknown', async () => {
     mocks.platformSettings.mockRejectedValue(NETWORK_FAILURE)
-    mocks.sendHelpMessage.mockResolvedValue({ number: 1001, email: 'mei@example.com' })
+    mocks.sendHelpMessage.mockResolvedValue(CREATED)
     const wrapper = await submitVisitorMessage()
     expect(wrapper.get(TOAST).text()).toBe('Message sent')
     expect(wrapper.get('[data-testid="help-sent"]').text()).toContain('Request #1001')
@@ -95,8 +104,8 @@ describe('HelpPage (FRSUP01)', () => {
   })
 
   it('keeps visitor requests open without promising a delivery time when mail is paused', async () => {
-    mocks.platformSettings.mockResolvedValue({ emailDeliveryAvailable: false })
-    mocks.sendHelpMessage.mockResolvedValue({ number: 1001, email: 'mei@example.com' })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ emailDeliveryAvailable: false }))
+    mocks.sendHelpMessage.mockResolvedValue(CREATED)
     const wrapper = mountPage()
     await flushPromises()
     expect(wrapper.get('#contact').text()).toContain('Email replies are paused')
@@ -135,8 +144,10 @@ describe('HelpPage (FRSUP01)', () => {
     expect(answers).not.toMatch(/teacher|live session|Help & support|Which account/i)
   })
 
-  it('says what is sent to the AI as the Privacy and Responsible AI pages do, and links to the guidance', () => {
-    const answer = mountPage().get('#ai-and-safety li:last-child .help-answer')
+  it('says what is sent to the AI as the Privacy and Responsible AI pages do, and links to the guidance', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const answer = wrapper.get('#ai-and-safety li:last-child .help-answer')
 
     expect(answer.text()).toContain('earlier messages in the same chat')
     expect(answer.text()).toContain('the handwriting photo you submit')
@@ -148,7 +159,9 @@ describe('HelpPage (FRSUP01)', () => {
   })
 
   it('discloses Tavus live calls in the AI FAQ only when the server names a live-call deployment', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: 'example' })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({ aiProviders: ['openai'], liveVideoDeploymentId: 'example' }),
+    )
     const wrapper = mountPage()
     expect(wrapper.get('#ai-and-safety li:last-child .help-answer').text()).not.toContain('Tavus')
     await flushPromises()
@@ -167,12 +180,14 @@ describe('HelpPage (FRSUP01)', () => {
   })
 
   it('keeps the AI data answer specific to enabled features', async () => {
-    mocks.platformSettings.mockResolvedValue({
-      aiProviders: ['deepseek'],
-      handwritingProvider: null,
-      textConversationAvailable: false,
-      pronunciationAvailable: false,
-    })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({
+        aiProviders: ['deepseek'],
+        handwritingProvider: null,
+        textConversationAvailable: false,
+        pronunciationAvailable: false,
+      }),
+    )
     const wrapper = mountPage()
     await flushPromises()
     const answer = wrapper.get('#ai-and-safety li:last-child .help-answer').text()
@@ -281,7 +296,7 @@ describe('HelpPage (FRSUP01)', () => {
 
   it('starts the message with the request a support e-mail links from', async () => {
     router.route.query = { request: '1046' }
-    mocks.sendHelpMessage.mockResolvedValue({ email: 'mei@example.com' })
+    mocks.sendHelpMessage.mockResolvedValue(CREATED)
     const wrapper = mountPage()
     const message = wrapper.get<HTMLTextAreaElement>('#help-message')
     expect(message.element.value).toBe('About request #1046: ')
@@ -318,7 +333,7 @@ describe('HelpPage (FRSUP01)', () => {
   )
 
   it('sends a message, says so in a toast and shows where the reply will go in place of the form', async () => {
-    mocks.sendHelpMessage.mockResolvedValue({ email: 'mei@example.com' })
+    mocks.sendHelpMessage.mockResolvedValue(CREATED)
     const wrapper = await submitVisitorMessage(document.body)
 
     expect(mocks.sendHelpMessage).toHaveBeenCalledWith(
@@ -346,7 +361,7 @@ describe('HelpPage (FRSUP01)', () => {
   })
 
   it('sends the language the visitor reads the page in, so the e-mailed replies use it', async () => {
-    mocks.sendHelpMessage.mockResolvedValue({ email: 'mei@example.com' })
+    mocks.sendHelpMessage.mockResolvedValue(CREATED)
     i18n.global.locale.value = 'zh-CN'
     await submitVisitorMessage()
 
@@ -357,7 +372,7 @@ describe('HelpPage (FRSUP01)', () => {
   })
 
   it('goes back to the form in place with "Send another message", keeping the address and topic', async () => {
-    mocks.sendHelpMessage.mockResolvedValue({ email: 'mei@example.com' })
+    mocks.sendHelpMessage.mockResolvedValue(CREATED)
     const wrapper = await submitVisitorMessage(document.body)
 
     await wrapper.get('[data-testid="help-send-another"]').trigger('click')
@@ -388,7 +403,7 @@ describe('HelpPage (FRSUP01)', () => {
     expect(wrapper.get<HTMLSelectElement>('#help-topic').element.value).toBe('LEARNING')
     expect(wrapper.get<HTMLTextAreaElement>('#help-message').element.value).toBe('  I cannot open my lesson.  ')
 
-    mocks.sendHelpMessage.mockResolvedValueOnce({ email: 'mei@example.com' })
+    mocks.sendHelpMessage.mockResolvedValueOnce(CREATED)
     await sendForm(wrapper)
 
     expect(mocks.sendHelpMessage).toHaveBeenCalledTimes(2)
@@ -413,7 +428,7 @@ describe('HelpPage (FRSUP01)', () => {
     mocks.sendHelpMessage
       .mockRejectedValueOnce(NETWORK_FAILURE)
       .mockRejectedValueOnce({ response: { status: 429 } })
-      .mockResolvedValueOnce({ email: 'mei@example.com' })
+      .mockResolvedValueOnce(CREATED)
     const wrapper = await submitVisitorMessage()
     const firstAttempt = mocks.sendHelpMessage.mock.calls[0]
     i18n.global.locale.value = 'zh-CN'
@@ -427,7 +442,7 @@ describe('HelpPage (FRSUP01)', () => {
   })
 
   it('keeps an anonymous ticket retry idempotent across a session change in another tab', async () => {
-    mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE).mockResolvedValueOnce({ email: 'mei@example.com' })
+    mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE).mockResolvedValueOnce(CREATED)
     const wrapper = await submitVisitorMessage()
     setAccessToken('another-session')
     try {
@@ -456,7 +471,7 @@ describe('HelpPage (FRSUP01)', () => {
     mocks.sendHelpMessage.mockRejectedValueOnce({ response: { status: 500, data: {} } })
     const wrapper = await submitVisitorMessage()
 
-    const resend = deferred()
+    const resend = deferred<never>()
     mocks.sendHelpMessage.mockReturnValueOnce(resend.promise)
     await wrapper.get('form.help-form').trigger('submit')
 
@@ -494,14 +509,14 @@ describe('HelpPage (FRSUP01)', () => {
   })
 
   it('does not steal focus if the visitor moved elsewhere while their message was sending', async () => {
-    const pending = deferred<{ email: string }>()
+    const pending = deferred<typeof CREATED>()
     mocks.sendHelpMessage.mockReturnValueOnce(pending.promise)
     const wrapper = mountPage(document.body)
     await fillForm(wrapper)
     await wrapper.get('form.help-form').trigger('submit')
     const search = wrapper.get<HTMLInputElement>('#help-search').element
     search.focus()
-    pending.resolve({ email: 'mei@example.com' })
+    pending.resolve(CREATED)
     await flushPromises()
     expect(document.activeElement).toBe(search)
   })

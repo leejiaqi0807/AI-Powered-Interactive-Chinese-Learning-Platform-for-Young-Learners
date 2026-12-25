@@ -140,7 +140,7 @@ import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { queueClassNoticeOnPlainClick } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs, receiveProgressChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
@@ -278,17 +278,13 @@ async function complete(): Promise<void> {
     const result = await submission.send([current.type, current.id, current.revision], (id) =>
       studentClassesApi.completeActivity(current.type, current.id, current.revision, id),
     )
-    if (session === getAuthSessionVersion()) {
-      notifyOtherTabs('study')
-      // Left while it was saving: the page now open may have loaded before the save.
-      if (!isCurrent()) receiveProgressChange('study')
-    }
+    notifyDataChanged('study', session, { current: isCurrent() })
     if (isCurrent()) finished(result)
   } catch (reason) {
-    if (!isCurrent()) return
     if (isWriteOutcomeUnknown(reason)) {
-      completionNeedsCheck.value = true
-    } else {
+      notifyDataChanged('study', session, { current: isCurrent() })
+      if (isCurrent()) completionNeedsCheck.value = true
+    } else if (isCurrent()) {
       failure.value = { reason }
     }
   } finally {

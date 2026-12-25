@@ -41,6 +41,9 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class LessonQuizEditor {
 
+    /** A draft can have fewer questions. Publishing requires all five. */
+    static final int QUESTION_COUNT = 5;
+
     private static final String QUESTION_NOT_FOUND = "Requested quiz question was not found.";
     private static final String QUIZ_FULL = "A lesson quiz has exactly 5 questions. Delete one to add another.";
     private static final String QUESTIONS_LOCKED = "Quiz questions cannot be changed after learners have submitted attempts.";
@@ -90,19 +93,18 @@ class LessonQuizEditor {
             throw new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND);
         }
         requireQuestionsEditable(quiz);
-        return mapQuestion(current, question, true);
+        return mapQuestion(current, question);
     }
 
-    /** Only an existing revision can have diverged since the published question id was read. */
-    QuizQuestion mapQuestion(Lesson working, QuizQuestion publishedQuestion, boolean checkForChanges) {
-        Quiz publishedQuiz = publishedQuestion.getQuiz();
-        Quiz copy = requireQuiz(working, publishedQuiz.getId());
-        List<QuizQuestion> publishedQuestions = content.questions(publishedQuiz.getId());
-        List<QuizQuestion> revisedQuestions = content.questions(copy.getId());
-        if (checkForChanges && !diff.sameQuestions(publishedQuestions, revisedQuestions)) {
+    /** Position identifies the same question only while both versions match, including their answer options. */
+    QuizQuestion mapQuestion(Lesson working, QuizQuestion publishedQuestion) {
+        Quiz copy = requireQuiz(working, publishedQuestion.getQuiz().getId());
+        var versions = diff.questionVersions(copy);
+        int index = versions.published().indexOf(publishedQuestion);
+        if (index < 0 || versions.changed()) {
             throw new ResponseStatusException(CONFLICT, "This quiz has changed. Reload the lesson before editing its questions.");
         }
-        return revisedQuestions.get(publishedQuestions.indexOf(publishedQuestion));
+        return versions.revised().get(index);
     }
 
     boolean isUnchanged(QuizQuestion existing, LessonRevisionDiff.QuestionContent validated) {
@@ -141,16 +143,16 @@ class LessonQuizEditor {
     int openQuestionSlots(Lesson shown) {
         return content.quiz(shown.getId())
                 .map(this::requireOpenQuestionSlots)
-                .orElse(LessonEditorService.QUIZ_QUESTIONS);
+                .orElse(QUESTION_COUNT);
     }
 
     private int requireOpenQuestionSlots(Quiz quiz) {
         requireQuestionsEditable(quiz);
         long count = quizQuestionRepository.countByQuizId(quiz.getId());
-        if (count >= LessonEditorService.QUIZ_QUESTIONS) {
+        if (count >= QUESTION_COUNT) {
             throw new ResponseStatusException(BAD_REQUEST, QUIZ_FULL);
         }
-        return LessonEditorService.QUIZ_QUESTIONS - (int) count;
+        return QUESTION_COUNT - (int) count;
     }
 
     /** A quiz of the working copy, or the copy of a published one the editor addressed before. */

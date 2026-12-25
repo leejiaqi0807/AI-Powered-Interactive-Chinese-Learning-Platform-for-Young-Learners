@@ -180,7 +180,8 @@
       <ClassLoadError
         v-else-if="resource.error.value"
         :title="t('classes.classLoadError')"
-        :message="membershipCheckFailed ? t('common.membershipUnconfirmed') : resource.error.value"
+        :message="membershipCheckFailed && !unavailable ? t('common.membershipUnconfirmed') : resource.error.value"
+        :reason="resource.errorReason.value"
         :back-to="{ name: 'student-classes' }"
         :back-label="t('studentClasses.classPage.backToClasses')"
         @retry="resource.reload"
@@ -194,6 +195,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { studentClassesApi } from '@/api/classes'
+import { getAuthSessionVersion } from '@/api/http'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
 import ClassPageHeader from '@/components/classes/ClassPageHeader.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -204,14 +206,15 @@ import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyOtherTabs, onDataChange, refreshNotifications } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { usePageActive } from '@/composables/usePageNavigation'
-import { useRecordById, useRequestFailure } from '@/composables/useResource'
+import { useDeferredReload, useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useRecordGuard } from '@/composables/useStaleGuard'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { LessonProgressRow } from '@/types/classes'
+import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { catalogueQuery, classLessonRoute, studyFacts } from '@/utils/classes'
 import { classThemeLabel } from '@/utils/classThemes'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -239,8 +242,13 @@ const joinButton = ref<HTMLButtonElement | null>(null)
 const classId = computed(() => (route.name === 'student-class' ? parseRecordId(route.params.classId) : null))
 const resource = useRecordById(classId, studentClassesApi.classPage)
 const page = resource.data
+const unavailable = computed(() => resource.errorStatus.value === 403 || resource.errorStatus.value === 404)
+watch(unavailable, (gone) => {
+  if (gone) page.value = null
+})
+const refreshClass = useDeferredReload(resource, busy)
 onDataChange(['study', 'resume'], () => {
-  if (!busy.value && classId.value) void resource.reload()
+  if (classId.value) refreshClass()
 })
 // A confirmation must never apply to a replacement enrolment or an archived class.
 watch([() => page.value?.enrolment?.id, () => page.value?.archived], () => setLeaveOpen(false), { flush: 'sync' })
@@ -323,12 +331,33 @@ function setLeaveOpen(open: boolean): void {
   membershipFailure.value = null
 }
 
+/** A lost response may hide a completed change. Only the refreshed membership can settle it. */
+function membershipConfirmed(joining: boolean, reason: unknown): boolean {
+  if (resource.error.value || !page.value) {
+    membershipCheckFailed.value = true
+    page.value = null
+    return false
+  }
+  // The archive banner explains why membership is now read-only.
+  if (page.value.archived) return false
+  if (page.value.joined === joining) return true
+
+  const key = joining ? 'studentClasses.classPage.preview.joinError' : 'studentClasses.classPage.leaveError'
+  membershipFailure.value = { reason, fallback: () => t(key) }
+  return false
+}
+
 /** A join can be undone from My classes. Leaving is confirmed in the dialog. */
 async function changeMembership(action: 'join' | 'leave'): Promise<void> {
-  if (busy.value || !page.value) return
+  if (busy.value || !page.value || page.value.archived) return
+  const isJoin = action === 'join'
+  if (isJoin ? page.value.joined : !leaveOpen.value) return
+  const session = getAuthSessionVersion()
   const isCurrent = guardClass()
   const { id, title } = page.value.summary
-  const isJoin = action === 'join'
+  // Leaving also withdraws unread notices about this class.
+  const refreshMembership = () =>
+    notifyDataChanged('study', session, { current: isCurrent(), notificationsChanged: !isJoin })
   const requestId = isJoin ? operationId() : undefined
   let enrolment = page.value.enrolment
   activeChange.value = isCurrent
@@ -340,48 +369,23 @@ async function changeMembership(action: 'join' | 'leave'): Promise<void> {
       else if (enrolment) await studentClassesApi.leave(id, enrolment.id)
       else return
     } catch (reason) {
-      if (!isCurrent()) return
-      await resource.reload()
-      if (!isCurrent()) return
-      if (resource.error.value || !page.value) {
-        // "Not found" is an answer: the class has left the catalogue in the meantime.
-        membershipCheckFailed.value = resource.errorStatus.value !== 404
-        setLeaveOpen(false)
-        page.value = null
-        return
-      }
-      if (page.value.archived) {
-        // Membership is now read-only. The archive banner explains why leaving is no longer available.
-        setLeaveOpen(false)
-        return
-      }
-      if (page.value.joined !== isJoin) {
-        if (!isJoin && enrolment?.id !== page.value.enrolment?.id) setLeaveOpen(false)
-        const key = isJoin ? 'studentClasses.classPage.preview.joinError' : 'studentClasses.classPage.leaveError'
-        membershipFailure.value = { reason, fallback: () => t(key) }
+      if (isCurrent()) await resource.reload()
+      if (!isCurrent() || !membershipConfirmed(isJoin, reason)) {
+        if (isWriteOutcomeUnknown(reason)) refreshMembership()
         return
       }
       enrolment = page.value.enrolment
     }
+    refreshMembership()
     if (!isCurrent()) return
-    notifyOtherTabs('study')
-    if (!isJoin) {
-      leaveOpen.value = false
-      // Unread notices about its lessons went with it.
-      refreshNotifications()
-    }
+    if (!isJoin) leaveOpen.value = false
     if (pageActive.value) {
-      queueClassNotice(
-        isJoin
-          ? {
-              message: t('studentClasses.classPage.preview.joined', { title }),
-              targetRoute: 'student-classes',
-              ...(enrolment && enrolment.requestId === requestId
-                ? { joined: { classId: id, enrolmentId: enrolment.id } }
-                : {}),
-            }
-          : { message: t('studentClasses.classPage.left', { title }), targetRoute: 'student-classes' },
-      )
+      const joinedHere = isJoin && enrolment?.requestId === requestId
+      queueClassNotice({
+        message: t(isJoin ? 'studentClasses.classPage.preview.joined' : 'studentClasses.classPage.left', { title }),
+        targetRoute: 'student-classes',
+        ...(joinedHere && enrolment ? { joined: { classId: id, enrolmentId: enrolment.id } } : {}),
+      })
       await router.push({ name: 'student-classes' }).catch(() => undefined)
       if (!isCurrent() || route.name !== 'student-class') return
       clearClassNotice()

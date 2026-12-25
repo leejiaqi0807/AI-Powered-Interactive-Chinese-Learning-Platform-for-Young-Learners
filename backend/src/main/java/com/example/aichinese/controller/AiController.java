@@ -42,6 +42,7 @@ import com.example.aichinese.service.XiaomeiService;
 import com.example.aichinese.service.ai.AiChatStreamRunner;
 import com.example.aichinese.service.ai.AiHelperStatusService;
 
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -142,7 +143,10 @@ public class AiController {
         return ApiResponse.success("AI story draft request processed.", aiService.storyGenerator(currentUser, request));
     }
 
-    /** Scores a recording (WEBM, WAV or MP3) or a handwriting photo (PNG or JPEG); the file itself is not kept. */
+    @Operation(description = """
+            Send `type`, `targetText` and a `file`. Use RECORDING for audio (WebM, WAV or MP3) or HANDWRITING for
+            a photo (PNG or JPEG). The file is not kept. To retry the same check, reuse the original `operationId`.
+            """)
     @PostMapping(value = "/practice-checks", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<PracticeCheckResponses.Result> createPracticeCheck(
             @AuthenticationPrincipal SecurityUserDetails currentUser,

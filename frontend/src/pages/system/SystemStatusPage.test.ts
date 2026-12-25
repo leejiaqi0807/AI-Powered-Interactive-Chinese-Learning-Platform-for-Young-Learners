@@ -2,14 +2,17 @@ import { shallowRef } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
+import type { systemApi } from '@/api/services'
+import { studyVersion } from '@/composables/useProgressRefresh'
 import { deferred } from '@/test/helpers'
-import type { UserRole } from '@/types/api'
+import type { HealthStatusResponse, UserRole } from '@/types/api'
+import type { ClassEnrolment } from '@/types/classes'
 
-const { auth, route, router, health, join, classPage } = vi.hoisted(() => ({
-  health: vi.fn(),
-  join: vi.fn(),
-  classPage: vi.fn(),
+const { auth, route, router, health, join } = vi.hoisted(() => ({
+  health: vi.fn<typeof systemApi.health>(),
+  join: vi.fn<typeof studentClassesApi.join>(),
   auth: {
     logout: vi.fn(),
     restoreSession: vi.fn(),
@@ -39,12 +42,14 @@ vi.mock('vue-router', async (importOriginal) => ({
 }))
 
 vi.mock('@/api/services', () => ({ systemApi: { health } }))
-vi.mock('@/api/classes', () => ({ studentClassesApi: { join, classPage } }))
+vi.mock('@/api/classes', () => ({ studentClassesApi: { join, classPage: vi.fn() } }))
 
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 
 import SystemStatusPage from './SystemStatusPage.vue'
 
+const classPage = vi.mocked(studentClassesApi.classPage, { partial: true })
+const enrolment: ClassEnrolment = { id: 37, requestId: null }
 const accountUser = shallowRef<{ id: number } | null>(null)
 
 /** The AppBrand stub shows where the logo leads. */
@@ -148,18 +153,35 @@ describe('SystemStatusPage 403', () => {
   it('joins the class and opens the lesson that was refused', async () => {
     signInAs('STUDENT')
     route.query = { redirect: '/student/classes/12/lessons/34' }
-    const joined = deferred<void>()
+    const joined = deferred<ClassEnrolment>()
     join.mockReturnValueOnce(joined.promise)
     const wrapper = mountPage('unauthorized')
 
     await wrapper.get('[data-testid="system-join"]').trigger('click')
     expect(wrapper.get('[data-testid="system-join"]').text()).toBe('Joining…')
     expect(wrapper.get('[data-testid="system-join"]').attributes('disabled')).toBeDefined()
-    joined.resolve()
+    joined.resolve(enrolment)
     await flushPromises()
 
     expect(join).toHaveBeenCalledExactlyOnceWith(12)
     expect(router.replace).toHaveBeenCalledWith('/student/classes/12/lessons/34')
+  })
+
+  it.each(['saved', 'unknown', 'refused'])('refreshes the destination after a late %s join', async (outcome) => {
+    signInAs('STUDENT')
+    route.query = { redirect: '/student/classes/12/lessons/34' }
+    const joined = deferred<ClassEnrolment>()
+    join.mockReturnValueOnce(joined.promise)
+    const wrapper = mountPage('unauthorized')
+    await wrapper.get('[data-testid="system-join"]').trigger('click')
+    wrapper.unmount()
+    const before = studyVersion.value
+    if (outcome === 'saved') joined.resolve(enrolment)
+    else joined.reject(outcome === 'unknown' ? new Error('Offline') : { response: { status: 422 } })
+    await flushPromises()
+    expect(studyVersion.value).toBe(before + (outcome === 'refused' ? 0 : 1))
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(classPage).not.toHaveBeenCalled()
   })
 
   it('checks a lost join response again without submitting another join', async () => {
@@ -179,6 +201,34 @@ describe('SystemStatusPage 403', () => {
     expect(classPage.mock.calls).toEqual([[12], [12]])
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(route.query.redirect)
   })
+
+  it.each(['join', 'membership check'])(
+    'offers other classes when the %s finds that the class is gone',
+    async (step) => {
+      signInAs('STUDENT')
+      route.query = { redirect: '/student/classes/12/lessons/34' }
+      const missing = { response: { status: 404, data: { message: 'Class was not found.' } } }
+      join.mockRejectedValueOnce(step === 'join' ? missing : new Error('Lost reply'))
+      classPage.mockRejectedValueOnce(missing)
+      const wrapper = mountPage('unauthorized', document.body)
+      await wrapper.get('[data-testid="system-join"]').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('h1').text()).toBe('This page could not be found')
+      expect(wrapper.text()).not.toContain('confirm your class membership')
+      expect(actions(wrapper)).toEqual([
+        ['Go to my home', '/student/home'],
+        ['Explore classes', JSON.stringify({ name: 'student-classes-find' })],
+      ])
+      expect(document.activeElement).toBe(wrapper.get('[data-testid="system-home"]').element)
+      expect(join).toHaveBeenCalledOnce()
+      expect(router.replace).not.toHaveBeenCalled()
+
+      accountUser.value = { id: 2 }
+      await flushPromises()
+      expect(wrapper.get('[data-testid="system-join"]').text()).toBe('Join class')
+    },
+  )
 
   it('says why the class could not be joined and stays', async () => {
     signInAs('STUDENT')
@@ -201,7 +251,7 @@ describe('SystemStatusPage 403', () => {
       signInAs('STUDENT')
       const target = '/student/classes/12/lessons/34?from=classes#video'
       route.query = { redirect: target }
-      join.mockResolvedValueOnce(undefined)
+      join.mockResolvedValueOnce(enrolment)
       router.replace.mockRejectedValueOnce(new Error('chunk load failed'))
       const wrapper = mountPage('unauthorized')
 
@@ -253,12 +303,12 @@ describe('SystemStatusPage 403', () => {
   it('keeps the newer account on its own page when an earlier class join completes', async () => {
     signInAs('STUDENT')
     route.query = { redirect: '/student/classes/12/lessons/34' }
-    const joined = deferred<void>()
+    const joined = deferred<ClassEnrolment>()
     join.mockReturnValueOnce(joined.promise)
     const wrapper = mountPage('unauthorized')
     await wrapper.get('[data-testid="system-join"]').trigger('click')
     setAccessToken('new-account-after-class-join')
-    joined.resolve()
+    joined.resolve(enrolment)
     await flushPromises()
     expect(router.replace).not.toHaveBeenCalled()
   })
@@ -363,6 +413,8 @@ describe('SystemStatusPage 403', () => {
 })
 
 describe('SystemStatusPage maintenance', () => {
+  const healthy: HealthStatusResponse = { status: 'UP', ai: 'AVAILABLE' }
+  const down: HealthStatusResponse = { status: 'DOWN', ai: 'AVAILABLE' }
   const RETRY = '[data-testid="system-retry"]'
   const STILL_DOWN = '[data-testid="system-still-down"]'
 
@@ -408,7 +460,7 @@ describe('SystemStatusPage maintenance', () => {
   it('explains a service outage and returns to the current workspace when service resumes', async () => {
     signInAs('STUDENT')
     route.query = { redirect: '/student/learn?unit=2', reason: 'unavailable' }
-    health.mockResolvedValue({ status: 'UP' })
+    health.mockResolvedValue(healthy)
     const wrapper = mountPage('maintenance')
     expect(wrapper.get('h1').text()).toBe('Can’t reach MandarinSpark')
     await wrapper.get(RETRY).trigger('click')
@@ -419,7 +471,7 @@ describe('SystemStatusPage maintenance', () => {
 
   it('returns a visitor to the public page they were on, without asking for an account', async () => {
     route.query = { redirect: '/classes/12', reason: 'unavailable' }
-    health.mockResolvedValue({ status: 'UP' })
+    health.mockResolvedValue(healthy)
     const wrapper = mountPage('maintenance')
     expect(wrapper.get('h1').text()).toBe('Can’t reach MandarinSpark')
     await wrapper.get(RETRY).trigger('click')
@@ -429,7 +481,7 @@ describe('SystemStatusPage maintenance', () => {
 
   it('keeps the requested page while a session check fails and returns there once the account is confirmed', async () => {
     route.query = { redirect: '/student/practice/listening?set=3' }
-    health.mockResolvedValue({ status: 'UP' })
+    health.mockResolvedValue(healthy)
     auth.restoreSession
       .mockRejectedValueOnce(new Error('still limited'))
       .mockImplementationOnce(async () => signInAs('STUDENT'))
@@ -446,13 +498,13 @@ describe('SystemStatusPage maintenance', () => {
 
   it('keeps the return address for sign-in after a retry confirms the session ended', async () => {
     route.query = { redirect: '/student/progress/plan' }
-    health.mockResolvedValue({ status: 'UP' })
+    health.mockResolvedValue(healthy)
     await retryMaintenanceCheck()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith({ path: '/auth', query: route.query })
   })
 
   it('restores a session that could not be restored during the outage, then opens that user’s home', async () => {
-    health.mockResolvedValue({ status: 'UP', ai: 'AVAILABLE' })
+    health.mockResolvedValue(healthy)
     auth.restoreSession.mockImplementation(async () => {
       signInAs('STUDENT')
     })
@@ -464,7 +516,7 @@ describe('SystemStatusPage maintenance', () => {
 
   it.each([
     ['fails', () => Promise.reject({ response: { status: 503, data: {} } })],
-    ['answers DOWN', () => Promise.resolve({ status: 'DOWN', ai: 'AVAILABLE' })],
+    ['answers DOWN', () => Promise.resolve(down)],
   ])('stays and says it is still unavailable when the health check %s', async (_case, answer) => {
     health.mockImplementation(answer)
     const wrapper = await retryMaintenanceCheck()
@@ -480,7 +532,7 @@ describe('SystemStatusPage maintenance', () => {
   })
 
   it('is busy while it checks and ignores a second click', async () => {
-    const check = deferred<{ status: string; ai: string }>()
+    const check = deferred<HealthStatusResponse>()
     health.mockReturnValueOnce(check.promise)
     const wrapper = mountPage('maintenance')
 
@@ -495,31 +547,31 @@ describe('SystemStatusPage maintenance', () => {
     await button.trigger('click')
     expect(health).toHaveBeenCalledOnce()
 
-    check.resolve({ status: 'UP', ai: 'AVAILABLE' })
+    check.resolve(healthy)
     await flushPromises()
     expect(router.replace).toHaveBeenCalledOnce()
   })
 
   it('does not navigate when the page was left while the check ran', async () => {
-    const check = deferred<{ status: string; ai: string }>()
+    const check = deferred<HealthStatusResponse>()
     health.mockReturnValueOnce(check.promise)
     const wrapper = mountPage('maintenance')
     await wrapper.get(RETRY).trigger('click')
 
     wrapper.unmount()
-    check.resolve({ status: 'UP', ai: 'AVAILABLE' })
+    check.resolve(healthy)
     await flushPromises()
 
     expect(router.replace).not.toHaveBeenCalled()
   })
 
   it('does not restore or redirect a newer session after an earlier recovery check', async () => {
-    const pending = deferred<{ status: string }>()
+    const pending = deferred<HealthStatusResponse>()
     health.mockReturnValueOnce(pending.promise)
     const wrapper = mountPage('maintenance')
     await wrapper.get(RETRY).trigger('click')
     setAccessToken('different-session-during-maintenance')
-    pending.resolve({ status: 'UP' })
+    pending.resolve(healthy)
     await flushPromises()
     expect(auth.restoreSession).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
@@ -527,8 +579,8 @@ describe('SystemStatusPage maintenance', () => {
   })
 
   it('keeps a new retry busy when a previous visit receives its health response', async () => {
-    const first = deferred<{ status: string }>()
-    const second = deferred<{ status: string }>()
+    const first = deferred<HealthStatusResponse>()
+    const second = deferred<HealthStatusResponse>()
     health.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
     const wrapper = mountPage('maintenance')
     await wrapper.get(RETRY).trigger('click')
@@ -537,20 +589,20 @@ describe('SystemStatusPage maintenance', () => {
     await wrapper.get(RETRY).trigger('click')
     expect(health).toHaveBeenCalledTimes(2)
 
-    first.resolve({ status: 'UP' })
+    first.resolve(healthy)
     await flushPromises()
     expect(auth.restoreSession).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
     expect(wrapper.get(RETRY).attributes('disabled')).toBeDefined()
 
-    second.resolve({ status: 'DOWN' })
+    second.resolve(down)
     await flushPromises()
     expect(wrapper.get(STILL_DOWN).text()).toBe('Still unavailable. Try again in a few minutes.')
     expect(wrapper.get(RETRY).attributes('disabled')).toBeUndefined()
   })
 
   it('keeps the retry available when a guard blocks the return after recovery', async () => {
-    health.mockResolvedValue({ status: 'UP' })
+    health.mockResolvedValue(healthy)
     router.replace.mockResolvedValueOnce({ type: 4 })
     const wrapper = await retryMaintenanceCheck()
     expect(wrapper.get(STILL_DOWN).text()).toContain('Try again')
@@ -558,7 +610,7 @@ describe('SystemStatusPage maintenance', () => {
   })
 
   it('reports still unavailable if navigating after recovery fails (e.g., lazy chunk load error)', async () => {
-    health.mockResolvedValue({ status: 'UP', ai: 'AVAILABLE' })
+    health.mockResolvedValue(healthy)
     auth.isAuthenticated = true
     auth.roles = ['STUDENT']
     router.replace.mockRejectedValueOnce(new Error('Failed to fetch dynamically imported module'))

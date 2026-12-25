@@ -84,10 +84,10 @@ public final class PlanRequests {
 
             boolean skipped,
 
-            @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = "The level check has at most 8 questions.")
+            @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = LevelCheckNextRequest.TOO_MANY_ANSWERS)
             List<@NotNull(message = "Question is required.") @Valid Answer> answers,
 
-            @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = "Start the level check again.")
+            @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = LevelCheckNextRequest.RESTART_MESSAGE)
             String runToken) {
 
         public LevelCheckInput {
@@ -161,13 +161,13 @@ public final class PlanRequests {
 
     /** A retaken level check: every answer and the server-signed run token of that check. */
     public record RetakeRequest(
-            @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = "The level check has at most 8 questions.")
+            @Size(max = LevelCheckNextRequest.MAX_ANSWERS, message = LevelCheckNextRequest.TOO_MANY_ANSWERS)
             List<@NotNull(message = "Question is required.") @Valid Answer> answers,
 
             @Size(max = 20, message = "Language preference must not exceed 20 characters.")
             String language,
 
-            @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = "Start the level check again.")
+            @Size(max = LevelCheckNextRequest.MAX_RUN_TOKEN_LENGTH, message = LevelCheckNextRequest.RESTART_MESSAGE)
             String runToken,
             @Positive(message = "Base plan id must be positive.") Long basePlanId,
             UUID operationId) {

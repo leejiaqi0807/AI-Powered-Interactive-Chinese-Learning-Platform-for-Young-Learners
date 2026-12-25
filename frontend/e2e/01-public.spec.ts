@@ -31,12 +31,9 @@ test('visitors open the class catalogue from the landing page', async ({ page })
 
 test('visitors can open Help while the optional font stylesheet is still loading', async ({ page }) => {
   const stylesheet = 'https://fonts.googleapis.com/**'
-  let releaseFonts!: () => void
-  const pending = new Promise<void>((resolve) => {
-    releaseFonts = resolve
-  })
+  const fonts = Promise.withResolvers<void>()
   await page.route(stylesheet, async (route) => {
-    await pending
+    await fonts.promise
     await route.fulfill({ contentType: 'text/css', body: ':root { --e2e-font-stylesheet: applied; }' })
   })
 
@@ -46,7 +43,7 @@ test('visitors can open Help while the optional font stylesheet is still loading
     await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Help' }).click()
     await expect(page.getByRole('heading', { name: 'Help', level: 1 })).toBeVisible()
   } finally {
-    releaseFonts()
+    fonts.resolve()
   }
   await expect(page.locator('html')).toHaveCSS('--e2e-font-stylesheet', 'applied')
 })

@@ -1,24 +1,13 @@
 import type { Page } from '@playwright/test'
 
+import type { LearnPath, LessonPlay, LessonResult } from '../src/types/learn'
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { expect, registerStudent, signIn, signOut, test } from './support'
+import { drawClassStroke } from './studentSupport'
+import { expect, registerStudent, resultOf, signIn, signOut, test } from './support'
 
-interface LessonPlay {
-  kind: string
-  questions: { id: number; answerKind: 'CHOICE' | 'BUILD'; options: { text: string }[] }[]
-}
-
-interface LessonResult {
-  xp: { bonusXp: number; rankUp: unknown }
-}
-
-type Entry = { id: number; state: string }
-interface LearnPath {
-  completedLessons: number
-  nextLesson: { id: number } | null
-  levels: { checkpoint: Entry | null; units: { lessons: Entry[] }[] }[]
-}
+// The app uses the path itself. The full curriculum check also verifies the server's running lesson count.
+type CurriculumPath = LearnPath & { completedLessons: number }
 
 // Read the instructor key only from the disposable demo fixture. All writes are performed by the browser.
 function readFixture<T>(select: string): T[] {
@@ -37,9 +26,7 @@ interface Stop {
 }
 
 async function result<T>(page: Page, path: string): Promise<T> {
-  const response = await page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/students/learn/' + path)
-  expect(response.status(), path).toBe(200)
-  return (await response.json()).data
+  return resultOf(page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/students/learn/' + path))
 }
 
 async function play(page: Page, stop: Stop, lesson: LessonPlay, skip: boolean) {
@@ -95,16 +82,19 @@ test('a new learner plays every published stop and retries each failed checkpoin
   let total = 0
   let count = 0
   let lessons = 0
-  let checkpoints = 0
+  let firstCheckpoint = true
   for (const stop of stops) {
     await test.step(stop.kind + ' ' + stop.id, async () => {
       const checkpoint = stop.kind === 'CHECKPOINT'
-      const start = checkpoint
-        ? checkpoints++
-          ? page.getByTestId('next-goal').getByRole('link')
-          : page.getByTestId('checkpoint-start')
-        : page.getByTestId('start-' + stop.id)
-      if (!checkpoint) await page.getByTestId('level-' + stop.id).click()
+      let start
+      if (checkpoint) {
+        // Exercise both ways of starting a checkpoint.
+        start = firstCheckpoint ? page.getByTestId('checkpoint-start') : page.getByTestId('next-goal').getByRole('link')
+        firstCheckpoint = false
+      } else {
+        await page.getByTestId('level-' + stop.id).click()
+        start = page.getByTestId('start-' + stop.id)
+      }
       await expect(start).toHaveAttribute('href', '/student/learn/lessons/' + stop.id)
       const loading = result<LessonPlay>(page, 'lessons/' + stop.id)
       await start.click()
@@ -123,7 +113,7 @@ test('a new learner plays every published stop and retries each failed checkpoin
       count++
       if (!checkpoint && stop.kind !== 'BONUS') lessons++
       await expect(page.getByRole('definition')).toContainText(['+' + (stop.xp + passed.xp.bonusXp), '100%'])
-      const refreshed = result<LearnPath>(page, 'path')
+      const refreshed = result<CurriculumPath>(page, 'path')
       await page.getByTestId('lesson-continue').click()
       if (passed.xp.rankUp) await page.getByRole('button', { name: 'Keep going' }).click()
       const path = await refreshed
@@ -204,18 +194,10 @@ test('the entire Everyday Conversations class leads from enrolment through all a
     }
     await expect(page.getByTestId('activity-done')).toBeVisible()
     await page.locator('a[href*="/activities/tracing/"]').click()
-    const pad = page.locator('canvas.tracing-pad-canvas')
     for (let c = 0; c < 2; c++) {
       const finish = page.getByTestId('activity-finish')
       await expect(finish).toHaveAttribute('aria-disabled', 'true')
-      await pad.scrollIntoViewIfNeeded()
-      const box = await pad.boundingBox()
-      if (!box) throw new Error('Missing tracing pad')
-      await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.4)
-      await page.mouse.down()
-      await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.4, { steps: 8 })
-      await page.mouse.up()
-      await expect(page.getByTestId('tracing-progress')).toContainText('1 stroke')
+      await drawClassStroke(page)
       await finish.click()
     }
     await expect(page.getByTestId('activity-done')).toBeVisible()
@@ -232,7 +214,7 @@ test('the entire Everyday Conversations class leads from enrolment through all a
     expect(questions).toHaveLength(5)
     for (const [pos, q] of questions.entries()) {
       await page.getByTestId('quiz-option-' + q.option).click()
-      await page.getByTestId(pos === 4 ? 'quiz-submit' : 'quiz-next').click()
+      await page.getByTestId(pos === questions.length - 1 ? 'quiz-submit' : 'quiz-next').click()
     }
     await expect(page.getByTestId('quiz-result')).toContainText('100%')
     await page.getByTestId('quiz-result-next').click()

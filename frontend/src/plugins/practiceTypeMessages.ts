@@ -1,5 +1,5 @@
-import type { PracticeType } from '@/config/practiceActivities'
 import type { AppLanguage } from '@/types/api'
+import type { PracticeType } from '@/types/learn'
 
 export const practiceTypeMessages = {
   en: {

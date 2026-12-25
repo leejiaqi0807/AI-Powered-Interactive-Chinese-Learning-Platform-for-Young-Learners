@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { useLocalSpeech } from './localSpeech'
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, test } from './support'
+import { CONNECTION_RESET, expect, loseNextReply, numberIn, requiredAttribute, resultOf, test } from './support'
 
 test.use({ actionTimeout: 9000 })
 
@@ -24,7 +24,7 @@ test('independent hint and XP requests recover on Account and agree with Practic
   await page.getByTestId('account-goal-retry').click()
   const goal = page.locator('[data-testid^="account-goal-"][aria-pressed=true]')
   await expect(goal).toHaveCount(1)
-  const saved = (await goal.getAttribute('data-testid'))!.split('-').at(-1)
+  const saved = await numberIn(goal.getAttribute('data-testid'), /^account-goal-(\d+)$/)
   await page.goto('/student/practice/revision')
   await expect(page.getByTestId('daily-goal')).toContainText('/ ' + saved + ' XP')
 })
@@ -37,20 +37,20 @@ test('offline home retains its last goal through a failed refresh and opens its 
   await signInAmira(page)
   const action = page.getByTestId('home-goal-action')
   await expect(action).toBeVisible()
-  const original = await action.getAttribute('href')
+  const original = await requiredAttribute(action, 'href')
   expect(original).toMatch(/^\/student\//)
   expectedConsoleErrors.push(/net::ERR_INTERNET_DISCONNECTED/, CONNECTION_RESET)
   await context.setOffline(true)
   await page.getByTestId('home-retry').click()
   await expect(page.locator('.data-notice')).toBeVisible()
-  await expect(action).toHaveAttribute('href', original!)
+  await expect(action).toHaveAttribute('href', original)
   await abortOnce(page, 'home')
   await context.setOffline(false)
   await expect(page.getByTestId('home-offline')).toHaveCount(0)
   await page.locator('.data-notice button').click()
   await expect(page.locator('.data-notice')).toHaveCount(0)
   await action.click()
-  await expect(page).toHaveURL(original!)
+  await expect(page).toHaveURL(original)
 })
 
 test('calendar month navigation returns to the current month and stops at its upper bound', async ({ page }) => {
@@ -96,17 +96,10 @@ test('a lost matching result retries the same operation and permits a fresh boar
   const url = '**/api/v1/students/classes/activities/matching/*/check?*'
   let id: string | null = null
   let saved: unknown
-  await page.route(
-    url,
-    async (route) => {
-      id = new URL(route.request().url()).searchParams.get('operationId')
-      const response = await route.fetch()
-      expect(response.ok()).toBe(true)
-      saved = (await response.json()).data
-      await route.abort('connectionreset')
-    },
-    { times: 1 },
-  )
+  await loseNextReply(page, url, (data, request) => {
+    id = new URL(request.url()).searchParams.get('operationId')
+    saved = data
+  })
   for (const [question, answer] of [
     ['你叫什么名字？', '我叫 Amira。'],
     ['你是老师吗？', '不是，我是学生。'],
@@ -123,8 +116,7 @@ test('a lost matching result retries the same operation and permits a fresh boar
   await retry.click()
   const replay = await result
   expect(new URL(replay.url()).searchParams.get('operationId')).toBe(id)
-  expect(replay.ok()).toBe(true)
-  expect((await replay.json()).data).toEqual(saved)
+  expect(await resultOf(replay)).toEqual(saved)
   await expect(page.getByTestId('activity-done')).toBeVisible()
   await page.getByRole('button', { name: 'Practise again' }).click()
   await expect(page.locator('.class-matching-chinese')).toHaveCount(4)
@@ -136,7 +128,7 @@ test('a submitted quiz opens a retake, keeps an answer across Previous and leave
 }) => {
   await signInAmira(page, lesson)
   const quiz = page.getByRole('region', { name: 'Lesson quiz' })
-  const best = (await quiz.innerText()).match(/\d+%/)![0]
+  const best = (await numberIn(quiz.innerText(), /(\d+)%/)) + '%'
   await quiz.getByRole('link', { name: 'Retake quiz' }).click()
   const right = [/^我叫 Amira。/, /^Student$/, /^Nice to meet you\.$/, /^Name$/, /^你是学生吗？/]
   for (const [i, answer] of right.entries()) {
@@ -164,13 +156,13 @@ test('the Learn review entry retries the selected lesson without losing its plac
 }) => {
   await signInAmira(page, '/student/learn')
   const review = page.getByTestId('daily-review').getByRole('link')
-  const destination = await review.getAttribute('href')
+  const destination = await requiredAttribute(review, 'href')
   expect(destination).toMatch(/\/learn\/lessons\/\d+$/)
   expectedConsoleErrors.push(CONNECTION_RESET)
   await abortOnce(page, 'learn/lessons/*')
   await review.click()
   await page.getByRole('button', { name: 'Try again', exact: true }).click()
-  await expect(page).toHaveURL(destination!)
+  await expect(page).toHaveURL(destination)
   await expect(page.getByTestId('question-stage')).toBeVisible()
 })
 

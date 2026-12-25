@@ -1,10 +1,14 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { deferred, EXPANDING_EMAIL, toastMessageStub } from '@/test/helpers'
+import type { authApi, publicApi } from '@/api/services'
+import { deferred, EXPANDING_EMAIL, publicSettings, toastMessageStub } from '@/test/helpers'
 import { setRecoveryEmail } from '@/components/public/recoveryEmail'
 
-const mocks = vi.hoisted(() => ({ forgotPassword: vi.fn(), platformSettings: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  forgotPassword: vi.fn<typeof authApi.forgotPassword>(),
+  platformSettings: vi.fn<typeof publicApi.platformSettings>(),
+}))
 
 vi.mock('vue-router', async () => ({
   RouterLink: (await import('@/test/helpers')).routerLinkStub,
@@ -50,7 +54,7 @@ async function requestResetLink() {
 
 beforeEach(() => {
   Object.assign(account, { currentUser: null, activeRole: null })
-  mocks.platformSettings.mockResolvedValue({ emailDeliveryAvailable: true })
+  mocks.platformSettings.mockResolvedValue(publicSettings({ emailDeliveryAvailable: true }))
   mocks.forgotPassword.mockReset()
   mocks.forgotPassword.mockResolvedValue(undefined)
 })
@@ -66,13 +70,13 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
   })
 
   it('blocks a paused reset and checks availability again without sending a link', async () => {
-    mocks.platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
+    mocks.platformSettings.mockResolvedValueOnce(publicSettings({ emailDeliveryAvailable: false }))
     setRecoveryEmail('mei@example.com')
     const wrapper = mountPage()
     await flushPromises()
     expect(wrapper.get(SUBMIT).attributes('disabled')).toBeDefined()
     await send(wrapper)
-    mocks.platformSettings.mockResolvedValueOnce({ emailDeliveryAvailable: false })
+    mocks.platformSettings.mockResolvedValueOnce(publicSettings({ emailDeliveryAvailable: false }))
     await wrapper.get('#forgot-paused button').trigger('click')
     await flushPromises()
     expect(wrapper.get('#forgot-paused').text()).toContain('Still unavailable. Try again in a few minutes.')

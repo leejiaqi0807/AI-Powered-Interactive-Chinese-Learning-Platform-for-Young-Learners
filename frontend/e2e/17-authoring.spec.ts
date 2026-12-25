@@ -1,5 +1,6 @@
+import type { AdminPracticeSetDetail } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
-import { expect, signIn, signOut, test } from './support'
+import { expect, resultOf, signIn, signOut, test } from './support'
 
 for (const type of ['LISTENING', 'TYPING', 'DRAG_DROP', 'MATCHING'] as const) {
   test(type + ' can be authored, reopened, published and opened from a learner link', async ({ page }) => {
@@ -64,9 +65,8 @@ for (const type of ['LISTENING', 'TYPING', 'DRAG_DROP', 'MATCHING'] as const) {
       (r) => r.request().method() === 'POST' && r.url().includes('/admin/practice-sets/'),
     )
     await save.click()
-    const created = await (await response).json()
-    expect(created.success).toBe(true)
-    expect(created.data.status).toBe('DRAFT')
+    const created = await resultOf<AdminPracticeSetDetail>(response)
+    expect(created.status).toBe('DRAFT')
     await expect(page.getByTestId('set-details')).toContainText(title)
     await page.keyboard.press('Escape')
     await page.reload()
@@ -89,7 +89,7 @@ for (const type of ['LISTENING', 'TYPING', 'DRAG_DROP', 'MATCHING'] as const) {
     await page.getByTestId('set-publish').click()
     await expect(row).toContainText('Published')
     await signOut(page, E2E_ACCOUNTS.admin)
-    const path = '/student/practice/' + type.toLowerCase().replace('_', '-') + '?set=' + created.data.id
+    const path = '/student/practice/' + type.toLowerCase().replace('_', '-') + '?set=' + created.id
     await signIn(page, E2E_ACCOUNTS.student, path)
     await expect(page.locator('.practice-stage h2').first()).toContainText(title)
     await expect(page.getByTestId('unavailable-set')).toHaveCount(0)

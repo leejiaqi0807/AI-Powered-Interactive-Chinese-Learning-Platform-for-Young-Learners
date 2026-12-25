@@ -2,19 +2,21 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { hintApi as learnHintApi, learnApi, xpApi } from '@/api/learn'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { mountAtRoute } from '@/test/routes'
-import { apiStatusError, buttonNamed, canUnload, checkChoice, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, canUnload, checkChoice, deferred, withSetup } from '@/test/helpers'
 import { answerCheck, hintSettings, hintStep, lessonPlay, lessonResult, today, xpResult } from '@/test/learnFixtures'
 import type { AnswerCheck, TodaySummary } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
-  lesson: vi.fn(),
-  checkLesson: vi.fn(),
-  completeLesson: vi.fn(),
-  hint: vi.fn(),
-  today: vi.fn(),
+  lesson: vi.fn<typeof learnApi.lesson>(),
+  checkLesson: vi.fn<typeof learnApi.checkLesson>(),
+  completeLesson: vi.fn<typeof learnApi.completeLesson>(),
+  hint: vi.fn<typeof learnApi.hint>(),
+  today: vi.fn<typeof xpApi.today>(),
 }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
+const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
 
 vi.mock('@/api/learn', () => ({
   learnApi: { lesson: api.lesson, checkLesson: api.checkLesson, completeLesson: api.completeLesson, hint: api.hint },
@@ -479,6 +481,19 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(close.element.disabled).toBe(false)
   })
 
+  it('keeps a skipped lesson question retryable when its first check was not confirmed', async () => {
+    api.checkLesson.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValue(answerCheck({ correct: false }))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(canUnload()).toBe(false)
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
+    expect(api.checkLesson.mock.calls[0]).toEqual(api.checkLesson.mock.calls[1])
+  })
+
   it('protects a skipped answer on navigation, reload and a second navigation after cancellation', async () => {
     api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
     const { wrapper, router } = await mountAtRoute(StudentLessonPlayerPage, '/student/learn/lessons/13')
@@ -618,6 +633,49 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     await wrapper.get('[data-testid="skip"]').trigger('click')
     await flushPromises()
     expect(store.mock.calls.some(([, value]) => value.startsWith('progress:'))).toBe(true)
+  })
+
+  it.each([
+    ['missed', true],
+    ['lost', true],
+    ['refused', false],
+    ['switched', false],
+  ] as const)('refreshes possible mistakes after leaving (%s)', async (outcome, changed) => {
+    const pending = deferred<AnswerCheck>()
+    api.checkLesson.mockReturnValue(pending.promise)
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    wrapper.unmount()
+    if (outcome === 'switched') setAccessToken('next-learner')
+
+    const refresh = vi.fn()
+    withSetup(() => onDataChange(['progress'], refresh))
+    const store = vi.spyOn(Storage.prototype, 'setItem')
+    if (outcome === 'lost') pending.reject(new Error('Lost check response'))
+    else if (outcome === 'refused') pending.reject(apiStatusError(429, 'Wait'))
+    else pending.resolve(answerCheck({ correct: false }))
+    await flushPromises()
+
+    expect(refresh).toHaveBeenCalledTimes(changed ? 1 : 0)
+    expect(store.mock.calls.some(([, value]) => value.startsWith('progress:'))).toBe(changed)
+  })
+
+  it('refreshes progress after leaving if the lesson result receipt is lost', async () => {
+    api.lesson.mockResolvedValue(singleQuestionCheckpoint())
+    api.checkLesson.mockResolvedValue(answerCheck())
+    const pending = deferred<ReturnType<typeof lessonResult>>()
+    api.completeLesson.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+    await skipToResult(wrapper)
+    wrapper.unmount()
+
+    const refresh = vi.fn()
+    withSetup(() => onDataChange(['progress'], refresh))
+    pending.reject(apiStatusError(504, 'No receipt'))
+    await flushPromises()
+
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(api.completeLesson).toHaveBeenCalledOnce()
   })
 
   it('offers a new run when a checkpoint gained questions while it was answered', async () => {

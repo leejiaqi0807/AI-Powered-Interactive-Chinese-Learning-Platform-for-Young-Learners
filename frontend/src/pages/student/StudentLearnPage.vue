@@ -223,6 +223,12 @@ const path = useResource(learnApi.path)
 const today = useResource(xpApi.today)
 onDataChange(['progress', 'study', 'day', 'resume'], path.reload, today.reload)
 const guidebookUnit = shallowRef<PathUnit | null>(null)
+watch(path.data, (latest) => {
+  const open = guidebookUnit.value
+  if (!open) return
+  const unit = latest?.levels.flatMap((level) => level.units).find((item) => item.id === open.id)
+  guidebookUnit.value = unit && unit.state !== 'LOCKED' ? unit : null
+})
 const scroller = ref<HTMLElement | null>(null)
 
 function reloadAll(): void {

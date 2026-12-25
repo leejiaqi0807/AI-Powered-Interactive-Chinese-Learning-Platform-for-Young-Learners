@@ -41,9 +41,8 @@ export type ExtractedMessage = {
   example: boolean
 }
 
-/** A parameter or record component that ends up in (or as) an exception message. */
-type Sink = {
-  kind: 'call' | 'new'
+/** A method parameter or record component that supplies exception or notification text. */
+type Sink = ({ kind: 'call' } | { kind: 'new'; fieldIndex: number }) & {
   cls: string
   name: string
   arity: number
@@ -73,8 +72,6 @@ class ForwardingQueue<T extends Sink> {
 }
 
 type MessageSink = Sink & {
-  /** Record component index when `kind === 'new'`. */
-  fieldIndex: number | null
   status: StatusExpression
   /** The value is part of a longer text (a template), not the whole message. */
   embedded: boolean
@@ -475,12 +472,7 @@ export class BackendMessageExtractor {
   }
 
   /** True when tokens[k] (the sink's name followed by `(`) calls the sink's method or constructs its record. */
-  private isCallOf(
-    sink: Pick<MessageSink, 'kind' | 'cls'>,
-    file: JavaFile,
-    k: number,
-    method: JavaMethod | null,
-  ): boolean {
+  private isCallOf(sink: Sink, file: JavaFile, k: number, method: JavaMethod | null): boolean {
     const t = file.tokens
     const prev = t[k - 1]
     if (sink.kind === 'new') return isConstructorCall(t, k)
@@ -522,7 +514,6 @@ export class BackendMessageExtractor {
       name: method.name,
       arity: method.params.length,
       isPrivate: method.isPrivate,
-      fieldIndex: null,
       ...sink,
     })
   }
@@ -659,7 +650,7 @@ export class BackendMessageExtractor {
         const status: StatusExpression =
           'param' in sink.status ? this.evaluateStatus(file, ...itemAt(args, sink.status.param), method) : sink.status
         if (!sink.embedded) {
-          const argIndex = sink.kind === 'new' ? sink.fieldIndex! : itemAt(slots, 0)
+          const argIndex = sink.kind === 'new' ? sink.fieldIndex : itemAt(slots, 0)
           this.recordThrown(state, file, method, status, this.evaluate(file, ...itemAt(args, argIndex), method))
           continue
         }

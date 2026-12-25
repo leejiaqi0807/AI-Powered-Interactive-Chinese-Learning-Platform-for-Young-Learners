@@ -1,19 +1,36 @@
 package com.example.aichinese.service.learn;
 
-import java.util.Locale;
+import static com.example.aichinese.entity.enums.LearnLessonKind.COUNTED_AS_LESSONS;
+import static com.example.aichinese.service.NotificationService.drafts;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.User;
-import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
+import com.example.aichinese.repository.LearnUnitRepository;
+import com.example.aichinese.repository.LessonRepository;
+import com.example.aichinese.repository.LessonRepository.AnnouncementTitles;
 import com.example.aichinese.repository.PointsTransactionRepository;
+import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.service.NotificationService;
+import com.example.aichinese.util.ExceptionLogUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +45,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class LearnerNotifications {
 
+    private static final Logger log = LoggerFactory.getLogger(LearnerNotifications.class);
+
     /** "New in Practice" goes to the learners who earned XP in this many days, today included. */
     private static final int ACTIVE_DAYS = 30;
     /** Allow half a minute for each item on the Revision list. */
@@ -35,6 +54,8 @@ public class LearnerNotifications {
     private static final String RANK_TARGET = "RANK";
     private static final String UNIT_TARGET = "LEARN_UNIT";
     private static final String LESSON_TARGET = "LESSON";
+    private static final String LESSON_ADDED_TITLE = "New lesson";
+    private static final String LESSON_UPDATED_TITLE = "Lesson updated";
     private static final String LEARN_PATH = "/student/learn";
     private static final String PROGRESS_PATH = "/student/progress";
     private static final String HOME_PATH = "/student/home";
@@ -44,6 +65,10 @@ public class LearnerNotifications {
     private final PointsTransactionRepository pointsTransactionRepository;
     private final LearnLessonCompletionRepository completionRepository;
     private final ClassEnrolmentRepository enrolmentRepository;
+    private final LessonRepository lessonRepository;
+    private final JdbcClient jdbc;
+    private final LearnUnitRepository unitRepository;
+    private final StudentProfileRepository studentProfileRepository;
     private final LearnClock clock;
 
     /** "You reached Rank 3": the learner's XP passed the threshold of {@code rank}. Opens Progress. */
@@ -61,9 +86,8 @@ public class LearnerNotifications {
     }
 
     public static Notification newPracticeSetDraft(PracticeType type, Long setId, String setTitle) {
-        String activity = type.name().toLowerCase(Locale.ROOT);
-        String path = "/student/practice/" + activity.replace('_', '-') + "?set=" + setId;
-        String message = "A new " + activity.replace("_", " & ") + " set is ready: “" + setTitle + "”.";
+        String path = "/student/practice/" + type.slug() + "?set=" + setId;
+        String message = "A new " + type.setLabel() + " is ready: “" + setTitle + "”.";
         return NotificationService.draft(NotificationType.NEW_PRACTICE_SET, "New in Practice", message,
                 type.referenceType(), setId, path);
     }
@@ -71,14 +95,14 @@ public class LearnerNotifications {
     public static Notification lessonUpdatedDraft(Long classId, String classTitle, Long lessonId, String lessonTitle) {
         String path = "/student/classes/" + classId + "/lessons/" + lessonId;
         String message = "“" + lessonTitle + "” in " + classTitle + " was updated with new content.";
-        return NotificationService.draft(NotificationType.LESSON_UPDATED, "Lesson updated", message,
+        return NotificationService.draft(NotificationType.LESSON_UPDATED, LESSON_UPDATED_TITLE, message,
                 LESSON_TARGET, lessonId, path);
     }
 
     public static Notification lessonAddedDraft(Long classId, String classTitle, Long lessonId, String lessonTitle) {
         String path = "/student/classes/" + classId + "/lessons/" + lessonId;
         String message = "“" + lessonTitle + "” was added to " + classTitle + ".";
-        return NotificationService.draft(NotificationType.LESSON_UPDATED, "New lesson", message,
+        return NotificationService.draft(NotificationType.LESSON_UPDATED, LESSON_ADDED_TITLE, message,
                 LESSON_TARGET, lessonId, path);
     }
 
@@ -107,6 +131,11 @@ public class LearnerNotifications {
         notificationService.safeWithdrawReminder(learner.getId(), NotificationType.MISTAKES_TO_REVIEW);
     }
 
+    /** A corrected answer key can clear the last waiting item for many learners at once. */
+    public void practiceItemsCorrected(Collection<String> itemRefs, LocalDateTime clearedAt) {
+        notificationService.withdrawCorrectedReviewReminders(itemRefs, clearedAt);
+    }
+
     /** "You reached Rank 3": the learner's XP passed the threshold of {@code rank}. Opens Progress. */
     public void rankReached(User learner, int rank) {
         notificationService.safeCreateNotification(learner, rankReachedDraft(rank));
@@ -119,13 +148,22 @@ public class LearnerNotifications {
      */
     public void newLearnUnit(LearnUnit unit) {
         Long unitId = unit.getId();
-        int number = unit.getPosition();
-        int level = unit.getPathLevel();
-        String unitTitle = unit.getTitle();
+        LocalDateTime publishedAt = unit.getUpdatedAt();
         notificationService.safeCreateNotifications(
                 (afterId, slice) -> completionRepository.findLearnerIdsPastUnitAfter(
-                        unitId, number, level, UNIT_TARGET, afterId, slice),
-                () -> newLearnUnitDraft(unitId, number, unitTitle),
+                        unitId, COUNTED_AS_LESSONS, UNIT_TARGET, afterId, slice),
+                ids -> {
+                    var current = unitRepository.findWithReadLockById(unitId)
+                            .filter(row -> row.getPublishStatus() == PublishStatus.PUBLISHED)
+                            .filter(row -> publishedAt.equals(row.getUpdatedAt()));
+                    if (current.isEmpty()) {
+                        return Map.of();
+                    }
+                    studentProfileRepository.lockForNotifications(ids);
+                    var eligible = completionRepository.findLearnersStillPastUnit(unitId, COUNTED_AS_LESSONS, UNIT_TARGET, ids);
+                    LearnUnit published = current.get();
+                    return drafts(eligible, () -> newLearnUnitDraft(unitId, published.getPosition(), published.getTitle()));
+                },
                 UNIT_TARGET + ":" + unitId);
     }
 
@@ -139,14 +177,14 @@ public class LearnerNotifications {
      * was a slip, see {@link #practiceSetWithdrawn}, and then only to those who have not read of it): to the learners
      * who earned XP in the last {@value #ACTIVE_DAYS} days, today included. Opens the set on its Practice tab.
      */
-    public void newPracticeSet(PracticeType type, PracticeActivityContent set) {
-        Long setId = set.getId();
-        String setTitle = set.getTitle();
+    public void newPracticeSet(PracticeType type, Long setId, Supplier<Optional<String>> publishedTitle) {
         var activeSince = clock.startOf(clock.today().minusDays(ACTIVE_DAYS - 1L));
         notificationService.safeCreateNotifications(
                 (afterId, slice) -> pointsTransactionRepository.findActiveLearnerIdsSinceAfter(
                         activeSince, type.referenceType(), setId, afterId, slice),
-                () -> newPracticeSetDraft(type, setId, setTitle),
+                ids -> publishedTitle.get()
+                        .map(title -> drafts(ids, () -> newPracticeSetDraft(type, setId, title)))
+                        .orElseGet(Map::of),
                 type.referenceType() + ":" + setId);
     }
 
@@ -156,18 +194,45 @@ public class LearnerNotifications {
     }
 
     /** "New lesson": an admin published a lesson in a class that was already live; the learners who joined it are told. */
-    public void lessonAdded(Long classId, String classTitle, Long lessonId, String lessonTitle) {
-        notificationService.safeCreateNotifications(
-                (afterId, slice) -> enrolmentRepository.findActiveLearnerIdsOfClassAfter(classId, afterId, slice),
-                () -> lessonAddedDraft(classId, classTitle, lessonId, lessonTitle),
-                LESSON_TARGET + ":" + lessonId);
+    public void lessonAdded(Long classId, Long lessonId) {
+        notifyClass(classId, lessonId, LESSON_ADDED_TITLE,
+                titles -> lessonAddedDraft(classId, titles.classTitle(), lessonId, titles.lessonTitle()));
     }
 
     /** "Lesson updated": an admin published changes to a lesson; the learners who joined its class are told. */
-    public void lessonUpdated(Long classId, String classTitle, Long lessonId, String lessonTitle) {
+    public void lessonUpdated(Long classId, Long lessonId) {
+        notifyClass(classId, lessonId, LESSON_UPDATED_TITLE,
+                titles -> lessonUpdatedDraft(classId, titles.classTitle(), lessonId, titles.lessonTitle()));
+    }
+
+    private void notifyClass(Long classId, Long lessonId, String title, Function<AnnouncementTitles, Notification> draft) {
+        // Capture both limits on the publisher's connection while it holds the class and lesson locks.
+        // Ids keep the order of joins and notices even if workers' clocks disagree.
+        record Publication(long lastEnrolmentId, long lastNoticeId) {
+        }
+        Publication publication;
+        try {
+            publication = jdbc.sql("""
+                    select coalesce(max(id), 0) as last_enrolment_id,
+                           (select coalesce(max(id), 0) from notifications) as last_notice_id
+                    from class_enrolments
+                    """).query(Publication.class).single();
+        } catch (DataAccessException exception) {
+            log.warn("Notification lookup failed for lesson {}: {}", lessonId, ExceptionLogUtils.safeSummary(exception));
+            ExceptionLogUtils.debugOrigin(log, exception);
+            return;
+        }
+        if (publication.lastEnrolmentId() == 0) {
+            return;
+        }
         notificationService.safeCreateNotifications(
-                (afterId, slice) -> enrolmentRepository.findActiveLearnerIdsOfClassAfter(classId, afterId, slice),
-                () -> lessonUpdatedDraft(classId, classTitle, lessonId, lessonTitle),
+                (afterId, slice) -> enrolmentRepository.findActiveLearnerIdsOfClassAfter(
+                        classId, publication.lastEnrolmentId(), afterId, slice),
+                ids -> lessonRepository.lockForAnnouncement(classId, lessonId).map(titles -> {
+                    var eligible = enrolmentRepository.lockLessonRecipients(classId, lessonId, title,
+                            publication.lastEnrolmentId(), publication.lastNoticeId(), ids);
+                    return drafts(eligible, () -> draft.apply(titles));
+                }).orElseGet(Map::of),
                 LESSON_TARGET + ":" + lessonId);
     }
 

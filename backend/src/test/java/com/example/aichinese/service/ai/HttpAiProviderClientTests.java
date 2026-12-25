@@ -3,6 +3,8 @@ package com.example.aichinese.service.ai;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +53,20 @@ class HttpAiProviderClientTests {
         }
     }
 
+    @Test
+    void aCallerAlreadyInterruptedDoesNotSubmitAnHttpRequest() {
+        ExecutorService executor = mock(ExecutorService.class);
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(() -> AiProviderClient.within(executor, Duration.ofSeconds(5), () -> "unused"))
+                    .isInstanceOf(ResourceAccessException.class).hasMessageContaining("interrupted");
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+        verifyNoInteractions(executor);
+    }
+
     /** An interrupted caller (the stream closed) stops waiting at once instead of at the deadline. */
     @Test
     void anInterruptedCallerStopsWaitingAtOnce() throws Exception {
@@ -79,7 +95,7 @@ class HttpAiProviderClientTests {
                 props.setApiKey("test-key");
                 assertThat(AiTestSupport.generate(props,
                         new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null)))
-                        .isEqualTo(AiProviderResult.failure(AiGateway.STOPPED_ERROR));
+                        .isEqualTo(AiProviderResult.failure(AiProviderResult.STOPPED_ERROR));
             } finally {
                 releaseServer.countDown();
                 interrupter.interrupt();
@@ -149,7 +165,7 @@ class HttpAiProviderClientTests {
             props.setApiKey("test-key");
             AiProviderResult result = AiTestSupport.generate(props,
                     new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));
-            assertThat(result).isEqualTo(AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR));
+            assertThat(result).isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR));
         }
     }
 

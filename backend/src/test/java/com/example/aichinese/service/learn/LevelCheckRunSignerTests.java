@@ -16,6 +16,7 @@ import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
+import com.example.aichinese.service.learn.LevelCheckRunSigner.Grade;
 
 class LevelCheckRunSignerTests {
 
@@ -31,7 +32,7 @@ class LevelCheckRunSignerTests {
                 .mapToObj(i -> new LevelCheckNextRequest.Answer(Long.MAX_VALUE - i, Long.MAX_VALUE - i))
                 .toList();
         var level = MandarinLevel.NEW_TO_MANDARIN;
-        var grades = answers.stream().map(answer -> new LevelCheckService.Graded(answer, LevelCheckSkill.CHARACTERS,
+        var grades = answers.stream().map(answer -> new Grade(answer, LevelCheckSkill.CHARACTERS,
                 LevelCheckLevel.INTERMEDIATE, true)).toList();
         String token = signer.sign(Long.MAX_VALUE, level, UUID.randomUUID().toString(), grades, null, null);
         assertThat(signer.verify(Long.MAX_VALUE, level, token).grades()).isEqualTo(grades);

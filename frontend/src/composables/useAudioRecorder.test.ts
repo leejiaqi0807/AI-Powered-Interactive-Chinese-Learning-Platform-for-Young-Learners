@@ -144,6 +144,32 @@ describe('useAudioRecorder', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it.each(['start', 'error event', 'stop'])(
+    'releases the microphone after a synchronous %s failure',
+    async (failure) => {
+      class BrokenRecorder extends FakeMediaRecorder {
+        override start(): void {
+          if (failure === 'start') throw new Error('Unavailable device')
+          super.start()
+          if (failure === 'error event') this.onerror?.()
+        }
+
+        override stop(): void {
+          if (failure === 'stop') throw new Error('Disconnected device')
+          super.stop()
+        }
+      }
+      const { recorder, track } = setup({ MediaRecorder: BrokenRecorder })
+      await recorder.start()
+      if (failure === 'stop') recorder.stop()
+
+      expect(track.stop).toHaveBeenCalledOnce()
+      expect(recorder.status.value).toBe('error')
+      expect(recorder.recording.value).toBeNull()
+      expect(vi.getTimerCount()).toBe(0)
+    },
+  )
+
   it('tells a refused microphone permission apart from any other getUserMedia failure', async () => {
     const statusAfter = async (reason: Error) => {
       const { recorder } = setup({ getUserMedia: () => Promise.reject(reason) })

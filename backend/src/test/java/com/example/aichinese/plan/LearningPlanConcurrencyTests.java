@@ -8,10 +8,13 @@ import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -45,6 +49,7 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.admin.AdminUserService;
+import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.LevelCheckService;
 import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.service.plan.LearningPlanService;
@@ -83,6 +88,9 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
 
     @MockitoBean
     private PlanAdvisor advisor;
+
+    @MockitoSpyBean
+    private LearnClock clock;
 
     @Autowired
     private LevelCheckService levelCheck;
@@ -166,6 +174,60 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         assertThat(service.retake(principal, retake).changed()).isTrue();
         assertThat(current().getVersion()).isEqualTo(2);
         verify(advisor).draft(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aDeadlineThatExpiresDuringTheAdvisorCallCannotReplaceTheExistingDraft() {
+        LocalDate tomorrow = clock.today().plusDays(1);
+        Instant midnight = pauseBefore(tomorrow);
+        buildDraft(ORIGINAL, PlanPace.UNDER_30_MIN);
+
+        assertHttpError(() -> duringDraft(() -> service.build(principal, dueTomorrow(tomorrow)),
+                () -> doReturn(midnight).when(clock).now()), 400, "Pick a date in the future, within 2 years.");
+        assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId))
+                .get().extracting(LearningPlan::getGoalText).isEqualTo(ORIGINAL);
+    }
+
+    @Test
+    void aRetakeCrossingMidnightKeepsTheGoalAndDropsOnlyItsExpiredDate() throws Exception {
+        LocalDate tomorrow = clock.today().plusDays(1);
+        Instant midnight = pauseBefore(tomorrow);
+        var draft = service.build(principal, dueTomorrow(tomorrow));
+        service.confirm(principal, draft.id());
+        FinishedCheck checked = finishCheck(true);
+
+        duringDraft(() -> retake(checked), () -> doReturn(midnight).when(clock).now());
+
+        LearningPlan saved = current();
+        assertThat(saved.getVersion()).isEqualTo(2);
+        assertThat(saved.getGoalText()).isEqualTo(LATEST);
+        assertThat(saved.getStartsOn()).isEqualTo(tomorrow);
+        assertThat(saved.getDeadline()).isNull();
+    }
+
+    @Test
+    void confirmingJustAfterMidnightLeavesTheExpiredDraftAvailableForEditing() {
+        LocalDate tomorrow = clock.today().plusDays(1);
+        Instant midnight = pauseBefore(tomorrow);
+        var draft = service.build(principal, dueTomorrow(tomorrow));
+
+        doReturn(midnight).when(clock).now();
+        assertHttpError(() -> service.confirm(principal, draft.id()), 409,
+                "This plan's goal date has passed. Build it again.");
+        assertThat(service.current(principal, false)).isNull();
+        assertThat(service.current(principal, true).id()).isEqualTo(draft.id());
+    }
+
+    private Instant pauseBefore(LocalDate day) {
+        Instant midnight = clock.startOfDayInstant(day);
+        doReturn(midnight.minusSeconds(1)).when(clock).now();
+        return midnight;
+    }
+
+    private static PlanRequests.BuildRequest dueTomorrow(LocalDate tomorrow) {
+        var goal = new PlanRequests.GoalInput(PlanReason.TRAVEL, null, List.of(), LATEST, tomorrow,
+                PlanPace.HOURS_1_TO_2, List.of());
+        return new PlanRequests.BuildRequest(goal, skippedCheck(), "en", UUID.randomUUID());
     }
 
     @Test

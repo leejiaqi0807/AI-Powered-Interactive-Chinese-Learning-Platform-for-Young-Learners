@@ -30,9 +30,6 @@ import com.example.aichinese.util.NetworkAddresses;
 @Service
 public class AiAvailabilityService {
 
-    public static final String FRIENDLY_UNAVAILABLE_MESSAGE =
-            "AI Helper is currently unavailable. Please try again later.";
-
     /** The provider name of the live video feature (Tavus Embed, called by the browser). */
     private static final String VIDEO_PROVIDER = "tavus";
 

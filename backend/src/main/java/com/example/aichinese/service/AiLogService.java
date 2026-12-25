@@ -165,11 +165,8 @@ public class AiLogService {
         }
 
         private static <E extends Enum<E>> E parseEnum(String value, Class<E> type, String message) {
-            String trimmed = TextUtils.trimToNull(value);
-            if (trimmed == null || "ALL".equalsIgnoreCase(trimmed)) {
-                return null;
-            }
-            return EnumLookups.tryFrom(type, trimmed)
+            String key = EnumLookups.filterValue(value);
+            return key == null ? null : EnumLookups.tryFrom(type, key)
                     .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, message));
         }
     }

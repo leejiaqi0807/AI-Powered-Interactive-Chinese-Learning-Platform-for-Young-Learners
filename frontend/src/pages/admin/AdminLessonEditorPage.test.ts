@@ -1,6 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import type { lessonEditorApi } from '@/api/adminClasses'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, buttonNamed, canUnload, chooseFile, deferred, fileWithSize } from '@/test/helpers'
@@ -11,19 +12,19 @@ import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import * as videoMetadata from '@/utils/videoMetadata'
 
 const api = vi.hoisted(() => ({
-  get: vi.fn(),
-  copy: vi.fn(),
-  saveContent: vi.fn(),
-  saveVideo: vi.fn(),
-  removeVideo: vi.fn(),
-  updateQuiz: vi.fn(),
-  addQuestion: vi.fn(),
-  deleteQuestion: vi.fn(),
-  keepQuestion: vi.fn(),
-  publish: vi.fn(),
-  discardChanges: vi.fn(),
-  archive: vi.fn(),
-  restore: vi.fn(),
+  get: vi.fn<typeof lessonEditorApi.get>(),
+  copy: vi.fn<typeof lessonEditorApi.copy>(),
+  saveContent: vi.fn<typeof lessonEditorApi.saveContent>(),
+  saveVideo: vi.fn<typeof lessonEditorApi.saveVideo>(),
+  removeVideo: vi.fn<typeof lessonEditorApi.removeVideo>(),
+  updateQuiz: vi.fn<typeof lessonEditorApi.updateQuiz>(),
+  addQuestion: vi.fn<typeof lessonEditorApi.addQuestion>(),
+  deleteQuestion: vi.fn<typeof lessonEditorApi.deleteQuestion>(),
+  keepQuestion: vi.fn<typeof lessonEditorApi.keepQuestion>(),
+  publish: vi.fn<typeof lessonEditorApi.publish>(),
+  discardChanges: vi.fn<typeof lessonEditorApi.discardChanges>(),
+  archive: vi.fn<typeof lessonEditorApi.archive>(),
+  restore: vi.fn<typeof lessonEditorApi.restore>(),
 }))
 
 vi.mock('@/api/adminClasses', () => ({
@@ -328,6 +329,25 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.get('h1').text()).toBe('First and more')
   })
 
+  it('keeps a unit move made elsewhere after an unconfirmed title save', async () => {
+    const { wrapper } = await mountEditor()
+    api.saveContent.mockRejectedValueOnce({ request: {} }).mockRejectedValueOnce(CHANGED)
+    api.get.mockRejectedValueOnce(new Error('offline'))
+    const title = wrapper.get<HTMLInputElement>('#lesson-title')
+    await title.setValue('First')
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+
+    api.get.mockResolvedValueOnce(lesson(13, { title: 'First', unitId: 71, updatedAt: 'moved' }))
+    await title.setValue('First and more')
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+
+    expect(api.saveContent).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.data-notice').text()).toContain('Copy your edits before reloading the page.')
+    expect(title.element.value).toBe('First and more')
+  })
+
   it.each(['Newer title', 'original'])('warns before leaving edits made after the save was sent (%s)', async (edit) => {
     const saved = deferred<LessonEditor>()
     api.saveContent.mockReturnValueOnce(saved.promise)
@@ -449,6 +469,43 @@ describe('AdminLessonEditorPage', () => {
       expect.any(AbortSignal),
     )
     expect(wrapper.find('#lesson-video-picture').exists()).toBe(false)
+  })
+
+  it.each(['conflict', 'lost response'])(
+    'checks an upload with the same name and duration after a %s',
+    async (outcome) => {
+      const { wrapper } = await mountEditor()
+      const { durationSeconds, title } = editorVideo()
+      vi.spyOn(videoMetadata, 'probeVideoMetadata').mockResolvedValue({ hasPicture: true, durationSeconds })
+      api.saveVideo.mockRejectedValueOnce(outcome === 'conflict' ? CHANGED : new Error('response lost'))
+      api.get.mockResolvedValueOnce(lesson(13, { updatedAt: 'replaced', video: editorVideo({ id: 9 }) }))
+      await chooseFile(wrapper.get('#lesson-video-file'), new File(['data'], `${title}.mp4`, { type: 'video/mp4' }))
+      await flushPromises()
+      expect(api.saveVideo).toHaveBeenCalledOnce()
+      if (outcome === 'conflict') {
+        expect(wrapper.get('#lesson-video-error').text()).toContain('You see the latest version now.')
+      } else {
+        expect(wrapper.find('#lesson-video-error').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="toast"]').exists()).toBe(true)
+      }
+    },
+  )
+
+  it('clears the upload confirmation when saving the lesson reveals a different video', async () => {
+    const { wrapper } = await mountEditor()
+    vi.spyOn(videoMetadata, 'probeVideoMetadata').mockResolvedValue({ hasPicture: false, durationSeconds: 1 })
+    await chooseFile(wrapper.get('#lesson-video-file'), new File(['audio'], 'notes.webm', { type: 'video/webm' }))
+    await flushPromises()
+    expect(wrapper.get('#lesson-video-picture').text()).toContain('notes.webm')
+
+    await wrapper.get('#lesson-title').setValue('My title')
+    api.saveContent.mockResolvedValueOnce(
+      lesson(13, { title: 'My title', updatedAt: 'new', video: editorVideo({ id: 9 }) }),
+    )
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(wrapper.find('#lesson-video-picture').exists()).toBe(false)
+    expect(api.saveVideo).not.toHaveBeenCalled()
   })
 
   it('drops an unconfirmed recording when the author opens a different lesson', async () => {
@@ -725,6 +782,35 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.find('[data-testid="copy-lesson"]').exists()).toBe(true)
   })
 
+  it('confirms the last attempt after a version conflict followed by a lost reply', async () => {
+    const { wrapper } = await mountEditor()
+    await wrapper.get('#lesson-title').setValue('My title')
+    api.saveContent.mockRejectedValueOnce(CHANGED).mockRejectedValueOnce(new Error('response lost'))
+    api.get
+      .mockResolvedValueOnce(lesson(13, { updatedAt: 'theirs' }))
+      .mockResolvedValueOnce(lesson(13, { title: 'My title', updatedAt: 'mine', hasUnpublishedChanges: true }))
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(api.saveContent).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Draft saved.')
+    expect(saveDraftButton(wrapper).element.disabled).toBe(true)
+  })
+
+  it('stops after one retry even when another unrelated edit arrives', async () => {
+    const { wrapper } = await mountEditor()
+    await wrapper.get('#lesson-title').setValue('My title')
+    api.saveContent.mockRejectedValue(CHANGED)
+    api.get
+      .mockResolvedValueOnce(lesson(13, { updatedAt: 'first edit' }))
+      .mockResolvedValueOnce(lesson(13, { updatedAt: 'second edit' }))
+    await saveDraftButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(api.saveContent).toHaveBeenCalledTimes(2)
+    expect(wrapper.get<HTMLInputElement>('#lesson-title').element.value).toBe('My title')
+    expect(saveDraftButton(wrapper).element.disabled).toBe(false)
+    expect(wrapper.find('[data-testid="retry-save"]').exists()).toBe(true)
+  })
+
   it('saves a draft of a lesson that was changed elsewhere, as long as nobody else wrote what it replaces', async () => {
     const { wrapper } = await mountEditor()
     await wrapper.get('#lesson-title').setValue('My title')
@@ -775,20 +861,26 @@ describe('AdminLessonEditorPage', () => {
   })
 
   it.each([
-    // The other admin has dropped the changes: learners do not see the version confirmed here.
-    ['publish', 'open-publish', 'publish-confirm', 'publish-dialog', 'My title', 'The published title'],
-    // The other admin has published them: nothing was dropped.
-    ['discardChanges', 'discard-changes', 'confirm-dialog-confirm', 'confirm-dialog', 'My title', 'My title'],
+    ['publish', 'conflict'],
+    ['publish', 'lost response'],
+    ['discardChanges', 'conflict'],
+    ['discardChanges', 'lost response'],
   ] as const)(
-    'does not call %s done when another admin has just decided the opposite',
-    async (action, open, confirm, dialog, mine, now) => {
-      api.get.mockResolvedValueOnce(lesson(13, { title: mine, hasUnpublishedChanges: true }))
+    'does not confirm %s after a %s when another admin has just decided the opposite',
+    async (action, outcome) => {
+      const publishing = action === 'publish'
+      const now = publishing ? 'The published title' : 'My title'
+      api.get.mockResolvedValueOnce(lesson(13, { title: 'My title', hasUnpublishedChanges: true }))
       const { wrapper } = await mountEditor()
-      api[action].mockRejectedValueOnce(CHANGED)
+      api[action].mockRejectedValueOnce(outcome === 'conflict' ? CHANGED : new Error('response lost'))
       api.get.mockResolvedValueOnce(lesson(13, { title: now, updatedAt: 'theirs' }))
-      await wrapper.get(`[data-testid="${open}"]`).trigger('click')
-      await wrapper.get(`[data-testid="${confirm}"]`).trigger('click')
-      await flushPromises()
+      if (publishing) await confirmLessonPublication(wrapper)
+      else {
+        await wrapper.get('[data-testid="discard-changes"]').trigger('click')
+        await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+        await flushPromises()
+      }
+      const dialog = publishing ? 'publish-dialog' : 'confirm-dialog'
       expect(wrapper.get(`[data-testid="${dialog}"] [role="alert"]`).text()).toContain(
         'You see the latest version now.',
       )
@@ -796,6 +888,56 @@ describe('AdminLessonEditorPage', () => {
       expect(wrapper.get('h1').text()).toBe(now)
     },
   )
+
+  it.each([
+    ['open-publish', 'publish-dialog'],
+    ['discard-changes', 'confirm-dialog'],
+    ['archive-lesson', 'confirm-dialog'],
+  ])('requires fresh confirmation of %s when a preview refresh changes the lesson', async (open, dialog) => {
+    api.get.mockResolvedValueOnce(lesson(13, { hasUnpublishedChanges: true }))
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/preview')
+    const preview = deferred<LessonEditor>()
+    api.get.mockReturnValueOnce(preview.promise)
+    wrapper.getComponent({ name: 'LessonVideo' }).vm.$emit('unavailable')
+    await wrapper.get(`[data-testid="${open}"]`).trigger('click')
+    expect(wrapper.find(`[data-testid="${dialog}"]`).exists()).toBe(true)
+
+    preview.resolve(lesson(13, { updatedAt: 'newer', title: 'Their title', hasUnpublishedChanges: true }))
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Their title')
+    expect(wrapper.find(`[data-testid="${dialog}"]`).exists()).toBe(false)
+    expect(wrapper.get('.data-notice').text()).toContain('You see the latest version now.')
+  })
+
+  it('ignores a stale video refresh that arrives after publishing a newer lesson', async () => {
+    api.get.mockResolvedValueOnce(lesson(13, { hasUnpublishedChanges: true }))
+    const { wrapper } = await mountEditor('/admin/content/classes/5/lessons/13/preview')
+    const preview = deferred<LessonEditor>()
+    api.get.mockReturnValueOnce(preview.promise)
+    wrapper.getComponent({ name: 'LessonVideo' }).vm.$emit('unavailable')
+    api.publish.mockResolvedValueOnce(lesson(13, { updatedAt: 'published' }))
+    await confirmLessonPublication(wrapper)
+    preview.resolve(lesson(13, { updatedAt: 'before publish', title: 'Old title', hasUnpublishedChanges: true }))
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('University Life')
+    expect(statusLine(wrapper).text()).toContain('Published.')
+  })
+
+  it('closes a removal prompt if a preview refresh finds a different recording with the same title', async () => {
+    const { wrapper, router } = await mountEditor('/admin/content/classes/5/lessons/13/preview')
+    const refreshed = deferred<LessonEditor>()
+    api.get.mockReturnValueOnce(refreshed.promise)
+    wrapper.getComponent({ name: 'LessonVideo' }).vm.$emit('unavailable')
+    await router.push('/admin/content/classes/5/lessons/13')
+    await flushPromises()
+    await wrapper.get('button[aria-label="Remove the video Around the campus"]').trigger('click')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(true)
+
+    refreshed.resolve(lesson(13, { updatedAt: 'replaced', video: editorVideo({ id: 9 }) }))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(api.removeVideo).not.toHaveBeenCalled()
+  })
 
   it('shows the version there is now when the recording in an open preview is gone', async () => {
     api.get.mockResolvedValueOnce(lesson())
@@ -854,19 +996,20 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.findAll('[data-testid="quiz-question"]')).toHaveLength(5)
   })
 
-  it('shows the video that replaced the one an admin wanted to remove, without removing it', async () => {
-    const { wrapper } = await mountEditor()
-    api.removeVideo.mockRejectedValueOnce(CHANGED)
-    api.get.mockResolvedValueOnce(
-      lesson(13, { updatedAt: 'theirs', video: editorVideo({ id: 9, title: 'A new recording' }) }),
-    )
-    await wrapper.get('button[aria-label="Remove the video Around the campus"]').trigger('click')
-    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-    await flushPromises()
-    expect(api.removeVideo).toHaveBeenCalledOnce()
-    expect(wrapper.get('#lesson-video-error').text()).toContain('You see the latest version now.')
-    expect(wrapper.get('.lesson-video-file').text()).toContain('A new recording')
-  })
+  it.each(['A new recording', 'Around the campus'])(
+    'shows the replacement recording "%s" without removing it',
+    async (title) => {
+      const { wrapper } = await mountEditor()
+      api.removeVideo.mockRejectedValueOnce(CHANGED)
+      api.get.mockResolvedValueOnce(lesson(13, { updatedAt: 'replaced', video: editorVideo({ id: 9, title }) }))
+      await wrapper.get('button[aria-label="Remove the video Around the campus"]').trigger('click')
+      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+      await flushPromises()
+      expect(api.removeVideo).toHaveBeenCalledOnce()
+      expect(wrapper.get('#lesson-video-error').text()).toContain('You see the latest version now.')
+      expect(wrapper.get('.lesson-video-file').text()).toContain(title)
+    },
+  )
 
   it('says from the start that a full class has no place for another published lesson', async () => {
     api.get.mockResolvedValue({ ...newLesson(), classFull: true })
@@ -1401,6 +1544,39 @@ describe('AdminLessonEditorPage', () => {
     expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/lessons/14/quiz')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Copied as a draft. Correct it here, then publish it.')
     expect(wrapper.find('[data-testid="copy-lesson"]').exists()).toBe(false)
+  })
+
+  it.each(['cancelled', 'rejected'])('reopens the existing copy if navigation was %s', async (outcome) => {
+    api.get.mockResolvedValueOnce(lesson(13, { quiz: { ...quiz(), questionsLocked: true } }))
+    const { wrapper, router } = await mountEditor('/admin/content/classes/5/lessons/13/quiz')
+    api.copy.mockResolvedValueOnce(lesson(14, { status: 'DRAFT' }))
+    const unblock = router.beforeEach(() => false)
+    if (outcome === 'rejected') vi.spyOn(router, 'push').mockRejectedValueOnce(new Error('route failed'))
+    await wrapper.get('[data-testid="copy-lesson"]').trigger('click')
+    await flushPromises()
+    unblock()
+    expect(wrapper.text()).toContain('Lesson copied as a draft.')
+    expect(wrapper.text()).toContain('We couldn’t open that page.')
+    expect(wrapper.text()).not.toContain('The lesson could not be copied.')
+
+    await wrapper.get('[data-testid="retry-save"]').trigger('click')
+    await flushPromises()
+    expect(api.copy).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/lessons/14/quiz')
+  })
+
+  it('keeps the confirmed quiz in view while creating a copy', async () => {
+    api.get.mockResolvedValueOnce(lesson(13, { quiz: { ...quiz(), questionsLocked: true } }))
+    const { wrapper, router } = await mountEditor('/admin/content/classes/5/lessons/13/quiz')
+    const copied = deferred<LessonEditor>()
+    api.copy.mockReturnValueOnce(copied.promise)
+    await wrapper.get('[data-testid="copy-lesson"]').trigger('click')
+    await router.push('/admin/content/classes/5/lessons/13')
+    expect(router.currentRoute.value.params.tab).toBe('quiz')
+
+    copied.resolve(lesson(14, { status: 'DRAFT' }))
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/lessons/14/quiz')
   })
 
   it('asks about unsaved edits before it copies the lesson', async () => {

@@ -177,7 +177,7 @@ public class LearningPathAdminService {
         LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
         validateRequest(request);
         var options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id);
-        var current = editableFields(question, options);
+        var current = editableFields(question, options, question.getPublishStatus());
         if (current.equals(request)) {
             return toQuestionDetail(question, current);
         }
@@ -198,10 +198,7 @@ public class LearningPathAdminService {
         return toQuestionDetail(saved, request);
     }
 
-    /**
-     * Publishes a draft. Its prompt and answers were checked when it was saved; a listening question may be saved as a
-     * draft without the Chinese read aloud, so that is checked now.
-     */
+    /** Check the stored draft against the same rules as an edit published directly from the form. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LevelCheckQuestionDto.Detail publishQuestion(SecurityUserDetails admin, Long id, Instant expectedUpdatedAt) {
         LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
@@ -209,11 +206,13 @@ public class LearningPathAdminService {
         if (question.getPublishStatus() == PublishStatus.PUBLISHED) {
             throw new ResponseStatusException(BAD_REQUEST, "This question is already published.");
         }
-        validateAudioForPublication(PublishStatus.PUBLISHED, question.getSkill(), question.getAudioText());
+        var options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id);
+        var published = editableFields(question, options, PublishStatus.PUBLISHED);
+        validateRequest(published);
         question.setPublishStatus(PublishStatus.PUBLISHED);
         levelCheckQuestionRepository.flush();
         auditQuestion(admin, QUESTION_PUBLISH, question, "Admin published a level check question.");
-        return toQuestionDetail(question);
+        return toQuestionDetail(question, published);
     }
 
     /**
@@ -247,8 +246,14 @@ public class LearningPathAdminService {
     }
 
     private static void validateRequest(LevelCheckQuestionDto.Request request) {
+        if (TextUtils.normalizeAnswerText(request.prompt()).isEmpty()) {
+            throw new ResponseStatusException(BAD_REQUEST, "Question is required.");
+        }
         validateOptions(request.options());
-        validateAudioForPublication(request.status(), request.skill(), request.audioText());
+        if (request.status() == PublishStatus.PUBLISHED && request.skill() == LevelCheckSkill.LISTENING
+                && TextUtils.normalizeAnswerText(request.audioText()).isEmpty()) {
+            throw new ResponseStatusException(BAD_REQUEST, "Every listening question needs the Chinese that is read aloud.");
+        }
     }
 
     private LevelCheckQuestion write(LevelCheckQuestion question, LevelCheckQuestionDto.Request request,
@@ -281,12 +286,6 @@ public class LearningPathAdminService {
             if (!labels.add(label)) {
                 throw new ResponseStatusException(BAD_REQUEST, "The answers of a question must all be different.");
             }
-        }
-    }
-
-    private static void validateAudioForPublication(PublishStatus status, LevelCheckSkill skill, String audioText) {
-        if (status == PublishStatus.PUBLISHED && skill == LevelCheckSkill.LISTENING && TextUtils.isBlankOrSpaces(audioText)) {
-            throw new ResponseStatusException(BAD_REQUEST, "Every listening question needs the Chinese that is read aloud.");
         }
     }
 
@@ -354,17 +353,17 @@ public class LearningPathAdminService {
 
     private LevelCheckQuestionDto.Detail toQuestionDetail(LevelCheckQuestion question) {
         var options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(question.getId());
-        return toQuestionDetail(question, editableFields(question, options));
+        return toQuestionDetail(question, editableFields(question, options, question.getPublishStatus()));
     }
 
-    private static LevelCheckQuestionDto.Request editableFields(LevelCheckQuestion question, List<LevelCheckOption> rows) {
+    private static LevelCheckQuestionDto.Request editableFields(
+            LevelCheckQuestion question, List<LevelCheckOption> rows, PublishStatus status) {
         var options = rows.stream()
                 .map(option -> new LevelCheckQuestionDto.Option(
                         option.getOptionText(), option.isCorrect(), option.getExplanation()))
                 .toList();
         return new LevelCheckQuestionDto.Request(question.getPrompt(), question.getHanzi(), question.getPinyin(),
-                question.getAudioText(), question.getSkill(), question.getDifficulty(), question.getMandarinLevel(),
-                question.getPublishStatus(), options);
+                question.getAudioText(), question.getSkill(), question.getDifficulty(), question.getMandarinLevel(), status, options);
     }
 
     private LevelCheckQuestionDto.Detail toQuestionDetail(LevelCheckQuestion question, LevelCheckQuestionDto.Request fields) {

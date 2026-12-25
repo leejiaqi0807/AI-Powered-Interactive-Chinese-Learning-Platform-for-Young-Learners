@@ -125,8 +125,17 @@ class AiProviderSettingsServiceTests {
         assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(false,
                 "The provider gave no usable answer. Check the API key, model and address.", "Provider answered with HTTP 401."));
         assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(false,
-                "The provider gave no usable answer. Check the API key, model and address.", AiGateway.PROVIDER_FAILED_ERROR));
+                "The provider gave no usable answer. Check the API key, model and address.", AiProviderResult.PROVIDER_FAILED_ERROR));
         verify(limiter, times(3)).checkAiConnectionTestAllowed(1L);
+    }
+
+    @Test
+    void connectionTestNeedsAnAnswerTheLearnerCouldRead() {
+        var service = service(List.of(customRow("https://api.example.test/v1")), true);
+        when(providerClient.generateText(any(), any())).thenReturn(AiProviderResult.success("\u200B<|im_end|>", 2));
+
+        assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(false,
+                "The provider gave no usable answer. Check the API key, model and address.", AiProviderResult.EMPTY_REPLY_ERROR));
     }
 
     @Test

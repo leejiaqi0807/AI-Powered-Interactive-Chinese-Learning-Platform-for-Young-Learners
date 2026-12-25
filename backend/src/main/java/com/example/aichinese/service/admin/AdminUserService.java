@@ -179,7 +179,7 @@ public class AdminUserService {
 
     /** The role filter (STUDENT or ADMIN); null for none. */
     private static RoleName parseRole(String role) {
-        if (role == null || role.isBlank()) {
+        if (TextUtils.isBlankOrSpaces(role)) {
             return null;
         }
         return EnumLookups.tryFrom(RoleName.class, role)

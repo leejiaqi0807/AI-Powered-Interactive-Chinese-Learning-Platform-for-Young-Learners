@@ -1,17 +1,21 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminAiApi } from '@/api/ai'
+import { onDataChange, progressVersion, receiveProgressChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
-import { deferred, pageOf } from '@/test/helpers'
+import { deferred, pageOf, withSetup } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminAiResponseReportResponse } from '@/types/ai'
 import type { PageResponse } from '@/types/api'
 
-const api = vi.hoisted(() => ({ reports: vi.fn(), report: vi.fn(), reviewReport: vi.fn() }))
-const progress = vi.hoisted(() => ({ notifyProgressChanged: vi.fn(), onDataChange: vi.fn() }))
+const api = vi.hoisted(() => ({
+  reports: vi.fn<typeof adminAiApi.reports>(),
+  report: vi.fn<typeof adminAiApi.report>(),
+  reviewReport: vi.fn<typeof adminAiApi.reviewReport>(),
+}))
 
 vi.mock('@/api/ai', () => ({ adminAiApi: api }))
-vi.mock('@/composables/useProgressRefresh', () => progress)
 
 import AdminAiReportsPage from './AdminAiReportsPage.vue'
 
@@ -40,6 +44,16 @@ const RESOLVED_REPORT: AdminAiResponseReportResponse = {
   reviewerName: 'Admin Lee',
   reviewerNote: 'Thanks, we fixed the explanation.',
   reviewedAt: '2026-10-27T09:00:00Z',
+}
+
+const ANONYMISED_REPORT: AdminAiResponseReportResponse = {
+  ...RESOLVED_REPORT,
+  id: OPEN_REPORT.id,
+  studentDeleted: true,
+  studentName: 'Deleted account',
+  studentEmail: 'deleted-12@deleted.invalid',
+  promptSnapshot: null,
+  description: null,
 }
 
 async function mountPage(path = '/admin/ai') {
@@ -208,6 +222,7 @@ describe('AdminAiReportsPage', () => {
   })
 
   it('resolves a report with the note, reloads the list and refreshes the badges', async () => {
+    const before = progressVersion.value
     api.reviewReport.mockResolvedValue({ ...OPEN_REPORT, status: 'RESOLVED' })
     const wrapper = await mountPage()
 
@@ -217,7 +232,7 @@ describe('AdminAiReportsPage', () => {
 
     expect(api.reviewReport).toHaveBeenCalledWith(7, 'RESOLVED', 'You are right, it is xièxie.')
     expect(api.reports).toHaveBeenCalledTimes(2)
-    expect(progress.notifyProgressChanged).toHaveBeenCalledTimes(1)
+    expect(progressVersion.value).toBe(before + 1)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved. Amira sees your note.')
   })
 
@@ -287,7 +302,11 @@ describe('AdminAiReportsPage', () => {
 
   it('keeps a different saved note from confirming the submitted decision', async () => {
     api.reviewReport.mockRejectedValueOnce({ request: {}, code: 'ERR_NETWORK' })
-    const saved = { ...OPEN_REPORT, status: 'RESOLVED', reviewerNote: 'A different explanation.' }
+    const saved: AdminAiResponseReportResponse = {
+      ...OPEN_REPORT,
+      status: 'RESOLVED',
+      reviewerNote: 'A different explanation.',
+    }
     api.report.mockResolvedValueOnce(saved)
     api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT])).mockResolvedValueOnce(pageOf([saved]))
     const wrapper = await mountPage()
@@ -327,6 +346,7 @@ describe('AdminAiReportsPage', () => {
   })
 
   it('still refreshes the badges when the admin leaves before the decision is saved', async () => {
+    const before = progressVersion.value
     const review = deferred<AdminAiResponseReportResponse>()
     api.reviewReport.mockReturnValue(review.promise)
     const wrapper = await mountPage()
@@ -334,13 +354,16 @@ describe('AdminAiReportsPage', () => {
     await decisionButtons(wrapper)[1]!.trigger('click')
 
     wrapper.unmount()
+    const refresh = vi.fn()
+    withSetup(() => onDataChange(['progress'], refresh))
     review.resolve({ ...OPEN_REPORT, status: 'RESOLVED' })
     await flushPromises()
-
-    expect(progress.notifyProgressChanged).toHaveBeenCalledTimes(1)
+    expect(progressVersion.value).toBe(before + 1)
+    expect(refresh).toHaveBeenCalledOnce()
   })
 
   it('shows the report as the server has it when another admin closed it first', async () => {
+    const before = progressVersion.value
     api.reviewReport.mockRejectedValue({
       response: { status: 400, data: { message: 'This AI report is already closed.' } },
     })
@@ -361,7 +384,7 @@ describe('AdminAiReportsPage', () => {
 
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('This AI report is already closed.')
     expect(api.reports).toHaveBeenCalledTimes(2)
-    expect(progress.notifyProgressChanged).toHaveBeenCalledTimes(1)
+    expect(progressVersion.value).toBe(before + 1)
     const detail = wrapper.get('[data-testid="admin-ai-report-detail"]')
     expect(detail.find('.admin-ai-decision').exists()).toBe(false)
     expect(detail.text()).toContain('Dismissed by Admin Tan')
@@ -487,6 +510,117 @@ describe('AdminAiReportsPage', () => {
     expect(api.report).toHaveBeenCalledExactlyOnceWith(5)
     expect(api.reports).toHaveBeenCalledExactlyOnceWith({ page: 0, size: 10 })
     expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain('Thanks, we fixed the explanation.')
+  })
+
+  it('refreshes a linked report outside the page when a decision arrives from another tab', async () => {
+    api.reports.mockResolvedValue(pageOf([RESOLVED_REPORT]))
+    api.report.mockResolvedValueOnce(OPEN_REPORT).mockResolvedValueOnce({ ...RESOLVED_REPORT, id: OPEN_REPORT.id })
+    const wrapper = await mountPage('/admin/ai?report=7')
+    await wrapper.get('textarea').setValue('My unsent note')
+    receiveProgressChange('progress:reviewed')
+    await flushPromises()
+
+    expect(api.report.mock.calls).toEqual([[7], [7]])
+    expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain(RESOLVED_REPORT.reviewerNote)
+    expect(wrapper.get<HTMLTextAreaElement>('textarea[readonly]').element.value).toBe('My unsent note')
+  })
+
+  it('can retry an off-page refresh without losing a note or reopening the queue', async () => {
+    api.reports.mockResolvedValue(pageOf([RESOLVED_REPORT]))
+    api.report
+      .mockResolvedValueOnce(OPEN_REPORT)
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce(OPEN_REPORT)
+    const wrapper = await mountPage('/admin/ai?report=7')
+    await wrapper.get('textarea').setValue('My note')
+    receiveProgressChange('progress:changed')
+    await flushPromises()
+    await wrapper.get('.data-notice button').trigger('click')
+    await flushPromises()
+    expect(api.report.mock.calls).toEqual([[7], [7], [7]])
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('My note')
+    expect(api.reports).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['decision', 'readback'])(
+    'discards a deleted report after a 404 on %s even if the queue is offline',
+    async (source) => {
+      const wrapper = await mountPage()
+      await wrapper.get('textarea').setValue('A reply to the removed report.')
+      const removed = { response: { status: 404 } }
+      api.reviewReport.mockRejectedValue(source === 'decision' ? removed : { request: {} })
+      api.report.mockRejectedValue(removed)
+      api.reports.mockRejectedValue(new Error('offline'))
+      await decisionButtons(wrapper)[1]!.trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="admin-ai-report-7"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain(RESOLVED_REPORT.reviewerNote)
+      expect(wrapper.find('.admin-ai-decision').exists()).toBe(false)
+      expect(api.reviewReport).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('forgets a removed linked report on a 404, even while retrying', async () => {
+    api.reports.mockResolvedValue(pageOf([RESOLVED_REPORT]))
+    api.report.mockResolvedValueOnce(OPEN_REPORT).mockRejectedValueOnce({ response: { status: 404 } })
+    const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai?report=7')
+    await wrapper.get('textarea').setValue('A reply to a removed report.')
+    receiveProgressChange('progress:removed')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(OPEN_REPORT.studentEmail)
+    expect(wrapper.find('[data-testid="admin-ai-report-detail"]').exists()).toBe(false)
+    api.report.mockReturnValueOnce(new Promise(() => {}))
+    await wrapper.get('.state-panel button').trigger('click')
+    expect(wrapper.text()).not.toContain(OPEN_REPORT.studentEmail)
+    await router.push('/admin/dashboard')
+    expect(router.currentRoute.value.name).toBe('admin-dashboard')
+  })
+
+  it('keeps anonymised data if a decision receipt arrives after the updated queue', async () => {
+    const response = deferred<AdminAiResponseReportResponse>()
+    api.reviewReport.mockReturnValue(response.promise)
+    const wrapper = await mountPage('/admin/ai?report=7')
+    await wrapper.get('textarea').setValue(ANONYMISED_REPORT.reviewerNote!)
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    api.reports.mockResolvedValueOnce(pageOf([ANONYMISED_REPORT])).mockRejectedValue(new Error('offline'))
+    receiveProgressChange('progress:removed')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Removed with the account')
+
+    response.resolve({ ...RESOLVED_REPORT, id: OPEN_REPORT.id })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain(OPEN_REPORT.studentName)
+    expect(wrapper.text()).not.toContain(OPEN_REPORT.studentEmail)
+    expect(wrapper.text()).toContain('Removed with the account')
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved.')
+  })
+
+  it.each(['tab refresh', 'page link'])('forgets a superseded receipt when following a %s', async (next) => {
+    const saved = { ...RESOLVED_REPORT, id: OPEN_REPORT.id }
+    api.reviewReport.mockResolvedValue(saved)
+    const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai?report=7')
+    api.reports.mockResolvedValue(pageOf([ANONYMISED_REPORT]))
+    await wrapper.get('textarea').setValue(saved.reviewerNote!)
+    await decisionButtons(wrapper)[1]!.trigger('click')
+    await flushPromises()
+
+    const detail = wrapper.get('[data-testid="admin-ai-report-detail"]').text()
+    expect(detail).toContain('Removed with the account')
+    expect(detail).not.toContain(OPEN_REPORT.studentEmail)
+    expect(detail).toContain(saved.reviewerNote)
+    expect(wrapper.find('[data-testid="toast"]').text()).not.toContain(OPEN_REPORT.studentName)
+    expect(api.report).not.toHaveBeenCalled()
+
+    // Once the report leaves the queue, the pre-deletion receipt must stay forgotten.
+    api.reports.mockResolvedValue(pageOf([RESOLVED_REPORT]))
+    api.report.mockResolvedValue(ANONYMISED_REPORT)
+    if (next === 'tab refresh') receiveProgressChange('progress:reordered')
+    else await router.push('/admin/ai?page=2&report=7')
+    await flushPromises()
+    const linked = wrapper.get('[data-testid="admin-ai-report-detail"]').text()
+    expect(linked).not.toContain(OPEN_REPORT.studentEmail)
+    expect(linked).toContain('Removed with the account')
+    expect(api.report).toHaveBeenCalledExactlyOnceWith(OPEN_REPORT.id)
   })
 
   it('keeps an unsent note when the selected report is clicked again', async () => {

@@ -1,7 +1,7 @@
 /** Study time, levels and titles of the learning plan, written in the interface language. */
 import type { Translate } from '@/plugins/i18n'
 import type { MandarinLevel, PracticeType } from '@/types/learn'
-import type { LearningPlan, PlanPace, PlanPaceBand, PlanReason, PlanStatus } from '@/types/plan'
+import type { LearningPlan, PlanPace, PlanPaceBand, PlanReason, PlanStatus, PlanStep } from '@/types/plan'
 import { formatList, formatWeekdayLongDate } from '@/utils/format'
 
 import { LEVEL_CODE_KEYS, PACES } from './planLabels'
@@ -34,7 +34,7 @@ export function studyFormula(t: Translate, days: number, pace: PlanPaceBand, sen
   const hours = studyTime(t, safeDays, pace)
   if (sentence) return t('plan.formula.total', { daily: paceDaily(t, pace), hours })
   return t('plan.formula.plain', {
-    days: t('plan.common.days', { count: safeDays }, safeDays),
+    days: t('plan.common.days', { count: safeDays }),
     pace: paceInSentence(t, pace.key),
     hours,
   })
@@ -47,6 +47,13 @@ export function studyFormula(t: Translate, days: number, pace: PlanPaceBand, sen
 export function paceDaily(t: Translate, pace: PlanPaceBand): string {
   const band = PACES[pace.key]
   return band ? t('plan.pace.daily', { pace: t(band.label) }) : ''
+}
+
+/** A saved plan may include units completed or withdrawn since it was built. */
+export function remainingLearnSteps(plan: LearningPlan): PlanStep[] {
+  return plan.steps.filter(
+    (step) => step.kind === 'LEARN_UNIT' && step.status !== 'DONE' && step.status !== 'UNAVAILABLE',
+  )
 }
 
 /** SparkBot's goal title or the learner's own reason, else the reason they picked ("Travel"). */

@@ -1,6 +1,5 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 
 import AppOverlay from '@/components/common/AppOverlay.vue'
 
@@ -32,26 +31,32 @@ describe('useOverlayExit', () => {
     copies().forEach((copy) => copy.remove())
   })
 
-  it.each([
-    ['its open prop turns false', (wrapper: ReturnType<typeof mountOverlay>) => wrapper.setProps({ open: false })],
-    ['its v-if removes it', (wrapper: ReturnType<typeof mountOverlay>) => wrapper.unmount()],
-  ])('fades a lifeless copy out when %s, then removes it', async (_case, close) => {
+  it.each(['close', 'unmount'])('keeps a non-interactive copy only for the fade after %s', async (action) => {
     const wrapper = mountOverlay()
     const field = document.querySelector<HTMLInputElement>('#unit-name')!
     field.value = 'Greetings'
 
-    await close(wrapper)
-    await nextTick()
+    document.querySelector('.overlay-body')!.scrollTop = 90
+    if (action === 'close') await wrapper.setProps({ open: false })
+    else wrapper.unmount()
 
     expect(document.querySelectorAll('[data-testid="rename"], #unit-name, [role="dialog"]')).toHaveLength(0)
     const [copy] = copies()
     expect(copy?.getAttribute('aria-hidden')).toBe('true')
     expect(copy?.inert).toBe(true)
+    expect(copy?.querySelector('.overlay-body')?.scrollTop).toBe(90)
     // What the learner typed stays in view while it fades, under no name a form or a radio group could pick up.
     expect(copy?.querySelector('input')?.value).toBe('Greetings')
     expect(copy?.querySelector('input')?.hasAttribute('name')).toBe(false)
 
     animations.forEach((animation) => animation.onfinish?.())
+    expect(copies()).toHaveLength(0)
+  })
+
+  it('cleans up even when the fade is cancelled', () => {
+    mountOverlay().unmount()
+    expect(copies()).toHaveLength(1)
+    animations.forEach((animation) => animation.oncancel?.())
     expect(copies()).toHaveLength(0)
   })
 

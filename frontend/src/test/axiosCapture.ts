@@ -3,6 +3,8 @@ import { afterEach, expect } from 'vitest'
 
 import { http } from '@/api/http'
 
+import { itemAt } from './itemAt'
+
 const ORIGINAL_ADAPTER = http.defaults.adapter
 
 /** Puts the shared axios adapter back after every test of the calling file (tests replace it to answer requests). */
@@ -21,6 +23,12 @@ interface CapturedRequest {
   timeout?: number
   signal?: InternalAxiosRequestConfig['signal']
   responseType?: InternalAxiosRequestConfig['responseType']
+}
+
+export function capturedForm(calls: readonly CapturedRequest[], index: number): FormData {
+  const { method, url, data } = itemAt(calls, index)
+  if (!(data instanceof FormData)) throw new TypeError(`Expected FormData for ${method} ${url}.`)
+  return data
 }
 
 /** A plain axios response for an adapter to return or throw. */

@@ -65,6 +65,7 @@ onBeforeUnmount(
     // A link only navigates, so nobody else says that its page could not be loaded (buttons use openPage).
     const href = new URL(router.resolve(to.redirectedFrom?.fullPath ?? to.fullPath).href, window.location.origin).href
     if (href !== clickedLink) return
+    clickedLink = undefined
     showToast(
       { text: t('common.openPageError'), tone: 'error' },
       // A fresh document fetches the page again, also after a new version replaced its files.
@@ -73,7 +74,7 @@ onBeforeUnmount(
   }),
 )
 
-const { toast, toastAction, showToast } = useToast()
+const { toast, toastAction, showToast, hideToast } = useToast()
 let clickedLink: string | undefined
 /** What the last two presses were on. A button that is still disabled gets a press, but no click. */
 let pressed: Element | null = null
@@ -129,8 +130,13 @@ watch(locale, () => applyDocumentTitle(route))
 // Initial load stays on the document start so the skip-to-main link remains the first Tab stop.
 onBeforeUnmount(
   router.afterEach(async (to, from, failure) => {
-    if (!failure) initialRouteFailed.value = false
-    if (failure || from === START_LOCATION || to.path === from.path || to.hash) return
+    if (failure) return
+    initialRouteFailed.value = false
+    clickedLink = undefined
+    if (from === START_LOCATION || to.path === from.path) return
+    // A retry for the previous page could take the visitor away from their new work.
+    hideToast()
+    if (to.hash) return
     const tab = document.activeElement?.closest<HTMLAnchorElement>('.route-tabs a[href]')
     const followsTab = tab?.pathname === to.path
     await nextTick()

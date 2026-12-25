@@ -223,20 +223,14 @@ const hasActivities = computed(() => skillRows.value.some((row) => row.available
 const skillsComplete = computed(() => skillRows.value.some((row) => row.skill === weakest.value && row.percent === 100))
 
 const skillRows = computed(() =>
-  (skills.data.value?.skills ?? []).map(({ skill, percent, weeklyChange, total }) => ({
-    skill,
-    available: total !== 0,
-    label: t(SKILLS[skill].label),
-    percent,
-    change:
-      total === 0
-        ? t('progress.unavailable')
-        : percent === 0
-          ? t('progress.noneCompleted')
-          : weeklyChange > 0
-            ? `+${weeklyChange}`
-            : '',
-  })),
+  (skills.data.value?.skills ?? []).map(({ skill, percent, weeklyChange, total }) => {
+    const available = total !== 0
+    let change = ''
+    if (!available) change = t('progress.unavailable')
+    else if (percent === 0) change = t('progress.noneCompleted')
+    else if (weeklyChange > 0) change = `+${weeklyChange}`
+    return { skill, available, label: t(SKILLS[skill].label), percent, change }
+  }),
 )
 
 const badgeKey = ref<BadgeKey | null>(null)

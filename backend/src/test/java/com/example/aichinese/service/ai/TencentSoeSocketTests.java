@@ -95,6 +95,12 @@ class TencentSoeSocketTests {
     }
 
     @Test
+    void acceptsAStringEncodedAggregate() throws Exception {
+        var result = client.assess(URI.create(endpointUrl + "?embedded"), SMALL_PCM, true, 5);
+        assertThat(result.path("SuggestedScore").asInt()).isEqualTo(65);
+    }
+
+    @Test
     void rejectsUnauthorizedHandshake() {
         assertThatThrownBy(() -> client.assess(URI.create(endpointUrl + "?unauthorized"), SMALL_PCM, true, 5))
                 .isInstanceOf(ExecutionException.class)
@@ -197,6 +203,8 @@ class TencentSoeSocketTests {
                         "{\"code\":0,\"final\":1,\"result\":{\"SuggestedScore\":42,\"SuggestedScore\":99}}");
                 case "trailing_frame" -> session.getBasicRemote().sendText(
                         "{\"code\":0,\"final\":1,\"result\":{\"SuggestedScore\":42}} {\"code\":4007}");
+                case "embedded" -> session.getBasicRemote().sendText(
+                        "{\"code\":0,\"final\":1,\"result\":\"{\\\"SuggestedScore\\\":65}\"}");
                 case "duplicate_embedded_score" -> session.getBasicRemote().sendText(
                         "{\"code\":0,\"final\":1,\"result\":\"{\\\"SuggestedScore\\\":42,\\\"SuggestedScore\\\":99}\"}");
                 case "missing_code" -> session.getBasicRemote().sendText("{\"final\":1}");

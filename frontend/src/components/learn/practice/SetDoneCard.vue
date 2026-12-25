@@ -156,7 +156,7 @@ const subtitle = computed(() => {
   if (revisionItemsAdded.value === 0 && props.tally?.unsure) return ''
   return revisionItemsAdded.value === 0
     ? t('practice.noNewRevisionItems')
-    : t('practice.revisionItemsSaved', { count: revisionItemsAdded.value }, revisionItemsAdded.value)
+    : t('practice.revisionItemsSaved', revisionItemsAdded.value)
 })
 
 /** Why the run earned nothing: the set's XP was earned before, or comes with every item right (once only). */

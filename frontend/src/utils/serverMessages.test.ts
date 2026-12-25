@@ -344,7 +344,7 @@ const SAMPLE_VALUE = 'Mei Ling 美玲 (Year 1)'
 /** The reason in the admins' "AI report needs review" message: the report's category, words in lower case. */
 const REASON_HOLE = /\.getReasonCategory\(\)\.name\(\)\.replace\(_, \)\.toLowerCase\(Locale\.ROOT\)$/
 
-let notificationScan: { texts: NotificationText[]; reasons: string[]; activities: string[] } | null = null
+let notificationScan: { texts: NotificationText[]; reasons: string[]; setLabels: string[] } | null = null
 
 function enumLabels(name: string, separator: string) {
   const { tokens } = scanBackend().extractor.files.find(({ path }) => path.endsWith(`entity/enums/${name}.java`))!
@@ -363,13 +363,13 @@ function scanNotifications() {
   return (notificationScan ??= {
     texts: scanBackend().extractor.notificationTexts(),
     reasons: enumLabels('AiResponseReportReason', ' '),
-    activities: enumLabels('PracticeType', ' & '),
+    setLabels: enumLabels('PracticeType', ' & ').map((activity) => `${activity} set`),
   })
 }
 
 function holeValues(hole: string): string[] {
   if (hole.includes('getReasonCategory()')) return scanNotifications().reasons
-  if (hole === 'activity.replace("_"," & ")') return scanNotifications().activities
+  if (hole.endsWith('.setLabel()')) return scanNotifications().setLabels
   return [SAMPLE_VALUE]
 }
 
@@ -429,18 +429,14 @@ describe.runIf(hasBackendSources)('every notification title and message is trans
     expect(wordless).toEqual([])
   })
 
-  it('uses the enum names the backend lowercases for practice notifications', () => {
-    const { tokens } = scanBackend().extractor.files.find(({ path }) => path.endsWith('/LearnerNotifications.java'))!
-    expect(tokens.map((token) => token.value).join('')).toContain(
-      'Stringactivity=type.name().toLowerCase(Locale.ROOT);',
-    )
-    expect(scanNotifications().activities).toEqual([
-      'flashcards',
-      'listening',
-      'tracing',
-      'drag & drop',
-      'matching',
-      'typing',
+  it('expands the practice set labels checked by NotificationServiceTests', () => {
+    expect(scanNotifications().setLabels).toEqual([
+      'flashcards set',
+      'listening set',
+      'tracing set',
+      'drag & drop set',
+      'matching set',
+      'typing set',
     ])
   })
 

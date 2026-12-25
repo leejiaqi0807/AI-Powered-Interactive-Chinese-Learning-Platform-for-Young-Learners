@@ -2,7 +2,7 @@ import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
-import { expect, registerStudent, signIn, signOut, test } from './support'
+import { expect, registerStudent, requireFixture, signIn, signOut, test } from './support'
 
 const course = 'Mandarin at the weekend market'
 const words = [
@@ -12,15 +12,16 @@ const words = [
   ['鱼', 'yú', 'fish'],
 ] as const
 
-async function fillWord(row: Locator, index: number) {
-  const word = words[index]!
+async function fillWord(row: Locator, word: (typeof words)[number]) {
   for (const [column, value] of word.entries()) await row.locator('input').nth(column).fill(value)
 }
 
 async function addLesson(page: Page, index: number) {
-  const word = words[index]!
-  const other = (index + 1) % words.length
-  const title = 'Buying ' + word[2]
+  const word = requireFixture(words[index], 'lesson word')
+  const other = requireFixture(words[(index + 1) % words.length], 'paired word')
+  const [hanzi, pinyin, meaning] = word
+  const [otherHanzi, otherPinyin, otherMeaning] = other
+  const title = 'Buying ' + meaning
   await page
     .getByTestId('class-unit')
     .nth(Math.floor(index / 2))
@@ -32,7 +33,7 @@ async function addLesson(page: Page, index: number) {
   await expect(page.locator('#lesson-title')).toHaveValue(title)
   const phrase = page.locator('.lesson-phrases [data-row-item]')
   await page.locator('section[aria-labelledby="lesson-phrases-title"] .section-header button').click()
-  await fillWord(phrase.first(), index)
+  await fillWord(phrase.first(), word)
   await page.getByTestId('save-draft').click()
   await expect(page.locator('#lesson-video-file')).toBeEnabled()
   await expect(page.getByTestId('save-draft')).toBeDisabled()
@@ -40,11 +41,12 @@ async function addLesson(page: Page, index: number) {
   await expect(page.locator('.lesson-video-file')).toContainText('Playback')
   await page.getByRole('link', { name: /^Activities/ }).click()
   const drawer = page.getByTestId('activity-drawer')
-  for (let slot = 1; slot <= 3; slot++) {
+  for (const [position, activity] of ['Review', 'Trace', 'Match'].entries()) {
+    const slot = position + 1
     const add = page.getByTestId('add-activity-' + slot)
     await add.click()
     const rows = drawer.locator('[data-row-item]')
-    if (!index && slot === 1) {
+    if (index === 0 && slot === 1) {
       await drawer.getByRole('button', { name: 'Cancel' }).click()
       await expect(drawer).toBeHidden()
       await add.click()
@@ -53,26 +55,27 @@ async function addLesson(page: Page, index: number) {
       await rows.last().locator('[data-row-remove]').click()
       await expect(rows).toHaveCount(1)
     }
-    await drawer.getByTestId('activity-title').fill(['Review ', 'Trace ', 'Match '][slot - 1] + word[2])
-    await fillWord(rows.first(), index)
-    if (slot === 3) await fillWord(rows.nth(1), other)
+    await drawer.getByTestId('activity-title').fill(activity + ' ' + meaning)
+    await fillWord(rows.first(), word)
+    if (activity === 'Match') await fillWord(rows.nth(1), other)
     await drawer.getByRole('button', { name: 'Save activity' }).click()
     await expect(drawer).toBeHidden()
   }
   await page.getByRole('link', { name: /^Quiz/ }).click()
   const prompts = [
-    [word[0] + ' means ' + word[2] + '.', true],
-    [word[0] + ' is pronounced ' + words[other]![1] + '.', false],
-    [words[other]![0] + ' means ' + word[2] + '.', false],
-    [word[1] + ' is the reading of ' + word[0] + '.', true],
-    [words[other]![0] + ' means ' + words[other]![2] + '.', true],
+    [`${hanzi} means ${meaning}.`, true],
+    [`${hanzi} is pronounced ${otherPinyin}.`, false],
+    [`${otherHanzi} means ${meaning}.`, false],
+    [`${pinyin} is the reading of ${hanzi}.`, true],
+    [`${otherHanzi} means ${otherMeaning}.`, true],
   ] as const
+  const explanation = word.join(' · ') + ' / ' + other.join(' · ')
   const editor = page.getByRole('dialog')
   for (const [i, [prompt, correct]] of prompts.entries()) {
     await page.getByTestId(i === 0 ? 'add-first-question' : 'add-question').click()
     await editor.locator('select').selectOption('TRUE_FALSE')
     await editor.locator('textarea[id$="-text"]').fill(prompt)
-    await editor.locator('textarea[id$="-explanation"]').fill(word.join(' · ') + ' / ' + words[other]!.join(' · '))
+    await editor.locator('textarea[id$="-explanation"]').fill(explanation)
     await editor
       .getByRole('radio')
       .nth(correct ? 0 : 1)
@@ -80,7 +83,7 @@ async function addLesson(page: Page, index: number) {
     await page.getByTestId('question-save').click()
     await expect(page.getByTestId('quiz-question')).toHaveCount(i + 1)
   }
-  if (!index) {
+  if (index === 0) {
     const hints = page.getByTestId('quiz-hints')
     const original = await hints.isChecked()
     await hints.click()
@@ -118,7 +121,7 @@ test('a new two-unit class stays private until four lessons and class publicatio
     await dialog.getByTestId('unit-dialog-confirm').click()
     await expect(page.getByTestId('class-unit')).toHaveCount(index + 1)
   }
-  for (let i = 0; i < 4; i++) {
+  for (const i of words.keys()) {
     await expect(publish).toBeDisabled()
     await addLesson(page, i)
   }

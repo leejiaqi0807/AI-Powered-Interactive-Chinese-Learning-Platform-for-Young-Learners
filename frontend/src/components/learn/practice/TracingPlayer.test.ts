@@ -2,8 +2,10 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { hintApi as learnHintApi, practiceApi } from '@/api/learn'
+import { onDataChange } from '@/composables/useProgressRefresh'
 import { setLocale } from '@/plugins/i18n'
-import { buttonNamed, deferred, mountPlayer } from '@/test/helpers'
+import { buttonNamed, deferred, mountPlayer, withSetup } from '@/test/helpers'
 import { flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { PracticeResult, PracticeSet } from '@/types/learn'
 
@@ -16,8 +18,11 @@ const tracingSet: PracticeSet = {
   strokeCount: 2,
 }
 
-const api = vi.hoisted(() => ({ complete: vi.fn(), hint: vi.fn() }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
+const api = vi.hoisted(() => ({
+  complete: vi.fn<typeof practiceApi.complete>(),
+  hint: vi.fn<typeof practiceApi.hint>(),
+}))
+const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
 
 vi.mock('@/api/learn', () => ({ practiceApi: api, hintApi }))
 
@@ -128,6 +133,24 @@ describe('TracingPlayer', () => {
     const whole = await mountPlayer(TracingPlayer, { ...word, characterStrokes: null })
     expect(whole.get('[data-testid="stroke-count"]').text()).toBe('0 of 8 strokes')
   })
+
+  it.each(['confirmed', 'lost', 'refused'])(
+    'refreshes answer insights after leaving during a hint request (%s)',
+    async (reply) => {
+      hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
+      const pending = deferred<ReturnType<typeof hintStep>>()
+      api.hint.mockReturnValue(pending.promise)
+      const wrapper = await mountPlayer(TracingPlayer, tracingSet)
+      await wrapper.get('[data-testid="hint-show"]').trigger('click')
+      wrapper.unmount()
+      const reload = vi.fn()
+      withSetup(() => onDataChange(['answers'], reload))
+      if (reply === 'confirmed') pending.resolve(hintStep())
+      else pending.reject(reply === 'lost' ? { request: {} } : { response: { status: 403 } })
+      await flushPromises()
+      expect(reload).toHaveBeenCalledTimes(reply === 'refused' ? 0 : 1)
+    },
+  )
 
   it('hides the model on INDEPENDENT sets until a hint is opened, and recovers from complete failure', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))

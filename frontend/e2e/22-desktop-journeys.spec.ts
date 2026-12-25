@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { E2E_ACCOUNTS } from './accounts'
 import { useLocalSpeech } from './localSpeech'
-import { expect, signIn, test } from './support'
+import { expect, requiredAttribute, signIn, test } from './support'
 
 test.use({ actionTimeout: 12000 })
 test('a visitor can stop and explore the postcard, listen to the greeting and return to all class themes', async ({
@@ -44,16 +44,16 @@ test('terms and privacy index links reach the selected section and survive reloa
     expect(count).toBeGreaterThan(2)
     for (let i = 0; i < count; i++) {
       const link = links.nth(i)
-      const fragment = await link.getAttribute('href')
+      const fragment = await requiredAttribute(link, 'href')
       expect(fragment).toMatch(/^#.+/)
       await link.click()
       await expect(page).toHaveURL(path + fragment)
-      await expect(page.locator(fragment!)).toBeInViewport()
+      await expect(page.locator(fragment)).toBeInViewport()
       await expect(link).toHaveAttribute('aria-current', 'location')
     }
-    const last = await links.last().getAttribute('href')
+    const last = await requiredAttribute(links.last(), 'href')
     await page.reload()
-    await expect(page.locator(last!)).toBeInViewport()
+    await expect(page.locator(last)).toBeInViewport()
   }
 })
 

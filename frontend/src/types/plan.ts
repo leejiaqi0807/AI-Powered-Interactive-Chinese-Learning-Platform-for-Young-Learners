@@ -3,7 +3,7 @@
  * Home / Progress and the e-mail confirmation of a new account.
  * Texts SparkBot wrote are null in a rule-based plan; the pages write them from the goals instead.
  */
-import type { AppLanguage } from '@/types/api'
+import type { AppLanguage } from './api'
 import type {
   LessonKind,
   LevelCheckAnswer,
@@ -12,7 +12,7 @@ import type {
   PracticeType,
   StopState,
   TodaySummary,
-} from '@/types/learn'
+} from './learn'
 
 export type PlanReason = 'TRAVEL' | 'WORK' | 'STUDY' | 'EVERYDAY' | 'JUST_FOR_ME' | 'OTHER'
 export type PlanGoal =

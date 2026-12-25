@@ -2,6 +2,7 @@ package com.example.aichinese.service.plan;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
@@ -37,10 +38,15 @@ public class PlanCatalogue {
 
     @Transactional(readOnly = true)
     public Catalogue forNewPlan(StudentProfile student) {
-        var byUnit = lessons.findPlanLessons(student.getId(), LearnLessonKind.COUNTED_AS_LESSONS).stream()
-                .collect(Collectors.groupingBy(PlanLesson::unitId, LinkedHashMap::new, Collectors.toList()));
-        var units = byUnit.values().stream().map(PlanCatalogue::unit).toList();
-        return new Catalogue(units, classes.findPlanClasses(student.getId()));
+        Long studentId = student.getId();
+        return new Catalogue(List.copyOf(publishedUnits(studentId).values()), classes.findPlanClasses(studentId));
+    }
+
+    /** Keyed by unit id in path order. A draft keeps its own list even when the catalogue grows. */
+    Map<Long, Unit> publishedUnits(Long studentId) {
+        return lessons.findPlanLessons(studentId, LearnLessonKind.COUNTED_AS_LESSONS).stream()
+                .collect(Collectors.groupingBy(PlanLesson::unitId, LinkedHashMap::new,
+                        Collectors.collectingAndThen(Collectors.toList(), PlanCatalogue::unit)));
     }
 
     private static Unit unit(List<PlanLesson> rows) {

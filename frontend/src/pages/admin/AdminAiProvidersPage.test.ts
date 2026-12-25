@@ -1,6 +1,8 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminAiApi } from '@/api/ai'
+import { setAccessToken } from '@/api/http'
 import { progressVersion } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
 import { deferred } from '@/test/helpers'
@@ -15,10 +17,10 @@ import {
 import { formatDateTime } from '@/utils/format'
 
 const api = vi.hoisted(() => ({
-  providers: vi.fn(),
-  saveProvider: vi.fn(),
-  applyProviderToAll: vi.fn(),
-  testProvider: vi.fn(),
+  providers: vi.fn<typeof adminAiApi.providers>(),
+  saveProvider: vi.fn<typeof adminAiApi.saveProvider>(),
+  applyProviderToAll: vi.fn<typeof adminAiApi.applyProviderToAll>(),
+  testProvider: vi.fn<typeof adminAiApi.testProvider>(),
 }))
 
 vi.mock('@/api/ai', () => ({ adminAiApi: api }))
@@ -745,6 +747,54 @@ describe('AdminAiProvidersPage', () => {
     expect(router.currentRoute.value.name).toBe('admin-ai-settings')
   })
 
+  it.each([true, false])('waits for a confirmed copy before leaving the providers page (saved: %s)', async (saved) => {
+    api.providers.mockResolvedValue(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
+    const change = deferred<AdminAiProviders>()
+    api.applyProviderToAll.mockReturnValueOnce(change.promise)
+    const { wrapper, router } = await mountPage()
+    await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-apply-all"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+
+    const before = progressVersion.value
+    const navigation = router.push('/admin/ai/settings')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-ai-providers')
+    if (saved) change.resolve(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
+    else change.reject(new Error('Lost response'))
+    await navigation
+    expect(router.currentRoute.value.name).toBe(saved ? 'admin-ai-settings' : 'admin-ai-providers')
+    expect(progressVersion.value).toBe(before + 1)
+    if (!saved) expect(wrapper.get('[data-testid="confirm-dialog"] [role="alert"]').text()).toBeTruthy()
+  })
+
+  it.each([
+    ['saved', false, 1],
+    ['unknown', false, 1],
+    ['refused', false, 0],
+    ['saved', true, 0],
+  ] as const)(
+    'refreshes the sidebar for the original session after a late card save (%s, switched: %s)',
+    async (outcome, switched, changes) => {
+      const pending = deferred<AdminAiProviders>()
+      api.saveProvider.mockReturnValueOnce(pending.promise)
+      const { wrapper } = await mountPage()
+      const form = card(wrapper, 'CHAT_TUTOR')
+      await form.get('[data-testid="ai-provider-source-OFF"]').setValue(true)
+      await form.trigger('submit')
+      wrapper.unmount()
+      if (switched) setAccessToken('another-session')
+      try {
+        const before = progressVersion.value
+        if (outcome === 'saved') pending.resolve(providers({ CHAT_TUTOR: savedOff(1) }))
+        else pending.reject(outcome === 'unknown' ? new Error('Lost response') : { response: { status: 400 } })
+        await flushPromises()
+        expect(progressVersion.value).toBe(before + changes)
+      } finally {
+        if (switched) setAccessToken(null)
+      }
+    },
+  )
+
   it('waits for every submitted card before leaving when the last save finishes first', async () => {
     const first = deferred<AdminAiProviders>()
     const last = deferred<AdminAiProviders>()
@@ -1078,17 +1128,22 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
   })
 
   it('asks for a key the server can no longer read, for the API key and the SecretKey', async () => {
-    const unreadable = { available: false, provider: 'deepseek', model: 'deepseek-chat', problem: 'KEY_UNREADABLE' }
+    const unreadable: AdminAiFeatureConfig['status'] = {
+      available: false,
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      problem: 'KEY_UNREADABLE',
+    }
     api.providers.mockResolvedValue(
       providers({
-        CHAT_TUTOR: { ...CUSTOM_CHAT, secretUnreadable: true, status: unreadable } as Partial<AdminAiFeatureConfig>,
+        CHAT_TUTOR: { ...CUSTOM_CHAT, secretUnreadable: true, status: unreadable },
         // Switched off, its status says nothing about the key.
         QUIZ_GENERATOR: {
           ...CUSTOM_CHAT,
           source: 'OFF',
           secretUnreadable: true,
           status: { available: false, provider: null, model: null, problem: 'OFF' },
-        } as Partial<AdminAiFeatureConfig>,
+        },
         PRONUNCIATION_CHECK: {
           source: 'CUSTOM',
           revision: 1,

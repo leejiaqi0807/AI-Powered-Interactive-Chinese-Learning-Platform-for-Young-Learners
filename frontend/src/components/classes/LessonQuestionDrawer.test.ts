@@ -2,6 +2,7 @@ import { DOMWrapper, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
+import { buttonNamed } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { editorQuestion } from '@/test/lessonEditorFixtures'
 import type { EditorQuestion } from '@/types/adminClasses'
@@ -45,6 +46,19 @@ describe('LessonQuestionDrawer', () => {
     expect(wrapper.get('.lesson-answer-row.is-head').text()).toBe('AnswerRight or wrongFeedback')
     expect(wrapper.findAll('[data-testid="answer-row"]')).toHaveLength(4)
     expect(wrapper.findAll('label').map((label) => label.text())).toContain('Hint (optional)')
+  })
+
+  it('keeps focus on Add until the last answer replaces it, then focuses the new answer', async () => {
+    const instance = mount(LessonQuestionDrawer, { props: { question: null, busy: false, error: null } })
+    const panel = new DOMWrapper(document.body)
+    await instance.vm.$nextTick()
+    const add = buttonNamed(panel, 'Add answer')
+    add.element.focus()
+    await add.trigger('click')
+    expect(document.activeElement).toBe(add.element)
+    await add.trigger('click')
+    expect(add.element.isConnected).toBe(false)
+    expect(document.activeElement).toBe(panel.get('textarea[aria-label="Answer 6"]').element)
   })
 
   it('says which word orders of a sentence count as right', async () => {
@@ -178,6 +192,20 @@ describe('LessonQuestionDrawer', () => {
     expect(duplicate.attributes('aria-invalid')).toBeUndefined()
     await wrapper.get('form').trigger('submit')
     expect(instance.emitted('save')).toHaveLength(1)
+  })
+
+  it('requires visible question and answer text before sending a typed question', async () => {
+    const wrapper = mountDrawer(question('', { type: 'FILL_BLANK', correctAnswerText: '对', options: [] }))
+    const save = () => wrapper.get('[data-testid="question-save"]')
+    await wrapper.get('textarea').setValue('\u200B　\u2060')
+    expect(save().attributes('disabled')).toBeDefined()
+    await wrapper.get('textarea').setValue('Which one?')
+    await wrapper.get('input[id$="-answer"]').setValue('\u200B　\u2060')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('save')).toBeUndefined()
+    await wrapper.get('input[id$="-answer"]').setValue('  nǐ hǎo  ')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject({ correctAnswerText: 'nǐ hǎo' })
   })
 
   it('shows the hint a question carries, so it can follow a change of the question or go', async () => {

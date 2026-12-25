@@ -1,6 +1,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 
 import type { IconName } from '@/components/common/IconGlyph.vue'
+import { PRACTICE_TYPES, type PracticeType } from '@/types/learn'
 import { queryOption } from '@/utils/routeQuery'
 
 interface PracticeActivityMeta {
@@ -9,7 +10,7 @@ interface PracticeActivityMeta {
   readonly unitKey: string
 }
 
-/** Practice activities in tab and library order. The same slugs identify them in the API and the router. */
+/** The same slugs identify practice activities in the API and the router. */
 export const PRACTICE_ACTIVITIES = {
   FLASHCARDS: { slug: 'flashcards', icon: 'copy', unitKey: 'practice.unitCards' },
   LISTENING: { slug: 'listening', icon: 'listening', unitKey: 'common.questionCount' },
@@ -17,10 +18,9 @@ export const PRACTICE_ACTIVITIES = {
   DRAG_DROP: { slug: 'drag-drop', icon: 'puzzle', unitKey: 'practice.unitSentences' },
   MATCHING: { slug: 'matching', icon: 'link', unitKey: 'practice.unitPairs' },
   TYPING: { slug: 'typing', icon: 'language', unitKey: 'practice.unitWords' },
-} as const satisfies Record<string, PracticeActivityMeta>
+} as const satisfies Record<PracticeType, PracticeActivityMeta>
 
-export type PracticeType = keyof typeof PRACTICE_ACTIVITIES
-export const PRACTICE_TYPES = Object.keys(PRACTICE_ACTIVITIES) as readonly PracticeType[]
+export { PRACTICE_TYPES, type PracticeType }
 
 /** Only flashcards award XP for a first run with items still to learn. */
 export function practiceXpClaimed(type: PracticeType, set: { done: boolean; started: boolean }): boolean {

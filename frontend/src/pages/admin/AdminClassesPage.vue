@@ -209,7 +209,6 @@ import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-rout
 import { adminClassesApi } from '@/api/adminClasses'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { getAuthSessionVersion } from '@/api/http'
-import { reloadContentCounts } from '@/components/admin/adminContentCounts'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import { useAdminContentList } from '@/components/admin/useAdminContentList'
@@ -249,6 +248,7 @@ const isUnmounted = useIsUnmounted()
 // The list, kept in the address (q, type, status and page) so that Back from a class or a reload keeps it.
 const {
   resource,
+  reloadAfterCreation,
   items,
   displayedPage,
   totalPages,
@@ -327,7 +327,7 @@ let unconfirmed = false
 function closeNewClass(): void {
   const close = () => {
     newClassOpen.value = false
-    if (unconfirmed) void resource.reload()
+    if (unconfirmed) void reloadAfterCreation()
   }
   if (newClassDirty.value) askToLeave(close)
   else close()
@@ -357,8 +357,11 @@ async function createClass(): Promise<void> {
   try {
     created = await submission.send(payload, (id) => adminClassesApi.create(payload, id))
   } catch (reason) {
-    if (!isUnmounted() && sameSession()) {
-      if (isWriteOutcomeUnknown(reason)) unconfirmed = true
+    if (!sameSession()) return
+    if (isWriteOutcomeUnknown(reason)) unconfirmed = true
+    if (isUnmounted()) {
+      if (unconfirmed) void reloadAfterCreation()
+    } else {
       createFailure.value = { reason, fallback: () => t('adminClasses.newClass.error') }
     }
     return
@@ -367,14 +370,13 @@ async function createClass(): Promise<void> {
   }
   if (!sameSession()) return
   if (isUnmounted()) {
-    void reloadContentCounts({ only: 'classes' })
+    void reloadAfterCreation()
     return
   }
   newClassOpen.value = false
   const failed = await router.push(classRoute(created.id)).catch(() => true)
   if (!failed || isUnmounted() || !sameSession()) return
   unopenedClass.value = { id: created.id, title: created.title }
-  if (filtered.value) void reloadContentCounts({ only: 'classes' })
-  await resource.reload()
+  await reloadAfterCreation()
 }
 </script>

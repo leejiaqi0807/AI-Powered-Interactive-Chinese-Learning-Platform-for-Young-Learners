@@ -2,21 +2,24 @@ import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { receiveProgressChange } from '@/composables/useProgressRefresh'
+import type { studentClassesApi, videoBlob } from '@/api/classes'
+import type { supportApi } from '@/api/ops'
+import { onDataChange, receiveProgressChange } from '@/composables/useProgressRefresh'
 import { setLocale } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
-import { apiStatusError, deferred } from '@/test/helpers'
+import { apiStatusError, deferred, withSetup } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 import type { StudentLesson } from '@/types/classes'
+import { storageKeys } from '@/utils/storage'
 
 const api = vi.hoisted(() => ({
-  lesson: vi.fn(),
-  quizHistory: vi.fn(),
-  markVideoWatched: vi.fn(),
-  videoBlob: vi.fn(),
+  lesson: vi.fn<typeof studentClassesApi.lesson>(),
+  quizHistory: vi.fn<typeof studentClassesApi.quizHistory>(),
+  markVideoWatched: vi.fn<typeof studentClassesApi.markVideoWatched>(),
+  videoBlob: vi.fn<typeof videoBlob>(),
 }))
-const support = vi.hoisted(() => ({ create: vi.fn() }))
+const support = vi.hoisted(() => ({ create: vi.fn<typeof supportApi.create>() }))
 
 vi.mock('@/api/classes', () => ({
   studentClassesApi: { lesson: api.lesson, markVideoWatched: api.markVideoWatched, quizHistory: api.quizHistory },
@@ -103,7 +106,7 @@ describe('StudentClassLessonPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     Object.values(api).forEach((fn) => fn.mockReset())
-    support.create.mockReset()
+    support.create.mockReset().mockResolvedValue({ number: 13, email: 'learner@example.test' })
     api.lesson.mockResolvedValue(lesson())
     api.markVideoWatched.mockResolvedValue(undefined)
     vi.stubGlobal(
@@ -377,6 +380,27 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.find('[data-testid="video-play"]').exists()).toBe(true)
   })
 
+  it('uses the recording’s measured duration and seeks without reporting a completion', async () => {
+    api.videoBlob.mockResolvedValue(new Blob(['video']))
+    const { wrapper } = await mountLesson()
+    await wrapper.get('[data-testid="video-play"]').trigger('click')
+    await flushPromises()
+    const video = wrapper.get<HTMLVideoElement>('video')
+    const seek = wrapper.get<HTMLInputElement>('.lesson-video-seek')
+    expect(seek.element.max).toBe('375')
+    vi.spyOn(video.element, 'duration', 'get').mockReturnValue(181.6)
+    await video.trigger('loadedmetadata')
+    expect(seek.element.max).toBe('182')
+
+    video.element.currentTime = 43.5
+    await video.trigger('timeupdate')
+    expect(seek.attributes('aria-valuetext')).toBe('0:43 / 3:02')
+    await seek.setValue('95')
+    expect(video.element.currentTime).toBe(95)
+    expect(seek.attributes('aria-valuetext')).toBe('1:35 / 3:02')
+    expect(api.markVideoWatched).not.toHaveBeenCalled()
+  })
+
   it('ignores queued media events from a recording after closing and reopening it', async () => {
     api.videoBlob.mockResolvedValue(new Blob(['video']))
     const { wrapper } = await mountLesson()
@@ -494,6 +518,26 @@ describe('StudentClassLessonPage', () => {
       expect(row.get('button').text()).toBe('Watched')
       expect(row.get('button').element.disabled).toBe(true)
       expect(wrapper.get('.class-page-header .page-title-copy p').text()).toBe('In progress · 0 of 4 steps')
+    },
+  )
+
+  it.each(['confirmed', 'lost'])(
+    'refreshes a reopened lesson when the previous visit finishes marking its video (%s response)',
+    async (response) => {
+      const saving = deferred<void>()
+      api.lesson.mockResolvedValue(lesson({ video: externalVideo }))
+      api.markVideoWatched.mockReturnValueOnce(saving.promise)
+      const first = await requestVideoCompletion()
+      first.unmount()
+      const { wrapper } = await mountLesson()
+      expect(wrapper.get('.lesson-video-row button').text()).toBe('Mark as watched')
+
+      api.lesson.mockResolvedValue(lesson({ video: { ...externalVideo, watched: true } }))
+      if (response === 'confirmed') saving.resolve()
+      else saving.reject(new Error('Response lost'))
+      await flushPromises()
+      expect(wrapper.get('.lesson-video-row button').text()).toBe('Watched')
+      expect(api.markVideoWatched).toHaveBeenCalledOnce()
     },
   )
 
@@ -627,7 +671,8 @@ describe('StudentClassLessonPage', () => {
     expect(api.videoBlob).toHaveBeenCalledTimes(2)
     // It plays once it is all here, so the line says how far that is.
     expect(wrapper.get('.lesson-video-message').text()).toBe('Loading the video…')
-    api.videoBlob.mock.calls[1]![2](35)
+    const [, , onProgress] = itemAt(api.videoBlob.mock.calls, 1)
+    onProgress?.(35)
     await flushPromises()
     expect(wrapper.get('.lesson-video-message').text()).toMatch(/^Loading the video…\s*35%$/)
     retried.resolve(new Blob(['video']))
@@ -723,7 +768,6 @@ describe('StudentClassLessonPage', () => {
   })
 
   it('reports a video that does not load to the team, the topic and message filled in', async () => {
-    support.create.mockResolvedValue({})
     const wrapper = await openVideoReport()
     const dialog = wrapper.get('[data-testid="report-problem"]')
     expect(dialog.get('h2').text()).toBe('Contact support')
@@ -735,7 +779,7 @@ describe('StudentClassLessonPage', () => {
     await dialog.get('form').trigger('submit')
     await flushPromises()
 
-    const sent = support.create.mock.lastCall?.[0]
+    const sent = itemAt(support.create.mock.calls, 0)[0]
     expect(sent).toMatchObject({ topic: 'CLASSES', subject: 'Lesson video won’t play' })
     expect(sent.message).toMatch(
       /^It stops after 10 seconds\.\n\nLesson: Meeting Classmates · Mandarin for Campus Life\n/,
@@ -743,7 +787,25 @@ describe('StudentClassLessonPage', () => {
     expect(sent.message).toContain('Browser: ')
     expect(wrapper.find('[data-testid="report-problem"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Message sent. Track it in Support.')
+    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^support:/)
   })
+
+  it.each([true, false])(
+    'refreshes Support after a late video report that may have succeeded (%s)',
+    async (unknown) => {
+      const pending = deferred<never>()
+      support.create.mockReturnValueOnce(pending.promise)
+      const wrapper = await openVideoReport()
+      await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
+      wrapper.unmount()
+
+      const inbox = vi.fn()
+      withSetup(() => onDataChange(['support'], inbox))
+      pending.reject(unknown ? new Error('Lost receipt') : { response: { status: 422 } })
+      await flushPromises()
+      expect(inbox).toHaveBeenCalledTimes(unknown ? 1 : 0)
+    },
+  )
 
   it('attaches the lesson path without query parameters or fragments to a video ticket', async () => {
     const previous = window.location.href
@@ -752,7 +814,7 @@ describe('StudentClassLessonPage', () => {
       const wrapper = await openVideoReport()
       await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
       await flushPromises()
-      const sent = support.create.mock.lastCall?.[0].message
+      const sent = itemAt(support.create.mock.calls, 0)[0].message
       expect(sent).toContain('Page: /student/classes/1/lessons/1\n')
       expect(sent).not.toContain('private')
     } finally {
@@ -769,7 +831,7 @@ describe('StudentClassLessonPage', () => {
     await field.setValue(description)
     await dialog.get('form').trigger('submit')
 
-    const sent = support.create.mock.lastCall?.[0].message
+    const sent = itemAt(support.create.mock.calls, 0)[0].message
     expect(sent.length).toBe(4000)
     expect(sent.split('\n')).toEqual([
       ...description.split('\n'),
@@ -781,7 +843,7 @@ describe('StudentClassLessonPage', () => {
   })
 
   it('keeps the message and says why when sending the report fails, and needs a message to send', async () => {
-    support.create.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce({})
+    support.create.mockRejectedValueOnce({ request: {} })
     const wrapper = await openVideoReport()
 
     const message = wrapper.get<HTMLTextAreaElement>('[data-testid="report-problem-message"]')
@@ -885,12 +947,12 @@ describe('StudentClassLessonPage', () => {
     api.videoBlob.mockReturnValueOnce(oldVideo.promise)
     const { wrapper, router } = await mountLesson()
     await wrapper.get('[data-testid="video-play"]').trigger('click')
-    const oldSignal = api.videoBlob.mock.lastCall?.[1] as AbortSignal
+    const oldSignal = api.videoBlob.mock.lastCall?.[1]
 
     await router.push('/student/classes/1/lessons/2')
     await flushPromises()
     expect(api.lesson).toHaveBeenLastCalledWith(2)
-    expect(oldSignal.aborted).toBe(true)
+    expect(oldSignal?.aborted).toBe(true)
 
     oldVideo.resolve(new Blob(['old']))
     await flushPromises()

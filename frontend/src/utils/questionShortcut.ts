@@ -21,9 +21,8 @@ export function isPlainKey(event: KeyboardEvent): boolean {
 /** Keyboard shortcuts shared by question players. Number keys select a zero-based option and Enter checks or advances. */
 export function questionShortcut(event: KeyboardEvent): number | 'enter' | null {
   if (event.repeat || !isPlainKey(event)) return null
-  const shortcut: number | 'enter' | null =
-    event.key === 'Enter' ? 'enter' : /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : null
-  if (shortcut === null) return null
+  const { key } = event
+  if (key !== 'Enter' && !/^[1-9]$/.test(key)) return null
   const target = event.target instanceof Element ? event.target : null
   const doc = target?.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
   if (doc?.querySelector('[aria-modal="true"], dialog[open]')) return null
@@ -34,15 +33,12 @@ export function questionShortcut(event: KeyboardEvent): number | 'enter' | null 
   ) {
     return null
   }
-  if (shortcut === 'enter') {
-    const control = target?.closest(
-      'button, a, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="switch"]',
-    )
-    return control && !control.matches('.option-row[aria-pressed="true"], .option-row[aria-checked="true"]')
-      ? null
-      : 'enter'
-  }
-  return shortcut
+  if (key !== 'Enter') return Number(key) - 1
+  const control = target?.closest(
+    'button, a, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="switch"]',
+  )
+  if (control && !control.matches('.option-row[aria-pressed="true"], .option-row[aria-checked="true"]')) return null
+  return 'enter'
 }
 
 /** Only the mounted player handles shortcuts. Each player decides which actions consume the key. */

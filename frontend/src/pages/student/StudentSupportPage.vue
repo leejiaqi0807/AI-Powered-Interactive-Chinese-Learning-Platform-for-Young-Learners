@@ -2,7 +2,7 @@
   <div class="page-stack">
     <h1 class="sr-only">{{ t('nav.support') }}</h1>
     <AppToast :message="toast" />
-    <div class="support-layout">
+    <div class="list-detail">
       <section class="panel support-panel" aria-labelledby="requests-heading">
         <div class="support-heading">
           <h2 id="requests-heading" class="card-title">{{ t('inbox.history') }}</h2>
@@ -38,7 +38,7 @@
               <RouterLink
                 :to="{ name: 'student-support', query: { request: ticket.number } }"
                 :aria-current="ticket.number === selected ? 'true' : undefined"
-                class="support-link"
+                class="select-card support-link"
               >
                 <span class="field-hint"
                   >#{{ ticket.number }} · {{ formatDate(ticket.createdAt, undefined, locale) }}</span
@@ -237,8 +237,14 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive, usePageNavigation } from '@/composables/usePageNavigation'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
-import { onDataChange, refreshNotifications } from '@/composables/useProgressRefresh'
-import { useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
+import {
+  useDeferredReload,
+  useRecordById,
+  useRequestFailure,
+  useResource,
+  useServerPage,
+} from '@/composables/useResource'
 import { useRecordGuard, useStaleGuard } from '@/composables/useStaleGuard'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { studentSupportMessages } from '@/plugins/studentSupportMessages'
@@ -256,7 +262,7 @@ const { t, locale } = useLocalMessages({ inbox: studentSupportMessages, opsLabel
 const route = useRoute()
 const active = usePageActive()
 const { toast, showToast, openPage } = usePageNavigation()
-const { guardRequest } = useStaleGuard()
+const { captureSession } = useStaleGuard()
 const page = ref(0)
 const list = useResource(() => supportApi.list(page.value))
 const { items, displayedPage, totalPages, goToPage } = useServerPage(list, page, { stepBackFromEmpty: true })
@@ -325,7 +331,10 @@ const lastMessageId = computed(() => conversation.value?.messages.at(-1)?.id)
 const readable = computed(() => !thread.pending.value && !thread.error.value && !!lastMessageId.value)
 /** Until the request is closed the learner can add to it, waiting or answered, or close it. */
 const canReply = computed(() => readable.value && conversation.value?.request.status !== 'SOLVED')
-const followUps = retryableSubmission()
+const followUps = retryableSubmission<{ body: string; after: number; updatedAt: string }>('session', {
+  keyOf: (request) => request.body,
+  resetOnError: (reason) => apiErrorStatus(reason) === 409,
+})
 const sending = ref(false)
 const opening = reactive(new Set<number>())
 const screenshotError = ref<number | null>(null)
@@ -346,11 +355,16 @@ watch(
   },
   { flush: 'post' },
 )
-onDataChange(['resume'], () => {
-  if (busy.value || confirming.value) return
-  void list.reload()
-  // Keep the version being answered until the learner explicitly refreshes or submits.
-  if (selected.value && !body.value.trim()) void thread.reload()
+const changingRequest = computed(() => sending.value || confirming.value)
+const refreshList = useDeferredReload(list, changingRequest)
+// Pin the version being answered even if typing or file selection starts during a background read.
+const refreshThread = useDeferredReload(
+  thread,
+  computed(() => changingRequest.value || Boolean(body.value.trim() || screenshot.value)),
+)
+onDataChange(['support', 'resume'], () => {
+  refreshList()
+  if (selected.value) refreshThread()
 })
 const { failure, error } = useRequestFailure((reason, fallback) =>
   isWriteOutcomeUnknown(reason) ? (fallback ?? t('inbox.retry')) : resolveApiError(reason),
@@ -366,7 +380,7 @@ watch(conversation, (current) => {
   if (current?.request.status !== 'SOLVED') return
   closure.reset(current.request.number)
   // A closed request takes no file, and its form no longer shows the one chosen for it. A typed message stays to copy.
-  screenshots.delete(current.request.number)
+  if (screenshots.delete(current.request.number)) followUps.reset(current.request.number)
   emptyFileField()
   // The page says that the request is closed, which is why a message to it was refused.
   failure.value = null
@@ -424,13 +438,23 @@ function applyReceipt(updated: LearnerConversation, current: () => boolean) {
   else void thread.reload()
 }
 
+/** The list and unread count follow the write even if the learner opens another ticket before it settles. */
+function captureInboxWrite(target: number | null) {
+  const { session, isStale } = captureSession()
+  const current = guardSelection()
+  function refreshInbox() {
+    notifyDataChanged('support', session, { current: !isStale(), notificationsChanged: target !== null })
+    if (!isStale()) void list.reload()
+  }
+  return { isStale, current, refreshInbox }
+}
+
 async function closeRequest() {
   const target = selected.value
   const messageId = lastMessageId.value
   const version = conversation.value?.request.updatedAt
   if (!target || !messageId || !version || !canReply.value || busy.value) return
-  const stale = guardRequest()
-  const current = guardSelection()
+  const { isStale, current, refreshInbox } = captureInboxWrite(target)
   sending.value = true
   failure.value = null
   try {
@@ -439,24 +463,38 @@ async function closeRequest() {
       (id) => supportApi.solve(target, messageId, id, version),
       target,
     )
-    if (stale()) return
-    applyReceipt(updated, current)
-    refreshNotifications()
-    void list.reload()
+    refreshInbox()
+    if (!isStale()) applyReceipt(updated, current)
   } catch (reason) {
-    if (stale() || selected.value !== target) return
     if (apiErrorStatus(reason) === 409 || isWriteOutcomeUnknown(reason)) {
-      void list.reload()
+      refreshInbox()
+      if (isStale() || selected.value !== target) return
       await thread.reload()
-      if (!current() || conversation.value?.request.status === 'SOLVED') return
+      if (conversation.value?.request.status === 'SOLVED') return
     }
-    failure.value = { reason, fallback: () => t('inbox.closeError') }
+    if (current()) failure.value = { reason, fallback: () => t('inbox.closeError') }
   } finally {
-    if (!stale()) {
+    if (!isStale()) {
       confirming.value = false
       sending.value = false
     }
   }
+}
+
+function submitMessage(target: number | null, message: string, file: File | null) {
+  if (target === null) {
+    const payload = { topic: topic.value, subject: subject.value.trim(), message, screenshot: file }
+    return creation.send(payload, (id) => supportApi.create(payload, id))
+  }
+  const after = lastMessageId.value
+  const updatedAt = conversation.value?.request.updatedAt
+  if (!after || !updatedAt) return null
+  return followUps.send(
+    { body: message, after, updatedAt },
+    (id, original) =>
+      supportApi.followUp(target, { body: original.body, screenshot: file }, original.after, id, original.updatedAt),
+    target,
+  )
 }
 
 const submit = () => trackSend(draftKey.value, send())
@@ -466,8 +504,7 @@ async function send(): Promise<boolean> {
   const target = selected.value
   const message = body.value.trim()
   if (sending.value || !message || (target ? !canReply.value : !subject.value.trim())) return false
-  const stale = guardRequest()
-  const current = guardSelection()
+  const { isStale, current, refreshInbox } = captureInboxWrite(target)
   sending.value = true
   nextFocus = () => messageField.value
   failure.value = null
@@ -476,49 +513,35 @@ async function send(): Promise<boolean> {
     // The limit did not load with the page. A connection cut by a file that is too large would look like a lost answer.
     if (file && screenshotMax.value === undefined) {
       await reloadSettings()
-      if (stale() || !current()) return false
+      if (!current()) return false
       if (uploadFileIssue(file, 'image', screenshotMax.value)) {
         updateScreenshot(file)
         return false
       }
     }
-    if (target) {
-      const messageId = lastMessageId.value
-      const version = conversation.value?.request.updatedAt
-      if (!messageId || !version) return false
-      const updated = await followUps.send(
-        message,
-        (id) => supportApi.followUp(target, { body: message, screenshot: file }, messageId, id, version),
-        target,
-      )
-      if (stale()) return true
-      clearDraft(target)
-      screenshots.delete(target)
-      if (current()) emptyFileField()
-      applyReceipt(updated, current)
-      refreshNotifications()
+    const receipt = await submitMessage(target, message, file)
+    if (!receipt) return false
+    if (target === null && !isStale()) page.value = 0
+    refreshInbox()
+    if (isStale()) return true
+
+    const key = target ?? 0
+    clearDraft(key)
+    screenshots.delete(key)
+    if (current()) emptyFileField()
+    if ('request' in receipt) {
+      applyReceipt(receipt, current)
       showToast(t('inbox.sent'))
     } else {
-      const payload = {
-        topic: topic.value,
-        subject: subject.value.trim(),
-        message,
-        screenshot: file,
-      }
-      const result = await creation.send(payload, (id) => supportApi.create(payload, id))
-      if (stale()) return true
-      clearDraft(0)
       subject.value = ''
-      screenshots.delete(0)
-      if (current()) emptyFileField()
-      page.value = 0
-      showToast(t('inbox.received', { number: result.number }))
-      if (active.value && current()) openPage({ name: 'student-support', query: { request: result.number } })
+      showToast(t('inbox.received', { number: receipt.number }))
+      if (active.value && current()) openPage({ name: 'student-support', query: { request: receipt.number } })
     }
-    void list.reload()
     return true
   } catch (reason) {
-    if (stale()) return false
+    const conflict = target !== null && apiErrorStatus(reason) === 409
+    if (conflict || isWriteOutcomeUnknown(reason)) refreshInbox()
+    if (isStale()) return false
     if (selected.value !== target) {
       // The form is no longer on screen: say which message did not go out, and that it waits there.
       showToast({
@@ -531,28 +554,18 @@ async function send(): Promise<boolean> {
       return false
     }
     failure.value = { reason }
-    if (target && apiErrorStatus(reason) === 409) refresh()
+    if (conflict) void thread.reload()
     return false
   } finally {
-    if (!stale()) sending.value = false
+    if (!isStale()) sending.value = false
   }
 }
 </script>
 
 <style scoped>
-.support-layout {
-  display: grid;
-  grid-template-columns: var(--list-column) minmax(0, 1fr);
-  gap: var(--grid-gap);
-  align-items: start;
-}
-.support-panel,
-.support-tickets,
-.support-messages,
-.support-link {
+.support-panel {
   display: grid;
   gap: var(--space-4);
-  min-width: 0;
   overflow-wrap: anywhere;
 }
 /* As high as the head with Refresh beside it, so the two titles share a line. */
@@ -575,40 +588,23 @@ async function send(): Promise<boolean> {
   max-width: none;
   margin-inline-end: calc(-1 * var(--space-2) - 1px);
 }
-.support-tickets,
-.support-messages,
 fieldset {
   margin: 0;
   padding: 0;
-  list-style: none;
   border: 0;
-  min-width: 0;
 }
-.support-tickets {
+.support-tickets,
+.support-messages {
+  display: grid;
   gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-/* The queue items of the admin's Support (.select-card): the open request has a 2px ring that does not move its text. */
 .support-link {
   gap: var(--space-1-5);
   justify-items: start;
-  padding: var(--space-3);
-  border-radius: var(--radius-btn-lg);
-  background: var(--surface-card);
-  box-shadow: inset 0 0 0 1px var(--border-default);
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
-}
-.support-link:hover {
-  background: var(--surface-subtle);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-.support-link[aria-current] {
-  background: var(--color-primary-50);
-  box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-primary-500);
-}
-.support-messages {
-  gap: var(--space-3);
 }
 .support-messages li {
   padding: var(--space-3) var(--space-4);
@@ -626,18 +622,9 @@ fieldset {
 .support-messages button {
   margin-top: var(--space-2);
 }
-@media (max-width: 75rem) {
-  .support-layout {
-    --list-column: 280px;
-  }
-}
 @media (forced-colors: active) {
-  .support-link,
   .support-messages li {
     border: 1px solid CanvasText;
-  }
-  .support-link[aria-current] {
-    border: var(--border-width-thick) solid Highlight;
   }
 }
 </style>

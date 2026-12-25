@@ -2,18 +2,19 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { adminLearningApi } from '@/api/learn'
 import { i18n } from '@/plugins/i18n'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { buttonNamed, deferred, pageOf } from '@/test/helpers'
-import { adminPracticeItem } from '@/test/learnFixtures'
+import { adminPracticeItem, tracingSet } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminPracticeSetDetail, AdminPracticeSetRow } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
-  practiceSets: vi.fn(),
-  practiceSet: vi.fn(),
-  savePracticeSet: vi.fn(),
-  changePracticeSet: vi.fn(),
+  practiceSets: vi.fn<typeof adminLearningApi.practiceSets>(),
+  practiceSet: vi.fn<typeof adminLearningApi.practiceSet>(),
+  savePracticeSet: vi.fn<typeof adminLearningApi.savePracticeSet>(),
+  changePracticeSet: vi.fn<typeof adminLearningApi.changePracticeSet>(),
 }))
 
 vi.mock('@/api/learn', () => ({ adminLearningApi: api }))
@@ -106,15 +107,13 @@ async function nameNewActivity(wrapper: VueWrapper, title: string) {
 }
 
 /** Restores archived set 4 from its row and opens set `id` in the drawer while the restore is on its way. */
-async function restoreThenOpen(id: number) {
+async function restoreThenOpen(id: number, current = detail({ status: 'ARCHIVED' })) {
   const restoration = deferred<AdminPracticeSetDetail>()
   api.changePracticeSet.mockReturnValue(restoration.promise)
   api.practiceSets.mockResolvedValue(pageOf([archivedRow, otherRow]))
   const wrapper = await mountPage()
   await wrapper.get('[data-testid="library-restore"]').trigger('click')
-  api.practiceSet.mockResolvedValue(
-    id === 4 ? detail({ status: 'ARCHIVED' }) : draft({ id: 5, title: 'Numbers 1 to 10' }),
-  )
+  api.practiceSet.mockResolvedValue(id === 4 ? current : draft({ id: 5, title: 'Numbers 1 to 10' }))
   await wrapper.findAll('[data-testid="library-row"]')[id === 4 ? 0 : 1]!.trigger('click')
   await flushPromises()
   return { wrapper, restoration }
@@ -543,6 +542,23 @@ describe('AdminPracticeLibraryPage', () => {
     expect(toast(wrapper).text()).toContain('Restored: “Ordering food”.')
   })
 
+  it.each(['drawer', 'list'])(
+    'keeps an edit seen in the %s before an older restore receipt is applied',
+    async (source) => {
+      const current = detail({ title: 'Edited after restore', updatedAt: '2026-05-14T09:00:00Z' })
+      const { wrapper, restoration } = await restoreThenOpen(4, source === 'drawer' ? current : undefined)
+      api.practiceSet.mockResolvedValue(current)
+      api.practiceSets.mockResolvedValue(pageOf(source === 'list' ? [current] : []))
+      restoration.resolve(draft({ updatedAt: '2026-05-14T08:59:59Z' }))
+      await flushPromises()
+
+      expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe(current.title)
+      expect(wrapper.get('[data-testid="set-details"] .status-pill').text()).toBe('Published')
+      expect(wrapper.find('[data-testid="toast"] .toast-action').exists()).toBe(false)
+      expect(api.changePracticeSet).toHaveBeenCalledOnce()
+    },
+  )
+
   it('keeps the local draft on a stale revision until the editor chooses to view the saved version', async () => {
     api.savePracticeSet.mockRejectedValue({ response: { status: 409 } })
     const wrapper = await openFirstSet()
@@ -570,46 +586,104 @@ describe('AdminPracticeLibraryPage', () => {
     expect(api.savePracticeSet).toHaveBeenCalledOnce()
   })
 
-  it('goes on after its own save whose answer was lost', async () => {
+  it.each([
+    detail(),
+    tracingSet({ items: [adminPracticeItem({ hanzi: '茶' })], strokeCount: 9, characterStrokes: [9] }),
+    tracingSet({ characterStrokes: null }),
+    draft({
+      type: 'DRAG_DROP',
+      items: [adminPracticeItem({ hanzi: '我 爱 茶', meaning: 'I love tea', distractors: '水 果' })],
+    }),
+    draft({
+      type: 'TYPING',
+      items: [adminPracticeItem({ hanzi: '茶', pinyin: 'chá', meaning: 'tea', distractors: '查 察' })],
+    }),
+  ])('continues a lost $type save after confirming the stored content', async (original) => {
+    api.practiceSets.mockResolvedValue(pageOf([original]))
+    api.practiceSet
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce({ ...original, title: 'First title', revision: 'own' })
     const wrapper = await openFirstSet()
     await wrapper.get('[data-testid="set-edit"]').trigger('click')
-    api.practiceSet.mockResolvedValueOnce(detail({ title: 'First title', revision: 'own' }))
+    const inputs = wrapper.findAll('[data-testid="editor-item"] input')
+    if (original.type === 'DRAG_DROP') {
+      // TextUtils.splitSpaces accepts Java record separators and the Unicode next-line character.
+      await inputs[0]!.setValue('我\u001e爱   茶')
+      await inputs[3]!.setValue('水\u0085果')
+    }
+    if (original.type === 'TYPING') await inputs[3]!.setValue('查\u001f察   查!')
     api.savePracticeSet
       .mockRejectedValueOnce({ request: {} })
       .mockRejectedValueOnce({ response: { status: 409 } })
-      .mockResolvedValueOnce(detail({ title: 'First title, longer' }))
+      .mockResolvedValueOnce({ ...original, title: 'First title, longer' })
     for (const title of ['First title', 'First title, longer']) {
       await wrapper.get('[data-testid="editor-title"]').setValue(title)
       await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
       await flushPromises()
     }
     expect(
-      api.savePracticeSet.mock.calls.map(([, , payload, options]) => [payload.title, options.expectedRevision]),
+      api.savePracticeSet.mock.calls.map(([, , payload, options]) => [payload.title, options?.expectedRevision]),
     ).toEqual([
-      ['First title', detail().revision],
-      ['First title, longer', detail().revision],
+      ['First title', original.revision],
+      ['First title, longer', original.revision],
       ['First title, longer', 'own'],
     ])
     expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="set-details"] h2').text()).toBe('First title, longer')
   })
 
-  it('reads the library again when a new activity is given up whose answer was lost', async () => {
-    const wrapper = await mountPage()
-    await nameNewActivity(wrapper, 'Numbers')
-    for (const input of wrapper.findAll('[data-testid="set-editor"] fieldset input')) await input.setValue('米饭')
-    const loads = listLoads()
-    api.savePracticeSet.mockRejectedValue({ request: {} })
-    await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
-    await flushPromises()
-    expect(api.savePracticeSet).toHaveBeenCalledOnce()
-    expect(listLoads()).toBe(loads)
-    await buttonNamed(wrapper.get('[data-testid="set-editor"]'), 'Cancel').trigger('click')
-    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
-    expect(listLoads()).toBe(loads + 1)
+  it.each([
+    ['published the draft', draft(), { status: 'PUBLISHED' as const }],
+    ['edited the spacing', draft(), { title: 'First  title' }],
+    ['added per-character strokes', tracingSet({ characterStrokes: null }), { characterStrokes: [7, 6] }],
+  ] as const)('does not replay a lost save after another editor %s', async (_, original, change) => {
+    api.practiceSets.mockResolvedValue(pageOf([original]))
+    api.practiceSet.mockResolvedValueOnce(original).mockResolvedValueOnce({
+      ...original,
+      title: 'First title',
+      revision: 'another-editor',
+      ...change,
+    })
+    api.savePracticeSet.mockRejectedValueOnce({ request: {} }).mockRejectedValue({ response: { status: 409 } })
+    const wrapper = await openFirstSet()
+    await wrapper.get('[data-testid="set-edit"]').trigger('click')
+    for (const title of ['First title', 'Second title']) {
+      await wrapper.get('[data-testid="editor-title"]').setValue(title)
+      await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+      await flushPromises()
+    }
+    expect(api.practiceSet).toHaveBeenCalledTimes(2)
+    expect(api.savePracticeSet).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="editor-title"]').element.value).toBe('Second title')
   })
+
+  it.each([true, false])(
+    'refreshes the library and total after an unconfirmed creation (filtered: %s)',
+    async (filtered) => {
+      const wrapper = await mountPage()
+      if (filtered) {
+        await wrapper.get('#library-status').setValue('PUBLISHED')
+        await flushPromises()
+      }
+      vi.mocked(contentCounts.reloadContentCounts).mockClear()
+      await nameNewActivity(wrapper, 'Numbers')
+      for (const input of wrapper.findAll('[data-testid="set-editor"] fieldset input')) await input.setValue('米饭')
+      const loads = listLoads()
+      api.savePracticeSet.mockRejectedValue({ request: {} })
+      await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+      await flushPromises()
+      expect(api.savePracticeSet).toHaveBeenCalledOnce()
+      expect(listLoads()).toBe(loads)
+      await buttonNamed(wrapper.get('[data-testid="set-editor"]'), 'Cancel').trigger('click')
+      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
+      expect(listLoads()).toBe(loads + 1)
+      expect(contentCounts.reloadContentCounts).toHaveBeenCalledTimes(filtered ? 1 : 0)
+      if (filtered) expect(contentCounts.reloadContentCounts).toHaveBeenCalledWith({ only: 'practice' })
+    },
+  )
 
   it('reads the library again when an edit is given up whose answer was lost', async () => {
     const wrapper = await openFirstSet()
@@ -779,6 +853,26 @@ describe('AdminPracticeLibraryPage', () => {
     expect(wrapper.find('[data-testid="set-editor"]').exists()).toBe(false)
     expect(api.savePracticeSet).not.toHaveBeenCalled()
   })
+
+  it.each(['saved', 'lost', 'refused'])(
+    'updates the total after leaving during a new activity save (%s)',
+    async (outcome) => {
+      const save = deferred<AdminPracticeSetDetail>()
+      api.savePracticeSet.mockReturnValueOnce(save.promise)
+      const wrapper = await mountPage()
+      await nameNewActivity(wrapper, 'Numbers')
+      vi.mocked(contentCounts.reloadContentCounts).mockClear()
+      const loads = listLoads()
+      await wrapper.get('[data-testid="set-editor"] form').trigger('submit')
+      wrapper.unmount()
+      if (outcome === 'saved') save.resolve(draft())
+      else save.reject(outcome === 'lost' ? new Error('Offline') : { response: { status: 422 } })
+      await flushPromises()
+      expect(listLoads()).toBe(loads)
+      if (outcome === 'refused') expect(contentCounts.reloadContentCounts).not.toHaveBeenCalled()
+      else expect(contentCounts.reloadContentCounts).toHaveBeenCalledExactlyOnceWith({ only: 'practice' })
+    },
+  )
 
   it('keeps the editor open while it saves, so a save that fails still has its draft', async () => {
     const save = deferred<AdminPracticeSetDetail>()

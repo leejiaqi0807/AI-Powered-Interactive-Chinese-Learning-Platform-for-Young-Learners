@@ -1,6 +1,8 @@
 package com.example.aichinese.dto.ai;
 
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
+import static com.example.aichinese.util.TextUtils.lowerCaseOrNull;
+import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -88,6 +90,18 @@ public final class AdminAiProvidersDto {
             String secretKey,
             String appId,
             String deploymentId) {
+
+        public UpdateRequest {
+            provider = lowerCaseOrNull(provider);
+            apiBaseUrl = trimToNull(apiBaseUrl);
+            modelName = trimToNull(modelName);
+            effort = lowerCaseOrNull(effort);
+            apiKey = trimToNull(apiKey);
+            secretId = trimToNull(secretId);
+            secretKey = trimToNull(secretKey);
+            appId = trimToNull(appId);
+            deploymentId = trimToNull(deploymentId);
+        }
 
         @Override
         public String toString() {

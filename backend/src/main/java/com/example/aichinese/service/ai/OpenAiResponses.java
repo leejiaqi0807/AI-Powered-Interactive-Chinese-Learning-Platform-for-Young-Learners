@@ -1,5 +1,10 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiProviderResult.EMPTY_REPLY_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.FILTERED_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.INCOMPLETE_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.PROVIDER_FAILED_ERROR;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,55 +75,36 @@ final class OpenAiResponses extends AiProtocol {
     @Override
     AiProviderResult parseReply(JsonNode response, boolean expectJson) {
         Integer tokens = tokenCount(response.path("usage").path("total_tokens"));
-        boolean cut = false;
-        if (response.hasNonNull("status")) {
-            String status = response.path("status").textValue();
-            if ("incomplete".equals(status)) {
-                cut = true;
-                if ("content_filter".equals(response.path("incomplete_details").path("reason").textValue())) {
-                    return AiProviderResult.failure(FILTERED_ERROR, tokens);
-                }
-                if (expectJson) {
-                    return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
-                }
-            } else if (!"completed".equals(status)) {
-                return AiProviderResult.failure("Provider response status was not completed.", tokens);
+        String status = responseTag(response, "status");
+        boolean cut = "incomplete".equals(status);
+        if (cut) {
+            if ("content_filter".equals(responseTag(response.path("incomplete_details"), "reason"))) {
+                return AiProviderResult.failure(FILTERED_ERROR, tokens);
             }
+            if (expectJson) {
+                return AiProviderResult.failure(INCOMPLETE_ERROR, tokens);
+            }
+        } else if (response.hasNonNull("status") && !"completed".equals(status)) {
+            return AiProviderResult.failure("Provider response status was not completed.", tokens);
         }
+
         StringBuilder text = new StringBuilder();
         JsonNode output = response.path("output");
         if (!output.isArray()) {
-            return AiProviderResult.failure(AiGateway.EMPTY_REPLY_ERROR, tokens);
+            return AiProviderResult.failure(EMPTY_REPLY_ERROR, tokens);
         }
         for (JsonNode item : output) {
-            String itemType = item.path("type").textValue();
-            if (itemType == null || itemType.isBlank()) {
-                return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
+            String itemType = responseTag(item, "type");
+            if (itemType == null) {
+                return AiProviderResult.failure(PROVIDER_FAILED_ERROR, tokens);
             }
-            if (!"message".equals(itemType)) {
-                continue;
-            }
-            JsonNode content = item.path("content");
-            if (!content.isArray()) {
-                return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
-            }
-            for (JsonNode part : content) {
-                String type = part.path("type").textValue();
-                if (type == null || type.isBlank()) {
-                    return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
-                }
-                if ("refusal".equals(type)) {
-                    return AiProviderResult.failure(FILTERED_ERROR, tokens);
-                }
-                if ("output_text".equals(type)) {
-                    String fragment = part.path("text").textValue();
-                    if (fragment == null) {
-                        return AiProviderResult.failure(AiGateway.PROVIDER_FAILED_ERROR, tokens);
-                    }
-                    text.append(fragment);
+            if ("message".equals(itemType)) {
+                String error = appendTextBlocks(item.path("content"), "output_text", text);
+                if (error != null) {
+                    return AiProviderResult.failure(error, tokens);
                 }
             }
         }
-        return cut ? cutTextResult(text.toString(), tokens) : textResult(text.toString(), tokens);
+        return textResult(text.toString(), tokens, cut);
     }
 }

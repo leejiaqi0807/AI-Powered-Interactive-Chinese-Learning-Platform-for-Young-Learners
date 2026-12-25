@@ -25,10 +25,12 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -37,6 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import com.example.aichinese.dto.admin.AdminInviteResponse;
 import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.RegisterStudentRequest;
 import com.example.aichinese.entity.AuditLog;
@@ -47,7 +50,9 @@ import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.account.AccountEmailService;
+import com.example.aichinese.service.account.AccountGuards;
 import com.example.aichinese.service.admin.AdminInviteService;
+import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.WithEmailDelivery;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -71,6 +76,9 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     private AdminInviteService adminInviteService;
 
     @Autowired
+    private AdminUserService adminUserService;
+
+    @Autowired
     private AccountDeletionService accountDeletionService;
 
     @Autowired
@@ -81,6 +89,17 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    private final List<Long> testInvites = new ArrayList<>();
+
+    @AfterEach
+    void retireInvitedAdmins() {
+        // These tests commit. Only accounts created by accepting our links should leave the recipient list.
+        testInvites.forEach(id -> jdbc.update("""
+                update users set active = false
+                where email = (select email from admin_invites where id = ? and accepted_at is not null)
+                """, id));
+    }
 
     @Test
     void userListSearchesAndFiltersLearnersAndAdmins() throws Exception {
@@ -390,6 +409,32 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .containsExactlyInAnyOrder(tuple("ADMIN_INVITE_SENT", leaver), tuple("ADMIN_INVITE_CANCELLED", ADMIN_EMAIL));
     }
 
+    @Test
+    void deactivationWaitingForAResendLeavesTheOtherAdminsNewLinkAlone() throws Exception {
+        SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
+        SecurityUserDetails leaver = invitedAdmin(admin);
+        SecurityUserDetails replacement = invitedAdmin(admin);
+        String email = uniqueEmail("invite-handoff");
+        long id = adminInviteService.invite(leaver, email, null, null).id();
+
+        withRowLock(jdbc, "admin_invites",
+                pause -> withAfterMethod(adminInviteRepository, "saveAndFlush", pause,
+                        () -> adminInviteService.invite(replacement, email, null, null)),
+                () -> adminUserService.deactivate(admin, leaver.getUserId(), "Leaving", null));
+
+        assertThat(user(leaver.getUsername()).isActive()).isFalse();
+        assertThat(adminInviteRepository.findById(id).orElseThrow().getCancelledAt()).isNull();
+        assertThat(auditEntriesAbout("AdminInvite", id)).extracting(AuditLog::getActionType)
+                .containsExactly("ADMIN_INVITE_SENT", "ADMIN_INVITE_SENT");
+    }
+
+    private SecurityUserDetails invitedAdmin(SecurityUserDetails sender) {
+        String email = uniqueEmail("invite-admin");
+        long id = adminInviteService.invite(sender, email, null, null).id();
+        adminInviteService.accept(acceptance(knownInviteToken(id)), CLIENT_IP);
+        return principalFor(email);
+    }
+
     /** "Cancel invite" (A2.04): the invite leaves the pending list and its link stops working; it is audited. */
     @Test
     void aCancelledInviteLinkNoLongerWorks() throws Exception {
@@ -504,8 +549,10 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "cancel", "replace", "expire", "accept", "legacy receipt" })
-    void retryingAnInviteCanOnlyConfirmTheOriginalPendingLink(String change) throws Exception {
+    @CsvSource({
+            "cancel,CANCELLED", "replace,PENDING", "expire,EXPIRED", "accept,REGISTERED", "legacy receipt,PENDING"
+    })
+    void retryingAnInviteCanOnlyConfirmTheOriginalPendingLink(String change, String state) throws Exception {
         String admin = api.adminToken();
         String email = uniqueEmail("invite-retry");
         String key = UUID.randomUUID().toString();
@@ -524,6 +571,10 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             default -> throw new AssertionError(change);
         }
         mockMvc.perform(api.jsonPost(path, admin, body)).andExpect(status().isConflict());
+        JsonNode statusAfterRetry = api.data(mockMvc.perform(api.authGet(INVITES + "/" + id, admin))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(statusAfterRetry.propertyStream().map(Map.Entry::getKey)).containsExactlyInAnyOrder("state", "sentAt");
+        assertThat(statusAfterRetry.required("state").asText()).isEqualTo(state);
         assertThat(auditEntriesAbout("AdminInvite", id))
                 .filteredOn(entry -> "ADMIN_INVITE_SENT".equals(entry.getActionType()))
                 .hasSize(change.equals("replace") ? 2 : 1);
@@ -600,10 +651,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("users-invite-delete-race");
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long inviteId = adminInviteService.invite(admin, email, null, null).id();
-        api.registerStudentAccount(email);
-        jdbc.update("update users set email_verified_at = ? where email = ?",
-                Timestamp.valueOf(LocalDateTime.now()), email);
-        SecurityUserDetails learner = principalFor(email);
+        SecurityUserDetails learner = registerVerifiedLearner(email);
         if (operation.equals("cancel")) {
             jdbc.update("update admin_invites set cancelled_at = null where id = ?", inviteId);
         }
@@ -614,9 +662,48 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 () -> accountDeletionService.delete(learner, email)), 404, "This invite was not found.");
 
         assertThat(adminInviteRepository.findById(inviteId)).isEmpty();
+        assertHttpError(() -> adminInviteService.status(inviteId), 404, "This invite was not found.");
         assertThat(auditEntriesAbout("AdminInvite", inviteId))
                 .extracting(AuditLog::getActionType)
                 .containsExactly("ADMIN_INVITE_SENT");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void invitationAndAuditLabelsFollowTheMailboxOwnerAtEachSending(boolean resend) throws Exception {
+        String email = uniqueEmail("transferred-invite");
+        var admin = principalFor(ADMIN_EMAIL);
+        Long id = adminInviteService.invite(admin, email, null, null).id();
+        var first = registerVerifiedLearner(email);
+        String movedTo = uniqueEmail("invite-first");
+        accountEmailService.requestChange(first, movedTo, USER_PASSWORD, nextClientIp());
+        accountEmailService.confirm(knownEmailChangeToken(first.getUserId()), nextClientIp());
+
+        if (resend) {
+            assertThat(adminInviteService.invite(admin, email, null, null).id()).isEqualTo(id);
+        }
+        var second = registerVerifiedLearner(email);
+        accountDeletionService.delete(second, email);
+
+        assertThat(adminInviteRepository.existsById(id)).isEqualTo(!resend);
+        var labels = auditEntriesAbout("AdminInvite", id).stream().map(AuditLog::getTargetLabel).toList();
+        if (resend) {
+            assertThat(labels).containsExactlyInAnyOrder(email, AccountGuards.deletedAccountEmail(second.getUserId()));
+        } else {
+            assertThat(labels).containsExactly(email);
+        }
+
+        accountDeletionService.delete(principalFor(movedTo), movedTo);
+        assertThat(adminInviteRepository.existsById(id)).isFalse();
+        assertThat(auditEntriesAbout("AdminInvite", id)).extracting(AuditLog::getTargetLabel)
+                .contains(AccountGuards.deletedAccountEmail(first.getUserId())).doesNotContain(email);
+    }
+
+    private SecurityUserDetails registerVerifiedLearner(String email) throws Exception {
+        api.registerStudentAccount(email);
+        assertThat(jdbc.update("update users set email_verified_at = ? where email = ?",
+                Timestamp.valueOf(LocalDateTime.now()), email)).isOne();
+        return principalFor(email);
     }
 
     /**
@@ -676,6 +763,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             accountEmailService.confirm(knownEmailChangeToken(user(existingEmail).getId()), nextClientIp());
         }
 
+        assertThat(adminInviteService.status(inviteId).state()).isEqualTo(AdminInviteResponse.State.REGISTERED);
         assertThat(auditEntriesAbout("User", user(email).getId()).stream()
                 .anyMatch(entry -> entry.getActionType().equals("ADMIN_INVITE_CANCELLED"))).isEqualTo(open);
     }
@@ -689,6 +777,9 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk()).andReturn());
         jdbc.update("update admin_invites set expires_at = ? where id = ?",
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), sent.required("id").asLong());
+        mockMvc.perform(api.authDelete(INVITES + "/" + sent.required("id").asLong(), admin))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This invite has expired. Send a new invite."));
         mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email))
                         .param("expectedSentAt", sent.required("sentAt").asText()))
                 .andExpect(status().isConflict())
@@ -830,6 +921,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
     /** The raw link token only exists in the e-mail: give the stored invite a known token. */
     private String knownInviteToken(long inviteId) {
+        testInvites.add(inviteId);
         String rawToken = SecureTokens.newHexToken();
         assertThat(jdbc.update("update admin_invites set token_hash = ? where id = ?",
                 SecureTokens.sha256Hex(rawToken), inviteId)).isOne();

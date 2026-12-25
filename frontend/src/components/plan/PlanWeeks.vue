@@ -34,9 +34,9 @@ const { t, locale } = useLocalMessages({ plan: planPathBundle })
 
 const heading = computed(() => {
   const { content, total } = props.plan.weeks
-  if (props.plan.milestone && content > total) return t('plan.side.firstWeeks', { count: total }, total)
+  if (props.plan.milestone && content > total) return t('plan.side.firstWeeks', total)
   if (!props.plan.goal.deadline) return t('plan.side.weeksAtPace', { pace: paceInSentence(t, props.plan.pace.key) })
-  return t('plan.side.yourWeeks', { count: total }, total)
+  return t('plan.side.yourWeeks', total)
 })
 
 function when(from: number, to: number): string {

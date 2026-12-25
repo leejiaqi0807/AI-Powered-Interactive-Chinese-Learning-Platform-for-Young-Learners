@@ -1,11 +1,15 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { classCard, deferred, pageOf } from '@/test/helpers'
+import type { publicClassesApi } from '@/api/classes'
+import { buttonNamed, classCard, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard } from '@/types/classes'
 
-const api = vi.hoisted(() => ({ search: vi.fn(), topics: vi.fn() }))
+const api = vi.hoisted(() => ({
+  search: vi.fn<typeof publicClassesApi.search>(),
+  topics: vi.fn<typeof publicClassesApi.topics>(),
+}))
 vi.mock('@/api/classes', () => ({ publicClassesApi: api }))
 
 import PublicClassesPage from './PublicClassesPage.vue'
@@ -106,6 +110,28 @@ describe('PublicClassesPage', () => {
     const empty = await mountPage()
     expect(empty.text()).toContain('No classes yet')
     expect(empty.text()).toContain('New classes appear here once the MandarinSpark team publishes them.')
+  })
+
+  it('retries the original filter and keeps pagination in both the address and class links', async () => {
+    const cards = Array.from({ length: 13 }, (_, index) => classCard(index + 1, `Trip ${index + 1}`, 'Travel'))
+    api.search.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(pageOf(cards, 0, cards.length, 100))
+    const wrapper = await mountPage('/classes?theme=Travel&ref=home#list')
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(cardTitles(wrapper)).toHaveLength(12)
+
+    await buttonNamed(wrapper, 'Next').trigger('click')
+    await flushPromises()
+    expect(cardTitles(wrapper)).toEqual(['Trip 13'])
+    expect(wrapper.vm.$route.query).toEqual({ theme: 'Travel', page: '2', ref: 'home' })
+    expect(wrapper.vm.$route.hash).toBe('#list')
+    expect(wrapper.get('.class-catalogue-card a').attributes('href')).toBe('/classes/13?theme=Travel&page=2')
+
+    await chip(wrapper, 'All').trigger('click')
+    await flushPromises()
+    expect(cardTitles(wrapper)[0]).toBe('Trip 1')
+    expect(wrapper.vm.$route.fullPath).toBe('/classes?ref=home#list')
+    expect(api.search).toHaveBeenCalledTimes(2)
   })
 
   it('restores a saved theme and corrects pages or themes missing from the current catalogue', async () => {

@@ -3,8 +3,6 @@
  * Progress page, the level check and the admin Learning path and Practice library. They hold the fields of the backend
  * DTOs in `dto/learn` that the frontend reads.
  */
-import type { PracticeType } from '@/config/practiceActivities'
-
 import type { ContentStatus, PageResponse } from './api'
 
 /** Optional scaffolding stage of a practice set (FRCONT10). */
@@ -16,7 +14,9 @@ export type LessonKind = 'LESSON' | 'BONUS' | 'REVIEW' | 'CHECKPOINT'
 type QuestionType = 'MEANING' | 'PINYIN' | 'HANZI' | 'LISTEN_CHOOSE' | 'LISTEN_BUILD' | 'TRANSLATE_BUILD'
 type AnswerKind = 'CHOICE' | 'BUILD'
 export type RevisionSource = 'LEARN' | 'PRACTICE'
-export type { PracticeType } from '@/config/practiceActivities'
+/** Practice activities in tab and library order. */
+export const PRACTICE_TYPES = ['FLASHCARDS', 'LISTENING', 'TRACING', 'DRAG_DROP', 'MATCHING', 'TYPING'] as const
+export type PracticeType = (typeof PRACTICE_TYPES)[number]
 /** How sure the learner was when submitting an answer (Practice asks for Listening, Drag & Drop and Typing). */
 export type AnswerConfidence = 'GUESS' | 'SURE'
 /**
@@ -313,6 +313,11 @@ export interface PracticeItemAnswer {
   readonly confidence?: AnswerConfidence | null
   /** Listening sets mark skipped items when browser speech playback failed. */
   readonly audioFailed?: boolean
+}
+
+export interface AdminHintPolicy {
+  levels: HintPolicyLevel[]
+  revision: string
 }
 
 export interface HintPolicyLevel {

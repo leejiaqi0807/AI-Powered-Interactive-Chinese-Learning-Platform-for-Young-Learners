@@ -43,6 +43,8 @@ describe('report snapshots', () => {
     }
     expect(reportPrompt(handwriting)).toBe('Tulisan tangan · 好')
     expect(reportAnswer(handwriting)).toBe('88 / 100 · Check the proportions')
+    // A handwriting provider writes its own headline and feedback, even if they look like a recorded score.
+    expect(reportAnswer({ ...score, promptSnapshot: handwriting.promptSnapshot })).toBe(score.aiResponseSnapshot)
     expect(reportPrompt({ ...score, featureKey: 'CHAT_TUTOR' })).toBe(score.promptSnapshot)
     expect(reportAnswer({ ...score, aiResponseSnapshot: null })).toBeNull()
   })

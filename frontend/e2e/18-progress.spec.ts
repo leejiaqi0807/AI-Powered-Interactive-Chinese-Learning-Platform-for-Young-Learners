@@ -1,5 +1,5 @@
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, registerStudent, test } from './support'
+import { CONNECTION_RESET, expect, registerStudent, requiredAttribute, test } from './support'
 
 const plan = '/student/progress/plan'
 
@@ -52,16 +52,16 @@ test('progress opens badge rules, hint preferences and the lesson on the active 
   await expect(page.getByTestId('hint-rule')).toBeVisible()
   await page.goto(plan)
   const current = page.locator('.plan-road-learn a')
-  const target = await current.getAttribute('href')
+  const target = await requiredAttribute(current, 'href')
   expect(target).toMatch(/^\/student\/learn\/lessons\/\d+$/)
   await current.click()
-  await expect(page).toHaveURL(target!)
+  await expect(page).toHaveURL(target)
   await expect(page.getByTestId('question-stage')).toBeVisible()
   await page.goto(plan)
   const weekly = page.getByTestId('plan-tasks').getByRole('link').first()
-  const destination = await weekly.getAttribute('href')
+  const destination = await requiredAttribute(weekly, 'href')
   await weekly.click()
-  await expect(page).toHaveURL(destination!)
+  await expect(page).toHaveURL(destination)
 })
 
 test('joined and optional classes in the same plan open the correct membership view', async ({ page }) => {
@@ -71,8 +71,10 @@ test('joined and optional classes in the same plan open the correct membership v
     ['branch', 'join-class'],
   ] as const) {
     const link = page.locator('.plan-road-' + section + ' a').first()
-    const title = await link.getAttribute('aria-describedby')
-    const label = (await page.locator('[id="' + title + '"]').innerText()).trim().split('·').at(-1)!.trim()
+    const title = await requiredAttribute(link, 'aria-describedby')
+    const description = await page.locator(`[id="${title}"]`).innerText()
+    const label = description.slice(description.lastIndexOf('·') + 1).trim()
+    expect(label).toBeTruthy()
     await link.click()
     await expect(page.getByTestId(action)).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toContainText(label)

@@ -35,7 +35,7 @@ import '@/styles/learn-practice.css'
  * Practice: the seven tabs (six activities and Revision), today's goal ("X / Y XP", then "Goal reached"), and one
  * stage for the open tab. There is no hub: `/student/practice` opens the first tab.
  */
-const FIRST_TAB = PRACTICE_TYPES[0]!
+const FIRST_TAB = PRACTICE_TYPES[0]
 
 const route = useRoute()
 const { t } = useLocalMessages({ practice: practiceMessages })

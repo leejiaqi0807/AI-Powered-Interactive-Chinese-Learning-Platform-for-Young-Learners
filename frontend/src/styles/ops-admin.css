@@ -156,43 +156,6 @@
   white-space: nowrap;
 }
 
-/* List and detail queues (AI reports, Support): list column 360 (280 under 75rem), detail fills the rest. */
-.admin-list-detail {
-  display: grid;
-  grid-template-columns: var(--list-column) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--grid-gap);
-  min-width: 0;
-}
-
-/* A selectable queue item: bordered, radius 12; the selected one has a 2px ring that does not shift its text. */
-.select-card {
-  display: grid;
-  gap: var(--space-1);
-  width: 100%;
-  min-width: 0;
-  padding: var(--space-3);
-  border: 0;
-  border-radius: var(--radius-btn-lg);
-  background: var(--surface-card);
-  box-shadow: inset 0 0 0 1px var(--border-default);
-  color: var(--text-primary);
-  text-align: left;
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
-}
-
-.select-card:hover {
-  background: var(--surface-subtle);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-
-.select-card[aria-current='true'] {
-  background: var(--color-primary-50);
-  box-shadow: inset 0 0 0 var(--border-width-thick) var(--color-primary-500);
-}
-
 /* Text as it was written (AI reports exchange, Support thread, the reason of a deactivation). */
 .admin-ai-said p:not(.admin-meta),
 .admin-support-message-body,
@@ -846,10 +809,6 @@
 }
 
 @media (max-width: 75rem) {
-  .admin-list-detail {
-    --list-column: 280px;
-  }
-
   .admin-users.has-detail,
   .admin-ai-usage.has-summary,
   .admin-ai-settings-grid,
@@ -873,7 +832,6 @@
 
 @media (max-width: 48rem) {
   .admin-ai-defaults,
-  .admin-list-detail,
   .admin-insights-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -888,14 +846,6 @@
 }
 
 @media (forced-colors: active) {
-  .select-card {
-    border: 1px solid ButtonText;
-  }
-
-  .select-card[aria-current='true'] {
-    border: var(--border-width-thick) solid Highlight;
-  }
-
   .admin-support-message {
     border: 1px solid CanvasText;
   }

@@ -18,13 +18,20 @@ public interface LearnQuestionRepository extends JpaRepository<LearnQuestion, Lo
 
     List<HomeResponse.Phrase> findPhrasesByLessonIdOrderByPositionAscIdAsc(Long lessonId);
 
-    Optional<LearnQuestion> findByIdAndLessonId(Long id, Long lessonId);
+    /** Count, present and grade the same questions, including only checkpoint topics still on the path. */
+    String PLAYABLE_QUESTIONS = """
+            from LearnQuestion q left join q.sourceUnit source
+            where (source is null or source.publishStatus = PUBLISHED)
+            """;
 
-    /** The student path shows how many questions each level checkpoint asks: none on a unit that is not published. */
-    @Query("""
-            select q.lesson.id as id, count(q) as total from LearnQuestion q left join q.sourceUnit source
-            where q.lesson.lessonKind = com.example.aichinese.entity.enums.LearnLessonKind.CHECKPOINT
-              and (source is null or source.publishStatus = com.example.aichinese.entity.enums.PublishStatus.PUBLISHED)
+    @Query("select q " + PLAYABLE_QUESTIONS + "and q.lesson.id = :lessonId order by q.position, q.id")
+    List<LearnQuestion> findPlayableByLessonId(Long lessonId);
+
+    @Query("select q " + PLAYABLE_QUESTIONS + "and q.lesson.id = :lessonId and q.id = :questionId")
+    Optional<LearnQuestion> findPlayableQuestion(Long lessonId, Long questionId);
+
+    @Query("select q.lesson.id as id, count(q) as total " + PLAYABLE_QUESTIONS + """
+            and q.lesson.lessonKind = CHECKPOINT
             group by q.lesson.id
             """)
     List<IdCountProjection> countPerCheckpoint();

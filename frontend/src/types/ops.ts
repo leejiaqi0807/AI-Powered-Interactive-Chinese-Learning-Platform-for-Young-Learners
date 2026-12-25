@@ -173,6 +173,11 @@ export interface AdminInvite {
   expiresAt: string
 }
 
+export interface AdminInviteStatus {
+  state: 'PENDING' | 'CANCELLED' | 'EXPIRED' | 'REGISTERED'
+  sentAt: string
+}
+
 // Admin dashboard, analytics and audit log
 
 interface AdminQueue<T> {

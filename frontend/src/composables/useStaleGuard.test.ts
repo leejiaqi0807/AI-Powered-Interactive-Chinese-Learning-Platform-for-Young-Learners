@@ -23,6 +23,20 @@ describe('useStaleGuard', () => {
     expect(guardRequest()()).toBe(false)
   })
 
+  it('keeps the original session for a late save across unmount and sign-in', () => {
+    const { result, wrapper } = withSetup(useStaleGuard)
+    const saving = result.captureSession()
+    expect(saving.isStale()).toBe(false)
+    expect(result.captureSession().session).toBe(saving.session)
+    setAccessToken('replacement')
+    const next = result.captureSession()
+    expect(saving.isStale()).toBe(true)
+    expect(next.session).not.toBe(saving.session)
+    expect(next.isStale()).toBe(false)
+    wrapper.unmount()
+    expect(next.isStale()).toBe(true)
+  })
+
   it('turns stale once the component unmounts', () => {
     const { result, wrapper } = withSetup(useStaleGuard)
     const { guardRequest, isUnmounted } = result

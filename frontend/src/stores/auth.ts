@@ -176,31 +176,29 @@ export const useAuthStore = defineStore('auth', () => {
     clearSession()
     let version = getAuthSessionVersion()
     loading.value = true
-    let tokenIssued = false
-    let superseded = () => false
-    let previousAnnouncement = safeGetItem(storageKeys.sessionOwner)
+    let issued: { superseded: () => boolean; previousAnnouncement: string | null } | undefined
 
     try {
       const response = await withSessionCookie(async () => {
         requireCurrentSession(version)
-        const session = await authApi.login({ email, password, keepSignedIn })
+        const { token } = await authApi.login({ email, password, keepSignedIn })
+        requireCurrentSession(version)
         safeSetItem(storageKeys.signInMarker, `${Date.now()}-${Math.random()}`)
-        superseded = watchSignIns()
-        // A sign-out in another tab that came before this answer did not touch the cookie the answer set.
-        previousAnnouncement = safeGetItem(storageKeys.sessionOwner)
-        return session
+        // Capture both markers while this tab still owns the cookie lock.
+        return { token, superseded: watchSignIns(), previousAnnouncement: safeGetItem(storageKeys.sessionOwner) }
       })
       requireCurrentSession(version)
       setAccessToken(response.token)
-      tokenIssued = true
+      issued = response
       version = getAuthSessionVersion()
 
       const user = await authApi.me()
       requireCurrentSession(version)
-      // The shared cookie can change while the profile loads, before the storage event reaches this tab.
+      // A newer sign-in owns the cookie before its profile is ready. Only an announcement confirming
+      // the same account lets this tab finish signing in alongside it.
       const announcement = safeGetItem(storageKeys.sessionOwner)
-      const owner = sessionOwner(announcement)
-      if (announcement !== previousAnnouncement && owner !== undefined && owner !== user.id) {
+      const newOwner = announcement === issued.previousAnnouncement ? undefined : sessionOwner(announcement)
+      if (newOwner !== user.id && (newOwner !== undefined || issued.superseded())) {
         throw new Error('The session changed in another tab.')
       }
       currentUser.value = user
@@ -214,10 +212,11 @@ export const useAuthStore = defineStore('auth', () => {
       requireCurrentSession(version)
       // A failed profile load leaves this sign-in incomplete. Mark it signed out before attempting server cleanup
       // so a lost connection cannot restore it on reload. A newer sign-in in another tab owns the shared cookie.
-      if (tokenIssued && !superseded() && safeGetItem(storageKeys.sessionOwner) === previousAnnouncement) {
+      if (issued && !issued.superseded() && safeGetItem(storageKeys.sessionOwner) === issued.previousAnnouncement) {
+        const { superseded } = issued
         announceSessionOwner(null)
         await withSessionCookie(async () => {
-          if (!superseded()) await authApi.logout()
+          if (version === getAuthSessionVersion() && !superseded()) await authApi.logout()
         }).catch(() => undefined)
         requireCurrentSession(version)
       }

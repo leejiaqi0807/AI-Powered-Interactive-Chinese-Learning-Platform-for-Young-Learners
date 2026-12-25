@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -60,41 +61,42 @@ public interface LearnLessonCompletionRepository extends JpaRepository<LearnLess
             @Param("kinds") Collection<LearnLessonKind> kinds);
 
     /**
-     * Bounded ascending slice of active learner user ids whose way on now leads through a unit they have still to finish,
+     * Active learner user ids whose way on now leads through a unit they have still to finish,
      * and who have no notice about it yet ("New in Learn"): those who finished a stop after it, and those who had finished
-     * everything the path had without it. A checkpoint follows every unit of its level, also the one that stores it. A
-     * unit below the level where the learner's path starts is optional review and holds nothing up.
+     * everything the path had without it. A checkpoint comes after the unit that stores it and does not count
+     * towards that unit's completion. Units below the learner's start level are optional review.
      */
-    @Query("""
+    String LEARNERS_PAST_UNIT = """
             select s.user.id from StudentProfile s
+            join LearnUnit added on added.id = :unitId and added.publishStatus = PUBLISHED
             left join LearningPlan plan on plan.student = s and plan.active = true
-            where s.user.active = true and s.user.deletedAt is null and s.user.id > :afterUserId
-              and coalesce(plan.pathStartLevel, 1) <= :level
+            where s.user.active = true and s.user.deletedAt is null
+              and coalesce(plan.pathStartLevel, 1) <= added.pathLevel
               and not exists (select 1 from Notification n
-                  where n.user = s.user and n.targetType = :targetType and n.targetId = :unitId)
-              and exists (select 1 from LearnLesson open where open.unit.id = :unitId and open.lessonKind <> BONUS
+                  where n.user = s.user and n.targetType = :targetType and n.targetId = added.id)
+              and exists (select 1 from LearnLesson open where open.unit = added and open.lessonKind in :kinds
                   and not exists (select 1 from LearnLessonCompletion own where own.student = s and own.lesson = open))
               and (exists (select 1 from LearnLessonCompletion later where later.student = s
-                      and (later.lesson.unit.position > :position
-                          or (later.lesson.unit.id = :unitId and later.lesson.lessonKind = CHECKPOINT)))
+                      and (later.lesson.unit.position > added.position
+                          or (later.lesson.unit = added and later.lesson.lessonKind = CHECKPOINT)))
                   or (exists (select 1 from LearnLessonCompletion begun where begun.student = s)
                       and not exists (select 1 from LearnLesson rest
                           where rest.lessonKind <> BONUS and rest.unit.pathLevel >= coalesce(plan.pathStartLevel, 1)
-                            and ((rest.unit.publishStatus = PUBLISHED and rest.unit.id <> :unitId)
+                            and ((rest.unit.publishStatus = PUBLISHED and rest.unit <> added)
                                 or (rest.lessonKind = CHECKPOINT and exists (select 1 from LearnUnit sibling
                                     where sibling.pathLevel = rest.unit.pathLevel and sibling.publishStatus = PUBLISHED
-                                      and sibling.id <> :unitId)))
+                                      and sibling <> added)))
                             and not exists (select 1 from LearnLessonCompletion done
                                 where done.student = s and done.lesson = rest))))
-            order by s.user.id asc
-            """)
-    List<Long> findLearnerIdsPastUnitAfter(
-            @Param("unitId") Long unitId,
-            @Param("position") int position,
-            @Param("level") int level,
-            @Param("targetType") String targetType,
-            @Param("afterUserId") Long afterUserId,
-            Pageable pageable);
+            """;
+
+    @Query(LEARNERS_PAST_UNIT + "and s.user.id > :afterUserId order by s.user.id")
+    List<Long> findLearnerIdsPastUnitAfter(Long unitId, Collection<LearnLessonKind> kinds, String targetType,
+            Long afterUserId, Pageable pageable);
+
+    /** A learner may have finished the unit or changed their plan since the page was selected. */
+    @Query(LEARNERS_PAST_UNIT + "and s.user.id in :userIds")
+    Set<Long> findLearnersStillPastUnit(Long unitId, Collection<LearnLessonKind> kinds, String targetType, Set<Long> userIds);
 
     /** Per unit, the students who finished at least one of its stops ("N students started"). */
     @Query("""

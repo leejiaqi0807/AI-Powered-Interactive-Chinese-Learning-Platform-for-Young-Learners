@@ -67,7 +67,11 @@ public class ClassProgressService {
         }
 
         public int stepsDone() {
-            return activitiesDone() + (quiz != null && quiz.submitted() ? 1 : 0);
+            return activitiesDone() + (hasQuizResults() ? 1 : 0);
+        }
+
+        public boolean hasQuizResults() {
+            return quiz != null && quiz.submitted();
         }
 
         public boolean completed() {

@@ -77,7 +77,7 @@
         <IconGlyph name="flag" :size="16" />
         <template v-if="pending">
           <strong>{{ formatWeekdayLongDate(pending, locale) }}</strong>
-          <span>· {{ t('plan.date.fromToday', { count: pendingDays }, pendingDays) }}</span>
+          <span>· {{ t('plan.date.fromToday', pendingDays) }}</span>
         </template>
         <span v-else>{{ t('plan.date.pickHint') }}</span>
       </p>

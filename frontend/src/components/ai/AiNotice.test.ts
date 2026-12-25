@@ -1,7 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ platformSettings: vi.fn() }))
+import type { publicApi } from '@/api/services'
+import { publicSettings } from '@/test/helpers'
+
+const mocks = vi.hoisted(() => ({ platformSettings: vi.fn<typeof publicApi.platformSettings>() }))
 
 vi.mock('@/api/services', () => ({ publicApi: { platformSettings: mocks.platformSettings } }))
 
@@ -29,7 +32,7 @@ describe('AiNotice', () => {
   })
 
   it('opens the seven sections of the guidance in a drawer, and closes it again (X2.22)', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiDisclaimerText: 'AI can make mistakes.', aiProviders: [] })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ pronunciationAvailable: true }))
     const wrapper = mountNotice()
 
     await wrapper.get('[data-testid="ai-responsible-link"]').trigger('click')
@@ -48,7 +51,7 @@ describe('AiNotice', () => {
   })
 
   it('discloses live video and the text service outage independently', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: [] })
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: [] }))
     const wrapper = mountNotice(true)
 
     await wrapper.get('[data-testid="ai-responsible-link"]').trigger('click')
@@ -63,7 +66,9 @@ describe('AiNotice', () => {
   })
 
   it('inherits the server’s live-video disclosure when liveVideo is omitted, while explicit false suppresses it', async () => {
-    mocks.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: 'tavus-demo-id' })
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({ aiProviders: ['openai'], liveVideoDeploymentId: 'tavus-demo-id' }),
+    )
 
     const inherited = mountNotice()
     await inherited.get('[data-testid="ai-responsible-link"]').trigger('click')

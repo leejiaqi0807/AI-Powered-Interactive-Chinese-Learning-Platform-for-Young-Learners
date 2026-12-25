@@ -58,7 +58,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 import { lessonEditorApi } from '@/api/adminClasses'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -102,8 +102,12 @@ const slots = computed(() =>
 
 const creation = retryableSubmission()
 const busy = ref(false)
-/** The open drawer: its slot's type, and the activity it edits (null to add it). */
-const drawer = ref<{ type: ClassActivityType; activity: EditorActivity | null } | null>(null)
+/** Save against the version the drawer opened on, including when its slot was empty. */
+const drawer = shallowRef<{
+  lesson: LessonEditor
+  type: ClassActivityType
+  activity: EditorActivity | null
+} | null>(null)
 const { failure, error: drawerError } = useRequestFailure((reason) =>
   reason instanceof LessonOvertakenError
     ? t('lessonEditor.concurrentEdit')
@@ -133,7 +137,7 @@ function open(type: ClassActivityType, activity: EditorActivity | null): void {
   if (!props.editor.editable || busy.value) return
   creation.reset()
   changes.open(type)
-  drawer.value = { type, activity }
+  drawer.value = { lesson: props.editor, type, activity }
   failure.value = null
 }
 
@@ -144,10 +148,10 @@ function closeDrawer(): Promise<void> {
 
 async function save(payload: ActivityPayload): Promise<void> {
   if (!props.editor.editable || !drawer.value || busy.value) return
-  const { type, activity } = drawer.value
-  const current = props.editor
+  const { lesson: current, type, activity } = drawer.value
   const slotOf = (lesson: LessonEditor) => lesson.activities.find((item) => item.type === type)
   const slotContent = (lesson: LessonEditor) => activityContent(slotOf(lesson))
+  const submitted = activityContent(payload)
   const { signal, isCurrent } = guardPanel()
   if (!isCurrent()) return
   busy.value = true
@@ -162,11 +166,12 @@ async function save(payload: ActivityPayload): Promise<void> {
             ? lessonEditorApi.updateActivity(version, stored.id, payload)
             : creation.send([version.lessonId, payload], (key) => lessonEditorApi.addActivity(version, payload, key))
         },
-        applied: (latest) => slotContent(latest) === activityContent(payload),
+        applied: (latest) => slotContent(latest) === submitted,
         // The slot still holds what the drawer was opened with (this activity, or none), or what it has sent since.
-        stillApplies: (latest) =>
-          latest.editable &&
-          (slotContent(latest) === activityContent(activity) || changes.unconfirmed.has(slotContent(latest))),
+        stillApplies: (latest) => {
+          const stored = slotContent(latest)
+          return latest.editable && (stored === activityContent(activity) || changes.unconfirmed.has(stored))
+        },
       },
       isCurrent,
     )
@@ -176,8 +181,9 @@ async function save(payload: ActivityPayload): Promise<void> {
     changes.reset()
     drawer.value = null
   } catch (reason) {
-    if (isWriteOutcomeUnknown(reason)) changes.unconfirmed.add(activityContent(payload))
-    if (isCurrent()) failure.value = { reason }
+    if (!isCurrent()) return
+    if (isWriteOutcomeUnknown(reason)) changes.unconfirmed.add(submitted)
+    failure.value = { reason }
   } finally {
     if (!signal.aborted) busy.value = false
   }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 
 import { APP_LANGUAGES, type AppLanguage } from '@/types/api'
+import { isRecord } from '@/utils/isRecord'
 
 import { adminAnalyticsMessages } from './adminAnalyticsMessages'
 import { classPlayerMessages } from './classPlayerMessages'
@@ -20,12 +21,12 @@ const modules = import.meta.glob<Record<string, unknown>>('./*Messages.ts', { ea
 
 /** Recognise a bundle even when one of its locales is accidentally removed. */
 function isLocaleBundle(value: unknown): value is LocaleBundle {
-  return typeof value === 'object' && value !== null && APP_LANGUAGES.some((locale) => locale in value)
+  return isRecord(value) && APP_LANGUAGES.some((locale) => locale in value)
 }
 
 /** Nested sections (e.g. legal terms / privacy) become dotted keys: `terms.title`. Empty sections fail validation. */
 function flatten(value: unknown, prefix = '', result: Record<string, unknown> = {}): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) {
+  if (!isRecord(value)) {
     result[prefix] = value
   } else {
     const entries = Object.entries(value)
@@ -46,7 +47,7 @@ function placeholders(message: string): string[] {
 
 /** The globbed bundles, plus the global messages of i18n.ts. */
 const bundles = [
-  ['i18n.ts global messages', i18n.global.messages.value as LocaleBundle] as const,
+  ['i18n.ts global messages', i18n.global.messages.value] as const,
   ...Object.entries(modules).flatMap(([path, exports]) =>
     Object.entries(exports)
       .filter((entry): entry is [string, LocaleBundle] => isLocaleBundle(entry[1]))
@@ -150,9 +151,9 @@ describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
     for (const locale of APP_LANGUAGES) {
       const owners = new Map<string, string>()
       for (const name of names) {
-        const bundle = modules[`./${name}.ts`]?.[name] as LocaleBundle | undefined
-        expect(bundle, name).toBeDefined()
-        for (const key of Object.keys(flatten(bundle?.[locale]))) {
+        const bundle = modules[`./${name}.ts`]?.[name]
+        if (!isLocaleBundle(bundle)) throw new Error(`Missing locale bundle ${name}.`)
+        for (const key of Object.keys(flatten(bundle[locale]))) {
           expect(owners.get(key), `${locale}.${key} of ${name}`).toBeUndefined()
           owners.set(key, name)
         }
@@ -169,7 +170,11 @@ describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
 
   it.each(bundles)('%s compiles in every locale (no stray linked-message or placeholder syntax)', (_name, bundle) => {
     const messages = Object.fromEntries(
-      APP_LANGUAGES.map((locale) => [locale, { bundle: bundle[locale] as Record<string, unknown> }]),
+      APP_LANGUAGES.map((locale) => {
+        const messages = bundle[locale]
+        if (!isRecord(messages)) throw new Error(`Missing or invalid messages for ${locale}.`)
+        return [locale, { bundle: messages }]
+      }),
     )
     const instance = createI18n({ legacy: false, locale: 'en', messages, missingWarn: false, fallbackWarn: false })
     for (const locale of APP_LANGUAGES) {

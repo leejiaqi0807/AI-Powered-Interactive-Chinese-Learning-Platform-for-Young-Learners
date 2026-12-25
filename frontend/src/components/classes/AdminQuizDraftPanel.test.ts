@@ -1,12 +1,16 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { adminQuizDraftApi } from '@/api/adminClasses'
 import { i18n } from '@/plugins/i18n'
 import { adminAiQuizDraft as quizDraft } from '@/test/lessonEditorFixtures'
-import { deferred } from '@/test/helpers'
+import { buttonNamed, deferred } from '@/test/helpers'
 import type { AiQuizGeneratorResponse } from '@/types/api'
 
-const api = vi.hoisted(() => ({ availability: vi.fn(), draft: vi.fn() }))
+const api = vi.hoisted(() => ({
+  availability: vi.fn<typeof adminQuizDraftApi.availability>(),
+  draft: vi.fn<typeof adminQuizDraftApi.draft>(),
+}))
 
 vi.mock('@/api/adminClasses', () => ({ adminQuizDraftApi: api }))
 
@@ -114,6 +118,21 @@ describe('AdminQuizDraftPanel', () => {
     await flushPromises()
     expect(generate(wrapper).text()).toBe('Generate draft')
     expect(wrapper.emitted('generating')).toEqual([[true], [false]])
+  })
+
+  it('rechecks availability without generating or discarding the topic', async () => {
+    const wrapper = mountPanel()
+    await flushPromises()
+    api.draft.mockResolvedValueOnce({ title: null, status: 'UNAVAILABLE', questions: [] })
+    api.availability.mockRejectedValueOnce(new Error('offline'))
+    await askFor(wrapper, 'Greetings')
+    expect(generate(wrapper).element.disabled).toBe(true)
+
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(api.draft).toHaveBeenCalledOnce()
+    expect(generate(wrapper).element.disabled).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('[data-testid="quiz-draft-topic"]').element.value).toBe('Greetings')
   })
 
   it('says AI drafts are off when the AI is not available, and keeps Generate off', async () => {

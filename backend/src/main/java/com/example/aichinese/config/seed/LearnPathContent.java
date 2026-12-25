@@ -84,6 +84,10 @@ final class LearnPathContent {
             List<Phrase> phrases,
             List<String> tips,
             List<LessonSpec> lessons) {
+        /** Reviews and checkpoints draw their questions from lessons, excluding bonus chests and other assessments. */
+        List<LessonSpec> regularLessons() {
+            return lessons.stream().filter(lesson -> lesson.kind() == LearnLessonKind.LESSON).toList();
+        }
     }
 
     static List<UnitSpec> units() {

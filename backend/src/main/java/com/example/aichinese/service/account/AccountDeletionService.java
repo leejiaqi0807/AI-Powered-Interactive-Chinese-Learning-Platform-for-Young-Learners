@@ -31,6 +31,7 @@ import com.example.aichinese.repository.AiChatSessionRepository;
 import com.example.aichinese.repository.AiPracticeCheckRepository;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AuditLogRepository;
+import com.example.aichinese.repository.AuditLogRepository.AddressRelease;
 import com.example.aichinese.repository.AuditLogRepository.ConfirmedAddress;
 import com.example.aichinese.repository.EmailChangeTokenRepository;
 import com.example.aichinese.repository.EmailConfirmationTokenRepository;
@@ -43,6 +44,7 @@ import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.repository.XiaomeiMemoryNoteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.FileStorageService;
@@ -126,9 +128,12 @@ public class AccountDeletionService {
         String identifiers = identifierPattern(user);
         List<OwnAddress> addresses = ownAddresses(user);
         List<Long> requestIds = removeSupportRequests(userId, addresses);
-        addresses.forEach(address -> adminInviteRepository.deleteUnacceptedByEmail(address.email(), address.until()));
+        addresses.forEach(address -> adminInviteRepository.deleteUnacceptedByEmail(
+                address.email(), address.since(), address.until()));
         List<Long> reportIds = aiResponseReportRepository.findIdsByStudentUserId(userId);
-        notificationService.deleteForAccount(userId, requestIds, reportIds);
+        notificationService.deleteForAccount(userId, Map.of(
+                SupportService.TARGET_TYPE, requestIds,
+                AiResponseReportService.TARGET_TYPE, reportIds));
         if (!reportIds.isEmpty()) {
             aiResponseReportRepository.deleteByStudentUserIdAndFeatureKey(userId, AiFeatureKey.LEARNING_PLAN);
             aiResponseReportRepository.clearPersonalTextByStudentUserId(userId, identifiers);
@@ -160,20 +165,35 @@ public class AccountDeletionService {
     }
 
     /**
-     * An address the account confirmed, and when it gave it up: what is sent from the address after that is somebody
-     * else's. {@code until} is null for the address the account still has.
+     * Visitor requests and invitations can predate signup. Go back as far as the previous owner's release of
+     * this address, and stop when this account gave it up. An open end means there is no recorded boundary.
      */
-    private record OwnAddress(String email, LocalDateTime until) {
+    private record OwnAddress(String email, LocalDateTime since, LocalDateTime until) {
+        static OwnAddress of(ConfirmedAddress address, LocalDateTime until, List<AddressRelease> releases) {
+            LocalDateTime since = releases.stream()
+                    .filter(release -> release.email().equals(address.email()))
+                    .map(AddressRelease::at)
+                    .filter(at -> !at.isAfter(address.since()))
+                    .max(Comparator.naturalOrder()).orElse(null);
+            return new OwnAddress(address.email(), since, until);
+        }
     }
 
     private List<OwnAddress> ownAddresses(User user) {
         List<ConfirmedAddress> confirmed = auditLogRepository.findConfirmedAddresses(user.getId());
+        if (confirmed.isEmpty() && user.getEmailVerifiedAt() == null) {
+            return List.of();
+        }
+        List<String> emails = Stream.concat(confirmed.stream().map(ConfirmedAddress::email), Stream.of(user.getEmail()))
+                .distinct().toList();
+        List<AddressRelease> releases = auditLogRepository.findOtherAddressReleases(user.getId(), emails);
         List<OwnAddress> addresses = new ArrayList<>();
         for (int next = 1; next < confirmed.size(); next++) {
-            addresses.add(new OwnAddress(confirmed.get(next - 1).email(), confirmed.get(next).since()));
+            addresses.add(OwnAddress.of(confirmed.get(next - 1), confirmed.get(next).since(), releases));
         }
         if (user.getEmailVerifiedAt() != null) {
-            addresses.add(new OwnAddress(user.getEmail(), null));
+            var current = new ConfirmedAddress(user.getEmail(), user.getEmailVerifiedAt());
+            addresses.add(OwnAddress.of(current, null, releases));
         }
         return addresses;
     }
@@ -211,7 +231,7 @@ public class AccountDeletionService {
     private List<Long> removeSupportRequests(Long userId, List<OwnAddress> addresses) {
         Set<Long> sentIds = new TreeSet<>(supportRequestRepository.findIdsByRequesterId(userId));
         addresses.forEach(address ->
-                sentIds.addAll(supportRequestRepository.findVisitorIdsSentFrom(address.email(), address.until())));
+                sentIds.addAll(supportRequestRepository.findVisitorIdsSentFrom(address.email(), address.since(), address.until())));
         // Locked before their messages are read. The account's lock already keeps support writes off its own requests,
         // but none guards a visitor's request: a support reply either committed first and goes with the request, or
         // waits for this lock and then finds the request gone (instead of adding a message the delete then trips over).
@@ -240,6 +260,6 @@ public class AccountDeletionService {
         auditLogRepository.anonymiseTargetLabel(AuditLogService.TARGET_USER, userId, DELETED_NAME);
         auditLogRepository.anonymiseReason(AuditLogService.TARGET_USER, userId, identifiers);
         addresses.forEach(address -> auditLogRepository.anonymiseTargetLabelByEmail(
-                AdminInviteService.TARGET_TYPE, address.email(), address.until(), anonymousEmail));
+                AdminInviteService.TARGET_TYPE, address.email(), address.since(), address.until(), anonymousEmail));
     }
 }

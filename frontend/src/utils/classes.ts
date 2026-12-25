@@ -1,9 +1,18 @@
+import type { IconName } from '@/components/common/IconGlyph.vue'
 import type { AdminClassPage, ClassDetailsForm, ClassDetailsPayload } from '@/types/adminClasses'
 import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
-import type { ClassActivityType, ClassCard } from '@/types/classes'
+import type { ClassActivityType, ClassCard, QuizIntro, QuizResult, QuizSession } from '@/types/classes'
 import { apiErrorStatus, hasServerMessage } from '@/utils/apiError'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
+
+/** Only the first six Learn units have a corresponding catalogue level. */
+function catalogueLevel(unit: number | null) {
+  if (!unit || unit < 1 || unit > 6) return null
+  if (unit <= 2) return 'starter'
+  if (unit <= 4) return 'beginner'
+  return 'elementary'
+}
 
 /** A guide based on the recommended Learn unit, plus ten minutes per lesson for activities and the quiz. */
 export function studyFacts(
@@ -11,8 +20,7 @@ export function studyFacts(
   t: (key: string, args?: Record<string, number>) => string,
 ): string {
   if (!card) return ''
-  const unit = card.bestAfterUnit
-  const level = unit && unit <= 6 ? (unit <= 2 ? 'starter' : unit <= 4 ? 'beginner' : 'elementary') : null
+  const level = catalogueLevel(card.bestAfterUnit)
   // Without every video's length there is no honest estimate; the level does not depend on it.
   const seconds = card.videoSeconds ?? 0
   const minutes = seconds > 0 ? Math.ceil(seconds / 60) + card.lessonCount * 10 : null
@@ -67,7 +75,7 @@ export function classDetailsPayload({
   return { title: title.trim(), description: description.trim() || null, categoryId, bestAfterUnit }
 }
 
-export const ACTIVITY_ICONS: Record<ClassActivityType, string> = {
+export const ACTIVITY_ICONS: Readonly<Record<ClassActivityType, IconName>> = {
   FLASHCARDS: 'flash',
   TRACING: 'brush',
   MATCHING: 'puzzle',
@@ -82,8 +90,20 @@ export function questionTypeKey(type: string): string {
   return `classes.questionType.${normalizeQuestionType(type)}`
 }
 
+/** A score link identifies the attempt even if the quiz ID in the URL is stale. During play both IDs must match. */
+export function verifyQuizAttempt(
+  received: QuizSession | QuizResult,
+  expected: { quizId: number } | { attemptId: number; quiz?: QuizIntro },
+): void {
+  const matches =
+    'quizId' in expected
+      ? received.quiz.id === expected.quizId
+      : received.attemptId === expected.attemptId && (!expected.quiz || received.quiz.id === expected.quiz.id)
+  if (!matches) throw new Error('The quiz response did not match the request.')
+}
+
 /** Typed answers (no options to pick from). */
-export function isTypedQuestion(type: string): boolean {
+export function isTypedQuestion(type: QuizQuestionType): boolean {
   return type === 'FILL_BLANK' || type === 'REARRANGE_SENTENCE'
 }
 

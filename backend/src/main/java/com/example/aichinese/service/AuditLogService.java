@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -29,6 +30,8 @@ public class AuditLogService {
 
     private static final Logger log = LoggerFactory.getLogger(AuditLogService.class);
     public static final String TARGET_USER = "User";
+    public static final String ACTION_INVITE_CANCELLED = "ADMIN_INVITE_CANCELLED";
+    public static final String ACTION_EMAIL_CONFIRMED = "EMAIL_CONFIRMED";
     private static final int MAX_AUDIT_DESCRIPTION_LENGTH = 1000;
     private static final int MAX_TARGET_LABEL_LENGTH = 255;
     private static final int MAX_REASON_LENGTH = 1000;
@@ -82,6 +85,22 @@ public class AuditLogService {
                 actor, actor == null ? null : actor.getEmail(), actionType, target, reason, description));
     }
 
+    /**
+     * Older accounts can have a verified address without an audit entry. Before the first change overwrites
+     * that evidence, keep the original verification time for account deletion. The caller holds the account lock.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void preserveInitialEmailConfirmation(User user) {
+        if (user.getEmailVerifiedAt() == null || auditLogRepository.hasConfirmedAddress(user.getId())) {
+            return;
+        }
+        AuditLog entry = newAuditLog(user, user.getEmail(), ACTION_EMAIL_CONFIRMED,
+                AuditTarget.of(TARGET_USER, user.getId()),
+                null, "Existing confirmation time copied from the account before its first email change.");
+        entry.setCreatedAt(user.getEmailVerifiedAt());
+        auditLogRepository.save(entry);
+    }
+
     /** An entry about content, whose description quotes the titles admins gave: learners read these, so they stay as typed. */
     @Transactional
     public void recordContent(User actor, String actionType, AuditTarget target, String description) {
@@ -96,8 +115,8 @@ public class AuditLogService {
     }
 
     @Transactional
-    public void record(SecurityUserDetails actor, String actionType, AuditTarget target, String description) {
-        auditLogRepository.save(newAuditLog(
+    public AuditLog record(SecurityUserDetails actor, String actionType, AuditTarget target, String description) {
+        return auditLogRepository.save(newAuditLog(
                 userRepository.getReferenceById(actor.getUserId()),
                 actor.getUsername(),
                 actionType,
@@ -151,16 +170,16 @@ public class AuditLogService {
     public void safeRecord(User actor, String actionType, AuditTarget target, String description) {
         AuditLog auditLog = newAuditLog(actor, actor == null ? null : actor.getEmail(), actionType, target, null,
                 description);
-        AfterCommit.run(() -> saveInNewTransaction(auditLog));
+        AfterCommit.runDatabaseWork(() -> saveInNewTransaction(auditLog));
     }
 
     /**
-     * Best-effort audit of an anonymous event, written at once in a REQUIRES_NEW transaction of its own, so it is kept
-     * even when the caller then fails and rolls back (a lockout engaged by a wrong current password in a password
-     * change, before its 400 response rolls the transaction back).
+     * Record an anonymous event independently of the caller's outcome. Capture the request id now, then
+     * wait for the caller's connection to return to the pool before starting the audit transaction.
      */
     public void safeRecordInNewTransaction(String actionType, String targetType, String description) {
-        saveInNewTransaction(newAuditLog(null, null, actionType, AuditTarget.of(targetType, null), null, description));
+        AuditLog entry = newAuditLog(null, null, actionType, AuditTarget.of(targetType, null), null, description);
+        AfterCommit.runDatabaseWorkAfterCompletion(() -> saveInNewTransaction(entry));
     }
 
     private void saveInNewTransaction(AuditLog auditLog) {

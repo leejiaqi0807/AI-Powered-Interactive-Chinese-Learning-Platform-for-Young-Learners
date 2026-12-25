@@ -3,7 +3,6 @@ package com.example.aichinese.service.classes;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.data.domain.PageRequest;
@@ -57,13 +56,13 @@ public class AdminClassList {
     /** A lesson's unpublished edits affect its place in the list while its published title stays visible. */
     @Transactional(readOnly = true)
     public PageResponse<ContentRow> list(String keyword, String type, String status, int page, int size) {
-        String source = switch (filterValue(type)) {
+        String source = switch (EnumLookups.filterValue(type)) {
             case "CLASS" -> CLASS_SELECT;
             case "LESSON" -> LESSON_SELECT;
             case null -> CLASS_SELECT + " union all " + LESSON_SELECT;
             default -> throw new ResponseStatusException(BAD_REQUEST, "Type must be CLASS or LESSON.");
         };
-        String statusFilter = filterValue(status);
+        String statusFilter = EnumLookups.filterValue(status);
         if (statusFilter != null && EnumLookups.tryFrom(ContentStatus.class, statusFilter).isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, "Status filter is not supported.");
         }
@@ -94,10 +93,5 @@ public class AdminClassList {
         }
         Set<Long> changed = revisionDiff.changedLessonIds(lessonRepository.findByRevisionOfIdIn(copied));
         return rows.stream().map(row -> changed.contains(row.id()) ? row : row.withoutChanges()).toList();
-    }
-
-    private static String filterValue(String value) {
-        String normalized = TextUtils.trimToNull(value);
-        return normalized == null || "ALL".equalsIgnoreCase(normalized) ? null : normalized.toUpperCase(Locale.ROOT);
     }
 }

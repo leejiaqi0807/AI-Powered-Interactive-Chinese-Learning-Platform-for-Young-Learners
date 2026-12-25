@@ -81,6 +81,10 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
     @Query("select report from AiResponseReport report where report.id = :id")
     Optional<AiResponseReport> findLockedById(@Param("id") Long id);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select report.status from AiResponseReport report where report.id = :id")
+    Optional<AiResponseReportStatus> findStatusWithReadLock(@Param("id") Long id);
+
     /** Account deletion: plan reports carry the learner's own goal words and SparkBot's personal plan copy. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from AiResponseReport report where report.studentUser.id = :studentUserId and report.featureKey = :featureKey")

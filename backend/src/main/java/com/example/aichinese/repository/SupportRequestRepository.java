@@ -26,22 +26,20 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     List<Long> findIdsByRequesterId(@Param("userId") Long userId);
 
     /**
-     * What else it removes: the requests sent through the public Help page from an address the account confirmed, until
-     * it gave the address up ({@code until} is null for the address it still has). Addresses are stored in lowercase;
-     * the indexed comparison finds candidates, then the binary comparison checks the exact mailbox spelling (accents
-     * included).
+     * Signed-out requests within one ownership period. The index finds candidates, then the binary comparison
+     * checks the exact lower-case mailbox spelling, including accents.
      */
     @Query("""
             select r.id from SupportRequest r
             where r.requester is null and r.requesterEmail = :email
                 and collate(r.requesterEmail as utf8mb4_0900_bin) = :email
-                and (:until is null or r.createdAt < :until)
+                and (:since is null or r.createdAt >= :since) and (:until is null or r.createdAt < :until)
             """)
-    List<Long> findVisitorIdsSentFrom(@Param("email") String email, @Param("until") LocalDateTime until);
+    List<Long> findVisitorIdsSentFrom(@Param("email") String email,
+            @Param("since") LocalDateTime since, @Param("until") LocalDateTime until);
 
     @Lock(LockModeType.PESSIMISTIC_READ)
-    @Query("select r.id from SupportRequest r where r.id = :id")
-    Optional<Long> findIdWithReadLock(@Param("id") Long id);
+    Optional<SupportRequest> findWithReadLockById(Long id);
 
     @EntityGraph(attributePaths = { "requester" })
     Optional<SupportRequest> findDetailedById(Long id);

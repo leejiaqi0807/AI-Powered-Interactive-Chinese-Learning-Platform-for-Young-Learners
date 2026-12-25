@@ -1,6 +1,8 @@
 package com.example.aichinese.service.classes;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -13,11 +15,37 @@ import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.Quiz;
+import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.repository.QuizAttemptRepository;
 import com.example.aichinese.repository.QuizOptionRepository;
 
 class LessonRevisionDiffTests {
+
+    @Test
+    void comparesBothVersionsInOneBatchIncludingChangesOnlyToTheAnswerKey() {
+        var content = mock(ClassContentSupport.class);
+        var options = mock(QuizOptionRepository.class);
+        var diff = new LessonRevisionDiff(content, options, mock(QuizAttemptRepository.class));
+        Quiz copy = quizCopy(revision(1), 5);
+        QuizQuestion published = new QuizQuestion();
+        published.setId(11L);
+        QuizQuestion revised = new QuizQuestion();
+        revised.setId(12L);
+        when(content.questionsByQuiz(List.of(5L, 105L))).thenReturn(Map.of(
+                5L, List.of(published), 105L, List.of(revised)));
+        QuizOption answer = new QuizOption();
+        QuizOption revisedAnswer = new QuizOption();
+        when(options.findForQuestions(anyCollection())).thenReturn(Map.of(
+                11L, List.of(answer), 12L, List.of(revisedAnswer)));
+
+        var versions = diff.questionVersions(copy);
+        assertThat(versions.changed()).isFalse();
+        revisedAnswer.setCorrectOption(true);
+        assertThat(versions.changed()).isTrue();
+        verify(content).questionsByQuiz(List.of(5L, 105L));
+        verify(options).findForQuestions(argThat(batch -> batch.size() == 2 && batch.containsAll(List.of(published, revised))));
+    }
 
     @Test
     void batchesOnlyUnchangedLessonsAndSkipsQuestionsWithSubmittedAttempts() {

@@ -142,19 +142,20 @@ public class DataSeeder implements CommandLineRunner {
         }
     }
 
-    private void seedDefaultAdmin() {
+    /** A normalized login address, or null when bootstrap credentials are absent. */
+    private String validateAdminCredentials() {
         boolean emailBlank = defaultAdminEmail == null || defaultAdminEmail.isBlank();
         boolean passwordBlank = defaultAdminPassword == null || defaultAdminPassword.isBlank();
         if (emailBlank && passwordBlank) {
             log.warn("Default admin credentials are not configured. Skipping default admin creation safely.");
-            return;
+            return null;
         }
         if (emailBlank || passwordBlank) {
             throw new IllegalStateException(
                     "Both DEFAULT_ADMIN_EMAIL and DEFAULT_ADMIN_PASSWORD must be configured together.");
         }
         String normalizedEmail = TextUtils.normalizeEmail(defaultAdminEmail);
-        if (!isValidLoginEmail(normalizedEmail)
+        if (!validator.validateValue(LoginRequest.class, "email", normalizedEmail).isEmpty()
                 || normalizedEmail.endsWith(AccountGuards.DELETED_ACCOUNT_DOMAIN)) {
             throw new IllegalStateException(
                     "DEFAULT_ADMIN_EMAIL must be a valid non-reserved email address of at most 150 characters.");
@@ -169,7 +170,14 @@ public class DataSeeder implements CommandLineRunner {
                     "DEFAULT_ADMIN_PASSWORD must be at least " + MIN_ADMIN_PASSWORD_LENGTH
                             + " characters and not a placeholder or demo value when the prod profile is active.");
         }
+        return normalizedEmail;
+    }
 
+    private void seedDefaultAdmin() {
+        String normalizedEmail = validateAdminCredentials();
+        if (normalizedEmail == null) {
+            return;
+        }
         // Created once per configured address. The admin may have moved to another e-mail address and password since,
         // and a restart must not bring the first ones back as a second admin.
         String marker = DEFAULT_ADMIN_MARKER + SecureTokens.sha256Hex(normalizedEmail);
@@ -183,7 +191,8 @@ public class DataSeeder implements CommandLineRunner {
             return;
         }
         // A database from before the markers already has its first admin, whatever address that account has now.
-        boolean madeEarlier = !systemSettingRepository.existsBySettingKeyStartingWith(DEFAULT_ADMIN_MARKER)
+        boolean existingInstallation = owner.isEmpty()
+                && !systemSettingRepository.existsBySettingKeyStartingWith(DEFAULT_ADMIN_MARKER)
                 && !userRepository.findActiveIdsByRoleName(RoleName.ADMIN).isEmpty();
         SystemSetting created = new SystemSetting();
         created.setSettingKey(marker);
@@ -192,7 +201,7 @@ public class DataSeeder implements CommandLineRunner {
         if (owner.isPresent()) {
             return;
         }
-        if (madeEarlier) {
+        if (existingInstallation) {
             log.info("This platform already has an administrator, so no default admin was created."
                     + " An administrator can invite others on the Users page.");
             return;
@@ -210,10 +219,5 @@ public class DataSeeder implements CommandLineRunner {
             throw new IllegalStateException(setting + " must be valid, non-blank UTF-8 of at most "
                     + MaxUtf8Bytes.BCRYPT_MAX_PASSWORD_BYTES + " bytes.");
         }
-    }
-
-    /** Validates against {@link LoginRequest#email()} so a seeded admin address is always accepted at sign-in. */
-    private boolean isValidLoginEmail(String normalizedEmail) {
-        return validator.validateValue(LoginRequest.class, "email", normalizedEmail).isEmpty();
     }
 }

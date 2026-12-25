@@ -1,14 +1,23 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { xpApi } from '@/api/learn'
+import type { accountOpsApi } from '@/api/ops'
+import type { planApi } from '@/api/plan'
+import type { publicApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
-import { apiStatusError, deferred } from '@/test/helpers'
+import { apiStatusError, deferred, publicSettings } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import { today } from '@/test/learnFixtures'
 import { homeView, planSummary } from '@/test/planFixtures'
 import type { HomeView } from '@/types/plan'
 
-const api = vi.hoisted(() => ({ home: vi.fn(), resend: vi.fn(), setDailyGoal: vi.fn(), platformSettings: vi.fn() }))
+const api = vi.hoisted(() => ({
+  home: vi.fn<typeof planApi.home>(),
+  resend: vi.fn<typeof accountOpsApi.resendEmailConfirmation>(),
+  setDailyGoal: vi.fn<typeof xpApi.setDailyGoal>(),
+  platformSettings: vi.fn<typeof publicApi.platformSettings>(),
+}))
 
 vi.mock('@/api/plan', () => ({
   planApi: { home: api.home },
@@ -36,7 +45,7 @@ describe('StudentHomePage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     api.home.mockResolvedValue(homeView())
-    api.platformSettings.mockResolvedValue({ aiProviders: ['openai'], liveVideoDeploymentId: null })
+    api.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'] }))
   })
 
   it.each([
@@ -139,7 +148,7 @@ describe('StudentHomePage', () => {
 
   it('offers Xiaomei without text replies once the server names a live video deployment', async () => {
     api.home.mockResolvedValue(homeView({ textConversationAvailable: false, today: FIRST_DAY, firstTime: false }))
-    api.platformSettings.mockResolvedValue({ aiProviders: [], liveVideoDeploymentId: 'live-demo' })
+    api.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId: 'live-demo' }))
     const { wrapper } = await mountPage()
     expect(wrapper.get('[data-testid="home-today"]').text()).toContain('Talk with Xiaomei')
   })
@@ -564,6 +573,22 @@ describe('StudentHomePage', () => {
     expect(wrapper.find('[data-testid="home-email"]').exists()).toBe(false)
   })
 
+  it('does not revert a successful resend when an earlier home snapshot arrives last', async () => {
+    const email = { email: 'student@example.com', confirmed: false, deliveryAvailable: true, linkOpen: false }
+    const refresh = deferred<HomeView>()
+    api.home.mockResolvedValueOnce(homeView({ email })).mockReturnValueOnce(refresh.promise)
+    api.resend.mockResolvedValue({ ...email, linkOpen: true })
+    const { wrapper } = await mountPage()
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+    await wrapper.get('[data-testid="send-again"]').trigger('click')
+    await flushPromises()
+    refresh.resolve(homeView({ firstName: 'Sue', email }))
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toContain('Sue')
+    expect(wrapper.get('[data-testid="home-email"]').text()).toContain('Use the link in your inbox')
+  })
+
   it('keeps a refreshed confirmation when the older resend reply arrives late', async () => {
     const email = { email: 'student@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
     const sent = deferred<typeof email>()
@@ -630,6 +655,29 @@ describe('StudentHomePage', () => {
     expect(api.setDailyGoal.mock.calls).toEqual([[30], [20]])
     expect(wrapper.find('[data-testid="home-week"] [role="alert"]').exists()).toBe(false)
   })
+
+  it.each(['saved', 'unknown', 'refused'])(
+    'refreshes a reopened Home after a late daily goal response (%s)',
+    async (reply) => {
+      const pending = deferred<{ dailyGoalXp: number }>()
+      api.home.mockResolvedValue(homeView({ firstTime: true, plan: null, setupState: 'SKIPPED', today: FIRST_DAY }))
+      api.setDailyGoal.mockReturnValue(pending.promise)
+      const first = await mountPage()
+      await first.wrapper.get('.filter-chips button:nth-child(3)').trigger('click')
+      first.wrapper.unmount()
+      const { wrapper } = await mountPage()
+      api.home.mockResolvedValue(
+        homeView({ firstTime: true, plan: null, setupState: 'SKIPPED', today: { ...FIRST_DAY, dailyGoalXp: 30 } }),
+      )
+      if (reply === 'saved') pending.resolve({ dailyGoalXp: 30 })
+      else pending.reject(reply === 'unknown' ? { request: {} } : { response: { status: 400 } })
+      await flushPromises()
+      const refreshed = reply !== 'refused'
+      expect(wrapper.get('.filter-chips button:nth-child(3)').attributes('aria-pressed')).toBe(String(refreshed))
+      expect(api.home).toHaveBeenCalledTimes(refreshed ? 3 : 2)
+      expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    },
+  )
 
   it('shows the confirmed daily goal even if the following Home refresh fails', async () => {
     api.home

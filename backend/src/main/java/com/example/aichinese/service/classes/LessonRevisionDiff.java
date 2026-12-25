@@ -95,12 +95,42 @@ class LessonRevisionDiff {
      * published quiz since. They are no unpublished changes, but they are kept: a copy of the lesson can use them.
      */
     boolean correctionsWaiting(Lesson revision) {
-        return content.quiz(revision.getId()).filter(this::correctionsWaiting).isPresent();
+        return content.quiz(revision.getId())
+                .filter(quiz -> quiz.getRevisionSourceId() != null && questionsLocked(quiz))
+                .map(quiz -> questionVersions(quiz).changed())
+                .orElse(false);
     }
 
-    boolean correctionsWaiting(Quiz quiz) {
-        return quiz.getRevisionSourceId() != null && questionsLocked(quiz)
-                && !sameQuestions(content.questions(quiz.getRevisionSourceId()), content.questions(quiz.getId()));
+    record QuestionVersions(List<QuizQuestion> published, List<QuizQuestion> revised,
+            Map<Long, List<QuizOption>> options) {
+        private QuestionVersions(Quiz copy, Map<Long, List<QuizQuestion>> questions,
+                Map<Long, List<QuizOption>> options) {
+            this(questions.getOrDefault(copy.getRevisionSourceId(), List.of()),
+                    questions.getOrDefault(copy.getId(), List.of()), options);
+        }
+
+        QuestionContent contentOf(QuizQuestion question) {
+            return questionContent(question, options.getOrDefault(question.getId(), List.of()));
+        }
+
+        boolean changed() {
+            if (published.size() != revised.size()) {
+                return true;
+            }
+            for (int i = 0; i < published.size(); i++) {
+                if (!contentOf(published.get(i)).equals(contentOf(revised.get(i)))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /** Load the pair together so rendering or publishing uses the same questions and options as the comparison. */
+    QuestionVersions questionVersions(Quiz copy) {
+        var questions = content.questionsByQuiz(List.of(copy.getRevisionSourceId(), copy.getId()));
+        var options = quizOptionRepository.findForQuestions(questions.values().stream().flatMap(List::stream).toList());
+        return new QuestionVersions(copy, questions, options);
     }
 
     static boolean activityMetaOrTracingChanged(LessonActivity source, LessonActivity copy) {
@@ -120,15 +150,6 @@ class LessonRevisionDiff {
         return copy.getRevisionSourceId() == null
                 ? null
                 : sources.get(new ActivityKey(ClassContentSupport.typeOf(copy), copy.getRevisionSourceId()));
-    }
-
-    /** Whether the published order can still identify the corresponding questions in an untouched copy. */
-    boolean sameQuestions(List<QuizQuestion> first, List<QuizQuestion> second) {
-        if (first.size() != second.size()) {
-            return false;
-        }
-        List<QuizQuestion> all = Stream.concat(first.stream(), second.stream()).toList();
-        return sameQuestions(first, second, quizOptionRepository.findForQuestions(all));
     }
 
     private static List<Long> lessonAndRevisionIds(List<Lesson> revisions) {
@@ -218,9 +239,7 @@ class LessonRevisionDiff {
                 .flatMap(quiz -> Stream.of(quiz.getRevisionSourceId(), quiz.getId())).toList());
         var options = quizOptionRepository.findForQuestions(questions.values().stream().flatMap(List::stream).toList());
         for (Quiz quiz : unlocked) {
-            List<QuizQuestion> published = questions.getOrDefault(quiz.getRevisionSourceId(), List.of());
-            List<QuizQuestion> revised = questions.getOrDefault(quiz.getId(), List.of());
-            if (!sameQuestions(published, revised, options)) {
+            if (new QuestionVersions(quiz, questions, options).changed()) {
                 changed.add(quiz.getLesson().getRevisionOf().getId());
             }
         }
@@ -243,21 +262,5 @@ class LessonRevisionDiff {
                         .map(option -> new OptionContent(option.getOptionText(), option.isCorrectOption(),
                                 option.getFeedback()))
                         .toList());
-    }
-
-    private static boolean sameQuestions(List<QuizQuestion> first, List<QuizQuestion> second,
-            Map<Long, List<QuizOption>> options) {
-        if (first.size() != second.size()) {
-            return false;
-        }
-        for (int i = 0; i < first.size(); i++) {
-            QuizQuestion a = first.get(i);
-            QuizQuestion b = second.get(i);
-            if (!questionContent(a, options.getOrDefault(a.getId(), List.of()))
-                    .equals(questionContent(b, options.getOrDefault(b.getId(), List.of())))) {
-                return false;
-            }
-        }
-        return true;
     }
 }

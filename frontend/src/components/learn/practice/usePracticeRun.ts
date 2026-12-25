@@ -1,10 +1,9 @@
-import { computed, inject, ref, watch, type InjectionKey, type Ref } from 'vue'
+import { computed, inject, ref, shallowRef, watch, type InjectionKey, type Ref } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { practiceApi } from '@/api/learn'
-import { notifyOtherTabs, notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { AnswerCheck, PracticeItemAnswer, PracticeResult, PracticeSet } from '@/types/learn'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
@@ -30,13 +29,13 @@ export function watchPracticeError(reason: Readonly<Ref<unknown>>) {
 
 /** PracticeTypeView mounts a fresh player for each signed run. Only its original session may submit answers. */
 export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
-  const session = getAuthSessionVersion()
-  const isUnmounted = useIsUnmounted()
-  const isStale = () => isUnmounted() || session !== getAuthSessionVersion()
+  const { session, isStale } = useStaleGuard().captureSession()
   const checking = retryableSubmission()
   const finishing = retryableSubmission()
-  // Once the server might have saved the result, retries must keep the same answers and operation ID.
-  const unconfirmedCompletion = ref(false)
+  // A refused retry does not settle an earlier submission whose receipt was lost.
+  const unresolved = shallowRef<PracticeItemAnswer | 'result' | null>(null)
+  const unconfirmed = computed(() => unresolved.value !== null)
+  const unconfirmedCompletion = computed(() => unresolved.value === 'result')
   const state = ref<'ready' | 'busy' | 'finished'>('ready')
   const busy = computed(() => state.value === 'busy')
   const locked = computed(() => state.value !== 'ready')
@@ -44,32 +43,31 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
     isWriteOutcomeUnknown(reason) ? t('practice.saveUnconfirmed') : resolveApiError(reason, t('practice.saveFailed')),
   )
   watchPracticeError(errorReason)
-  /** The last request may have been saved although its answer never came. */
-  const outcomeUnknown = computed(() => !!errorReason.value && isWriteOutcomeUnknown(errorReason.value))
 
   function clearError(): void {
     failure.value = null
   }
 
-  // Badge counts outlive the player, but belong to the account that made the submission.
-  function progressChanged(change: 'answers' | 'progress'): void {
-    if (session !== getAuthSessionVersion()) return
-    if (change === 'answers') notifyOtherTabs('answers')
-    else notifyProgressChanged()
+  function refresh(change: 'answers' | 'progress'): void {
+    notifyDataChanged(change, session, { current: !isStale() })
   }
 
-  async function submit<T>(call: () => Promise<T>, completing = false): Promise<T | null> {
+  async function submit<T>(action: PracticeItemAnswer | 'result', call: () => Promise<T>): Promise<T | null> {
     if (locked.value || isStale()) return null
     state.value = 'busy'
     clearError()
     try {
       const value = await call()
-      return isStale() ? null : value
+      if (isStale()) return null
+      unresolved.value = null
+      if (action === 'result') state.value = 'finished'
+      return value
     } catch (reason) {
-      if (!isStale()) {
-        if (completing && isWriteOutcomeUnknown(reason)) unconfirmedCompletion.value = true
-        failure.value = { reason }
-      }
+      const uncertain = isWriteOutcomeUnknown(reason)
+      if (uncertain && (action === 'result' || !action.audioFailed)) refresh('progress')
+      if (isStale()) return null
+      if (uncertain) unresolved.value = action
+      failure.value = { reason }
       return null
     } finally {
       if (busy.value) state.value = 'ready'
@@ -77,33 +75,31 @@ export function usePracticeRun(set: PracticeSet, t: (key: string) => string) {
   }
 
   function check(answer: PracticeItemAnswer): Promise<AnswerCheck | null> {
-    return submit(async () => {
+    return submit(answer, async () => {
       const verdict = await checking.send(answer, (id) => practiceApi.check(set.type, set.id, answer, id, set.revision))
-      if (!answer.audioFailed) progressChanged(verdict.correct ? 'answers' : 'progress')
+      if (!answer.audioFailed) refresh(verdict.correct ? 'answers' : 'progress')
       return verdict
     })
   }
 
   function complete(answers: readonly PracticeItemAnswer[], strokeCount?: number): Promise<PracticeResult | null> {
-    return submit(async () => {
+    return submit('result', async () => {
       const result = await finishing.send([answers, strokeCount], (id) =>
         practiceApi.complete(set.type, set.id, answers, strokeCount, id, set.revision),
       )
-      state.value = 'finished'
-      unconfirmedCompletion.value = false
-      progressChanged('progress')
+      refresh('progress')
       return result
-    }, true)
+    })
   }
 
   function navigation(hasProgress: () => boolean) {
     return {
       busy,
-      keepRun: computed(() => locked.value || unconfirmedCompletion.value),
-      dirty: computed(() => state.value === 'ready' && hasProgress()),
-      unconfirmed: computed(() => unconfirmedCompletion.value || outcomeUnknown.value),
+      keepRun: computed(() => locked.value || unconfirmed.value),
+      dirty: computed(() => state.value === 'ready' && (unconfirmed.value || hasProgress())),
+      unconfirmed,
     }
   }
 
-  return { busy, locked, unconfirmedCompletion, outcomeUnknown, error, clearError, check, complete, navigation }
+  return { busy, locked, unconfirmedCompletion, unresolved, error, clearError, check, complete, navigation }
 }

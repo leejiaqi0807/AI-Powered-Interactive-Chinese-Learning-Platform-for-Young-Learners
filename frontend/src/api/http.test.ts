@@ -128,6 +128,34 @@ describe('http auth refresh interceptor', () => {
     expect(getAccessToken()).toBe(FRESH_TOKEN)
   })
 
+  it('keeps credentials, request bodies and query values out of serialized errors after a retry', async () => {
+    setAccessToken(STALE_TOKEN)
+    const payload = { currentPassword: 'test-password', newEmail: 'private@example.invalid' }
+    const search = 'private-query'
+    const sent: (string | null)[] = []
+    http.defaults.adapter = async (config) => {
+      if (config.url === REFRESH_URL) return tokenResponse(config, FRESH_TOKEN)
+      sent.push(authorization(config))
+      expect(JSON.parse(config.data)).toEqual(payload)
+      expect(config.params).toEqual({ search })
+      if (sent.length === 1) return authExpired(config)
+      throw axiosHttpError(config, 400, { fieldErrors: { newEmail: ['Email is already registered.'] } })
+    }
+
+    const error = await http
+      .post('/users/me/email-change', payload, { params: { search } })
+      .catch((reason: unknown) => reason)
+    expect(sent).toEqual([bearer(STALE_TOKEN), bearer(FRESH_TOKEN)])
+    expect(error).toMatchObject({
+      response: { status: 400, data: { fieldErrors: { newEmail: ['Email is already registered.'] } } },
+    })
+    const serialized = JSON.stringify(error)
+    expect(serialized).toContain('400')
+    for (const value of [STALE_TOKEN, FRESH_TOKEN, search, ...Object.values(payload)]) {
+      expect(serialized.includes(value)).toBe(false)
+    }
+  })
+
   it('coalesces concurrent 401 refreshes and retries with the rotated access token', async () => {
     const protectedAuthorizations: Array<string | null> = []
     let refreshCalls = 0
@@ -364,6 +392,37 @@ describe('refreshAccessToken across tabs (shared refresh cookie)', () => {
     }) satisfies AxiosAdapter
     return counter
   }
+
+  it('keeps the session retryable when a successful response has no usable access token', async () => {
+    setAccessToken(STALE_TOKEN)
+    http.defaults.adapter = async (config) => tokenResponse(config, '   ')
+
+    await expect(refreshAccessToken()).rejects.toMatchObject({ name: 'ApiEnvelopeError' })
+    expect(getAccessToken()).toBe(STALE_TOKEN)
+    const retry = answerRefresh(200)
+    await expect(refreshAccessToken()).resolves.toBe(FRESH_TOKEN)
+    expect(retry.calls).toBe(1)
+  })
+
+  it('refreshes directly when the browser refuses access to the locks property', async () => {
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      get() {
+        throw new DOMException('Access denied', 'SecurityError')
+      },
+    })
+    const refresh = answerRefresh(200)
+    await expect(refreshAccessToken()).resolves.toBe(FRESH_TOKEN)
+    expect(refresh.calls).toBe(1)
+  })
+
+  it('does not repeat a request that failed inside an acquired lock', async () => {
+    mockNavigatorLocks((_name, task) => task())
+    const request = vi.fn(() => Promise.reject(new DOMException('Access denied', 'SecurityError')))
+    http.defaults.adapter = request
+    await expect(refreshAccessToken()).rejects.toMatchObject({ name: 'SecurityError' })
+    expect(request).toHaveBeenCalledOnce()
+  })
 
   it('takes the refresh lock so tabs refresh one after another', async () => {
     const lockNames: string[] = []

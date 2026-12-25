@@ -448,15 +448,17 @@ class AiIntegrationTests extends ApiIntegrationTest {
         assertThat(api.report(studentToken, Map.of("featureKey", "HINT", "reasonCategory", "OTHER", "aiResponseSnapshot", "mā")))
                 .isNotEqualTo(api.report(studentToken,
                         Map.of("featureKey", "HINT", "reasonCategory", "OTHER", "aiResponseSnapshot", "mǎ")));
-        assertThat(api.report(api.registerStudent(uniqueEmail("ai-report-twice-other")), quiz)).isNotEqualTo(first);
+        String otherStudent = api.registerStudent(uniqueEmail("ai-report-twice-other"));
+        assertThat(api.report(otherStudent, quiz)).isNotIn(first, second);
     }
 
     @Test
     void aReportedScoreStaysMarkedInRecentChecksAndIsReportedOnce() throws Exception {
         String email = uniqueEmail("ai-check-reported");
         String token = api.registerStudent(email);
-        AiPracticeCheck other = savedCheck(user(email));
-        AiPracticeCheck check = savedHandwritingCheck(user(email), "The strokes of 谢 are clear.");
+        User student = user(email);
+        AiPracticeCheck other = savedCheck(student);
+        AiPracticeCheck check = savedHandwritingCheck(student, "The strokes of 谢 are clear.");
         var request = Map.of("featureKey", "PRACTICE_CHECK", "reasonCategory", "SCORE_SEEMS_WRONG",
                 "practiceCheckId", check.getId());
         mockMvc.perform(api.authGet(CHECKS_PATH, token)).andExpect(jsonPath("$.data.items[*].reported", everyItem(is(false))));
@@ -551,25 +553,27 @@ class AiIntegrationTests extends ApiIntegrationTest {
     @Test
     void learnersReportAHintAndAPlanTextThatDoesNotMatchWhatTheyWrote() throws Exception {
         String studentToken = api.registerStudent(uniqueEmail("ai-report-hint"));
-        mockMvc.perform(api.jsonPost(REPORTS_PATH, studentToken, Map.of(
+        Long hintId = api.id(mockMvc.perform(api.jsonPost(REPORTS_PATH, studentToken, Map.of(
                         "featureKey", "HINT", "reasonCategory", "UNCLEAR_EXPLANATION",
                         "description", "The hint gave the answer away.",
                         "promptSnapshot", "LISTENING #14 / 2 · /student/practice/listening",
                         "aiResponseSnapshot", "It starts with 一.")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.featureKey").value("HINT"))
-                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("It starts with 一."));
-        mockMvc.perform(api.jsonPost(REPORTS_PATH, studentToken, Map.of(
+                .andExpect(jsonPath("$.data.aiResponseSnapshot").value("It starts with 一."))
+                .andReturn());
+        Long planId = api.id(mockMvc.perform(api.jsonPost(REPORTS_PATH, studentToken, Map.of(
                         "featureKey", "LEARNING_PLAN", "reasonCategory", "DOES_NOT_MATCH_INPUT",
                         "promptSnapshot", "I'm going to Shanghai with friends.",
                         "aiResponseSnapshot", "You want to pass HSK 4 for work.")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.reasonCategory").value("DOES_NOT_MATCH_INPUT"));
-
-        JsonNode queue = api.data(mockMvc.perform(api.authGet(ADMIN_REPORTS_PATH + "?size=50", api.adminToken()))
-                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reasonCategory").value("DOES_NOT_MATCH_INPUT"))
                 .andReturn());
-        assertThat(queue.path("items").findValuesAsText("featureKey")).contains("HINT", "LEARNING_PLAN");
+
+        mockMvc.perform(api.authGet(ADMIN_REPORTS_PATH + "?size=50", api.adminToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[?(@.id == %d)].featureKey", hintId).value("HINT"))
+                .andExpect(jsonPath("$.data.items[?(@.id == %d)].featureKey", planId).value("LEARNING_PLAN"));
     }
 
     @Test
@@ -826,8 +830,8 @@ class AiIntegrationTests extends ApiIntegrationTest {
 
     /** The number on the admin's AI reports navigation item. */
     private long aiReportsNavCount(String token) throws Exception {
-        return api.data(mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", token)).andReturn())
-                .path("aiReports").asLong();
+        return api.data(mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", token))
+                .andExpect(status().isOk()).andReturn()).required("aiReports").asLong();
     }
 
     /** The Ask SparkBot turn sent as the completed stream's {@code complete} event. */

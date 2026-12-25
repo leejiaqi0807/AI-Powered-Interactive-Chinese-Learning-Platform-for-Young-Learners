@@ -1,12 +1,13 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { receiveProgressChange } from '@/composables/useProgressRefresh'
+import type { adminOverviewApi } from '@/api/ops'
+import { notifyProgressChanged, receiveProgressChange } from '@/composables/useProgressRefresh'
 
 import { deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminDashboardResponse } from '@/types/ops'
 
-const overview = vi.hoisted(() => ({ dashboard: vi.fn() }))
+const overview = vi.hoisted(() => ({ dashboard: vi.fn<typeof adminOverviewApi.dashboard>() }))
 
 vi.mock('@/api/ops', () => ({ adminOverviewApi: overview }))
 
@@ -132,6 +133,16 @@ describe('AdminDashboardPage', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="admin-home-loading"]').exists()).toBe(false)
     expect(wrapper.findAll('[data-testid^="admin-home-queue-"]')).toHaveLength(3)
+  })
+
+  it('updates the queues when a review finishes in this tab after navigation', async () => {
+    const { wrapper } = await mountAtRoute(AdminDashboardPage, '/admin/dashboard')
+    expect(wrapper.text()).toContain('Amira Hassan')
+    overview.dashboard.mockResolvedValue({ ...dashboard(), aiReports: { count: 0, items: [] } })
+    notifyProgressChanged()
+    await flushPromises()
+    expect(overview.dashboard).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).not.toContain('Amira Hassan')
   })
 
   it('keeps the queues visible and offers a retry after a failed refresh', async () => {

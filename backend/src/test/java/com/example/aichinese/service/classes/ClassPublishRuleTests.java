@@ -35,14 +35,14 @@ class ClassPublishRuleTests {
             "2;2;0, true",
     })
     void twoUnitsHoldingFourToSixPublishedLessons(String perUnit, boolean canPublish) {
-        assertThat(ClassAuthoringService.canPublish(classWith(ContentStatus.DRAFT), lessons(perUnit)))
+        assertThat(ClassContentSupport.canPublish(classWith(ContentStatus.DRAFT), lessons(perUnit)))
                 .isEqualTo(canPublish);
     }
 
     @ParameterizedTest
     @EnumSource(value = ContentStatus.class, names = { "ARCHIVED", "PUBLISHED" })
     void onlyDraftsCanBePublished(ContentStatus status) {
-        assertThat(ClassAuthoringService.canPublish(classWith(status), lessons("2;2"))).isFalse();
+        assertThat(ClassContentSupport.canPublish(classWith(status), lessons("2;2"))).isFalse();
     }
 
     private static List<Lesson> lessons(String perUnit) {

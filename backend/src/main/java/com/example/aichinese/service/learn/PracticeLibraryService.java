@@ -5,11 +5,12 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -29,6 +30,7 @@ import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.AuditLogRepository;
+import com.example.aichinese.repository.AuditLogRepository.Action;
 import com.example.aichinese.repository.LearningMistakeRepository;
 import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.security.SecurityUserDetails;
@@ -49,8 +51,8 @@ import lombok.RequiredArgsConstructor;
  * class lessons are not practice sets). New sets start as drafts; publish, unpublish, archive and restore go live at
  * once and are audited, and a set's first publication tells the active learners ("New in Practice"). Archiving hides
  * a set from students and keeps their XP and progress, and puts away a draft nobody needs; a restored set is a draft
- * again, while the Undo of an archive puts it back as it was. The audit log (and so a set's History) keeps a new set, its status changes and the edits of
- * a published set; the edits of a draft are not audited.
+ * again, while the Undo of an archive puts it back as it was. History records creation, status changes and edits to
+ * published sets. Draft edits are not audited.
  */
 @Service
 @RequiredArgsConstructor
@@ -65,7 +67,8 @@ public class PracticeLibraryService {
     private static final String RESTORE_ACTION = "PRACTICE_SET_RESTORE";
     /** A set taken back within this time was published by mistake. */
     private static final Duration SLIP = Duration.ofHours(1);
-    private static final Set<String> STATUS_ACTIONS = Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION, RESTORE_ACTION);
+    private static final Set<String> STATUS_ACTIONS =
+            Set.of(CREATE_ACTION, PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION, RESTORE_ACTION);
 
     private static final Map<String, String> HISTORY_ACTIONS = Map.of(
             CREATE_ACTION, "CREATED",
@@ -102,7 +105,7 @@ public class PracticeLibraryService {
     private AdminPracticeSetDetailResponse createDraft(SecurityUserDetails admin, User author, PracticeType type,
             PracticeSetRequest request) {
         PracticeActivityContent set = catalog.create(type, request, author);
-        audit(admin, CREATE_ACTION, type, set, "Admin created a " + kindOf(type) + " as a draft.");
+        audit(admin, CREATE_ACTION, type, set, "Admin created a " + type.setLabel() + " as a draft.");
         return toDetail(type, set);
     }
 
@@ -122,15 +125,18 @@ public class PracticeLibraryService {
         if (expectedRevision != null && !expectedRevision.equals(revision(type, set, current))) {
             throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
         }
-        // Read now: the edit writes to the same rows.
-        Map<String, GradableItem> before = questions(type, content);
+        // Snapshot questions before overwriting their rows. A title or level change cannot affect Revision.
+        Map<String, GradableItem> before = current.items().equals(edited.items()) ? Map.of() : questions(type, content);
         catalog.update(set, edited);
         entityManager.flush();
-        correctWaitingMistakes(type, set, before, questions(type, catalog.content(set)));
-        if (set.getContentStatus() == ContentStatus.PUBLISHED) {
-            audit(admin, UPDATE_ACTION, type, set, "Admin edited a published " + kindOf(type) + ".");
+        SetContent saved = catalog.content(set);
+        if (!before.isEmpty()) {
+            correctWaitingMistakes(type, set, before, questions(type, saved));
         }
-        return toDetail(type, set);
+        if (set.getContentStatus() == ContentStatus.PUBLISHED) {
+            audit(admin, UPDATE_ACTION, type, set, "Admin edited a published " + type.setLabel() + ".");
+        }
+        return toDetail(type, set, saved, saved.editableRequest(set));
     }
 
     /** The items as Revision asks them, by key; characters to trace are not asked there. */
@@ -169,7 +175,10 @@ public class PracticeLibraryService {
             }
         });
         if (!corrected.isEmpty()) {
-            mistakeRepository.clearWaiting(corrected, clock.serverNow());
+            var clearedAt = clock.serverNow();
+            if (mistakeRepository.clearWaiting(corrected, clearedAt) > 0) {
+                learnerNotifications.practiceItemsCorrected(corrected, clearedAt);
+            }
         }
     }
 
@@ -201,18 +210,7 @@ public class PracticeLibraryService {
         if (set.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Restore this set instead of publishing it.");
         }
-        return publishAndAnnounce(admin, type, set, "published");
-    }
-
-    private AdminPracticeSetDetailResponse publishAndAnnounce(
-            SecurityUserDetails admin, PracticeType type, PracticeActivityContent set, String verb) {
-        boolean firstPublication = !hasBeenLive(type, set.getId());
-        AdminPracticeSetDetailResponse published =
-                changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, verb);
-        if (firstPublication) {
-            learnerNotifications.newPracticeSet(type, set);
-        }
-        return published;
+        return changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "published");
     }
 
     /**
@@ -239,20 +237,22 @@ public class PracticeLibraryService {
      * seeded one, without a creation entry, when anything has happened to it.
      */
     private boolean hasBeenLive(PracticeType type, Long id) {
-        if (recentActions(type, id, Set.of(CREATE_ACTION), 1).isEmpty()) {
-            return !recentActions(type, id, STATUS_ACTIONS, 1).isEmpty();
-        }
-        // Newest first, so every publication follows the entry that ended it.
-        AuditLog ended = null;
-        for (AuditLog change : auditLogRepository.findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
-                type.referenceType(), id, Set.of(PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION), Pageable.unpaged())) {
-            if (PUBLISH_ACTION.equals(change.getActionType())
-                    && (ended == null || !ended.getCreatedAt().isBefore(change.getCreatedAt().plus(SLIP)))) {
+        List<Action> changes = statusChanges(type, id, Pageable.unpaged());
+        // Newest first, so each publication follows the entry that ended it.
+        LocalDateTime withdrawnAt = null;
+        for (Action change : changes) {
+            if (CREATE_ACTION.equals(change.type())) {
+                return false;
+            }
+            if (UNPUBLISH_ACTION.equals(change.type()) || ARCHIVE_ACTION.equals(change.type())) {
+                withdrawnAt = change.at();
+            } else if (PUBLISH_ACTION.equals(change.type())
+                    && (withdrawnAt == null || !withdrawnAt.isBefore(change.at().plus(SLIP)))) {
                 return true;
             }
-            ended = change;
         }
-        return false;
+        // No creation entry: seeded sets started out published.
+        return !changes.isEmpty();
     }
 
     /** Archives a published set, or a draft the team no longer needs (it never has to go live for that). */
@@ -268,8 +268,8 @@ public class PracticeLibraryService {
         return archived;
     }
 
-    private List<String> recentActions(PracticeType type, Long id, Set<String> actions, int count) {
-        return auditLogRepository.findRecentActions(type.referenceType(), id, actions, Pageable.ofSize(count));
+    private List<Action> statusChanges(PracticeType type, Long id, Pageable page) {
+        return auditLogRepository.findRecentActions(type.referenceType(), id, STATUS_ACTIONS, page);
     }
 
     /** A restored set comes back as a draft (A4.19): an admin checks it and publishes it again. */
@@ -289,12 +289,11 @@ public class PracticeLibraryService {
         PracticeActivityContent set = requireArchived(type, id, expectedUpdatedAt);
         // An archived set's latest status change is always its archiving; the one before says what it was. Without one
         // a set made here was still a draft, and a seeded one was published.
-        List<String> recent = recentActions(type, id,
-                Set.of(CREATE_ACTION, PUBLISH_ACTION, UNPUBLISH_ACTION, ARCHIVE_ACTION, RESTORE_ACTION), 2);
-        if (recent.size() > 1 && !PUBLISH_ACTION.equals(recent.get(1))) {
+        List<Action> recent = statusChanges(type, id, Pageable.ofSize(2));
+        if (recent.size() > 1 && !PUBLISH_ACTION.equals(recent.get(1).type())) {
             return changeStatus(admin, type, set, ContentStatus.DRAFT, RESTORE_ACTION, "undid the archiving of");
         }
-        return publishAndAnnounce(admin, type, set, "undid the archiving of");
+        return changeStatus(admin, type, set, ContentStatus.PUBLISHED, PUBLISH_ACTION, "undid the archiving of");
     }
 
     private PracticeActivityContent requireArchived(PracticeType type, Long id, Instant expectedUpdatedAt) {
@@ -322,20 +321,38 @@ public class PracticeLibraryService {
             ContentStatus target,
             String action,
             String verb) {
+        Long id = set.getId();
+        SetContent content = catalog.content(set);
+        PracticeSetRequest fields = content.editableRequest(set);
+        if (target == ContentStatus.PUBLISHED) {
+            PracticeCatalog.validate(set, fields);
+        }
+        boolean announce = target == ContentStatus.PUBLISHED && !hasBeenLive(type, id);
         set.setContentStatus(target);
         entityManager.flush();
-        audit(admin, action, type, set, "Admin " + verb + " a " + kindOf(type) + ".");
-        return toDetail(type, set);
+        AuditLog change = audit(admin, action, type, set, "Admin " + verb + " a " + type.setLabel() + ".");
+        if (announce) {
+            long publicationId = change.getId();
+            learnerNotifications.newPracticeSet(type, id, () -> publishedTitle(type, id, publicationId));
+        }
+        return toDetail(type, set, content, fields);
     }
 
-    /** "drag & drop set": sets of two types can share a title, which is all an entry's target says. */
-    private static String kindOf(PracticeType type) {
-        return type.name().toLowerCase(Locale.ROOT).replace("_", " & ") + " set";
+    /** A live edit changes the title to announce. A later publication is responsible for its own announcement. */
+    private Optional<String> publishedTitle(PracticeType type, Long id, long publicationId) {
+        var current = directory.find(type, id, true);
+        if (current.isEmpty() || current.get().getContentStatus() != ContentStatus.PUBLISHED) {
+            return Optional.empty();
+        }
+        List<Action> latest = statusChanges(type, id, Pageable.ofSize(1));
+        return !latest.isEmpty() && latest.getFirst().id() == publicationId
+                ? Optional.of(current.get().getTitle()) : Optional.empty();
     }
 
-    private void audit(SecurityUserDetails admin, String action, PracticeType type, PracticeActivityContent set,
+    private AuditLog audit(SecurityUserDetails admin, String action, PracticeType type, PracticeActivityContent set,
             String description) {
-        auditLogService.record(admin, action, new AuditTarget(type.referenceType(), set.getId(), set.getTitle()), description);
+        AuditTarget target = new AuditTarget(type.referenceType(), set.getId(), set.getTitle());
+        return auditLogService.record(admin, action, target, description);
     }
 
     private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set) {

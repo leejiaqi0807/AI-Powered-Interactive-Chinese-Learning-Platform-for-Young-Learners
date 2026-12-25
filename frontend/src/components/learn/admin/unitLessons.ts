@@ -10,10 +10,8 @@ type UnitCounts = Pick<AdminUnitRow, 'lessonCount' | 'bonusCount'>
  * `lessonCount` is the unit's lessons only, as on the learner's path: its bonus chests are `bonusCount`, named beside.
  */
 export function unitLessonsLabel(t: Translate, unit: UnitCounts): string {
-  const lessons = t('common.lessonCount', { count: unit.lessonCount }, unit.lessonCount)
-  return unit.bonusCount > 0
-    ? t('adminLearning.unitLessonsBonus', { lessons, count: unit.bonusCount }, unit.bonusCount)
-    : lessons
+  const lessons = t('common.lessonCount', { count: unit.lessonCount })
+  return unit.bonusCount > 0 ? t('adminLearning.unitLessonsBonus', { lessons, count: unit.bonusCount }) : lessons
 }
 
 /** "8 learners started": only a published unit has learners on it. */

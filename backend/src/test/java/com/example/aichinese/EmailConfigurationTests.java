@@ -27,6 +27,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
 import com.example.aichinese.config.EmailConfiguration;
@@ -76,6 +77,12 @@ class EmailConfigurationTests {
             "spring.mail.properties.mail.smtp.ssl.socketFactory.class must not be set when the prod profile is active.";
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withInitializer(context -> {
+                // A developer's SMTP settings must not fill in the intentionally missing host or credentials.
+                var sources = context.getEnvironment().getPropertySources();
+                sources.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+                sources.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+            })
             .withConfiguration(AutoConfigurations.of(MailSenderAutoConfiguration.class))
             .withUserConfiguration(TestConfiguration.class);
 

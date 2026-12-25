@@ -573,6 +573,62 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
     }
 
+    @Test
+    void aPublishedQuestionIdMapsToTheWorkingCopyOnlyUntilItsOptionsChange() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass course = api.publishedClass(admin, "Question feedback " + uniqueSuffix());
+        String lesson = ADMIN + "/lessons/" + course.lessonId();
+        JsonNode published = api.data(mockMvc.perform(api.authGet(lesson, admin)).andReturn());
+        long questionId = published.requiredAt("/quiz/questions/0/id").asLong();
+        String question = lesson + "/questions/" + questionId;
+
+        // A hints-only edit creates a working copy without changing the questions.
+        JsonNode draft = api.data(mockMvc.perform(api.jsonPut(lesson + "/quizzes/" + course.quizId(), admin,
+                        Map.of("hintsAllowed", false)))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(draft.requiredAt("/quiz/questions/0/id").asLong()).isNotEqualTo(questionId);
+        Map<String, Object> edit = new HashMap<>(LearningApiTestClient.quizQuestions().getFirst());
+        edit.put("options", List.of(Map.of("optionText", "你好", "correctOption", true),
+                Map.of("optionText", "再见", "correctOption", false, "feedback", "Use this to say goodbye.")));
+        mockMvc.perform(api.jsonPut(question, admin, edit)).andExpect(status().isOk());
+
+        // A stale delete must not discard that feedback, even though the question text and position still match.
+        mockMvc.perform(api.authDelete(question, admin)).andExpect(status().isConflict());
+        mockMvc.perform(api.authGet(lesson, admin))
+                .andExpect(jsonPath("$.data.quiz.questions[0].options[1].feedback").value("Use this to say goodbye."));
+    }
+
+    @Test
+    void aMovedQuestionKeepsItsAnswerWithoutSharingItWithADuplicate() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "Repeated question " + uniqueSuffix());
+        String learner = api.registerStudent(uniqueEmail("moved-question"));
+        long attemptId = api.answerQuiz(learner, published.quizId(), true, "hǎo");
+        JsonNode before = api.startQuiz(learner, published.quizId());
+        JsonNode questions = before.required("questions");
+
+        // Drop the fill-in. The original third question moves to second place, with a new copy in fourth.
+        String lesson = ADMIN + "/lessons/" + published.lessonId();
+        long removed = questions.required(1).required("id").asLong();
+        mockMvc.perform(api.authDelete(lesson + "/questions/" + removed, admin)).andExpect(status().isOk());
+        Map<String, Object> duplicate = new HashMap<>(LearningApiTestClient.quizQuestions().get(2));
+        duplicate.put("position", 4);
+        mockMvc.perform(api.jsonPost(lesson + "/quizzes/" + published.quizId() + "/questions", admin, duplicate))
+                .andExpect(status().isOk());
+        api.publishLesson(admin, published.lessonId());
+
+        JsonNode resumed = api.startQuiz(learner, published.quizId());
+        assertThat(resumed.required("attemptId").asLong()).isEqualTo(attemptId);
+        JsonNode moved = resumed.required("questions").required(1);
+        JsonNode added = resumed.required("questions").required(3);
+        assertThat(moved).isEqualTo(questions.required(2));
+        assertThat(added.required("text")).isEqualTo(moved.required("text"));
+        assertThat(added.required("id")).isNotEqualTo(moved.required("id"));
+        assertThat(resumed.required("answers").findValues("questionId")).containsExactlyInAnyOrder(
+                questions.required(0).required("id"), moved.required("id"),
+                questions.required(3).required("id"), questions.required(4).required("id"));
+    }
+
     /**
      * Editing an AI draft question checks it too, and a question added back at its old place (the Undo of a deletion)
      * takes that place again.
@@ -736,6 +792,39 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPut(lesson + "/content", admin, moved))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Choose a unit of this class."));
+    }
+
+    @Test
+    void movingAndEditingALessonChangesItsLocationImmediatelyButKeepsTheEditPrivate() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass course = api.publishedClass(admin, "Move and edit " + uniqueSuffix(), "Greetings");
+        String student = api.registerStudent(uniqueEmail("move-and-edit"));
+        api.join(student, course.classId());
+        String lesson = ADMIN + "/lessons/" + course.lessonId();
+        String classroom = STUDENT + "/" + course.classId();
+        long secondUnit = api.data(mockMvc.perform(api.authGet(classroom, student)).andReturn())
+                .requiredAt("/units/1/id").asLong();
+
+        Map<String, Object> edit = new HashMap<>(content("Morning greetings"));
+        edit.put("unitId", secondUnit);
+        mockMvc.perform(api.jsonPut(lesson + "/content", admin, edit))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unitId").value(secondUnit))
+                .andExpect(jsonPath("$.data.title").value("Morning greetings"))
+                .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true));
+        mockMvc.perform(api.authGet(classroom, student))
+                .andExpect(jsonPath("$.data.units[1].lessons[2].id").value(course.lessonId()))
+                .andExpect(jsonPath("$.data.units[1].lessons[2].title").value("Greetings"));
+
+        // A draft copied from the working version must open in its new unit too.
+        mockMvc.perform(api.authPost(lesson + "/copy", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unitId").value(secondUnit))
+                .andExpect(jsonPath("$.data.title").value("Morning greetings"));
+        mockMvc.perform(api.authDelete(lesson + "/revision", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unitId").value(secondUnit))
+                .andExpect(jsonPath("$.data.title").value("Greetings"));
     }
 
     @Test
@@ -1132,11 +1221,43 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.quiz.correctionsWaiting").value(false));
     }
 
+    @Test
+    void aNewActivityStaysInTheWorkingCopyEvenWhenAnotherTypeHasTheSameId() throws Exception {
+        String admin = api.adminToken();
+        PublishedClass published = api.publishedClass(admin, "New activity " + uniqueSuffix());
+        String lesson = ADMIN + "/lessons/" + published.lessonId();
+        // An older lesson without tracing. The two tables allocate activity ids independently.
+        jdbc.update("delete from tracing_exercises where lesson_id = ?", published.lessonId());
+        Long sharedId = jdbc.queryForObject("""
+                select greatest((select max(id) from flashcards), (select max(id) from tracing_exercises)) + 1
+                """, Long.class);
+        jdbc.update("update flashcards set id = ? where lesson_id = ?", sharedId, published.lessonId());
+        JsonNode editor = api.data(mockMvc.perform(api.jsonPost(lesson + "/activities", admin, Map.of(
+                        "type", "TRACING", "title", "Trace 你",
+                        "characters", List.of(Map.of("character", "你", "pinyin", "nǐ", "meaning", "you")))))
+                .andExpect(status().isOk()).andReturn());
+        jdbc.update("update tracing_exercises set id = ? where id = ?", sharedId, editor.requiredAt("/activities/1/id").asLong());
+        mockMvc.perform(api.authDelete(lesson + "/questions/" + editor.requiredAt("/quiz/questions/4/id").asLong(), admin))
+                .andExpect(status().isOk());
+        api.submitQuiz(api.registerStudent(uniqueEmail("new-tracing")), published.quizId(), true, "hǎo");
+
+        mockMvc.perform(api.authPost(lesson + "/publish", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.quiz.correctionsWaiting").value(true))
+                .andExpect(jsonPath("$.data.activities[*].type", contains("FLASHCARDS", "TRACING", "MATCHING")));
+        mockMvc.perform(api.authPost(lesson + "/copy", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.activities[1].title").value("Trace 你"))
+                .andExpect(jsonPath("$.data.quiz.questions.length()").value(4));
+    }
+
     /** With other changes still unpublished, only the correction leaves the working copy when the lesson is copied. */
     @Test
     void aCopyTakesTheOvertakenCorrectionAndLeavesTheOtherChanges() throws Exception {
         String admin = api.adminToken();
         PublishedClass published = api.publishedClass(admin, "Copied correction " + uniqueSuffix());
+        // Simulate the gap left when a preceding lesson moved to the other unit.
+        jdbc.update("update lessons set unit_position = unit_position + 1 where module_id = ?", published.unitId());
         String lesson = ADMIN + "/lessons/" + published.lessonId();
         JsonNode before = api.data(mockMvc.perform(api.authGet(lesson, admin)).andReturn());
         mockMvc.perform(api.authDelete(lesson + "/questions/" + before.at("/quiz/questions/4/id").asLong(), admin))
@@ -1150,6 +1271,8 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("A better title"))
                 .andExpect(jsonPath("$.data.quiz.questions.length()").value(4));
+        assertThat(lessonRepository.findById(published.lessonId()).orElseThrow().getUnitPosition()).isOne();
+        assertThat(lessonRepository.findByRevisionOfId(published.lessonId()).orElseThrow().getUnitPosition()).isOne();
         mockMvc.perform(api.authGet(lesson, admin))
                 .andExpect(jsonPath("$.data.title").value("A better title"))
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true))

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
+import type { ClassTopic } from '../src/types/api'
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
 import {
   API_BASE_URL,
@@ -7,8 +8,10 @@ import {
   CONNECTION_RESET,
   expect,
   expectNativeSubmitBlocked,
+  loseNextReply,
   numberIn,
   registerStudent,
+  resultOf,
   signIn,
   signOut,
   test,
@@ -193,17 +196,10 @@ test('reassessment survives a lost receipt after cancelling leave and reopens fr
   const unknown = page.getByTestId('retake-check-plan')
   let body: unknown
   let receipt: unknown
-  await page.route(
-    path,
-    async (route) => {
-      body = route.request().postDataJSON()
-      const saved = await route.fetch()
-      expect(saved.ok()).toBe(true)
-      receipt = (await saved.json()).data
-      await route.abort('connectionreset')
-    },
-    { times: 1 },
-  )
+  await loseNextReply(page, path, (saved, request) => {
+    body = request.postDataJSON()
+    receipt = saved
+  })
   await signIn(page, E2E_ACCOUNTS.student, '/student/progress/plan')
   await page.locator('a[href="/student/progress/plan/level-check"]').click()
   await page.getByTestId('skip').click()
@@ -228,9 +224,8 @@ test('reassessment survives a lost receipt after cancelling leave and reopens fr
   const replay = page.waitForResponse(path)
   await page.getByRole('button', { name: 'Try again', exact: true }).click()
   const response = await replay
-  expect(response.ok()).toBe(true)
   expect(response.request().postDataJSON()).toEqual(body)
-  expect((await response.json()).data).toEqual(receipt)
+  expect(await resultOf(response)).toEqual(receipt)
   await expect(done).toBeVisible()
   await page.getByTestId('back-to-plan').click()
   await expect(page.getByTestId('plan-stats')).toBeVisible()
@@ -243,12 +238,10 @@ test('reassessment survives a lost receipt after cancelling leave and reopens fr
 })
 
 test('public topics are identifiable and admin exports contain the selected records', async ({ page, request }) => {
-  const topics = await request.get(API_BASE_URL + '/public/categories')
-  expect(topics.status()).toBe(200)
-  const { data } = (await topics.json()) as { data: { id: number; name: string }[] }
-  expect(data.length).toBeGreaterThan(0)
-  expect(new Set(data.map((row) => row.id)).size).toBe(data.length)
-  expect(data.every((row) => row.id > 0 && row.name.trim())).toBe(true)
+  const topics = await resultOf<ClassTopic[]>(request.get(API_BASE_URL + '/public/categories'))
+  expect(topics.length).toBeGreaterThan(0)
+  expect(new Set(topics.map((row) => row.id)).size).toBe(topics.length)
+  expect(topics.every((row) => row.id > 0 && row.name.trim())).toBe(true)
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/analytics?days=30')
   async function csv() {
     const pending = page.waitForEvent('download')

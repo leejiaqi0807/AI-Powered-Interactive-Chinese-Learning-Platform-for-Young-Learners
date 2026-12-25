@@ -73,6 +73,7 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
@@ -99,8 +100,8 @@ const MAX_DIAGNOSTIC_LINE = 512
 const { t, locale } = useLocalMessages({ studentClasses: studentClassesMessages, opsLabels: opsLabelMessages })
 const baseId = useId()
 const auth = useAuthStore()
-const { guardRequest, isUnmounted } = useStaleGuard()
-const isStale = guardRequest()
+const { captureSession, isUnmounted } = useStaleGuard()
+const { session, isStale } = captureSession()
 
 const email = computed(() => auth.currentUser?.email ?? '')
 const topic = ref<SupportTopic>('CLASSES')
@@ -155,9 +156,11 @@ async function send(): Promise<void> {
       message: `${message.value.trim()}\n\n${diagnostics}`,
     }
     await submission.send(payload, (id) => supportApi.create(payload, id))
+    notifyDataChanged('support', session, { current: !isStale() })
     if (isStale()) return
     emit('sent')
   } catch (reason) {
+    if (isWriteOutcomeUnknown(reason)) notifyDataChanged('support', session, { current: !isStale() })
     if (!isStale()) failure.value = { reason }
   } finally {
     if (!isUnmounted()) sending.value = false

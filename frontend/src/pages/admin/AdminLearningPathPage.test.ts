@@ -2,27 +2,23 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
+import type { adminLearningApi } from '@/api/learn'
 import { i18n } from '@/plugins/i18n'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { buttonNamed, deferred, pageOf } from '@/test/helpers'
+import { adminPath, adminUnit } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { PageResponse } from '@/types/api'
-import type {
-  AdminLearningPath,
-  AdminUnitDetail,
-  AdminUnitRow,
-  LevelCheckQuestionDetail,
-  LevelCheckQuestionRow,
-} from '@/types/learn'
+import type { AdminUnitDetail, LevelCheckQuestionDetail, LevelCheckQuestionRow } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
-  path: vi.fn(),
-  unit: vi.fn(),
-  setUnitPublished: vi.fn(),
-  questions: vi.fn(),
-  question: vi.fn(),
-  saveQuestion: vi.fn(),
-  setQuestionPublished: vi.fn(),
+  path: vi.fn<typeof adminLearningApi.path>(),
+  unit: vi.fn<typeof adminLearningApi.unit>(),
+  setUnitPublished: vi.fn<typeof adminLearningApi.setUnitPublished>(),
+  questions: vi.fn<typeof adminLearningApi.questions>(),
+  question: vi.fn<typeof adminLearningApi.question>(),
+  saveQuestion: vi.fn<typeof adminLearningApi.saveQuestion>(),
+  setQuestionPublished: vi.fn<typeof adminLearningApi.setQuestionPublished>(),
 }))
 
 vi.mock('@/api/learn', () => ({ adminLearningApi: api }))
@@ -30,40 +26,15 @@ vi.mock('@/api/learn', () => ({ adminLearningApi: api }))
 import AdminLearningPathPage from './AdminLearningPathPage.vue'
 
 // The fixtures count lessons and reviews in `lessonCount`, with chests counted separately in `bonusCount`.
-const greetings: AdminUnitRow = {
-  updatedAt: '2026-05-10T08:00:00Z',
-  id: 1,
-  number: 1,
-  title: 'Greetings',
-  titleZh: '问候',
-  hskLevel: 1,
-  lessonCount: 6,
-  bonusCount: 1,
-  studentsStarted: 12,
-  status: 'PUBLISHED',
-}
-const work: AdminUnitRow = {
+const greetings = adminUnit(1, 'Greetings', { titleZh: '问候', studentsStarted: 12 })
+const work = adminUnit(7, 'Work', {
   updatedAt: '2026-05-10T09:00:00Z',
-  id: 7,
-  number: 7,
-  title: 'Work',
   titleZh: '工作',
   hskLevel: 2,
   lessonCount: 5,
   bonusCount: 0,
-  studentsStarted: 0,
   status: 'DRAFT',
-}
-
-/** The path with each unit under the level of its HSK level. */
-function pathOf(units: AdminUnitRow[]): AdminLearningPath {
-  const levels = [...new Set(units.map((unit) => unit.hskLevel))].map((hskLevel) => ({
-    level: hskLevel,
-    hskLevel,
-    units: units.filter((unit) => unit.hskLevel === hskLevel),
-  }))
-  return { unitCount: units.length, levels }
-}
+})
 
 function unitDetail(status: 'PUBLISHED' | 'DRAFT'): AdminUnitDetail {
   return {
@@ -145,7 +116,7 @@ describe('AdminLearningPathPage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     vi.spyOn(contentCounts, 'reloadContentCounts').mockResolvedValue()
-    api.path.mockResolvedValue(pathOf([greetings, work]))
+    api.path.mockResolvedValue(adminPath([greetings, work]))
     api.questions.mockResolvedValue(pageOf([question], 0, 1, 8))
     api.unit.mockResolvedValue(unitDetail('PUBLISHED'))
   })
@@ -306,6 +277,7 @@ describe('AdminLearningPathPage', () => {
   it('shows the number of answers and the percentage correct', async () => {
     api.question.mockResolvedValue({
       ...question,
+      revision: 'question-revision',
       hanzi: null,
       pinyin: null,
       audioText: null,

@@ -74,6 +74,20 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("select n.id from Notification n where n.targetType = :targetType and n.targetId in :targetIds order by n.id asc")
     List<Long> findIdsByTarget(@Param("targetType") String targetType, @Param("targetIds") Collection<Long> targetIds);
 
+    /** Only the Revision lists emptied by this correction, across both Practice and Learn. */
+    @Query("""
+            select n.id from Notification n
+            where n.notificationType = MISTAKES_TO_REVIEW and n.notificationStatus = UNREAD
+              and n.user.id in (
+                  select m.student.user.id from LearningMistake m
+                  where m.itemRef in :itemRefs and m.clearedAt = :clearedAt
+                    and not exists (select 1 from LearningMistake other
+                                    where other.student = m.student and other.clearedAt is null))
+            order by n.id
+            """)
+    List<Long> findObsoleteReviewReminders(@Param("itemRefs") Collection<String> itemRefs,
+            @Param("clearedAt") LocalDateTime clearedAt);
+
     @Query("""
             select n.id from Notification n
             where n.user.id = :userId and n.notificationStatus = :status and n.id in :ids

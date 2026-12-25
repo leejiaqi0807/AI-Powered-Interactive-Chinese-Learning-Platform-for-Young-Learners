@@ -30,7 +30,8 @@ import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
 import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { useResource } from '@/composables/useResource'
+import { onDataChange } from '@/composables/useProgressRefresh'
+import { useDeferredReload, useResource } from '@/composables/useResource'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { restoreFocusIfDropped } from '@/utils/focus'
 
@@ -56,6 +57,7 @@ const { focusSelected, options, saving, error, choose } = useDailyGoalPicker(t, 
   resource.replace(saved)
   emit('saved', withRewards(t('plan.result.dailyGoalSaved', { xp: saved.dailyGoalXp }), saved))
 })
+onDataChange(['progress', 'resume'], useDeferredReload(resource, saving))
 
 async function retry(): Promise<void> {
   const hadFocus = document.activeElement === retryButton.value

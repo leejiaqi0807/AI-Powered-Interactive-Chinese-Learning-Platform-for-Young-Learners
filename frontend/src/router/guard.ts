@@ -11,12 +11,6 @@ export interface GuardAuthState {
   readonly roles: readonly UserRole[]
 }
 
-/**
- * The page only a signed-out visitor needs. The recovery pages are not: a reset link or an admin invite works whoever is
- * signed in on this browser, and someone who is signed in may have forgotten the password that Account asks for.
- */
-const SIGNED_OUT_ROUTE_NAMES: ReadonlySet<string> = new Set(['auth'])
-
 type GuardRoute = Pick<RouteLocationNormalized, 'path' | 'fullPath' | 'name' | 'meta' | 'query' | 'params' | 'hash'>
 
 /**
@@ -41,16 +35,17 @@ export async function resolveNavigation(to: GuardRoute, auth: GuardAuthState): P
   if (hasInvalidRecordId(to.params)) return '/not-found'
 
   const requiredRoles = to.meta.roles ?? []
-  const signedOutPage = typeof to.name === 'string' && SIGNED_OUT_ROUTE_NAMES.has(to.name)
+  // Password recovery and invitation links also work while signed in.
+  const isSignInPage = to.name === 'auth'
   try {
     // The sign-in page decides for itself when it goes on with the sign-in of another tab (AuthPage).
-    await auth.bootstrap(!signedOutPage)
+    await auth.bootstrap(!isSignInPage)
   } catch {
     // A temporary failure leaves the account unconfirmed. Only protected pages need to wait.
     return requiredRoles.length ? { name: 'maintenance', query: { redirect: to.fullPath } } : true
   }
 
-  if (signedOutPage && auth.isAuthenticated) {
+  if (isSignInPage && auth.isAuthenticated) {
     return signedInDestination(to.query.redirect, auth.roles)
   }
 

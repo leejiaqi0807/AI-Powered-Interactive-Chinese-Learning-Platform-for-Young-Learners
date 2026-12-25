@@ -3,8 +3,9 @@ import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { AUTH_INVALIDATED_EVENT } from '@/api/http'
+import { AUTH_INVALIDATED_EVENT, type refreshAccessToken } from '@/api/http'
 import App from '@/App.vue'
+import type { authApi } from '@/api/services'
 import PublicTopNav from '@/components/layout/PublicTopNav.vue'
 import AuthPage from '@/pages/public/AuthPage.vue'
 import { resolveNavigation } from '@/router/guard'
@@ -15,7 +16,7 @@ import { publicTestPages } from '@/test/routes'
 import type { CurrentUserResponse } from '@/types/api'
 import { storageKeys } from '@/utils/storage'
 
-const mocks = vi.hoisted(() => ({ refresh: vi.fn(), me: vi.fn() }))
+const mocks = vi.hoisted(() => ({ refresh: vi.fn<typeof refreshAccessToken>(), me: vi.fn<typeof authApi.me>() }))
 
 vi.mock('@/api/http', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/http')>()),
@@ -32,7 +33,8 @@ const LearnerPage = { template: '<textarea />' }
 /** The session the browser has: every tab restores it from the same cookie. */
 function browserSession(account: CurrentUserResponse | null): void {
   mocks.refresh.mockResolvedValue(account && 'token')
-  mocks.me.mockResolvedValue(account)
+  if (account) mocks.me.mockResolvedValue(account)
+  else mocks.me.mockRejectedValue({ response: { status: 401 } })
 }
 
 /** A tab of the app with the wiring of main.ts, opened at `path`. */

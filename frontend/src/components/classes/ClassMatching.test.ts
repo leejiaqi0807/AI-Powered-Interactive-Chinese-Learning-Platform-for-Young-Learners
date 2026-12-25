@@ -1,18 +1,24 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { aiHelperApi as aiApi } from '@/api/ai'
+import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
+import type { hintApi as learnHintApi } from '@/api/learn'
 import { reloadHintSettings } from '@/composables/useHintSettings'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { acceptReport, apiStatusError, buttonNamed, deferred } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 import type { HintMode } from '@/types/learn'
 import type { ActivityOutcome } from '@/types/classes'
 import { storageKeys } from '@/utils/storage'
 
-const api = vi.hoisted(() => ({ checkMatching: vi.fn(), matchingHint: vi.fn() }))
-const hintApi = vi.hoisted(() => ({ settings: vi.fn() }))
-const aiHelperApi = vi.hoisted(() => ({ report: vi.fn() }))
+const api = vi.hoisted(() => ({
+  checkMatching: vi.fn<typeof studentClassesApi.checkMatching>(),
+  matchingHint: vi.fn<typeof studentClassesApi.matchingHint>(),
+}))
+const hintApi = vi.hoisted(() => ({ settings: vi.fn<typeof learnHintApi.settings>() }))
+const aiHelperApi = vi.hoisted(() => ({ report: vi.fn<typeof aiApi.report>() }))
 
 vi.mock('@/api/classes', () => ({ studentClassesApi: api }))
 vi.mock('@/api/learn', () => ({ hintApi }))
@@ -40,8 +46,9 @@ function useMode(mode: HintMode): Promise<void> {
   return reloadHintSettings()
 }
 
-function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum']) {
+function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum'], attachTo?: HTMLElement) {
   return mount(ClassMatching, {
+    attachTo,
     props: {
       title: 'Family',
       activityId: 5,
@@ -144,6 +151,41 @@ describe('ClassMatching', () => {
     expect(api.checkMatching).toHaveBeenCalledTimes(1)
   })
 
+  it('moves focus back to the unpaired word and clears an unconfirmed board on Reset', async () => {
+    api.checkMatching.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mountMatching(false, ['dad', 'mum'], document.body)
+    await pair(wrapper, 1, 'mum')
+    await pair(wrapper, 2, 'dad')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="matching-check-again"]').exists()).toBe(true)
+
+    const meaning = wrapper.get<HTMLButtonElement>('.class-matching-column:last-child button:first-of-type')
+    meaning.element.focus()
+    await meaning.trigger('click')
+    await flushPromises()
+    expect(meaning.element.disabled).toBe(true)
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="match-word-2"]').element)
+    expect(wrapper.find('[data-testid="matching-check-again"]').exists()).toBe(false)
+    expect(wrapper.emitted('error')?.at(-1)).toEqual([null])
+
+    await buttonNamed(wrapper, 'Reset').trigger('click')
+    expect(wrapper.text()).toContain('0 of 2 paired')
+    expect(buttonNamed(wrapper, 'Reset').attributes('aria-disabled')).toBe('true')
+    expect(api.checkMatching).toHaveBeenCalledOnce()
+  })
+
+  it('hands an obsolete board back to the page without offering to resubmit it', async () => {
+    const changed = apiStatusError(409, 'Activity changed.')
+    api.checkMatching.mockRejectedValueOnce(changed)
+    const wrapper = mountMatching()
+    await pair(wrapper, 1, 'mum')
+    await pair(wrapper, 2, 'dad')
+    await flushPromises()
+    expect(wrapper.emitted('stale')).toEqual([[changed]])
+    expect(wrapper.find('[data-testid="matching-check-again"]').exists()).toBe(false)
+    expect(wrapper.emitted('outcome')).toBeUndefined()
+  })
+
   it('names the columns after questions and answers when the answers are in Chinese', () => {
     const wrapper = mountMatching(true, ['你好', '再见'])
 
@@ -176,7 +218,7 @@ describe('ClassMatching', () => {
   it('shows the hint for the first word not paired yet, with the AI note, and lets the learner report it', async () => {
     await useMode('ON_REQUEST')
     api.matchingHint.mockResolvedValue({ wordId: 1, meaning: 'mum' })
-    aiHelperApi.report.mockResolvedValue(undefined)
+    aiHelperApi.report.mockImplementation(acceptReport)
     const wrapper = mountMatching()
 
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
@@ -199,12 +241,12 @@ describe('ClassMatching', () => {
     expect(aiHelperApi.report).toHaveBeenCalledWith(
       expect.objectContaining({
         featureKey: 'HINT',
+        promptSnapshot: expect.stringContaining('My Family · Family'),
         aiResponseSnapshot: '妈妈 means “mum”.',
         reasonCategory: 'INCORRECT_CONTENT',
       }),
       expect.any(String),
     )
-    expect(aiHelperApi.report.mock.lastCall?.[0].promptSnapshot).toContain('My Family · Family')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe(
       'Report sent. An admin replies in AI Helper › Ask SparkBot › My reports.',
     )
@@ -302,18 +344,22 @@ describe('ClassMatching', () => {
     expect(wrapper.text()).not.toContain('The hint could not be loaded.')
   })
 
-  it('refreshes other tabs even if the learner left before the correct board was confirmed', async () => {
-    const pending = deferred<ActivityOutcome>()
-    api.checkMatching.mockReturnValueOnce(pending.promise)
-    const wrapper = mountMatching()
-    await pair(wrapper, 1, 'mum')
-    await pair(wrapper, 2, 'dad')
-    wrapper.unmount()
-    pending.resolve({ done: true, pairs: [], lessonCompletedNow: true })
-    await flushPromises()
-    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
-    expect(wrapper.emitted('outcome')).toBeUndefined()
-  })
+  it.each(['confirmed', 'lost'])(
+    'refreshes other tabs even if the learner left before the correct board was confirmed (%s response)',
+    async (response) => {
+      const pending = deferred<ActivityOutcome>()
+      api.checkMatching.mockReturnValueOnce(pending.promise)
+      const wrapper = mountMatching()
+      await pair(wrapper, 1, 'mum')
+      await pair(wrapper, 2, 'dad')
+      wrapper.unmount()
+      if (response === 'confirmed') pending.resolve({ done: true, pairs: [], lessonCompletedNow: true })
+      else pending.reject(new Error('Response lost'))
+      await flushPromises()
+      expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
+      expect(wrapper.emitted('outcome')).toBeUndefined()
+    },
+  )
 
   it('does not request a hint for a board from another session', async () => {
     await useMode('ON_REQUEST')
@@ -373,7 +419,7 @@ describe('ClassMatching', () => {
   it('keeps Reported hint state across a wrong-check cycle and keeps the confirmation toast after completion', async () => {
     await useMode('ON_REQUEST')
     api.matchingHint.mockResolvedValue({ wordId: 1, meaning: 'mum' })
-    aiHelperApi.report.mockResolvedValue({ id: 9 })
+    aiHelperApi.report.mockImplementation(acceptReport)
     api.checkMatching.mockResolvedValueOnce(BOTH_WRONG)
     const wrapper = mountMatching()
 

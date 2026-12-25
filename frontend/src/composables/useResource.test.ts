@@ -6,7 +6,7 @@ import { deferred, withSetup } from '@/test/helpers'
 import { testRouter } from '@/test/routes'
 import type { PageResponse } from '@/types/api'
 
-import { usePageFilters, useRecordById, useResource, useServerPage } from './useResource'
+import { useDeferredReload, usePageFilters, useRecordById, useResource, useServerPage } from './useResource'
 
 const SERVER_TROUBLE = 'The learning service is having trouble right now. Please try again shortly.'
 
@@ -167,6 +167,50 @@ describe('useResource', () => {
     await retryPromise
     expect(resource.loading.value).toBe(false)
     expect(resource.data.value).toBe('recovered')
+  })
+})
+
+describe('useDeferredReload', () => {
+  it('holds an in-flight update during an edit and coalesces changes into one read', async () => {
+    const busy = ref(false)
+    const outdated = deferred<string>()
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce('initial')
+      .mockReturnValueOnce(outdated.promise)
+      .mockResolvedValue('fresh')
+    const { result } = withSetup(() => {
+      const resource = useResource(load)
+      return { resource, refresh: useDeferredReload(resource, busy) }
+    })
+    await flushPromises()
+    result.refresh()
+    busy.value = true
+    outdated.resolve('earlier')
+    result.refresh()
+    result.refresh()
+    await flushPromises()
+    expect(result.resource.data.value).toBe('initial')
+    expect(load).toHaveBeenCalledTimes(2)
+    busy.value = false
+    await flushPromises()
+    expect(result.resource.data.value).toBe('fresh')
+    expect(load).toHaveBeenCalledTimes(3)
+  })
+
+  it('accepts an explicit readback even if the edit finishes in the same tick', async () => {
+    const busy = ref(true)
+    const load = vi.fn(async () => 'fresh')
+    const { result } = withSetup(() => {
+      const resource = useResource(load, false)
+      return { resource, refresh: useDeferredReload(resource, busy) }
+    })
+    result.refresh()
+    busy.value = false
+    await result.resource.reload()
+    await flushPromises()
+    expect(result.resource.data.value).toBe('fresh')
+    expect(load).toHaveBeenCalledOnce()
   })
 })
 

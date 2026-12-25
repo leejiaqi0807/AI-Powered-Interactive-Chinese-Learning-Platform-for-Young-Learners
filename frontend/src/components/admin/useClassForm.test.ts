@@ -1,9 +1,15 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { publicClassesApi } from '@/api/classes'
+import type { adminLearningApi } from '@/api/learn'
 import { withSetup } from '@/test/helpers'
+import { adminPath, adminUnit } from '@/test/learnFixtures'
 
-const api = vi.hoisted(() => ({ topics: vi.fn(), path: vi.fn() }))
+const api = vi.hoisted(() => ({
+  topics: vi.fn<typeof publicClassesApi.topics>(),
+  path: vi.fn<typeof adminLearningApi.path>(),
+}))
 
 vi.mock('@/api/classes', () => ({ publicClassesApi: { topics: api.topics } }))
 vi.mock('@/api/learn', () => ({ adminLearningApi: { path: api.path } }))
@@ -14,13 +20,9 @@ describe('useClassForm', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
     api.topics.mockResolvedValue([{ id: 1, name: 'Daily life' }])
-    api.path.mockResolvedValue({
-      unitCount: 2,
-      levels: [
-        { level: 1, hskLevel: 1, units: [{ number: 1, title: 'Pinyin and tones', status: 'PUBLISHED' }] },
-        { level: 2, hskLevel: 2, units: [{ number: 3, title: 'First sentences', status: 'DRAFT' }] },
-      ],
-    })
+    api.path.mockResolvedValue(
+      adminPath([adminUnit(1, 'Pinyin and tones'), adminUnit(3, 'First sentences', { hskLevel: 2, status: 'DRAFT' })]),
+    )
   })
 
   it('loads the themes and the Learn path once, when a form first needs them', async () => {
@@ -61,7 +63,7 @@ describe('useClassForm', () => {
 
     expect(result.learnUnits.value).toHaveLength(12)
 
-    api.path.mockResolvedValue({ levels: [{ units: [{ number: 1, title: 'Pinyin' }] }] })
+    api.path.mockResolvedValue(adminPath([adminUnit(1, 'Pinyin')]))
     result.load()
     await flushPromises()
     expect(result.learnUnits.value[0]?.title).toBe('Pinyin')

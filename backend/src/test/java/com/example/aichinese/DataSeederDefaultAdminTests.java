@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.config.seed.DataSeeder;
@@ -26,6 +27,8 @@ import com.example.aichinese.support.ConcurrentTransactions;
  * provisioned with the ADMIN role, verified email timestamp, and the supplied credentials.
  */
 class DataSeederDefaultAdminTests extends ApiIntegrationTest {
+
+    private static final String ADMIN_MARKERS = "setting_key like 'default\\_admin\\_created:%'";
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -51,54 +54,46 @@ class DataSeederDefaultAdminTests extends ApiIntegrationTest {
                 .contains(RoleName.ADMIN);
     }
 
-    /** The first address and password are gone once the admin has replaced them, also after a restart. */
     @Test
+    @Transactional
     void aRestartDoesNotBringBackTheAdminWhoseAddressChanged() {
-        long admins = jdbc.queryForObject("select count(*) from user_roles", Long.class);
-        jdbc.update("update users set email = 'moved-admin@example.com' where email = ?", ADMIN_EMAIL);
-        try {
-            seeder.run();
-            assertThat(userRepository.existsByEmailIgnoreCase(ADMIN_EMAIL)).isFalse();
-            assertThat(jdbc.queryForObject("select count(*) from user_roles", Long.class)).isEqualTo(admins);
-        } finally {
-            jdbc.update("update users set email = ? where email = 'moved-admin@example.com'", ADMIN_EMAIL);
-        }
+        var adminIds = userRepository.findActiveIdsByRoleName(RoleName.ADMIN);
+        moveAdmin();
+
+        seeder.run();
+
+        assertThat(userRepository.existsByEmailIgnoreCase(ADMIN_EMAIL)).isFalse();
+        assertThat(userRepository.findActiveIdsByRoleName(RoleName.ADMIN)).containsExactlyInAnyOrderElementsOf(adminIds);
     }
 
-    /** The same for a database whose first admin was made, and moved, before the marker existed. */
     @Test
-    void anUpgradedDatabaseKeepsTheAdminItHas() {
-        String markers = "setting_key like 'default\\_admin\\_created:%'";
-        jdbc.update("delete from system_settings where " + markers);
-        jdbc.update("update users set email = 'moved-admin@example.com' where email = ?", ADMIN_EMAIL);
-        try {
-            seeder.run();
-            assertThat(userRepository.existsByEmailIgnoreCase(ADMIN_EMAIL)).isFalse();
-            assertThat(jdbc.queryForObject("select count(*) from system_settings where " + markers, Long.class)).isOne();
-        } finally {
-            jdbc.update("update users set email = ? where email = 'moved-admin@example.com'", ADMIN_EMAIL);
-        }
+    @Transactional
+    void anUpgradedDatabaseKeepsTheAdminItHasAndCreatesOneMarker() {
+        jdbc.update("delete from system_settings where " + ADMIN_MARKERS);
+        moveAdmin();
+
+        seeder.run();
+
+        assertThat(userRepository.existsByEmailIgnoreCase(ADMIN_EMAIL)).isFalse();
+        assertThat(jdbc.queryForObject("select count(*) from system_settings where " + ADMIN_MARKERS, Long.class)).isOne();
     }
 
-    /** A learner's account at that address neither becomes an admin nor counts as the one that was created. */
     @Test
+    @Transactional
     void aLearnerAtTheConfiguredAddressIsLeftAlone() throws Exception {
-        String learner = uniqueEmail("seed-learner");
-        api.registerStudent(learner);
-        jdbc.update("delete from system_settings where setting_key like 'default\\_admin\\_created:%'");
-        jdbc.update("update users set email = 'moved-admin@example.com' where email = ?", ADMIN_EMAIL);
-        jdbc.update("update users set email = ? where email = ?", ADMIN_EMAIL, learner);
-        try {
-            seeder.run();
-            assertThat(jdbc.queryForObject("select count(*) from system_settings"
-                    + " where setting_key like 'default\\_admin\\_created:%'", Long.class)).isZero();
-            assertThat(jdbc.queryForObject("select count(*) from user_roles r join users u on u.id = r.user_id"
-                    + " where u.email = ?", Long.class, ADMIN_EMAIL)).isOne();
-        } finally {
-            jdbc.update("update users set email = ? where email = ?", learner, ADMIN_EMAIL);
-            jdbc.update("update users set email = ? where email = 'moved-admin@example.com'", ADMIN_EMAIL);
-            seeder.run();
-        }
+        jdbc.update("delete from system_settings where " + ADMIN_MARKERS);
+        moveAdmin();
+        api.registerStudentAccount(ADMIN_EMAIL);
+
+        seeder.run();
+
+        assertThat(jdbc.queryForObject("select count(*) from system_settings where " + ADMIN_MARKERS, Long.class)).isZero();
+        assertThat(user(ADMIN_EMAIL).getRoles()).extracting(Role::getName).containsExactly(RoleName.STUDENT);
+    }
+
+    private void moveAdmin() {
+        assertThat(jdbc.update("update users set email = ? where email = ?", uniqueEmail("moved-admin"), ADMIN_EMAIL))
+                .isOne();
     }
 
     @ParameterizedTest

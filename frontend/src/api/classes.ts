@@ -15,7 +15,7 @@ import type {
   QuizAnswer,
   QuizResult,
   QuizSession,
-  SavedAnswer,
+  SavedAnswerReceipt,
   StudentClass,
   StudentLesson,
 } from '@/types/classes'
@@ -123,7 +123,7 @@ export const studentClassesApi = {
     })
   },
   saveAnswer(attemptId: number, answer: QuizAnswer, expectedUpdatedAt: string) {
-    return apiPut<SavedAnswer & { updatedAt: string }>(
+    return apiPut<SavedAnswerReceipt>(
       `${STUDENT}/quiz-attempts/${attemptId}/answers`,
       answer,
       withUpdatedAt(expectedUpdatedAt),

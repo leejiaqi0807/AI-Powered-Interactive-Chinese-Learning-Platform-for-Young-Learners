@@ -53,7 +53,7 @@
                 >
                   <option :value="0">{{ t('adminAi.hintsEveryQuestion') }}</option>
                   <option v-for="count in 10" :key="count" :value="count">
-                    {{ t('adminAi.hintsPerSetOption', { count }, count) }}
+                    {{ t('adminAi.hintsPerSetOption', count) }}
                   </option>
                 </select>
               </td>
@@ -161,8 +161,12 @@ const tableRegionRef = ref<HTMLElement | null>(null)
 const saveButtonRef = ref<HTMLButtonElement | null>(null)
 const { isUnmounted, guardRequest } = useStaleGuard()
 
+const update = versionedSave(adminAiApi.hintPolicy, (stored, levels: readonly HintPolicyLevel[]) =>
+  holdsFields(stored, { levels }),
+)
 watch(resource.data, (policy) => {
   if (!policy) return
+  update.reset()
   saveFailure.value = null
   rows.value = policy.levels.map((level) => ({ ...level }))
 })
@@ -182,10 +186,6 @@ function save(): void {
   if (!original || saving.value || conflict.value || !changed.value) return
   emit('saving', saveRules(original.revision))
 }
-
-const update = versionedSave(adminAiApi.hintPolicy, (stored, levels: readonly HintPolicyLevel[]) =>
-  holdsFields(stored, { levels }),
-)
 
 async function saveRules(revision: string): Promise<boolean> {
   const isStale = guardRequest()

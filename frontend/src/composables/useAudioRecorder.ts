@@ -1,5 +1,7 @@
 import { computed, onScopeDispose, readonly, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
+import { isRecord } from '@/utils/isRecord'
+
 import { useObjectUrl } from './useObjectUrl'
 
 /** Upper bound of a single browser recording. */
@@ -23,8 +25,7 @@ type AudioRecorderStatus = 'idle' | 'requesting' | 'recording' | 'recorded' | 'd
 
 /** True when getUserMedia was refused the microphone (rather than finding none or failing). */
 function isPermissionDenied(reason: unknown): boolean {
-  const name = (reason as { name?: unknown } | null)?.name
-  return name === 'NotAllowedError' || name === 'SecurityError'
+  return isRecord(reason) && (reason.name === 'NotAllowedError' || reason.name === 'SecurityError')
 }
 
 /**

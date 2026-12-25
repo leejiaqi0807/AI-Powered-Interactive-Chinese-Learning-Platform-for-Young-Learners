@@ -1,4 +1,5 @@
 import { E2E_ACCOUNTS } from './accounts'
+import { drawClassStroke } from './studentSupport'
 import { expect, signIn, test } from './support'
 
 test('tracing a word and correcting mismatched answers completes the lesson and survives a reload', async ({
@@ -8,26 +9,14 @@ test('tracing a word and correcting mismatched answers completes the lesson and 
   const activities = page.getByRole('region', { name: 'Activities' })
   await activities.locator('a[href*="/activities/tracing/"]').click()
   const next = page.getByTestId('activity-finish')
-  const canvas = page.locator('canvas.tracing-pad-canvas')
   for (const character of ['名', '字']) {
     await expect(page.locator('.class-tracing-glyph')).toHaveText(character)
     await expect(next).toHaveAttribute('aria-disabled', 'true')
-    await canvas.scrollIntoViewIfNeeded()
-    const box = await canvas.boundingBox()
-    if (!box) throw new Error('Tracing pad is missing')
-    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.45)
-    await page.mouse.down()
-    await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.45, { steps: 8 })
-    await page.mouse.up()
-    await expect(page.getByTestId('tracing-progress')).toContainText('1 stroke')
+    await drawClassStroke(page)
     if (character === '名') {
       await page.getByRole('button', { name: 'Clear', exact: true }).click()
       await expect(next).toHaveAttribute('aria-disabled', 'true')
-      await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.45)
-      await page.mouse.down()
-      await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.45, { steps: 8 })
-      await page.mouse.up()
-      await expect(page.getByTestId('tracing-progress')).toContainText('1 stroke')
+      await drawClassStroke(page)
     }
     await next.click()
   }

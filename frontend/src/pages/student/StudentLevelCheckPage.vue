@@ -38,6 +38,7 @@
 
     <LevelCheckRunner
       v-else-if="phase.kind === 'checking'"
+      ref="runner"
       :start-level="planSummary.level"
       :paused="leaveDialog.open"
       @progress="onProgress"
@@ -147,7 +148,7 @@
 import '@/styles/learn-shared.css'
 import '@/styles/plan-setup.css'
 
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
@@ -163,12 +164,12 @@ import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
 import { planSubmission } from '@/components/plan/planGoalSubmission'
 import { ladderRung, LEVEL_CODE_KEYS, LEVEL_KEYS } from '@/components/plan/planLabels'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
-import { notifyOtherTabs } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { planSetupBundle } from '@/plugins/planSetupMessages'
 import type { AppLanguage } from '@/types/api'
 import type { LevelCheckAnswer, LevelCheckResult } from '@/types/learn'
@@ -198,8 +199,9 @@ type RetakePhase =
       answers: LevelCheckAnswer[]
       runToken: string
       reason: unknown
-      restart: 'check' | 'plan' | null
+      restart: boolean
       unconfirmed: boolean
+      session: number
     }
   | { kind: 'done'; result: RetakeResult }
 
@@ -210,16 +212,17 @@ const stageRef = ref<HTMLElement | null>(null)
 const doneHeading = ref<HTMLElement | null>(null)
 const retake = planSubmission<AppLanguage>()
 const saveError = computed(() => (phase.value.kind === 'error' ? resolveApiError(phase.value.reason) : ''))
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, captureSession } = useStaleGuard()
+const runner = ref<InstanceType<typeof LevelCheckRunner> | null>(null)
 
 /** This try ends unsaved when the learner leaves now: at its questions, or after a save that did not get through. */
 const unsaved = computed(() => {
   const current = phase.value
-  return current.kind === 'checking' || (current.kind === 'error' && !current.unconfirmed && current.restart === null)
+  return current.kind === 'checking' || (current.kind === 'error' && !current.unconfirmed && !current.restart)
 })
 const { leaveDialog, askToLeave } = useEditorLeaveGuard(
   (route) => route.name === 'student-level-check',
-  computed(() => unsaved.value && (phase.value.kind !== 'checking' || Boolean(checkQuestion.value?.answered))),
+  computed(() => unsaved.value && (phase.value.kind !== 'checking' || !!runner.value?.hasAnswers)),
   computed(() => phase.value.kind === 'saving'),
   () => t('plan.retake.leaveTitle'),
 )
@@ -317,11 +320,22 @@ function finishCheck(answers: LevelCheckAnswer[], result: LevelCheckResult, runT
   void save(answers, runToken)
 }
 
+/** Skills can change even at the same level. A new or uncertain placement also invalidates hint rules. */
+function refreshPlacement(session: number, levelMayHaveChanged: boolean): void {
+  if (session !== getAuthSessionVersion()) return
+  if (levelMayHaveChanged) invalidateHintSettings()
+  notifyDataChanged('study', session, { current: !isUnmounted() })
+}
+
+onBeforeUnmount(() => {
+  const state = phase.value
+  if (state.kind === 'error' && state.unconfirmed) refreshPlacement(state.session, true)
+})
+
 async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
   const base = planSummary.value?.id
   if (base === undefined || phase.value.kind === 'saving') return
-  const version = getAuthSessionVersion()
-  const stillCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
+  const { session, isStale } = captureSession()
   leaveDialog.value.onCancel()
   const previouslyUnconfirmed = phase.value.kind === 'error' && phase.value.unconfirmed
   phase.value = { kind: 'saving' }
@@ -329,27 +343,26 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
     const saved = await retake.send([base, sent, token], locale.value, (language, id) =>
       planApi.retake(sent, language, token, base, id),
     )
-    if (version === getAuthSessionVersion()) {
-      // A plan that keeps its path still takes the new level, which the hint rules follow.
-      if (saved.changed || saved.level !== planSummary.value?.level) invalidateHintSettings()
-      // Even a same-level check replaces self-selection with assessed skills on the plan.
-      notifyOtherTabs('study')
-    }
-    if (!stillCurrent()) return
+    refreshPlacement(session, saved.changed || saved.level !== planSummary.value?.level)
+    if (isStale()) return
     phase.value = { kind: 'done', result: saved }
   } catch (reason) {
-    if (stillCurrent()) {
-      const status = apiErrorStatus(reason)
-      // A pending write can still finish. Only a conflicting plan or an expired check needs a restart.
-      const pending = status === 409 && hasServerMessage(reason, SERVER_MESSAGE.PLAN_IN_PROGRESS)
-      phase.value = {
-        kind: 'error',
-        answers: sent,
-        runToken: token,
-        reason,
-        restart: status === 400 ? 'check' : status === 409 && !pending ? 'plan' : null,
-        unconfirmed: previouslyUnconfirmed || isWriteOutcomeUnknown(reason) || pending,
-      }
+    const status = apiErrorStatus(reason)
+    // A pending write can still finish. Only a conflicting plan or an expired check needs a restart.
+    const pending = status === 409 && hasServerMessage(reason, SERVER_MESSAGE.PLAN_IN_PROGRESS)
+    const unconfirmed = previouslyUnconfirmed || isWriteOutcomeUnknown(reason) || pending
+    if (isStale()) {
+      if (unconfirmed) refreshPlacement(session, true)
+      return
+    }
+    phase.value = {
+      kind: 'error',
+      answers: sent,
+      runToken: token,
+      reason,
+      session,
+      restart: status === 400 || (status === 409 && !pending),
+      unconfirmed,
     }
   }
 }

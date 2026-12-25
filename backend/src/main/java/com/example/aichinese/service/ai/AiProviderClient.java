@@ -1,5 +1,8 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiProviderResult.PROVIDER_FAILED_ERROR;
+import static com.example.aichinese.service.ai.AiProviderResult.STOPPED_ERROR;
+
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -40,6 +43,10 @@ public class AiProviderClient implements AutoCloseable {
     /** Includes the provider's metadata and reasoning, well beyond the configured 4,000 visible tokens. */
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final MediaType JSON_SUFFIX = new MediaType("application", "*+json");
+
+    private static final AiProtocol RESPONSES = new OpenAiResponses();
+    private static final AiProtocol MESSAGES = new AnthropicMessages();
+    private static final AiProtocol COMPLETIONS = new ChatCompletions();
 
     private final int maxOutputTokens;
     /**
@@ -83,8 +90,17 @@ public class AiProviderClient implements AutoCloseable {
         callExecutor.shutdownNow();
     }
 
+    static AiProtocol protocolFor(String provider) {
+        return switch (provider) {
+            case AiProperties.OPENAI -> RESPONSES;
+            case AiProperties.ANTHROPIC -> MESSAGES;
+            case AiProperties.DEEPSEEK, AiProperties.OPENAI_COMPATIBLE -> COMPLETIONS;
+            case null, default -> null;
+        };
+    }
+
     public AiProviderResult generateText(AiTextTarget target, AiProviderPrompt prompt) {
-        AiProtocol protocol = target == null ? null : AiProtocol.forProvider(target.provider());
+        AiProtocol protocol = target == null ? null : protocolFor(target.provider());
         if (protocol == null || !target.complete()) {
             return AiProviderResult.failure("AI provider is not configured.");
         }
@@ -103,11 +119,11 @@ public class AiProviderClient implements AutoCloseable {
             // Provider bodies and exception messages can echo the key or the learner's prompt.
             String summary = failure instanceof RestClientResponseException response
                     ? "Provider answered with HTTP " + response.getStatusCode().value() + "."
-                    : AiGateway.PROVIDER_FAILED_ERROR;
+                    : PROVIDER_FAILED_ERROR;
             if (Thread.currentThread().isInterrupted()) {
                 log.debug("AI provider request cancelled for feature {} ({})",
                         prompt.featureKey(), failure.getClass().getSimpleName());
-                return AiProviderResult.failure(AiGateway.STOPPED_ERROR);
+                return AiProviderResult.failure(STOPPED_ERROR);
             }
             log.warn("AI provider request failed for feature {} with exception type {}: {}",
                     prompt.featureKey(), failure.getClass().getSimpleName(), summary);
@@ -139,6 +155,9 @@ public class AiProviderClient implements AutoCloseable {
      * the call is rethrown as is.
      */
     static <T> T within(ExecutorService executor, Duration deadline, Callable<T> call) {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new ResourceAccessException("AI provider call was interrupted.");
+        }
         Future<T> running = executor.submit(call);
         try {
             return running.get(deadline.toMillis(), TimeUnit.MILLISECONDS);

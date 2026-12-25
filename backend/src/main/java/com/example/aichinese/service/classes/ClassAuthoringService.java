@@ -54,12 +54,6 @@ public class ClassAuthoringService {
     public static final String ACTION_CLASS_PUBLISH = "ADMIN_CLASS_PUBLISH";
     public static final String ACTION_CLASS_ARCHIVE = "ADMIN_CLASS_ARCHIVE";
 
-    /** The shape of a class (Library · UI rules, Classes): 2 units, 4 to 6 lessons. */
-    static final int UNITS_PER_CLASS = 2;
-    static final int MIN_LESSONS_TO_PUBLISH = 4;
-    static final int MAX_LESSONS_TO_PUBLISH = 6;
-    static final String UNITS_FULL = "A class has 2 units.";
-
     private final ClassAuthoringAccess access;
     private final OperationReceipts receipts;
     private final ClassContentSupport content;
@@ -118,7 +112,7 @@ public class ClassAuthoringService {
         return savedPage(coursePackage);
     }
 
-    /** Publishes a draft class once it has its shape ({@link #canPublish}): it joins the catalogue. */
+    /** Publishes an eligible draft in the catalogue. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage publish(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
         User admin = access.requireAdmin(currentUser);
@@ -128,7 +122,7 @@ public class ClassAuthoringService {
         }
         List<LearningModule> units = content.units(coursePackage);
         Map<Long, List<Lesson>> lessonsByUnit = content.lessonsByUnit(units);
-        if (!canPublish(coursePackage, ClassContentSupport.allLessons(lessonsByUnit))) {
+        if (!ClassContentSupport.canPublish(coursePackage, ClassContentSupport.allLessons(lessonsByUnit))) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.");
         }
@@ -191,10 +185,7 @@ public class ClassAuthoringService {
 
     // Units and lessons
 
-    /**
-     * Adds a unit at the end of the class, up to its 2 units ({@link #UNITS_PER_CLASS}); a third is refused. On a published
-     * class the new unit is audited.
-     */
+    /** Appends a unit within the class limit. Changes to a published class are audited. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage addUnit(
             SecurityUserDetails currentUser, Long classId, ClassRequests.UnitTitle request, UUID operationId) {
@@ -206,8 +197,8 @@ public class ClassAuthoringService {
     private AdminClassResponses.ClassPage createUnit(SecurityUserDetails currentUser, CoursePackage coursePackage, ClassRequests.UnitTitle request) {
         ClassAuthoringAccess.requireNotArchived(coursePackage);
         var positions = learningModuleRepository.unitPositions(coursePackage.getId());
-        if (positions.count() >= UNITS_PER_CLASS) {
-            throw new ResponseStatusException(CONFLICT, UNITS_FULL);
+        if (positions.count() >= ClassContentSupport.UNITS_PER_CLASS) {
+            throw new ResponseStatusException(CONFLICT, "A class has 2 units.");
         }
         LearningModule unit = new LearningModule();
         unit.setTitle(contentSafetyService.requireSafeText(request.title(), 200, "Unit title is required."));
@@ -316,12 +307,13 @@ public class ClassAuthoringService {
         List<Lesson> order = lessonsOfUnit(lesson);
         Optional<Lesson> revision = content.revisionOf(lesson);
         Lesson copy = revisions.copyAsDraft(revision.orElse(lesson), content.nextLessonPosition(lesson.getModule()));
-        order.add(order.indexOf(lesson) + 1, copy);
-        placeInOrder(order);
         revision.filter(revisionDiff::correctionsWaiting).ifPresent(waiting -> {
             revisions.releaseCorrections(waiting);
             lesson.touch();
         });
+        // Flush lesson edits before the bulk reorder so they cannot write the old positions back.
+        order.add(order.indexOf(lesson) + 1, copy);
+        placeInOrder(order);
         locked.coursePackage().touch();
         return copy.getId();
     }
@@ -377,27 +369,9 @@ public class ClassAuthoringService {
                 (int) lessons.stream().filter(lesson -> lesson.getContentStatus() != ContentStatus.ARCHIVED).count(),
                 coursePackage.getContentStatus() == ContentStatus.DRAFT ? 0 : enrolments.countLearners(coursePackage.getId()),
                 unitViews,
-                canPublish(coursePackage, lessons),
+                ClassContentSupport.canPublish(coursePackage, lessons),
                 detailsRevision(coursePackage),
                 coursePackage.getUpdatedAt());
-    }
-
-    /**
-     * Whether the class can go live: a draft with the shape of a class (Library · UI rules, Classes), exactly 2 units
-     * holding published lessons and 4 to 6 published lessons in all. A unit without a published lesson does not count
-     * (learners never see it).
-     */
-    static boolean canPublish(CoursePackage coursePackage, List<Lesson> lessons) {
-        if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
-            return false;
-        }
-        List<Lesson> published = lessons.stream()
-                .filter(lesson -> lesson.getContentStatus() == ContentStatus.PUBLISHED)
-                .toList();
-        long units = published.stream().map(lesson -> lesson.getModule().getId()).distinct().count();
-        return units == UNITS_PER_CLASS
-                && published.size() >= MIN_LESSONS_TO_PUBLISH
-                && published.size() <= MAX_LESSONS_TO_PUBLISH;
     }
 
     private String detailsRevision(CoursePackage coursePackage) {

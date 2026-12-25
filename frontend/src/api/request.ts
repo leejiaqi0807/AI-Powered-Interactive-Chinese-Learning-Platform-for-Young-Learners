@@ -3,7 +3,8 @@ import type { AxiosRequestConfig } from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import type { ApiResponse } from '@/types/api'
-import { ApiEnvelopeError, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { ApiEnvelopeError, apiErrorResponse, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { isRecord } from '@/utils/isRecord'
 import { cleanServerMessage } from '@/utils/serverMessages'
 
 import { getAuthSessionVersion, http } from './http'
@@ -19,10 +20,9 @@ export type DownloadResult = {
 
 /** A REST call and a file download can both receive a JSON failure with a 2xx status. */
 function envelopeError(payload: unknown): ApiEnvelopeError {
-  const body = payload as { success?: unknown; message?: unknown } | null | undefined
   const message =
-    body?.success === false
-      ? (cleanServerMessage(body.message) ?? apiClientMessage('fallback'))
+    isRecord(payload) && payload.success === false
+      ? (cleanServerMessage(payload.message) ?? apiClientMessage('fallback'))
       : apiClientMessage('unexpectedFormat')
   return new ApiEnvelopeError(message)
 }
@@ -89,11 +89,9 @@ function parseContentDispositionFileName(contentDisposition: unknown): string | 
   }
 }
 
-function blobContentType(data: unknown, headers?: Record<string, unknown>): string {
-  return (
-    (data instanceof Blob && data.type) ||
-    (typeof headers?.['content-type'] === 'string' ? headers['content-type'] : '')
-  )
+function blobContentType(data: unknown, headers: unknown): string {
+  if (data instanceof Blob && data.type) return data.type
+  return isRecord(headers) && typeof headers['content-type'] === 'string' ? headers['content-type'] : ''
 }
 
 async function parseJsonBlob(data: unknown): Promise<unknown> {
@@ -107,7 +105,7 @@ async function parseJsonBlob(data: unknown): Promise<unknown> {
 
 /** A failed blob download receives the server's JSON error as a Blob; parse it so its message can be shown. */
 async function readBlobErrorBody(error: unknown): Promise<never> {
-  const response = (error as { response?: { data?: unknown; headers?: Record<string, unknown> } } | null)?.response
+  const response = apiErrorResponse(error)
   if (response && JSON_CONTENT_TYPE_PATTERN.test(blobContentType(response.data, response.headers))) {
     const parsed = await parseJsonBlob(response.data)
     if (parsed !== undefined) response.data = parsed

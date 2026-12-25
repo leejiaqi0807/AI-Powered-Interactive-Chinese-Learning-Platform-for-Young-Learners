@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -39,6 +40,20 @@ class PracticeCatalogTests {
             mock(FlashcardItemRepository.class),
             dragItems,
             matchingItemRepository);
+
+    @Test
+    void anEditedCardCannotTakeTheKeyOfAnUnchangedCardWithTheSameAnswer() {
+        Item unchanged = item("a", "茶", "chá", "tea");
+        Item edited = item("b", "茶", null, "tea");
+        Item deleted = item("c", "米", "mǐ", "rice");
+        List<Item> remaining = new ArrayList<>(List.of(unchanged, deleted, edited));
+        var revised = PracticeItemDto.flashcard("茶", "chá", "Tea!", "喝茶", "Drink tea");
+
+        List<Item> aligned = ChildRows.alignPractice(remaining, List.of(revised, unchanged.data(), revised), Item::data);
+
+        assertThat(aligned).containsExactly(edited, unchanged, null);
+        assertThat(remaining).containsExactly(deleted);
+    }
 
     @Test
     void matchingValidationRequiresAtLeastTwoDistinctPairs() {

@@ -1,12 +1,17 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { publicClassesApi, studentClassesApi } from '@/api/classes'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { classCard, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard } from '@/types/classes'
 
-const api = vi.hoisted(() => ({ catalogue: vi.fn(), catalogueMembership: vi.fn(), topics: vi.fn() }))
+const api = vi.hoisted(() => ({
+  catalogue: vi.fn<typeof studentClassesApi.catalogue>(),
+  catalogueMembership: vi.fn<typeof studentClassesApi.catalogueMembership>(),
+  topics: vi.fn<typeof publicClassesApi.topics>(),
+}))
 
 vi.mock('@/api/classes', () => ({
   studentClassesApi: { catalogue: api.catalogue, catalogueMembership: api.catalogueMembership },

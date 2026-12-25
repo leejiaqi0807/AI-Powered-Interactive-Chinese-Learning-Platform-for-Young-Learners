@@ -1,6 +1,7 @@
 package com.example.aichinese.repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -23,21 +24,19 @@ public interface ServedHintRepository extends JpaRepository<ServedHint, Long> {
     RunUsage usageForRun(@Param("studentId") Long studentId, @Param("runId") String runId,
             @Param("setRefPrefix") String setRefPrefix, @Param("itemRef") String itemRef);
 
-    /** Every hint the learner opened since {@code from}, in lessons, Practice and Revision. */
-    @Query("select count(h) from ServedHint h where h.student.id = :studentId and h.createdAt >= :from")
-    long countSince(@Param("studentId") Long studentId, @Param("from") LocalDateTime from);
+    interface HintCount {
+        String getActivity();
+        long getTotal();
+    }
 
-    /** The hints among them that a lesson or Revision served. */
-    @Query("""
-            select count(h) from ServedHint h
-            where h.student.id = :studentId and h.itemRef not like 'PRACTICE#%' and h.createdAt >= :from
-            """)
-    long countOutsidePracticeSince(@Param("studentId") Long studentId, @Param("from") LocalDateTime from);
-
-    /** Hints served in Tracing sets since {@code from} (Tracing has no /check endpoint so it writes no PracticeAnswer rows). */
-    @Query("""
-            select count(h) from ServedHint h
-            where h.student.id = :studentId and h.itemRef like 'PRACTICE#TRACING#%' and h.createdAt >= :from
-            """)
-    long countTracingHintsSince(@Param("studentId") Long studentId, @Param("from") LocalDateTime from);
+    /** Group PRACTICE#TYPE#set#item by TYPE. Lessons and Revision share the null bucket. */
+    @Query(value = """
+            select case when item_ref like 'PRACTICE#%'
+                        then substring_index(substring_index(item_ref, '#', 2), '#', -1)
+                   end as activity, count(*) as total
+            from served_hints
+            where student_id = :studentId and created_at >= :from
+            group by activity
+            """, nativeQuery = true)
+    List<HintCount> countByActivitySince(@Param("studentId") Long studentId, @Param("from") LocalDateTime from);
 }

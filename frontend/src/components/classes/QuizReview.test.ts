@@ -1,14 +1,15 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { aiHelperApi as aiApi } from '@/api/ai'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { aiStatus, buttonNamed, deferred } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { testRouter } from '@/test/routes'
 import type { QuizResult } from '@/types/classes'
 
-const aiHelperApi = vi.hoisted(() => ({ status: vi.fn() }))
+const aiHelperApi = vi.hoisted(() => ({ status: vi.fn<typeof aiApi.status>() }))
 vi.mock('@/api/ai', () => ({ aiHelperApi }))
 
 import QuizReview from './QuizReview.vue'
@@ -63,7 +64,7 @@ function heading(right: number[]): string {
 
 /** Whether SparkBot answers questions, and how many of today's requests are left. */
 function sparkBot(CHAT_TUTOR: boolean, left = 5) {
-  return { features: { CHAT_TUTOR }, usedToday: 20 - left, dailyLimit: 20 }
+  return aiStatus({ features: { CHAT_TUTOR }, usedToday: 20 - left, dailyLimit: 20 })
 }
 
 describe('QuizReview', () => {
@@ -158,7 +159,7 @@ describe('QuizReview', () => {
   })
 
   it('offers SparkBot only while it can answer, and until that is known', async () => {
-    const known = deferred()
+    const known = deferred<ReturnType<typeof sparkBot>>()
     aiHelperApi.status.mockReturnValueOnce(known.promise)
     const wrapper = mountReview([1, 2, 3], '2 answers to review')
     const links = () => wrapper.findAll('a').length

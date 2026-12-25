@@ -5,7 +5,6 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -59,9 +58,6 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class LessonEditorService {
-
-    /** A lesson quiz has exactly this many questions. */
-    static final int QUIZ_QUESTIONS = 5;
 
     private static final String LESSON_ARCHIVED = "Restore the lesson before you edit it.";
 
@@ -136,20 +132,15 @@ public class LessonEditorService {
         Lesson lesson = editable.lesson();
         LearningModule targetUnit = resolveMoveTarget(editable.coursePackage(), lesson, request.unitId());
         String safeTitle = safety.requireSafeText(request.title(), 200, "Lesson title is required.");
-        List<LessonResponses.KeyPhrase> safePhrases = new ArrayList<>(request.keyPhrases().size());
-        for (ClassRequests.KeyPhrase phrase : request.keyPhrases()) {
-            String chinese = safety.requireSafeText(phrase.chinese(), 100, "Chinese is required for every key phrase.");
-            String pinyin = safety.requireSafeText(phrase.pinyin(), 200, "Pinyin is required for every key phrase.");
-            String meaning = safety.requireSafeText(phrase.meaning(), 300, "Meaning is required for every key phrase.");
-            safePhrases.add(new LessonResponses.KeyPhrase(chinese, pinyin, meaning));
-        }
+        List<LessonResponses.KeyPhrase> safePhrases = request.keyPhrases().stream().map(this::validateKeyPhrase).toList();
+
         boolean phrasesChanged = !content.keyPhraseViews(editable.version().getId()).equals(safePhrases);
         if (!phrasesChanged && safeTitle.equals(editable.version().getTitle())) {
             if (targetUnit != null) {
                 moveLesson(currentUser, editable, targetUnit);
                 access.recordLessonChange(editable.coursePackage(), lesson);
             }
-            return noOpView(editable);
+            return editorView(editable);
         }
 
         EditTarget target = prepareWrite(editable);
@@ -162,6 +153,13 @@ public class LessonEditorService {
             moveLesson(currentUser, target, targetUnit);
         }
         return saved(target);
+    }
+
+    private LessonResponses.KeyPhrase validateKeyPhrase(ClassRequests.KeyPhrase phrase) {
+        return new LessonResponses.KeyPhrase(
+                safety.requireSafeText(phrase.chinese(), 100, "Chinese is required for every key phrase."),
+                safety.requireSafeText(phrase.pinyin(), 200, "Pinyin is required for every key phrase."),
+                safety.requireSafeText(phrase.meaning(), 300, "Meaning is required for every key phrase."));
     }
 
     private void replacePhrases(Lesson working, List<LessonResponses.KeyPhrase> safePhrases) {
@@ -255,7 +253,7 @@ public class LessonEditorService {
     public AdminClassResponses.LessonEditor removeVideo(Long lessonId, Instant expectedUpdatedAt) {
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         if (content.video(editable.version().getId()).isEmpty()) {
-            return noOpView(editable);
+            return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
         revisions.removeDraftVideos(target.version());
@@ -297,7 +295,7 @@ public class LessonEditorService {
         LessonActivity existing = activityEditor.requireActivity(editable.version(), pathType, activityId);
         LessonActivityEditor.ValidatedActivity validated = activityEditor.validate(pathType, request);
         if (activityEditor.isUnchanged(existing, validated)) {
-            return noOpView(editable);
+            return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
         LessonActivity toUpdate = editable.needsWorkingCopy()
@@ -332,7 +330,7 @@ public class LessonEditorService {
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         Quiz existing = quizEditor.requireQuiz(editable.version(), quizId);
         if (existing.isHintsAllowed() == request.hintsAllowed()) {
-            return noOpView(editable);
+            return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
         writableQuiz(target, existing).setHintsAllowed(request.hintsAllowed());
@@ -340,9 +338,8 @@ public class LessonEditorService {
     }
 
     /**
-     * Adds a question; a quiz holds at most {@link #QUIZ_QUESTIONS}. {@code position} (1-based, optional) puts it at
-     * that place, so the Undo of a deletion brings a question back where it was; without one it goes last. A question
-     * taken from the AI quiz draft ({@code aiDraft}) stays an unchecked AI draft until an admin keeps or edits it.
+     * Appends a question unless a one-based position is supplied, as when undoing a deletion.
+     * An AI draft stays unchecked until an admin keeps or edits it.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor addQuestion(
@@ -369,7 +366,7 @@ public class LessonEditorService {
 
     private QuizQuestion writableQuestion(EditTarget target, QuizQuestion question) {
         return target.version().equals(question.getQuiz().getLesson())
-                ? question : quizEditor.mapQuestion(target.version(), question, false);
+                ? question : quizEditor.mapQuestion(target.version(), question);
     }
 
     /** Saves the question; an edit checks an AI draft question too. */
@@ -380,7 +377,7 @@ public class LessonEditorService {
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
         if (quizEditor.isUnchanged(existing, validated)) {
-            return noOpView(editable);
+            return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
         quizEditor.updateQuestion(writableQuestion(target, existing), validated);
@@ -393,7 +390,7 @@ public class LessonEditorService {
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         if (!existing.isAiDraft()) {
-            return noOpView(editable);
+            return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
         writableQuestion(target, existing).setAiDraft(false);
@@ -409,14 +406,13 @@ public class LessonEditorService {
         return saved(target);
     }
 
-    private AdminClassResponses.LessonEditor noOpView(EditTarget editable) {
+    private AdminClassResponses.LessonEditor editorView(EditTarget editable) {
         return assembler.view(editable.coursePackage(), editable.lesson(), editable.version());
     }
 
     /**
-     * How many questions the AI quiz draft may write for the lesson's quiz: the places left of its
-     * {@link #QUIZ_QUESTIONS} (all of them while the lesson has no quiz). Refused when the quiz is full or its
-     * questions are locked, and while the lesson or its class is archived.
+     * Returns how many questions AI can draft, up to {@value LessonQuizEditor#QUESTION_COUNT} for a new quiz.
+     * Rejects full or locked quizzes and archived lessons or classes.
      */
     @Transactional(readOnly = true)
     public int openQuestionSlots(Long lessonId) {
@@ -434,19 +430,18 @@ public class LessonEditorService {
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId, expectedUpdatedAt);
         User admin = access.requireAdmin(currentUser);
         Lesson lesson = locked.lesson();
-        switch (lesson.getContentStatus()) {
+        return switch (lesson.getContentStatus()) {
             case DRAFT -> {
                 var parts = assembler.requireComplete(lesson);
                 requirePublishedCapacity(locked.coursePackage());
                 revisions.publishNewLesson(lesson);
                 access.audit(admin, "ADMIN_LESSON_PUBLISH", lesson, "Admin published a lesson.");
+                access.recordLessonChange(locked.coursePackage(), lesson);
                 // Whoever joined the class before has one more lesson to finish, even after completing the others.
                 if (locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
-                    learnerNotifications.lessonAdded(locked.coursePackage().getId(), locked.coursePackage().getTitle(),
-                            lesson.getId(), lesson.getTitle());
+                    learnerNotifications.lessonAdded(locked.coursePackage().getId(), lesson.getId());
                 }
-                access.recordLessonChange(locked.coursePackage(), lesson);
-                return assembler.view(locked.coursePackage(), lesson, lesson, false, parts);
+                yield assembler.view(locked.coursePackage(), lesson, lesson, false, parts);
             }
             case PUBLISHED -> {
                 Lesson revision = content.revisionOf(lesson)
@@ -455,16 +450,16 @@ public class LessonEditorService {
                 LessonRevisionService.Applied applied = revisions.applyRevision(revision);
                 if (applied.content() || applied.setting()) {
                     access.audit(admin, "ADMIN_LESSON_EDIT", lesson, "Admin published changes to a lesson.");
-                    // The learners of a published class hear of new content ("Lesson updated"); a draft class has none yet.
-                    if (applied.content() && locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
-                        learnerNotifications.lessonUpdated(locked.coursePackage().getId(), locked.coursePackage().getTitle(),
-                                lesson.getId(), lesson.getTitle());
-                    }
                 }
+                // Flush before capturing the audience, so a previous broadcast finishes first.
+                var published = savedLesson(locked);
+                if (applied.content() && locked.coursePackage().getContentStatus() == ContentStatus.PUBLISHED) {
+                    learnerNotifications.lessonUpdated(locked.coursePackage().getId(), lesson.getId());
+                }
+                yield published;
             }
             case ARCHIVED -> throw new ResponseStatusException(CONFLICT, LESSON_ARCHIVED);
-        }
-        return savedLesson(locked);
+        };
     }
 
     /** Drops the unpublished changes of a published lesson; learners never saw them. */
@@ -500,9 +495,11 @@ public class LessonEditorService {
         }
         lesson.setStatusBeforeArchive(lesson.getContentStatus());
         lesson.setContentStatus(ContentStatus.ARCHIVED);
-        learnerNotifications.lessonWithdrawn(lesson.getId());
         access.audit(admin, "ADMIN_LESSON_ARCHIVE", lesson, "Admin archived a lesson.");
-        return savedLesson(locked);
+        // Flush the archive before withdrawing notices. Delivery locks the same lesson before writing them.
+        var archived = savedLesson(locked);
+        learnerNotifications.lessonWithdrawn(lesson.getId());
+        return archived;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

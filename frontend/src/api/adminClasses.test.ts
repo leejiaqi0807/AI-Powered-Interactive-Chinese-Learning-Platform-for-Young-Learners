@@ -1,10 +1,10 @@
 import { AxiosError } from 'axios'
 import { describe, expect, it } from 'vitest'
 
-import { http } from '@/api/http'
 import {
   axiosHttpError,
   axiosResponse,
+  capturedForm,
   expectRequests,
   installAxiosCapture,
   restoreAxiosAdapterAfterEach,
@@ -19,6 +19,14 @@ const LESSON = { lessonId: 11, updatedAt: UPDATED_AT }
 const DETAILS = { title: 'Hawker Food Mandarin', description: null, categoryId: 3, bestAfterUnit: 3 }
 const QUESTION = { questionType: 'MULTIPLE_CHOICE' as const, questionText: 'What does 茶 mean?', points: 2 }
 
+function loseWriteResponse(saved: object | null) {
+  return installAxiosCapture((config) => {
+    if (config.method !== 'get') throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config, {})
+    if (!saved) throw axiosHttpError(config, 404, { success: false, message: 'Class was not found.' })
+    return axiosResponse(config, 200, { success: true, data: saved })
+  })
+}
+
 describe('admin class authoring API', () => {
   it('checks the class version as well as the details when saving before publication', async () => {
     const calls = installAxiosCapture()
@@ -26,25 +34,54 @@ describe('admin class authoring API', () => {
     expect(calls[0]?.params).toEqual({ expectedRevision: 'revision', expectedUpdatedAt: UPDATED_AT })
   })
 
-  it('reads a class again when the answer to a change is lost, and takes what was saved', async () => {
-    let saved: { status: string; units: { lessons: { id: number }[] }[] } | null = null
-    http.defaults.adapter = async (config) => {
-      if (config.method !== 'get') throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config, {})
-      if (!saved) throw axiosHttpError(config, 404, { success: false, message: 'Class was not found.' })
-      return axiosResponse(config, 200, { success: true, message: 'OK', data: saved })
-    }
-    const lost = { message: 'Network Error' }
-    const lessons = [{ id: 12 }, { id: 11 }]
+  it.each([
+    ['publish', 'PUBLISHED', true],
+    ['publish', 'DRAFT', false],
+    ['archive', 'ARCHIVED', true],
+    ['archive', 'PUBLISHED', false],
+    ['restore', 'DRAFT', true],
+    ['restore', 'PUBLISHED', true],
+    ['restore', 'ARCHIVED', false],
+    ['restore', 'UNKNOWN', false],
+  ] as const)('checks a lost %s response against the stored status %s', async (action, status, applied) => {
+    const saved = { status }
+    const calls = loseWriteResponse(saved)
+    const change = adminClassesApi[action](7, UPDATED_AT)
+    if (applied) await expect(change).resolves.toBe(saved)
+    else await expect(change).rejects.toThrow('Network Error')
+    expect(calls.map((call) => call.method)).toEqual(['POST', 'GET'])
+  })
 
-    saved = { status: 'PUBLISHED', units: [{ lessons }] }
-    await expect(adminClassesApi.publish(7, UPDATED_AT)).resolves.toBe(saved)
-    await expect(adminClassesApi.restore(7, UPDATED_AT)).resolves.toBe(saved)
-    await expect(adminClassesApi.moveLessonEarlier(7, 12, 0, UPDATED_AT)).resolves.toBe(saved)
-    // What was not saved stays an error.
-    await expect(adminClassesApi.archive(7, UPDATED_AT)).rejects.toMatchObject(lost)
-    await expect(adminClassesApi.moveLessonEarlier(7, 11, 0, UPDATED_AT)).rejects.toMatchObject(lost)
-    await expect(adminClassesApi.remove(7, UPDATED_AT)).rejects.toMatchObject(lost)
-    saved = null
+  it('confirms a move only if the lesson is in the requested position', async () => {
+    const saved = { units: [{ id: 70, lessons: [{ id: 12 }, { id: 11 }] }] }
+    const calls = loseWriteResponse(saved)
+    await expect(adminClassesApi.moveLessonEarlier(7, 12, { unitId: 70, index: 0 }, UPDATED_AT)).resolves.toBe(saved)
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      url: '/admin/lessons/12/move-earlier',
+      params: { expectedUpdatedAt: UPDATED_AT },
+    })
+    await expect(adminClassesApi.moveLessonEarlier(7, 11, { unitId: 70, index: 0 }, UPDATED_AT)).rejects.toThrow(
+      'Network Error',
+    )
+  })
+
+  it('does not confirm a move in unit 70 when another editor moved the lesson to unit 71', async () => {
+    loseWriteResponse({
+      units: [
+        { id: 70, lessons: [{ id: 11 }] },
+        { id: 71, lessons: [{ id: 12 }] },
+      ],
+    })
+    await expect(adminClassesApi.moveLessonEarlier(7, 12, { unitId: 70, index: 0 }, UPDATED_AT)).rejects.toThrow(
+      'Network Error',
+    )
+  })
+
+  it('confirms deletion only when the class is gone', async () => {
+    loseWriteResponse({ status: 'DRAFT' })
+    await expect(adminClassesApi.remove(7, UPDATED_AT)).rejects.toThrow('Network Error')
+    loseWriteResponse(null)
     await expect(adminClassesApi.remove(7, UPDATED_AT)).resolves.toBeUndefined()
   })
 
@@ -62,6 +99,12 @@ describe('admin class authoring API', () => {
       [() => adminClassesApi.renameUnit(70, 'Unit 1: Ordering', UPDATED_AT), 'PUT /admin/units/70'],
       [() => adminClassesApi.addLesson(70, 'At the Hawker Stall'), 'POST /admin/units/70/lessons'],
     ])
+  })
+
+  it('binds a copied lesson to the original operation when its receipt is retried', async () => {
+    const calls = installAxiosCapture()
+    await lessonEditorApi.copy(11, 'copy-1')
+    expect(calls).toMatchObject([{ method: 'POST', url: '/admin/lessons/11/copy', params: { operationId: 'copy-1' } }])
   })
 
   it('maps the lesson editor, its publishing and the AI quiz draft', async () => {
@@ -139,8 +182,7 @@ describe('admin class authoring API', () => {
     expect(calls[1]?.data).toEqual({ ...QUESTION, position: 5, aiDraft: true })
     expect(calls[1]?.params).toEqual({ operationId: 'undo-operation', expectedUpdatedAt: UPDATED_AT })
     expect(calls[2]?.params).toEqual({ expectedUpdatedAt: UPDATED_AT })
-    const form = calls[2]?.data as FormData
-    expect(form).toBeInstanceOf(FormData)
+    const form = capturedForm(calls, 2)
     expect(form.get('title')).toBe('Campus tour')
     expect(form.get('file')).toBe(videoFile)
     expect(form.get('durationSeconds')).toBe('95')
@@ -165,7 +207,7 @@ describe('admin class authoring API', () => {
 
     expect(calls[0]?.timeout).toBe(1_800_000)
     expect(calls[0]?.signal).toBe(controller.signal)
-    expect((calls[0]?.data as FormData).has('durationSeconds')).toBe(false)
+    expect(capturedForm(calls, 0).has('durationSeconds')).toBe(false)
     expect(calls[1]?.url).toBe('/admin/ai/quiz-draft')
     expect(calls[1]?.timeout).toBe(45_000)
   })

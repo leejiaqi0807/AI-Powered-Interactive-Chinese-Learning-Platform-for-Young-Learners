@@ -4,6 +4,7 @@ import { h, nextTick, provide } from 'vue'
 import type { Router } from 'vue-router'
 
 import { setAccessToken } from '@/api/http'
+import type { notificationsApi as feedApi } from '@/api/services'
 import { unreadNotificationsKey } from '@/composables/navigationCounts'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
@@ -11,14 +12,19 @@ import { i18n } from '@/plugins/i18n'
 import { deferred, pageOf } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { testRouter } from '@/test/routes'
-import type { NotificationPageResponse, NotificationResponse, NotificationStatus } from '@/types/api'
+import type {
+  NotificationPageResponse,
+  NotificationReadResult,
+  NotificationResponse,
+  NotificationStatus,
+} from '@/types/api'
 
 const notificationsApi = vi.hoisted(() => ({
-  page: vi.fn(),
-  unreadCount: vi.fn(),
-  markAsRead: vi.fn(),
-  markAllRead: vi.fn(),
-  markUnread: vi.fn(),
+  page: vi.fn<typeof feedApi.page>(),
+  unreadCount: vi.fn<typeof feedApi.unreadCount>(),
+  markAsRead: vi.fn<typeof feedApi.markAsRead>(),
+  markAllRead: vi.fn<typeof feedApi.markAllRead>(),
+  markUnread: vi.fn<typeof feedApi.markUnread>(),
 }))
 let router: Router
 const auth = vi.hoisted(() => ({ activeRole: 'STUDENT' as 'STUDENT' | 'ADMIN' }))
@@ -46,6 +52,13 @@ let stored: NotificationResponse[] = []
 
 function setStatus(ids: readonly number[], status: NotificationStatus): void {
   stored = stored.map((row) => (ids.includes(row.id) ? { ...row, status } : row))
+}
+
+function markRead(id: number): NotificationReadResult {
+  const item = stored.find((row) => row.id === id)
+  if (!item) throw new Error('Missing notification ' + id)
+  setStatus([id], 'READ')
+  return { ...item, status: 'READ', changed: item.status === 'UNREAD' }
 }
 
 function feedPage(items: NotificationResponse[], page = 0, total = items.length, size = 20): NotificationPageResponse {
@@ -83,27 +96,21 @@ describe('NotificationsPage', () => {
     setAccessToken(null)
     auth.activeRole = 'STUDENT'
     stored = [notification(1), notification(2, { status: 'READ', targetPath: null })]
-    notificationsApi.page.mockImplementation(
-      async ({ status, page, size }: { status?: NotificationStatus; page: number; size: number }) => {
-        const filtered = stored.filter((row) => !status || row.status === status)
-        const start = page * size
-        return feedPage(filtered.slice(start, start + size), page, filtered.length, size)
-      },
-    )
+    notificationsApi.page.mockImplementation(async ({ status, page, size }) => {
+      const filtered = stored.filter((row) => !status || row.status === status)
+      const start = page * size
+      return feedPage(filtered.slice(start, start + size), page, filtered.length, size)
+    })
     notificationsApi.unreadCount.mockImplementation(async () => ({
       unreadCount: stored.filter((row) => row.status === 'UNREAD').length,
     }))
-    notificationsApi.markAsRead.mockImplementation(async (id: number) => {
-      const changed = stored.some((row) => row.id === id && row.status === 'UNREAD')
-      setStatus([id], 'READ')
-      return { changed }
-    })
+    notificationsApi.markAsRead.mockImplementation(async (id) => markRead(id))
     notificationsApi.markAllRead.mockImplementation(async () => {
       const ids = stored.filter((row) => row.status === 'UNREAD').map((row) => row.id)
       setStatus(ids, 'READ')
       return ids
     })
-    notificationsApi.markUnread.mockImplementation(async (ids: readonly number[]) => {
+    notificationsApi.markUnread.mockImplementation(async (ids) => {
       const restored = stored.filter((row) => row.status === 'READ' && ids.includes(row.id)).map((row) => row.id)
       setStatus(restored, 'UNREAD')
       return restored
@@ -197,6 +204,13 @@ describe('NotificationsPage', () => {
     const wrapper = await mountPage()
     const icons = wrapper.findAll('.notifications-type icon-glyph-stub').map((icon) => icon.attributes('name'))
     expect(icons).toEqual(['learn', 'classes'])
+  })
+
+  it('uses the neutral bell for unknown types even when the name is inherited', async () => {
+    stored = [notification(1, { type: 'constructor' })]
+    const icon = (await mountPage()).get('.notifications-type')
+    expect(icon.classes()).toContain('tint-neutral')
+    expect(icon.get('icon-glyph-stub').attributes('name')).toBe('bell')
   })
 
   it('moves notifications to the next date group at local midnight while the page stays open', async () => {
@@ -343,7 +357,7 @@ describe('NotificationsPage', () => {
   })
 
   it('discards a stale filter response that started before a read committed', async () => {
-    const read = deferred<{ changed: boolean }>()
+    const read = deferred<NotificationReadResult>()
     notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="notification-mark-read"]').trigger('click')
@@ -352,8 +366,7 @@ describe('NotificationsPage', () => {
     const stale = feedPage(stored.filter((item) => item.status === 'UNREAD'))
     notificationsApi.page.mockReturnValueOnce(list.promise)
     await wrapper.get('[data-testid="notifications-filter-unread"]').trigger('click')
-    setStatus([1], 'READ')
-    read.resolve({ changed: true })
+    read.resolve(markRead(1))
     await flushPromises()
     list.resolve(stale)
     await flushPromises()
@@ -452,8 +465,8 @@ describe('NotificationsPage', () => {
   })
 
   it('keeps each row busy until its own mark-as-read answers', async () => {
-    const first = deferred()
-    const second = deferred()
+    const first = deferred<NotificationReadResult>()
+    const second = deferred<NotificationReadResult>()
     stored = [notification(1), notification(2)]
     notificationsApi.markAsRead.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
     const wrapper = await mountPage()
@@ -465,13 +478,13 @@ describe('NotificationsPage', () => {
     expect(wrapper.get<HTMLButtonElement>('[data-testid="notifications-mark-all"]').element.disabled).toBe(true)
     expect(row(wrapper, 0).get<HTMLButtonElement>('[data-testid="notification-open"]').element.disabled).toBe(true)
 
-    second.resolve({ changed: true })
+    second.resolve(markRead(2))
     await flushPromises()
     // The second row is read and loses its button; the first still waits for its answer.
     expect(markButtons()).toHaveLength(1)
     expect(itemAt(markButtons(), 0).element.disabled).toBe(true)
 
-    first.resolve({ changed: true })
+    first.resolve(markRead(1))
     await flushPromises()
     expect(markButtons()).toHaveLength(0)
   })
@@ -492,7 +505,7 @@ describe('NotificationsPage', () => {
   })
 
   it('shows the confirmed unread state when Undo commits but its response is lost', async () => {
-    notificationsApi.markUnread.mockImplementationOnce(async (ids: number[]) => {
+    notificationsApi.markUnread.mockImplementationOnce(async (ids) => {
       setStatus(ids, 'UNREAD')
       throw new Error('Response lost')
     })
@@ -523,13 +536,13 @@ describe('NotificationsPage', () => {
   it.each(['success', 'failure'])(
     'does not jump back after leaving while marking a notification: %s',
     async (result) => {
-      const read = deferred()
+      const read = deferred<NotificationReadResult>()
       notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
       const wrapper = await mountPage()
       await wrapper.get('[data-testid="notification-open"]').trigger('click')
       wrapper.unmount()
 
-      if (result === 'success') read.resolve({ changed: true })
+      if (result === 'success') read.resolve(markRead(1))
       else read.reject(new Error('offline'))
       await flushPromises()
       expect(router.push).not.toHaveBeenCalled()
@@ -537,7 +550,7 @@ describe('NotificationsPage', () => {
   )
 
   it('keeps a sidebar destination when opening an unread notification finishes during navigation', async () => {
-    const read = deferred<{ changed: boolean }>()
+    const read = deferred<NotificationReadResult>()
     notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="notification-open"]').trigger('click')
@@ -545,16 +558,32 @@ describe('NotificationsPage', () => {
     router.beforeResolve((to) => (to.name === 'student-home' ? homeReady.promise : true))
     const openingHome = router.push('/student/home')
     await flushPromises()
-    read.resolve({ changed: true })
+    read.resolve(markRead(1))
     await flushPromises()
     homeReady.resolve()
     await openingHome
     expect(router.currentRoute.value.path).toBe('/student/home')
   })
 
+  it('honours a filter restored by the browser while opening a notification', async () => {
+    const read = deferred<NotificationReadResult>()
+    notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
+    const wrapper = await mountPage(undefined, '?status=READ')
+    await router.push('/student/notifications')
+    await flushPromises()
+    await wrapper.get('[data-testid="notification-open"]').trigger('click')
+    router.back()
+    await flushPromises()
+    expect(router.currentRoute.value.query.status).toBe('READ')
+    read.resolve(markRead(1))
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/student/notifications?status=READ')
+    expect(chip(wrapper, 'read')).toBe('Read · 2')
+  })
+
   it.each(['filter', 'page'])('honours a later %s selection while opening a notification', async (action) => {
     stored = Array.from({ length: 21 }, (_, index) => notification(index + 1))
-    const read = deferred<{ changed: boolean }>()
+    const read = deferred<NotificationReadResult>()
     notificationsApi.markAsRead.mockReturnValueOnce(read.promise)
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="notification-open"]').trigger('click')
@@ -562,8 +591,7 @@ describe('NotificationsPage', () => {
       action === 'filter' ? '[data-testid="notifications-filter-read"]' : '.pagination-pages button:last-child'
     await wrapper.get(selector).trigger('click')
     await flushPromises()
-    setStatus([1], 'READ')
-    read.resolve({ changed: true })
+    read.resolve(markRead(1))
     await flushPromises()
     expect(router.push).not.toHaveBeenCalled()
     expect(chip(wrapper, 'read')).toBe('Read · 1')
@@ -602,7 +630,7 @@ describe('NotificationsPage', () => {
   })
 
   it('keeps the newer notification target when an earlier read finishes later', async () => {
-    const firstRead = deferred()
+    const firstRead = deferred<NotificationReadResult>()
     stored = [notification(1), notification(2, { status: 'READ', targetPath: '/student/practice' })]
     notificationsApi.markAsRead.mockReturnValueOnce(firstRead.promise)
     const wrapper = await mountPage()
@@ -612,7 +640,7 @@ describe('NotificationsPage', () => {
     await flushPromises()
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/student/practice')
 
-    firstRead.resolve({ changed: true })
+    firstRead.resolve(markRead(1))
     await flushPromises()
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/student/practice')
   })
@@ -649,9 +677,9 @@ describe('NotificationsPage', () => {
     stored = ids.map((id) => notification(id))
     if (fails) {
       notificationsApi.markUnread
-        .mockImplementationOnce(async (batch: readonly number[]) => {
+        .mockImplementationOnce(async (batch) => {
           setStatus(batch, 'UNREAD')
-          return batch
+          return [...batch]
         })
         .mockRejectedValueOnce(new Error('offline'))
     }

@@ -106,7 +106,7 @@
             {{ t('plan.cards.noLessonsHint') }}
             <RouterLink class="btn btn-link" to="/student/practice">{{ t('common.openPractice') }}</RouterLink>
           </p>
-          <PlanPath :plan="data" live :picked="picked" @pick="togglePick" />
+          <PlanPath :plan="data" live :picked="picked" @pick="trackSave(togglePick($event))" />
           <p v-if="pickError" class="field-error" role="alert" data-testid="pick-error">{{ pickError }}</p>
         </section>
 
@@ -295,7 +295,7 @@ import { classLessonRoute } from '@/utils/classes'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
-import { notifyOtherTabs, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
@@ -346,14 +346,14 @@ const errorNotice = ref<HTMLElement | null>(null)
 const draft = ref<GoalDraft>(emptyDraft())
 
 const { picked, picking, togglePick, pickError, whenSaved } = usePlanPick(data, () => t('plan.path.pickError'))
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, captureSession } = useStaleGuard()
 
 // A background read must not replace the edit base or reset an optimistic class pick.
 const editing = computed(() => updating.value || rebuilding.value || picking.value)
 const refreshPlan = useDeferredReload(resource, editing)
 onDataChange(['progress', 'study', 'ai', 'day', 'resume'], refreshPlan)
 onDataChange(['day'], () => {
-  if (updating.value && !rebuilding.value) void options.refresh()
+  if (updating.value) void options.refresh()
 })
 
 /**
@@ -527,7 +527,7 @@ async function saveGoal(): Promise<boolean> {
   if (!data.value) return false
   rebuilding.value = true
   actionFailure.value = null
-  const isStale = guardRequest()
+  const { session, isStale } = captureSession()
   const target = draft.value
   const { id: base, sparkBotCanHelp: sparkBotOffered } = data.value
   const language = locale.value
@@ -535,27 +535,26 @@ async function saveGoal(): Promise<boolean> {
     await whenSaved()
     if (isStale()) return false
     const updated = await goalSubmission.send(target, language, base)
+    notifyDataChanged('study', session, { current: !isStale() })
     if (isStale()) return false
     resource.replace(updated)
-    notifyOtherTabs('study')
     updating.value = false
     showToast(updatedText(updated, sparkBotOffered))
     return true
   } catch (reason) {
+    const needsCheck =
+      unconfirmed.value || isWriteOutcomeUnknown(reason) || hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)
+    const latest = needsCheck && !isStale() ? await planApi.plan().catch(() => undefined) : undefined
+    if (needsCheck) notifyDataChanged('study', session, { current: !isStale() })
     if (isStale()) return false
-    unconfirmed.value ||= isWriteOutcomeUnknown(reason) || hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)
-    if (unconfirmed.value) {
-      const latest = await planApi.plan().catch(() => undefined)
-      if (isStale()) return false
-      if (latest !== undefined && latest?.id !== base) {
-        resource.replace(latest)
-        notifyOtherTabs('study')
-        updating.value = false
-        const goalMatches = latest && sameGoal(target, draftFromPlan(latest))
-        showToast(goalMatches ? updatedText(latest, sparkBotOffered) : t('plan.page.planReloaded'))
-        return Boolean(goalMatches)
-      }
+    if (latest !== undefined && latest?.id !== base) {
+      resource.replace(latest)
+      updating.value = false
+      const goalMatches = latest && sameGoal(target, draftFromPlan(latest))
+      showToast(goalMatches ? updatedText(latest, sparkBotOffered) : t('plan.page.planReloaded'))
+      return Boolean(goalMatches)
     }
+    unconfirmed.value = needsCheck
     if (apiErrorStatus(reason) === 400) void options.refresh()
     actionFailure.value = { reason, fallback: () => t('plan.page.rebuildError') }
     await nextTick()

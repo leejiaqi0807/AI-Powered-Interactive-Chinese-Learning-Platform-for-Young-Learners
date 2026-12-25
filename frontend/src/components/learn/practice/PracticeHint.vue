@@ -59,7 +59,7 @@ const offerText = computed(() => {
   const prompt = props.hint.mode.value === 'ON_REQUEST' ? t('hintChrome.hintOfferAsk') : t('hintChrome.hintOffer')
   if (props.type === 'MATCHING') return `${prompt} · ${t('answer.oneHintPerBoard')}`
   const left = props.hint.budgetLeft.value
-  return left !== null && left > 0 ? `${prompt} · ${t('answer.hintsLeftInSet', { count: left }, left)}` : prompt
+  return left !== null && left > 0 ? `${prompt} · ${t('answer.hintsLeftInSet', left)}` : prompt
 })
 
 /** The hint a report was sent for; the next item's hint can be reported again. */
@@ -88,7 +88,7 @@ function sentenceOf(current: HintStep): string {
     case 'CLUE':
       return current.text ?? ''
     case 'FIRST_SOUND':
-      if (props.type === 'TYPING') return t('answer.hintTypingStart', { sound: current.text, count }, count)
+      if (props.type === 'TYPING') return t('answer.hintTypingStart', { sound: current.text, count })
       if (props.type === 'LISTENING') return t('answer.hintListenFirst', { sound: current.text })
       return t('answer.hintFirstSound', { sound: current.text })
     case 'FIRST_LETTER':

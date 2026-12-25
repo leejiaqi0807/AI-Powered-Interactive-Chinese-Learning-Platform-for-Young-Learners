@@ -97,7 +97,7 @@ const ruleText = computed(() => {
           level: current.tier === 'HSK3' ? 'HSK 3+' : current.tier.replace('HSK', 'HSK '),
           seconds: current.delaySeconds,
         }),
-    current.perSet > 0 ? t('account.hintsPerSet', { count: current.perSet }, current.perSet) : '',
+    current.perSet > 0 ? t('account.hintsPerSet', current.perSet) : '',
     t('account.hintsNoLevelCheck'),
     t('account.hintsSaveNote'),
   ]

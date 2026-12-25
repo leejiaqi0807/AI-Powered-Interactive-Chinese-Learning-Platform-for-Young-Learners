@@ -30,8 +30,8 @@
           class="input"
           type="number"
           required
-          :min="tracing.minTotalStrokes"
-          :max="tracing.maxTotalStrokes"
+          :min="tracing.strokeLimits.min"
+          :max="tracing.strokeLimits.max"
           :aria-invalid="tracing.totalStrokesError ? 'true' : undefined"
           :aria-describedby="tracing.totalStrokesError ? `${formId}-strokes-error` : undefined"
           @input="tracing.setStrokeCount(($event.target as HTMLInputElement).value)"
@@ -106,6 +106,10 @@ const MAX_CHARACTERS = 10
 const MAX_STROKES_PER_CHARACTER = 60
 const MAX_TOTAL_STROKES = MAX_CHARACTERS * MAX_STROKES_PER_CHARACTER
 
+function validCharacterStrokes(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_STROKES_PER_CHARACTER
+}
+
 // null denotes another activity type. The editor owns the draft across field renders.
 export function useTracingSetFields(
   hanzi: () => string | null,
@@ -145,43 +149,31 @@ export function useTracingSetFields(
   )
 
   const strokeValues = computed(() => characterStrokes.value.filter((strokes) => strokes !== null))
-  const minTotalStrokes = computed(() =>
-    characters.value.length > 1 && characters.value.length <= MAX_CHARACTERS ? characters.value.length : 1,
-  )
-  const maxTotalStrokes = computed(() =>
-    characters.value.length >= 1 && characters.value.length <= MAX_CHARACTERS
-      ? characters.value.length * MAX_STROKES_PER_CHARACTER
-      : MAX_TOTAL_STROKES,
-  )
+  const strokeLimits = computed(() => {
+    const count = characters.value.length
+    if (!count || count > MAX_CHARACTERS) return { min: 1, max: MAX_TOTAL_STROKES }
+    return { min: count, max: count * MAX_STROKES_PER_CHARACTER }
+  })
 
   const totalStrokesError = computed(() => {
     if (!submitted.value && !strokesChecked.value) return null
-    if (strokeCount.value === null) {
-      return submitted.value ? serverRule('Enter how many strokes the characters have.') : null
-    }
-    const count = characters.value.length
     const value = strokeCount.value
-    if (count === 1) {
-      return !Number.isInteger(value) || value < 1 || value > MAX_STROKES_PER_CHARACTER
-        ? serverRule('Strokes must be between 1 and 60.')
-        : null
+    if (value === null) return submitted.value ? serverRule('Enter how many strokes the characters have.') : null
+    if (characters.value.length === 1) {
+      return validCharacterStrokes(value) ? null : serverRule('Strokes must be between 1 and 60.')
     }
     if (!Number.isInteger(value) || value < 1 || value > MAX_TOTAL_STROKES) {
       return serverRule('Total strokes must be between 1 and 600.')
     }
-    if (count > 1 && count <= MAX_CHARACTERS && (value < count || value > count * MAX_STROKES_PER_CHARACTER)) {
-      return serverRule('Each character needs 1 to 60 strokes.')
-    }
-    return null
+    const { min, max } = strokeLimits.value
+    return value < min || value > max ? serverRule('Each character needs 1 to 60 strokes.') : null
   })
 
   const characterStrokesError = computed(() => {
     if (!strokesChecked.value || characters.value.length < 2) return null
     const given = strokeValues.value
     if (!given.length) return null
-    if (given.some((strokes) => !Number.isInteger(strokes) || strokes < 1 || strokes > MAX_STROKES_PER_CHARACTER)) {
-      return serverRule('Each character needs 1 to 60 strokes.')
-    }
+    if (!given.every(validCharacterStrokes)) return serverRule('Each character needs 1 to 60 strokes.')
     if (strokeCount.value === null || !Number.isFinite(strokeCount.value)) return null
     const total = given.reduce((sum, strokes) => sum + strokes, 0)
     return given.length === characterStrokes.value.length && total === strokeCount.value
@@ -221,8 +213,7 @@ export function useTracingSetFields(
     faintAfterHint,
     characters,
     characterStrokes,
-    minTotalStrokes,
-    maxTotalStrokes,
+    strokeLimits,
     characterLimitError,
     totalStrokesError,
     characterStrokesError,

@@ -333,7 +333,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.page.items[0].correctAnswer").value("我去图书馆"));
 
         // The review's "you answered … last time" reads the same.
-        JsonNode review = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token))
+        JsonNode review = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token)
+                        .param("source", "\u202fall\u00a0"))
                 .andExpect(status().isOk())
                 .andReturn());
         assertThat(review.path("context").findValuesAsText("yourAnswer"))
@@ -546,6 +547,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.nextLevelXp").value(100))
                 .andExpect(jsonPath("$.data.calendar.previousMonth").doesNotExist())
                 .andExpect(jsonPath("$.data.calendar.nextMonth").doesNotExist());
+        mockMvc.perform(api.authGet("/api/v1/students/progress/overview", token).param("month", "\u00a02026-05\u00a0"))
+                .andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/progress/overview", token).param("month", "May"))
                 .andExpect(status().isBadRequest());
     }

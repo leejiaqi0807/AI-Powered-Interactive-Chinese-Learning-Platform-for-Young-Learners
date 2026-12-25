@@ -69,7 +69,7 @@
     <template v-else>
       <h1 id="confirm-email-title">{{ failureTitle }}</h1>
       <p role="alert" data-testid="confirm-email-error">{{ errorMessage }}</p>
-      <p v-if="state === 'failed' && !outcomeUnknown">{{ failedHint }}</p>
+      <p v-if="state === 'failed' && !outcomeUnknown && !newLink">{{ failedHint }}</p>
       <template v-if="state === 'failed' || outcomeUnknown">
         <template v-if="signup && studentHomePath">
           <div
@@ -195,7 +195,7 @@ const { sending, sendFailure, sendError } = useEmailLinkState(t, 'studentHome.se
 const newLink = ref<EmailConfirmation | null>(null)
 const sendButton = ref<HTMLButtonElement | null>(null)
 
-watch([() => auth.isAuthenticated, () => auth.activeRole], () => {
+watch([() => auth.currentUser?.email, () => auth.activeRole], () => {
   unconfirmedSession.value = false
   newLink.value = null
   sendFailure.value = null
