@@ -1125,16 +1125,13 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   gap: var(--space-3) var(--space-8);
 }
 
-.quiz-attempt-summary > .type-caption {
+.quiz-attempt-summary > .type-caption,
+.quiz-attempt-figures {
   margin: 0;
 }
 
 .quiz-attempt-summary > .progress-bar {
   flex: 1 1 12rem;
-}
-
-.quiz-attempt-figures {
-  margin: 0;
 }
 
 .quiz-attempt-figures > div {

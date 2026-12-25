@@ -1,5 +1,7 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 
+import { pageScrollPaddingTop } from '@/utils/pageScroll'
+
 const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '])
 /** Scroll events this soon after a pinned link (or after each other) are still the link's own scroll settling. */
 const SCROLL_SETTLE_MS = 150
@@ -47,7 +49,7 @@ export function usePublicSectionNav(
       return
     }
     // Use the same line as fragment navigation under the sticky header.
-    const scrollPadding = parseFloat(getComputedStyle(page).scrollPaddingTop) || 0
+    const scrollPadding = pageScrollPaddingTop()
     let current = entries[0]?.id
     for (const { id } of entries) {
       const section = document.getElementById(id)

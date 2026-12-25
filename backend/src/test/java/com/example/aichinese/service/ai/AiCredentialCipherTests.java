@@ -30,7 +30,7 @@ class AiCredentialCipherTests {
     void aChangedJwtSecretOrDamagedValueReadsAsUnreadable() {
         String sealed = cipher.encrypt("sk-test-secret-1234");
 
-        assertThat(AiTestSupport.cipher("AnotherJwtSecretForTheSameServer0123456789").decrypt(sealed)).isNull();
+        assertThat(AiTestSupport.cipherWithDifferentSecret().decrypt(sealed)).isNull();
         byte[] raw = Base64.getDecoder().decode(sealed.substring(3));
         raw[raw.length - 1] ^= 1;
         assertThat(cipher.decrypt("v1:" + Base64.getEncoder().encodeToString(raw))).isNull();

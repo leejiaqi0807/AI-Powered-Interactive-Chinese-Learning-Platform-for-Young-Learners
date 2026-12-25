@@ -69,7 +69,7 @@ const resolvedTabs = computed(() =>
   props.tabs.map((tab) => {
     const resolved = router.resolve(tab.to)
     const isCurrent = normalizePath(resolved.path) === normalizePath(route.path)
-    return { ...tab, key: resolved.fullPath, isCurrent, isDisabled: Boolean(props.disabled && !isCurrent) }
+    return { ...tab, key: resolved.fullPath, isCurrent, isDisabled: props.disabled && !isCurrent }
   }),
 )
 </script>

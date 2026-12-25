@@ -4,6 +4,7 @@
  */
 import type { AiReportAttachment, PracticeCheck, PracticeCheckType } from '@/types/ai'
 import { formatDateTime } from '@/utils/format'
+import { pageScrollBehavior, pageScrollPaddingTop } from '@/utils/pageScroll'
 
 /** Why the AI Helper cannot send a request right now, as the page shows it. */
 export type AiBlockedReason = 'unavailable' | 'limit' | null
@@ -35,8 +36,6 @@ export interface AiReportTarget {
 export function revealResult(element: Element | null | undefined): void {
   if (!element || !element.isConnected) return
   const top = element.getBoundingClientRect().top
-  const minTop = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
-  if (top >= minTop && top <= window.innerHeight * 0.6) return
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  element.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' })
+  if (top >= pageScrollPaddingTop() && top <= window.innerHeight * 0.6) return
+  element.scrollIntoView({ block: 'start', behavior: pageScrollBehavior() })
 }

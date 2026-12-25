@@ -150,7 +150,7 @@ class UploadStorageSupportTests {
     }
 
     @Test
-    void storeMultipartFileClosesTheUploadStreamAfterCopying() throws IOException {
+    void storeMultipartFileClosesTheUploadStreamAfterCopying() {
         CloseTrackingMultipartFile multipartFile = new CloseTrackingMultipartFile();
 
         Path storedPath = store(multipartFile, STORED_FILE_NAME);

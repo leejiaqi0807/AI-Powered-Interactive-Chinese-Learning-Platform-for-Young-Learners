@@ -16,6 +16,12 @@ function mountPanel(editor: LessonEditor) {
   return mount(LessonActivitiesPanel, { props: { editor }, global: { stubs: { teleport: true } } })
 }
 
+async function saveActivityTitle(wrapper: ReturnType<typeof mountPanel>, title: string) {
+  await wrapper.get('[data-testid="activity-title"]').setValue(title)
+  await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
+  await flushPromises()
+}
+
 async function startActivitySave() {
   const pending = deferred<LessonEditor>()
   api.addActivity.mockReturnValueOnce(pending.promise)
@@ -127,9 +133,7 @@ describe('LessonActivitiesPanel', () => {
     const wrapper = mountPanel(draftLesson({ activities: [activity] }))
     const save = async () => {
       await wrapper.get('button[aria-label="Edit Campus Places"]').trigger('click')
-      await wrapper.get('[data-testid="activity-title"]').setValue('My places')
-      await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-      await flushPromises()
+      await saveActivityTitle(wrapper, 'My places')
     }
     api.updateActivity.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(draftLesson())
     api.get.mockResolvedValueOnce(draftLesson({ updatedAt: 'theirs', activities: [{ ...activity, id: 90 }] }))
@@ -156,20 +160,15 @@ describe('LessonActivitiesPanel', () => {
     const lost = { request: {} }
     const refused = { response: { status: 409 } }
     const wrapper = mountPanel(draftLesson())
-    const save = async (title: string) => {
-      await wrapper.get('[data-testid="activity-title"]').setValue(title)
-      await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-      await flushPromises()
-    }
     api.addActivity.mockRejectedValueOnce(lost).mockRejectedValueOnce(refused)
     api.get.mockRejectedValueOnce(lost)
     await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
-    await save('Cards')
+    await saveActivityTitle(wrapper, 'Cards')
     const added = { ...editorActivity('FLASHCARDS', 1, 'Cards'), cards: [] }
     const stored = draftLesson({ updatedAt: 'mine', activities: [added] })
     api.get.mockResolvedValueOnce(stored)
     api.updateActivity.mockRejectedValueOnce(lost)
-    await save('Food cards')
+    await saveActivityTitle(wrapper, 'Food cards')
     expect(api.updateActivity).toHaveBeenCalledWith(stored, added.id, expect.objectContaining({ title: 'Food cards' }))
     expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(true)
 
@@ -186,9 +185,7 @@ describe('LessonActivitiesPanel', () => {
     api.addActivity.mockRejectedValueOnce({ request: {} })
     api.get.mockRejectedValueOnce({ request: {} })
     await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
-    await wrapper.get('[data-testid="activity-title"]').setValue('Cards')
-    await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-    await flushPromises()
+    await saveActivityTitle(wrapper, 'Cards')
 
     const reread = deferred<ReturnType<typeof draftLesson>>()
     api.get.mockReturnValueOnce(reread.promise)
@@ -208,16 +205,11 @@ describe('LessonActivitiesPanel', () => {
   it('saves an activity whose slot is opened again before the lesson was read again', async () => {
     const lost = { request: {} }
     const wrapper = mountPanel(draftLesson())
-    const save = async (title: string) => {
-      await wrapper.get('[data-testid="activity-title"]').setValue(title)
-      await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-      await flushPromises()
-    }
     api.addActivity.mockRejectedValueOnce(lost).mockRejectedValueOnce({ response: { status: 409 } })
     // Neither the check nor the reading after Cancel arrives.
     api.get.mockRejectedValueOnce(lost).mockRejectedValueOnce(lost)
     await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
-    await save('Cards')
+    await saveActivityTitle(wrapper, 'Cards')
     await buttonNamed(wrapper.get('[data-testid="activity-drawer"]'), 'Cancel').trigger('click')
     await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
 
@@ -225,7 +217,7 @@ describe('LessonActivitiesPanel', () => {
     const stored = draftLesson({ updatedAt: 'mine', activities: [added] })
     api.get.mockResolvedValueOnce(stored)
     api.updateActivity.mockResolvedValueOnce(stored)
-    await save('Food cards')
+    await saveActivityTitle(wrapper, 'Food cards')
     expect(api.updateActivity).toHaveBeenCalledWith(stored, added.id, expect.objectContaining({ title: 'Food cards' }))
     expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)
   })
@@ -237,9 +229,7 @@ describe('LessonActivitiesPanel', () => {
     const wrapper = mountPanel(draftLesson())
 
     await wrapper.get('[data-testid="add-activity-3"]').trigger('click')
-    await wrapper.get('[data-testid="activity-title"]').setValue('Campus Places')
-    await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-    await flushPromises()
+    await saveActivityTitle(wrapper, 'Campus Places')
 
     expect(wrapper.get('[data-testid="activity-drawer"] [role="alert"]').text()).toBe(
       'A matching activity needs at least 2 pairs.',
@@ -251,9 +241,7 @@ describe('LessonActivitiesPanel', () => {
     api.addActivity.mockRejectedValueOnce(new Error('offline'))
     const wrapper = mountPanel(draftLesson())
     await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
-    await wrapper.get('[data-testid="activity-title"]').setValue('Cards')
-    await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-    await flushPromises()
+    await saveActivityTitle(wrapper, 'Cards')
     i18n.global.locale.value = 'ms'
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe('Aktiviti tidak dapat disimpan.')

@@ -25,6 +25,17 @@ async function mountPage() {
   return (await mountAtRoute(StudentProgressPage, '/student/progress')).wrapper
 }
 
+async function startPreviousMonthLoad() {
+  const april = deferred<ReturnType<typeof progressOverview>>()
+  api.progress
+    .mockResolvedValueOnce(progressOverview({ calendar: { ...progressOverview().calendar, previousMonth: '2026-04' } }))
+    .mockReturnValueOnce(april.promise)
+  const wrapper = await mountPage()
+  const prev = wrapper.get('button[aria-label="Previous month"]')
+  await prev.trigger('click')
+  return { wrapper, prev, april }
+}
+
 describe('StudentProgressPage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
@@ -287,15 +298,7 @@ describe('StudentProgressPage', () => {
   })
 
   it('keeps rank and calendar mounted while another month loads and shows an inline error on failure', async () => {
-    const april = deferred<ReturnType<typeof progressOverview>>()
-    api.progress
-      .mockResolvedValueOnce(
-        progressOverview({ calendar: { ...progressOverview().calendar, previousMonth: '2026-04' } }),
-      )
-      .mockReturnValueOnce(april.promise)
-    const wrapper = await mountPage()
-
-    await wrapper.get('button[aria-label="Previous month"]').trigger('click')
+    const { wrapper, april } = await startPreviousMonthLoad()
     expect(wrapper.find('[data-testid="xp-level"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="streak"]').exists()).toBe(true)
 
@@ -306,16 +309,7 @@ describe('StudentProgressPage', () => {
   })
 
   it('marks the streak card busy while another month loads and ignores duplicate clicks for the same month', async () => {
-    const april = deferred<ReturnType<typeof progressOverview>>()
-    api.progress
-      .mockResolvedValueOnce(
-        progressOverview({ calendar: { ...progressOverview().calendar, previousMonth: '2026-04' } }),
-      )
-      .mockReturnValueOnce(april.promise)
-    const wrapper = await mountPage()
-
-    const prev = wrapper.get('button[aria-label="Previous month"]')
-    await prev.trigger('click')
+    const { wrapper, prev, april } = await startPreviousMonthLoad()
     await prev.trigger('click')
     expect(api.progress).toHaveBeenCalledTimes(2)
     expect(wrapper.get('[data-testid="streak"]').attributes('aria-busy')).toBe('true')

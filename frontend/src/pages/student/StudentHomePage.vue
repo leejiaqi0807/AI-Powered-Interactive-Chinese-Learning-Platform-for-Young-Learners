@@ -193,10 +193,11 @@ import { REASON_ICONS } from '@/components/plan/planLabels'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
+import { useEmailLinkState } from '@/composables/useEmailLinkState'
 import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
-import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useResource } from '@/composables/useResource'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
@@ -204,7 +205,7 @@ import { revisionSessionInfo, practiceSetRoute } from '@/config/practiceActiviti
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
 import type { PlanSummary } from '@/types/plan'
-import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { hasServerMessage } from '@/utils/apiError'
 import { classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatPlanDate, ratioPercent, shiftDay } from '@/utils/format'
@@ -246,12 +247,7 @@ const xiaomeiAvailable = computed(() =>
 )
 const redirectingToSetup = computed(() => home.value?.setupState === 'NOT_STARTED')
 const retrying = resource.pending
-const sending = ref(false)
-const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
-  isWriteOutcomeUnknown(reason)
-    ? t('common.emailLinkUnconfirmed')
-    : resolveApiError(reason, t('studentHome.sendError')),
-)
+const { sending, sendFailure, sendError } = useEmailLinkState(t, 'studentHome.sendError')
 const retryButton = ref<HTMLButtonElement | null>(null)
 const sendAgainButton = ref<HTMLButtonElement | null>(null)
 

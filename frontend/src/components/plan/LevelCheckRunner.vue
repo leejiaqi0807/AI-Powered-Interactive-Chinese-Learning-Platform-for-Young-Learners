@@ -247,7 +247,7 @@ useAnswerKeys({
   question,
   answer: choice,
   check: verdict,
-  blocked: () => !!props.paused || pending.value || restartable.value || isStale(),
+  blocked: () => props.paused || pending.value || restartable.value || isStale(),
   submit: () => answer(selectedOptionId.value),
   next,
 })

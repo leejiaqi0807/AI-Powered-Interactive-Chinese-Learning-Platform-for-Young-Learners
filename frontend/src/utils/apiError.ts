@@ -56,13 +56,13 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
   // The server says how long a pause lasts, after too many wrong passwords or too many requests.
   const pause = retryAfterSeconds(reason)
   if (payload?.response?.status === 429 && pause !== null) {
-    const key = hasServerMessage(reason, SERVER_MESSAGE.TOO_MANY_PASSWORDS) ? 'passwordPaused' : 'rateLimitedFor'
+    const key = matchesMessage(serverMessage, SERVER_MESSAGE.TOO_MANY_PASSWORDS) ? 'passwordPaused' : 'rateLimitedFor'
     return apiClientMessage(key).replace('{minutes}', String(Math.ceil(pause / 60)))
   }
 
   // FRLANG02: known backend messages are shown in the interface language; others stay as sent.
   if (serverMessage) {
-    const detail = hasServerMessage(reason, SERVER_MESSAGE.VALIDATION_FAILED)
+    const detail = matchesMessage(serverMessage, SERVER_MESSAGE.VALIDATION_FAILED)
       ? Object.values(apiFieldErrors(reason)).find(isKnownServerMessage)
       : undefined
     return localizeServerMessage(detail ?? serverMessage)
@@ -71,8 +71,7 @@ export function resolveApiError(reason: unknown, fallback?: string): string {
   const statusMessage = httpStatusMessage(payload?.response?.status, fallback)
   if (statusMessage) return statusMessage
 
-  // Axios marks a timed-out request with ECONNABORTED or ETIMEDOUT.
-  if (payload?.code === 'ECONNABORTED' || payload?.code === 'ETIMEDOUT') return apiClientMessage('timeout')
+  if (isTimeoutCode(payload?.code)) return apiClientMessage('timeout')
 
   if (isNetworkError(reason)) {
     return apiClientMessage('network')
@@ -87,13 +86,15 @@ export function retryAfterSeconds(reason: unknown): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : null
 }
 
+function isTimeoutCode(code: string | undefined): boolean {
+  return code === 'ECONNABORTED' || code === 'ETIMEDOUT'
+}
+
 /** True when a request failed at the transport layer with no HTTP response, and was neither cancelled nor timed out. */
 export function isNetworkError(reason: unknown): boolean {
   if (isCancel(reason)) return false
   const payload = reason as ApiErrorPayload | null
-  if (payload?.code === 'ERR_CANCELED' || payload?.code === 'ECONNABORTED' || payload?.code === 'ETIMEDOUT') {
-    return false
-  }
+  if (payload?.code === 'ERR_CANCELED' || isTimeoutCode(payload?.code)) return false
   return Boolean(payload?.request) && !payload?.response
 }
 
@@ -115,6 +116,10 @@ export function isWriteOutcomeUnknown(reason: unknown): boolean {
  */
 export function hasServerMessage(reason: unknown, message: string): boolean {
   const sent = cleanServerMessage((reason as ApiErrorPayload | null)?.response?.data?.message)
+  return matchesMessage(sent, message)
+}
+
+function matchesMessage(sent: string | null, message: string): boolean {
   return sent !== null && messageKey(sent) === messageKey(message)
 }
 

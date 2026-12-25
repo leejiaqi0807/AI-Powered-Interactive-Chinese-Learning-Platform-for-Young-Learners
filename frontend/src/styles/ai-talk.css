@@ -744,13 +744,17 @@
   min-width: 0;
 }
 
-.ai-expressions {
+.ai-expressions,
+.ai-naturals {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.ai-expressions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
 }
 
 .ai-expressions li {
@@ -770,14 +774,6 @@
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-normal);
-}
-
-.ai-naturals {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .ai-naturals li {

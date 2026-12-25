@@ -113,7 +113,7 @@ export function aiDisclosureParagraphs(
   } else if (!providers.length) {
     lines.push(t('aiDisclosure.off'))
   } else {
-    const photo = settings?.handwritingProvider
+    const photo = settings.handwritingProvider
     const byFeature = providers.length > 1
     const target = formatList(
       providers.map((provider) => aiProviderTarget(provider, t)),
@@ -150,10 +150,11 @@ export function aiFeatureDisclosures(
   liveVideo: boolean,
 ): string[] {
   const lines: string[] = []
-  if (settings?.learningPlanAvailable ?? settings?.aiProviders?.length !== 0) {
+  const providersMayBeAvailable = settings?.aiProviders?.length !== 0
+  if (settings?.learningPlanAvailable ?? providersMayBeAvailable) {
     lines.push(t('aiDisclosure.learningPlan'))
   }
-  if (settings?.textConversationAvailable ?? settings?.aiProviders?.length !== 0) {
+  if (settings?.textConversationAvailable ?? providersMayBeAvailable) {
     lines.push(t('aiDisclosure.textConversation'))
     // With a live call set up, the microphone starts the call instead.
     if (!liveVideo) lines.push(t('aiDisclosure.speech'))

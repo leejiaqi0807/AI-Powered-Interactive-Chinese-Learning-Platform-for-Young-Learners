@@ -100,6 +100,13 @@ public class LessonEditorService {
         }
     }
 
+    private Lesson loadEditableLesson(Long lessonId) {
+        Lesson lesson = access.requireLesson(lessonId);
+        ClassAuthoringAccess.requireNotArchived(lesson.getModule().getCoursePackage());
+        requireLessonEditable(lesson);
+        return lesson;
+    }
+
     private EditTarget editTarget(Long lessonId, Instant expectedUpdatedAt) {
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId, expectedUpdatedAt);
         Lesson lesson = locked.lesson();
@@ -213,9 +220,7 @@ public class LessonEditorService {
         String safeTitle = safety.requireSafeText(title, 200, "Title is required.");
         transactions.readOnly(() -> {
             access.requireAdmin(currentUser);
-            Lesson lesson = access.requireLesson(lessonId);
-            ClassAuthoringAccess.requireNotArchived(lesson.getModule().getCoursePackage());
-            requireLessonEditable(lesson);
+            Lesson lesson = loadEditableLesson(lessonId);
             ClassAuthoringAccess.requireUnchanged(lesson, expectedUpdatedAt);
         });
         try (var staged = fileStorageService.stageRecordedVideo(file)) {
@@ -415,9 +420,7 @@ public class LessonEditorService {
      */
     @Transactional(readOnly = true)
     public int openQuestionSlots(Long lessonId) {
-        Lesson lesson = access.requireLesson(lessonId);
-        ClassAuthoringAccess.requireNotArchived(lesson.getModule().getCoursePackage());
-        requireLessonEditable(lesson);
+        Lesson lesson = loadEditableLesson(lessonId);
         return quizEditor.openQuestionSlots(content.revisionOf(lesson).orElse(lesson));
     }
 
@@ -461,8 +464,7 @@ public class LessonEditorService {
             }
             case ARCHIVED -> throw new ResponseStatusException(CONFLICT, LESSON_ARCHIVED);
         }
-        access.recordLessonChange(locked.coursePackage(), lesson);
-        return assembler.view(locked.coursePackage(), lesson);
+        return savedLesson(locked);
     }
 
     /** Drops the unpublished changes of a published lesson; learners never saw them. */
@@ -500,8 +502,7 @@ public class LessonEditorService {
         lesson.setContentStatus(ContentStatus.ARCHIVED);
         learnerNotifications.lessonWithdrawn(lesson.getId());
         access.audit(admin, "ADMIN_LESSON_ARCHIVE", lesson, "Admin archived a lesson.");
-        access.recordLessonChange(locked.coursePackage(), lesson);
-        return assembler.view(locked.coursePackage(), lesson);
+        return savedLesson(locked);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -519,8 +520,12 @@ public class LessonEditorService {
         lesson.setContentStatus(restoredStatus);
         lesson.setStatusBeforeArchive(null);
         access.audit(admin, "ADMIN_LESSON_RESTORE", lesson, "Admin restored a lesson.");
-        access.recordLessonChange(locked.coursePackage(), lesson);
-        return assembler.view(locked.coursePackage(), lesson);
+        return savedLesson(locked);
+    }
+
+    private AdminClassResponses.LessonEditor savedLesson(ClassAuthoringAccess.LockedLesson locked) {
+        access.recordLessonChange(locked.coursePackage(), locked.lesson());
+        return assembler.view(locked.coursePackage(), locked.lesson());
     }
 
     private void requirePublishedCapacity(CoursePackage coursePackage) {

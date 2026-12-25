@@ -107,17 +107,16 @@ import AppToast from '@/components/common/AppToast.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
 import RecoveryHeading from '@/components/public/RecoveryHeading.vue'
 import { setRecoveryEmail, takeRecoveryEmail } from '@/components/public/recoveryEmail'
+import { useEmailLinkState } from '@/composables/useEmailLinkState'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
-import { useRequestFailure } from '@/composables/useResource'
 import { useToast } from '@/composables/useToast'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { useAuthStore } from '@/stores/auth'
-import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isPlausibleAccountEmail, normalizeEmail } from '@/utils/email'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { workspacePathForRole } from '@/utils/role'
+import { accountPathForRole } from '@/utils/role'
 
 const { t } = useLocalMessages({ recovery: recoveryMessages })
 const auth = useAuthStore()
@@ -126,16 +125,13 @@ const { mailPaused, pending: checking, reload } = usePublicPlatformSettings()
 const { toast, showToast, hideToast } = useToast()
 
 // Someone signed in who has forgotten the password comes here from Account, for the account in use.
-const accountPath = computed(() => (auth.activeRole ? workspacePathForRole(auth.activeRole, 'account') : null))
+const accountPath = computed(() => accountPathForRole(auth.activeRole))
 const email = ref(takeRecoveryEmail() || (auth.currentUser?.email ?? ''))
 const submitButton = ref<HTMLButtonElement | null>(null)
 const normalizedEmail = computed(() => normalizeEmail(email.value))
 /** The link went to the address in the field (the confirmation speaks of "this email"). */
 const sent = ref(false)
-const submitting = ref(false)
-const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
-  isWriteOutcomeUnknown(reason) ? t('common.emailLinkUnconfirmed') : resolveApiError(reason, t('recovery.sendFailed')),
-)
+const { sending: submitting, sendFailure, sendError } = useEmailLinkState(t, 'recovery.sendFailed')
 
 const { error: emailError, validate: validateEmail } = useFieldCheck(normalizedEmail, (value) =>
   isPlausibleAccountEmail(value) ? null : 'common.emailInvalid',

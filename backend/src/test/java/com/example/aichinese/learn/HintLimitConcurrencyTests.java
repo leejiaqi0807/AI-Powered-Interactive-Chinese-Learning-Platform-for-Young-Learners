@@ -66,7 +66,7 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
     }
 
     @Test
-    void twoLessonHintsAtOnceStayWithinTheHintsPerSet() throws Exception {
+    void twoLessonHintsAtOnceStayWithinTheHintsPerSet() {
         LearnLesson lesson = learnLesson("The four tones · 声调");
         List<LearnQuestion> questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId());
         LessonPlayResponse run = learnPathService.lesson(principal, lesson.getId());
@@ -80,7 +80,7 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
     }
 
     @Test
-    void aHintWaitingForReviewCompletionCannotSpendTheRunAllowanceOnAClearedMistake() throws Exception {
+    void aHintWaitingForReviewCompletionCannotSpendTheRunAllowanceOnAClearedMistake() {
         LearnLesson lesson = learnLesson("The four tones · 声调");
         var questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId());
         for (LearnQuestion question : questions.subList(0, 2)) {
@@ -102,7 +102,7 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
     }
 
     @Test
-    void twoPracticeHintsAtOnceStayWithinTheHintsPerSet() throws Exception {
+    void twoPracticeHintsAtOnceStayWithinTheHintsPerSet() {
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "Asking the Way");
         List<PracticeCatalog.Item> items = practiceCatalog.content(set).items();
         PracticeSetResponse run = practiceService.set(principal, PracticeType.LISTENING, set.getId());

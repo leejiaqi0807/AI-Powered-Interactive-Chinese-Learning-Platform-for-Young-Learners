@@ -117,12 +117,12 @@ function inputLabelled(wrapper: VueWrapper, name: AiProviderFeature, label: stri
   return form.get<HTMLInputElement>(`[id="${target.attributes('for')}"]`)
 }
 
-describe('AdminAiProvidersPage', () => {
-  beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    api.providers.mockResolvedValue(providers())
-  })
+beforeEach(() => {
+  Object.values(api).forEach((fn) => fn.mockReset())
+  api.providers.mockResolvedValue(providers())
+})
 
+describe('AdminAiProvidersPage', () => {
   it('groups one card per feature, with its status in plain words and the server defaults', async () => {
     const { wrapper } = await mountPage()
 
@@ -789,11 +789,6 @@ describe('AdminAiProvidersPage', () => {
 })
 
 describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
-  beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    api.providers.mockResolvedValue(providers())
-  })
-
   async function editStory(wrapper: VueWrapper) {
     await chooseCustom(wrapper, 'STORY_GENERATOR')
     await inputLabelled(wrapper, 'STORY_GENERATOR', 'Provider').setValue('deepseek')

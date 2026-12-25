@@ -42,7 +42,7 @@ class LearnPathContentTests {
                 "Discussing choices and trade-offs · 表达观点与权衡");
         // Lessons (reviews included) and, apart, the optional bonus chests, as the path counts them.
         assertThat(PATH).extracting(LearnPathContentTests::lessonCount).containsExactly(7, 5, 7, 6, 5, 5, 5, 5, 4, 4, 4, 4);
-        assertThat(PATH).extracting(unit -> kindCount(unit, LearnLessonKind.BONUS)).containsExactly(1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0);
+        assertThat(PATH).extracting(LearnPathContentTests::bonusCount).containsExactly(1, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0);
         assertThat(PATH).extracting(UnitSpec::level).containsExactly(1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4);
         assertThat(PATH).extracting(UnitSpec::status).containsExactly(
                 PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED,
@@ -300,8 +300,8 @@ class LearnPathContentTests {
                 .count();
     }
 
-    private static int kindCount(UnitSpec unit, LearnLessonKind kind) {
-        return (int) unit.lessons().stream().filter(lesson -> lesson.kind() == kind).count();
+    private static int bonusCount(UnitSpec unit) {
+        return (int) unit.lessons().stream().filter(lesson -> lesson.kind() == LearnLessonKind.BONUS).count();
     }
 
     private static List<String> titles(int unit) {

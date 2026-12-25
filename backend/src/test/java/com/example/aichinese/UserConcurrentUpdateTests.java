@@ -249,7 +249,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"true,true", "true,false", "false,true", "false,false"})
-    void anEarlierLinkReadCannotConsumeAUsedOrRetiredEmailToken(boolean signup, boolean used) throws Exception {
+    void anEarlierLinkReadCannotConsumeAUsedOrRetiredEmailToken(boolean signup, boolean used) {
         String raw = createEmailLink(signup, uniqueEmail("first-address"));
         String hash = SecureTokens.sha256Hex(raw);
         assertHttpError(() -> withEarlierRead(transactionManager, () -> readEmailLink(signup, hash),

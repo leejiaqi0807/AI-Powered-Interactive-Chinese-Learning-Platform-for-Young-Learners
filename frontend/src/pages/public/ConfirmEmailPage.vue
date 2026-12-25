@@ -149,9 +149,9 @@ import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import { authApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import { useEmailLinkState } from '@/composables/useEmailLinkState'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { clearLinkTokens, finishSessionEndNavigation } from '@/composables/usePageNavigation'
-import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { recoveryMessages } from '@/plugins/recoveryMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
@@ -159,7 +159,7 @@ import { useAuthStore } from '@/stores/auth'
 import type { EmailConfirmation } from '@/types/plan'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { defaultRouteForRole, workspacePathForRole } from '@/utils/role'
+import { accountPathForRole, defaultRouteForRole } from '@/utils/role'
 import { firstQueryText } from '@/utils/routeQuery'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -190,14 +190,9 @@ const failure = shallowRef<unknown>()
 const cardRef = ref<HTMLElement | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
 
-const sending = ref(false)
+const { sending, sendFailure, sendError } = useEmailLinkState(t, 'studentHome.sendError')
 /** The answer to the learner's request for a new sign-up link. */
 const newLink = ref<EmailConfirmation | null>(null)
-const { failure: sendFailure, error: sendError } = useRequestFailure((reason) =>
-  isWriteOutcomeUnknown(reason)
-    ? t('common.emailLinkUnconfirmed')
-    : resolveApiError(reason, t('studentHome.sendError')),
-)
 const sendButton = ref<HTMLButtonElement | null>(null)
 
 watch([() => auth.isAuthenticated, () => auth.activeRole], () => {
@@ -218,7 +213,7 @@ const errorMessage = computed(() => {
   return resolveApiError(failure.value, t('recovery.confirmFailedFallback'))
 })
 
-const accountPath = computed(() => (auth.activeRole ? workspacePathForRole(auth.activeRole, 'account') : null))
+const accountPath = computed(() => accountPathForRole(auth.activeRole))
 const homePath = computed(() => (auth.activeRole ? defaultRouteForRole(auth.activeRole) : null))
 /** Not the changed account itself: it can have signed in again in another tab, with its new address. */
 const otherAccountSignedIn = computed(

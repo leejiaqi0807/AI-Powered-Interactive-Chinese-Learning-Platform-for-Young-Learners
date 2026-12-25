@@ -68,6 +68,7 @@ import jakarta.persistence.EntityManager;
 class LessonEditorServiceTests {
 
     private static final long LESSON_ID = 5L;
+    private static final long QUESTION_ID = 301L;
 
     private final ClassAuthoringAccess access = mock(ClassAuthoringAccess.class);
     private final ClassContentSupport content = mock(ClassContentSupport.class);
@@ -174,10 +175,10 @@ class LessonEditorServiceTests {
     void invalidQuestionPayloadIsRefusedBeforeAPublishedLessonIsCopied() {
         Lesson lesson = stubPublishedLesson();
         Quiz quiz = quizFor(lesson, 88L);
-        QuizQuestion question = questionFor(quiz, 301L);
+        QuizQuestion question = questionFor(quiz);
         when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
         when(quizQuestionRepository.countByQuizId(88L)).thenReturn(2L);
-        when(quizQuestionRepository.findById(301L)).thenReturn(Optional.of(question));
+        when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(question));
         stubPassThroughSafety();
 
         QuizQuestionRequest duplicateOptions = new QuizQuestionRequest(
@@ -186,7 +187,7 @@ class LessonEditorServiceTests {
                 null, null, null, null, null, null);
         assertHttpError(() -> editor.addQuestion(admin, null, LESSON_ID, null, 88L, duplicateOptions),
                 400, "The answers of a question must all be different.");
-        assertHttpError(() -> editor.updateQuestion(LESSON_ID, null, 301L, duplicateOptions),
+        assertHttpError(() -> editor.updateQuestion(LESSON_ID, null, QUESTION_ID, duplicateOptions),
                 400, "The answers of a question must all be different.");
         verify(revisions, never()).createRevision(any());
     }
@@ -196,14 +197,14 @@ class LessonEditorServiceTests {
     void editingOrDeletingQuestionsOfALockedQuizIsRefusedBeforeAPublishedLessonIsCopied() {
         Lesson lesson = stubPublishedLesson();
         Quiz quiz = quizFor(lesson, 88L);
-        QuizQuestion question = questionFor(quiz, 301L);
-        when(quizQuestionRepository.findById(301L)).thenReturn(Optional.of(question));
+        QuizQuestion question = questionFor(quiz);
+        when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(question));
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
-        assertHttpErrorContaining(() -> editor.updateQuestion(LESSON_ID, null, 301L, validChoiceQuestion()),
+        assertHttpErrorContaining(() -> editor.updateQuestion(LESSON_ID, null, QUESTION_ID, validChoiceQuestion()),
                 400, "submitted attempts");
-        assertHttpErrorContaining(() -> editor.keepQuestion(LESSON_ID, null, 301L), 400, "submitted attempts");
-        assertHttpErrorContaining(() -> editor.deleteQuestion(LESSON_ID, null, 301L), 400, "submitted attempts");
+        assertHttpErrorContaining(() -> editor.keepQuestion(LESSON_ID, null, QUESTION_ID), 400, "submitted attempts");
+        assertHttpErrorContaining(() -> editor.deleteQuestion(LESSON_ID, null, QUESTION_ID), 400, "submitted attempts");
         verify(revisions, never()).createRevision(any());
     }
 
@@ -300,7 +301,7 @@ class LessonEditorServiceTests {
                 "FLASHCARDS", "Cards", null, null, List.of(new ClassRequests.Card("你好", "nǐ hǎo", "hello"))));
 
         Quiz quiz = quizFor(published, 88L);
-        QuizQuestion existingQuestion = questionFor(quiz, 301L);
+        QuizQuestion existingQuestion = questionFor(quiz);
         existingQuestion.setQuestionType(QuizQuestionType.MULTIPLE_CHOICE);
         existingQuestion.setQuestionText("Prompt");
         existingQuestion.setPoints(2);
@@ -312,9 +313,9 @@ class LessonEditorServiceTests {
         QuizOption optB = new QuizOption();
         optB.setOptionText("B");
         optB.setCorrectOption(false);
-        when(quizQuestionRepository.findById(301L)).thenReturn(Optional.of(existingQuestion));
-        when(quizOptionRepository.findInDisplayOrder(List.of(301L))).thenReturn(List.of(optA, optB));
-        editor.updateQuestion(LESSON_ID, null, 301L, validChoiceQuestion());
+        when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(existingQuestion));
+        when(quizOptionRepository.findInDisplayOrder(List.of(QUESTION_ID))).thenReturn(List.of(optA, optB));
+        editor.updateQuestion(LESSON_ID, null, QUESTION_ID, validChoiceQuestion());
 
         verify(revisions, never()).createRevision(any());
     }
@@ -359,18 +360,18 @@ class LessonEditorServiceTests {
         Quiz publishedQuiz = quizFor(published, 88L);
         Quiz revisedQuiz = quizFor(revision, 99L);
         revisedQuiz.setRevisionSource(publishedQuiz);
-        QuizQuestion publishedQuestion = questionFor(publishedQuiz, 301L);
+        QuizQuestion publishedQuestion = questionFor(publishedQuiz);
 
         when(access.lockLesson(LESSON_ID))
                 .thenReturn(new ClassAuthoringAccess.LockedLesson(classWith(ContentStatus.PUBLISHED), published));
         when(content.revisionOf(published)).thenReturn(Optional.of(revision));
-        when(quizQuestionRepository.findById(301L)).thenReturn(Optional.of(publishedQuestion));
+        when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(publishedQuestion));
         when(content.quiz(50L)).thenReturn(Optional.of(revisedQuiz));
         when(content.questions(88L)).thenReturn(List.of(publishedQuestion));
         when(content.questions(99L)).thenReturn(List.of());
         when(revisionDiff.sameQuestions(List.of(publishedQuestion), List.of())).thenReturn(false);
 
-        assertHttpError(() -> editor.keepQuestion(LESSON_ID, null, 301L),
+        assertHttpError(() -> editor.keepQuestion(LESSON_ID, null, QUESTION_ID),
                 409, "This quiz has changed. Reload the lesson before editing its questions.");
     }
 
@@ -522,9 +523,9 @@ class LessonEditorServiceTests {
         return quiz;
     }
 
-    private static QuizQuestion questionFor(Quiz quiz, long questionId) {
+    private static QuizQuestion questionFor(Quiz quiz) {
         QuizQuestion question = new QuizQuestion();
-        question.setId(questionId);
+        question.setId(QUESTION_ID);
         question.setQuiz(quiz);
         return question;
     }
