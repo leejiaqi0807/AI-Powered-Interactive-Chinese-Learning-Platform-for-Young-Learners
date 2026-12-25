@@ -1,5 +1,7 @@
 <template>
+  <!-- Keyed, so the next question rises in as a whole instead of changing its words in place. -->
   <section
+    :key="question.id"
     class="learn-question"
     :aria-labelledby="`${baseId}-instruction`"
     data-testid="question-stage"

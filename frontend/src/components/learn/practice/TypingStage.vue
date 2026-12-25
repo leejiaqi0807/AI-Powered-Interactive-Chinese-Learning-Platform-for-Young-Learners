@@ -1,5 +1,5 @@
 <template>
-  <section class="practice-typing" :aria-labelledby="`${baseId}-meaning`" @keydown="onKey">
+  <section :key="itemKey" class="practice-typing" :aria-labelledby="`${baseId}-meaning`" @keydown="onKey">
     <p class="practice-typing-label">{{ t('answer.typeItIn') }}</p>
     <p :id="`${baseId}-meaning`" class="practice-typing-meaning">“{{ meaning }}”</p>
 

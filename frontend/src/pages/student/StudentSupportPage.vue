@@ -59,7 +59,7 @@
         <p v-else class="field-hint">{{ t('inbox.empty') }}</p>
       </section>
 
-      <section class="panel support-panel" :aria-label="t('nav.support')">
+      <section v-hold-height="thread.loading.value" class="panel support-panel" :aria-label="t('nav.support')">
         <ResourcePanel
           v-if="selected && (thread.loading.value || thread.error.value)"
           :resource="thread"
@@ -261,6 +261,7 @@ import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/
 import { openFileDownload } from '@/utils/download'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime, formatFileSize } from '@/utils/format'
+import { vHoldHeight } from '@/utils/holdHeight'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { parseRecordId } from '@/utils/recordId'
 import { retryableSubmission } from '@/utils/retryableSubmission'
@@ -573,11 +574,12 @@ async function send(): Promise<boolean> {
 <style scoped>
 .support-panel {
   display: grid;
+  align-content: start;
   gap: var(--space-4);
   overflow-wrap: anywhere;
 }
 /* As high as the head with Refresh beside it, so the two titles share a line. */
-.support-heading,
+.support-panel > .support-heading,
 .support-panel > .card-title {
   min-height: var(--control-height-sm);
 }

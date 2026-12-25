@@ -57,14 +57,19 @@ const guidanceOpen = ref(false)
   color: var(--text-link);
   font: inherit;
   font-weight: var(--font-weight-strong);
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .ai-notice-link:is(:hover, :focus-visible) {
   color: var(--text-link-hover);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: currentColor;
+}
+
+.ai-notice-link:active {
+  color: var(--color-primary-900);
 }
 
 .ai-notice-link:focus-visible {

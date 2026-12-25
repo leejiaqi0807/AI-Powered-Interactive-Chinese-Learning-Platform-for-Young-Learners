@@ -30,14 +30,7 @@
       spacious
       @retry="retryRedirect"
     />
-    <StatePanel
-      v-else-if="(resource.loading.value && !home) || redirectingToSetup"
-      heading-tag="h2"
-      tone="loading"
-      :title="t('studentHome.loading')"
-      :message="t('studentHome.loadingHint')"
-      spacious
-    />
+    <HomeSkeleton v-else-if="(resource.loading.value && !home) || redirectingToSetup" />
     <StatePanel
       v-else-if="resource.error.value && !home"
       heading-tag="h2"
@@ -187,6 +180,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import HomeNextTile from '@/components/home/HomeNextTile.vue'
+import HomeSkeleton from '@/components/home/HomeSkeleton.vue'
 import HomeTimeline, { type TimelineItem } from '@/components/home/HomeTimeline.vue'
 import { goalTitle, planExpired, practiceSetTitle } from '@/components/plan/planFormat'
 import { REASON_ICONS } from '@/components/plan/planLabels'

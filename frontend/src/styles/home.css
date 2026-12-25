@@ -160,12 +160,14 @@
 /* The unit's lessons: a check when done, a ring on the next one, dashed for the rest. */
 /* Every step brings the line that leads to it; the one at the start of a row is cut off. */
 .home-steps {
+  --step-size: var(--control-height-sm);
+  --step-line: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) 0;
-  margin: 0 0 0 calc(-1 * var(--space-2));
+  margin: 0 0 0 calc(-1 * var(--step-line));
   padding: 0;
-  clip-path: inset(0 0 0 var(--space-2));
+  clip-path: inset(0 0 0 var(--step-line));
   list-style: none;
 }
 
@@ -176,7 +178,7 @@
 
 .home-steps li::before {
   content: '';
-  width: var(--space-2);
+  width: var(--step-line);
   height: 2px;
   background: var(--border-default);
 }
@@ -188,8 +190,8 @@
 .home-step {
   display: grid;
   place-items: center;
-  width: var(--control-height-sm);
-  height: var(--control-height-sm);
+  width: var(--step-size);
+  height: var(--step-size);
   border: 1.5px dashed var(--border-strong);
   border-radius: var(--radius-md);
   color: var(--text-secondary);
@@ -207,6 +209,52 @@
   border: var(--border-width-thick) solid var(--color-primary-500);
   background: var(--color-primary-50);
   color: var(--color-primary-700);
+}
+
+/* Home in outline while today is read (HomeSkeleton) */
+.home-next-body.is-loading {
+  justify-items: stretch;
+}
+
+.home-skeleton-icon {
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+  border-radius: var(--radius-btn-lg);
+}
+
+.home-skeleton-bar {
+  height: var(--space-1-5);
+  border-radius: var(--radius-pill);
+}
+
+.home-skeleton-heading {
+  width: 45%;
+  height: var(--space-5);
+}
+
+.home-skeleton-title {
+  width: 80%;
+  height: var(--space-10);
+  border-radius: var(--radius-sm);
+}
+
+.home-skeleton-steps {
+  width: 60%;
+  height: var(--control-height-sm);
+  border-radius: var(--radius-md);
+}
+
+.home-skeleton-action {
+  width: 160px;
+  max-width: 100%;
+  height: var(--control-height-lg);
+  border-radius: var(--radius-btn-lg);
+}
+
+.home-skeleton-button {
+  width: 104px;
+  height: var(--control-height-sm);
+  border-radius: var(--radius-sm);
 }
 
 /* Side rail: today's timeline and optional build-plan callout */
@@ -380,6 +428,12 @@
 
   .home-next-title {
     font-size: var(--type-h1-size);
+  }
+
+  /* Seven steps, the most a unit has, stay on one row. */
+  .home-steps {
+    --step-size: 28px;
+    --step-line: var(--space-1-5);
   }
 
   .home-next-phrase {

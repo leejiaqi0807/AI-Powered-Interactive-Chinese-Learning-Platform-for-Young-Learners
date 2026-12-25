@@ -44,8 +44,31 @@
 
 .ai-panel {
   padding: var(--space-4);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface-sunken);
+}
+
+.ai-panel-body {
+  animation: content-in var(--duration-base) var(--ease-out);
+}
+
+/* While SparkBot writes: the shape of what is coming, so the panel neither collapses nor jumps. */
+.ai-panel-making {
+  --skeleton-edge: var(--surface-card);
+  --skeleton-glow: var(--color-ink-50);
+}
+
+.ai-panel-making .skeleton-line {
+  width: min(260px, 70%);
+}
+
+.ai-making-option {
+  height: var(--control-height-sm);
+  border-radius: var(--radius-md);
+}
+
+.ai-question > .ai-options {
+  margin-top: var(--space-3);
 }
 
 /* On the sunken fill the icon's square is a white sheet, as in a practice stage. */
@@ -390,6 +413,10 @@
 
 button.ai-key-word:hover:not(:disabled) {
   color: var(--text-link-hover);
+}
+
+button.ai-key-word:active:not(:disabled) {
+  color: var(--color-primary-900);
 }
 
 .ai-key-word-pinyin,

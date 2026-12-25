@@ -1,9 +1,9 @@
 <template>
   <section class="panel authoring-card" aria-labelledby="admin-class-units-title">
-    <h2 id="admin-class-units-title" class="sr-only">{{ t('adminClasses.units.label') }}</h2>
-    <div v-if="editable && units.length" class="class-units-toolbar">
+    <div class="section-header">
+      <h2 id="admin-class-units-title" class="card-title">{{ t('adminClasses.units.label') }}</h2>
       <!-- A class has its 2 units: then Add unit waits, and the note beside it says why. -->
-      <div class="btn-group is-sm">
+      <div v-if="editable && units.length" class="btn-group is-sm">
         <span v-if="unitsFull" :id="`${baseId}-full`" class="type-caption" data-testid="units-full">
           {{ t('adminClasses.units.unitsFull') }}
         </span>

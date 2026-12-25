@@ -433,6 +433,7 @@
   line-height: var(--line-height-normal);
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .learn-level.is-current .learn-level-label {
@@ -579,7 +580,7 @@
   background: var(--surface-inverse);
   box-shadow: var(--shadow-md);
   color: var(--text-on-dark);
-  animation: learn-rise var(--duration-base) var(--ease-out);
+  animation: rise-in var(--duration-base) var(--ease-out);
 }
 
 .learn-level-card-title {

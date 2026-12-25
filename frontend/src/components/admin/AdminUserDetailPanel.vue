@@ -1,5 +1,5 @@
 <template>
-  <div ref="panelRef" class="admin-detail-slot" tabindex="-1">
+  <div ref="panelRef" v-hold-height="loading || selectedId === null" class="admin-detail-slot" tabindex="-1">
     <StatePanel
       v-if="loading || selectedId === null"
       class="panel"
@@ -145,6 +145,7 @@ import { accountName } from '@/utils/accountName'
 import { auditActionLabel } from '@/utils/auditActions'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatDate, formatDateTime } from '@/utils/format'
+import { vHoldHeight } from '@/utils/holdHeight'
 
 const props = defineProps<{
   selectedId: number | null

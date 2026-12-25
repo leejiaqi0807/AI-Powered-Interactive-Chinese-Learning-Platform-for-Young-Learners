@@ -615,8 +615,8 @@ describe('StudentPracticePage', () => {
     expect(wrapper.text()).toContain('Nothing to review yet')
     expect(wrapper.text()).toContain('Questions you miss and flashcards you mark “Still learning” appear here.')
     expect(wrapper.find('[data-testid="start-review"]').exists()).toBe(false)
-    expect(wrapper.get('.practice-footer a').text()).toBe('Start with flashcards')
-    expect(wrapper.get('.practice-footer a').attributes('href')).toBe('/student/practice/flashcards')
+    expect(wrapper.get('.practice-stage a').text()).toBe('Start with flashcards')
+    expect(wrapper.get('.practice-stage a').attributes('href')).toBe('/student/practice/flashcards')
   })
 
   it('offers the next activity on the done card once a type has no set left', async () => {

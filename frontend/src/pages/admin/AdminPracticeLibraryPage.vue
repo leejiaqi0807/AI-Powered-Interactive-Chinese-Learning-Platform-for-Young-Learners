@@ -9,7 +9,7 @@
     </AdminContentTabs>
     <DataNotice :error="actionError" />
 
-    <section class="panel admin-table-card">
+    <section v-hold-height="library.loading.value" class="panel admin-table-card">
       <h2 id="library-title" class="sr-only">{{ t('nav.practiceLibrary') }}</h2>
       <form class="admin-filters" role="search" @submit.prevent>
         <div class="field is-search">
@@ -240,6 +240,7 @@ import { restoreFocusIfDropped } from '@/utils/focus'
 import { tracingGlyphs } from '@/utils/tracing'
 import { holdsFields, versionedSave } from '@/utils/versionedSave'
 import { formatShortDate } from '@/utils/format'
+import { vHoldHeight } from '@/utils/holdHeight'
 import { setStatusKey } from '@/utils/learnLabels'
 import '@/styles/admin-shared.css'
 import '@/styles/learn-admin.css'

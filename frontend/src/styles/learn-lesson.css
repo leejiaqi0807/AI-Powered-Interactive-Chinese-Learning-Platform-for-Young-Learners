@@ -52,6 +52,7 @@
   gap: var(--space-4);
   width: 100%;
   text-align: center;
+  animation: rise-in var(--duration-base) var(--ease-out);
 }
 
 .learn-done .learn-done-stats {

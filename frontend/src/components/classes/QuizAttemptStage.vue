@@ -16,7 +16,8 @@
     </DataNotice>
 
     <template v-if="question">
-      <div class="class-quiz-question">
+      <!-- Keyed with its answers, so the next question rises in instead of changing its words in place. -->
+      <div :key="`q-${question.id}`" class="class-quiz-question">
         <p class="page-eyebrow" data-testid="quiz-position">
           {{ t('classPlayer.quiz.position', { number: index + 1, total: session.questions.length }) }}
         </p>
@@ -53,11 +54,10 @@
         @retry="retryPicture"
       />
 
-      <div v-if="isTypedQuestion(question.type)" class="field">
+      <div v-if="isTypedQuestion(question.type)" :key="`a-${question.id}`" class="field class-quiz-typed">
         <label class="field-label" :for="`answer-${question.id}`">{{ t('classPlayer.quiz.answerLabel') }}</label>
         <input
           :id="`answer-${question.id}`"
-          :key="question.id"
           v-model="currentTypedAnswer"
           class="input cjk-text"
           maxlength="1000"
@@ -71,6 +71,7 @@
       </div>
       <div
         v-else
+        :key="`o-${question.id}`"
         class="class-quiz-options"
         role="radiogroup"
         :aria-label="question.text"

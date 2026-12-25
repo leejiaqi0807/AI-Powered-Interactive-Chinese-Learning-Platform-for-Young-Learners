@@ -2,7 +2,14 @@
   <figure class="landing-word" :class="{ 'is-speaking': speaking }" @focusin="pauseForKeyboard">
     <div class="postcard-picture">
       <Transition name="postcard-swap">
-        <img :key="city.id" :src="city.image" :alt="t(`landing.cities.${city.id}.scene`)" width="1056" height="704" />
+        <img
+          :key="city.id"
+          :src="city.image"
+          :alt="t(`landing.cities.${city.id}.scene`)"
+          width="1056"
+          height="704"
+          fetchpriority="high"
+        />
       </Transition>
       <div class="postcard-origin" :aria-live="paused ? 'polite' : 'off'" aria-atomic="true">
         <span>{{ t('landing.postcardFrom') }}</span>

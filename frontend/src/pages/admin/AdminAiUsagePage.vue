@@ -116,8 +116,8 @@
                           type="button"
                           :aria-label="t('adminAi.errorDetail')"
                           :title="t('adminAi.errorDetail')"
-                          :aria-expanded="expandedErrorId === row.id"
-                          :aria-controls="expandedErrorId === row.id ? `${baseId}-err-${row.id}` : undefined"
+                          :aria-expanded="openErrors.has(row.id)"
+                          :aria-controls="openErrors.has(row.id) ? `${baseId}-err-${row.id}` : undefined"
                           :data-testid="`admin-ai-error-toggle-${row.id}`"
                           @click="toggleError(row.id)"
                         >
@@ -127,7 +127,7 @@
                     </td>
                   </tr>
                   <tr
-                    v-if="row.errorSummary && expandedErrorId === row.id"
+                    v-if="row.errorSummary && openErrors.has(row.id)"
                     :id="`${baseId}-err-${row.id}`"
                     class="admin-ai-log-detail"
                   >
@@ -231,7 +231,8 @@ const featureType = ref<(typeof AI_USAGE_FEATURES)[number] | ''>(
 const status = ref<AiResultStatus | ''>(queryOption(route.query.status, AI_RESULT_STATUSES) ?? '')
 const userRole = ref<UserRole | ''>(queryOption(route.query.role, USER_ROLES) ?? '')
 const page = ref(pageFromQuery(route.query.page))
-const expandedErrorId = ref<number | null>(null)
+/** Each row opens on its own: closing one further up would move the button away from under the pointer. */
+const openErrors = ref(new Set<number>())
 
 const currentFilters = computed<Required<AdminAiUsageFilters>>(() => ({
   featureType: featureType.value,
@@ -266,7 +267,7 @@ const {
 usePageFilters([featureType, status, userRole], page, logResource, {
   keys: ['feature', 'status', 'role'],
   onEdit: () => {
-    expandedErrorId.value = null
+    openErrors.value.clear()
     writeAddress()
   },
   restore() {
@@ -292,7 +293,7 @@ function errorDetail(row: AdminAiUsageLogResponse): string | undefined {
 }
 
 function toggleError(id: number): void {
-  expandedErrorId.value = expandedErrorId.value === id ? null : id
+  if (!openErrors.value.delete(id)) openErrors.value.add(id)
 }
 
 const { exporting, exportError, toast, exportCsv } = useCsvExport({

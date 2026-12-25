@@ -146,10 +146,14 @@ describe('Quick quiz', () => {
     expect(button.element.disabled).toBe(true)
     expect(wrapper.get('.ai-panel').text()).toContain('SparkBot is writing 3 questions on “Food”…')
     expect(wrapper.get('.ai-panel').text()).toContain('AI can make mistakes.')
+    // One outline for each question that was asked for, for the eye only.
+    expect(wrapper.findAll('.ai-panel-making .ai-question')).toHaveLength(3)
+    expect(wrapper.get('.ai-panel-making').attributes('aria-hidden')).toBe('true')
 
     made.resolve(QUIZ)
     await flushPromises()
     expect(wrapper.get('.ai-maker-form button').text()).toBe('Make quiz')
+    expect(wrapper.find('.ai-panel-making').exists()).toBe(false)
   })
 
   it('offers the ten topic ideas of the design, which fill the topic', async () => {

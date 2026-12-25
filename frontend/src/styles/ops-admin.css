@@ -290,11 +290,6 @@
   background: var(--surface-row-hover);
 }
 
-.admin-home-row:is(:hover, :focus-visible) .row-list-title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .admin-home-row-title {
   display: -webkit-box;
   overflow: hidden;
@@ -505,6 +500,10 @@
 /* The button that explains a result does not make its row taller than the others. */
 .admin-ai-result-cell > .btn {
   margin-block: calc(-1 * var(--space-1));
+}
+
+.admin-ai-log-detail {
+  animation: content-in var(--duration-base) var(--ease-out);
 }
 
 .admin-table.admin-ai-log tbody tr.admin-ai-log-detail td,

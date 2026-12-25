@@ -7,6 +7,13 @@
   --focus-stage-top: clamp(var(--space-6), 12vh, 110px);
 }
 
+/* The next step rises in, like the next question of a lesson. The footer is outside these, so it stays where it is. */
+.plan-question,
+.plan-center,
+.plan-wide {
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
 /* A question: the headline, a line under it, then the choices, in one column of 780. */
 .plan-question {
   --focus-column: 780px;

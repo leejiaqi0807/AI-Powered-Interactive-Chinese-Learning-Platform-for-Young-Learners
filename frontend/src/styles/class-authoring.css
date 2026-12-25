@@ -88,9 +88,8 @@
   min-width: 0;
 }
 
-/* Class page: the units, each with its lessons under its title; Add unit above them at the card's right edge */
+/* Class page: the units, each with its lessons under its title; Add unit beside the card's title */
 
-.class-units-toolbar,
 .class-details-actions {
   display: flex;
   justify-content: flex-end;

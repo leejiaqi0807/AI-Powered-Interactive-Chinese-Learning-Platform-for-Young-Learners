@@ -8,14 +8,6 @@
   overflow-wrap: anywhere;
 }
 
-/* A row or card that is one link: its title is underlined when pointed at. */
-.class-catalogue-card-link:is(:hover, :focus-visible),
-a.student-class-lesson:is(:hover, :focus-visible) .row-list-title,
-a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .class-row-chevron {
   flex: none;
   color: var(--text-secondary);
@@ -52,6 +44,12 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   border-color: var(--border-interactive);
   box-shadow: var(--shadow-sm);
   transform: translateY(-2px);
+}
+
+/* Pressed, it is set down again. */
+.class-catalogue-card:has(.class-catalogue-card-link:active):hover {
+  box-shadow: var(--shadow-xs);
+  transform: none;
 }
 
 .class-catalogue-heading,
@@ -106,8 +104,15 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   font-size: var(--type-h2-size);
 }
 
+/* Its title is underlined when the card is pointed at, as in rows that are one link (.row-list-title). */
 .class-catalogue-card-link {
   color: var(--text-primary);
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
+}
+
+.class-catalogue-card-link:is(:hover, :focus-visible) {
+  text-decoration-color: currentColor;
 }
 
 /* The whole card is the link's hit area (and shows its focus ring). */
@@ -370,9 +375,11 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
   justify-self: start;
 }
 
-/* A lesson row: its title, its status and a chevron; the whole row opens the lesson. */
+/* A lesson row: its title, its status and a chevron; the whole row opens the lesson. An activity and an earlier quiz
+   attempt are rows of the same kind. */
 .student-class-lessons > li,
-.row-list > li.student-lesson-activity-row {
+.row-list > li.student-lesson-activity-row,
+.row-list > li:has(> .quiz-history-row) {
   padding: 0;
 }
 
@@ -386,7 +393,8 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 }
 
 .student-class-lesson,
-.student-lesson-activity {
+.student-lesson-activity,
+.quiz-history-row {
   display: flex;
   flex: 1;
   align-items: center;
@@ -397,14 +405,14 @@ a.student-lesson-activity:is(:hover, :focus-visible) .row-list-title {
 }
 
 a.student-class-lesson,
-a.student-lesson-activity {
+a.student-lesson-activity,
+.quiz-history-row {
   margin-inline: calc(-1 * var(--space-2));
   padding-inline: var(--space-2);
   border-radius: var(--radius-sm);
 }
 
-a.student-class-lesson:is(:hover, :focus-visible),
-a.student-lesson-activity:is(:hover, :focus-visible) {
+:is(a.student-class-lesson, a.student-lesson-activity, .quiz-history-row):is(:hover, :focus-visible) {
   background: var(--surface-row-hover);
 }
 
@@ -495,31 +503,17 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   line-height: var(--line-height-snug);
 }
 
-.quiz-results-links,
-.quiz-history-row {
+.quiz-results-links {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-}
-
-.quiz-results-links {
-  flex-wrap: wrap;
   padding-top: var(--space-2);
 }
 
-.quiz-history-row {
-  width: 100%;
-  color: inherit;
-  text-decoration: none;
-}
-
-.quiz-history-row .row-list-copy {
+.quiz-history-row > .row-list-copy {
   flex: 1;
-}
-
-.quiz-history-row:hover .row-list-title {
-  text-decoration: underline;
 }
 
 .student-lesson-best-link {
@@ -837,7 +831,7 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
     var(--surface-card);
   box-shadow:
     inset 0 0 0 1px var(--border-default),
-    var(--shadow-md);
+    var(--card-lift, var(--shadow-md));
   color: var(--text-primary);
   text-align: center;
   transition: box-shadow var(--duration-fast) var(--ease-standard);
@@ -846,17 +840,23 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
 .class-flashcard:hover {
   box-shadow:
     inset 0 0 0 1px var(--border-interactive),
-    var(--shadow-md);
+    var(--card-lift, var(--shadow-md));
 }
 
 .class-flashcard[aria-pressed='true'] {
   box-shadow:
     inset 0 0 0 var(--border-width-thick) var(--color-primary-500),
-    var(--shadow-md);
+    var(--card-lift, var(--shadow-md));
+}
+
+/* Pressed, the card lies flat. */
+.class-flashcard:active {
+  --card-lift: var(--shadow-xs);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .class-flashcard > :is(.class-flashcard-word, .class-flashcard-meaning) {
+  .class-flashcard > :is(.class-flashcard-word, .class-flashcard-meaning),
+  .class-tracing-model > :is(.class-tracing-glyph, .class-tracing-meaning) {
     animation: class-card-reveal var(--duration-base) var(--ease-out);
   }
 }
@@ -1050,7 +1050,14 @@ a.student-lesson-activity:is(:hover, :focus-visible) {
   line-height: var(--line-height-normal);
 }
 
-/* The quiz: where the learner is, the question, the options. */
+/* The quiz: where the learner is, the question, the options. The next question rises in. */
+.class-quiz-question,
+.class-quiz-options,
+.class-quiz-typed,
+.class-quiz-image {
+  animation: rise-in var(--duration-base) var(--ease-out);
+}
+
 .class-quiz-question {
   display: grid;
   gap: var(--space-2);

@@ -43,22 +43,50 @@
   min-width: 0;
 }
 
+/* The site's chevron at the right end of the row instead of the browser's triangle. */
 .ai-history-list summary {
-  cursor: pointer;
-  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   padding-block: var(--space-3);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ai-history-list summary::-webkit-details-marker {
+  display: none;
+}
+
+.ai-history-list summary > .icon-glyph {
+  flex: none;
+  color: var(--text-secondary);
+  transition: transform var(--duration-base) var(--ease-standard);
+}
+
+.ai-history-list details[open] > summary > .icon-glyph {
+  transform: rotate(180deg);
+}
+
+.ai-history-list details[open] > .ai-message {
+  animation: content-in var(--duration-base) var(--ease-out);
 }
 
 .ai-history-list summary strong {
-  display: block;
-  margin-top: var(--space-1);
+  text-decoration: underline transparent;
+  text-underline-offset: 3px;
   white-space: pre-wrap;
+  transition: text-decoration-color var(--duration-fast) var(--ease-standard);
 }
 
 /* A row that opens: its question is underlined when pointed at, as in the other lists. */
 .ai-history-list summary:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: currentColor;
+}
+
+.ai-history-list summary:active strong {
+  color: var(--color-primary-900);
 }
 
 .ai-history-list .ai-answer {
@@ -115,6 +143,13 @@
   display: grid;
   gap: var(--space-1);
   min-width: 0;
+}
+
+/* A message fades in, and the answer again where SparkBot was thinking. Neither rises: the thread stays scrolled to its
+   end, so the messages above would move with it. */
+.ai-thread > .ai-message,
+.ai-thread .ai-answer:not(.is-thinking) {
+  animation: content-in var(--duration-base) var(--ease-out);
 }
 
 .ai-message.is-you {

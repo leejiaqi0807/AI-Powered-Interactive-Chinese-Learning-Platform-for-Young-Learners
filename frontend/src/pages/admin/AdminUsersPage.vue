@@ -25,7 +25,7 @@
     />
 
     <div class="admin-users" :class="{ 'has-detail': showDetail }">
-      <section class="panel admin-table-card">
+      <section v-hold-height="listLoading" class="panel admin-table-card">
         <h2 id="admin-users-list-title" class="sr-only">{{ t('nav.users') }}</h2>
         <form class="admin-filters" role="search" @submit.prevent>
           <div class="field is-search">
@@ -71,7 +71,7 @@
         />
 
         <StatePanel
-          v-if="searchPending || users.loading.value"
+          v-if="listLoading"
           tone="loading"
           :title="t('adminUsers.loadingTitle')"
           :message="t('adminUsers.loadingHint')"
@@ -237,6 +237,7 @@ import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/util
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
+import { vHoldHeight } from '@/utils/holdHeight'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
@@ -264,6 +265,7 @@ const {
 } = useDebouncedSearch(firstQueryText(route.query.q))
 // A pending search replaces the selected account. Do not offer status changes on the previous selection.
 const searchPending = computed(() => searchTerm.value.trim() !== keyword.value)
+const listLoading = computed(() => searchPending.value || users.loading.value)
 const role = ref<UserRole | ''>(queryOption(route.query.role, USER_ROLES) ?? '')
 const account = ref<AccountFilter | ''>(queryOption(route.query.account, ACCOUNT_OPTIONS) ?? '')
 const page = ref(pageFromQuery(route.query.page))

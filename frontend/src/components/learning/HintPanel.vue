@@ -159,17 +159,6 @@ async function onReported(): Promise<void> {
 </script>
 
 <style scoped>
-@keyframes hint-panel-rise {
-  from {
-    opacity: 0;
-    transform: translateY(var(--space-1));
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .hint-panel,
 .hint-panel-card {
   display: grid;
@@ -181,7 +170,7 @@ async function onReported(): Promise<void> {
 }
 
 .hint-panel--practice {
-  animation: hint-panel-rise var(--duration-base) var(--ease-out);
+  animation: rise-in var(--duration-base) var(--ease-out);
 }
 
 .hint-panel-offer,
