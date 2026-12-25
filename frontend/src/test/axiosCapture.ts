@@ -35,7 +35,7 @@ export function axiosResponse<T>(config: InternalAxiosRequestConfig, status: num
 }
 
 /** What axios rejects with when the server answers an error `status` (4xx or 5xx) with `data`. */
-export function axiosHttpError<T>(config: InternalAxiosRequestConfig, status: number, data: T): AxiosError {
+export function axiosHttpError(config: InternalAxiosRequestConfig, status: number, data: unknown): AxiosError {
   const response = axiosResponse(config, status, data)
   return new AxiosError(
     `Request failed with status code ${status}`,

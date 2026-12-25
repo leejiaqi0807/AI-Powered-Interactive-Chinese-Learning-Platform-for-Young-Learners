@@ -250,7 +250,7 @@ import {
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
-import { LessonOvertakenError, sendLessonChange } from './lessonChanges'
+import { LessonOvertakenError, sendLessonChange, trackDrawerChanges } from './lessonChanges'
 import LessonQuestionDrawer from './LessonQuestionDrawer.vue'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
@@ -371,7 +371,7 @@ const guardPanel = useLessonPanelGuard({
   onReset: () => {
     resetDraft()
     quizCreation.reset()
-    readAgain = false
+    questionChanges.reset()
     editingQuestion.value = undefined
     drawerFailure.value = null
     savingHints.value = null
@@ -514,34 +514,24 @@ async function setHints(input: HTMLInputElement): Promise<void> {
   )
 }
 
-/** Contents of the open question sent without an answer: a quiz that holds one was saved from here, not elsewhere. */
-const unconfirmedQuestions = new Set<string>()
-let unconfirmedId: number | undefined
-/** What was sent without an answer may be stored all the same: the list shows it once the lesson is read again. */
-let readAgain = false
+const questionChanges = trackDrawerChanges({
+  editor: () => props.editor,
+  guardPanel,
+  canRefresh: () => !working.value && editingQuestion.value === undefined,
+  update: (latest) => emit('updated', latest),
+})
 
 function openQuestion(question: EditorQuestion | null): void {
   if (working.value || !canEdit.value || (!question && full.value)) return
   manualQuestion.reset()
-  // Until then, the same question opened again still goes on from what was sent for it.
-  if (!readAgain || question?.id !== unconfirmedId) unconfirmedQuestions.clear()
-  unconfirmedId = question?.id
+  questionChanges.open(question?.id)
   editingQuestion.value = question
   drawerFailure.value = null
 }
 
-async function closeQuestion(): Promise<void> {
+function closeQuestion(): Promise<void> {
   editingQuestion.value = undefined
-  readAgain ||= unconfirmedQuestions.size > 0
-  if (!readAgain) return
-  const shown = props.editor
-  const { isCurrent } = guardPanel()
-  const latest = await lessonEditorApi.get(shown.lessonId).catch(() => null)
-  // A question opened meanwhile is saved against the version it was opened from, or it would undo a change made
-  // elsewhere unseen. The lesson is then read again when that one closes.
-  if (!latest || !isCurrent() || working.value || editingQuestion.value !== undefined || props.editor !== shown) return
-  readAgain = false
-  emit('updated', latest)
+  return questionChanges.refreshOnClose()
 }
 
 async function saveQuestion(payload: QuestionPayload): Promise<void> {
@@ -562,11 +552,11 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
             send: (version) =>
               lessonEditorApi.updateQuestion(
                 version,
-                (questionIn(version, question, unconfirmedQuestions) ?? question).id,
+                (questionIn(version, question, questionChanges.unconfirmed) ?? question).id,
                 payload,
               ),
             applied: (latest) => hasQuestion(latest, payload),
-            stillApplies: (latest) => hasSameQuestion(latest, question, unconfirmedQuestions),
+            stillApplies: (latest) => hasSameQuestion(latest, question, questionChanges.unconfirmed),
           },
           isCurrent,
         )
@@ -593,12 +583,12 @@ async function saveQuestion(payload: QuestionPayload): Promise<void> {
       emit('updated', next)
       // X1.18: one confirmation for a new question and an edited one.
       emit('notice', t('lessonEditor.question.saved'))
-      readAgain = false
+      questionChanges.reset()
       editingQuestion.value = undefined
     },
     {
       failure: drawerFailure,
-      unanswered: () => unconfirmedQuestions.add(content),
+      unanswered: () => questionChanges.unconfirmed.add(content),
       // Re-focuses the saved question's Edit button even if the 1st edit cloned ids or adding the 5th disabled Add.
       afterSuccess: () => {
         const focusNumber = Math.min(targetNumber, questions.value.length)

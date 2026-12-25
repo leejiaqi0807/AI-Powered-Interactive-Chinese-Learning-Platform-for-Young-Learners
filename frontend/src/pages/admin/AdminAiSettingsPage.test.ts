@@ -59,7 +59,7 @@ describe('AdminAiSettingsPage', () => {
     expect(router.currentRoute.value.name).toBe('admin-ai-settings')
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
 
-    const save = deferred<unknown>()
+    const save = deferred()
     api.saveHintPolicy.mockReturnValueOnce(save.promise)
     await wrapper.getComponent({ name: 'AdminHintRules' }).get('form').trigger('submit')
     const leave = router.push('/admin/ai/providers')

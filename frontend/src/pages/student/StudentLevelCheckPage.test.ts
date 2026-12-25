@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { checkDone, checkStep, planSummary } from '@/test/planFixtures'
 import type { RetakeResult } from '@/types/plan'
 
@@ -362,9 +362,7 @@ describe('StudentLevelCheckPage', () => {
 
   it('retries the same submission while the server is still building the updated plan', async () => {
     api.retake
-      .mockRejectedValueOnce({
-        response: { status: 409, data: { message: 'This plan update is in progress. Please try again shortly.' } },
-      })
+      .mockRejectedValueOnce(apiStatusError(409, 'This plan update is in progress. Please try again shortly.'))
       .mockResolvedValueOnce({ level: 'BEGINNER_2', changed: true, pathFinished: false })
     const { wrapper } = await mountPage()
     await answerOnce(wrapper)
@@ -422,9 +420,7 @@ describe('StudentLevelCheckPage', () => {
   it.each([400, 409] as const)(
     'offers Start level check again instead of resending expired answers on %i retake failure',
     async (status) => {
-      api.retake.mockRejectedValueOnce({
-        response: { status, data: { message: 'Start the level check again.' } },
-      })
+      api.retake.mockRejectedValueOnce(apiStatusError(status, 'Start the level check again.'))
       const { wrapper } = await mountPage()
       await answerOnce(wrapper)
 

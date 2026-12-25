@@ -41,6 +41,13 @@ async function send(wrapper: VueWrapper): Promise<void> {
   await flushPromises()
 }
 
+async function requestResetLink() {
+  const wrapper = mountPage()
+  await wrapper.get('#forgot-email').setValue('mei@example.com')
+  await send(wrapper)
+  return wrapper
+}
+
 beforeEach(() => {
   Object.assign(account, { currentUser: null, activeRole: null })
   mocks.platformSettings.mockResolvedValue({ emailDeliveryAvailable: true })
@@ -157,9 +164,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
   })
 
   it('confirms "Send the link again" with a toast', async () => {
-    const wrapper = mountPage()
-    await wrapper.get('#forgot-email').setValue('mei@example.com')
-    await send(wrapper)
+    const wrapper = await requestResetLink()
 
     await send(wrapper)
 
@@ -168,9 +173,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
   })
 
   it.each(['address', 'failure'])('clears a previous resend confirmation after a change of %s', async (change) => {
-    const wrapper = mountPage()
-    await wrapper.get('#forgot-email').setValue('mei@example.com')
-    await send(wrapper)
+    const wrapper = await requestResetLink()
     await send(wrapper)
     const toast = wrapper.get('[data-testid="toast"]')
     expect(toast.text()).toContain('New link requested.')
@@ -185,10 +188,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
   })
 
   it('treats another address as a new request: the inbox step goes until the link is sent to it', async () => {
-    const wrapper = mountPage()
-
-    await wrapper.get('#forgot-email').setValue('mei@example.com')
-    await send(wrapper)
+    const wrapper = await requestResetLink()
     // The same address, as the server reads it.
     await wrapper.get('#forgot-email').setValue('Mei@Example.com ')
     expect(wrapper.find(SENT).exists()).toBe(true)
@@ -224,10 +224,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     'explains an unconfirmed request and keeps the address editable',
     async (reason) => {
       mocks.forgotPassword.mockRejectedValue(reason)
-      const wrapper = mountPage()
-
-      await wrapper.get('#forgot-email').setValue('mei@example.com')
-      await send(wrapper)
+      const wrapper = await requestResetLink()
 
       expect(wrapper.get('#forgot-send-error').text()).toBe(
         'We couldn’t confirm your request. Check your inbox and spam folder before requesting another link. Only the newest link works.',
@@ -243,9 +240,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
   it('shows the actual reason when email delivery is unavailable', async () => {
     const message = 'Email links are currently unavailable. Please try again later.'
     mocks.forgotPassword.mockRejectedValue({ response: { status: 409, data: { message } } })
-    const wrapper = mountPage()
-    await wrapper.get('#forgot-email').setValue('mei@example.com')
-    await send(wrapper)
+    const wrapper = await requestResetLink()
     expect(wrapper.get('#forgot-send-error').text()).toBe(message)
   })
 

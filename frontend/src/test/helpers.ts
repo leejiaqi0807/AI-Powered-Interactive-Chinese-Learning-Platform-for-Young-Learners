@@ -3,6 +3,7 @@ import { defineComponent, type Component, type Plugin } from 'vue'
 
 import type { ToastEvent } from '@/composables/useToast'
 import type { PageResponse } from '@/types/api'
+import type { ClassCard } from '@/types/classes'
 import type { PracticeSet } from '@/types/learn'
 
 import { itemAt } from './itemAt'
@@ -46,6 +47,25 @@ export const toastMessageStub = { props: ['message'], template: '<p data-testid=
 /** One page of a paged API response, like the backend's PageResponse. */
 export function pageOf<T>(items: T[], page = 0, totalItems = items.length, size = 10): PageResponse<T> {
   return { items, page, totalItems, totalPages: Math.ceil(totalItems / size) }
+}
+
+export function classCard(
+  id: number,
+  title: string,
+  topicName: string,
+  bestAfterUnit: number | null = null,
+): ClassCard {
+  return { id, title, description: null, topicName, bestAfterUnit, lessonCount: 5 }
+}
+
+/** A server error inside an already-open chat stream has no separate HTTP status. */
+export function apiStatusError(status: number | undefined, message: string) {
+  return { response: { status, data: { message } } }
+}
+
+/** A cancelable beforeunload returns false if a guard prevented navigation. */
+export function canUnload(): boolean {
+  return window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
 }
 
 /** A promise the test settles itself, for a request that is still pending while something else happens. */

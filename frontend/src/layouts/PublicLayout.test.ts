@@ -3,25 +3,20 @@ import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from 'vue-router'
 
-import { routes } from '@/router/routes'
+import { publicTestPages } from '@/test/routes'
 
 import PublicLayout from './PublicLayout.vue'
 
 const Page = { template: '<h1>Page</h1>' }
 
-/** The app's public routes (their names and meta) under the real layout, with a blank page for each. */
-function publicRoutes(): RouteRecordRaw[] {
-  const shell = routes.find((record) => record.path === '/')
-  const pages = (shell?.children ?? []).map((page) => ({ ...page, component: Page }) as RouteRecordRaw)
-  return [
-    { path: '/', component: PublicLayout, children: pages },
-    // The header and the footer also link to pages outside the public shell.
-    { path: '/:pathMatch(.*)*', component: Page },
-  ]
-}
+const publicRoutes: RouteRecordRaw[] = [
+  { path: '/', component: PublicLayout, children: publicTestPages(() => Page) },
+  // The header and the footer also link to pages outside the public shell.
+  { path: '/:pathMatch(.*)*', component: Page },
+]
 
 async function mountAt(path: string) {
-  const router = createRouter({ history: createMemoryHistory(), routes: publicRoutes() })
+  const router = createRouter({ history: createMemoryHistory(), routes: publicRoutes })
   await router.push(path)
   await router.isReady()
   const pinia = createPinia()

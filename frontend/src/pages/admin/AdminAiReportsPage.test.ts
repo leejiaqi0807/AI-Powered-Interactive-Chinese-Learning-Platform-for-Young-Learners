@@ -52,6 +52,17 @@ function decisionButtons(wrapper: Awaited<ReturnType<typeof mountPage>>) {
   return wrapper.findAll('.admin-ai-decision button')
 }
 
+async function switchWhileResolvingReport() {
+  const decision = deferred<AdminAiResponseReportResponse>()
+  api.reviewReport.mockReturnValue(decision.promise)
+  api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
+  const wrapper = await mountPage()
+  await wrapper.get('textarea').setValue('Note for Amira.')
+  await decisionButtons(wrapper)[1]!.trigger('click')
+  await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
+  return { wrapper, decision }
+}
+
 describe('AdminAiReportsPage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
@@ -488,13 +499,7 @@ describe('AdminAiReportsPage', () => {
   it.each(['success', 'failure'])(
     'preserves a different report draft after an earlier decision %s',
     async (outcome) => {
-      const decision = deferred<AdminAiResponseReportResponse>()
-      api.reviewReport.mockReturnValue(decision.promise)
-      api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
-      const wrapper = await mountPage()
-      await wrapper.get('textarea').setValue('Note for Amira.')
-      await decisionButtons(wrapper)[1]!.trigger('click')
-      await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
+      const { wrapper, decision } = await switchWhileResolvingReport()
       await wrapper.get('textarea').setValue('Unsent note for Ben.')
 
       if (outcome === 'success') decision.resolve({ ...OPEN_REPORT, status: 'RESOLVED' })
@@ -511,14 +516,7 @@ describe('AdminAiReportsPage', () => {
   )
 
   it('shows the decision error when switching away and back to the same report before rejection', async () => {
-    const decision = deferred<AdminAiResponseReportResponse>()
-    api.reviewReport.mockReturnValue(decision.promise)
-    api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
-    const wrapper = await mountPage()
-
-    await wrapper.get('textarea').setValue('Note for Amira.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
+    const { wrapper, decision } = await switchWhileResolvingReport()
     await wrapper.get('[data-testid="admin-ai-report-7"]').trigger('click')
 
     decision.reject(new Error('Already closed'))

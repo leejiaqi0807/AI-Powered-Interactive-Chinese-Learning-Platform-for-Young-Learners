@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 
 const { auth, route, router, authApi } = vi.hoisted(() => ({
   authApi: {
@@ -344,7 +344,7 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     'Reset token has expired. Please request a new one.',
   ])('offers a replacement if a checked link stops working during submission (%s)', async (message) => {
     validResetLink()
-    authApi.resetPassword.mockRejectedValue({ response: { status: 400, data: { message } } })
+    authApi.resetPassword.mockRejectedValue(apiStatusError(400, message))
     const wrapper = await mountPage()
     await choosePassword(wrapper)
     await submitForm(wrapper)
@@ -612,7 +612,7 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
 
   it('closes the password form if an invite is withdrawn after the initial check', async () => {
     const message = 'This invite link is invalid or has expired. Ask an admin to send a new one.'
-    authApi.acceptAdminInvite.mockRejectedValue({ response: { status: 400, data: { message } } })
+    authApi.acceptAdminInvite.mockRejectedValue(apiStatusError(400, message))
     const wrapper = await mountPage()
     await wrapper.get('#invite-full-name').setValue('Mei Tan')
     await choosePassword(wrapper)
@@ -625,9 +625,7 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
   })
 
   it('explains when the invited email was registered in the meantime', async () => {
-    authApi.checkAdminInvite.mockRejectedValue({
-      response: { status: 400, data: { message: 'Email is already registered.' } },
-    })
+    authApi.checkAdminInvite.mockRejectedValue(apiStatusError(400, 'Email is already registered.'))
     const wrapper = await mountPage()
     // No new invite can be sent to this address, so the page names the ways out instead of "ask for a new invite".
     expect(wrapper.get('[data-testid="link-invalid"]').text()).toContain('Ask the admin to invite another address')

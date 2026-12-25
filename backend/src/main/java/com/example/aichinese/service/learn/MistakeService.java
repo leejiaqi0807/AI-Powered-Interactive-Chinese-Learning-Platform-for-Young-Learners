@@ -70,9 +70,8 @@ public class MistakeService {
 
     /**
      * Keeps a wrong answer for review. The same item answered wrong again updates its waiting row, or reopens it when
-     * it was cleared before. {@code sure} (the student said "Sure") puts the mistake at the top of the list. Returns
-     * the saved row, which the demo data dates back. The requests that call this run read committed (the check and
-     * complete endpoints): the locked lookup of a missing row then locks no index gap, which another learner's first
+     * it was cleared before. Returns the saved row, which the demo data dates back. The check request runs read
+     * committed: the locked lookup of a missing row then locks no index gap, which another learner's first
      * mistake could share, so two learners' first mistakes cannot block or deadlock each other.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -82,14 +81,16 @@ public class MistakeService {
             String itemRef,
             String sourceTitle,
             GradableItem item,
-            String yourAnswer,
-            boolean sure) {
+            String yourAnswer) {
         // A first mistake has no row to lock. Serialize its creation with this learner's other answers and reviews.
         StudentProfile locked = accessService.lockProfile(student);
-        return recordLocked(locked, source, itemRef, sourceTitle, item, yourAnswer, sure);
+        return recordLocked(locked, source, itemRef, sourceTitle, item, yourAnswer, false);
     }
 
-    /** Records a mistake when the caller already holds {@code locked}'s profile lock in a READ_COMMITTED transaction. */
+    /**
+     * The caller holds the profile lock in a READ_COMMITTED transaction. A "Sure" answer in Practice puts the
+     * mistake at the top of the list.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     LearningMistake recordLocked(
             StudentProfile locked,

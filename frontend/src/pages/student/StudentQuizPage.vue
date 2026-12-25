@@ -386,34 +386,27 @@ async function leave(): Promise<void> {
   if (leaveUnconfirmed.value) {
     // Even when the server is unreachable, leaving must not delete an acknowledged answer.
     leaveOpen.value = false
+  } else {
+    actionFailure.value = null
     try {
-      await router.push(target)
+      await studentClassesApi.discardAttempt(current.attemptId, attemptVersion.value)
+      if (account === getAuthSessionVersion()) notifyOtherTabs('study')
     } catch (reason) {
-      if (ownsView(version)) actionFailure.value = { reason }
-    } finally {
-      if (ownsView(version)) leaving.value = false
+      if (ownsView(version) && !closeIfOver(reason)) {
+        actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.leaveError') }
+        leaving.value = false
+        leaveOpen.value = false
+      }
+      return
     }
-    return
-  }
-  actionFailure.value = null
-  try {
-    await studentClassesApi.discardAttempt(current.attemptId, attemptVersion.value)
-    if (account === getAuthSessionVersion()) notifyOtherTabs('study')
-  } catch (reason) {
-    if (ownsView(version) && !closeIfOver(reason)) {
-      actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.leaveError') }
+    if (!ownsView(version)) return
+    leaveOpen.value = false
+    attempt.value = null
+    discardedTarget.value = target
+    if (!pageActive.value) {
       leaving.value = false
-      leaveOpen.value = false
+      return
     }
-    return
-  }
-  if (!ownsView(version)) return
-  leaveOpen.value = false
-  attempt.value = null
-  discardedTarget.value = target
-  if (!pageActive.value) {
-    leaving.value = false
-    return
   }
   try {
     await router.push(target)

@@ -124,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import CjkText from '@/components/learning/CjkText.vue'
@@ -134,7 +134,7 @@ import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
 import { learnAnswerKey } from '@/utils/answerText'
 import { hasHan } from '@/utils/cjkText'
-import { focusStayedOrDropped } from '@/utils/focus'
+import { useStepHeading } from '@/utils/focus'
 
 import ListenButtons from './ListenButtons.vue'
 import { isListeningQuestion } from './listeningQuestion'
@@ -210,14 +210,7 @@ const contextAfterPinyin = computed(() =>
   ),
 )
 
-// The button that went on (Continue, Next) left with the last question, and the focus with it: the new question takes
-// it, so the keyboard and a screen reader go on from its instruction. A focus kept anywhere else stays there.
-const heading = ref<HTMLHeadingElement | null>(null)
-function focusHeadingIfDropped(): void {
-  if (focusStayedOrDropped(null)) heading.value?.focus({ preventScroll: true })
-}
-onMounted(focusHeadingIfDropped)
-watch(() => props.question, focusHeadingIfDropped, { flush: 'post' })
+useStepHeading(useTemplateRef('heading'), () => props.question)
 
 // Choices
 

@@ -7,7 +7,7 @@ import { refreshPlatformDay } from '@/composables/useProgressRefresh'
 import { setLocale } from '@/plugins/i18n'
 import { testRouter, mountAtRoute } from '@/test/routes'
 import { itemAt } from '@/test/itemAt'
-import { buttonNamed, checkChoice, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, canUnload, checkChoice, deferred } from '@/test/helpers'
 import {
   checkDone,
   checkStep,
@@ -68,13 +68,6 @@ async function pick(wrapper: VueWrapper, group: string, value: string): Promise<
   await wrapper.get(`[data-testid="${group}"] [data-value="${value}"]`).trigger('click')
 }
 
-/** Opens the calendar from the date field and picks `day` with "Use this date". */
-async function pickDate(wrapper: VueWrapper, day: string): Promise<void> {
-  await wrapper.get('[data-testid="date-field"]').trigger('click')
-  await wrapper.get(`[data-testid="goal-date-picker"] [data-day="${day}"]`).trigger('click')
-  await wrapper.get('[data-testid="calendar-use"]').trigger('click')
-}
-
 async function chooseTravel(wrapper: VueWrapper): Promise<void> {
   await primary(wrapper)
   await pick(wrapper, 'reason-choices', 'TRAVEL')
@@ -87,7 +80,9 @@ async function answerTheGoal(wrapper: VueWrapper): Promise<void> {
   await pick(wrapper, 'goal-choices', 'ORDER_FOOD')
   await wrapper.get('textarea').setValue('I am going to Shanghai in July.')
   await primary(wrapper)
-  await pickDate(wrapper, '2026-07-18')
+  await wrapper.get('[data-testid="date-field"]').trigger('click')
+  await wrapper.get('[data-testid="goal-date-picker"] [data-day="2026-07-18"]').trigger('click')
+  await wrapper.get('[data-testid="calendar-use"]').trigger('click')
   await primary(wrapper)
 }
 
@@ -103,17 +98,25 @@ async function buildTravelPlan(wrapper: VueWrapper): Promise<void> {
   await flushPromises()
 }
 
-async function completeLevelCheck(wrapper: VueWrapper): Promise<void> {
+async function startLevelCheck(wrapper: VueWrapper): Promise<void> {
   await answerTheGoal(wrapper)
   await pick(wrapper, 'self-level-choices', 'NOT_SURE')
   await primary(wrapper)
+}
+
+async function completeLevelCheck(wrapper: VueWrapper): Promise<void> {
+  await startLevelCheck(wrapper)
   await checkChoice(wrapper, 1)
   await wrapper.get('[data-testid="continue"]').trigger('click')
   await flushPromises()
 }
 
-function apiStatusError(status: number, message: string) {
-  return { response: { status, data: { message } } }
+async function editTravelPlan() {
+  const { wrapper } = await mountPage()
+  await buildTravelPlan(wrapper)
+  await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
+  await flushPromises()
+  return wrapper
 }
 
 describe('StudentSetupPage', () => {
@@ -135,9 +138,7 @@ describe('StudentSetupPage', () => {
     api.next.mockResolvedValueOnce(checkStep()).mockResolvedValueOnce(checkDone())
     const { wrapper, router } = await mountPage()
 
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
-    await primary(wrapper)
+    await startLevelCheck(wrapper)
 
     // Not sure uses the server's default HSK 1 starting point.
     expect(api.next).toHaveBeenCalledWith('BEGINNER_1', [])
@@ -351,9 +352,7 @@ describe('StudentSetupPage', () => {
     api.next.mockReturnValueOnce(first.promise)
     const { wrapper } = await mountPage()
     const bar = () => Number(wrapper.get('[role="progressbar"]').attributes('aria-valuenow'))
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
-    await primary(wrapper)
+    await startLevelCheck(wrapper)
 
     expect(bar()).toBe(80)
     first.resolve(checkStep())
@@ -480,9 +479,7 @@ describe('StudentSetupPage', () => {
   it('offers manual placement when no question exists, without reporting the default level as a result', async () => {
     api.next.mockResolvedValueOnce(checkDone({ answeredCount: 0, maxQuestions: 0, result: null }))
     const { wrapper } = await mountPage()
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
-    await primary(wrapper)
+    await startLevelCheck(wrapper)
     await flushPromises()
     expect(wrapper.text()).toContain('There aren’t enough questions')
     expect(wrapper.find('[data-testid="level-check-done"]').exists()).toBe(false)
@@ -493,9 +490,7 @@ describe('StudentSetupPage', () => {
   it('can leave an in-progress check to choose a starting level without losing the goal', async () => {
     api.next.mockResolvedValueOnce(checkStep())
     const { wrapper } = await mountPage()
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
-    await primary(wrapper)
+    await startLevelCheck(wrapper)
     await wrapper.get('[data-testid="change-level"]').trigger('click')
     await pick(wrapper, 'self-level-choices', 'ELEMENTARY')
     await primary(wrapper)
@@ -611,10 +606,7 @@ describe('StudentSetupPage', () => {
 
   it('reuses the original draft update when the same edit is reopened in a different language', async () => {
     api.updateGoal.mockRejectedValueOnce(new Error('lost response')).mockResolvedValueOnce(learningPlan({ id: 2 }))
-    const { wrapper } = await mountPage()
-    await buildTravelPlan(wrapper)
-    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
-    await flushPromises()
+    const wrapper = await editTravelPlan()
     await wrapper.get('[data-testid="edit-goal-dialog"] [data-testid="date-none"]').trigger('click')
     await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
     await flushPromises()
@@ -752,16 +744,11 @@ describe('StudentSetupPage', () => {
   })
 
   it('asks the same on Back or a reload once a question is answered, not before and not about a built plan', async () => {
-    const reload = () => {
-      const event = new Event('beforeunload', { cancelable: true })
-      window.dispatchEvent(event)
-      return event.defaultPrevented
-    }
     const { wrapper, router } = await mountPage()
     await primary(wrapper)
-    expect(reload()).toBe(false)
+    expect(canUnload()).toBe(true)
     await pick(wrapper, 'reason-choices', 'TRAVEL')
-    expect(reload()).toBe(true)
+    expect(canUnload()).toBe(false)
 
     await router.push({ name: 'student-home' })
     await flushPromises()
@@ -782,7 +769,7 @@ describe('StudentSetupPage', () => {
     // The built draft waits on the server for a day, so nothing is lost.
     const built = await mountPage()
     await buildTravelPlan(built.wrapper)
-    expect(reload()).toBe(false)
+    expect(canUnload()).toBe(true)
     await built.router.push({ name: 'student-home' })
     expect(built.router.currentRoute.value.name).toBe('student-home')
   })
@@ -809,9 +796,7 @@ describe('StudentSetupPage', () => {
   it('makes it clear that leaving the level check skips the whole setup', async () => {
     api.next.mockResolvedValueOnce(checkStep())
     const { wrapper, router } = await mountPage()
-    await answerTheGoal(wrapper)
-    await pick(wrapper, 'self-level-choices', 'NOT_SURE')
-    await primary(wrapper)
+    await startLevelCheck(wrapper)
 
     const close = wrapper.get('[data-testid="focus-close"]')
     expect(close.text()).toBe('Skip plan setup')
@@ -1283,11 +1268,7 @@ describe('StudentSetupPage', () => {
     api.build
       .mockResolvedValueOnce(learningPlan())
       .mockResolvedValueOnce(learningPlan({ goal: { ...learningPlan().goal, title: 'Fresh rebuilt draft' } }))
-    const { wrapper } = await mountPage()
-    await buildTravelPlan(wrapper)
-
-    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
-    await flushPromises()
+    const wrapper = await editTravelPlan()
     await wrapper.get('[data-testid="edit-goal-dialog"] [data-testid="date-none"]').trigger('click')
     await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
     await flushPromises()
@@ -1301,10 +1282,7 @@ describe('StudentSetupPage', () => {
   it('does not start a fallback build for a different session after a late update rejection', async () => {
     const update = deferred<ReturnType<typeof learningPlan>>()
     api.updateGoal.mockReturnValueOnce(update.promise)
-    const { wrapper } = await mountPage()
-    await buildTravelPlan(wrapper)
-    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
-    await flushPromises()
+    const wrapper = await editTravelPlan()
     await wrapper.get('[data-testid="date-none"]').trigger('click')
     await wrapper.get('[data-testid="save-rebuild"]').trigger('click')
     await flushPromises()
@@ -1361,11 +1339,7 @@ describe('StudentSetupPage', () => {
   })
 
   it('disables Save and rebuild when no goal field changed and omits duplicate No date inside the calendar', async () => {
-    const { wrapper } = await mountPage()
-    await buildTravelPlan(wrapper)
-
-    await wrapper.get('[data-testid="setup-secondary"]').trigger('click')
-    await flushPromises()
+    const wrapper = await editTravelPlan()
     expect(wrapper.get('[data-testid="save-rebuild"]').attributes('disabled')).toBeDefined()
 
     await wrapper.get('[data-testid="edit-goal-dialog"] [data-testid="date-field"]').trigger('click')

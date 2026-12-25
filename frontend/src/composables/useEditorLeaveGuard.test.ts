@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import { withSetup } from '@/test/helpers'
+import { canUnload, withSetup } from '@/test/helpers'
 
 import { useEditorLeaveGuard } from './useEditorLeaveGuard'
 
@@ -23,19 +23,14 @@ describe('useEditorLeaveGuard', () => {
     let replaced = false
     router.beforeEach((to) => (to.path === '/home' && replaced ? new Promise(() => {}) : true))
     const { result } = withSetup(() => useEditorLeaveGuard((route) => route.name === 'editor', ref(true)), [router])
-    const unload = () => {
-      const event = new Event('beforeunload', { cancelable: true })
-      window.dispatchEvent(event)
-      return event.defaultPrevented
-    }
 
     await router.push('/home')
     expect(router.currentRoute.value.path).toBe('/editor')
     expect(result.leaveDialog.value.open).toBe(true)
-    expect(unload()).toBe(true)
+    expect(canUnload()).toBe(false)
     replaced = true
     void result.leaveDialog.value.onConfirm()
     await flushPromises()
-    expect(unload()).toBe(false)
+    expect(canUnload()).toBe(true)
   })
 })

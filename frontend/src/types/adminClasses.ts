@@ -72,7 +72,7 @@ export interface ClassDetailsPayload {
   title: string
   description: string | null
   categoryId: number | null
-  /** 1 to 8; null clears it. */
+  /** Null clears the unit recommendation. */
   bestAfterUnit: number | null
 }
 

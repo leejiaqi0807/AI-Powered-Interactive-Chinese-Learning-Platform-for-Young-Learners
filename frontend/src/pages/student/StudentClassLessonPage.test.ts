@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { setLocale } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 import type { StudentLesson } from '@/types/classes'
@@ -78,6 +78,13 @@ function lesson(overrides: Partial<StudentLesson> = {}): StudentLesson {
 
 function mountLesson() {
   return mountAtRoute(StudentClassLessonPage, '/student/classes/1/lessons/1')
+}
+
+async function requestVideoCompletion() {
+  const { wrapper } = await mountLesson()
+  await wrapper.get('.lesson-video-row button').trigger('click')
+  await flushPromises()
+  return wrapper
 }
 
 async function openVideoReport() {
@@ -498,9 +505,7 @@ describe('StudentClassLessonPage', () => {
       video: { ...externalVideo, watched: true },
     })
     api.markVideoWatched.mockRejectedValueOnce(new Error('lost response'))
-    const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    const wrapper = await requestVideoCompletion()
 
     expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
     expect(api.lesson.mock.calls).toEqual([[1], [1]])
@@ -516,9 +521,7 @@ describe('StudentClassLessonPage', () => {
       .mockRejectedValueOnce(new Error('temporarily offline'))
       .mockResolvedValueOnce(lesson({ video: { ...externalVideo, id: 8, title: 'Replacement video' } }))
     api.markVideoWatched.mockRejectedValueOnce({ response: { status: 409 } })
-    const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    const wrapper = await requestVideoCompletion()
 
     expect(wrapper.find('.lesson-video-row').exists()).toBe(false)
     await wrapper.get('.state-panel button').trigger('click')
@@ -577,9 +580,7 @@ describe('StudentClassLessonPage', () => {
       .mockResolvedValueOnce(lesson({ video: externalVideo }))
       .mockResolvedValueOnce(lesson({ video: replacement }))
     api.markVideoWatched.mockRejectedValueOnce({ response: { status: 409 } })
-    const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    const wrapper = await requestVideoCompletion()
     expect(api.markVideoWatched).toHaveBeenCalledExactlyOnceWith(1, 3)
     expect(wrapper.get('.lesson-video-row').text()).toContain('New recording')
     expect(wrapper.get('.lesson-video-row button').text()).toBe('Mark as watched')
@@ -587,16 +588,14 @@ describe('StudentClassLessonPage', () => {
   })
 
   it.each([
-    { response: { status: 409, data: { message: 'This lesson is no longer available. Your progress is kept.' } } },
+    apiStatusError(409, 'This lesson is no longer available. Your progress is kept.'),
     new Error('lost response'),
   ])('says only that the lesson is unavailable when it was archived before its video was marked', async (reason) => {
     api.lesson
       .mockResolvedValueOnce(lesson({ video: externalVideo }))
       .mockResolvedValueOnce(lesson({ available: false, video: null }))
     api.markVideoWatched.mockRejectedValueOnce(reason)
-    const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    const wrapper = await requestVideoCompletion()
     expect(wrapper.get('.state-panel h2').text()).toBe('This lesson is no longer available')
     expect(wrapper.get('.state-panel').text()).toContain('It was archived. Your progress is kept.')
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
@@ -607,10 +606,8 @@ describe('StudentClassLessonPage', () => {
       .mockResolvedValueOnce(lesson({ video: externalVideo }))
       .mockResolvedValueOnce(lesson({ video: externalVideo, archived: true }))
     const message = 'This class is archived. You can still open its lessons and your results.'
-    api.markVideoWatched.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
-    const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    api.markVideoWatched.mockRejectedValueOnce(apiStatusError(409, message))
+    const wrapper = await requestVideoCompletion()
     expect(wrapper.get('[data-testid="toast"]').text()).toBe(message)
     expect(wrapper.text()).not.toContain('The lesson changed.')
   })
@@ -841,9 +838,7 @@ describe('StudentClassLessonPage', () => {
   })
 
   it('sends a learner who has not joined the class to the refused page, which offers the class', async () => {
-    api.lesson.mockRejectedValue({
-      response: { status: 409, data: { message: 'Join this class to open its lessons.' } },
-    })
+    api.lesson.mockRejectedValue(apiStatusError(409, 'Join this class to open its lessons.'))
     const { router } = await mountLesson()
 
     expect(router.currentRoute.value.name).toBe('unauthorized')
@@ -865,9 +860,7 @@ describe('StudentClassLessonPage', () => {
       .mockResolvedValueOnce(lesson({ video: externalVideo }))
       .mockResolvedValueOnce(lesson({ video: { ...externalVideo, watched: true } }))
     api.markVideoWatched.mockRejectedValueOnce({ response: { status: 400 } })
-    const { wrapper } = await mountLesson()
-    await wrapper.get('.lesson-video-row button').trigger('click')
-    await flushPromises()
+    const wrapper = await requestVideoCompletion()
     expect(wrapper.find('.data-notice').exists()).toBe(true)
     receiveProgressChange('study:watched')
     await flushPromises()

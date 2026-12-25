@@ -133,7 +133,7 @@ public class AiService {
     public PreparedChat prepareChat(SecurityUserDetails currentUser, AiChatRequest request) {
         User user = currentAccount.require(currentUser);
         String language = LanguageCodes.forRequest(request.languagePreference(), user.getPreferredLanguage());
-        String message = PersonalDataRedactor.redact(AiInputSanitizer.requireLong(request.message(), "Message is required."));
+        String message = PersonalDataRedactor.redact(AiInputSanitizer.requireMessage(request.message()));
         if (request.sessionId() == null) {
             return new PreparedChat(user, language, message, null, List.of());
         }
@@ -213,7 +213,7 @@ public class AiService {
             User user, String sessionId, String requestedTopic, String requestedLevel, String languagePreference,
             int questionCount, boolean draft) {
         String language = LanguageCodes.forRequest(languagePreference, user.getPreferredLanguage());
-        String topic = AiInputSanitizer.requireShort(requestedTopic, "Topic is required.");
+        String topic = AiInputSanitizer.requireTopic(requestedTopic);
         String prompt = "Generate a short beginner Mandarin quiz in JSON for a young adult learner. Topic: " + topic
                 + ". Level: " + level(requestedLevel)
                 + ". Number of questions: " + questionCount
@@ -299,7 +299,7 @@ public class AiService {
     public AiStoryGeneratorResponse storyGenerator(SecurityUserDetails currentUser, AiStoryGeneratorRequest request) {
         User user = currentAccount.require(currentUser);
         String language = LanguageCodes.forRequest(request.languagePreference(), user.getPreferredLanguage());
-        String topic = AiInputSanitizer.requireShort(request.topic(), "Topic is required.");
+        String topic = AiInputSanitizer.requireTopic(request.topic());
         String prompt = "Write a short beginner Mandarin story in JSON about an everyday young-adult situation in"
                 + " Malaysia. Topic: " + topic
                 + ". Level: " + DEFAULT_LEVEL

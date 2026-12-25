@@ -8,23 +8,16 @@
   box-sizing: border-box;
 }
 
+/* Keep the scrollbar gutter the colour of the page, focus task, drawer or dialog scrim beside it. */
 html {
   scrollbar-gutter: stable;
   scroll-padding-top: calc(var(--topbar-sticky-offset) + var(--space-4));
+  background-color: var(--surface-page);
 }
 
 html:has(.focus-main) {
   scroll-padding-top: calc(var(--focus-bar-top) + var(--control-height-md) + var(--space-3) + var(--space-4));
   scroll-padding-bottom: calc(var(--focus-footer-clearance, var(--focus-footer-height)) + var(--space-4));
-}
-
-/* The strip kept free for the scrollbar shows the root's background colour. It continues what lies beside it: the page,
-   the white sheet of a focus task or a drawer, or the page under a dialog's scrim. */
-html {
-  background-color: var(--surface-page);
-}
-
-html:has(.focus-main) {
   background-color: var(--surface-card);
 }
 

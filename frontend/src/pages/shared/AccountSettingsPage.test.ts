@@ -8,7 +8,7 @@ import type { UserRole } from '@/types/api'
 import { getAuthSessionVersion, setAccessToken } from '@/api/http'
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred, routerLinkStub } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred, routerLinkStub } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 
 const accountOpsApi = vi.hoisted(() => ({
@@ -84,6 +84,14 @@ async function submitPasswordChange(wrapper: Awaited<ReturnType<typeof mountPage
   await wrapper.get('#account-newPassword').setValue('NewPassword1!')
   await wrapper.get('#account-confirmPassword').setValue('NewPassword1!')
   await wrapper.get('#account-password-form').trigger('submit')
+}
+
+async function submitAccountDeletion() {
+  const wrapper = await mountPage()
+  await wrapper.get('[data-testid="account-delete"]').trigger('click')
+  await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
+  await wrapper.get('#account-delete-form').trigger('submit')
+  return wrapper
 }
 
 describe('AccountSettingsPage', () => {
@@ -422,7 +430,7 @@ describe('AccountSettingsPage', () => {
         .mockResolvedValueOnce(settings({ pendingEmail: 'new@example.com', pendingChangeId: 12 }))
       const request = action === 'resend' ? accountOpsApi.resendEmailChange : accountOpsApi.cancelEmailChange
       const message = 'The pending email change was replaced. Check the latest request.'
-      request.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+      request.mockRejectedValueOnce(apiStatusError(409, message))
       const wrapper = await mountPage()
       await wrapper.get('#account-name').setValue('Name draft')
       await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
@@ -486,12 +494,9 @@ describe('AccountSettingsPage', () => {
     async (action) => {
       accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'another@example.com' }))
       accountOpsApi.cancelEmailChange.mockResolvedValue(null)
-      accountOpsApi.resendEmailChange.mockRejectedValue({
-        response: {
-          status: 400,
-          data: { message: 'No email change is waiting for confirmation. Use Change email to start again.' },
-        },
-      })
+      accountOpsApi.resendEmailChange.mockRejectedValue(
+        apiStatusError(400, 'No email change is waiting for confirmation. Use Change email to start again.'),
+      )
       const wrapper = await mountPage(document.body)
       const button = wrapper.get<HTMLButtonElement>(`[data-testid="account-email-${action}"]`)
       button.element.focus()
@@ -504,9 +509,9 @@ describe('AccountSettingsPage', () => {
 
   it('says why a waiting email change could not be sent again, and keeps it', async () => {
     accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'amira.new@example.com' }))
-    accountOpsApi.resendEmailChange.mockRejectedValue({
-      response: { status: 429, data: { message: 'You are doing that too often. Please wait a moment and try again.' } },
-    })
+    accountOpsApi.resendEmailChange.mockRejectedValue(
+      apiStatusError(429, 'You are doing that too often. Please wait a moment and try again.'),
+    )
     const wrapper = await mountPage()
 
     await wrapper.get('[data-testid="account-email-resend"]').trigger('click')
@@ -546,10 +551,7 @@ describe('AccountSettingsPage', () => {
 
   it('lets the owner sign in to check an unconfirmed deletion without submitting it again', async () => {
     accountOpsApi.deleteAccount.mockRejectedValueOnce({ request: {} })
-    const wrapper = await mountPage()
-    await wrapper.get('[data-testid="account-delete"]').trigger('click')
-    await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
-    await wrapper.get('#account-delete-form').trigger('submit')
+    const wrapper = await submitAccountDeletion()
     await flushPromises()
 
     const dialog = wrapper.get('[data-testid="account-delete-dialog"]')
@@ -565,13 +567,8 @@ describe('AccountSettingsPage', () => {
   })
 
   it('keeps a refused deletion editable without suggesting the account may have been deleted', async () => {
-    accountOpsApi.deleteAccount.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Email mismatch.' } },
-    })
-    const wrapper = await mountPage()
-    await wrapper.get('[data-testid="account-delete"]').trigger('click')
-    await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
-    await wrapper.get('#account-delete-form').trigger('submit')
+    accountOpsApi.deleteAccount.mockRejectedValueOnce(apiStatusError(400, 'Email mismatch.'))
+    const wrapper = await submitAccountDeletion()
     await flushPromises()
 
     const dialog = wrapper.get('[data-testid="account-delete-dialog"]')
@@ -779,9 +776,7 @@ describe('AccountSettingsPage', () => {
   })
 
   it('says under Current password when it is wrong, and keeps the button off until it changes', async () => {
-    accountOpsApi.changePassword.mockRejectedValue({
-      response: { status: 400, data: { message: 'Current password is incorrect.' } },
-    })
+    accountOpsApi.changePassword.mockRejectedValue(apiStatusError(400, 'Current password is incorrect.'))
     const wrapper = await mountPage()
     const button = () => wrapper.get<HTMLButtonElement>('[data-testid="account-change-password"]').element
 
@@ -844,9 +839,9 @@ describe('AccountSettingsPage', () => {
   })
 
   it('says any other refusal of a password change for the whole form', async () => {
-    accountOpsApi.changePassword.mockRejectedValue({
-      response: { status: 400, data: { message: 'New password must be different from the current password.' } },
-    })
+    accountOpsApi.changePassword.mockRejectedValue(
+      apiStatusError(400, 'New password must be different from the current password.'),
+    )
     const wrapper = await mountPage()
 
     await submitPasswordChange(wrapper)
@@ -917,10 +912,7 @@ describe('AccountSettingsPage', () => {
   it('does not clear or redirect a newer session after an old account deletion', async () => {
     const deletion = deferred<void>()
     accountOpsApi.deleteAccount.mockReturnValueOnce(deletion.promise)
-    const wrapper = await mountPage()
-    await wrapper.get('[data-testid="account-delete"]').trigger('click')
-    await wrapper.get('#account-delete-confirm').setValue('amira.hassan@example.com')
-    await wrapper.get('#account-delete-form').trigger('submit')
+    await submitAccountDeletion()
     setAccessToken('another-session')
     deletion.resolve()
     await flushPromises()
@@ -948,14 +940,14 @@ describe('AccountSettingsPage', () => {
     let guard: NavigationGuard | undefined
     const guarded: Partial<Router> = {
       beforeEach: (added) => {
-        guard = added as NavigationGuard
+        guard = added
         return () => undefined
       },
     }
     currentRoute.value = { name: 'student-account', meta: {} }
     const wrapper = await mountPage(undefined, { [routerKey as symbol]: guarded })
     const leave = () =>
-      guard!.call(undefined, { name: 'student-home' } as never, { name: 'student-account', meta: {} } as never, vi.fn())
+      guard!({ name: 'student-home' } as never, { name: 'student-account', meta: {} } as never, vi.fn())
     const question = () => wrapper.find('[data-testid="confirm-dialog"]')
     expect(await leave()).toBeUndefined()
 
@@ -1098,9 +1090,7 @@ describe('AccountSettingsPage', () => {
 
   it('says what a lower goal earned even when the name could not be saved with it', async () => {
     const wrapper = await mountPage()
-    accountOpsApi.updateProfile.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Enter your name.' } },
-    })
+    accountOpsApi.updateProfile.mockRejectedValueOnce(apiStatusError(400, 'Enter your name.'))
     xpApi.setDailyGoal.mockResolvedValueOnce({
       dailyGoalXp: 10,
       bonusXp: 5,
@@ -1148,7 +1138,7 @@ describe('AccountSettingsPage', () => {
     async (field) => {
       const wrapper = await mountPage()
       const update = field === 'name' ? accountOpsApi.updateProfile : xpApi.setDailyGoal
-      update.mockRejectedValueOnce({ response: { status: 400, data: { message: 'Change refused.' } } })
+      update.mockRejectedValueOnce(apiStatusError(400, 'Change refused.'))
       if (field === 'name') await wrapper.get('#account-name').setValue('New name')
       else await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
       await wrapper.get('#account-profile-form').trigger('submit')

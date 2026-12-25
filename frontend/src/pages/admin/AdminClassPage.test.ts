@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminClassPage as ClassPage, AdminUnit } from '@/types/adminClasses'
 
@@ -86,6 +86,12 @@ function mountPage(path = '/admin/content/classes/5') {
 
 const confirmDialog = (wrapper: VueWrapper) => wrapper.get('[data-testid="confirm-dialog"]')
 
+async function confirmClassPublication(wrapper: VueWrapper): Promise<void> {
+  await wrapper.get('[data-testid="publish-class"]').trigger('click')
+  await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
+  await flushPromises()
+}
+
 describe('AdminClassPage', () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset())
@@ -151,20 +157,15 @@ describe('AdminClassPage', () => {
 
   it('keeps the publish dialog open with the reason when publishing is refused', async () => {
     api.classPage.mockResolvedValue(draft({ units: PUBLISHED_UNITS, canPublish: true }))
-    api.publish.mockRejectedValue({
-      response: {
-        status: 400,
-        data: {
-          message:
-            'To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.',
-        },
-      },
-    })
+    api.publish.mockRejectedValue(
+      apiStatusError(
+        400,
+        'To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.',
+      ),
+    )
     const { wrapper } = await mountPage()
 
-    await wrapper.get('[data-testid="publish-class"]').trigger('click')
-    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmClassPublication(wrapper)
 
     expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe(
       'To publish a class, give it 2 units with 4 to 6 published lessons in all, at least one in each unit.',
@@ -179,20 +180,13 @@ describe('AdminClassPage', () => {
       units: [{ ...PUBLISHED_UNITS[0]!, title }, PUBLISHED_UNITS[1]!],
       updatedAt,
     })
-    const refused = {
-      response: {
-        status: 409,
-        data: { message: 'This content has changed. Reload the page to review the latest version.' },
-      },
-    }
+    const refused = apiStatusError(409, 'This content has changed. Reload the page to review the latest version.')
     const explained = 'This class was changed in another tab or by another admin. You see the latest version now.'
     api.classPage.mockResolvedValueOnce(before).mockResolvedValueOnce(elsewhere('First Talks', 'version-2'))
     api.publish.mockRejectedValueOnce(refused)
     const { wrapper } = await mountPage()
 
-    await wrapper.get('[data-testid="publish-class"]').trigger('click')
-    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmClassPublication(wrapper)
     expect(wrapper.find('[data-testid="publish-class-dialog"]').exists()).toBe(false)
     expect(wrapper.get('.data-notice').text()).toContain(explained)
     expect(wrapper.text()).toContain('First Talks')
@@ -212,9 +206,7 @@ describe('AdminClassPage', () => {
     }
 
     api.publish.mockResolvedValueOnce(classPage(5, { title: 'Hawker Food Mandarin' }))
-    await wrapper.get('[data-testid="publish-class"]').trigger('click')
-    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmClassPublication(wrapper)
     expect(api.publish).toHaveBeenLastCalledWith(5, 'version-4')
     expect(wrapper.get('.page-header').text()).toContain('Published')
   })
@@ -226,9 +218,7 @@ describe('AdminClassPage', () => {
 
     // Dirty empty title fails validation inside the publish dialog without calling either API.
     await wrapper.get('[data-testid="class-title"]').setValue('   ')
-    await wrapper.get('[data-testid="publish-class"]').trigger('click')
-    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmClassPublication(wrapper)
     expect(api.saveDetails).not.toHaveBeenCalled()
     expect(api.publish).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe('Add a class title.')
@@ -307,9 +297,7 @@ describe('AdminClassPage', () => {
     api.publish.mockRejectedValue(new Error('offline'))
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
     if (step !== 'publish') await wrapper.get('[data-testid="class-title"]').setValue(step === 'empty' ? '' : 'New')
-    await wrapper.get('[data-testid="publish-class"]').trigger('click')
-    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
-    await flushPromises()
+    await confirmClassPublication(wrapper)
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
     expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe(message)
@@ -761,7 +749,7 @@ describe('AdminClassPage', () => {
   })
 
   it('offers a retry and the way back to Classes when the class cannot be loaded', async () => {
-    api.classPage.mockRejectedValueOnce({ response: { status: 404, data: { message: 'Class not found.' } } })
+    api.classPage.mockRejectedValueOnce(apiStatusError(404, 'Class not found.'))
     const { wrapper } = await mountPage()
 
     expect(wrapper.text()).toContain('This class could not be loaded')

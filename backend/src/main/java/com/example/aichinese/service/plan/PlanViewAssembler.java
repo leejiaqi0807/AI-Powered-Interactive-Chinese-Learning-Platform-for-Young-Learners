@@ -145,7 +145,7 @@ class PlanViewAssembler {
                 steps,
                 PlanCodec.lines(plan.getOutcomes()),
                 milestone(plan, steps, live.today()),
-                thisWeek(student, plan, live, goal.focus(), steps),
+                thisWeek(student, plan, live, goal.focus()),
                 // Lessons as the path counts them: a bonus chest or a passed checkpoint is not a lesson.
                 new PlanResponses.Kept(
                         (int) completionRepository.countByStudentIdAndLessonKinds(
@@ -526,7 +526,7 @@ class PlanViewAssembler {
     // This week
 
     private List<PlanResponses.WeekTask> thisWeek(
-            StudentProfile student, LearningPlan plan, Live live, List<PlanFocus> focus, List<PlanResponses.Step> steps) {
+            StudentProfile student, LearningPlan plan, Live live, List<PlanFocus> focus) {
         LocalDateTime since = clock.startOf(weekStart(plan, live.today()));
         List<PlanResponses.WeekTask> tasks = new ArrayList<>();
         // Lessons and reviews, as the plan's progress counts them: an opened bonus chest or a passed checkpoint is

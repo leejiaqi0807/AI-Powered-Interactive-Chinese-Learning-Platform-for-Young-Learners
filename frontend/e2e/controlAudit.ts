@@ -4,9 +4,9 @@ import type { Plugin } from 'vite'
 // A repeated row or option shares one source location. Never include entered text or bound IDs.
 const controls = new Set(['a', 'button', 'canvas', 'form', 'input', 'RouterLink', 'select', 'summary', 'textarea'])
 
-export function controlLocations(code: string) {
+function controlLocations(code: string) {
   const ast = parse(code).descriptor.template?.ast
-  const locations: { line: number; column: number; offset: number; tag: string }[] = []
+  const locations: { line: number; column: number; offset: number }[] = []
   if (!ast) return locations
   function visit(children: NonNullable<typeof ast>['children']) {
     for (const node of children) {
@@ -19,7 +19,7 @@ export function controlLocations(code: string) {
         (tag === 'component' && /RouterLink|'button'/.test(opening)) ||
         (node.tagType === 0 && /@(click|drop|dragstart|pointerdown)\b/.test(opening))
       ) {
-        locations.push({ line: start.line, column: start.column, offset: start.offset + 1 + tag.length, tag })
+        locations.push({ line: start.line, column: start.column, offset: start.offset + 1 + tag.length })
       }
       visit(node.children)
     }

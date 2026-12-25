@@ -202,7 +202,7 @@ export interface QuestionAnswer {
 }
 
 /** Today's review XP of a lesson finished before today: paid by this run, still to earn, or used up by other lessons. */
-export interface LessonReview {
+interface LessonReview {
   readonly outcome: 'EARNED' | 'OPEN' | 'LIMIT_REACHED'
   readonly xp: number
   readonly dailyLimit: number

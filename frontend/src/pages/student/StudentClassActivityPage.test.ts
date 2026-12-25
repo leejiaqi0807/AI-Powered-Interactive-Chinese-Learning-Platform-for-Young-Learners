@@ -7,7 +7,7 @@ import ClassTracing from '@/components/classes/ClassTracing.vue'
 import { onDataChange } from '@/composables/useProgressRefresh'
 import { i18n } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { ActivityOutcome, ActivityPlay } from '@/types/classes'
@@ -264,7 +264,7 @@ describe('StudentClassActivityPage', () => {
     ],
     [404, 'Activity was not found.', 'Open lesson', '/student/classes/1/lessons/1'],
   ])('leads out of an activity that was withdrawn meanwhile (%i: %s)', async (status, message, label, href) => {
-    const refused = { response: { status, data: { message } } }
+    const refused = apiStatusError(status, message)
     function expectWayOut(wrapper: Awaited<ReturnType<typeof mountActivity>>['wrapper']) {
       const panel = wrapper.get('.state-panel')
       expect(panel.text()).toContain(message.slice(0, message.indexOf('.')))
@@ -284,9 +284,7 @@ describe('StudentClassActivityPage', () => {
   })
 
   it('reloads the new cards after publication without marking the old exercise done', async () => {
-    api.completeActivity.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'This activity changed. Reload it to start again.' } },
-    })
+    api.completeActivity.mockRejectedValueOnce(apiStatusError(409, 'This activity changed. Reload it to start again.'))
     const { wrapper } = await mountActivity()
     await reviewEveryCard(wrapper)
     expect(wrapper.find('[data-testid="activity-done"]').exists()).toBe(false)
@@ -380,9 +378,7 @@ describe('StudentClassActivityPage', () => {
   })
 
   it('redirects to unauthorized with the activity deep link when the class has not been joined (409)', async () => {
-    api.activity.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'Join this class to open its lessons.' } },
-    })
+    api.activity.mockRejectedValueOnce(apiStatusError(409, 'Join this class to open its lessons.'))
     const { router } = await mountActivity()
 
     expect(router.currentRoute.value.name).toBe('unauthorized')
@@ -390,12 +386,9 @@ describe('StudentClassActivityPage', () => {
   })
 
   it('shows the archived conflict message without a Retry button when an archived class rejects the activity (409)', async () => {
-    api.activity.mockRejectedValueOnce({
-      response: {
-        status: 409,
-        data: { message: 'This class is archived. You can still open its lessons and your results.' },
-      },
-    })
+    api.activity.mockRejectedValueOnce(
+      apiStatusError(409, 'This class is archived. You can still open its lessons and your results.'),
+    )
     const { wrapper, router } = await mountActivity()
 
     expect(router.currentRoute.value.name).toBe('student-class-activity')

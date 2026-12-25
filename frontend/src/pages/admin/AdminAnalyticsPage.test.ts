@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminAnalyticsResponse } from '@/types/ops'
 
@@ -93,7 +93,7 @@ describe('AdminAnalyticsPage', () => {
 
   it('says so when another period cannot be loaded, and keeps the control on the numbers shown', async () => {
     const { wrapper } = await mountAtRoute(AdminAnalyticsPage, '/admin/analytics')
-    overview.analytics.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Server error' } } })
+    overview.analytics.mockRejectedValueOnce(apiStatusError(500, 'Server error'))
 
     await wrapper.get('[data-testid="admin-insights-period-30"]').trigger('click')
     await flushPromises()
@@ -212,7 +212,7 @@ describe('AdminAnalyticsPage', () => {
   })
 
   it('cannot export before the numbers are loaded and offers a retry', async () => {
-    overview.analytics.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Server error' } } })
+    overview.analytics.mockRejectedValueOnce(apiStatusError(500, 'Server error'))
     const { wrapper } = await mountAtRoute(AdminAnalyticsPage, '/admin/analytics')
 
     expect(wrapper.text()).toContain('Analytics could not be loaded')

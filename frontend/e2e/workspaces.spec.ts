@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process'
-
 import { NEW_STUDENT_PASSWORD } from './accounts'
+import { fixtureSql } from './localDatabase'
 import { CONNECTION_RESET, expect, registerStudent, signIn, signOut, test } from './support'
 
 // Dual-role users exist in the data model but there is no public role-grant endpoint. This fixture is
@@ -15,29 +14,9 @@ test('an account with both roles can reach either workspace from Account without
   await expect(page.getByTestId('account-delete')).toBeVisible()
   await expect(link).toHaveCount(0)
   await signOut(page, account)
-  const { DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD } = process.env
-  if (!['localhost', '127.0.0.1'].includes(DB_HOST ?? 'localhost') || !DB_USERNAME || !DB_PASSWORD) {
-    throw new Error('The dual-role fixture requires local disposable database credentials')
-  }
   if (!/^e2e\.workspaces\.\d+@example\.test$/.test(email)) throw new Error('Unexpected fixture address')
-  function fixture(sql: string) {
-    execFileSync(
-      'mysql',
-      [
-        '--no-defaults',
-        '--host=127.0.0.1',
-        '--port=' + (DB_PORT ?? '3307'),
-        '--user=' + DB_USERNAME,
-        'ai_chinese_learning_e2e',
-      ],
-      {
-        env: { ...process.env, MYSQL_PWD: DB_PASSWORD },
-        input: sql,
-      },
-    )
-  }
   try {
-    fixture(
+    fixtureSql(
       `INSERT INTO user_roles (user_id,role_id) SELECT u.id,r.id FROM users u CROSS JOIN roles r WHERE u.email='${email}' AND r.name='ADMIN';`,
     )
     await signIn(page, account)
@@ -66,7 +45,7 @@ test('an account with both roles can reach either workspace from Account without
     }
     await signOut(page, account)
   } finally {
-    fixture(
+    fixtureSql(
       `DELETE ur FROM user_roles ur JOIN users u ON u.id=ur.user_id JOIN roles r ON r.id=ur.role_id WHERE u.email='${email}' AND r.name='ADMIN';`,
     )
   }

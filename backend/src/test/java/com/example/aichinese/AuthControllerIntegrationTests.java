@@ -740,13 +740,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     void passwordResetLiftsTheSignInPauseOfTheDeviceThatReset() throws Exception {
         String email = uniqueEmail("reset-lockout");
         api.registerStudentAccount(email);
-        String clientIp = nextClientIp();
-        for (int attempt = 0; attempt < 5; attempt++) {
-            mockMvc.perform(api.loginRequest(email, WRONG_PASSWORD).with(fromRemoteAddress(clientIp)))
-                    .andExpect(status().isUnauthorized());
-        }
-        mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
-                .andExpect(status().isTooManyRequests());
+        String clientIp = lockOutDevice(email);
 
         String rawResetToken = issueResetToken(email, clientIp);
         mockMvc.perform(resetPassword(rawResetToken, NEW_PASSWORD).with(fromRemoteAddress(clientIp)))
@@ -761,13 +755,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     @Test
     void registeringLiftsTheSignInPauseOfTheDeviceThatRegistered() throws Exception {
         String email = uniqueEmail("register-lockout");
-        String clientIp = nextClientIp();
-        for (int attempt = 0; attempt < 5; attempt++) {
-            mockMvc.perform(api.loginRequest(email, WRONG_PASSWORD).with(fromRemoteAddress(clientIp)))
-                    .andExpect(status().isUnauthorized());
-        }
-        mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
-                .andExpect(status().isTooManyRequests());
+        String clientIp = lockOutDevice(email);
 
         mockMvc.perform(api.jsonPost("/api/v1/auth/register/student", null, Map.of("fullName", "Late Learner",
                         "email", email, "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD))
@@ -863,6 +851,17 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .filter(cookie -> cookie.contains("; Path=" + REFRESH_PATH + ";"))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("Missing refresh cookie for path " + REFRESH_PATH));
+    }
+
+    private String lockOutDevice(String email) throws Exception {
+        String clientIp = nextClientIp();
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(api.loginRequest(email, WRONG_PASSWORD).with(fromRemoteAddress(clientIp)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
+                .andExpect(status().isTooManyRequests());
+        return clientIp;
     }
 
     private String issueResetToken(String email) throws Exception {

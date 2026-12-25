@@ -5,7 +5,7 @@ import { reactive } from 'vue'
 import type { UserRole } from '@/types/api'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 
 const mocks = vi.hoisted(() => ({
   confirmEmail: vi.fn(),
@@ -137,9 +137,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     mocks.route.query = { token: 'used-token' }
     authStore.activeRole = 'ADMIN'
     authStore.isAuthenticated = true
-    mocks.confirmEmail.mockRejectedValue({
-      response: { status: 400, data: { message: 'This link was already used.' } },
-    })
+    mocks.confirmEmail.mockRejectedValue(apiStatusError(400, 'This link was already used.'))
 
     const wrapper = await mountPage()
 
@@ -217,9 +215,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
 
   it('sends a signed-out student whose sign-up link failed to sign in', async () => {
     mocks.route.query = { token: 'old-token', kind: 'signup' }
-    mocks.confirmSignup.mockRejectedValue({
-      response: { status: 400, data: { message: 'This confirmation link has expired.' } },
-    })
+    mocks.confirmSignup.mockRejectedValue(apiStatusError(400, 'This confirmation link has expired.'))
 
     const wrapper = await mountPage()
 
@@ -239,20 +235,17 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
       authStore.currentUser = { email: 'mei@example.com' }
       authStore.activeRole = 'STUDENT'
       authStore.isAuthenticated = true
-      mocks.confirmSignup.mockRejectedValue({
-        response: { status: 400, data: { message: 'This confirmation link is invalid or has already been used.' } },
-      })
+      mocks.confirmSignup.mockRejectedValue(
+        apiStatusError(400, 'This confirmation link is invalid or has already been used.'),
+      )
     })
 
     it('sends a new link from this page, since Home comes only after the plan setup', async () => {
       const sent = { email: 'mei@example.com', confirmed: false, deliveryAvailable: true, linkOpen: true }
       mocks.resend
-        .mockRejectedValueOnce({
-          response: {
-            status: 429,
-            data: { message: 'We just sent a link. Please wait a minute before asking for another one.' },
-          },
-        })
+        .mockRejectedValueOnce(
+          apiStatusError(429, 'We just sent a link. Please wait a minute before asking for another one.'),
+        )
         .mockResolvedValueOnce(sent)
       const wrapper = await mountPage()
       expect(wrapper.text()).toContain(
@@ -273,9 +266,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     })
 
     it('says so when that address turns out to be confirmed already', async () => {
-      mocks.resend.mockRejectedValue({
-        response: { status: 400, data: { message: 'Your email address is already confirmed.' } },
-      })
+      mocks.resend.mockRejectedValue(apiStatusError(400, 'Your email address is already confirmed.'))
       const wrapper = await mountPage()
 
       await wrapper.get(SEND).trigger('click')
@@ -287,7 +278,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     })
 
     it('keeps the answer to the account that asked', async () => {
-      const answer = deferred<unknown>()
+      const answer = deferred()
       mocks.resend.mockReturnValueOnce(answer.promise)
       onTestFinished(() => setAccessToken(null))
       const wrapper = await mountPage()
@@ -377,7 +368,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     mocks.route.query = { token: 'old-token', kind: 'signup' }
     authStore.isAuthenticated = true
     authStore.activeRole = 'ADMIN'
-    mocks.confirmSignup.mockRejectedValue({ response: { status: 400, data: { message: 'Link expired.' } } })
+    mocks.confirmSignup.mockRejectedValue(apiStatusError(400, 'Link expired.'))
 
     const wrapper = await mountPage()
 

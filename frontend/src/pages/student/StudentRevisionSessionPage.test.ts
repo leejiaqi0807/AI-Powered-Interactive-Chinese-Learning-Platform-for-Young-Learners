@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { hintApi as learnHintApi } from '@/api/learn'
 import { setAccessToken } from '@/api/http'
 import { mountAtRoute } from '@/test/routes'
-import { checkChoice, deferred } from '@/test/helpers'
+import { apiStatusError, checkChoice, deferred } from '@/test/helpers'
 import { answerCheck, hintSettings, hintStep, lessonPlay, xpResult } from '@/test/learnFixtures'
 import type { RevisionSession, RevisionResult } from '@/types/learn'
 
@@ -448,9 +448,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
 
   it('offers to reload a changed mistake immediately when asking for a hint', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
-    api.hint.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'This item changed. Reload Revision to continue.' } },
-    })
+    api.hint.mockRejectedValueOnce(apiStatusError(409, 'This item changed. Reload Revision to continue.'))
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="hint-show"]').trigger('click')
     await flushPromises()
@@ -529,9 +527,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
   })
 
   it.each([404, 409])('offers Reload Revision when a concurrent change returns %i', async (status) => {
-    api.check.mockRejectedValueOnce({
-      response: { status, data: { message: 'This item is no longer on your Revision list.' } },
-    })
+    api.check.mockRejectedValueOnce(apiStatusError(status, 'This item is no longer on your Revision list.'))
     const wrapper = await mountPage()
     await checkChoice(wrapper, 0)
 

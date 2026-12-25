@@ -69,8 +69,13 @@ public class PlanAdvisor {
         try {
             var result = gateway.execute(AiGateway.AiCall.json(
                     user, sessionId, AiFeatureKey.LEARNING_PLAN, language, prompt,
-                    json -> json.get("steps") instanceof List<?> && AiJson.hasText(json, "summary")
-                            ? parse(json, candidates) : null));
+                    json -> {
+                        if (!(json.get("steps") instanceof List<?>)) {
+                            return null;
+                        }
+                        var draft = parse(json, candidates);
+                        return draft.summary() == null ? null : draft;
+                    }));
             return Optional.ofNullable(result.value());
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode().value() == TOO_MANY_REQUESTS.value()) {
@@ -208,7 +213,7 @@ public class PlanAdvisor {
         // By the step an id names, not its spelling: "U12" and "u012" are the same unit.
         List<PlanComposer.DraftStep> steps = new ArrayList<>();
         for (Map<?, ?> item : AiJson.objects(json, "steps", MAX_STEPS, item -> item)) {
-            String id = TextUtils.trimToNull(AiJson.text(item, "id"));
+            String id = AiJson.text(item, "id");
             PlanStepKind kind = id == null ? null : switch (Character.toUpperCase(id.charAt(0))) {
                 case 'U' -> PlanStepKind.LEARN_UNIT;
                 case 'C' -> PlanStepKind.CLASS;

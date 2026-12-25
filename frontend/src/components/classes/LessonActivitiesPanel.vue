@@ -73,7 +73,7 @@ import { ACTIVITY_ICONS } from '@/utils/classes'
 import { activityContent } from '@/utils/lessonEditor'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
-import { LessonOvertakenError, sendLessonChange } from './lessonChanges'
+import { LessonOvertakenError, sendLessonChange, trackDrawerChanges } from './lessonChanges'
 import LessonActivityDrawer from './LessonActivityDrawer.vue'
 import { useLessonPanelGuard } from './useLessonPanelGuard'
 
@@ -115,41 +115,31 @@ const guardPanel = useLessonPanelGuard({
   saving: busy,
   onSaving: (saving) => emit('saving', saving),
   onReset: () => {
-    readAgain = false
+    changes.reset()
     drawer.value = null
     failure.value = null
     busy.value = false
   },
 })
 
-/** Contents of the open slot sent without an answer: a lesson that holds one was saved from here, not elsewhere. */
-const unconfirmed = new Set<string>()
-let unconfirmedType: ClassActivityType | undefined
-/** What was sent without an answer may be stored all the same: the slots show it once the lesson is read again. */
-let readAgain = false
+const changes = trackDrawerChanges({
+  editor: () => props.editor,
+  guardPanel,
+  canRefresh: () => !busy.value && !drawer.value,
+  update: (latest) => emit('updated', latest),
+})
 
 function open(type: ClassActivityType, activity: EditorActivity | null): void {
   if (!props.editor.editable || busy.value) return
   creation.reset()
-  // Until then, the same slot opened again still goes on from what was sent for it.
-  if (!readAgain || type !== unconfirmedType) unconfirmed.clear()
-  unconfirmedType = type
+  changes.open(type)
   drawer.value = { type, activity }
   failure.value = null
 }
 
-async function closeDrawer(): Promise<void> {
+function closeDrawer(): Promise<void> {
   drawer.value = null
-  readAgain ||= unconfirmed.size > 0
-  if (!readAgain) return
-  const shown = props.editor
-  const { isCurrent } = guardPanel()
-  const latest = await lessonEditorApi.get(shown.lessonId).catch(() => null)
-  // An activity opened meanwhile is saved against the version it was opened from, or it would undo a change made
-  // elsewhere unseen. The lesson is then read again when that one closes.
-  if (!latest || !isCurrent() || busy.value || drawer.value || props.editor !== shown) return
-  readAgain = false
-  emit('updated', latest)
+  return changes.refreshOnClose()
 }
 
 async function save(payload: ActivityPayload): Promise<void> {
@@ -176,17 +166,17 @@ async function save(payload: ActivityPayload): Promise<void> {
         // The slot still holds what the drawer was opened with (this activity, or none), or what it has sent since.
         stillApplies: (latest) =>
           latest.editable &&
-          (slotContent(latest) === activityContent(activity) || unconfirmed.has(slotContent(latest))),
+          (slotContent(latest) === activityContent(activity) || changes.unconfirmed.has(slotContent(latest))),
       },
       isCurrent,
     )
     if (!isCurrent()) return
     emit('updated', next)
     emit('notice', t('lessonEditor.activities.saved'))
-    readAgain = false
+    changes.reset()
     drawer.value = null
   } catch (reason) {
-    if (isWriteOutcomeUnknown(reason)) unconfirmed.add(activityContent(payload))
+    if (isWriteOutcomeUnknown(reason)) changes.unconfirmed.add(activityContent(payload))
     if (isCurrent()) failure.value = { reason }
   } finally {
     if (!signal.aborted) busy.value = false

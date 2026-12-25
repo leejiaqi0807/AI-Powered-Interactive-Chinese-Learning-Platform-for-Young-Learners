@@ -366,6 +366,13 @@ describe('SystemStatusPage maintenance', () => {
   const RETRY = '[data-testid="system-retry"]'
   const STILL_DOWN = '[data-testid="system-still-down"]'
 
+  async function retryMaintenanceCheck() {
+    const wrapper = mountPage('maintenance')
+    await wrapper.get(RETRY).trigger('click')
+    await flushPromises()
+    return wrapper
+  }
+
   it('explains the connection failure and offers one retry', () => {
     const wrapper = mountPage('maintenance')
 
@@ -389,10 +396,7 @@ describe('SystemStatusPage maintenance', () => {
     auth.isAuthenticated = role !== null
     auth.roles = role ? [role] : []
     health.mockResolvedValue({ status: 'UP', ai: 'UNAVAILABLE' })
-    const wrapper = mountPage('maintenance')
-
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    const wrapper = await retryMaintenanceCheck()
 
     expect(health).toHaveBeenCalledOnce()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(home)
@@ -443,9 +447,7 @@ describe('SystemStatusPage maintenance', () => {
   it('keeps the return address for sign-in after a retry confirms the session ended', async () => {
     route.query = { redirect: '/student/progress/plan' }
     health.mockResolvedValue({ status: 'UP' })
-    const wrapper = mountPage('maintenance')
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retryMaintenanceCheck()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith({ path: '/auth', query: route.query })
   })
 
@@ -454,10 +456,7 @@ describe('SystemStatusPage maintenance', () => {
     auth.restoreSession.mockImplementation(async () => {
       signInAs('STUDENT')
     })
-    const wrapper = mountPage('maintenance')
-
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    await retryMaintenanceCheck()
 
     expect(auth.restoreSession).toHaveBeenCalledOnce()
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/student/home')
@@ -468,10 +467,7 @@ describe('SystemStatusPage maintenance', () => {
     ['answers DOWN', () => Promise.resolve({ status: 'DOWN', ai: 'AVAILABLE' })],
   ])('stays and says it is still unavailable when the health check %s', async (_case, answer) => {
     health.mockImplementation(answer)
-    const wrapper = mountPage('maintenance')
-
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    const wrapper = await retryMaintenanceCheck()
 
     expect(router.replace).not.toHaveBeenCalled()
     expect(wrapper.get(STILL_DOWN).text()).toBe('Still unavailable. Try again in a few minutes.')
@@ -556,9 +552,7 @@ describe('SystemStatusPage maintenance', () => {
   it('keeps the retry available when a guard blocks the return after recovery', async () => {
     health.mockResolvedValue({ status: 'UP' })
     router.replace.mockResolvedValueOnce({ type: 4 })
-    const wrapper = mountPage('maintenance')
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    const wrapper = await retryMaintenanceCheck()
     expect(wrapper.get(STILL_DOWN).text()).toContain('Try again')
     expect(wrapper.get(RETRY).attributes('disabled')).toBeUndefined()
   })
@@ -568,10 +562,7 @@ describe('SystemStatusPage maintenance', () => {
     auth.isAuthenticated = true
     auth.roles = ['STUDENT']
     router.replace.mockRejectedValueOnce(new Error('Failed to fetch dynamically imported module'))
-    const wrapper = mountPage('maintenance')
-
-    await wrapper.get(RETRY).trigger('click')
-    await flushPromises()
+    const wrapper = await retryMaintenanceCheck()
 
     expect(wrapper.get(STILL_DOWN).text()).toBe('Still unavailable. Try again in a few minutes.')
     expect(wrapper.get(RETRY).attributes('disabled')).toBeUndefined()

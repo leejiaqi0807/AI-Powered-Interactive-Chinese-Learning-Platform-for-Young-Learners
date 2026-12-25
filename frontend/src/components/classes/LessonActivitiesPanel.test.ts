@@ -16,6 +16,18 @@ function mountPanel(editor: LessonEditor) {
   return mount(LessonActivitiesPanel, { props: { editor }, global: { stubs: { teleport: true } } })
 }
 
+async function startActivitySave() {
+  const pending = deferred<LessonEditor>()
+  api.addActivity.mockReturnValueOnce(pending.promise)
+  const wrapper = mountPanel(draftLesson({ lessonId: 21 }))
+
+  await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
+  await wrapper.get('[data-testid="activity-title"]').setValue('Old Lesson Cards')
+  await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
+  expect(wrapper.emitted('saving')).toEqual([[true]])
+  return { wrapper, pending }
+}
+
 /** Each slot as "number title meta button". */
 const slotTexts = (wrapper: ReturnType<typeof mountPanel>) =>
   wrapper
@@ -263,14 +275,7 @@ describe('LessonActivitiesPanel', () => {
   })
 
   it('ignores an in-flight activity save that settles after a lesson change', async () => {
-    const pending = deferred<LessonEditor>()
-    api.addActivity.mockReturnValueOnce(pending.promise)
-    const wrapper = mountPanel(draftLesson({ lessonId: 21 }))
-
-    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
-    await wrapper.get('[data-testid="activity-title"]').setValue('Old Lesson Cards')
-    await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-    expect(wrapper.emitted('saving')).toEqual([[true]])
+    const { wrapper, pending } = await startActivitySave()
 
     await wrapper.setProps({ editor: draftLesson({ lessonId: 99 }) })
     expect(wrapper.find('[data-testid="activity-drawer"]').exists()).toBe(false)
@@ -283,14 +288,7 @@ describe('LessonActivitiesPanel', () => {
   })
 
   it('releases saving state and ignores late resolution if unmounted mid-save', async () => {
-    const pending = deferred<LessonEditor>()
-    api.addActivity.mockReturnValueOnce(pending.promise)
-    const wrapper = mountPanel(draftLesson({ lessonId: 21 }))
-
-    await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
-    await wrapper.get('[data-testid="activity-title"]').setValue('Old Lesson Cards')
-    await wrapper.get('[data-testid="activity-drawer"] form').trigger('submit')
-    expect(wrapper.emitted('saving')).toEqual([[true]])
+    const { wrapper, pending } = await startActivitySave()
 
     wrapper.unmount()
     expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])

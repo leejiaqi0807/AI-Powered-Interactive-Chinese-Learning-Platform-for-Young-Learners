@@ -97,7 +97,7 @@ describe('AdminHintRules', () => {
 
   it('holds an unsaved rule after a conflict and loads the saved rules on request', async () => {
     const latest = POLICY.map((level) => (level.tier === 'HSK1' ? { ...level, delaySeconds: 30 } : level))
-    const loading = deferred<unknown>()
+    const loading = deferred()
     adminAiApi.hintPolicy
       .mockResolvedValueOnce({ levels: POLICY, revision: 'old' })
       .mockReturnValueOnce(loading.promise)

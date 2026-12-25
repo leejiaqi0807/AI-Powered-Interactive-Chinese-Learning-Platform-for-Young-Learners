@@ -11,6 +11,7 @@ import { resolveNavigation } from '@/router/guard'
 import { sessionExpiredRedirect } from '@/router/redirects'
 import { useAuthStore } from '@/stores/auth'
 import { deferred } from '@/test/helpers'
+import { publicTestPages } from '@/test/routes'
 import type { CurrentUserResponse } from '@/types/api'
 import { storageKeys } from '@/utils/storage'
 
@@ -41,10 +42,8 @@ async function openTab(path: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/', component: VisitorPage },
-      { path: '/classes/:classId', name: 'class-detail', component: VisitorPage },
+      { path: '/', children: publicTestPages((page) => (page.name === 'auth' ? AuthPage : VisitorPage)) },
       { path: '/unauthorized', name: 'unauthorized', component: VisitorPage },
-      { path: '/auth', name: 'auth', component: AuthPage },
       { path: '/student/:page(.*)', meta: { roles: ['STUDENT'] }, component: LearnerPage },
     ],
   })

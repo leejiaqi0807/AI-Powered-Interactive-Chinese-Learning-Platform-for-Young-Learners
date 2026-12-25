@@ -24,6 +24,9 @@ public final class SensitiveDataRedactor {
     private static final String ESCAPED_QUOTED_BODY =
             "(?:\\\\\\\\\\\\\\\\|\\\\\\\\\\\\\"|\\\\(?!\")|[^\\\\])*+(?:\\\\\"|\\\\?\\z)";
     private static final String ESCAPED_QUOTED_VALUE = "\\\\\"" + ESCAPED_QUOTED_BODY;
+    /** Group 2 holds the opening quote. The possessive body prevents backtracking on unclosed values. */
+    private static final String QUOTED_BODY = "(?:\\\\[\\s\\S]|(?!\\2)[^\\\\])*+(?:\\2|\\\\?\\z)";
+    private static final String QUOTED_VALUE = "([\"'])" + QUOTED_BODY;
     private static final String SENSITIVE_KEYS =
             "(?:raw[-_ ]?)?(?:(?:access|refresh|id|reset|csrf|session|invite|run|confirm(?:ation)?)[-_ ]?)?"
                     + "(?:token|jwt)(?:[-_ ]?hash)?"
@@ -38,13 +41,13 @@ public final class SensitiveDataRedactor {
             SENSITIVE_KEYS + "|" + SENSITIVE_LINK_KEYS + "|authorization|(?:set[-_ ]?)?cookie";
     private static final Pattern AUTHORIZATION_HEADER_PATTERN = Pattern.compile(
             "(?i)(\\bauthorization\\s*(?:[:=])\\s*)(?:" + ESCAPED_QUOTED_VALUE
-                    + "|" + quotedValue(2)
+                    + "|" + QUOTED_VALUE
                     + "|\\[[^\\r\\n\\]]*\\]"
                     + "|(?:digest|aws4-hmac-sha256|tc3-hmac-sha256)\\s+[^\\r\\n]+"
                     + "|(?:(?:bearer|basic|token|apikey|api[-_]?key|negotiate)\\s+)?\\S+)");
     private static final Pattern COOKIE_HEADER_PATTERN = Pattern.compile(
             "(?i)(\\b(?:set[-_ ]?)?cookie\\s*(?:[:=])\\s*)(?:" + ESCAPED_QUOTED_VALUE + "[^\\r\\n]*"
-                    + "|" + quotedValue(2) + "[^\\r\\n]*|[^\\r\\n]+)");
+                    + "|" + QUOTED_VALUE + "[^\\r\\n]*|[^\\r\\n]+)");
     /** "Bearer &lt;token&gt;"; the words "bearer token(s)" in a sentence are not a credential. */
     private static final Pattern BEARER_TOKEN_PATTERN = Pattern.compile("(?i)\\bbearer\\s+(?!tokens?\\b)[^\\s,;\\]]+");
     /**
@@ -52,7 +55,7 @@ public final class SensitiveDataRedactor {
      * inside double-quoted values (e.g. {@code "don't-leak"}) cannot terminate redaction early.
      */
     private static final Pattern JSON_SENSITIVE_VALUE_PATTERN = Pattern.compile(
-            "(?i)([\"'](?:" + JSON_SENSITIVE_KEYS + ")[\"']\\s*:\\s*([\"']))" + quotedBody(2));
+            "(?i)([\"'](?:" + JSON_SENSITIVE_KEYS + ")[\"']\\s*:\\s*([\"']))" + QUOTED_BODY);
     private static final Pattern JSON_SENSITIVE_NUMERIC_PATTERN = Pattern.compile(
             "(?i)([\"'](?:" + JSON_SENSITIVE_KEYS + ")[\"']\\s*:\\s*)-?\\d+(?:\\.\\d+)?");
     /**
@@ -62,21 +65,12 @@ public final class SensitiveDataRedactor {
             "(?i)(\\\\\"(?:" + JSON_SENSITIVE_KEYS + ")\\\\\"\\s*:\\s*\\\\\")" + ESCAPED_QUOTED_BODY);
     private static final Pattern RESET_LINK_ASSIGNMENT_PATTERN = Pattern.compile(
             "(?i)\\b(" + SENSITIVE_LINK_KEYS + ")\\b\\s*(?:[:=])\\s*(?:" + ESCAPED_QUOTED_VALUE
-                    + "|" + quotedValue(2) + "|\\S+)");
+                    + "|" + QUOTED_VALUE + "|\\S+)");
     private static final Pattern SENSITIVE_ASSIGNMENT_PATTERN = Pattern.compile(
             "(?i)\\b(" + SENSITIVE_KEYS + ")\\b\\s*(?:[:=])\\s*(?:" + ESCAPED_QUOTED_VALUE
-                    + "|" + quotedValue(2) + "|[^\\s\"',;&}]+)");
+                    + "|" + QUOTED_VALUE + "|[^\\s\"',;&}]+)");
 
     private SensitiveDataRedactor() {
-    }
-
-    /** Opening quote capture + disjoint, possessive body so unclosed quotes with backslashes cannot backtrack exponentially. */
-    private static String quotedValue(int quoteGroup) {
-        return "([\"'])" + quotedBody(quoteGroup);
-    }
-
-    private static String quotedBody(int quoteGroup) {
-        return "(?:\\\\[\\s\\S]|(?!\\" + quoteGroup + ")[^\\\\])*+(?:\\" + quoteGroup + "|\\\\?\\z)";
     }
 
     public static String redactText(String value) {

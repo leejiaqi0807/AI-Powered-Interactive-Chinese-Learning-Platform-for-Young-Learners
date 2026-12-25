@@ -5,7 +5,7 @@ import { setLocale } from '@/plugins/i18n'
 import { setAccessToken } from '@/api/http'
 import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
 import { mountAtRoute } from '@/test/routes'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, canUnload, deferred } from '@/test/helpers'
 import { learningPlan, planOptions, planWithClassChoice } from '@/test/planFixtures'
 
 const api = vi.hoisted(() => ({
@@ -27,10 +27,15 @@ async function mountPage(path = '/student/progress/plan') {
   return mountAtRoute(StudentPlanPage, path)
 }
 
-async function rebuildWithLongerPace() {
+async function openGoalDrawer() {
   const { wrapper } = await mountPage()
   await wrapper.get('[data-testid="update-goal"]').trigger('click')
   await flushPromises()
+  return wrapper
+}
+
+async function rebuildWithLongerPace() {
+  const wrapper = await openGoalDrawer()
   await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
   await wrapper.get('[data-testid="rebuild"]').trigger('click')
   await flushPromises()
@@ -207,9 +212,7 @@ describe('StudentPlanPage', () => {
     api.plan.mockResolvedValue(
       learningPlan({ progress: { ...plan.progress, status, lessonsAdded }, weeks: { ...plan.weeks, current } }),
     )
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
+    const wrapper = await openGoalDrawer()
     expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeUndefined()
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
@@ -310,9 +313,7 @@ describe('StudentPlanPage', () => {
   })
 
   it('refreshes date options without discarding a draft, then catches up with another tab', async () => {
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
+    const wrapper = await openGoalDrawer()
     const pace = () => wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]')
     await pace().trigger('click')
     api.options.mockResolvedValue({ ...planOptions(), today: '2026-05-19' })
@@ -512,10 +513,7 @@ describe('StudentPlanPage', () => {
     api.updateGoal.mockResolvedValue(
       learningPlan({ goal: { ...learningPlan().goal, reason: 'WORK', title: 'Chat with customers' } }),
     )
-    const { wrapper } = await mountPage()
-
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
+    const wrapper = await openGoalDrawer()
     // Queried again after every change: the test's Teleport stub renders the drawer's content anew.
     const drawer = () => wrapper.get('[data-testid="update-goal-drawer"]')
     expect(drawer().find('[data-testid="deadline-passed"]').exists()).toBe(false)
@@ -550,9 +548,7 @@ describe('StudentPlanPage', () => {
 
   it('picks a new goal date on the calendar from the drawer', async () => {
     api.updateGoal.mockResolvedValue(learningPlan())
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
+    const wrapper = await openGoalDrawer()
 
     await wrapper.get('[data-testid="date-field"]').trigger('click')
     const calendar = () => wrapper.get('[data-testid="goal-date-picker"]')
@@ -665,9 +661,7 @@ describe('StudentPlanPage', () => {
   })
 
   it('opens on the plan’s own goal and offers Rebuild my plan only once something changes', async () => {
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
+    const wrapper = await openGoalDrawer()
     const rebuild = () => wrapper.get('[data-testid="rebuild"]')
     const pace = (value: string) => wrapper.get(`[data-testid="pace-choices"] [data-value="${value}"]`)
 
@@ -681,9 +675,7 @@ describe('StudentPlanPage', () => {
   })
 
   it('asks before discarding changes to the goal, and closes at once without changes', async () => {
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
+    const wrapper = await openGoalDrawer()
     const drawerOpen = () => wrapper.find('[data-testid="update-goal-drawer"]').exists()
 
     await wrapper.get('[data-testid="pace-choices"] [data-value="MINUTES_30_TO_60"]').trigger('click')
@@ -722,7 +714,6 @@ describe('StudentPlanPage', () => {
   it('protects the edited goal on page exit and keeps it when the learner cancels navigation', async () => {
     const { wrapper, router } = await mountPage('/student/progress/plan?edit=goal')
     const pace = '[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]'
-    const canUnload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
     expect(canUnload()).toBe(true)
     await wrapper.get(pace).trigger('click')
     expect(canUnload()).toBe(false)
@@ -917,13 +908,8 @@ describe('StudentPlanPage', () => {
     api.options
       .mockResolvedValueOnce({ ...planOptions(), today: '2026-05-18' })
       .mockResolvedValueOnce({ ...planOptions(), today: '2026-05-19' })
-    api.updateGoal.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Pick a date in the future, within 2 years.' } },
-    })
-    const { wrapper } = await mountPage()
-
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
+    api.updateGoal.mockRejectedValueOnce(apiStatusError(400, 'Pick a date in the future, within 2 years.'))
+    const wrapper = await openGoalDrawer()
     await wrapper.get('[data-testid="date-field"]').trigger('click')
     await wrapper.get('[data-testid="goal-date-picker"] [data-day="2026-05-19"]').trigger('click')
     await wrapper.get('[data-testid="calendar-use"]').trigger('click')
@@ -955,9 +941,7 @@ describe('StudentPlanPage', () => {
     api.options
       .mockResolvedValueOnce({ ...planOptions(), today: '2026-07-17' })
       .mockReturnValueOnce(refreshedOptions.promise)
-    api.updateGoal.mockRejectedValueOnce({
-      response: { status: 400, data: { message: 'Pick a date in the future, within 2 years.' } },
-    })
+    api.updateGoal.mockRejectedValueOnce(apiStatusError(400, 'Pick a date in the future, within 2 years.'))
     const wrapper = await rebuildWithLongerPace()
 
     expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()

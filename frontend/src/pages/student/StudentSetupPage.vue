@@ -223,7 +223,6 @@
             v-if="deadlinePassed(draft.deadline, setupOptions.today) && !deadlineReady(editDraft)"
             class="callout is-compact"
             role="status"
-            data-testid="edit-deadline-passed"
           >
             <IconGlyph name="calendar" :size="16" /><span>{{ t('plan.page.deadlinePassed') }}</span>
           </p>

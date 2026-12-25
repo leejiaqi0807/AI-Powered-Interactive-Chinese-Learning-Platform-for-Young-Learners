@@ -800,6 +800,15 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     await inputLabelled(wrapper, 'STORY_GENERATOR', 'Model').setValue('my-model')
   }
 
+  async function submitCustomStory() {
+    const { wrapper } = await mountPage()
+    await editStory(wrapper)
+    await inputLabelled(wrapper, 'STORY_GENERATOR', 'API key').setValue('test-key')
+    const story = card(wrapper, 'STORY_GENERATOR')
+    await story.trigger('submit')
+    return { wrapper, story }
+  }
+
   async function saveChatAsOff(wrapper: VueWrapper) {
     await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-source-OFF"]').setValue(true)
     await card(wrapper, 'CHAT_TUTOR').trigger('submit')
@@ -837,11 +846,7 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     api.saveProvider
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValueOnce(providers({ CHAT_TUTOR: savedOff(1), STORY_GENERATOR: savedOff(4) }))
-    const { wrapper } = await mountPage()
-    await editStory(wrapper)
-    await inputLabelled(wrapper, 'STORY_GENERATOR', 'API key').setValue('test-key')
-    const story = card(wrapper, 'STORY_GENERATOR')
-    await story.trigger('submit')
+    const { wrapper, story } = await submitCustomStory()
     await saveChatAsOff(wrapper)
     pending.reject(new Error('Response lost'))
     await flushPromises()
@@ -870,11 +875,7 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
 
   it('keeps edits made while loading the saved values after a conflict', async () => {
     api.saveProvider.mockRejectedValueOnce({ response: { status: 409 } })
-    const { wrapper } = await mountPage()
-    await editStory(wrapper)
-    await inputLabelled(wrapper, 'STORY_GENERATOR', 'API key').setValue('test-key')
-    const story = card(wrapper, 'STORY_GENERATOR')
-    await story.trigger('submit')
+    const { wrapper, story } = await submitCustomStory()
     await flushPromises()
     const reload = deferred<AdminAiProviders>()
     api.providers.mockReturnValueOnce(reload.promise)
@@ -891,11 +892,7 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     api.saveProvider
       .mockRejectedValueOnce({ response: { status: 409 } })
       .mockResolvedValueOnce(providers({ CHAT_TUTOR: savedOff(1), STORY_GENERATOR: savedOff(4) }))
-    const { wrapper } = await mountPage()
-    await editStory(wrapper)
-    await inputLabelled(wrapper, 'STORY_GENERATOR', 'API key').setValue('test-key')
-    const story = card(wrapper, 'STORY_GENERATOR')
-    await story.trigger('submit')
+    const { wrapper, story } = await submitCustomStory()
     await flushPromises()
     api.providers.mockRejectedValueOnce(new Error('offline'))
     await story.get('[data-testid="ai-provider-load-saved"]').trigger('click')

@@ -52,7 +52,7 @@ export function today(overrides: Partial<TodaySummary> = {}): TodaySummary {
 }
 
 /** A lesson on the path: locked, until `overrides` say otherwise. */
-export function pathStop(id: number, position: number, title: string, overrides: Partial<PathStop> = {}): PathStop {
+export function pathStop(id: number, position: number, title: string, overrides: Partial<PathStop>): PathStop {
   return {
     id,
     position,
@@ -67,11 +67,11 @@ export function pathStop(id: number, position: number, title: string, overrides:
   }
 }
 
-function unit(id: number, number: number, overrides: Partial<PathUnit> = {}): PathUnit {
+function unit(id: number, number: number, title: string, overrides: Partial<PathUnit>): PathUnit {
   return {
     id,
     number,
-    title: `Unit title ${number}`,
+    title,
     titleZh: '你好',
     iconKey: 'route',
     state: 'LOCKED',
@@ -96,8 +96,7 @@ export function learnPath(): LearnPath {
         hskLevel: 1,
         locked: false,
         units: [
-          unit(1, 1, {
-            title: 'Greetings',
+          unit(1, 1, 'Greetings', {
             state: 'ACTIVE',
             completedCount: 2,
             unlockAfterUnit: null,
@@ -107,8 +106,7 @@ export function learnPath(): LearnPath {
               pathStop(13, 3, 'Your name', { state: 'AVAILABLE', current: true }),
             ],
           }),
-          unit(2, 2, {
-            title: 'Food',
+          unit(2, 2, 'Food', {
             lessonCount: 2,
             lessons: [
               pathStop(21, 1, 'Fruit', { unlockAfter: 'Your name' }),
@@ -129,7 +127,7 @@ export function learnPath(): LearnPath {
         level: 2,
         hskLevel: 2,
         locked: true,
-        units: [unit(3, 3, { title: 'Travel', lessonCount: 4 })],
+        units: [unit(3, 3, 'Travel', { lessonCount: 4 })],
         checkpoint: null,
       },
     ],
@@ -220,7 +218,7 @@ export function hintStep(overrides: Partial<HintStep> = {}): HintStep {
 }
 
 /** One item of a practice set with nothing filled in; `overrides` give it what its activity shows. */
-export function practiceItem(key: string, overrides: Partial<PracticeItem> = {}): PracticeItem {
+export function practiceItem(key: string, overrides: Partial<PracticeItem>): PracticeItem {
   return {
     key,
     prompt: null,
@@ -236,7 +234,7 @@ export function practiceItem(key: string, overrides: Partial<PracticeItem> = {})
   }
 }
 
-export function adminPracticeItem(overrides: Partial<PracticeItemData> = {}): PracticeItemData {
+export function adminPracticeItem(overrides: Partial<PracticeItemData>): PracticeItemData {
   return {
     hanzi: null,
     pinyin: null,

@@ -96,6 +96,16 @@ export async function resultOf(pending: Promise<APIResponse>) {
   return json.data
 }
 
+/** Resolve the unit by its number on the learning path, independently of the database id. */
+export async function adminUnitUrl(request: APIRequestContext, headers: Record<string, string>, number: number) {
+  const base = API_BASE_URL + '/admin/learning-path'
+  const { levels } = await resultOf(request.get(base, { headers }))
+  const units = levels.flatMap((level: { units: { id: number; number: number }[] }) => level.units)
+  const unit = units.find((item: { number: number }) => item.number === number)
+  if (!unit) throw new Error(`Missing learning path unit ${number}`)
+  return `${base}/units/${unit.id}`
+}
+
 /**
  * Changes only the stated fields of a real response, for a state that is rare or takes weeks. Such a test shows what the
  * page does with it, not that the server gets there.

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -105,15 +106,7 @@ test('a question corrected before anyone took the quiz goes into the copy once a
   const classes = API_BASE_URL + '/students/classes'
   await resultOf(request.post(`${classes}/${classId}/join`, { headers, params: { requestId: randomUUID() } }))
   const { quiz } = await resultOf(request.get(`${classes}/lessons/${lessonId}`, { headers }))
-  const attempt = await resultOf(request.post(`${classes}/quizzes/${quiz.id}/attempts`, { headers }))
-  const saved = `${classes}/quiz-attempts/${attempt.attemptId}`
-  let expectedUpdatedAt = attempt.updatedAt
-  for (const { id: questionId, options } of attempt.questions) {
-    const data = options.length ? { questionId, optionId: options[0].id } : { questionId, answerText: '好' }
-    const params = { expectedUpdatedAt }
-    expectedUpdatedAt = (await resultOf(request.put(saved + '/answers', { headers, params, data }))).updatedAt
-  }
-  await resultOf(request.post(saved + '/submit', { headers }))
+  await submitClassQuiz(request, headers, quiz.id)
   await page.getByTestId('setup-secondary').click()
   await page.getByTestId('confirm-dialog-confirm').click()
   await expect(page).toHaveURL('/student/home')

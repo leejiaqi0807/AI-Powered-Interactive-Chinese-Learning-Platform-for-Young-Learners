@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, canUnload, deferred } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { hintSettings } from '@/test/learnFixtures'
 import { mountAtRoute } from '@/test/routes'
@@ -157,10 +157,6 @@ function mountQuiz(path = '/student/quiz/9', options?: { attachTo: HTMLElement }
 
 const LESSON_ARCHIVED = 'This lesson is no longer available. Your progress is kept.'
 const CLASS_ARCHIVED = 'This class is archived. You can still open its lessons and your results.'
-
-function refusal(status: number, message: string) {
-  return { response: { status, data: { message } } }
-}
 
 /** Opens the quiz and does something in it that the server refuses. */
 async function mountRefused(action: string, reason: unknown) {
@@ -323,9 +319,7 @@ describe('StudentQuizPage', () => {
 
   it('keeps the current attempt through a failed reload and opens a score submitted elsewhere without a retake', async () => {
     const { wrapper, router } = await mountQuiz()
-    api.saveAnswer.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'This quiz attempt has already been submitted.' } },
-    })
+    api.saveAnswer.mockRejectedValueOnce(apiStatusError(409, 'This quiz attempt has already been submitted.'))
     api.attemptState.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(result)
     await wrapper.get('[data-testid="quiz-option-102"]').trigger('click')
     await flushPromises()
@@ -445,7 +439,7 @@ describe('StudentQuizPage', () => {
     const { wrapper, router } = await mountQuiz()
     const box = wrapper.get<HTMLInputElement>('#answer-1')
     await box.setValue('  你好  ')
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    expect(canUnload()).toBe(false)
     api.saveAnswer.mockRejectedValueOnce(new Error('offline'))
     await router.push({ name: 'student-classes' })
     expect(router.currentRoute.value.name).toBe('student-quiz')
@@ -461,7 +455,7 @@ describe('StudentQuizPage', () => {
     save.resolve({ updatedAt: 'v2', questionId: 1, optionId: null, answerText: '你好' })
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('student-class-lesson')
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+    expect(canUnload()).toBe(true)
     expect(api.discardAttempt).not.toHaveBeenCalled()
     expect(api.submitQuiz).not.toHaveBeenCalled()
   })
@@ -1012,9 +1006,7 @@ describe('StudentQuizPage', () => {
   })
 
   it('leads a learner who left the class to Find classes instead of trying again', async () => {
-    api.startQuiz.mockRejectedValueOnce({
-      response: { status: 409, data: { message: 'Join this class to open its lessons.' } },
-    })
+    api.startQuiz.mockRejectedValueOnce(apiStatusError(409, 'Join this class to open its lessons.'))
     const { wrapper } = await mountQuiz()
     expect(wrapper.find('.state-panel button').exists()).toBe(false)
     expect(wrapper.get('.state-panel a').attributes('href')).toBe('/student/classes/find')
@@ -1139,7 +1131,7 @@ describe('StudentQuizPage', () => {
     [CLASS_ARCHIVED, { archived: true }],
   ])('offers neither a retake nor an activity once a retake is refused: %s', async (message, change) => {
     api.quizResult.mockResolvedValue(result)
-    api.startQuiz.mockRejectedValue(refusal(409, message))
+    api.startQuiz.mockRejectedValue(apiStatusError(409, message))
     const { wrapper } = await mountQuiz('/student/quiz/9?attempt=40', { attachTo: document.body })
     expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Continue: Match the Answers')
     api.lesson.mockResolvedValue(lesson(change))
@@ -1358,7 +1350,7 @@ describe('StudentQuizPage', () => {
     [409, LESSON_ARCHIVED, 'This lesson is no longer available'],
     [409, CLASS_ARCHIVED, CLASS_ARCHIVED],
   ])('leads back to Classes without a retry when the quiz is refused with %i: %s', async (status, message, shown) => {
-    api.startQuiz.mockRejectedValue(refusal(status, message))
+    api.startQuiz.mockRejectedValue(apiStatusError(status, message))
     const { wrapper } = await mountQuiz()
     const panel = wrapper.get('.state-panel')
     expect(panel.text()).toContain(shown)
@@ -1391,7 +1383,7 @@ describe('StudentQuizPage', () => {
   it.each(['choose', 'type', 'submit', 'hint', 'reload'])(
     'closes an attempt that was discarded in another tab when the learner goes to %s',
     async (action) => {
-      const { wrapper, router } = await mountRefused(action, refusal(404, 'Quiz attempt was not found.'))
+      const { wrapper, router } = await mountRefused(action, apiStatusError(404, 'Quiz attempt was not found.'))
 
       const discarded = wrapper.get('[data-testid="quiz-discarded"]')
       expect(discarded.text()).toContain('Attempt discarded')
@@ -1409,7 +1401,7 @@ describe('StudentQuizPage', () => {
   it.each(['choose', 'type', 'submit', 'hint', 'reload', 'discard'])(
     'closes an attempt whose lesson was archived when the learner goes to %s, and leads on to its class',
     async (action) => {
-      const { wrapper, router } = await mountRefused(action, refusal(409, LESSON_ARCHIVED))
+      const { wrapper, router } = await mountRefused(action, apiStatusError(409, LESSON_ARCHIVED))
 
       const panel = wrapper.get('.state-panel')
       expect(panel.get('h2').text()).toBe('This lesson is no longer available')
@@ -1427,7 +1419,7 @@ describe('StudentQuizPage', () => {
   )
 
   it('closes an attempt of an archived class and leads to its lesson, which stays readable', async () => {
-    const { wrapper } = await mountRefused('choose', refusal(409, CLASS_ARCHIVED))
+    const { wrapper } = await mountRefused('choose', apiStatusError(409, CLASS_ARCHIVED))
     const panel = wrapper.get('.state-panel')
     expect(panel.text()).toContain('This quiz could not be loaded')
     expect(panel.text()).toContain(CLASS_ARCHIVED)
@@ -1443,7 +1435,7 @@ describe('StudentQuizPage', () => {
       { questionId: 2, optionId: 202, answerText: null },
     ]
     api.startQuiz.mockResolvedValue({ ...session, answers })
-    api.submitQuiz.mockRejectedValueOnce(refusal(409, changed))
+    api.submitQuiz.mockRejectedValueOnce(apiStatusError(409, changed))
     const { wrapper } = await mountQuiz('/student/quiz/9', { attachTo: document.body })
     await wrapper.get('[data-testid="quiz-next"]').trigger('click')
     await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
@@ -1493,7 +1485,7 @@ describe('StudentQuizPage', () => {
   ])(
     'offers to read the attempt again after a refusal with %i, then the way out when that is refused',
     async (status, message) => {
-      const refused = refusal(status, message)
+      const refused = apiStatusError(status, message)
       api.saveAnswer.mockRejectedValue(refused)
       api.attemptState.mockResolvedValueOnce({ ...answeredSession(), questions: session.questions })
       api.attemptState.mockRejectedValueOnce(refused)

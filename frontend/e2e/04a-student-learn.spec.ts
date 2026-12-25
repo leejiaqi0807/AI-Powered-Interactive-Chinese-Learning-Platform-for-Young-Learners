@@ -54,8 +54,8 @@ async function chooseAnswer(page: Page, instruction: string, option: string): Pr
 }
 
 /** Answers a sentence-building question by clicking its word tiles in order. */
-async function buildSentence(page: Page, instruction: string, tiles: string[]): Promise<void> {
-  const question = page.getByRole('region', { name: instruction })
+async function buildSentence(page: Page, tiles: string[]): Promise<void> {
+  const question = page.getByRole('region', { name: 'Click what you hear' })
   for (const tile of tiles) {
     await question.getByRole('group', { name: 'Word tiles' }).getByRole('button', { name: tile, exact: true }).click()
   }
@@ -263,7 +263,7 @@ test.describe('Home and Learn', () => {
     await expect(page.getByRole('heading', { name: NEXT_LESSON, level: 1 })).toBeVisible()
     // The seeded questions of the lesson, in order (config/seed/LearnPathContent).
     await chooseAnswer(page, 'Select the correct pinyin', 'bà')
-    await buildSentence(page, 'Click what you hear', ['mā', 'pà', 'dú', 'hē'])
+    await buildSentence(page, ['mā', 'pà', 'dú', 'hē'])
     await chooseAnswer(page, 'Click the word you hear', 'pà')
     await chooseAnswer(page, 'Select the correct pinyin', 'dà')
     await chooseAnswer(page, 'Click the word you hear', 'dú')
@@ -337,7 +337,7 @@ test.describe('Home and Learn', () => {
       .click()
 
     await chooseAnswer(page, 'Select the correct pinyin', 'mā')
-    await buildSentence(page, 'Click what you hear', ['mā', 'mǎ', 'ma'])
+    await buildSentence(page, ['mā', 'mǎ', 'ma'])
     await chooseAnswer(page, 'Click the word you hear', 'mǎ')
     await chooseAnswer(page, 'Select the correct pinyin', 'ma')
     await chooseAnswer(page, 'Click the word you hear', 'mā')

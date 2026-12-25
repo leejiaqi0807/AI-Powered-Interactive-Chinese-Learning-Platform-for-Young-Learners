@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AuditEntry } from '@/types/ops'
 
 import { i18n } from '@/plugins/i18n'
-import { deferred, pageOf } from '@/test/helpers'
+import { apiStatusError, deferred, pageOf } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 
@@ -266,7 +266,7 @@ describe('AdminAuditLogPage', () => {
   })
 
   it('names the account by its number when its name cannot be loaded, and Clear filters removes it', async () => {
-    users.get.mockRejectedValue({ response: { status: 404, data: { message: 'User was not found.' } } })
+    users.get.mockRejectedValue(apiStatusError(404, 'User was not found.'))
     overview.auditLog.mockResolvedValue(pageOf([]))
     const { wrapper, router } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?user=42', {
       attachTo: document.body,
@@ -608,7 +608,7 @@ describe('AdminAuditLogPage', () => {
     )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('CSV downloaded.')
 
-    overview.exportAuditLog.mockRejectedValue({ response: { status: 500, data: { message: 'Export failed' } } })
+    overview.exportAuditLog.mockRejectedValue(apiStatusError(500, 'Export failed'))
     await wrapper.get('[data-testid="admin-audit-export"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Export failed')

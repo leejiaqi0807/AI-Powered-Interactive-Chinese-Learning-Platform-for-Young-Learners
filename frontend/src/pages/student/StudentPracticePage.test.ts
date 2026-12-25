@@ -4,7 +4,7 @@ import { RouterView } from 'vue-router'
 
 import { receiveProgressChange } from '@/composables/useProgressRefresh'
 
-import { buttonNamed, deferred, pageOf, rateFlashcard } from '@/test/helpers'
+import { apiStatusError, buttonNamed, canUnload, deferred, pageOf, rateFlashcard } from '@/test/helpers'
 import { mountAtRoute, testRouter } from '@/test/routes'
 import { answerCheck, flashcardSet, practiceItem, practiceResult, today, xpResult } from '@/test/learnFixtures'
 import type { RevisionList, RevisionItem, PracticeSet, PracticeSetSummary } from '@/types/learn'
@@ -68,6 +68,22 @@ async function finishListeningItems(wrapper: VueWrapper, count: number, confiden
     await wrapper.get('[data-testid="continue"]').trigger('click')
     await flushPromises()
   }
+}
+
+async function missListeningItem() {
+  api.check.mockResolvedValue(answerCheck({ correct: false, correctAnswer: '面条' }))
+  api.complete.mockResolvedValue(
+    practiceResult({
+      type: 'LISTENING',
+      correctCount: 0,
+      itemCount: 1,
+      allCorrect: false,
+      xp: xpResult({ xpEarned: 0 }),
+    }),
+  )
+  const { wrapper } = await mountAt('/student/practice/listening')
+  await finishListeningItems(wrapper, 1, 'guess')
+  return wrapper
 }
 
 describe('StudentPracticePage', () => {
@@ -180,7 +196,7 @@ describe('StudentPracticePage', () => {
     expect(router.currentRoute.value.query.set).toBe('6')
     expect(wrapper.text()).toContain('Card 1 of 2')
     expect(api.complete).not.toHaveBeenCalled()
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+    expect(canUnload()).toBe(true)
   })
 
   it('protects a listening selection before the learner chooses a confidence level', async () => {
@@ -188,7 +204,7 @@ describe('StudentPracticePage', () => {
     api.set.mockResolvedValue(foodListening())
     const { wrapper, router } = await mountAt('/student/practice/listening')
     await wrapper.get('[data-testid="option-0"]').trigger('click')
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    expect(canUnload()).toBe(false)
     await router.push('/student/practice/matching')
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
     expect(wrapper.get('[data-testid="option-0"]').attributes('aria-pressed')).toBe('true')
@@ -631,18 +647,7 @@ describe('StudentPracticePage', () => {
   it('does not promise XP again for a set done before that was not all right this time', async () => {
     api.sets.mockResolvedValue([summary(8, 'At the Café', true)])
     api.set.mockResolvedValue({ ...foodListening('First', 1), done: true })
-    api.check.mockResolvedValue(answerCheck({ correct: false, correctAnswer: '面条' }))
-    api.complete.mockResolvedValue(
-      practiceResult({
-        type: 'LISTENING',
-        correctCount: 0,
-        itemCount: 1,
-        allCorrect: false,
-        xp: xpResult({ xpEarned: 0 }),
-      }),
-    )
-    const { wrapper } = await mountAt('/student/practice/listening')
-    await finishListeningItems(wrapper, 1, 'guess')
+    const wrapper = await missListeningItem()
 
     const done = wrapper.get('[data-testid="set-done"]')
     expect(done.text()).toContain('0 of 1 right')
@@ -656,18 +661,7 @@ describe('StudentPracticePage', () => {
       .mockResolvedValueOnce([summary(8, 'At the Café')])
       .mockResolvedValue([{ ...summary(8, 'At the Café', true) }])
     api.set.mockResolvedValue(foodListening('First', 1))
-    api.check.mockResolvedValue(answerCheck({ correct: false, correctAnswer: '面条' }))
-    api.complete.mockResolvedValue(
-      practiceResult({
-        type: 'LISTENING',
-        correctCount: 0,
-        itemCount: 1,
-        allCorrect: false,
-        xp: xpResult({ xpEarned: 0 }),
-      }),
-    )
-    const { wrapper } = await mountAt('/student/practice/listening')
-    await finishListeningItems(wrapper, 1, 'guess')
+    const wrapper = await missListeningItem()
     await flushPromises()
     expect(wrapper.get('[data-testid="set-done"]').text()).toContain('You earned this set’s XP before.')
   })
@@ -695,12 +689,7 @@ describe('StudentPracticePage', () => {
     api.sets.mockResolvedValue([summary(5, 'Greetings cards')])
     api.set.mockResolvedValueOnce(oneCardSet()).mockResolvedValueOnce(oneCardSet({ revision: 'set-v2' }))
     api.complete
-      .mockRejectedValueOnce({
-        response: {
-          status: 409,
-          data: { message: 'This practice set changed. Open the latest version to try again.' },
-        },
-      })
+      .mockRejectedValueOnce(apiStatusError(409, 'This practice set changed. Open the latest version to try again.'))
       .mockResolvedValueOnce(practiceResult())
     const { wrapper } = await mountAt('/student/practice/flashcards?set=5')
     await rateFlashcard(wrapper, 'known')

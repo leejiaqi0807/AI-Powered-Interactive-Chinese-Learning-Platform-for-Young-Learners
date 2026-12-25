@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
 
 const api = vi.hoisted(() => ({ chatStream: vi.fn(), report: vi.fn(), chatHistory: vi.fn(), clearChats: vi.fn() }))
 
@@ -304,9 +304,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('removes the pending exchange, restores the prompt, and shows an alert when streaming fails', async () => {
-    api.chatStream.mockRejectedValueOnce({
-      response: { status: 503, data: { message: 'Temporary AI outage.' } },
-    })
+    api.chatStream.mockRejectedValueOnce(apiStatusError(503, 'Temporary AI outage.'))
     const wrapper = mountAsk()
 
     await askQuestion(wrapper, 'Explain 把')
@@ -425,7 +423,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
   ])('recovers a question for explicit retry when another tab erased the conversation %s', async (_case, status) => {
     api.chatStream
       .mockResolvedValueOnce({ sessionId: 9, chatMessageId: 55, aiResponse: 'First answer', status: 'SUCCESS' })
-      .mockRejectedValueOnce({ response: { status, data: { message: 'AI chat session was not found.' } } })
+      .mockRejectedValueOnce(apiStatusError(status, 'AI chat session was not found.'))
       .mockResolvedValueOnce({ sessionId: 10, chatMessageId: 62, aiResponse: 'Fresh answer', status: 'SUCCESS' })
     const wrapper = mountAsk()
     await askQuestion(wrapper, 'First question')

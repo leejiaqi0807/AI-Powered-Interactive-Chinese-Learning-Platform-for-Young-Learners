@@ -325,7 +325,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
                 PracticeCatalog.Item card = content.items().get(index);
                 var recorded = mistakeService.record(student, MistakeSource.PRACTICE,
                         PracticeService.mistakeRef(PracticeType.FLASHCARDS, set, card), set.getTitle(),
-                        PracticeCatalog.flashcardQuestion(content, card), null, false);
+                        PracticeCatalog.flashcardQuestion(content, card), null);
                 recorded.setStillLearning(true);
                 recorded.setLastWrongAt(when);
             }
@@ -334,7 +334,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
         /** Recorded as Learn and Practice record a wrong answer, then dated back (the row is flushed with the seeder). */
         private void mistake(MistakeSource source, String itemRef, String title, GradableItem item, int daysAgo) {
             LocalDateTime when = clock.onDayAgo(daysAgo, 10);
-            var recorded = mistakeService.record(student, source, itemRef, title, item, firstWrongOption(item), false);
+            var recorded = mistakeService.record(student, source, itemRef, title, item, firstWrongOption(item));
             recorded.setLastWrongAt(when);
         }
 
