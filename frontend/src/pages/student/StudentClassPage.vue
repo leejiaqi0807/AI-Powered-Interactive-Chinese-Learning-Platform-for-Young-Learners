@@ -85,8 +85,9 @@
             <h2 id="class-next-title" class="page-eyebrow">{{ t('studentClasses.classPage.nextStep') }}</h2>
             <p class="card-title"><CjkText :text="nextStepText" /></p>
           </div>
-          <div v-if="page.nextStep" class="btn-group">
+          <div class="btn-group">
             <RouterLink
+              v-if="page.nextStep"
               class="btn btn-primary btn-wrap"
               :to="classLessonRoute(page.summary.id, page.nextStep.lessonId)"
               data-testid="continue-class"
@@ -94,17 +95,15 @@
               <span>
                 <CjkText
                   :text="
-                    nextNotStarted
-                      ? t('studentClasses.classPage.start', { title: page.nextStep.lessonTitle })
-                      : t('classes.continueNamed', { title: page.nextStep.lessonTitle })
+                    t(nextNotStarted ? 'studentClasses.classPage.start' : 'classes.continueNamed', {
+                      title: page.nextStep.lessonTitle,
+                    })
                   "
                 />
               </span>
               <IconGlyph name="chevronRight" :size="16" />
             </RouterLink>
-          </div>
-          <div v-else class="btn-group">
-            <RouterLink class="btn btn-primary" :to="{ name: 'student-classes-find' }">
+            <RouterLink v-else class="btn btn-primary" :to="{ name: 'student-classes-find' }">
               {{ t('classCatalogue.tabs.find') }}
             </RouterLink>
           </div>
@@ -204,9 +203,9 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { usePageActive } from '@/composables/usePageNavigation'
 import { useDeferredReload, useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useRecordGuard } from '@/composables/useStaleGuard'
@@ -295,13 +294,9 @@ const archivedBanner = computed(() => {
 
 /** The lesson to continue with is not begun yet: "Start: University Life" instead of "Continue: …". */
 const nextNotStarted = computed(() => {
-  if (!page.value?.nextStep) return false
-  const next = page.value.nextStep
-  for (const unit of page.value.units) {
-    const row = unit.lessons.find((lesson) => lesson.id === next.lessonId)
-    if (row) return row.status === 'NOT_STARTED'
-  }
-  return next.stepsDone === 0
+  const nextId = page.value?.nextStep?.lessonId
+  const lessons = page.value?.units.flatMap((unit) => unit.lessons)
+  return lessons?.find((lesson) => lesson.id === nextId)?.status === 'NOT_STARTED'
 })
 
 /** "Meeting Classmates · 3 of 4 steps done", "University Life · not started yet", or all done. */

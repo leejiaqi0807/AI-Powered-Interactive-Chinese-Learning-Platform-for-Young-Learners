@@ -2,7 +2,7 @@
   <section ref="sectionEl" class="panel ai-checks" :aria-labelledby="`${baseId}-recent`">
     <h2 :id="`${baseId}-recent`" ref="heading" class="card-title" tabindex="-1">{{ t('aiHelper.recentChecks') }}</h2>
     <StatePanel
-      v-if="listLoading"
+      v-if="checksResource.loading.value"
       tone="loading"
       :title="t('aiHelper.checksLoading')"
       :message="t('aiHelper.checksLoadingHint')"
@@ -47,7 +47,7 @@
     </ul>
     <StatePanel v-else tone="empty" icon="mic" :title="t('aiHelper.noChecks')" :message="t('aiHelper.noChecksHint')" />
     <PaginationBar
-      v-if="!listLoading && !checksResource.error.value"
+      v-if="!checksResource.loading.value && !checksResource.error.value"
       :page="displayedPage"
       :total-pages="totalPages"
       :label="t('aiHelper.recentChecks')"
@@ -130,8 +130,8 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastEvent } from '@/composables/useToast'
@@ -175,17 +175,7 @@ const refreshChecks = useDeferredReload(
 )
 onDataChange(['checks', 'reports', 'resume'], refreshChecks)
 
-const listLoading = computed(
-  () =>
-    checksResource.loading.value ||
-    (!checksResource.error.value && checksResource.data.value?.page !== checksPage.value),
-)
-const {
-  items: checks,
-  displayedPage,
-  totalPages,
-  goToPage,
-} = useServerPage(checksResource, checksPage, { stepBackFromEmpty: true })
+const { items: checks, displayedPage, totalPages, goToPage } = useServerPage(checksResource, checksPage)
 
 function kindLabel(kind: PracticeCheck['type']): string {
   return t(practiceCheckKindKey(kind))
@@ -214,18 +204,22 @@ function removeFromList(checkId: number): void {
   const loaded = checksResource.data.value
   const index = checks.value.filter((item) => item.id !== props.viewingCheckId).findIndex((item) => item.id === checkId)
   const remaining = checks.value.filter((item) => item.id !== checkId)
-  const stepBack = !remaining.length && checksPage.value > 0
-  if (loaded && !stepBack && remaining.length < loaded.items.length) {
-    const totalItems = Math.max(0, loaded.totalItems - 1)
-    checksResource.replace({
-      ...loaded,
-      items: remaining,
-      totalItems,
-      totalPages: Math.max(1, Math.ceil(totalItems / PAGE_SIZE)),
-    })
-  }
   openCheck.value = null
-  goToPage(stepBack ? checksPage.value - 1 : checksPage.value)
+  if (!remaining.length && checksPage.value > 0) {
+    checksPage.value -= 1
+    void checksResource.clearAndReload()
+  } else {
+    if (loaded && remaining.length < loaded.items.length) {
+      const totalItems = Math.max(0, loaded.totalItems - 1)
+      checksResource.replace({
+        ...loaded,
+        items: remaining,
+        totalItems,
+        totalPages: Math.max(1, Math.ceil(totalItems / PAGE_SIZE)),
+      })
+    }
+    void checksResource.reload()
+  }
   void focusRow(Math.max(0, index))
 }
 

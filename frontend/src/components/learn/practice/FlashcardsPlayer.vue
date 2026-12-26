@@ -5,13 +5,7 @@
     </p>
 
     <!-- A click anywhere on the card turns it; Show meaning in the footer does the same for the keyboard. -->
-    <div
-      v-if="card"
-      class="practice-card"
-      :class="{ 'is-flipped': flipped }"
-      data-testid="flashcard"
-      @click="flipFromCard"
-    >
+    <div class="practice-card" :class="{ 'is-flipped': flipped }" data-testid="flashcard" @click="flipFromCard">
       <div class="practice-card-stage" aria-live="polite" aria-atomic="true">
         <Transition name="practice-flip" mode="out-in">
           <div :key="`${index}-${flipped}`" class="practice-card-face">
@@ -120,6 +114,7 @@ import ListenButtons from '@/components/learn/ListenButtons.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { FlashcardRating, PracticeSet } from '@/types/learn'
+import { hasMarkedText } from '@/utils/plainClick'
 
 import type { PracticeCompletion } from './practiceTypes'
 import { usePracticeRun } from './usePracticeRun'
@@ -147,7 +142,8 @@ const rated = ref<FlashcardRating | null>(null)
 const flipButton = ref<HTMLButtonElement | null>(null)
 const ratingGroup = ref<HTMLElement | null>(null)
 
-const card = computed(() => props.set.items[index.value] ?? null)
+// A set has at least one card, and rating the last one finishes the run.
+const card = computed(() => props.set.items[index.value]!)
 
 /**
  * Turns the card. The footer's buttons change with the side, so the focus follows: to the ratings on the back, to Show
@@ -161,10 +157,10 @@ async function flip(): Promise<void> {
   else flipButton.value?.focus()
 }
 
-/** The buttons inside the card do their own thing, and selecting text to copy does not flip the card. */
+/** The buttons inside the card do their own thing. */
 function flipFromCard(event: MouseEvent): void {
   if (event.target instanceof Element && event.target.closest('button, a')) return
-  if (window.getSelection?.()?.toString()) return
+  if (hasMarkedText()) return
   void flip()
 }
 
@@ -173,7 +169,7 @@ function ratingDisabled(rating: FlashcardRating): boolean {
 }
 
 async function rate(rating: FlashcardRating): Promise<void> {
-  if (!card.value || !flipped.value || ratingDisabled(rating)) return
+  if (!flipped.value || ratingDisabled(rating)) return
   ratings[index.value] = { itemKey: card.value.key, answer: rating }
   if (index.value >= props.set.items.length - 1) {
     rated.value = rating

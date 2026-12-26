@@ -30,7 +30,7 @@ class AiProductionGuardTests {
                     properties.setProvider("openai-compatible");
                     properties.setApiBaseUrl("https://localhost:11434");
                 }, "non-loopback public host"),
-                // A URL the provider clients refuse would start production with every AI feature unavailable.
+                // AiAvailabilityService offers no feature with such a URL, so the server default would be unusable.
                 misconfiguration("base URL with a query",
                         properties -> properties.setApiBaseUrl("https://api.deepseek.com?region=sg"), "query or fragment"),
                 misconfiguration("base URL with a fragment",

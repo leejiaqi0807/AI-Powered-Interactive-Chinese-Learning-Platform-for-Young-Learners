@@ -22,7 +22,11 @@
           <dd>{{ part.value === null ? t('aiHelper.notMeasured') : t('aiHelper.outOf100', { score: part.value }) }}</dd>
         </div>
       </dl>
-      <AiToneDiagram v-if="toneComparisons.length" :comparisons="toneComparisons" :heading-tag="headingTag" />
+      <AiToneDiagram
+        v-if="check.pronunciation.toneComparisons.length"
+        :comparisons="check.pronunciation.toneComparisons"
+        :heading-tag="headingTag"
+      />
       <div v-if="speech.canSpeak.value" class="btn-group is-sm">
         <button class="btn btn-secondary btn-sm" type="button" @click="playTarget">
           {{ speech.speaking.value ? t('aiHelper.stop') : t('aiHelper.listen') }}
@@ -55,7 +59,7 @@ import { computed } from 'vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { aiVoiceBundle } from '@/plugins/aiVoiceMessages'
-import { isMandarinTone, type PracticeCheck, type PronunciationIssue, type ToneComparison } from '@/types/ai'
+import type { PracticeCheck, PronunciationIssue } from '@/types/ai'
 
 import AiToneDiagram from './AiToneDiagram.vue'
 
@@ -65,17 +69,11 @@ import AiToneDiagram from './AiToneDiagram.vue'
  */
 const props = withDefaults(
   defineProps<{ check: PracticeCheck; meta?: string; photo?: string | null; headingTag?: 'h3' | 'h4' }>(),
-  { meta: '', photo: null, headingTag: 'h3' },
+  { headingTag: 'h3' },
 )
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceBundle })
 const speech = useMandarinReadAloud()
-const toneComparisons = computed<ToneComparison[]>(() => {
-  const raw = props.check.pronunciation?.toneComparisons ?? []
-  return raw.filter(
-    (item): item is ToneComparison => isMandarinTone(item.expectedTone) && isMandarinTone(item.detectedTone),
-  )
-})
 const parts = computed(() => {
   const pronunciation = props.check.pronunciation
   if (!pronunciation) return []
@@ -98,9 +96,6 @@ function issueAdvice(issue: PronunciationIssue): string {
     case 'MISPRONOUNCED':
       return t('aiHelper.pronunciationMisread')
     case 'TONE_MISMATCH':
-      if (!isMandarinTone(issue.expectedTone) || !isMandarinTone(issue.detectedTone)) {
-        return t('aiHelper.pronunciationMisread')
-      }
       return t('aiHelper.pronunciationToneMismatch', {
         expected: t(`aiHelper.pronunciationTone${issue.expectedTone}`),
         heard: t(`aiHelper.pronunciationTone${issue.detectedTone}`),

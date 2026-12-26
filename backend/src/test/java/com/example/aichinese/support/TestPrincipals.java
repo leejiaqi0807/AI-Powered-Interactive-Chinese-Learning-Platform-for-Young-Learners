@@ -8,7 +8,7 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.RefreshTokenService;
+import com.example.aichinese.service.account.RefreshTokenService;
 
 /**
  * Request principals for direct service calls, built as the JWT filter builds them: every access token names its

@@ -24,11 +24,7 @@ import IconGlyph from './IconGlyph.vue'
  * The banner of a page's failed load or action: what went wrong in one line, under the page's own title or a neutral
  * default, with optional `actions` (or `@retry` for a standard retry button). Nothing shows without an `error`.
  */
-withDefaults(defineProps<{ error?: string | null; errorTitle?: string; onRetry?: () => void }>(), {
-  error: null,
-  errorTitle: '',
-  onRetry: undefined,
-})
+defineProps<{ error?: string | null; errorTitle?: string; onRetry?: () => void }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t } = useI18n()
 </script>

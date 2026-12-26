@@ -1,7 +1,8 @@
 import type { RouteLocationRaw } from 'vue-router'
 
 import type { IconName } from '@/components/common/IconGlyph.vue'
-import { PRACTICE_TYPES, type PracticeType } from '@/types/learn'
+import type { Translate } from '@/plugins/i18n'
+import { PRACTICE_TYPES, type PracticeSetSummary, type PracticeType } from '@/types/learn'
 import { queryOption } from '@/utils/routeQuery'
 
 interface PracticeActivityMeta {
@@ -20,11 +21,10 @@ export const PRACTICE_ACTIVITIES = {
   TYPING: { slug: 'typing', icon: 'language', unitKey: 'practice.unitWords' },
 } as const satisfies Record<PracticeType, PracticeActivityMeta>
 
-export { PRACTICE_TYPES, type PracticeType }
-
-/** Only flashcards award XP for a first run with items still to learn. */
-export function practiceXpClaimed(type: PracticeType, set: { done: boolean; started: boolean }): boolean {
-  return set.done || (type === 'FLASHCARDS' && set.started)
+/** "+18 XP", or that it is earned. Only flashcards award XP for a first run with items still to learn. */
+export function practiceXpLabel(t: Translate, type: PracticeType, set: PracticeSetSummary): string {
+  const claimed = set.done || (type === 'FLASHCARDS' && set.started)
+  return claimed ? t('practice.xpClaimed') : t('practice.xpTag', { xp: set.xpReward })
 }
 
 /** The Practice page opened on one set (`/student/practice/listening?set=12`). */

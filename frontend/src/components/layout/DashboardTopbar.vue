@@ -55,8 +55,8 @@ import { RouterLink, useRoute } from 'vue-router'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
 import PortraitAvatar from '@/components/common/PortraitAvatar.vue'
+import { refreshNotifications } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { refreshNotifications } from '@/composables/useProgressRefresh'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { activeNavItem, isNavItemActive } from '@/config/navigation'
 import { dashboardMessages } from '@/plugins/dashboardMessages'
@@ -65,9 +65,7 @@ import { useAuthStore } from '@/stores/auth'
 import { formatBadgeCount } from '@/utils/format'
 import { workspacePathForRole } from '@/utils/role'
 
-const props = withDefaults(defineProps<{ notificationCount: number; navigationOpen?: boolean }>(), {
-  navigationOpen: false,
-})
+const props = defineProps<{ notificationCount: number; navigationOpen: boolean }>()
 const emit = defineEmits<{ 'open-navigation': [] }>()
 
 const auth = useAuthStore()

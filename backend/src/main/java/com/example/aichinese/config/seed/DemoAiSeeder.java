@@ -20,14 +20,14 @@ import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.AiResponseReportReason;
 import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.entity.enums.PracticeCheckType;
-import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.entity.value.PronunciationFeedback.Issue;
 import com.example.aichinese.entity.value.PronunciationFeedback.IssueKind;
 import com.example.aichinese.entity.value.PronunciationFeedback.ToneComparison;
+import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.LessonRepository;
 import com.example.aichinese.repository.UserRepository;
-import com.example.aichinese.service.AiPracticeCheckService;
+import com.example.aichinese.service.ai.AiPracticeCheckService;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;

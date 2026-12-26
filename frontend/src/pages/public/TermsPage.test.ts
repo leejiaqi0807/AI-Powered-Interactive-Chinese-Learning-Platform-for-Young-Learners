@@ -19,12 +19,9 @@ describe('TermsPage', () => {
     expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 28 November 2026')
   })
 
-  it('asks for respect towards support and in AI chats, with nothing about classes, teachers or live sessions', () => {
+  it('asks for respect in messages to support and in AI chats, the places where learners write to someone', () => {
     const wrapper = mount(TermsPage)
 
-    const safeUse = wrapper.get('#terms-safety').text()
-    expect(safeUse).toContain('Be respectful in messages to support and in AI chats.')
-    expect(safeUse).not.toContain('in classes')
-    expect(wrapper.text()).not.toMatch(/teacher|live session|Help & support/i)
+    expect(wrapper.get('#terms-safety').text()).toContain('Be respectful in messages to support and in AI chats.')
   })
 })

@@ -17,22 +17,12 @@
     <section v-hold-height="resource.loading.value" class="panel admin-table-card">
       <h2 id="admin-classes-list-title" class="sr-only">{{ t('adminClasses.list.tableLabel') }}</h2>
       <form class="admin-filters" role="search" @submit.prevent>
-        <div class="field is-search">
-          <label class="field-label" for="admin-classes-search">{{ t('common.search') }}</label>
-          <span class="input-with-icon">
-            <IconGlyph class="input-icon" name="search" :size="16" />
-            <input
-              id="admin-classes-search"
-              ref="searchField"
-              v-model="searchTerm"
-              class="input"
-              type="search"
-              maxlength="200"
-              autocomplete="off"
-              :placeholder="t('adminClasses.list.searchPlaceholder')"
-            />
-          </span>
-        </div>
+        <AdminSearchField
+          id="admin-classes-search"
+          ref="searchField"
+          v-model="searchTerm"
+          :placeholder="t('adminClasses.list.searchPlaceholder')"
+        />
         <div class="field">
           <label class="field-label" for="admin-classes-type">{{ t('adminClasses.list.type') }}</label>
           <select id="admin-classes-type" v-model="type" class="select" data-testid="admin-classes-type">
@@ -207,13 +197,13 @@ import { computed, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
-import { retryableSubmission } from '@/utils/retryableSubmission'
 import { getAuthSessionVersion } from '@/api/http'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
+import AdminSearchField from '@/components/admin/AdminSearchField.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import { useAdminContentList } from '@/components/admin/useAdminContentList'
 import { useClassForm } from '@/components/admin/useClassForm'
-import ClassDetailsFields from '@/components/classes/ClassDetailsFields.vue'
+import ClassDetailsFields from '@/components/classes/admin/ClassDetailsFields.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -234,6 +224,8 @@ import { CONTENT_STATUSES } from '@/types/api'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { formatShortDate } from '@/utils/format'
 import { vHoldHeight } from '@/utils/holdHeight'
+import { hasMarkedText } from '@/utils/plainClick'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -269,8 +261,7 @@ const {
 })
 
 function openRow(row: AdminContentRow): void {
-  if (window.getSelection()?.toString()) return
-  openPage(rowRoute(row))
+  if (!hasMarkedText()) openPage(rowRoute(row))
 }
 
 function classRoute(classId: number): RouteLocationRaw {

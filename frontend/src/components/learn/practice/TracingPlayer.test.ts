@@ -1,13 +1,14 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import type { hintApi as learnHintApi, practiceApi } from '@/api/learn'
-import { onDataChange } from '@/composables/useProgressRefresh'
+import { onDataChange } from '@/composables/dataChanges'
 import { setLocale } from '@/plugins/i18n'
 import { buttonNamed, deferred, mountPlayer, withSetup } from '@/test/helpers'
 import { flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { PracticeResult, PracticeSet } from '@/types/learn'
+import type { StrokePoint } from '@/utils/tracing'
 
 const tracingSet: PracticeSet = {
   ...flashcardSet(),
@@ -28,11 +29,20 @@ vi.mock('@/api/learn', () => ({ practiceApi: api, hintApi }))
 
 import TracingPlayer from './TracingPlayer.vue'
 
+const stroke: StrokePoint[] = [
+  { x: 1, y: 1 },
+  { x: 2, y: 2 },
+]
+
+/** The pad reports all the strokes on it after each one. */
+async function draw(wrapper: VueWrapper, strokes: StrokePoint[][]): Promise<void> {
+  wrapper.getComponent({ name: 'TracingPad' }).vm.$emit('update:strokes', strokes)
+  await wrapper.vm.$nextTick()
+}
+
 describe('TracingPlayer', () => {
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-    Object.values(api).forEach((fn) => fn.mockReset())
-    Object.values(hintApi).forEach((fn) => fn.mockReset())
     setAccessToken(null)
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF' }))
     api.complete.mockResolvedValue(practiceResult({ type: 'TRACING' }))
@@ -51,12 +61,7 @@ describe('TracingPlayer', () => {
     expect(pad.props('showModel')).toBe(true)
     expect(wrapper.find('button[aria-pressed]').exists()).toBe(false)
 
-    const stroke = [
-      { x: 1, y: 1 },
-      { x: 2, y: 2 },
-    ]
-    pad.vm.$emit('update:strokes', [stroke, stroke])
-    await wrapper.vm.$nextTick()
+    await draw(wrapper, [stroke, stroke])
     expect(wrapper.get('[data-testid="stroke-count"]').text()).toBe('2 of 2 strokes')
 
     // Undo takes back a stroke and Clear the rest; with nothing left both are off but keep the focus.
@@ -71,8 +76,7 @@ describe('TracingPlayer', () => {
     await buttonNamed(wrapper, 'Undo').trigger('click')
     expect(wrapper.get('[data-testid="stroke-count"]').text()).toBe('0 of 2 strokes')
 
-    pad.vm.$emit('update:strokes', [stroke, stroke])
-    await wrapper.vm.$nextTick()
+    await draw(wrapper, [stroke, stroke])
     await done().trigger('click')
     expect(pad.props('disabled')).toBe(true)
     await buttonNamed(wrapper, 'Clear').trigger('click')
@@ -93,8 +97,7 @@ describe('TracingPlayer', () => {
     }
     const wrapper = await mountPlayer(TracingPlayer, word)
     const count = () => wrapper.get('[data-testid="stroke-count"]').text()
-    const pad = wrapper.getComponent({ name: 'TracingPad' })
-    expect(pad.props('characters')).toBe('中文')
+    expect(wrapper.getComponent({ name: 'TracingPad' }).props('characters')).toBe('中文')
     expect(wrapper.findAll('.hanzi-tile').map((tile) => tile.text())).toEqual(['中', '文'])
     // A stroke belongs to the square it starts in: 中 is the first 300px square, 文 the second.
     const inFirst = [
@@ -107,25 +110,18 @@ describe('TracingPlayer', () => {
     ]
     expect(count()).toBe('Character 1 of 2 · 0 of 4 strokes')
 
-    pad.vm.$emit('update:strokes', [inFirst, inFirst, inFirst])
-    await wrapper.vm.$nextTick()
+    await draw(wrapper, [inFirst, inFirst, inFirst])
     expect(count()).toBe('Character 1 of 2 · 3 of 4 strokes')
 
-    pad.vm.$emit('update:strokes', [inFirst, inFirst, inFirst, inFirst, inSecond])
-    await wrapper.vm.$nextTick()
+    await draw(wrapper, [inFirst, inFirst, inFirst, inFirst, inSecond])
     expect(count()).toBe('Character 2 of 2 · 1 of 4 strokes')
     expect(wrapper.get('[data-testid="tracing-done"]').attributes('disabled')).toBeDefined()
 
     // Eight strokes entirely in the first square leave the second character untouched.
-    pad.vm.$emit(
-      'update:strokes',
-      Array.from({ length: 8 }, () => inFirst),
-    )
-    await wrapper.vm.$nextTick()
+    await draw(wrapper, Array(8).fill(inFirst))
     expect(count()).toBe('Character 2 of 2 · 0 of 4 strokes')
     expect(wrapper.get('[data-testid="tracing-done"]').attributes('disabled')).toBeDefined()
-    pad.vm.$emit('update:strokes', [...Array(4).fill(inFirst), ...Array(4).fill(inSecond)])
-    await wrapper.vm.$nextTick()
+    await draw(wrapper, [...Array(4).fill(inFirst), ...Array(4).fill(inSecond)])
     expect(wrapper.get('[data-testid="tracing-done"]').attributes('disabled')).toBeUndefined()
 
     // Without each character's strokes, the line counts the whole word.
@@ -135,7 +131,7 @@ describe('TracingPlayer', () => {
   })
 
   it.each(['confirmed', 'lost', 'refused'])(
-    'refreshes answer insights after leaving during a hint request (%s)',
+    'refreshes answer insights after leaving during a hint request that may have succeeded (%s)',
     async (reply) => {
       hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
       const pending = deferred<ReturnType<typeof hintStep>>()
@@ -152,7 +148,7 @@ describe('TracingPlayer', () => {
     },
   )
 
-  it('hides the model on INDEPENDENT sets until a hint is opened, and recovers from complete failure', async () => {
+  it('hides the model on INDEPENDENT sets until a hint is opened', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
     api.hint.mockResolvedValue(
       hintStep({ kind: 'STROKE_ORDER', words: ['学'], pinyin: ['xué'], count: 2, ruledOut: [] }),
@@ -167,15 +163,12 @@ describe('TracingPlayer', () => {
     await flushPromises()
     expect(api.hint).toHaveBeenCalledWith('TRACING', independentSet.id, independentSet.items[0]!.key, independentSet)
     expect(pad.props('showModel')).toBe(true)
+  })
 
-    const stroke = [
-      { x: 1, y: 1 },
-      { x: 2, y: 2 },
-    ]
-    pad.vm.$emit('update:strokes', [stroke, stroke])
-    await wrapper.vm.$nextTick()
-
-    api.complete.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(practiceResult({ type: 'TRACING' }))
+  it('locks the strokes of a save that was not confirmed, and sends the same ones again', async () => {
+    api.complete.mockRejectedValueOnce({ request: {} })
+    const wrapper = await mountPlayer(TracingPlayer, tracingSet)
+    await draw(wrapper, [stroke, stroke])
     await wrapper.get('[data-testid="tracing-done"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe(
@@ -185,7 +178,7 @@ describe('TracingPlayer', () => {
     await wrapper.vm.$nextTick()
     expect(wrapper.get('[role="alert"]').text()).toBe('暂时无法确认练习是否已保存。请重试刚才的操作。')
     expect(wrapper.emitted('finished')).toBeUndefined()
-    expect(pad.props('disabled')).toBe(true)
+    expect(wrapper.getComponent({ name: 'TracingPad' }).props('disabled')).toBe(true)
     expect(buttonNamed(wrapper, '撤销').attributes('disabled')).toBeDefined()
 
     await wrapper.get('[data-testid="tracing-done"]').trigger('click')

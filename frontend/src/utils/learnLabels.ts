@@ -28,8 +28,9 @@ export const DIFFICULTY_KEYS: Readonly<Record<Difficulty, string>> = {
   HARD: 'adminLearning.hard',
 }
 
-/** Practice sets are only ever draft, published or archived; anything else reads as a draft. */
-export function setStatusKey(status: ContentStatus): string {
-  if (status === 'PUBLISHED') return 'adminLearning.published'
-  return status === 'ARCHIVED' ? 'adminLearning.archived' : 'adminLearning.draft'
+/** The status of a unit, a level check question or a practice set. */
+export const STATUS_KEYS: Readonly<Record<ContentStatus, string>> = {
+  PUBLISHED: 'adminLearning.published',
+  DRAFT: 'adminLearning.draft',
+  ARCHIVED: 'adminLearning.archived',
 }

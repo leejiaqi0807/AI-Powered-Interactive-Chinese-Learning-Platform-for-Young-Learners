@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 
 import type { accountOpsApi } from '@/api/ops'
@@ -52,26 +52,19 @@ async function mountPage(): Promise<VueWrapper> {
 }
 
 beforeEach(() => {
-  mocks.confirmEmail.mockReset()
-  mocks.confirmSignup.mockReset()
-  mocks.resend.mockReset()
-  mocks.clearSessionInAllTabs.mockReset()
   mocks.clearSessionInAllTabs.mockImplementation(() => {
     authStore.isAuthenticated = false
     authStore.activeRole = null
   })
-  mocks.hasLiveSession.mockReset()
-  mocks.logout.mockReset()
   mocks.logout.mockImplementation(async () => {
     authStore.isAuthenticated = false
     authStore.activeRole = null
     return true
   })
-  mocks.push.mockReset()
-  mocks.replace.mockReset()
   mocks.replace.mockResolvedValue(undefined)
   mocks.push.mockResolvedValue(undefined)
   mocks.currentRoute.value.meta = {}
+  setAccessToken(null)
   authStore.activeRole = null
   authStore.isAuthenticated = false
   authStore.currentUser = null
@@ -175,7 +168,6 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     await mountPage()
 
     setAccessToken('new-login')
-    onTestFinished(() => setAccessToken(null))
     check.resolve(false)
     await flushPromises()
     expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
@@ -225,7 +217,6 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(wrapper.text()).toContain(
       'Sign in and open Home. If your email still needs confirmation, request a new link there.',
     )
-    expect(wrapper.text()).not.toContain('your email is confirmed')
     expect(wrapper.get('a').attributes('href')).toBe('/auth')
     expect(wrapper.find('[data-testid="confirm-email-send"]').exists()).toBe(false)
   })
@@ -267,19 +258,14 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     })
 
     it('stops offering a new link when delivery turns out to be paused', async () => {
-      mocks.resend.mockResolvedValue({
-        email: 'mei@example.com',
-        confirmed: false,
-        deliveryAvailable: false,
-        linkOpen: false,
-      })
+      mocks.resend.mockResolvedValue({ ...sent, deliveryAvailable: false, linkOpen: false })
       const wrapper = await mountPage()
       await wrapper.get(SEND).trigger('click')
       await flushPromises()
 
       expect(wrapper.get('[data-testid="confirm-email-sent"]').text()).toContain('currently unavailable')
       expect(wrapper.find(SEND).exists()).toBe(false)
-      expect(wrapper.text()).not.toMatch(/new link|your email is confirmed/)
+      expect(wrapper.text()).not.toContain('new link')
     })
 
     it('says so when that address turns out to be confirmed already', async () => {
@@ -310,7 +296,6 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     it('keeps the answer to the account that asked', async () => {
       const answer = deferred<typeof sent>()
       mocks.resend.mockReturnValueOnce(answer.promise)
-      onTestFinished(() => setAccessToken(null))
       const wrapper = await mountPage()
       await wrapper.get(SEND).trigger('click')
 

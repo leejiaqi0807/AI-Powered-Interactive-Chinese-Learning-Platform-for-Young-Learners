@@ -4,5 +4,5 @@ public enum RecordedVideoSourceType {
 
     UPLOADED_FILE,
 
-    EXTERNAL_URL;
+    EXTERNAL_URL
 }

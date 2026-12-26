@@ -120,31 +120,30 @@ public class PracticeLibraryService {
         PracticeSetRequest current = content.editableRequest(set);
         PracticeSetRequest edited = PracticeCatalog.editableFields(type, request);
         if (current.equals(edited)) {
-            return toDetail(type, set, content, current);
+            return toDetail(type, set, content);
         }
         if (expectedRevision != null && !expectedRevision.equals(revision(type, set, current))) {
             throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
         }
         // Snapshot questions before overwriting their rows. A title or level change cannot affect Revision.
-        Map<String, GradableItem> before = current.items().equals(edited.items()) ? Map.of() : questions(type, content);
+        Map<String, GradableItem> before = current.items().equals(edited.items()) ? Map.of() : questions(content);
         catalog.update(set, edited);
         entityManager.flush();
         SetContent saved = catalog.content(set);
         if (!before.isEmpty()) {
-            correctWaitingMistakes(type, set, before, questions(type, saved));
+            correctWaitingMistakes(type, set, before, questions(saved));
         }
         if (set.getContentStatus() == ContentStatus.PUBLISHED) {
             audit(admin, UPDATE_ACTION, type, set, "Admin edited a published " + type.setLabel() + ".");
         }
-        return toDetail(type, set, saved, saved.editableRequest(set));
+        return toDetail(type, set, saved);
     }
 
     /** The items as Revision asks them, by key; characters to trace are not asked there. */
-    private static Map<String, GradableItem> questions(PracticeType type, SetContent content) {
+    private static Map<String, GradableItem> questions(SetContent content) {
         Map<String, GradableItem> questions = new LinkedHashMap<>();
         for (Item item : content.items()) {
-            GradableItem question = type == PracticeType.FLASHCARDS
-                    ? PracticeCatalog.flashcardQuestion(content, item) : item.gradable();
+            GradableItem question = item.gradable();
             if (question != null) {
                 questions.put(item.key(), question);
             }
@@ -308,7 +307,7 @@ public class PracticeLibraryService {
     private PracticeActivityContent lockSet(PracticeType type, Long id, Instant expectedUpdatedAt) {
         PracticeActivityContent set = directory.require(type, id);
         entityManager.refresh(set, LockModeType.PESSIMISTIC_WRITE);
-        if (expectedUpdatedAt != null && !set.matchesUpdateTime(expectedUpdatedAt)) {
+        if (!set.isUnchangedSince(expectedUpdatedAt)) {
             throw new ResponseStatusException(CONFLICT, "This activity has changed. Review it before trying again.");
         }
         return set;
@@ -323,9 +322,8 @@ public class PracticeLibraryService {
             String verb) {
         Long id = set.getId();
         SetContent content = catalog.content(set);
-        PracticeSetRequest fields = content.editableRequest(set);
         if (target == ContentStatus.PUBLISHED) {
-            PracticeCatalog.validate(set, fields);
+            PracticeCatalog.validate(set, content.editableRequest(set));
         }
         boolean announce = target == ContentStatus.PUBLISHED && !hasBeenLive(type, id);
         set.setContentStatus(target);
@@ -335,18 +333,16 @@ public class PracticeLibraryService {
             long publicationId = change.getId();
             learnerNotifications.newPracticeSet(type, id, () -> publishedTitle(type, id, publicationId));
         }
-        return toDetail(type, set, content, fields);
+        return toDetail(type, set, content);
     }
 
     /** A live edit changes the title to announce. A later publication is responsible for its own announcement. */
     private Optional<String> publishedTitle(PracticeType type, Long id, long publicationId) {
-        var current = directory.find(type, id, true);
-        if (current.isEmpty() || current.get().getContentStatus() != ContentStatus.PUBLISHED) {
-            return Optional.empty();
-        }
-        List<Action> latest = statusChanges(type, id, Pageable.ofSize(1));
-        return !latest.isEmpty() && latest.getFirst().id() == publicationId
-                ? Optional.of(current.get().getTitle()) : Optional.empty();
+        return directory.find(type, id, true)
+                .filter(set -> set.getContentStatus() == ContentStatus.PUBLISHED)
+                .filter(set -> statusChanges(type, id, Pageable.ofSize(1)).stream()
+                        .anyMatch(latest -> latest.id() == publicationId))
+                .map(PracticeActivityContent::getTitle);
     }
 
     private AuditLog audit(SecurityUserDetails admin, String action, PracticeType type, PracticeActivityContent set,
@@ -356,12 +352,11 @@ public class PracticeLibraryService {
     }
 
     private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set) {
-        SetContent content = catalog.content(set);
-        return toDetail(type, set, content, content.editableRequest(set));
+        return toDetail(type, set, catalog.content(set));
     }
 
-    private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set,
-            SetContent content, PracticeSetRequest editable) {
+    private AdminPracticeSetDetailResponse toDetail(PracticeType type, PracticeActivityContent set, SetContent content) {
+        PracticeSetRequest editable = content.editableRequest(set);
         List<AdminPracticeSetDetailResponse.HistoryEntry> history = auditLogRepository
                 .findByTargetTypeAndTargetIdAndActionTypeInOrderByIdDesc(
                         type.referenceType(), set.getId(), HISTORY_ACTIONS.keySet(), Pageable.ofSize(10)).stream()

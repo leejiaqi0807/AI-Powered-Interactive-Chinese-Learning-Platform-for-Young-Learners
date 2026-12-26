@@ -78,7 +78,8 @@ class TencentSoeSocketTests {
         var unused = new TencentSoeSocket(new ObjectMapper());
         unused.close();
         assertThatThrownBy(() -> unused.assess(URI.create(endpointUrl), SMALL_PCM, true, 5))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(IOException.class);
     }
 
     @Test

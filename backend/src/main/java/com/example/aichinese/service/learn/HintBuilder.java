@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
+import com.example.aichinese.dto.learn.HintDto.Kind;
 import com.example.aichinese.dto.learn.HintDto.Step;
 import com.example.aichinese.entity.enums.AnswerKind;
 import com.example.aichinese.entity.enums.LearnQuestionType;
@@ -29,7 +30,7 @@ import com.example.aichinese.util.TextUtils;
  *   <li>pinyin typing: the first sound and how many syllables, the initials of every syllable, then the pinyin to
  *   type;</li>
  *   <li>matching: the pair of the word the student is stuck on;</li>
- *   <li>tracing: the strokes to write, then the stroke-order rules.</li>
+ *   <li>tracing: the stroke-order rules.</li>
  * </ul>
  * A student gets one hint per item ({@link #single}): the rung their level reaches, with the answers the lighter rungs
  * rule out; a ladder shorter than that gives its last rung.
@@ -61,25 +62,25 @@ final class HintBuilder {
         if (syllables.isEmpty()) {
             return List.of();
         }
-        List<String> initials = syllables.stream().map(HintBuilder::firstSound).toList();
+        List<String> initials = syllables.stream().map(Pinyin::firstSound).toList();
         List<Step> rungs = new ArrayList<>();
-        rungs.add(new Step("FIRST_SOUND", List.of(), List.of(), initials.get(0), syllables.size(), List.of()));
+        rungs.add(textStep(Kind.FIRST_SOUND, initials.getFirst(), syllables.size()));
         if (syllables.size() > 1) {
-            rungs.add(new Step("INITIALS", initials, List.of(), null, syllables.size(), List.of()));
+            rungs.add(new Step(Kind.INITIALS, initials, List.of(), null, syllables.size(), List.of()));
         }
-        rungs.add(new Step("TYPE_THIS", List.of(), List.of(), Pinyin.typed(item.pinyin()), syllables.size(), List.of()));
+        rungs.add(textStep(Kind.TYPE_THIS, Pinyin.typed(item.pinyin()), syllables.size()));
         return rungs;
     }
 
     /** Matching: the pair of the word the student is stuck on. */
     static List<Step> pairLadder(GradableItem item) {
-        return List.of(new Step("PAIR", List.of(item.hanzi(), item.answer()),
+        return List.of(new Step(Kind.PAIR, List.of(item.hanzi(), item.answer()),
                 pinyinList(item.pinyin()), null, null, List.of()));
     }
 
     /** Tracing: the order rules that hold for every character. The player already counts the strokes. */
     static List<Step> tracingLadder() {
-        return List.of(new Step("STROKE_ORDER", List.of(), List.of(), null, null, List.of()));
+        return List.of(wordStep(Kind.STROKE_ORDER, List.of()));
     }
 
     /**
@@ -96,7 +97,7 @@ final class HintBuilder {
             return selected;
         }
         // A listening ladder rules an answer out after its clue. The deeper hint keeps both, as for the other choices.
-        if (selected.kind().equals("RULE_OUT")) {
+        if (selected.kind() == Kind.RULE_OUT) {
             selected = ladder.get(reached - 2);
         }
         List<String> ruledOut = ladder.subList(0, reached).stream()
@@ -107,6 +108,16 @@ final class HintBuilder {
     }
 
     // Ladders
+
+    /** A rung that names words (or says it all by its kind) and rules nothing out. */
+    private static Step wordStep(Kind kind, List<String> words) {
+        return new Step(kind, words, List.of(), null, null, List.of());
+    }
+
+    /** A rung that gives a clue, or a sound with the number of syllables. */
+    private static Step textStep(Kind kind, String text, Integer syllables) {
+        return new Step(kind, List.of(), List.of(), text, syllables, List.of());
+    }
 
     private static List<Step> choiceLadder(GradableItem item, boolean listening) {
         List<ChoiceOptionDto> options = item.options();
@@ -121,7 +132,7 @@ final class HintBuilder {
         if (wrong.size() >= 2) {
             // The last wrong answer: the same one every time, so a second look gives the same first step.
             String out = wrong.getLast();
-            ruleOut = new Step("RULE_OUT", List.of(out), pinyinList(LearnAnswers.pinyinOf(options, out)), null, null,
+            ruleOut = new Step(Kind.RULE_OUT, List.of(out), pinyinList(LearnAnswers.pinyinOf(options, out)), null, null,
                     List.of(out));
         }
         Step clue = clue(item, answer, listening);
@@ -143,9 +154,9 @@ final class HintBuilder {
             List<String> rest = wrong.subList(1, wrong.size());
             String firstWrong = wrong.getFirst();
             List<String> left = answerIndex == 0
-                    ? Arrays.asList(answer.text(), firstWrong)
-                    : Arrays.asList(firstWrong, answer.text());
-            rungs.add(new Step("TWO_LEFT", left, List.of(), null, null, rest));
+                    ? List.of(answer.text(), firstWrong)
+                    : List.of(firstWrong, answer.text());
+            rungs.add(new Step(Kind.TWO_LEFT, left, List.of(), null, null, rest));
         }
         return rungs;
     }
@@ -156,14 +167,13 @@ final class HintBuilder {
         // The choices of a typed word are look-alikes spelt with its letters (PracticeCatalog), and have no pinyin.
         boolean spelledAlike = item.type() == LearnQuestionType.HANZI && answer.pinyin() == null;
         return switch (clue.kind()) {
-            case "FIRST_SOUND" -> spelledAlike || wrong.stream().allMatch(text -> {
+            case FIRST_SOUND -> spelledAlike || wrong.stream().allMatch(text -> {
                 String pinyin = LearnAnswers.pinyinOf(item.options(), text);
                 List<String> syllables = Pinyin.syllables(
                         pinyin != null || HAN.matcher(text).find() ? pinyin : text);
-                return !syllables.isEmpty() && firstSound(syllables.getFirst()).equals(clue.text());
+                return !syllables.isEmpty() && Pinyin.firstSound(syllables.getFirst()).equals(clue.text());
             });
-            case "FIRST_LETTER" -> wrong.stream().map(HintBuilder::firstLetter).allMatch(
-                    letter -> letter != null && letter.words().equals(clue.words()));
+            case FIRST_LETTER -> wrong.stream().map(HintBuilder::firstLetter).allMatch(clue::equals);
             default -> false;
         };
     }
@@ -171,31 +181,26 @@ final class HintBuilder {
     /** Fallback rung for a valid 2-option Hanzi question that has neither pinyin nor a maskable explanation. */
     private static Step fallbackClue(ChoiceOptionDto answer, boolean listening) {
         Step initial = firstLetter(answer.text());
-        if (initial == null && listening) {
-            return new Step("LISTEN_SLOW", List.of(), List.of(), null, null, List.of());
-        }
-        return initial;
+        return initial == null && listening ? wordStep(Kind.LISTEN_SLOW, List.of()) : initial;
     }
 
     /** The middle step of a choice: the explanation without the answer, else the answer's first sound or letter. */
     private static Step clue(GradableItem item, ChoiceOptionDto answer, boolean listening) {
-        String extraMaskPinyin = item.type() == LearnQuestionType.HANZI ? item.pinyin() : null;
-        String masked = maskedExplanation(
-                item.explanation(), answer, item.hanzi(), item.pinyin(), item.meaning(), extraMaskPinyin);
+        String masked = maskedExplanation(item, answer);
         if (masked != null && !listening) {
-            return new Step("CLUE", List.of(), List.of(), masked, null, List.of());
+            return textStep(Kind.CLUE, masked, null);
         }
         List<String> syllables = Pinyin.syllables(soundSource(item, answer, listening));
         // Listening prefers the first sound to the explanation.
         if (!syllables.isEmpty()) {
-            String sound = firstSound(syllables.getFirst());
+            String sound = Pinyin.firstSound(syllables.getFirst());
             // Initial drills can ask for "sh" itself. A sound hint would give the entire answer.
             if (!sound.equals(Pinyin.typed(answer.text()))) {
-                return new Step("FIRST_SOUND", List.of(), List.of(), sound, syllables.size(), List.of());
+                return textStep(Kind.FIRST_SOUND, sound, syllables.size());
             }
         }
         if (masked != null) {
-            return new Step("CLUE", List.of(), List.of(), masked, null, List.of());
+            return textStep(Kind.CLUE, masked, null);
         }
         return HAN.matcher(answer.text()).find() ? null : firstLetter(answer.text());
     }
@@ -207,11 +212,11 @@ final class HintBuilder {
             return null;
         }
         String firstLetter = Character.toString(text.codePointAt(0)).toUpperCase(Locale.ROOT);
-        return new Step("FIRST_LETTER", List.of(firstLetter), List.of(), null, null, List.of());
+        return wordStep(Kind.FIRST_LETTER, List.of(firstLetter));
     }
 
     private static String soundSource(GradableItem item, ChoiceOptionDto answer, boolean listening) {
-        if (answer.pinyin() != null && !answer.pinyin().isBlank() && (!listening || startsRecording(item, answer))) {
+        if (answer.pinyin() != null && (!listening || startsRecording(item, answer))) {
             return answer.pinyin();
         }
         if (listening || item.type() == LearnQuestionType.HANZI) {
@@ -220,13 +225,10 @@ final class HintBuilder {
             if (item.pinyin() != null && !item.pinyin().isBlank()) {
                 return item.pinyin();
             }
-            return item.type() == LearnQuestionType.LISTEN_CHOOSE
-                    && answer.text() != null && !HAN.matcher(answer.text()).find()
+            return item.type() == LearnQuestionType.LISTEN_CHOOSE && !HAN.matcher(answer.text()).find()
                     ? answer.text() : null;
         }
-        if (item.type() == LearnQuestionType.PINYIN
-                && answer.text() != null
-                && Pinyin.typed(answer.text()).length() >= 2) {
+        if (item.type() == LearnQuestionType.PINYIN && Pinyin.typed(answer.text()).length() >= 2) {
             // Derive a tone-free first sound for PINYIN answers so hints never leak tone diacritics or 1-letter answers.
             return answer.text();
         }
@@ -235,7 +237,7 @@ final class HintBuilder {
 
     /** A practice question can ask about a longer recording ("What does she want?"): its answer is not what begins it. */
     private static boolean startsRecording(GradableItem item, ChoiceOptionDto answer) {
-        return item.type() != null || item.audioText() == null
+        return item.type() != null
                 || LearnAnswers.normalize(item.audioText()).startsWith(LearnAnswers.normalize(answer.text()));
     }
 
@@ -245,44 +247,29 @@ final class HintBuilder {
      * other words, and one that is mostly the answer is no clue. Case is ignored beyond ASCII too, so "Café" or a
      * capital tone-marked "Ài" opening a sentence is masked like its lower-case spelling.
      */
-    static String maskedExplanation(
-            String explanation,
-            ChoiceOptionDto answer,
-            String promptHanzi,
-            String promptPinyin,
-            String promptMeaning,
-            String extraMaskPinyin) {
-        if (explanation == null || explanation.isBlank() || answer.text() == null || answer.text().isBlank()) {
-            return null;
-        }
+    static String maskedExplanation(GradableItem item, ChoiceOptionDto answer) {
         // Fold width and combining tone marks as grading does, including within the same explanation.
-        String normalized = clueText(explanation);
-        Matcher answerInExplanation = anyCase(answer.text()).matcher(normalized);
+        Matcher answerInExplanation = anyCase(answer.text()).matcher(clueText(item.explanation()));
         if (!answerInExplanation.find()) {
             return null;
         }
-        String masked = answerInExplanation.replaceAll(BLANK);
-        if (answer.pinyin() != null && !answer.pinyin().isBlank()) {
-            masked = anyCase(answer.pinyin()).matcher(masked).replaceAll(BLANK);
-        }
-        if (extraMaskPinyin != null && !extraMaskPinyin.isBlank()) {
-            masked = anyCase(extraMaskPinyin).matcher(masked).replaceAll(BLANK);
+        String masked = replacePhrase(answerInExplanation.replaceAll(BLANK), answer.pinyin(), BLANK);
+        if (item.type() == LearnQuestionType.HANZI) {
+            // The question asks for the characters, so its pinyin is the answer's.
+            masked = replacePhrase(masked, item.pinyin(), BLANK);
         }
         // Exclude prompt fields already shown to the learner so vacuous templates ("茶 (chá) means “___”.") fall back
         // to FIRST_LETTER / FIRST_SOUND rather than returning an uninformative CLUE.
         String informative = masked.replace(BLANK, "");
-        informative = removePromptField(informative, promptHanzi);
-        informative = removePromptField(informative, promptPinyin);
-        informative = removePromptField(informative, promptMeaning);
+        for (String shown : Arrays.asList(item.hanzi(), item.pinyin(), item.meaning())) {
+            informative = replacePhrase(informative, shown, "");
+        }
         String rest = informative.replaceAll("[\\s\\p{P}]", "");
         return rest.length() >= 8 ? masked.strip() : null;
     }
 
-    private static String removePromptField(String text, String field) {
-        if (field == null || field.isBlank()) {
-            return text;
-        }
-        return anyCase(field).matcher(text).replaceAll("");
+    private static String replacePhrase(String text, String phrase, String replacement) {
+        return anyCase(phrase).matcher(text).replaceAll(replacement);
     }
 
     private static String clueText(String text) {
@@ -290,7 +277,10 @@ final class HintBuilder {
         return visible == null ? "" : Normalizer.normalize(visible, Normalizer.Form.NFKC);
     }
 
-    /** The text, stripped, as a case-insensitive literal with word boundaries on non-Han letter/digit edges. */
+    /**
+     * The text, stripped, as a case-insensitive literal with word boundaries on non-Han letter/digit edges. A missing
+     * or blank text is found nowhere.
+     */
     private static Pattern anyCase(String text) {
         String stripped = clueText(text);
         if (stripped.isEmpty()) {
@@ -319,23 +309,16 @@ final class HintBuilder {
             return !required.contains(word) && accepted.stream().noneMatch(sentence -> sentence.contains(word));
         }).toList();
         List<Step> rungs = new ArrayList<>();
-        rungs.add(new Step("FIRST_TILE", List.of(answer.get(0)), List.of(), null, null, List.of()));
+        rungs.add(wordStep(Kind.FIRST_TILE, List.of(answer.getFirst())));
         if (!extra.isEmpty()) {
-            rungs.add(new Step("LEAVE_OUT", extra, List.of(), null, null, extra));
+            rungs.add(new Step(Kind.LEAVE_OUT, extra, List.of(), null, null, extra));
         } else if (answer.size() > 3) {
-            rungs.add(new Step("ORDER_START", List.copyOf(answer.subList(0, 2)), List.of(), null, null, List.of()));
+            rungs.add(wordStep(Kind.ORDER_START, answer.subList(0, 2)));
         }
         if (answer.size() > 2) {
-            rungs.add(new Step("ORDER_START", List.copyOf(answer.subList(0, answer.size() - 1)), List.of(), null, null,
-                    List.of()));
+            rungs.add(wordStep(Kind.ORDER_START, answer.subList(0, answer.size() - 1)));
         }
         return rungs;
-    }
-
-    /** A syllable's initial, or its first letter when it starts with a vowel. */
-    private static String firstSound(String syllable) {
-        String initial = Pinyin.initial(syllable);
-        return initial.isEmpty() ? syllable.substring(0, 1) : initial;
     }
 
     private static List<String> pinyinList(String pinyin) {

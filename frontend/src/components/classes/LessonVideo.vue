@@ -228,48 +228,49 @@ async function load(): Promise<void> {
     })
   }
   try {
-    if (!path && id) {
-      await nextTick()
-      if (download !== mine || !embed.value) return
-      await playYoutube(
-        embed.value,
-        id,
-        mine.signal,
-        () => {
-          state.value = 'playing'
-        },
-        () => {
-          interruptedAt.value = 0
-          emit('watched')
-        },
-        (position) => {
-          if (position) interruptedAt.value = position
-          fail(openingFromButton)
-        },
-        Math.max(0, interruptedAt.value - 2),
-      )
-      return
-    }
-    if (!path) return
-    const blob = await videoBlob(path, mine.signal, (percent) => {
-      if (download === mine) loadedPercent.value = percent
-    })
-    if (download !== mine) return
-    url.value = URL.createObjectURL(blob)
-    state.value = 'paused'
-    await nextTick()
-    if (download === mine) {
-      if (shouldRestoreToPrimary(openingFromButton)) {
-        primaryButton.value?.focus({ preventScroll: true })
-      }
-      await play(true)
-    }
+    if (path) await openRecording(path, mine, openingFromButton)
+    else if (id) await openYoutube(id, mine, openingFromButton)
   } catch (reason) {
     if (download !== mine) return
     fail(openingFromButton)
     const status = apiErrorStatus(reason)
     if (status === 404 || status === 409) emit('unavailable')
   }
+}
+
+async function openRecording(path: string, mine: AbortController, openingFromButton: boolean): Promise<void> {
+  const blob = await videoBlob(path, mine.signal, (percent) => {
+    if (download === mine) loadedPercent.value = percent
+  })
+  if (download !== mine) return
+  url.value = URL.createObjectURL(blob)
+  state.value = 'paused'
+  await nextTick()
+  if (download !== mine) return
+  if (shouldRestoreToPrimary(openingFromButton)) primaryButton.value?.focus({ preventScroll: true })
+  await play(true)
+}
+
+async function openYoutube(id: string, mine: AbortController, openingFromButton: boolean): Promise<void> {
+  await nextTick()
+  if (download !== mine || !embed.value) return
+  await playYoutube(
+    embed.value,
+    id,
+    mine.signal,
+    () => {
+      state.value = 'playing'
+    },
+    () => {
+      interruptedAt.value = 0
+      emit('watched')
+    },
+    (position) => {
+      if (position) interruptedAt.value = position
+      fail(openingFromButton)
+    },
+    Math.max(0, interruptedAt.value - 2),
+  )
 }
 
 function fail(openingFromButton = false): void {

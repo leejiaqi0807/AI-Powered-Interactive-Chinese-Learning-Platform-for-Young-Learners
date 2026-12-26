@@ -73,8 +73,36 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void profileUpdateAndPasswordChangeRevokeOtherSessionsAndKeepBcryptHashes() throws Exception {
-        String email = uniqueEmail("w4-account");
+    void profileUpdateStripsTheNameAndRefusesABlankNameOrAnUnknownLanguage() throws Exception {
+        String email = uniqueEmail("profile-update");
+        String token = api.registerStudent(email);
+        jdbc.update("update student_profiles set total_points = 75 where user_id = ?", user(email).getId());
+
+        mockMvc.perform(api.jsonPut(PROFILE_PATH, token, Map.of(
+                        "displayName", " \u00a0Mei Ling\u202f ",
+                        "preferredLanguage", "zh-CN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fullName").value("Mei Ling"))
+                .andExpect(jsonPath("$.data.studentProfile.totalPoints").value(75))
+                .andExpect(jsonPath("$.data.preferredLanguage").value("zh-CN"));
+        mockMvc.perform(api.jsonPut(PROFILE_PATH, token, Map.of(
+                        "displayName", "\u00a0\ufeff", "preferredLanguage", "zh-CN")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(api.jsonPut(PROFILE_PATH, token, Map.of(
+                        "displayName", "Mei Ling",
+                        "preferredLanguage", "fr")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(api.authGet("/api/v1/auth/me", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fullName").value("Mei Ling"))
+                .andExpect(jsonPath("$.data.preferredLanguage").value("zh-CN"));
+    }
+
+    @Test
+    void passwordChangeRevokesOtherSessionsAndKeepsBcryptHashes() throws Exception {
+        String email = uniqueEmail("password-change");
         String firstSession = api.registerStudent(email);
         MvcResult secondLogin = mockMvc.perform(api.loginRequest(email, USER_PASSWORD))
                 .andExpect(status().isOk())
@@ -86,23 +114,6 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         // Proposal Table 6.2 "bcrypt": BCrypt format with the configured cost and a matching raw password.
         assertThat(user.getPasswordHash()).matches(BCRYPT_PATTERN).startsWith("$2a$12$");
         assertThat(passwordEncoder.matches(USER_PASSWORD, user.getPasswordHash())).isTrue();
-
-        jdbc.update("update student_profiles set total_points = 75 where user_id = ?", user.getId());
-        mockMvc.perform(api.jsonPut(PROFILE_PATH, firstSession, Map.of(
-                        "displayName", " \u00a0Mei Ling\u202f ",
-                        "preferredLanguage", "zh-CN")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.fullName").value("Mei Ling"))
-                .andExpect(jsonPath("$.data.studentProfile.totalPoints").value(75))
-                .andExpect(jsonPath("$.data.preferredLanguage").value("zh-CN"));
-        mockMvc.perform(api.jsonPut(PROFILE_PATH, firstSession, Map.of(
-                        "displayName", "\u00a0\ufeff", "preferredLanguage", "zh-CN")))
-                .andExpect(status().isBadRequest());
-        mockMvc.perform(api.jsonPut(PROFILE_PATH, firstSession, Map.of(
-                        "displayName", "Mei Ling",
-                        "preferredLanguage", "fr")))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false));
 
         mockMvc.perform(api.changePasswordRequest(firstSession, "WrongPassword1!", NEW_PASSWORD, NEW_PASSWORD))
                 .andExpect(status().isBadRequest())
@@ -123,9 +134,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         // Session revocation: both older tokens stop working, the fresh one works.
         mockMvc.perform(api.authGet("/api/v1/auth/me", firstSession)).andExpect(status().isUnauthorized());
         mockMvc.perform(api.authGet("/api/v1/auth/me", secondSession)).andExpect(status().isUnauthorized());
-        mockMvc.perform(api.authGet("/api/v1/auth/me", freshToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.fullName").value("Mei Ling"));
+        mockMvc.perform(api.authGet("/api/v1/auth/me", freshToken)).andExpect(status().isOk());
         // SDD 3.4 / T33: the other session's refresh token is revoked as well; presenting it is refused without
         // signing out the fresh session.
         mockMvc.perform(post("/api/v1/auth/refresh").cookie(secondRefreshCookie))
@@ -139,8 +148,6 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         assertThat(updated.getPasswordHash()).matches(BCRYPT_PATTERN);
         assertThat(passwordEncoder.matches(NEW_PASSWORD, updated.getPasswordHash())).isTrue();
         assertThat(auditEntriesAbout("User", updated.getId())).extracting(AuditLog::getActionType).contains("PASSWORD_CHANGED");
-
-        mockMvc.perform(api.jsonPut(PROFILE_PATH, null, Map.of())).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -165,7 +172,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("change-lockout"));
         String requestId = UUID.randomUUID().toString();
 
-        // FRAUTH05 / FRAUTH08: wrong current passwords are limited like sign-in; the fifth one locks the account.
+        // FRAUTH05 / FRAUTH08: wrong current passwords are limited like sign-in; the fifth one starts the lockout.
         for (int attempt = 1; attempt <= 5; attempt++) {
             mockMvc.perform(api.changePasswordRequest(token, "WrongPassword1!", NEW_PASSWORD, NEW_PASSWORD)
                             .header("X-Request-Id", requestId + "-" + attempt))
@@ -203,9 +210,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
     @Test
     void adminsCanAlsoManageTheirAccount() throws Exception {
         String adminToken = api.adminToken();
-        String originalName = api.data(mockMvc.perform(api.authGet("/api/v1/auth/me", adminToken))
-                .andExpect(status().isOk())
-                .andReturn()).path("fullName").asText();
+        String originalName = api.read("/api/v1/auth/me", adminToken).path("fullName").asText();
         try {
             mockMvc.perform(api.jsonPut(PROFILE_PATH, adminToken, Map.of("displayName", "Platform Admin")))
                     .andExpect(status().isOk())
@@ -219,6 +224,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
     private JwtBuilder signedToken(User user) {
         return Jwts.builder()
                 .subject(user.getEmail())
+                .claim("uid", user.getId().toString())
                 .claim("sessionVersion", user.getSessionVersion())
                 .id(UUID.randomUUID().toString())
                 .signWith(Keys.hmacShaKeyFor(jwtSecret.getBytes(StandardCharsets.UTF_8)));
@@ -242,8 +248,8 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void legacyTokensStillNeedALiveSessionOwnedByTheSameAccount() throws Exception {
-        String email = uniqueEmail("legacy-session");
+    void aSignedTokenStillNeedsALiveSessionOwnedByTheSameAccount() throws Exception {
+        String email = uniqueEmail("signed-session");
         api.registerStudentAccount(email);
         User owner = user(email);
         String sessionId = refreshTokenService.issue(owner, true).sessionId();

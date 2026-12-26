@@ -24,9 +24,9 @@ import com.example.aichinese.config.SecurityProperties;
  * ({@link #decrypt} answers null) until an admin enters them again.
  */
 @Component
-public class AiCredentialCipher {
+class AiCredentialCipher {
 
-    static final String PREFIX = "v1:";
+    private static final String PREFIX = "v1:";
     private static final String KEY_INFO = "mandarinspark-ai-credentials";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final String HMAC = "HmacSHA256";
@@ -38,7 +38,7 @@ public class AiCredentialCipher {
     private final SecureRandom random = new SecureRandom();
 
     @Autowired
-    public AiCredentialCipher(SecurityProperties securityProperties) {
+    AiCredentialCipher(SecurityProperties securityProperties) {
         this(securityProperties.secret());
     }
 
@@ -47,7 +47,7 @@ public class AiCredentialCipher {
                 KEY_INFO.getBytes(StandardCharsets.UTF_8)), "AES");
     }
 
-    public String encrypt(String plaintext) {
+    String encrypt(String plaintext) {
         try {
             byte[] iv = new byte[IV_BYTES];
             random.nextBytes(iv);
@@ -62,15 +62,12 @@ public class AiCredentialCipher {
     }
 
     /** The saved secret, or null when there is none or it cannot be read (sealed under another JWT secret, or damaged). */
-    public String decrypt(String stored) {
+    String decrypt(String stored) {
         if (stored == null || !stored.startsWith(PREFIX)) {
             return null;
         }
         try {
             byte[] raw = Base64.getDecoder().decode(stored.substring(PREFIX.length()));
-            if (raw.length <= IV_BYTES + TAG_BITS / 8) {
-                return null;
-            }
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, raw, 0, IV_BYTES));
             return new String(cipher.doFinal(raw, IV_BYTES, raw.length - IV_BYTES), StandardCharsets.UTF_8);
@@ -93,10 +90,5 @@ public class AiCredentialCipher {
         } catch (GeneralSecurityException impossible) {
             throw new IllegalStateException("HMAC-SHA256 is unavailable.", impossible);
         }
-    }
-
-    @Override
-    public String toString() {
-        return "AiCredentialCipher";
     }
 }

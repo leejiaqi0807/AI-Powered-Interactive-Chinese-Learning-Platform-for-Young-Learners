@@ -44,6 +44,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { appLocale } from '@/plugins/i18n'
 import { formatNumber } from '@/utils/format'
 
 import IconGlyph from './IconGlyph.vue'
@@ -60,10 +61,7 @@ interface Props {
   iconOnly?: boolean
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  summary: undefined,
-  iconOnly: false,
-})
+const props = defineProps<Props>()
 
 const emit = defineEmits<{ 'update:page': [page: number] }>()
 
@@ -72,11 +70,11 @@ function goTo(nextPage: number): void {
   emit('update:page', nextPage)
 }
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const pageText = computed(() =>
   t('pagination.pageOf', {
-    page: formatNumber(props.page + 1, locale.value),
-    total: formatNumber(props.totalPages, locale.value),
+    page: formatNumber(props.page + 1, appLocale.value),
+    total: formatNumber(props.totalPages, appLocale.value),
   }),
 )
 </script>

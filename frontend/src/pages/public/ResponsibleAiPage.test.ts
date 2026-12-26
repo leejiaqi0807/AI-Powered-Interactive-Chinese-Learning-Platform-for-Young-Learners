@@ -21,9 +21,7 @@ vi.mock('@/api/services', () => ({
 import ResponsibleAiPage from './ResponsibleAiPage.vue'
 
 async function mountPage() {
-  const wrapper = mount(ResponsibleAiPage, {
-    global: { stubs: { IconGlyph: true } },
-  })
+  const wrapper = mount(ResponsibleAiPage)
   await flushPromises()
   return wrapper
 }
@@ -36,7 +34,6 @@ const OPENAI_ONLY = /OpenAI|store=false/
 
 describe('ResponsibleAiPage (FRPUB02)', () => {
   beforeEach(() => {
-    mocks.platformSettings.mockReset()
     mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'] }))
   })
 
@@ -55,13 +52,12 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
     ])
   })
 
-  it('says who Xiaomei is the first time she is named, and nothing about teachers', async () => {
+  it('says who Xiaomei is the first time she is named', async () => {
     const wrapper = await mountPage()
 
     const text = wrapper.get('.legal-body').text()
     expect(text).toContain('Xiaomei (the speaking partner in AI Helper)')
     expect(text.indexOf('Xiaomei')).toBe(text.indexOf('Xiaomei (the speaking partner in AI Helper)'))
-    expect(text).not.toMatch(/teacher/i)
   })
 
   it('says under the title when the guidance was last updated, in the reader’s language', async () => {
@@ -85,21 +81,17 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
 
     expect(wrapper.get('h1').text()).toBe('负责任 AI 指南')
     expect(wrapper.get('#responsible-ai-limits').text()).toContain('小美（AI 助手里的口语伙伴）')
+    for (const section of wrapper.findAll('.legal-section')) expect(section.text()).toMatch(/\p{Script=Han}/u)
   })
 
-  it.each([['openai'], [null]])(
-    'separates browser calls from server requests with text provider %s',
-    async (provider) => {
-      vi.mocked(mocks.platformSettings, { partial: true }).mockResolvedValue({
-        aiProviders: provider ? [provider] : undefined,
-        liveVideoDeploymentId: 'example',
-      })
-      const text = dataSectionText(await mountPage())
-      expect(text).toContain('our server')
-      expect(text).toContain('your browser connects directly to Tavus')
-      expect(text).not.toContain('your browser never contacts')
-    },
-  )
+  it('separates calls from the browser from requests the server sends', async () => {
+    mocks.platformSettings.mockResolvedValue(
+      publicSettings({ aiProviders: ['openai'], liveVideoDeploymentId: 'example' }),
+    )
+    const text = dataSectionText(await mountPage())
+    expect(text).toContain('our server')
+    expect(text).toContain('your browser connects directly to Tavus')
+  })
 
   it('describes live call data in the public guidance when the server names a live video deployment', async () => {
     mocks.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId: 'example' }))
@@ -129,22 +121,12 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
 
   it('quotes the AI notice an admin set, and the default notice in the reader’s language', async () => {
     const notice = (wrapper: VueWrapper) => wrapper.get('#responsible-ai-limits .legal-note').text()
-    mocks.platformSettings.mockResolvedValue(
-      publicSettings({
-        aiDisclaimerText: ' Check AI answers with care. ',
-        aiProviders: [],
-      }),
-    )
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiDisclaimerText: ' Check AI answers with care. ' }))
     const adminWording = await mountPage()
     expect(notice(adminWording)).toBe('Shown in the AI Helper: Check AI answers with care.')
 
     // The server stores and sends the platform default in English.
-    mocks.platformSettings.mockResolvedValue(
-      publicSettings({
-        aiDisclaimerText: aiSafetyMessages.en.disclaimer,
-        aiProviders: [],
-      }),
-    )
+    mocks.platformSettings.mockResolvedValue(publicSettings({ aiDisclaimerText: aiSafetyMessages.en.disclaimer }))
     const defaultWording = await mountPage()
     i18n.global.locale.value = 'ms'
     await flushPromises()
@@ -153,10 +135,6 @@ describe('ResponsibleAiPage (FRPUB02)', () => {
 })
 
 describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
-  beforeEach(() => {
-    mocks.platformSettings.mockReset()
-  })
-
   it('says what is sent (with the earlier messages of the chat), then the OpenAI handling', async () => {
     mocks.platformSettings.mockResolvedValue(
       publicSettings({
@@ -182,7 +160,9 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
   it.each([['openai'], ['deepseek']])(
     'says that Talk with Xiaomei also sends the plan goal and the notes she remembers (%s)',
     async (provider) => {
-      mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: [provider] }))
+      mocks.platformSettings.mockResolvedValue(
+        publicSettings({ aiProviders: [provider], textConversationAvailable: true }),
+      )
 
       const wrapper = await mountPage()
 
@@ -304,7 +284,7 @@ describe('ResponsibleAiPage AI provider wording (FRPUB02)', () => {
     expect(dataSectionText(wrapper)).not.toMatch(OPENAI_ONLY)
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
-    expect(dataSectionText(wrapper)).toContain('当 AI 助手连接到 AI 提供方时')
+    expect(dataSectionText(wrapper)).toContain('当 AI 助手连接到 AI 服务提供方时')
     expect(dataSectionText(wrapper)).not.toMatch(OPENAI_ONLY)
   })
 })

@@ -67,7 +67,7 @@
         >
           <p class="learn-level-card-title">{{ stop.title }}</p>
           <p v-if="stop.state === 'LOCKED'" :id="`${baseId}-detail-${stop.id}`" class="learn-level-card-meta">
-            {{ lockedMessage(stop) }}
+            {{ t('learn.finishToUnlock', { title: stop.unlockAfter }) }}
           </p>
           <template v-else>
             <p :id="`${baseId}-detail-${stop.id}`" class="learn-level-card-meta">
@@ -114,10 +114,10 @@ import { groundTufts, levelPoint, mapHeight, roadPath } from './learnMap'
 interface Props {
   unit: PathUnit
   /** The level the lesson just finished unlocked: it pops in once. */
-  newlyUnlocked?: string | null
+  newlyUnlocked: string | null
 }
 
-const props = withDefaults(defineProps<Props>(), { newlyUnlocked: null })
+const props = defineProps<Props>()
 
 const { t } = useLocalMessages({ learn: learnMessages })
 const baseId = useId()
@@ -168,13 +168,6 @@ function levelLabel(stop: PathStop): string {
   return t('learn.levelLabel', { number: stop.position, title: stop.title, state })
 }
 
-function lockedMessage(stop: PathStop): string {
-  if (stop.unlockAfter) return t('learn.finishToUnlock', { title: stop.unlockAfter })
-  return props.unit.unlockAfterUnit !== null
-    ? t('learn.finishUnitToUnlock', { number: props.unit.unlockAfterUnit })
-    : t('learn.passEarlierCheckpoint')
-}
-
 // Only the open card needs a focus target.
 const open = shallowRef<{ id: number; button: HTMLElement } | null>(null)
 watch(
@@ -209,20 +202,20 @@ watch(
     if (!level) return
     const card = level.querySelector<HTMLElement>('.learn-level-card')
     card?.focus({ preventScroll: true })
-    const reveal = () => card?.scrollIntoView?.({ block: 'nearest' })
+    const reveal = () => card?.scrollIntoView({ block: 'nearest' })
     reveal()
     // The map can change size after the window resizes, e.g. when the side rail or header reflows.
     const map = level.closest('.learn-path-scroll')
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reveal)
-    if (map) observer?.observe(map)
-    if (card) observer?.observe(card)
+    const observer = new ResizeObserver(reveal)
+    if (map) observer.observe(map)
+    if (card) observer.observe(card)
     // The click may have removed part of its original target during rendering.
     const closeOutside = (event: MouseEvent) => {
       if (!event.composedPath().includes(level)) open.value = null
     }
     document.addEventListener('click', closeOutside)
     cleanup(() => {
-      observer?.disconnect()
+      observer.disconnect()
       document.removeEventListener('click', closeOutside)
     })
   },

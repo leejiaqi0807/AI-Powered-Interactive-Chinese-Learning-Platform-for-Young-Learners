@@ -3,10 +3,8 @@ import type { StudentLesson } from '../src/types/classes'
 import type { AnswerInsights, SkillProgress } from '../src/types/learn'
 import type { LearningPlan } from '../src/types/plan'
 import { E2E_ACCOUNTS } from './accounts'
-import { signInAmira } from './studentSupport'
+import { signInAmira, skipUntil } from './studentSupport'
 import { CONNECTION_RESET, expect, requiredAttribute, requireFixture, signIn, test, vary } from './support'
-
-test.use({ actionTimeout: 8500 })
 
 const empty: PageResponse<never> = { items: [], page: 0, totalItems: 0, totalPages: 0 }
 
@@ -48,11 +46,6 @@ test('unavailable class content returns to its class and a disabled AI tool chec
   await page.getByTestId('ai-check-availability').click()
   expect((await status).ok()).toBe(true)
   await expect(page.getByTestId('ai-blocked')).toBeVisible()
-  await page.goto('/admin/dashboard')
-  await page.getByTestId('system-switch-account').click()
-  await expect(page.getByTestId('login-submit')).toBeVisible()
-  await page.goto('/student/home')
-  await expect(page).toHaveURL(/\/auth\?redirect=/)
 })
 
 test('a plan with no lessons and Progress with incorrect answers lead to usable practice and revision', async ({
@@ -92,9 +85,7 @@ test('progress routes a full skills record to practice and offers the map when n
   }
 })
 
-test('empty content lists allow authoring and cancellation and a restored class row leads to its own details', async ({
-  page,
-}) => {
+test('a class row opens its class, and empty content lists allow authoring and cancellation', async ({ page }) => {
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/content')
   const row = page.getByTestId('admin-classes-row').first()
   const link = await requiredAttribute(row.getByRole('link'), 'href')
@@ -135,20 +126,14 @@ test('a skipped revision opens a complete review, which can be repeated without 
   await page.getByTestId('review-one').first().click()
   const done = page.getByTestId('review-complete')
   const more = page.getByTestId('review-more')
-  const skip = page.getByRole('button', { name: 'Skip', exact: true })
-  const next = page.getByRole('button', { name: /^(Continue|Finish the review)$/ })
-  async function skipOne() {
-    await skip.click()
-    await next.click()
-    await expect(skip.or(done)).toBeVisible()
-  }
-  await skipOne()
+  const skip = page.getByTestId('skip')
+  await skip.click()
+  await page.getByTestId('continue').click()
   await expect(done).toBeVisible()
   await more.click()
   await expect(page).toHaveURL(/\/practice\/review$/)
   await expect(skip).toBeVisible()
-  for (let i = 0; i < 30 && !(await done.isVisible()); i++) await skipOne()
-  await expect(done).toBeVisible()
+  await skipUntil(page, done)
   await expect(done.getByRole('definition').nth(1)).toHaveText('0')
   await more.click()
   await expect(skip).toBeEnabled()

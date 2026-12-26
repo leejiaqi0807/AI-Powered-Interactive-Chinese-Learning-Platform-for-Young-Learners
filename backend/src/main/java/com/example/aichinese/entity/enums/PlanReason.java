@@ -49,6 +49,6 @@ public enum PlanReason {
 
     /** The sensible default when the student picked nothing (or only "Not sure yet"). */
     public List<PlanGoal> defaultGoals() {
-        return suggestedGoals.subList(0, Math.min(DEFAULT_GOALS, suggestedGoals.size()));
+        return suggestedGoals.subList(0, DEFAULT_GOALS);
     }
 }

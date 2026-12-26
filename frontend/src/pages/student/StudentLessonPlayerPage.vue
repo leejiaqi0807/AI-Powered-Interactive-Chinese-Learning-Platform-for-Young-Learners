@@ -161,15 +161,10 @@
     />
 
     <ConfirmDialog
-      :open="leaveDialog.open"
-      :busy="leaveDialog.busy"
-      :error="leaveDialog.error"
-      :title="leaveDialog.title"
+      v-bind="leaveDialog"
       :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveLessonMessage')"
       :confirm-label="t('learn.leave')"
       :cancel-label="t('learn.keepGoing')"
-      @confirm="leaveDialog.onConfirm"
-      @cancel="leaveDialog.onCancel"
     />
   </div>
 </template>
@@ -280,13 +275,9 @@ const {
 } = useQuestionRun({
   questions,
   recordsMistakesOnCheck: true,
-  grade: (sent) => {
-    const id = lessonId.value
-    if (id === null) return Promise.reject(new Error('Missing lesson id'))
-    return grading.send([id, sent], (key) => learnApi.checkLesson(id, sent, key))
-  },
-  saveResult: (sent, key) =>
-    lessonId.value === null ? Promise.resolve(null) : learnApi.completeLesson(lessonId.value, sent, key),
+  // Only a lesson that was read has questions, so its id is known in all of these requests.
+  grade: (sent) => grading.send([lessonId.value, sent], (key) => learnApi.checkLesson(lessonId.value!, sent, key)),
+  saveResult: (sent, key) => learnApi.completeLesson(lessonId.value!, sent, key),
   t,
   onChecked: (current, verdict) => {
     if (!isCheckpoint.value) sayPhrase.value = phraseOf(current, verdict) ?? sayPhrase.value
@@ -297,10 +288,7 @@ const {
   },
   keysBlocked: (): boolean => leaving.value || saying.value,
   hintsAllowed: () => !isCheckpoint.value,
-  loadHint: (id) =>
-    lessonId.value === null
-      ? Promise.reject(new Error('Missing lesson id'))
-      : learnApi.hint(lessonId.value, id, lesson.data.value),
+  loadHint: (id) => learnApi.hint(lessonId.value!, id, lesson.data.value),
 })
 
 const closedMeanwhile = computed(() =>

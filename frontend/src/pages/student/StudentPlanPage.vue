@@ -131,7 +131,8 @@
             </ul>
           </section>
           <PlanOutcomes :plan="data" heading-tag="h2" />
-          <!-- Learners can report suggestions when SparkBot helped build the plan, or ask for its help once it can give it. -->
+          <!-- Learners can report suggestions when SparkBot helped build the plan, or ask for its help once it can give
+               it. -->
           <div class="plan-ai-note" data-testid="plan-ai-note">
             <IconGlyph :name="data.aiAssisted ? 'magic' : 'info'" :size="14" />
             <p>
@@ -198,16 +199,15 @@
           <IconGlyph name="info" :size="16" /><span>{{ t('plan.page.keptNote') }}</span>
         </p>
       </template>
-      <StatePanel
-        v-else-if="options.error.value"
-        tone="error"
-        :title="t('plan.page.optionsError')"
-        :message="options.error.value"
-        @retry="options.reload"
+      <ResourcePanel
+        v-else
+        :resource="options"
+        :loading-title="t('plan.page.optionsLoading')"
+        :loading-message="t('plan.check.loadingHint')"
+        :error-title="t('plan.page.optionsError')"
       />
-      <StatePanel v-else tone="loading" :title="t('plan.page.optionsLoading')" :message="t('plan.check.loadingHint')" />
       <template #footer>
-        <p v-if="rebuilding" class="type-caption is-far-left" role="status">{{ t('plan.page.readingGoal') }}</p>
+        <p v-if="rebuilding" class="type-caption is-far-left" role="status">{{ t('plan.page.updatingPlan') }}</p>
         <p
           v-else-if="otherGoalMissing"
           id="plan-other-goal-hint"
@@ -272,6 +272,7 @@ import {
   draftFromPlan,
   emptyDraft,
   sameGoal,
+  withoutPassedDeadline,
   type GoalDraft,
 } from '@/components/plan/goalDraft'
 import {
@@ -293,10 +294,10 @@ import { usePlanPick } from '@/components/plan/usePlanPick'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 import { practiceSetRoute } from '@/config/practiceActivities'
 import { classLessonRoute } from '@/utils/classes'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
-import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
@@ -486,12 +487,9 @@ function openUpdate(): void {
   }
 }
 
-// If setup options arrive with a newer platform day that has passed the draft's deadline, clear the expired date.
+// The setup options can arrive with a newer platform day, on which the draft's date has passed.
 watch(options.data, (loaded) => {
-  if (!updating.value || !loaded) return
-  if (deadlinePassed(draft.value.deadline, effectiveToday.value)) {
-    draft.value = { ...draft.value, deadline: undefined }
-  }
+  if (updating.value && loaded) draft.value = withoutPassedDeadline(draft.value, effectiveToday.value)
 })
 
 /** Cancel, × and Escape: changes to the goal are lost on close, so the learner confirms that first (X2.31). */

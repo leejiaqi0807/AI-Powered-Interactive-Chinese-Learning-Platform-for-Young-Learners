@@ -4,11 +4,8 @@ import static com.example.aichinese.support.ConcurrentTransactions.withAfterMeth
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
-import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -20,8 +17,8 @@ import com.example.aichinese.entity.AiResponseReport;
 import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiResponseReportService;
-import com.example.aichinese.service.RefreshTokenService;
+import com.example.aichinese.service.account.RefreshTokenService;
+import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.support.ApiIntegrationTest;
 
 /** Interleavings of a learner's report, admin notification and review. */
@@ -55,16 +52,10 @@ class AiReportReviewConcurrencyTests extends ApiIntegrationTest {
      */
     @Test
     void aLearnersTokenRefreshDoesNotWaitForTheReviewOfTheirReport() throws Exception {
-        String email = uniqueEmail("report-review");
-        String learnerToken = api.registerStudent(email);
-        long reportId = api.data(mockMvc.perform(api.jsonPost("/api/v1/ai/reports", learnerToken, Map.of(
-                        "featureKey", "HINT", "reasonCategory", "UNCLEAR_EXPLANATION",
-                        "promptSnapshot", "LISTENING #14 / 2 · /student/practice/listening",
-                        "aiResponseSnapshot", "It starts with 一.")))
-                .andExpect(status().isOk())
-                .andReturn()).path("id").asLong();
-        String refreshToken = refreshTokenService.issue(user(email), false).rawToken();
+        SecurityUserDetails learner = registerLearner("report-review").principal();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
+        Long reportId = reports.createReport(learner, hintReport("The hint gives the answer away."), null).id();
+        String refreshToken = refreshTokenService.issue(user(learner.getUsername()), false).rawToken();
         AtomicReference<RefreshTokenService.RefreshSession> rotated = new AtomicReference<>();
 
         withPausedOperation(
@@ -73,7 +64,7 @@ class AiReportReviewConcurrencyTests extends ApiIntegrationTest {
                                 "RESOLVED", "Thanks, the hint no longer gives the answer away."))),
                 () -> rotated.set(refreshTokenService.rotate(refreshToken)));
 
-        assertThat(rotated.get().user().getEmail()).isEqualTo(email);
+        assertThat(rotated.get().user().getEmail()).isEqualTo(learner.getUsername());
         assertThat(reportRepository.findById(reportId).orElseThrow().getStatus())
                 .isEqualTo(AiResponseReportStatus.RESOLVED);
     }
@@ -81,9 +72,7 @@ class AiReportReviewConcurrencyTests extends ApiIntegrationTest {
     /** The second report waits for the decision. Its note, written into the report that is being decided, would reopen it. */
     @Test
     void aHintReportedAgainDuringTheReviewLeavesTheDecisionAsItIs() throws Exception {
-        String email = uniqueEmail("report-again");
-        api.registerStudent(email);
-        SecurityUserDetails learner = principalFor(email);
+        SecurityUserDetails learner = registerLearner("report-again").principal();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long reportId = reports.createReport(learner, hintReport("It starts with 二."), null).id();
 

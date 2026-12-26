@@ -116,7 +116,9 @@ final class LearnPathModel {
     Optional<StopNode> next() {
         StopNode firstBonus = null;
         for (StopNode stop : stopsById.values()) {
-            if (stop.lesson().getUnit().getPathLevel() < startLevel) continue;
+            if (stop.lesson().getUnit().getPathLevel() < startLevel) {
+                continue;
+            }
             if (stop.state() == StopState.AVAILABLE) {
                 if (stop.required()) {
                     return Optional.of(stop);

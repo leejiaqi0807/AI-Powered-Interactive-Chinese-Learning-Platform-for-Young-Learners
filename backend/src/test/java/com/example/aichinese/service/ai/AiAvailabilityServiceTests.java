@@ -1,5 +1,6 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.service.ai.AiTestSupport.customRow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -8,9 +9,9 @@ import static org.mockito.Mockito.verify;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.Test;
 
@@ -26,7 +27,16 @@ import com.example.aichinese.entity.enums.AiFeatureSource;
  */
 class AiAvailabilityServiceTests {
 
-    private final AiCredentialCipher cipher = AiTestSupport.cipher();
+    /** The addresses of the host names used here; any other name does not resolve. */
+    private static final Map<String, InetAddress[]> DNS = Map.of(
+            "loopback.example.test", new InetAddress[] { AiTestSupport.address(127, 0, 0, 1) },
+            "internal.example.test", new InetAddress[] { AiTestSupport.address(10, 0, 0, 5) },
+            "mixed.example.test", new InetAddress[] { AiTestSupport.publicAddress(),
+                    AiTestSupport.address(169, 254, 169, 254) },
+            "public.example.test", new InetAddress[] { AiTestSupport.publicAddress() });
+
+    /** The host names {@link #lookUp} was asked for. */
+    private final List<String> lookups = new ArrayList<>();
 
     @Test
     void featuresNeverSavedUseTheServerConfiguration() {
@@ -65,16 +75,18 @@ class AiAvailabilityServiceTests {
 
     @Test
     void customSettingsRouteEachFeatureToItsOwnProviderKeyAndModel() {
-        AiFeatureConfig story = text(AiFeature.STORY_GENERATOR, "anthropic", null, null, "high", "sk-ant-story-1234");
-        AiFeatureConfig plan = text(AiFeature.LEARNING_PLAN, "deepseek", null, "deepseek-chat", null, "sk-deep-5678");
+        AiFeatureConfig story = customRow(AiFeature.STORY_GENERATOR, "anthropic", null, null, "high", "sk-ant-story-1234");
+        AiFeatureConfig plan = customRow(AiFeature.LEARNING_PLAN, "deepseek", null, "deepseek-chat", null, "sk-deep-5678");
         AiAvailabilityService service = AiTestSupport.availability(serverDefaults(), List.of(story, plan), false);
 
-        assertThat(service.resolve(AiFeature.STORY_GENERATOR).text()).isEqualTo(new AiTextTarget(
+        AiRoute storyRoute = service.resolve(AiFeature.STORY_GENERATOR);
+        assertThat(storyRoute.text()).isEqualTo(new AiTextTarget(
                 "anthropic", "https://api.anthropic.com", "sk-ant-story-1234", "claude-opus-5-5", "high"));
         assertThat(service.resolve(AiFeature.LEARNING_PLAN).text()).isEqualTo(new AiTextTarget(
                 "deepseek", "https://api.deepseek.com", "sk-deep-5678", "deepseek-chat", null));
         assertThat(service.resolve(AiFeature.CHAT_TUTOR).text().apiKey()).isEqualTo("server-key");
-        assertThat(service.resolve(AiFeature.STORY_GENERATOR).toString()).doesNotContain("sk-ant");
+        // SDD T26: what the server knows about availability never carries the API key.
+        assertThat(storyRoute + " " + storyRoute.text()).doesNotContain("sk-ant");
     }
 
     @Test
@@ -97,35 +109,28 @@ class AiAvailabilityServiceTests {
     }
 
     @Test
-    void publicAndLearnerStatusSkipKeyFilesAndLookupsWhileTheMasterSwitchIsOff() {
+    void whileTheMasterSwitchIsOffNoKeyIsReadAndNoHostIsLookedUp() {
         AiProperties properties = spy(new AiProperties());
-        var row = text(AiFeature.CHAT_TUTOR, "openai", "https://api.example.test/v1", null, null, "test-key");
-        var service = AiTestSupport.availability(properties, List.of(row), true, host -> {
-            throw new AssertionError("Unexpected DNS lookup");
-        });
-        assertThat(service.resolveAll().values()).hasSize(AiFeature.values().length)
-                .allMatch(route -> route.problem() == AiFeatureProblem.MASTER_SWITCH_OFF);
-        verify(properties, never()).getApiKey();
-    }
+        var row = customRow(AiFeature.CHAT_TUTOR, "anthropic", "https://public.example.test", null, null, "test-key");
+        var service = AiTestSupport.availability(properties, List.of(row), true, this::lookUp);
 
-    @Test
-    void disabledRequestsKeepLogMetadataWithoutReadingKeysOrResolvingHosts() {
-        AiProperties properties = spy(new AiProperties());
-        var row = text(AiFeature.CHAT_TUTOR, "anthropic", "https://api.example.test", null, null, "test-key");
-        var service = AiTestSupport.availability(properties, List.of(row), true, host -> {
-            throw new AssertionError("Unexpected DNS lookup");
-        });
+        // A request still names its provider and model in the usage log.
         assertThat(service.resolve(AiFeature.STORY_GENERATOR)).isEqualTo(AiRoute.unavailable(
                 AiFeature.STORY_GENERATOR, AiFeatureProblem.MASTER_SWITCH_OFF, "openai", "gpt-5.6-luna"));
         assertThat(service.resolve(AiFeature.CHAT_TUTOR)).isEqualTo(AiRoute.unavailable(
                 AiFeature.CHAT_TUTOR, AiFeatureProblem.MASTER_SWITCH_OFF, "anthropic", "claude-opus-5-5"));
+        // The learner's status line and the public health check.
+        assertThat(service.resolveAll().values()).hasSize(AiFeature.values().length)
+                .allMatch(route -> route.problem() == AiFeatureProblem.MASTER_SWITCH_OFF);
+        assertThat(service.anyTextFeatureAvailable()).isFalse();
         verify(properties, never()).getApiKey();
+        assertThat(lookups).isEmpty();
     }
 
     @Test
     void aKeySavedUnderAnotherJwtSecretIsUnreadable() {
-        AiFeatureConfig row = text(AiFeature.CHAT_TUTOR, "openai", null, null, null, "unused");
-        row.setSecretCiphertext(AiTestSupport.cipherWithDifferentSecret().encrypt("sk-old"));
+        AiFeatureConfig row = customRow(AiFeature.CHAT_TUTOR, "openai", null, null, null, "unused");
+        row.setSecretCiphertext(AiTestSupport.encryptedUnderAnotherSecret("sk-old"));
         AiAvailabilityService service = AiTestSupport.availability(serverDefaults(), List.of(row), false);
 
         AiRoute route = service.resolve(AiFeature.CHAT_TUTOR);
@@ -135,6 +140,9 @@ class AiAvailabilityServiceTests {
 
     @Test
     void handwritingNeedsAProviderThatReadsImages() {
+        AiAvailabilityService openAi = AiTestSupport.availability(serverDefaults());
+        assertThat(openAi.resolve(AiFeature.HANDWRITING_CHECK).available()).isTrue();
+
         AiProperties deepseek = serverDefaults();
         deepseek.setProvider("deepseek");
         deepseek.setModelName("deepseek-chat");
@@ -145,9 +153,9 @@ class AiAvailabilityServiceTests {
 
     @Test
     void savedBaseUrlsFollowTheProductionRules() {
-        AiFeatureConfig local = text(AiFeature.CHAT_TUTOR, "openai-compatible", "http://localhost:11434/v1", "llama3",
+        AiFeatureConfig local = customRow(AiFeature.CHAT_TUTOR, "openai-compatible", "http://localhost:11434/v1", "llama3",
                 null, "sk-local-1234");
-        AiFeatureConfig missing = text(AiFeature.QUIZ_DRAFT, "openai-compatible", null, "llama3", null, "sk-local-1234");
+        AiFeatureConfig missing = customRow(AiFeature.QUIZ_DRAFT, "openai-compatible", null, "llama3", null, "sk-local-1234");
 
         AiAvailabilityService development = AiTestSupport.availability(serverDefaults(), List.of(local, missing), false);
         assertThat(development.resolve(AiFeature.CHAT_TUTOR).text().baseUrl()).isEqualTo("http://localhost:11434/v1");
@@ -174,49 +182,35 @@ class AiAvailabilityServiceTests {
 
     /**
      * Under the prod profile a saved host name that resolves to a loopback, private or other non-public address is
-     * refused like an address literal, so no key (and no "Test connection") reaches an internal service.
+     * refused like an address literal, so no key (and no "Test connection") reaches an internal service. An unresolved
+     * name is refused as well: the feature is not advertised and uses none of a learner's quota.
      */
     @Test
     void underProdASavedHostResolvingToANonPublicAddressIsRefused() {
-        Map<String, InetAddress[]> dns = Map.of(
-                "loopback.example.test", new InetAddress[] { AiTestSupport.address(127, 0, 0, 1) },
-                "internal.example.test", new InetAddress[] { AiTestSupport.address(10, 0, 0, 5) },
-                "mixed.example.test", new InetAddress[] { AiTestSupport.publicAddress(),
-                        AiTestSupport.address(169, 254, 169, 254) },
-                "public.example.test", new InetAddress[] { AiTestSupport.publicAddress() });
-        List<String> lookups = new CopyOnWriteArrayList<>();
-        AiAvailabilityService.HostResolver resolver = host -> {
-            lookups.add(host);
-            InetAddress[] addresses = dns.get(host);
-            if (addresses == null) {
-                throw new UnknownHostException(host);
-            }
-            return addresses;
-        };
-        AiFeatureConfig loopback = text(AiFeature.CHAT_TUTOR, "openai", "https://loopback.example.test/v1", null,
-                null, "sk-loop-1234");
-        AiFeatureConfig mixed = text(AiFeature.QUIZ_DRAFT, "openai", "https://mixed.example.test/v1", null, null,
-                "sk-mixed-1234");
-        AiFeatureConfig publicHost = text(AiFeature.STORY_GENERATOR, "openai", "https://public.example.test/v1", null,
-                null, "sk-public-1234");
-        AiAvailabilityService production = AiTestSupport.availability(serverDefaults(),
-                List.of(loopback, mixed, publicHost), true, resolver);
+        AiAvailabilityService production = AiTestSupport.availability(serverDefaults(), List.of(
+                customRow(AiFeature.CHAT_TUTOR, "openai", "https://loopback.example.test/v1", null, null, "test-key"),
+                customRow(AiFeature.QUIZ_DRAFT, "openai", "https://mixed.example.test/v1", null, null, "test-key"),
+                customRow(AiFeature.QUIZ_GENERATOR, "openai", "https://missing.example.test/v1", null, null, "test-key"),
+                customRow(AiFeature.STORY_GENERATOR, "openai", "https://public.example.test/v1", null, null, "test-key")),
+                true, this::lookUp);
 
-        assertThat(production.resolve(AiFeature.CHAT_TUTOR).problem()).isEqualTo(AiFeatureProblem.INVALID_URL);
-        assertThat(production.resolve(AiFeature.CHAT_TUTOR).text()).isNull();
-        assertThat(production.resolve(AiFeature.QUIZ_DRAFT).problem()).isEqualTo(AiFeatureProblem.INVALID_URL);
+        assertThat(List.of(AiFeature.CHAT_TUTOR, AiFeature.QUIZ_DRAFT, AiFeature.QUIZ_GENERATOR)).allSatisfy(feature -> {
+            AiRoute refused = production.resolve(feature);
+            assertThat(refused.problem()).isEqualTo(AiFeatureProblem.INVALID_URL);
+            assertThat(refused.text()).isNull();
+        });
         assertThat(production.resolve(AiFeature.STORY_GENERATOR).text().baseUrl())
                 .isEqualTo("https://public.example.test/v1");
         assertThat(production.customUrlAllowed("https://internal.example.test")).isFalse();
         assertThat(production.customUrlAllowed("https://10.0.0.5")).isFalse();
-        // Do not advertise an unresolved endpoint or let it consume a learner's quota.
-        assertThat(production.customUrlAllowed("https://missing.example.test")).isFalse();
-        var unresolved = text(AiFeature.CHAT_TUTOR, "openai", "https://missing.example.test/v1",
-                null, null, "test-key");
-        var unavailable = AiTestSupport.availability(serverDefaults(), List.of(unresolved), true, resolver);
-        assertThat(unavailable.resolve(AiFeature.CHAT_TUTOR).problem()).isEqualTo(AiFeatureProblem.INVALID_URL);
+    }
+
+    @Test
+    void hostsAreLookedUpOnlyForSavedAddressesAndOnlyUnderProd() {
+        var rows = List.of(
+                customRow(AiFeature.CHAT_TUTOR, "openai", "https://loopback.example.test/v1", null, null, "test-key"));
+        AiAvailabilityService production = AiTestSupport.availability(serverDefaults(), rows, true, this::lookUp);
         // The server default is the operator's configuration, checked at startup: never looked up.
-        lookups.clear();
         assertThat(production.resolve(AiFeature.LEARNING_PLAN).available()).isTrue();
         assertThat(lookups).isEmpty();
 
@@ -225,9 +219,7 @@ class AiAvailabilityServiceTests {
         assertThat(lookups).containsExactly("loopback.example.test");
         lookups.clear();
 
-        // Outside the prod profile nothing is looked up.
-        AiAvailabilityService development = AiTestSupport.availability(serverDefaults(), List.of(loopback), false,
-                resolver);
+        AiAvailabilityService development = AiTestSupport.availability(serverDefaults(), rows, false, this::lookUp);
         assertThat(development.resolve(AiFeature.CHAT_TUTOR).available()).isTrue();
         assertThat(development.customUrlAllowed("https://internal.example.test")).isTrue();
         assertThat(lookups).isEmpty();
@@ -240,7 +232,7 @@ class AiAvailabilityServiceTests {
         speech.setSource(AiFeatureSource.CUSTOM);
         speech.setAccessId("AKIDtest");
         speech.setAppId("1251234567");
-        speech.setSecretCiphertext(cipher.encrypt("tencent-secret-key"));
+        speech.setSecretCiphertext(AiTestSupport.cipher().encrypt("tencent-secret-key"));
         AiFeatureConfig video = new AiFeatureConfig();
         video.setFeature(AiFeature.LIVE_VIDEO);
         video.setSource(AiFeatureSource.CUSTOM);
@@ -257,17 +249,13 @@ class AiAvailabilityServiceTests {
         assertThat(service.resolve(AiFeature.LIVE_VIDEO).problem()).isEqualTo(AiFeatureProblem.MISSING_CREDENTIALS);
     }
 
-    private AiFeatureConfig text(AiFeature feature, String provider, String url, String model, String effort, String key) {
-        AiFeatureConfig row = new AiFeatureConfig();
-        row.setFeature(feature);
-        row.setSource(AiFeatureSource.CUSTOM);
-        row.setProvider(provider);
-        row.setApiBaseUrl(url);
-        row.setModelName(model);
-        row.setEffort(effort);
-        row.setSecretCiphertext(cipher.encrypt(key));
-        row.setSecretHint(AiProviderSettingsService.hint(key));
-        return row;
+    private InetAddress[] lookUp(String host) throws UnknownHostException {
+        lookups.add(host);
+        InetAddress[] addresses = DNS.get(host);
+        if (addresses == null) {
+            throw new UnknownHostException(host);
+        }
+        return addresses;
     }
 
     private static AiProperties serverDefaults() {

@@ -2,7 +2,7 @@
   <AuthShell class="auth-recovery">
     <template #heading>
       <RouterLink
-        v-if="state && state !== 'checking' && !showUnconfirmed && !mutationCompleted"
+        v-if="state && state !== 'checking' && !formSent"
         ref="signInLink"
         class="btn btn-link auth-text-link"
         :to="accountPath ?? '/auth'"
@@ -18,7 +18,7 @@
       <p>{{ t('recovery.checkingLink') }}</p>
     </div>
 
-    <div v-else-if="mutationCompleted || showUnconfirmed" class="auth-form">
+    <div v-else-if="formSent" class="auth-form">
       <RecoveryHeading
         :icon="mutationCompleted ? 'check' : headingIcon"
         :title="mutationCompleted ? t(isInvite ? 'auth.noticeInvite' : 'auth.noticeReset') : formTitle"
@@ -109,7 +109,7 @@
       <RecoveryHeading :icon="headingIcon" :title="formTitle">
         <p class="auth-hint" data-testid="link-email">
           <IconGlyph name="mail" :size="16" />
-          {{ isInvite ? t('recovery.inviteFor', { email: linkEmail }) : t('recovery.resetFor', { email: linkEmail }) }}
+          {{ t(isInvite ? 'recovery.inviteFor' : 'recovery.resetFor', { email: linkEmail }) }}
         </p>
       </RecoveryHeading>
 
@@ -193,7 +193,7 @@
         ref="submitButton"
         class="btn btn-primary btn-lg btn-block"
         type="submit"
-        :disabled="submitting || !passwordReady || (isInvite && Boolean(nameError))"
+        :disabled="submitting || !passwordReady || Boolean(nameError)"
         :aria-busy="submitting"
         :aria-describedby="submitDescribedBy"
         @mousedown.prevent
@@ -276,6 +276,8 @@ function clearForm(): void {
 
 const submitting = ref(false)
 const mutationCompleted = computed(() => state.value === 'completed')
+/** The server has the new password, or may have it (its answer was lost): the page then leads to the sign-in page. */
+const formSent = computed(() => mutationCompleted.value || showUnconfirmed.value)
 const submitFailure = shallowRef<{ reason: unknown } | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
 const submitButton = ref<HTMLButtonElement | null>(null)
@@ -312,19 +314,18 @@ const submitLabel = computed(() => {
 })
 const submitError = computed(() => {
   if (!submitFailure.value) return null
-  const fallback =
-    mutationCompleted.value || showUnconfirmed.value
-      ? t('common.errorTitle')
-      : t(isInvite ? 'recovery.inviteFailed' : 'recovery.resetFailed')
+  const fallback = formSent.value
+    ? t('common.errorTitle')
+    : t(isInvite ? 'recovery.inviteFailed' : 'recovery.resetFailed')
   return resolveApiError(submitFailure.value.reason, fallback)
 })
 const submitDescribedBy = computed(() => {
   const ids = [
-    isInvite && nameError.value ? 'invite-name-error' : null,
+    nameError.value ? 'invite-name-error' : null,
     encodingIssue.value ? 'reset-password-error' : null,
     submitError.value ? 'reset-submit-error' : null,
-  ].filter(Boolean)
-  return ids.length ? ids.join(' ') : undefined
+  ]
+  return ids.filter(Boolean).join(' ') || undefined
 })
 
 function focusTargetAfterCheck(): HTMLElement | null | undefined {
@@ -368,9 +369,7 @@ async function checkLink(): Promise<void> {
       state.value = 'unchecked'
     }
   }
-  if (!isUnmounted() && hadRetryFocus) {
-    await restoreFocusIfDropped(focusTargetAfterCheck, () => !isUnmounted())
-  }
+  if (hadRetryFocus) await restoreFocusIfDropped(focusTargetAfterCheck)
 }
 
 onMounted(checkLink)
@@ -451,10 +450,7 @@ async function submit(): Promise<void> {
   } finally {
     if (!isUnmounted()) {
       submitting.value = false
-      await restoreFocusIfDropped(
-        () => (state.value === 'invalid' ? focusTargetAfterCheck() : submitButton.value),
-        () => !isUnmounted(),
-      )
+      await restoreFocusIfDropped(() => (state.value === 'invalid' ? focusTargetAfterCheck() : submitButton.value))
     }
   }
 }

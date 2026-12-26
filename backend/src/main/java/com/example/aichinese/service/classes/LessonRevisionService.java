@@ -3,7 +3,6 @@ package com.example.aichinese.service.classes;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
@@ -32,7 +31,6 @@ import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.repository.RecordedLessonVideoRepository;
 import com.example.aichinese.repository.VideoProgressRepository;
 import com.example.aichinese.service.FileStorageService;
-import com.example.aichinese.service.classes.ClassContentSupport.ActivityKey;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -189,20 +187,16 @@ public class LessonRevisionService {
         boolean changed = LessonRevisionDiff.detailsChanged(lesson, revision);
         lesson.setTitle(revision.getTitle());
 
-        var lessonIds = List.of(lesson.getId(), revision.getId());
-        var phrases = content.keyPhraseViewsByLesson(lessonIds);
+        var phrases = content.keyPhraseViewsByLesson(List.of(lesson.getId(), revision.getId()));
         if (!Objects.equals(phrases.get(lesson.getId()), phrases.get(revision.getId()))) {
             changed = true;
             keyPhraseRepository.deleteByLessonId(lesson.getId());
             keyPhraseRepository.copyTo(revision.getId(), lesson.getId(), LocalDateTime.now());
         }
-        var quizzes = content.quizByLesson(lessonIds);
-        Quiz quizCopy = quizzes.get(revision.getId());
-        boolean locked = quizCopy != null && quizCopy.getRevisionSourceId() != null && diff.questionsLocked(quizCopy);
-        boolean keepRevision = locked && diff.questionVersions(quizCopy).changed();
+        boolean keepRevision = diff.correctionsWaiting(revision);
         changed |= applyVideo(revision, lesson, keepRevision);
         changed |= applyActivities(revision, lesson, keepRevision);
-        Applied quiz = applyQuiz(lesson, quizzes.get(lesson.getId()), quizCopy, locked);
+        Applied quiz = applyQuiz(revision, lesson);
         entityManager.flush();
 
         if (!keepRevision) {
@@ -254,21 +248,17 @@ public class LessonRevisionService {
     }
 
     private boolean applyActivities(Lesson revision, Lesson lesson, boolean keepRevision) {
-        var activities = content.activitiesByLesson(List.of(lesson.getId(), revision.getId()));
-        Map<ActivityKey, LessonActivity> sources = LessonRevisionDiff.indexActivities(
-                activities.getOrDefault(lesson.getId(), List.of()));
         boolean changed = false;
-        for (LessonActivity copy : activities.getOrDefault(revision.getId(), List.of())) {
-            LessonActivity source = LessonRevisionDiff.sourceOf(copy, sources);
+        for (LessonActivity copy : content.activities(revision.getId())) {
+            LessonActivity source = copy.getRevisionSource();
             if (source != null) {
-                boolean metaOrTracingChanged = LessonRevisionDiff.activityMetaOrTracingChanged(source, copy);
+                changed |= LessonRevisionDiff.activityMetaOrTracingChanged(source, copy);
                 copyActivity(copy, source);
-                boolean itemsChanged = switch (copy) {
-                    case MatchingGame game -> replaceMatchingItems((MatchingGame) source, game);
-                    case Flashcard flashcards -> replaceFlashcardItems((Flashcard) source, flashcards);
-                    default -> false;
+                changed |= switch (ClassContentSupport.typeOf(copy)) {
+                    case FLASHCARDS -> replaceFlashcardItems(source.getId(), copy.getId());
+                    case TRACING -> false;
+                    case MATCHING -> replaceMatchingItems(source.getId(), copy.getId());
                 };
-                changed |= metaOrTracingChanged || itemsChanged;
             } else {
                 copy.setLesson(lesson);
                 copy.setContentStatus(ContentStatus.PUBLISHED);
@@ -283,27 +273,30 @@ public class LessonRevisionService {
         return changed;
     }
 
-    private boolean replaceMatchingItems(MatchingGame source, MatchingGame copy) {
-        var pairs = content.matchPairsByGame(List.of(source.getId(), copy.getId()));
-        if (Objects.equals(pairs.get(source.getId()), pairs.get(copy.getId()))) {
+    private boolean replaceMatchingItems(Long sourceId, Long copyId) {
+        var pairs = content.matchPairsByGame(List.of(sourceId, copyId));
+        if (Objects.equals(pairs.get(sourceId), pairs.get(copyId))) {
             return false;
         }
-        matchingGameItemRepository.deleteByMatchingGameId(source.getId());
-        matchingGameItemRepository.copyTo(copy.getId(), source.getId(), LocalDateTime.now());
+        matchingGameItemRepository.deleteByMatchingGameId(sourceId);
+        matchingGameItemRepository.copyTo(copyId, sourceId, LocalDateTime.now());
         return true;
     }
 
-    private boolean replaceFlashcardItems(Flashcard source, Flashcard copy) {
-        var cards = content.cardViewsByFlashcard(List.of(source.getId(), copy.getId()));
-        if (Objects.equals(cards.get(source.getId()), cards.get(copy.getId()))) {
+    private boolean replaceFlashcardItems(Long sourceId, Long copyId) {
+        var cards = content.cardViewsByFlashcard(List.of(sourceId, copyId));
+        if (Objects.equals(cards.get(sourceId), cards.get(copyId))) {
             return false;
         }
-        flashcardItemRepository.deleteByFlashcardId(source.getId());
-        flashcardItemRepository.copyTo(copy.getId(), source.getId(), LocalDateTime.now());
+        flashcardItemRepository.deleteByFlashcardId(sourceId);
+        flashcardItemRepository.copyTo(copyId, sourceId, LocalDateTime.now());
         return true;
     }
 
-    private Applied applyQuiz(Lesson lesson, Quiz source, Quiz copy, boolean locked) {
+    private Applied applyQuiz(Lesson revision, Lesson lesson) {
+        var quizzes = content.quizByLesson(List.of(lesson.getId(), revision.getId()));
+        Quiz source = quizzes.get(lesson.getId());
+        Quiz copy = quizzes.get(revision.getId());
         if (copy == null) {
             return new Applied(false, false);
         }
@@ -318,7 +311,7 @@ public class LessonRevisionService {
         // Learners can lock the questions, but the hint setting can still be published.
         boolean settingChanged = source.isHintsAllowed() != copy.isHintsAllowed();
         source.setHintsAllowed(copy.isHintsAllowed());
-        boolean questionsChanged = !locked && applyQuestions(source, diff.questionVersions(copy));
+        boolean questionsChanged = !diff.questionsLocked(source) && applyQuestions(source, diff.questionVersions(copy));
         return new Applied(questionsChanged, settingChanged);
     }
 
@@ -358,7 +351,7 @@ public class LessonRevisionService {
     }
 
     /**
-     * Deletes a lesson that learners never saw (a working copy, or a draft of a deleted class) with every part of it.
+     * Deletes a lesson that learners never saw (a working copy, or a lesson of a deleted draft class) with every part of it.
      * Quizzes and activities that were moved to another lesson are no longer found here.
      */
     @Transactional

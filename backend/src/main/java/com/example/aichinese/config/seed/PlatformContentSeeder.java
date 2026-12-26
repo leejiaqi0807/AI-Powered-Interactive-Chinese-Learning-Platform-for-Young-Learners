@@ -8,8 +8,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -36,18 +34,19 @@ import com.example.aichinese.service.learn.PracticeSetDirectory;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Platform content every installation needs, in every profile (production included): the Learn path, the level
  * check question bank and the Practice library. The transaction locks the startup row before checking for missing
  * content. Each Practice type is checked separately to preserve the admins' changes.
  */
+@Slf4j
 @Component
 @Order(1)
 @RequiredArgsConstructor
 public class PlatformContentSeeder implements CommandLineRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(PlatformContentSeeder.class);
     private static final String ADVANCED_CONTENT = "seed_hsk_3_4_v1";
     private static final int FIRST_ADVANCED_UNIT = 9;
 
@@ -100,7 +99,9 @@ public class PlatformContentSeeder implements CommandLineRunner {
         int questionCount = 0;
         Map<Integer, LearnUnit> units = new HashMap<>();
         for (UnitSpec spec : path) {
-            if (spec.number() < from) continue;
+            if (spec.number() < from) {
+                continue;
+            }
             LearnUnit unit = new LearnUnit();
             unit.setPosition(spec.number());
             unit.setPathLevel(spec.level());
@@ -167,7 +168,9 @@ public class PlatformContentSeeder implements CommandLineRunner {
         List<LevelCheckQuestionDto.Request> questions = LevelCheckContent.questions();
         for (int index = 0; index < questions.size(); index++) {
             LevelCheckQuestionDto.Request data = questions.get(index);
-            if (!bands.contains(data.level())) continue;
+            if (!bands.contains(data.level())) {
+                continue;
+            }
             seeded++;
             LevelCheckQuestion question = new LevelCheckQuestion();
             data.applyTo(question);

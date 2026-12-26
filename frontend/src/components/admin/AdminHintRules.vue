@@ -205,10 +205,7 @@ async function saveRules(revision: string): Promise<boolean> {
   } finally {
     if (!isUnmounted()) {
       saving.value = false
-      void restoreFocusIfDropped(
-        () => (saveButtonRef.value && !saveButtonRef.value.disabled ? saveButtonRef.value : tableRegionRef.value),
-        () => !isUnmounted(),
-      )
+      void restoreFocusIfDropped(() => [saveButtonRef.value, tableRegionRef.value])
     }
   }
 }

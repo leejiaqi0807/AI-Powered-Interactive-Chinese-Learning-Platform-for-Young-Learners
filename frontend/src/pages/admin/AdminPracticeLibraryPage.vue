@@ -12,23 +12,13 @@
     <section v-hold-height="library.loading.value" class="panel admin-table-card">
       <h2 id="library-title" class="sr-only">{{ t('nav.practiceLibrary') }}</h2>
       <form class="admin-filters" role="search" @submit.prevent>
-        <div class="field is-search">
-          <label class="field-label" for="library-search">{{ t('common.search') }}</label>
-          <div class="input-with-icon">
-            <IconGlyph class="input-icon" name="search" :size="16" />
-            <input
-              id="library-search"
-              ref="searchField"
-              v-model="searchTerm"
-              class="input"
-              type="search"
-              maxlength="200"
-              autocomplete="off"
-              :placeholder="t('adminLearning.searchPlaceholder')"
-              data-testid="library-search"
-            />
-          </div>
-        </div>
+        <AdminSearchField
+          id="library-search"
+          ref="searchField"
+          v-model="searchTerm"
+          :placeholder="t('adminLearning.searchPlaceholder')"
+          data-testid="library-search"
+        />
         <div class="field">
           <label class="field-label" for="library-type">{{ t('adminLearning.type') }}</label>
           <select id="library-type" v-model="typeFilter" class="select">
@@ -43,7 +33,7 @@
           <select id="library-status" v-model="statusFilter" class="select">
             <option value="">{{ t('adminLearning.statusAll') }}</option>
             <option v-for="status in CONTENT_STATUSES" :key="status" :value="status">
-              {{ t(setStatusKey(status)) }}
+              {{ t(STATUS_KEYS[status]) }}
             </option>
           </select>
         </div>
@@ -107,7 +97,7 @@
                 <td class="admin-cell-muted admin-cell-level">
                   {{ row.hskLevel ? t('hsk.number', { level: row.hskLevel }) : '—' }}
                 </td>
-                <td><StatusPill :label="t(setStatusKey(row.status))" :tone="contentStatusTone(row.status)" /></td>
+                <td><StatusPill :label="t(STATUS_KEYS[row.status])" :tone="contentStatusTone(row.status)" /></td>
                 <td class="admin-cell-date">{{ formatShortDate(row.updatedAt) }}</td>
                 <td class="col-actions">
                   <!-- An archived set is brought back from its row (A4.14, A4.19); every other row opens. -->
@@ -207,6 +197,7 @@ import { nextTick, reactive, ref, shallowRef } from 'vue'
 import { getAuthSessionVersion } from '@/api/http'
 import { adminLearningApi } from '@/api/learn'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
+import AdminSearchField from '@/components/admin/AdminSearchField.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import { useAdminContentList } from '@/components/admin/useAdminContentList'
 import AppToast from '@/components/common/AppToast.vue'
@@ -219,10 +210,9 @@ import StatusPill from '@/components/common/StatusPill.vue'
 import PracticeSetDetails from '@/components/learn/admin/PracticeSetDetails.vue'
 import PracticeSetEditor from '@/components/learn/admin/PracticeSetEditor.vue'
 import CjkText from '@/components/learning/CjkText.vue'
-import { retryableSubmission } from '@/utils/retryableSubmission'
-import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import { CONTENT_STATUSES } from '@/types/api'
@@ -237,11 +227,13 @@ import {
 import { practiceTiles, typingDistractors } from '@/utils/answerText'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { tracingGlyphs } from '@/utils/tracing'
-import { holdsFields, versionedSave } from '@/utils/versionedSave'
 import { formatShortDate } from '@/utils/format'
 import { vHoldHeight } from '@/utils/holdHeight'
-import { setStatusKey } from '@/utils/learnLabels'
+import { STATUS_KEYS } from '@/utils/learnLabels'
+import { hasMarkedText } from '@/utils/plainClick'
+import { retryableSubmission } from '@/utils/retryableSubmission'
+import { tracingGlyphs } from '@/utils/tracing'
+import { holdsFields, versionedSave } from '@/utils/versionedSave'
 import '@/styles/admin-shared.css'
 import '@/styles/learn-admin.css'
 
@@ -286,8 +278,7 @@ const {
 })
 
 function onRowClick(row: AdminPracticeSetRow): void {
-  if (window.getSelection()?.toString()) return
-  openDetails(row)
+  if (!hasMarkedText()) openDetails(row)
 }
 
 // The details drawer
@@ -392,9 +383,7 @@ function inspectSavedVersion(set: AdminPracticeSetDetail): void {
 /** A committed save refreshes the library even if its answer comes after the page was left. The editor shows a refusal. */
 const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payload) => {
   const session = editor.value
-  if (!session || (session.existing?.id ?? null) !== id || (session.existing && session.existing.type !== type)) {
-    throw new Error('The practice editor has changed.')
-  }
+  if (!session) throw new Error('The practice editor is closed.')
   const authSession = getAuthSessionVersion()
   const key = id === null ? null : setKeyString({ type, id })
   if (key !== null) busyKeys.add(key)
@@ -490,8 +479,7 @@ async function runAction(
   const key = setKeyString(target)
   if (busyKeys.has(key)) return
   const isStale = guardRequest()
-  const active = document.activeElement
-  const hadRowFocus = !fromDrawer && Boolean(active && tableWrapRef.value?.contains(active))
+  const hadRowFocus = !fromDrawer && tableWrapRef.value?.contains(document.activeElement)
   hideToast()
   const drawer = fromDrawer ? openRow.value : null
   busyKeys.add(key)
@@ -527,7 +515,6 @@ async function runAction(
   } finally {
     busyKeys.delete(key)
   }
-  if (isStale()) return
   if (hadRowFocus) {
     await restoreFocusIfDropped(
       () =>

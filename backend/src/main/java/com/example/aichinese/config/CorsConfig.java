@@ -6,8 +6,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,12 +16,12 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Configuration(proxyBeanMethods = false)
 @RequiredArgsConstructor
 public class CorsConfig {
-
-    private static final Logger log = LoggerFactory.getLogger(CorsConfig.class);
 
     private static final String CORS_ORIGIN_PROPERTY = "APP_CORS_ALLOWED_ORIGINS";
     private static final String ORIGIN_LABEL = "CORS allowed origin";
@@ -96,11 +94,11 @@ public class CorsConfig {
 
     static String normalizeOrigin(String origin, boolean productionProfileActive) {
         URI uri = HttpUrlValidation.requireAbsoluteHttpUrl(origin, ORIGIN_LABEL);
-        if (uri.getRawPath() != null && !uri.getRawPath().isBlank() && !"/".equals(uri.getRawPath())) {
-            throw new IllegalArgumentException("CORS allowed origin must not include a path.");
+        if (!uri.getRawPath().isEmpty() && !"/".equals(uri.getRawPath())) {
+            throw new IllegalArgumentException(ORIGIN_LABEL + " must not include a path.");
         }
         if (uri.getRawQuery() != null || uri.getRawFragment() != null) {
-            throw new IllegalArgumentException("CORS allowed origin must not include a query string or fragment.");
+            throw new IllegalArgumentException(ORIGIN_LABEL + " must not include a query string or fragment.");
         }
         if (productionProfileActive) {
             HttpUrlValidation.requirePublicHttpsUrl(uri, CORS_ORIGIN_PROPERTY, "when the prod profile is active");

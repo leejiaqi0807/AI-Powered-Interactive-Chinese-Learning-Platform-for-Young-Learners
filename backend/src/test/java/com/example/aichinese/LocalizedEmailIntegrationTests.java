@@ -101,12 +101,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         String studentToken = api.registerStudent(studentEmail);
         mockMvc.perform(api.jsonPut(PROFILE, studentToken, Map.of("preferredLanguage", "zh-CN")))
                 .andExpect(status().isOk());
-        int number = api.data(mockMvc.perform(api.authMultipart("/api/v1/users/me/support", studentToken)
-                                .param("topic", "CLASSES").param("subject", "视频无法播放").param("message", "It stops."))
-                        .andExpect(status().isOk())
-                        .andExpect(jsonPath("$.data.email").value(studentEmail))
-                        .andReturn())
-                .path("number").asInt();
+        int number = api.sendSupportRequest(studentToken, "CLASSES", "视频无法播放", "It stops.");
 
         mockMvc.perform(api.jsonPost("/api/v1/admin/support/" + supportRequestId(number) + "/replies", api.adminToken(),
                         Map.of("body", "Try another browser.")))
@@ -154,10 +149,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
     void aDeactivatedLearnersReplyPointsToTheContactForm() throws Exception {
         String studentEmail = uniqueEmail("mail-deactivated-learner");
         String studentToken = api.registerStudent(studentEmail);
-        int number = api.data(mockMvc.perform(api.authMultipart("/api/v1/users/me/support", studentToken)
-                                .param("topic", "ACCOUNT").param("subject", "My account").param("message", "Why?"))
-                        .andExpect(status().isOk()).andReturn())
-                .path("number").asInt();
+        int number = api.sendSupportRequest(studentToken, "ACCOUNT", "My account", "Why?");
         jdbc.update("update users set active = false where email = ?", studentEmail);
 
         mockMvc.perform(api.jsonPost("/api/v1/admin/support/" + supportRequestId(number) + "/replies", api.adminToken(),
@@ -214,12 +206,8 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
     }
 
     private SupportRequest visitorRequest(String email, String language) throws Exception {
-        int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null, Map.of(
-                                "email", email, "topic", "ACCOUNT", "message", "我无法登录\nThe new password fails.",
-                                "language", language))
-                        .with(fromNewClient()))
-                .andExpect(status().isOk())
-                .andReturn()).path("number").asInt();
+        int number = api.sendVisitorRequest(Map.of(
+                "email", email, "topic", "ACCOUNT", "message", "我无法登录\nThe new password fails.", "language", language));
         return supportRequestRepository.findById(supportRequestId(number)).orElseThrow();
     }
 

@@ -32,24 +32,18 @@ vi.mock('@/api/learn', () => ({
 import type { learnApi, xpApi } from '@/api/learn'
 import type { notificationsApi, shellApi, systemApi } from '@/api/services'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
-import { notifyProgressChanged } from '@/composables/useProgressRefresh'
+import { notifyProgressChanged } from '@/composables/dataChanges'
 import NotificationsPage from '@/pages/shared/NotificationsPage.vue'
 import StudentLessonPlayerPage from '@/pages/student/StudentLessonPlayerPage.vue'
 import { useAuthStore } from '@/stores/auth'
-import { deferred, pageOf } from '@/test/helpers'
+import { accountOf, deferred, notification, pageOf } from '@/test/helpers'
 import { answerCheck, hintSettings, lessonPlay } from '@/test/learnFixtures'
-import type {
-  HealthStatusResponse,
-  NotificationReadResult,
-  NotificationResponse,
-  RewardSummaryResponse,
-  UserRole,
-} from '@/types/api'
+import type { HealthStatusResponse, NotificationReadResult, RewardSummaryResponse, UserRole } from '@/types/api'
 
 import DashboardLayout from './DashboardLayout.vue'
 
 function summary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
-  return { totalPoints, currentStreak }
+  return { totalPoints, currentStreak, bestStreak: 0, platformDay: '2026-12-31', nextDayInMillis: 3_600_000 }
 }
 
 async function mountSignedIn(role: UserRole = 'STUDENT', page = 'home', roles: UserRole[] = [role]) {
@@ -82,7 +76,7 @@ async function mountSignedIn(role: UserRole = 'STUDENT', page = 'home', roles: U
   const pinia = createPinia()
   setActivePinia(pinia)
   const auth = useAuthStore()
-  auth.currentUser = { id: 7, fullName: 'Amira Hassan', email: 'amira@example.com', roles }
+  auth.currentUser = accountOf('Amira Hassan', { roles })
 
   await router.push(`${rootPath}/${page}`)
   await router.isReady()
@@ -96,7 +90,6 @@ const statusText = (wrapper: Awaited<ReturnType<typeof mountSignedIn>>['wrapper'
 
 describe('DashboardLayout', () => {
   beforeEach(() => {
-    Object.values(mocks).forEach((fn) => fn.mockReset())
     mocks.rewards.mockResolvedValue(summary(0, 0))
     mocks.unreadCount.mockResolvedValue({ unreadCount: 0 })
     mocks.navCounts.mockResolvedValue({ mistakes: 2 })
@@ -208,15 +201,7 @@ describe('DashboardLayout', () => {
   it('updates the reopened feed as well as the bell when an earlier write finishes', async () => {
     const read = deferred<NotificationReadResult>()
     mocks.markAsRead.mockReturnValueOnce(read.promise)
-    const notice: NotificationResponse = {
-      id: 1,
-      title: 'New lesson',
-      message: 'Your lesson is ready.',
-      type: 'LESSON_UPDATED',
-      status: 'UNREAD',
-      targetPath: null,
-      createdAt: '2026-05-18T15:30:00',
-    }
+    const notice = notification(1)
     mocks.notificationPage.mockResolvedValue({ ...pageOf([notice]), counts: { read: 0, unread: 1 } })
     const { router, wrapper } = await mountSignedIn('STUDENT', 'notifications')
     const mark = '[data-testid="notification-mark-read"]'
@@ -241,17 +226,11 @@ describe('DashboardLayout', () => {
 
   it('shares one unread count between the bell and the feed, including after marking a row read', async () => {
     mocks.unreadCount.mockResolvedValue({ unreadCount: 1 })
-    const notices: NotificationResponse[] = [1, 2].map((id) => ({
-      id,
-      title: `Notice ${id}`,
-      message: 'Your practice is ready.',
-      type: 'DAILY_GOAL',
-      status: 'UNREAD',
-      targetPath: null,
-      createdAt: '2026-05-18T15:30:00',
-    }))
-    mocks.notificationPage.mockResolvedValue({ ...pageOf(notices), counts: { read: 0, unread: 2 } })
-    mocks.markAsRead.mockResolvedValue({ ...notices[0]!, status: 'READ', changed: true })
+    mocks.notificationPage.mockResolvedValue({
+      ...pageOf([notification(1), notification(2)]),
+      counts: { read: 0, unread: 2 },
+    })
+    mocks.markAsRead.mockResolvedValue({ ...notification(1), status: 'READ', changed: true })
     const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
     const bell = () => wrapper.get('.topbar-notification-badge').text()
     const unread = () => wrapper.get('[data-testid="notifications-filter-unread"]').text().replace(/\s+/g, ' ')
@@ -316,91 +295,63 @@ describe('DashboardLayout', () => {
   it('refreshes the feed and bell together on return from a long absence, skipping brief tab switches', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
-    try {
-      mocks.notificationPage
-        .mockResolvedValueOnce({ ...pageOf([]), counts: { read: 0, unread: 0 } })
-        .mockResolvedValue({
-          ...pageOf([
-            {
-              id: 78,
-              title: 'Support replied',
-              message: 'Read it now',
-              type: 'SUPPORT_REQUEST',
-              status: 'UNREAD',
-              targetPath: null,
-              createdAt: new Date().toISOString(),
-            },
-          ]),
-          counts: { read: 0, unread: 1 },
-        })
-      const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
-      async function returnAfter(ms: number) {
-        hidden.mockReturnValue(true)
-        document.dispatchEvent(new Event('visibilitychange'))
-        vi.setSystemTime(Date.now() + ms)
-        hidden.mockReturnValue(false)
-        document.dispatchEvent(new Event('visibilitychange'))
-        await flushPromises()
-      }
-      await returnAfter(5000)
-      expect(mocks.notificationPage).toHaveBeenCalledTimes(1)
-      await returnAfter(61000)
-      expect(mocks.notificationPage).toHaveBeenCalledTimes(2)
-      expect(mocks.unreadCount).not.toHaveBeenCalled()
-      expect(wrapper.text()).toContain('Support replied')
-      expect(wrapper.get('.topbar-notification-badge').text()).toBe('1')
-      wrapper.unmount()
-    } finally {
-      hidden.mockRestore()
-      vi.useRealTimers()
+    mocks.notificationPage.mockResolvedValueOnce({ ...pageOf([]), counts: { read: 0, unread: 0 } }).mockResolvedValue({
+      ...pageOf([notification(78, { title: 'Support replied' })]),
+      counts: { read: 0, unread: 1 },
+    })
+    const { wrapper } = await mountSignedIn('STUDENT', 'notifications')
+    async function returnAfter(ms: number) {
+      hidden.mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      vi.setSystemTime(Date.now() + ms)
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flushPromises()
     }
+    await returnAfter(5000)
+    expect(mocks.notificationPage).toHaveBeenCalledTimes(1)
+    await returnAfter(61000)
+    expect(mocks.notificationPage).toHaveBeenCalledTimes(2)
+    expect(mocks.unreadCount).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Support replied')
+    expect(wrapper.get('.topbar-notification-badge').text()).toBe('1')
   })
 
   it('updates once after sleeping across the platform year boundary and stops on unmount', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    const visibility = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-    try {
-      mocks.rewards
-        .mockResolvedValueOnce({ ...summary(130, 2), platformDay: '2026-12-31', nextDayInMillis: 1000 })
-        .mockResolvedValue({ ...summary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
-      const { wrapper } = await mountSignedIn()
-      await vi.advanceTimersByTimeAsync(65000)
-      expect(mocks.rewards).toHaveBeenCalledTimes(1)
-      visibility.mockReturnValue(false)
-      document.dispatchEvent(new Event('visibilitychange'))
-      window.dispatchEvent(new Event('pageshow'))
-      await flushPromises()
-      expect(mocks.rewards).toHaveBeenCalledTimes(2)
-      expect(statusText(wrapper)).not.toContain('2-day streak')
-      wrapper.unmount()
-      await vi.advanceTimersByTimeAsync(3600001)
-      window.dispatchEvent(new Event('online'))
-      await flushPromises()
-      expect(mocks.rewards).toHaveBeenCalledTimes(2)
-    } finally {
-      visibility.mockRestore()
-      vi.useRealTimers()
-    }
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    mocks.rewards
+      .mockResolvedValueOnce({ ...summary(130, 2), nextDayInMillis: 1000 })
+      .mockResolvedValue({ ...summary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
+    const { wrapper } = await mountSignedIn()
+    await vi.advanceTimersByTimeAsync(65000)
+    expect(mocks.rewards).toHaveBeenCalledTimes(1)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('pageshow'))
+    await flushPromises()
+    expect(mocks.rewards).toHaveBeenCalledTimes(2)
+    expect(statusText(wrapper)).not.toContain('2-day streak')
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(3600001)
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+    expect(mocks.rewards).toHaveBeenCalledTimes(2)
   })
 
   it('retries a failed day change on reconnect without waiting a second day', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    try {
-      mocks.rewards
-        .mockResolvedValueOnce({ ...summary(130, 2), platformDay: '2026-12-31', nextDayInMillis: 500 })
-        .mockRejectedValueOnce(new Error('offline'))
-        .mockResolvedValue({ ...summary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
-      const { wrapper } = await mountSignedIn()
-      await vi.advanceTimersByTimeAsync(500)
-      expect(mocks.rewards).toHaveBeenCalledTimes(2)
-      window.dispatchEvent(new Event('online'))
-      await flushPromises()
-      expect(mocks.rewards).toHaveBeenCalledTimes(3)
-      expect(statusText(wrapper)).not.toContain('2-day streak')
-      wrapper.unmount()
-    } finally {
-      vi.useRealTimers()
-    }
+    mocks.rewards
+      .mockResolvedValueOnce({ ...summary(130, 2), nextDayInMillis: 500 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ ...summary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
+    const { wrapper } = await mountSignedIn()
+    await vi.advanceTimersByTimeAsync(500)
+    expect(mocks.rewards).toHaveBeenCalledTimes(2)
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+    expect(mocks.rewards).toHaveBeenCalledTimes(3)
+    expect(statusText(wrapper)).not.toContain('2-day streak')
   })
 
   it('keeps the last summary when a re-read fails', async () => {
@@ -474,29 +425,23 @@ describe('DashboardLayout', () => {
   })
 
   it('opens the navigation drawer on compact screens and docks it when the viewport widens', async () => {
-    let matches = true
-    const listeners = new Set<() => void>()
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn().mockReturnValue({
-        get matches() {
-          return matches
-        },
-        addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
-        removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
-      }),
-    )
+    const compactWindow = Object.assign(new EventTarget(), { matches: true })
+    const { matchMedia } = window
+    vi.stubGlobal('matchMedia', (query: string) => (query.includes('width') ? compactWindow : matchMedia(query)))
 
     const { wrapper } = await mountSignedIn()
     expect(wrapper.find('.sidebar-docked').exists()).toBe(true)
 
+    const drawer = () => document.querySelector('[role="dialog"] .sidebar')
     await wrapper.get('.navigation-toggle').trigger('click')
     await flushPromises()
+    expect(drawer()).not.toBeNull()
     expect(wrapper.find('.sidebar-docked').exists()).toBe(false)
 
-    matches = false
-    listeners.forEach((listener) => listener())
+    compactWindow.matches = false
+    compactWindow.dispatchEvent(new Event('change'))
     await flushPromises()
+    expect(drawer()).toBeNull()
     expect(wrapper.find('.sidebar-docked').exists()).toBe(true)
   })
 })

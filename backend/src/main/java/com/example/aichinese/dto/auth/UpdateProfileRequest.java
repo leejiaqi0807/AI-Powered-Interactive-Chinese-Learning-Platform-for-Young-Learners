@@ -14,7 +14,7 @@ import jakarta.validation.constraints.Size;
  * Profile settings any signed-in role may change (FRAUTH07). Omitted fields keep their stored values.
  */
 public record UpdateProfileRequest(
-        @Pattern(regexp = DtoNormalization.NON_BLANK_PATTERN, message = "Display name is required.")
+        @Pattern(regexp = "(?s).+", message = "Display name is required.")
         @Pattern(regexp = DtoNormalization.NO_CONTROL_CHARS_PATTERN, message = "Display name contains unsupported control characters.")
         @Size(max = 120, message = "Display name must be 120 characters or fewer.")
         String displayName,

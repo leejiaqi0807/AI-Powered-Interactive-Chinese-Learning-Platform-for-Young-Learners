@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { AdminContentRow, LessonEditor } from '../src/types/adminClasses'
 import type { PageResponse } from '../src/types/api'
 import type { StudentLesson } from '../src/types/classes'
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
 import { submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
@@ -106,10 +106,8 @@ test('a question corrected before anyone took the quiz goes into the copy once a
   await signOut(page, E2E_ACCOUNTS.admin)
 
   // A learner takes the published quiz before the correction is published.
-  const name = 'First Taker'
-  const email = await registerStudent(page, name, 'first-taker')
-  await expect(page).toHaveURL('/student/setup')
-  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+  const learner = await registerStudent(page, 'First Taker', 'first-taker')
+  const headers = await apiAuthHeaders(request, learner)
   const classes = API_BASE_URL + '/students/classes'
   await resultOf(request.post(`${classes}/${classId}/join`, { headers, params: { requestId: randomUUID() } }))
   const { quiz } = await resultOf<StudentLesson>(request.get(`${classes}/lessons/${lessonId}`, { headers }))
@@ -117,7 +115,7 @@ test('a question corrected before anyone took the quiz goes into the copy once a
   await page.getByTestId('setup-secondary').click()
   await page.getByTestId('confirm-dialog-confirm').click()
   await expect(page).toHaveURL('/student/home')
-  await signOut(page, { name, email, password: NEW_STUDENT_PASSWORD })
+  await signOut(page, learner)
 
   // The published question stays, and the page says where the correction is.
   await signIn(page, E2E_ACCOUNTS.admin, editor + '/quiz')
@@ -134,9 +132,7 @@ test('a question corrected before anyone took the quiz goes into the copy once a
 })
 
 test('a double click presses once, whatever the first click has opened', async ({ page }) => {
-  const name = 'Double Click'
-  await registerStudent(page, name, 'double-click')
-  await expect(page).toHaveURL('/student/setup')
+  await registerStudent(page, 'Double Click', 'double-click')
   // The next step's button takes the place of this one.
   await page.getByTestId('setup-primary').dblclick()
   await expect(page.locator('[data-value="EVERYDAY"]')).toBeVisible()
@@ -155,7 +151,6 @@ test('a double click presses once, whatever the first click has opened', async (
 
 test('an Enter key held down leaves the result of an answer on the page', async ({ page }) => {
   await registerStudent(page, 'Long Press', 'long-press')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/learn/lessons/1')
   await page.getByRole('button', { name: 'mà', exact: true }).click()
   // The first press checks the answer. The key then repeats on Continue, which has the focus by now.
@@ -174,7 +169,6 @@ test('a page that could not be loaded once opens when its button is pressed agai
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
   await registerStudent(page, 'Second Try', 'second-try')
-  await expect(page).toHaveURL('/student/setup')
   await page.route(/\/assets\/StudentHomePage-[^/]+\.js$/, (route) => route.abort('connectionreset'), { times: 1 })
   await page.getByTestId('setup-secondary').click()
   await page.getByTestId('confirm-dialog-confirm').click()

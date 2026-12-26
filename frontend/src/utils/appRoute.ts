@@ -1,11 +1,11 @@
 import { router } from '@/router'
 import type { UserRole } from '@/types/api'
 import { hasInvalidRecordId } from '@/utils/recordId'
-import { defaultRouteForRole } from '@/utils/role'
+import { defaultRouteForRole, mayOpenPage } from '@/utils/role'
 
 const UNSAFE_PATH_SEGMENTS = new Set(['.', '..'])
 /** No place to land after signing in: the sign-in pages themselves and the system pages. */
-const NOT_A_SIGN_IN_DESTINATION: ReadonlySet<string> = new Set([
+const NOT_A_SIGN_IN_DESTINATION: ReadonlySet<unknown> = new Set([
   'auth',
   'forgot-password',
   'reset-password',
@@ -57,10 +57,12 @@ export function needsAccount(path: string | null): boolean {
  */
 export function signedInDestination(redirect: unknown, grantedRoles: readonly UserRole[]): string {
   const match = resolveAppRoute(typeof redirect === 'string' ? redirect : null)
-  if (match) {
-    const roles = match.resolved.meta.roles ?? []
-    const isDestination = typeof match.resolved.name !== 'string' || !NOT_A_SIGN_IN_DESTINATION.has(match.resolved.name)
-    if (isDestination && (!roles.length || roles.some((role) => grantedRoles.includes(role)))) return match.path
+  if (
+    match &&
+    !NOT_A_SIGN_IN_DESTINATION.has(match.resolved.name) &&
+    mayOpenPage(match.resolved.meta.roles, grantedRoles)
+  ) {
+    return match.path
   }
   return defaultRouteForRole(grantedRoles[0] ?? null)
 }

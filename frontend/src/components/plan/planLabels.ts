@@ -114,14 +114,11 @@ export const LEVEL_KEYS: Readonly<Record<MandarinLevel, string>> = {
 }
 
 /** The same order as the self-placement choices, without the check action. */
-export const LADDER = (Object.keys(LEVEL_CODE_KEYS) as MandarinLevel[]).map((level) => ({
-  level,
-  code: LEVEL_CODE_KEYS[level],
-}))
+export const LADDER = Object.keys(LEVEL_CODE_KEYS) as MandarinLevel[]
 
 /** How high a level is on the ladder, to compare two levels. */
 export function ladderRung(level: MandarinLevel): number {
-  return LADDER.findIndex((rung) => rung.level === level)
+  return LADDER.indexOf(level)
 }
 
 /** The focus the level check suggests for a skill that was new to the learner. */

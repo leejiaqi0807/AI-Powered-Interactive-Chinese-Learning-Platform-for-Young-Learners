@@ -79,14 +79,16 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { legalMessages } from '@/plugins/legalMessages'
 import { formatDate } from '@/utils/format'
 
+/** A plain text, or `{ slot }`: the page fills the slot of that name (a sentence with a link in it). */
+type LegalText = string | { readonly slot: string }
+
 export interface LegalSection {
   readonly id: string
   readonly title: string
   /** A boxed statement under the heading, such as what is shown with every AI answer. */
   readonly note?: { readonly label: string; readonly text: string }
-  readonly paragraphs?: readonly (string | { readonly slot: string })[]
-  /** A plain sentence, or `{ slot }`: the page fills the slot of that name (a sentence with a link in it). */
-  readonly bullets?: readonly (string | { readonly slot: string })[]
+  readonly paragraphs?: readonly LegalText[]
+  readonly bullets?: readonly LegalText[]
 }
 
 /**

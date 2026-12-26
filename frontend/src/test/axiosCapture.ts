@@ -25,6 +25,11 @@ interface CapturedRequest {
   responseType?: InternalAxiosRequestConfig['responseType']
 }
 
+/** What each request says, not how it is sent. `toEqual` then also refuses a query or body the expected list leaves out. */
+export function sentRequests(calls: readonly CapturedRequest[]) {
+  return calls.map(({ method, url, params, data }) => ({ method, url, params, data }))
+}
+
 export function capturedForm(calls: readonly CapturedRequest[], index: number): FormData {
   const { method, url, data } = itemAt(calls, index)
   if (!(data instanceof FormData)) throw new TypeError(`Expected FormData for ${method} ${url}.`)
@@ -54,18 +59,6 @@ export function axiosHttpError(config: InternalAxiosRequestConfig, status: numbe
   )
 }
 
-function parseData(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value
-  }
-
-  try {
-    return JSON.parse(value)
-  } catch {
-    return value
-  }
-}
-
 /**
  * Replaces the shared axios adapter: records every request and answers each with `respond` (default: an empty success
  * envelope). See restoreAxiosAdapterAfterEach.
@@ -79,7 +72,7 @@ export function installAxiosCapture(
     calls.push({
       method: (config.method ?? 'get').toUpperCase(),
       url: config.url ?? '',
-      data: parseData(config.data),
+      data: typeof config.data === 'string' ? JSON.parse(config.data) : config.data,
       params: config.params,
       timeout: config.timeout,
       signal: config.signal,

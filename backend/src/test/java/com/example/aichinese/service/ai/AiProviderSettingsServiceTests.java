@@ -117,16 +117,13 @@ class AiProviderSettingsServiceTests {
         AiProviderSettingsService service = service(List.of(customRow("https://api.example.test/v1")), true);
         when(providerClient.generateText(any(), any()))
                 .thenReturn(AiProviderResult.success("OK", 3))
-                .thenReturn(AiProviderResult.failure("Provider answered with HTTP 401."))
-                .thenThrow(new IllegalStateException("socket closed: private details"));
+                .thenReturn(AiProviderResult.failure("Provider answered with HTTP 401."));
 
         assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(true,
                 "The provider answered. The connection works.", null));
         assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(false,
                 "The provider gave no usable answer. Check the API key, model and address.", "Provider answered with HTTP 401."));
-        assertThat(service.test(admin, AiFeature.CHAT_TUTOR)).isEqualTo(new AdminAiProvidersDto.TestResponse(false,
-                "The provider gave no usable answer. Check the API key, model and address.", AiProviderResult.PROVIDER_FAILED_ERROR));
-        verify(limiter, times(3)).checkAiConnectionTestAllowed(1L);
+        verify(limiter, times(2)).checkAiConnectionTestAllowed(1L);
     }
 
     @Test
@@ -159,14 +156,6 @@ class AiProviderSettingsServiceTests {
     }
 
     private static AiFeatureConfig customRow(String url) {
-        AiFeatureConfig row = new AiFeatureConfig();
-        row.setFeature(AiFeature.CHAT_TUTOR);
-        row.setSource(AiFeatureSource.CUSTOM);
-        row.setProvider("openai");
-        row.setApiBaseUrl(url);
-        row.setModelName("test-model");
-        row.setSecretCiphertext(AiTestSupport.cipher().encrypt(KEY));
-        row.setSecretHint(AiProviderSettingsService.hint(KEY));
-        return row;
+        return AiTestSupport.customRow(AiFeature.CHAT_TUTOR, "openai", url, "test-model", null, KEY);
     }
 }

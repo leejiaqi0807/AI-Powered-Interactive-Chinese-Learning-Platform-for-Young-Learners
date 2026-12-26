@@ -33,13 +33,10 @@ public class OpenApiConfig {
         if (!ProductionProfiles.isActive(environment)) {
             return;
         }
-        if (!"false".equalsIgnoreCase(environment.getProperty("springdoc.api-docs.enabled"))) {
-            throw new IllegalStateException(
-                    "springdoc.api-docs.enabled must be false when the prod profile is active.");
-        }
-        if (!"false".equalsIgnoreCase(environment.getProperty("springdoc.swagger-ui.enabled"))) {
-            throw new IllegalStateException(
-                    "springdoc.swagger-ui.enabled must be false when the prod profile is active.");
+        for (String property : List.of("springdoc.api-docs.enabled", "springdoc.swagger-ui.enabled")) {
+            if (!"false".equalsIgnoreCase(environment.getProperty(property))) {
+                throw new IllegalStateException(property + " must be false when the prod profile is active.");
+            }
         }
     }
 
@@ -74,7 +71,7 @@ public class OpenApiConfig {
     @Bean
     public OpenApiCustomizer publicOperationSecurity() {
         return api -> api.getPaths().forEach((path, operations) -> {
-            boolean publicRead = path.equals(SecurityConfig.HEALTH_PATH) || path.equals(SecurityConfig.PUBLIC_API_ROOT)
+            boolean publicRead = path.equals(SecurityConfig.HEALTH_PATH)
                     || path.startsWith(SecurityConfig.PUBLIC_API_ROOT + "/");
             if (publicRead && operations.getGet() != null) {
                 operations.getGet().setSecurity(List.of());

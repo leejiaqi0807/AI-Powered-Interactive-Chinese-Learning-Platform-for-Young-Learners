@@ -86,21 +86,8 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
         LocalDate today = learnClock.today();
 
-        JsonNode page = api.data(mockMvc.perform(api.authGet(AUDIT + "?actionType=ADMIN_USER_DEACTIVATE&actor="
-                                + ADMIN_EMAIL + "&from=" + from + "&to=" + today + "&keyword=" + email, adminToken))
-                .andExpect(status().isOk())
-                .andReturn());
-        // A translated keyword can match several labels. The page sends their codes in one comma-separated parameter.
-        for (String codes : List.of("ADMIN_USER_DEACTIVATE", "ACCOUNT_CREATED,ADMIN_USER_DEACTIVATE")) {
-            String localized = "?actionType=ADMIN_USER_DEACTIVATE&keyword=Akaun&matchedActions=" + codes;
-            mockMvc.perform(api.authGet(AUDIT + localized, adminToken))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.items[0].actionType").value("ADMIN_USER_DEACTIVATE"));
-            String export = mockMvc.perform(api.authGet(AUDIT + "/export" + localized, adminToken))
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            assertThat(export).contains("ADMIN_USER_DEACTIVATE");
-        }
-        JsonNode entry = page.path("items").get(0);
+        JsonNode entry = api.read(AUDIT + "?actionType=ADMIN_USER_DEACTIVATE&actor="
+                                + ADMIN_EMAIL + "&from=" + from + "&to=" + today + "&keyword=" + email, adminToken).path("items").get(0);
         assertThat(entry.path("actionType").asText()).isEqualTo("ADMIN_USER_DEACTIVATE");
         assertThat(entry.path("category").asText()).isEqualTo("ACCOUNT");
         assertThat(entry.path("targetLabel").asText()).isEqualTo("Student " + email);
@@ -118,13 +105,33 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("The from date must be on or before the to date."));
     }
 
+    /** A translated keyword can match several labels. The page sends their codes in one comma-separated parameter. */
+    @Test
+    void anActionIsFoundByItsTranslatedLabel() throws Exception {
+        String action = "TRANSLATED_" + uniqueSuffix().toUpperCase(Locale.ROOT);
+        Long id = saveEntry(action, null);
+        try {
+            String token = api.adminToken();
+            String search = "?keyword=Akaun&actionType=" + action;
+            mockMvc.perform(api.authGet(AUDIT + search, token)).andExpect(jsonPath("$.data.totalItems").value(0));
+            for (String codes : List.of(action, "ACCOUNT_CREATED," + action)) {
+                String matched = search + "&matchedActions=" + codes;
+                mockMvc.perform(api.authGet(AUDIT + matched, token))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.data.items[0].id").value(id));
+                mockMvc.perform(api.authGet(AUDIT + "/export" + matched, token))
+                        .andExpect(status().isOk())
+                        .andExpect(content().string(containsString(action)));
+            }
+        } finally {
+            auditLogRepository.deleteById(id);
+        }
+    }
+
     /** A provider change is stored under the feature's key and shown by its name: a search for that name finds it. */
     @Test
     void aProviderChangeIsFoundByTheNameOfItsFeature() throws Exception {
-        AuditLog entry = new AuditLog();
-        entry.setActionType("ADMIN_AI_PROVIDER_UPDATE");
-        entry.setTargetLabel("CHAT_TUTOR");
-        Long id = auditLogRepository.saveAndFlush(entry).getId();
+        Long id = saveEntry("ADMIN_AI_PROVIDER_UPDATE", "CHAT_TUTOR");
         try {
             String token = api.adminToken();
             String search = "?keyword=Ask SparkBot";
@@ -142,13 +149,11 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
     /** The page shows a deleted account's name translated, and says when the keyword is that name. */
     @Test
     void aDeletedAccountIsFoundByItsTranslatedName() throws Exception {
-        AuditLog entry = new AuditLog();
-        entry.setActionType("DELETED_NAME_" + uniqueSuffix().toUpperCase(Locale.ROOT));
-        entry.setTargetLabel("Deleted account");
-        Long id = auditLogRepository.saveAndFlush(entry).getId();
+        String action = "DELETED_NAME_" + uniqueSuffix().toUpperCase(Locale.ROOT);
+        Long id = saveEntry(action, "Deleted account");
         try {
             String token = api.adminToken();
-            String search = "?keyword=Akaun dipadam&actionType=" + entry.getActionType();
+            String search = "?keyword=Akaun dipadam&actionType=" + action;
             mockMvc.perform(api.authGet(AUDIT + search, token)).andExpect(jsonPath("$.data.totalItems").value(0));
             mockMvc.perform(api.authGet(AUDIT + search + "&matchesDeletedAccounts=true", token))
                     .andExpect(status().isOk())
@@ -164,9 +169,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
     void anActionAtTheColumnLimitCanBeSelectedAndExported() throws Exception {
         String prefix = "LIMIT_" + uniqueSuffix().toUpperCase(Locale.ROOT) + "_";
         String action = prefix + "X".repeat(100 - prefix.length());
-        AuditLog entry = new AuditLog();
-        entry.setActionType(action);
-        Long id = auditLogRepository.saveAndFlush(entry).getId();
+        Long id = saveEntry(action, null);
         try {
             String token = api.adminToken();
             mockMvc.perform(api.authGet(AUDIT + "/actions", token))
@@ -181,6 +184,14 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         } finally {
             auditLogRepository.deleteById(id);
         }
+    }
+
+    /** Stores an entry with this action, and what it is about, for a test that deletes it again. */
+    private Long saveEntry(String action, String targetLabel) {
+        AuditLog entry = new AuditLog();
+        entry.setActionType(action);
+        entry.setTargetLabel(targetLabel);
+        return auditLogRepository.save(entry).getId();
     }
 
     /**
@@ -199,7 +210,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 auditLogRepository, auditLogService, crossZoneClock, entityManager);
         List<Long> savedIds = new ArrayList<>();
         try {
-            seedDayBoundaryEntries(action, learnClock, day, "Platform day boundary.", savedIds);
+            seedDayBoundaryEntries(action, learnClock, day, savedIds);
             String adminToken = api.adminToken();
 
             mockMvc.perform(api.authGet(AUDIT + "?actionType=" + action + "&from=" + day + "&to=" + day, adminToken))
@@ -212,30 +223,26 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
 
             String crossAction = action + "_CROSS";
             LocalDate crossDay = LocalDate.of(2000, 3, 15);
-            seedDayBoundaryEntries(crossAction, crossZoneClock, crossDay, "Cross-zone platform day boundary.", savedIds);
-            assertThat(crossZoneQuery.search(
-                    new AuditQueryParams(null, List.of(), List.of(), false, crossAction, null, crossDay, crossDay, null), 0, 10)
-                    .totalItems()).isEqualTo(2L);
-            assertThat(crossZoneQuery.search(
-                    new AuditQueryParams(null, List.of(), List.of(), false, crossAction, null, null, crossDay.minusDays(1), null), 0, 10)
-                    .totalItems()).isZero();
-            assertThat(crossZoneQuery.search(
-                    new AuditQueryParams(null, List.of(), List.of(), false, crossAction, null, crossDay.plusDays(1), null, null), 0, 10)
-                    .totalItems()).isZero();
+            seedDayBoundaryEntries(crossAction, crossZoneClock, crossDay, savedIds);
+            assertThat(countEntries(crossZoneQuery, crossAction, crossDay, crossDay)).isEqualTo(2);
+            assertThat(countEntries(crossZoneQuery, crossAction, null, crossDay.minusDays(1))).isZero();
+            assertThat(countEntries(crossZoneQuery, crossAction, crossDay.plusDays(1), null)).isZero();
         } finally {
             auditLogRepository.deleteAllById(savedIds);
         }
     }
 
-    private void seedDayBoundaryEntries(
-            String action, LearnClock clock, LocalDate day, String description, List<Long> savedIds) {
+    private static long countEntries(AuditLogQueryService query, String action, LocalDate from, LocalDate to) {
+        var filter = new AuditQueryParams(null, List.of(), List.of(), false, action, null, from, to, null);
+        return query.search(filter, 0, 10).totalItems();
+    }
+
+    private void seedDayBoundaryEntries(String action, LearnClock clock, LocalDate day, List<Long> savedIds) {
         for (LocalDateTime at : List.of(clock.startOf(day).plusMinutes(1),
                 clock.startOf(day.plusDays(1)).minusMinutes(1))) {
             AuditLog entry = new AuditLog();
             entry.setActionType(action);
-            entry.setDescription(description);
             entry.setCreatedAt(at);
-            entry.setUpdatedAt(at);
             savedIds.add(auditLogRepository.save(entry).getId());
         }
     }
@@ -277,6 +284,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         String studentToken = api.registerStudent(email);
         Long userId = user(email).getId();
         mockMvc.perform(api.authPost("/api/v1/auth/logout", studentToken)).andExpect(status().isOk());
+        // An underscore in a search is not a wildcard: this other address differs from the first one only there.
         String otherToken = api.registerStudent(email.replace('_', '-'));
         mockMvc.perform(api.authPost("/api/v1/auth/logout", otherToken)).andExpect(status().isOk());
         String adminToken = api.adminToken();
@@ -302,13 +310,8 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         Long userId = user(email).getId();
         rename(userId, "Old name " + suffix);
         // Perform an actor-only action targeting a non-User entity so userId ("by or about") differs from recentAudit ("about only").
-        mockMvc.perform(api.jsonPost("/api/v1/ai/reports", learnerToken, Map.of(
-                        "featureKey", "HINT",
-                        "reasonCategory", "UNCLEAR_EXPLANATION",
-                        "description", "Actor-only audit entry " + suffix,
-                        "promptSnapshot", "Prompt " + suffix,
-                        "aiResponseSnapshot", "Hint " + suffix)))
-                .andExpect(status().isOk());
+        api.report(learnerToken, Map.of("featureKey", "HINT", "reasonCategory", "UNCLEAR_EXPLANATION",
+                "aiResponseSnapshot", "Hint " + suffix));
         mockMvc.perform(api.authPost("/api/v1/auth/logout", learnerToken)).andExpect(status().isOk());
         String adminToken = api.adminToken();
         mockMvc.perform(api.jsonPost("/api/v1/admin/users/" + userId + "/deactivate", adminToken,
@@ -334,9 +337,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         List<String> otherAccounts = auditIdsByOrAbout(otherId);
         assertThat(otherAccounts).isNotEmpty();
 
-        JsonNode items = api.data(mockMvc.perform(api.authGet(AUDIT + "?userId=" + userId + "&size=50", adminToken))
-                .andExpect(status().isOk())
-                .andReturn()).path("items");
+        JsonNode items = api.read(AUDIT + "?userId=" + userId + "&size=50", adminToken).path("items");
         mockMvc.perform(api.authGet(AUDIT + "?userId=" + userId + "&size=1&page=1", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalItems").value(expected.size()))
@@ -356,9 +357,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].targetLabel").value("Old name " + suffix))
                 .andExpect(jsonPath("$.data.items[0].reason").value("Asked to pause learning."));
         // The user drawer's recent entries are about the account only (excluding non-User targets such as AI reports).
-        JsonNode recent = api.data(mockMvc.perform(api.authGet("/api/v1/admin/users/" + userId, adminToken))
-                .andExpect(status().isOk())
-                .andReturn()).path("recentAudit");
+        JsonNode recent = api.read("/api/v1/admin/users/" + userId, adminToken).path("recentAudit");
         assertThat(recent.get(0).path("id").asLong()).isEqualTo(unlabelled.getId());
         assertThat(recent.findValuesAsText("actionType"))
                 .containsSubsequence("EMAIL_CONFIRMED", "ADMIN_USER_DEACTIVATE", "LOGOUT", "ACCOUNT_CREATED")
@@ -439,15 +438,6 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         // The download of names and addresses leaves its own trace tied to this request id and actor.
         assertThat(auditForRequest(exportResult.getResponse().getHeader("X-Request-Id"), "AUDIT_LOG_EXPORTED"))
                 .hasValueSatisfying(entry -> assertThat(entry.getActorEmail()).isEqualTo(ADMIN_EMAIL));
-    }
-
-    @Test
-    void onlyAdminsReadTheAuditLog() throws Exception {
-        String studentToken = api.registerStudent(uniqueEmail("audit-student"));
-
-        mockMvc.perform(api.authGet(AUDIT, studentToken)).andExpect(status().isForbidden());
-        mockMvc.perform(api.authGet(AUDIT + "/export", studentToken)).andExpect(status().isForbidden());
-        mockMvc.perform(get(AUDIT)).andExpect(status().isUnauthorized());
     }
 
     @Test

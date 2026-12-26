@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { xpApi } from '@/api/learn'
 import type { planApi } from '@/api/plan'
-import { receiveProgressChange, refreshPlatformDay } from '@/composables/useProgressRefresh'
+import { receiveDataChange, refreshPlatformDay } from '@/composables/dataChanges'
 import { mountAtRoute } from '@/test/routes'
 import { deferred } from '@/test/helpers'
-import { progressOverview } from '@/test/learnFixtures'
+import { answerInsights, progressOverview } from '@/test/learnFixtures'
 import { planSummary } from '@/test/planFixtures'
 
 const api = vi.hoisted(() => ({
@@ -42,16 +42,8 @@ async function startPreviousMonthLoad() {
 
 describe('StudentProgressPage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
     api.progress.mockResolvedValue(progressOverview())
-    api.answers.mockResolvedValue({
-      sureAndRight: 0,
-      luckyGuesses: 0,
-      sureButWrong: 0,
-      wrongGuesses: 0,
-      hintsUsed: 0,
-      mostHintsIn: null,
-    })
+    api.answers.mockResolvedValue(answerInsights())
     api.skills.mockResolvedValue({
       skills: [
         { skill: 'VOCABULARY', total: 100, percent: 72, weeklyChange: 4 },
@@ -67,20 +59,13 @@ describe('StudentProgressPage', () => {
 
   it('refreshes recent answers independently, then rolls the whole week forward with the platform day', async () => {
     const wrapper = await mountPage()
-    api.answers.mockResolvedValue({
-      sureAndRight: 1,
-      luckyGuesses: 0,
-      sureButWrong: 0,
-      wrongGuesses: 0,
-      hintsUsed: 0,
-      mostHintsIn: null,
-    })
-    receiveProgressChange('answers:updated')
+    api.answers.mockResolvedValue(answerInsights({ sureAndRight: 1 }))
+    receiveDataChange('answers:updated')
     await flushPromises()
     expect(wrapper.text()).toContain('Sure and right 1')
     expect(api.progress).toHaveBeenCalledOnce()
     expect(api.skills).toHaveBeenCalledOnce()
-    receiveProgressChange()
+    receiveDataChange()
     await flushPromises()
     refreshPlatformDay()
     await flushPromises()
@@ -283,15 +268,12 @@ describe('StudentProgressPage', () => {
   })
 
   it('loads another month from the calendar arrows', async () => {
-    api.progress.mockResolvedValue(
-      progressOverview({ calendar: { ...progressOverview().calendar, previousMonth: '2026-04' } }),
-    )
-    const wrapper = await mountPage()
-
-    await wrapper.get('button[aria-label="Previous month"]').trigger('click')
-    await flushPromises()
-
+    const { wrapper, april } = await startPreviousMonthLoad()
     expect(api.progress).toHaveBeenLastCalledWith('2026-04')
+
+    april.resolve(progressOverview({ calendar: { ...progressOverview().calendar, month: '2026-04' } }))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="streak"] h3').text()).toContain('April')
   })
 
   it('keeps rank and calendar mounted while another month loads and shows an inline error on failure', async () => {
@@ -359,17 +341,12 @@ describe('StudentProgressPage', () => {
   })
 
   it('keeps an open badge in sync when a calendar request refreshes progress', async () => {
-    const base = progressOverview()
-    const april = deferred<typeof base>()
-    api.progress
-      .mockResolvedValueOnce({ ...base, calendar: { ...base.calendar, previousMonth: '2026-04' } })
-      .mockReturnValueOnce(april.promise)
-    const wrapper = await mountPage()
-    await wrapper.get('button[aria-label="Previous month"]').trigger('click')
+    const { wrapper, april } = await startPreviousMonthLoad()
     await wrapper.get('[data-testid="badge-XP_STARTER"]').trigger('click')
     const detail = wrapper.get('[data-testid="badge-detail"]')
     expect(detail.text()).toContain('Not earned yet')
 
+    const base = progressOverview()
     april.resolve({
       ...base,
       calendar: { ...base.calendar, month: '2026-04' },

@@ -100,12 +100,6 @@
   min-width: 0;
 }
 
-.plan-welcome-copy strong {
-  font-size: var(--type-body-size);
-  font-weight: var(--font-weight-heading);
-  line-height: var(--line-height-normal);
-}
-
 .plan-welcome-copy span {
   color: var(--text-secondary);
   font-size: var(--type-caption-size);
@@ -259,10 +253,6 @@
   min-width: 0;
 }
 
-.plan-result-goal .type-caption {
-  margin: 0;
-}
-
 .plan-result-goal .plan-icon-tile {
   --plan-tile-size: 52px;
 }
@@ -374,7 +364,6 @@
   }
 
   .plan-ladder-tag-slot .tag {
-    max-width: 100%;
     padding-inline: var(--space-1-5);
     font-size: var(--font-size-2xs);
     overflow-wrap: anywhere;

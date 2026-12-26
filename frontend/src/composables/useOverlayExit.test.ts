@@ -6,10 +6,10 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 /** jsdom has no Web Animations: each test decides when a fade ends. */
 const animations: { onfinish: (() => void) | null; oncancel: (() => void) | null }[] = []
 
-function mountOverlay(props: Record<string, unknown> = {}) {
+function mountOverlay(props: Record<string, unknown> = {}, content = '<input id="unit-name" name="unit" />') {
   return mount(AppOverlay, {
     props: { title: 'Rename unit', testId: 'rename', ...props },
-    slots: { default: '<input id="unit-name" name="unit" />' },
+    slots: { default: content },
     attachTo: document.body,
   })
 }
@@ -18,6 +18,7 @@ const copies = () => document.querySelectorAll<HTMLElement>('.overlay.is-leaving
 
 describe('useOverlayExit', () => {
   beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
     animations.length = 0
     Element.prototype.animate = vi.fn(() => {
       const animation = { onfinish: null, oncancel: null }
@@ -51,6 +52,16 @@ describe('useOverlayExit', () => {
 
     animations.forEach((animation) => animation.onfinish?.())
     expect(copies()).toHaveLength(0)
+  })
+
+  it.each([
+    ['dialog', '<p />', 'translateY(4px) scale(0.985)'],
+    ['drawer', '<p />', 'translateX(16px)'],
+    // The navigation on small windows is the one drawer on the left.
+    ['drawer', '<nav class="sidebar" />', 'translateX(-16px)'],
+  ])('moves a %s with %s towards where it came from', (variant, content, transform) => {
+    mountOverlay({ variant }, content).unmount()
+    expect(Element.prototype.animate).toHaveBeenCalledWith({ transform }, expect.anything())
   })
 
   it('cleans up even when the fade is cancelled', () => {

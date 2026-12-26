@@ -96,10 +96,6 @@ function clearPlaybackFailure(): void {
 }
 
 function play(slow = false): void {
-  if (!hasText.value) {
-    if (props.large) reportPlaybackFailure()
-    return
-  }
   emit('play')
   if (!props.large) {
     speak(props.text, slow)
@@ -120,14 +116,10 @@ function play(slow = false): void {
   if (!asked) reportPlaybackFailure()
 }
 
-/** An unavailable Mandarin voice or blank text gives a listening question skip protection. */
-function expectAudio(): void {
-  heard = false
-  playbackFailed.value = props.large && (!speechAvailable.value || !hasText.value)
-  failed.value = playbackFailed.value
-}
-
-onMounted(expectAudio)
+// Each listening question mounts its own player. Without a Mandarin voice or a text, it cannot be heard from the start.
+onMounted(() => {
+  if (props.large && (!speechAvailable.value || !hasText.value)) reportPlaybackFailure()
+})
 watch(speechAvailable, (available) => {
   if (!props.large) return
   if (!available) {
@@ -137,12 +129,6 @@ watch(speechAvailable, (available) => {
     clearPlaybackFailure()
   }
 })
-// A new text is another question: what the last one's audio did no longer counts.
-watch(
-  () => props.text,
-  () => {
-    stopSpeaking()
-    expectAudio()
-  },
-)
+// The speaker of a flashcard stays when the card changes: the word before is not read on.
+watch(() => props.text, stopSpeaking)
 </script>

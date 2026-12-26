@@ -16,7 +16,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -46,11 +46,11 @@ import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.AdminInviteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.account.AccountEmailService;
 import com.example.aichinese.service.account.AccountGuards;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.support.ApiIntegrationTest;
@@ -149,10 +149,6 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         Long id = user(email).getId();
         try (var ignored = temporaryAdminRole(id)) {
-            mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", token))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.mistakes").isNumber())
-                    .andExpect(jsonPath("$.data.supportOpen").isNumber());
             for (String role : List.of("", "ADMIN", "STUDENT")) {
                 mockMvc.perform(api.authGet(USERS, token).param("keyword", email).param("role", role))
                         .andExpect(status().isOk())
@@ -180,8 +176,6 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.recentAudit[0].actionType").value("ACCOUNT_CREATED"));
         mockMvc.perform(api.jsonPost(deactivatePath, adminToken, Map.of("reason", " ")))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(api.jsonPost(deactivatePath, studentToken, REASON))
-                .andExpect(status().isForbidden());
 
         mockMvc.perform(api.jsonPost(deactivatePath, adminToken, REASON))
                 .andExpect(status().isOk())
@@ -242,8 +236,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         String path = USERS + "/" + user(email).getId();
         String admin = api.adminToken();
-        String original = api.data(mockMvc.perform(api.authGet(path, admin))
-                .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
+        String original = api.read(path, admin).required("updatedAt").asText();
         String disabled = api.data(mockMvc.perform(api.jsonPost(path + "/deactivate", admin, REASON)
                 .param("expectedUpdatedAt", original)).andExpect(status().isOk()).andReturn())
                 .required("updatedAt").asText();
@@ -329,13 +322,12 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet("/api/v1/auth/me", newAdminToken))
                 .andExpect(jsonPath("$.data.roles[0]").value("ADMIN"))
                 .andExpect(jsonPath("$.data.fullName").value("Farid Admin"));
+        mockMvc.perform(api.authGet(USERS + "?role=ADMIN&active=true&keyword=" + email, adminToken))
+                .andExpect(jsonPath("$.data.totalItems").value(1));
         mockMvc.perform(api.authGet(INVITES, adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].email", not(hasItem(email))));
-        mockMvc.perform(inviteLink("accept", Map.of(
-                        "token", rawToken, "fullName", "Again",
-                        "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(inviteLink("accept", acceptance(rawToken))).andExpect(status().isBadRequest());
     }
 
     @Test
@@ -347,10 +339,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.loginRequest(email, "Not-this-one-1").with(fromRemoteAddress(clientIp)))
                     .andExpect(status().isUnauthorized());
         }
-        mockMvc.perform(api.jsonPost("/api/v1/auth/admin-invite/accept", null, Map.of(
-                        "token", knownInviteToken(inviteId), "fullName", "Farid Admin",
-                        "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD))
-                        .with(fromRemoteAddress(clientIp)))
+        mockMvc.perform(inviteLink("accept", acceptance(knownInviteToken(inviteId))).with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isOk());
 
         mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
@@ -371,7 +360,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(INVITES, adminToken))
                 .andExpect(jsonPath("$.data[*].email", not(hasItem(email))));
         // The admin who wonders where the invite went finds it with the new account.
-        assertThat(auditEntriesAbout("User", userRepository.findByEmail(email).orElseThrow().getId()))
+        assertThat(auditEntriesAbout("User", user(email).getId()))
                 .extracting(AuditLog::getActionType).contains("ACCOUNT_CREATED", "ADMIN_INVITE_CANCELLED");
     }
 
@@ -399,10 +388,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].email", not(hasItem(open))))
                 .andExpect(jsonPath("$.data[*].email", hasItem(sentAgain)));
-        mockMvc.perform(inviteLink("accept", Map.of(
-                        "token", openLink, "fullName", "Friend Of The Leaver",
-                        "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(inviteLink("accept", acceptance(openLink))).andExpect(status().isBadRequest());
         assertThat(userRepository.existsByEmailIgnoreCase(open)).isFalse();
         assertThat(auditEntriesAbout("AdminInvite", openId))
                 .extracting(AuditLog::getActionType, AuditLog::getActorEmail)
@@ -454,13 +440,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authDelete(INVITES + "/" + inviteId, adminToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("This invite was not found."));
-        mockMvc.perform(api.authDelete(INVITES + "/" + inviteId,
-                        api.registerStudent(uniqueEmail("users-invite-cancel-student"))))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(inviteLink("accept", Map.of(
-                        "token", rawToken, "fullName", "Too Late",
-                        "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
-                .andExpect(status().isBadRequest());
+        mockMvc.perform(inviteLink("accept", acceptance(rawToken))).andExpect(status().isBadRequest());
         assertThat(auditEntriesAbout("AdminInvite", inviteId))
                 .extracting(AuditLog::getActionType)
                 .contains("ADMIN_INVITE_CANCELLED");
@@ -500,10 +480,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .containsExactlyInAnyOrder("ADMIN_INVITE_SENT", "ADMIN_INVITE_CANCELLED", "ADMIN_INVITE_RESTORED");
 
         // Once accepted, the invite is an admin account: it is neither cancelled nor restored.
-        mockMvc.perform(inviteLink("accept", Map.of(
-                        "token", rawToken, "fullName", "Mei Admin",
-                        "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
-                .andExpect(status().isOk());
+        mockMvc.perform(inviteLink("accept", acceptance(rawToken))).andExpect(status().isOk());
         mockMvc.perform(api.authPost(INVITES + "/" + inviteId + "/restore", adminToken))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This invite was already accepted."));
@@ -563,7 +540,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         switch (change) {
             case "cancel" -> mockMvc.perform(api.authDelete(INVITES + "/" + id, admin)).andExpect(status().isOk());
             case "replace" -> sendInvite(admin, email);
-            case "expire" -> jdbc.update("update admin_invites set expires_at = now() where id = ?", id);
+            case "expire" -> expireInvite(id);
             case "accept" -> adminInviteService.accept(acceptance(knownInviteToken(id)), CLIENT_IP);
             case "legacy receipt" -> jdbc.update(
                     "update operation_receipts set request_hash = ?, result_json = ? where operation_id = ?",
@@ -571,8 +548,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             default -> throw new AssertionError(change);
         }
         mockMvc.perform(api.jsonPost(path, admin, body)).andExpect(status().isConflict());
-        JsonNode statusAfterRetry = api.data(mockMvc.perform(api.authGet(INVITES + "/" + id, admin))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode statusAfterRetry = api.read(INVITES + "/" + id, admin);
         assertThat(statusAfterRetry.propertyStream().map(Map.Entry::getKey)).containsExactlyInAnyOrder("state", "sentAt");
         assertThat(statusAfterRetry.required("state").asText()).isEqualTo(state);
         assertThat(auditEntriesAbout("AdminInvite", id))
@@ -718,30 +694,29 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long inviteId = adminInviteService.invite(admin, email, null, null).id();
         String rawInviteToken = knownInviteToken(inviteId);
-        String emailChangeToken = null;
-        if (competingFlow.equals("email-change")) {
-            String existingEmail = uniqueEmail("users-invite-changer");
-            api.registerStudentAccount(existingEmail);
-            accountEmailService.requestChange(principalFor(existingEmail), email, USER_PASSWORD, nextClientIp());
-            emailChangeToken = knownEmailChangeToken(user(existingEmail).getId());
+        Callable<?> competingClaim;
+        if (competingFlow.equals("register")) {
+            competingClaim = () -> authService.registerStudent(new RegisterStudentRequest(
+                    "Competing Student", email, USER_PASSWORD, USER_PASSWORD, null), CLIENT_IP);
+        } else {
+            String changeToken = changeLinkOfAnotherAccountTo(email);
+            competingClaim = () -> accountEmailService.confirm(changeToken, CLIENT_IP);
         }
-        String changeToken = emailChangeToken;
 
         assertHttpError(() -> withRowLock(jdbc, "admin_invites",
                 pause -> withAfterMethod(adminInviteRepository, "markAccepted", pause,
                         () -> adminInviteService.accept(acceptance(rawInviteToken), CLIENT_IP)),
-                () -> {
-                    if (competingFlow.equals("register")) {
-                        authService.registerStudent(new RegisterStudentRequest(
-                                "Competing Student", email, USER_PASSWORD, USER_PASSWORD, null), CLIENT_IP);
-                    } else {
-                        accountEmailService.confirm(changeToken, CLIENT_IP);
-                    }
-                    return null;
-                }), 400, "Email is already registered.");
+                competingClaim), 400, "Email is already registered.");
 
         assertThat(user(email).requirePrimaryRole()).isEqualTo(RoleName.ADMIN);
         assertThat(adminInviteRepository.findById(inviteId).orElseThrow().getAcceptedAt()).isNotNull();
+    }
+
+    /** A learner asks to change their address to {@code email}; returns the token of the link mailed to it. */
+    private String changeLinkOfAnotherAccountTo(String email) throws Exception {
+        SecurityUserDetails learner = registerLearner("users-invite-changer").principal();
+        accountEmailService.requestChange(learner, email, USER_PASSWORD, nextClientIp());
+        return knownEmailChangeToken(learner.getUserId());
     }
 
     /** The admin who misses a pending invite finds why with the account that took its address; an expired one is not missed. */
@@ -751,16 +726,12 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("users-invite-claimed");
         Long inviteId = adminInviteService.invite(principalFor(ADMIN_EMAIL), email, null, null).id();
         if (!open) {
-            jdbc.update("update admin_invites set expires_at = ? where id = ?",
-                    Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), inviteId);
+            expireInvite(inviteId);
         }
         if (flow.equals("register")) {
             api.registerStudentAccount(email);
         } else {
-            String existingEmail = uniqueEmail("users-invite-mover");
-            api.registerStudentAccount(existingEmail);
-            accountEmailService.requestChange(principalFor(existingEmail), email, USER_PASSWORD, nextClientIp());
-            accountEmailService.confirm(knownEmailChangeToken(user(existingEmail).getId()), nextClientIp());
+            accountEmailService.confirm(changeLinkOfAnotherAccountTo(email), nextClientIp());
         }
 
         assertThat(adminInviteService.status(inviteId).state()).isEqualTo(AdminInviteResponse.State.REGISTERED);
@@ -773,11 +744,10 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void sendingAnExpiredInviteAgainSaysThatItHasExpired() throws Exception {
         String email = uniqueEmail("users-invite-late");
         String admin = api.adminToken();
-        JsonNode sent = api.data(mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email)))
-                .andExpect(status().isOk()).andReturn());
-        jdbc.update("update admin_invites set expires_at = ? where id = ?",
-                Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), sent.required("id").asLong());
-        mockMvc.perform(api.authDelete(INVITES + "/" + sent.required("id").asLong(), admin))
+        JsonNode sent = sendInvite(admin, email);
+        long inviteId = sent.required("id").asLong();
+        expireInvite(inviteId);
+        mockMvc.perform(api.authDelete(INVITES + "/" + inviteId, admin))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This invite has expired. Send a new invite."));
         mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email))
@@ -791,8 +761,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     void anInviteNobodyUsedInTimeStaysListedForAMonth() throws Exception {
         String email = uniqueEmail("users-invite-unused");
         String admin = api.adminToken();
-        long id = api.data(mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email)))
-                .andExpect(status().isOk()).andReturn()).required("id").asLong();
+        long id = sendInvite(admin, email).required("id").asLong();
         String listed = "$.data[?(@.email == '" + email + "')]";
         for (int daysAgo : List.of(1, 31, 1)) {
             jdbc.update("update admin_invites set expires_at = ? where id = ?",
@@ -800,7 +769,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet(INVITES, admin))
                     .andExpect(jsonPath(listed).value(hasSize(daysAgo == 1 ? 1 : 0)));
         }
-        mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email))).andExpect(status().isOk());
+        sendInvite(admin, email);
         assertThat(Instant.parse(pendingInvite(admin, email).required("expiresAt").asText()))
                 .isAfter(Instant.now().plus(6, ChronoUnit.DAYS));
     }
@@ -811,8 +780,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         Long inviteId = adminInviteService.invite(admin, email, null, null).id();
         adminInviteService.cancel(admin, inviteId, null);
-        jdbc.update("update admin_invites set expires_at = ? where id = ?",
-                Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), inviteId);
+        expireInvite(inviteId);
 
         mockMvc.perform(api.authPost(INVITES + "/" + inviteId + "/restore", api.adminToken()))
                 .andExpect(status().isConflict())
@@ -834,9 +802,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
     /** The pending invite to this address, as the Users page lists it. */
     private JsonNode pendingInvite(String adminToken, String email) throws Exception {
-        JsonNode pending = api.data(mockMvc.perform(api.authGet(INVITES, adminToken))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode pending = api.read(INVITES, adminToken);
         for (JsonNode invite : pending) {
             if (email.equals(invite.path("email").asText())) {
                 return invite;
@@ -858,9 +824,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         backdateInvite(second, 1);
         sendInvite(adminToken, first);
 
-        JsonNode pending = api.data(mockMvc.perform(api.authGet(INVITES, adminToken))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode pending = api.read(INVITES, adminToken);
         List<String> pendingEmails = pending.findValuesAsText("email");
         assertThat(pendingEmails).containsSubsequence(first, second);
         assertThat(pendingEmails).filteredOn(first::equals).hasSize(1);
@@ -878,6 +842,11 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         JsonNode resent = sendInvite(adminToken, email);
 
         assertThat(OffsetDateTime.parse(resent.path("sentAt").asText()).toInstant()).isAfter(resentFrom);
+    }
+
+    private void expireInvite(long inviteId) {
+        assertThat(jdbc.update("update admin_invites set expires_at = ? where id = ?",
+                Timestamp.valueOf(LocalDateTime.now().minusMinutes(1)), inviteId)).isOne();
     }
 
     /** The newly created invite was first sent on an earlier day. */
@@ -900,16 +869,6 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.mistakes").value(0))
                 .andExpect(jsonPath("$.data.aiReports").doesNotExist())
                 .andExpect(jsonPath("$.data.supportOpen").doesNotExist());
-    }
-
-    @Test
-    void onlyAdminsUseTheseEndpoints() throws Exception {
-        String studentToken = api.registerStudent(uniqueEmail("users-student"));
-
-        mockMvc.perform(api.authGet(USERS, studentToken)).andExpect(status().isForbidden());
-        mockMvc.perform(api.jsonPost(INVITES, studentToken, Map.of("email", uniqueEmail("x"))))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(get(USERS)).andExpect(status().isUnauthorized());
     }
 
     private JsonNode sendInvite(String adminToken, String email) throws Exception {

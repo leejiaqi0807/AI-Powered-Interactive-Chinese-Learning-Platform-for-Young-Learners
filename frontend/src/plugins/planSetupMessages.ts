@@ -83,7 +83,6 @@ export const planSetupMessages = {
       INTERMEDIATE_hint: 'I can hold full conversations about daily life, study and work',
     },
     hours: {
-      exact: '1 hour | {hours} hours',
       range: '{least}–{most} hours',
       under: 'under 1 hour | under {hours} hours',
       atLeast: '{hours}+ hours',
@@ -329,15 +328,14 @@ export const planSetupMessages = {
     } satisfies Record<SetupFocusKey, string>,
     selfLevel: {
       NOT_SURE: 'Tidak pasti',
-      NOT_SURE_hint: 'Ambil ujian ringkas untuk mengetahui tahap saya',
-      NEW_hint: 'Saya hampir tidak tahu apa-apa lagi',
+      NOT_SURE_hint: 'Ambil semakan ringkas untuk mengetahui tahap saya',
+      NEW_hint: 'Saya hampir tidak tahu apa-apa',
       BEGINNER_1_hint: 'Saya boleh memberi salam, mengira dan memperkenalkan diri',
       BEGINNER_2_hint: 'Saya boleh memesan makanan dan bercakap tentang hobi saya',
       ELEMENTARY_hint: 'Saya boleh berbual ringkas tentang topik harian yang asas',
       INTERMEDIATE_hint: 'Saya boleh berbual penuh tentang kehidupan, pengajian dan kerja',
     },
     hours: {
-      exact: '{hours} jam',
       range: '{least}–{most} jam',
       under: 'kurang {hours} jam',
       atLeast: '{hours}+ jam',
@@ -370,7 +368,7 @@ export const planSetupMessages = {
       stepGoal: 'Matlamat anda',
       stepGoalHint: '4 soalan pantas',
       stepLevel: 'Tahap anda',
-      stepLevelHint: 'Pilih tahap anda atau ambil ujian ringkas',
+      stepLevelHint: 'Pilih tahap anda atau ambil semakan ringkas',
       stepPlan: 'Pelan anda',
       stepPlanHint: 'Laluan yang dibina daripada pelajaran sebenar',
       welcomeNote: 'Anda boleh menukar pelan anda pada bila-bila masa.',
@@ -380,7 +378,7 @@ export const planSetupMessages = {
       letsStart: 'Mari mula',
       laterTitle: 'Sediakan pelan anda kemudian?',
       leaveEditedGoal:
-        'Jika anda keluar sekarang, perubahan pada matlamat anda mungkin hilang. Kekal di sini untuk terus mengedit.',
+        'Jika anda keluar sekarang, perubahan pada matlamat anda mungkin hilang. Kekal di sini untuk terus menyunting.',
       laterMessage: 'Anda boleh membinanya bila-bila masa dari Laman Utama. Jawapan anda setakat ini tidak disimpan.',
       outageMessage:
         'Perkhidmatan tidak memberi respons buat masa ini. Kekal di sini untuk mengekalkan jawapan anda dan cuba lagi, atau keluar tanpanya.',
@@ -493,7 +491,7 @@ export const planSetupMessages = {
       weekAfterMilestone: 'Pelajaran Belajar dahulu, kemudian kelas selepas sasaran pertama anda',
     },
     retake: {
-      reviewTitle: 'Keputusan ujian anda ialah {result}',
+      reviewTitle: 'Keputusan semakan anda ialah {result}',
       reviewLead:
         'Kekalkan tahap semasa atau gunakan keputusan ini untuk mengemas kini pelan. Pelajaran yang telah selesai akan dikekalkan.',
       unavailable: 'Soalan tidak mencukupi untuk menganggarkan tahap anda. Pelan anda tidak berubah.',
@@ -585,7 +583,7 @@ export const planSetupMessages = {
     } satisfies Record<SetupFocusKey, string>,
     selfLevel: {
       NOT_SURE: '不确定',
-      NOT_SURE_hint: '做个小测验，了解我的水平',
+      NOT_SURE_hint: '做个小测试，了解我的水平',
       NEW_hint: '我几乎还什么都不会',
       BEGINNER_1_hint: '我会打招呼、数数和自我介绍',
       BEGINNER_2_hint: '我会点餐，也能聊聊爱好',
@@ -593,7 +591,6 @@ export const planSetupMessages = {
       INTERMEDIATE_hint: '我能就日常生活、学习和工作完整交谈',
     },
     hours: {
-      exact: '{hours} 小时',
       range: '{least}–{most} 小时',
       under: '不到 {hours} 小时',
       atLeast: '{hours} 小时以上',
@@ -626,7 +623,7 @@ export const planSetupMessages = {
       stepGoal: '你的目标',
       stepGoalHint: '4 个简单问题',
       stepLevel: '你的水平',
-      stepLevelHint: '自选等级，或做一次简短测验',
+      stepLevelHint: '自选等级，或做一次简短测试',
       stepPlan: '你的计划',
       stepPlanHint: '由真实课时组成的路径',
       welcomeNote: '你可以随时修改计划。',
@@ -681,7 +678,7 @@ export const planSetupMessages = {
       startError: '无法开始你的路径，请重试。',
       startUnconfirmed: '暂时无法确认学习路径是否已开启，请重试。',
       buildAgain: '重新生成',
-      optional: '（可选）',
+      optional: '（选填）',
       focusLabel: '重点（最多 2 项，不选则为均衡计划）',
     },
     check: {
@@ -733,9 +730,9 @@ export const planSetupMessages = {
       startWith: '你将从这里开始',
       skippedTitle: '你的学习起点',
       skippedStart: '你将从第一课开始。',
-      nextOnPath: '你的下一步是「{title}」。',
+      nextOnPath: '你的下一步是“{title}”。',
       selectedStart: '从所选等级开始学习，之前的等级可按需复习。',
-      soundReview: '先快速复习拼音和声调，再学习日常汉语。',
+      soundReview: '先快速复习拼音和声调，再学习日常中文。',
       skippedLater: '随时可以在“我的学习计划”里做水平测试。',
       learnFor: '{for}，你将学会',
       learnMilestone: '为了第一阶段目标，你将学会',
@@ -745,7 +742,7 @@ export const planSetupMessages = {
       weekAfterMilestone: '先学“学习”中的课时，完成第一阶段目标后再上课堂',
     },
     retake: {
-      reviewTitle: '本次测验结果为 {result}',
+      reviewTitle: '本次测试结果为 {result}',
       reviewLead: '你可以保留原等级，或按这次结果更新计划。已完成的课时和学习进度都会保留。',
       unavailable: '当前试题不足，无法估计你的水平。你的学习计划保持不变。',
       keepLevel: '保留 {level}',

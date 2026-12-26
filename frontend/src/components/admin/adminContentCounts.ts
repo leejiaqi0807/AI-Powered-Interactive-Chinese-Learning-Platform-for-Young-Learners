@@ -1,7 +1,7 @@
 import { readonly, ref, watch, type Ref } from 'vue'
 
 import { adminClassesApi } from '@/api/adminClasses'
-import { AUTH_INVALIDATED_EVENT, getAuthSessionVersion } from '@/api/http'
+import { getAuthSessionVersion } from '@/api/http'
 import { adminLearningApi } from '@/api/learn'
 
 interface ContentCounts {
@@ -16,7 +16,7 @@ export type ListedContentKey = Exclude<ContentCountKey, 'units'>
 
 const EMPTY_COUNTS: ContentCounts = { classes: null, units: null, practice: null }
 const CONTENT_COUNT_KEYS: readonly ContentCountKey[] = ['classes', 'units', 'practice']
-const LOADERS: Record<ContentCountKey, () => Promise<number | undefined>> = {
+const LOADERS: Record<ContentCountKey, () => Promise<number>> = {
   classes: async () => (await adminClassesApi.list({ page: 0, size: 1 })).totalItems,
   units: async () => (await adminLearningApi.path()).unitCount,
   practice: async () => (await adminLearningApi.practiceSets({ page: 0, size: 1 })).totalItems,
@@ -26,25 +26,16 @@ const LOADERS: Record<ContentCountKey, () => Promise<number | undefined>> = {
 const counts = ref<ContentCounts>({ ...EMPTY_COUNTS })
 export const contentCounts = readonly(counts)
 let countsSessionVersion = getAuthSessionVersion()
-// Only the latest request per tab can update it. A page sync or session reset supersedes it.
-const inFlight = new Map<ContentCountKey, Promise<number | undefined>>()
-
-function resetCounts(sessionVersion: number): void {
-  countsSessionVersion = sessionVersion
-  inFlight.clear()
-  counts.value = { ...EMPTY_COUNTS }
-}
+// Only the latest request per tab can update it. A page sync or a new session supersedes it.
+const inFlight = new Map<ContentCountKey, Promise<number>>()
 
 /** Clears cached counts from a previous login synchronously before a tab strip renders. */
 export function ensureCurrentCountSession(): void {
   const sessionVersion = getAuthSessionVersion()
-  if (sessionVersion !== countsSessionVersion) resetCounts(sessionVersion)
-}
-
-if (typeof window !== 'undefined') {
-  window.addEventListener(AUTH_INVALIDATED_EVENT, () => {
-    resetCounts(getAuthSessionVersion())
-  })
+  if (sessionVersion === countsSessionVersion) return
+  countsSessionVersion = sessionVersion
+  inFlight.clear()
+  counts.value = { ...EMPTY_COUNTS }
 }
 
 export function syncContentCount(key: ContentCountKey, value: number): void {
@@ -93,7 +84,7 @@ export async function reloadContentCounts(
       const value = await request.catch(() => null)
       if (inFlight.get(key) !== request || sessionVersion !== getAuthSessionVersion()) return
       inFlight.delete(key)
-      counts.value[key] = value ?? null
+      counts.value[key] = value
     }),
   )
 }

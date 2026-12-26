@@ -6,11 +6,17 @@ import type { adminSupportApi } from '@/api/ops'
 import type { DownloadResult } from '@/api/request'
 import type { publicApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
-import { onDataChange, progressVersion, receiveProgressChange } from '@/composables/useProgressRefresh'
+import { onDataChange, progressVersion, receiveDataChange } from '@/composables/dataChanges'
 import { apiStatusError, buttonNamed, deferred, pageOf, publicSettings, withSetup } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
-import type { SupportQueueResponse, SupportRequestDetail, SupportRequestSummary, SupportStatus } from '@/types/ops'
+import type {
+  SupportMessage,
+  SupportQueueResponse,
+  SupportRequestDetail,
+  SupportRequestSummary,
+  SupportStatus,
+} from '@/types/ops'
 
 const supportApi = vi.hoisted(() => ({
   queue: vi.fn<typeof adminSupportApi.queue>(),
@@ -29,6 +35,7 @@ vi.mock('@/api/services', () => ({ publicApi: { platformSettings } }))
 import AdminSupportPage from './AdminSupportPage.vue'
 
 const now = new Date().toISOString()
+const later = new Date(Date.parse(now) + 60_000).toISOString()
 
 function summary(overrides: Partial<SupportRequestSummary> = {}): SupportRequestSummary {
   return {
@@ -72,23 +79,32 @@ function queueOf(status: SupportStatus, items: SupportRequestSummary[]): Support
   }
 }
 
-function detailOf(request: SupportRequestSummary): SupportRequestDetail {
+function detailOf(request: SupportRequestSummary, ...followUps: string[]): SupportRequestDetail {
   return {
     request,
     requesterUserId: request.requesterRole === 'VISITOR' ? null : 90,
     readsInbox: request.requesterRole !== 'VISITOR',
-    messages: [
-      {
-        id: 1,
-        fromSupport: false,
-        deliveryStatus: null,
-        authorName: request.requesterName,
-        body: 'Please help.',
-        createdAt: now,
-        attachment: null,
-      },
-    ],
+    messages: ['Please help.', ...followUps].map((body, index) => ({
+      id: index + 1,
+      fromSupport: false,
+      deliveryStatus: null,
+      authorName: request.requesterName,
+      body,
+      createdAt: now,
+      attachment: null,
+    })),
   }
+}
+
+/** The conversation once support has answered it with `body`, its second message. */
+function repliedTo(
+  request: SupportRequestSummary,
+  body: string,
+  deliveryStatus: SupportMessage['deliveryStatus'] = 'UNCONFIRMED',
+): SupportRequestDetail {
+  const detail = detailOf(request)
+  detail.messages.push({ ...detail.messages[0]!, id: 2, fromSupport: true, body, deliveryStatus })
+  return detail
 }
 
 function solved(request: SupportRequestSummary): SupportRequestDetail {
@@ -96,11 +112,11 @@ function solved(request: SupportRequestSummary): SupportRequestDetail {
 }
 
 const replyInput = (wrapper: VueWrapper) => wrapper.get<HTMLTextAreaElement>('[data-testid="admin-support-reply"]')
+const sendReply = (wrapper: VueWrapper) => wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
 
 describe('AdminSupportPage', () => {
   beforeEach(() => {
     platformSettings.mockResolvedValue(publicSettings({ emailDeliveryAvailable: true }))
-    Object.values(supportApi).forEach((mock) => mock.mockReset())
     supportApi.queue.mockImplementation(async (status: SupportStatus) =>
       queueOf(status, status === 'OPEN' ? [summary(), visitor] : []),
     )
@@ -127,7 +143,6 @@ describe('AdminSupportPage', () => {
     expect(supportApi.queue).toHaveBeenLastCalledWith('SOLVED', 0, 20, '#1017')
     expect(router.currentRoute.value.query).toEqual({ status: 'SOLVED', q: '#1017', request: '77' })
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('#1017 · Old problem')
-    vi.useRealTimers()
   })
 
   it.each([true, false])(
@@ -193,28 +208,22 @@ describe('AdminSupportPage', () => {
   it('loads what has come in when another tab reports a change, and keeps the reply being written', async () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support')
     expect(supportApi.queue).toHaveBeenCalledTimes(1)
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Half a reply')
-    receiveProgressChange('progress')
+    await replyInput(wrapper).setValue('Half a reply')
+    receiveDataChange('progress')
     await flushPromises()
     expect(supportApi.queue).toHaveBeenCalledTimes(2)
     expect(replyInput(wrapper).element.value).toBe('Half a reply')
   })
 
   it.each([false, true])('follows the queue in the open conversation (a reply being written: %s)', async (writing) => {
-    const later = new Date(Date.parse(visitor.updatedAt) + 60_000).toISOString()
-    const answered = detailOf(visitor)
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
     const draft = writing ? 'Half a reply' : ''
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue(draft)
+    await replyInput(wrapper).setValue(draft)
     const waiting = { ...visitor, updatedAt: later }
     supportApi.queue.mockImplementation(async (status: SupportStatus) =>
       queueOf(status, status === 'OPEN' ? [waiting] : []),
     )
-    supportApi.get.mockResolvedValue({
-      ...answered,
-      request: waiting,
-      messages: [...answered.messages, { ...answered.messages[0]!, id: 9, body: 'It is still broken.' }],
-    })
+    supportApi.get.mockResolvedValue(detailOf(waiting, 'It is still broken.'))
     await wrapper.get('[data-testid="admin-support-tab-answered"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).not.toContain('It is still broken.')
@@ -223,7 +232,7 @@ describe('AdminSupportPage', () => {
     const shown = () => wrapper.get('[data-testid="admin-support-detail"]').text().includes('It is still broken.')
     // The server refuses a reply to an older version. Reading the new one unasked would switch that off.
     expect(shown()).toBe(!writing)
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     expect(shown()).toBe(!writing)
     // Clicking the open request reads it, also with a reply begun.
@@ -256,7 +265,6 @@ describe('AdminSupportPage', () => {
 
   it('refreshes a delayed queue that still lists a request the detail already shows as solved', async () => {
     const initial = deferred<SupportQueueResponse>()
-    const later = new Date(Date.parse(now) + 1).toISOString()
     supportApi.get.mockResolvedValue(solved(summary({ updatedAt: later })))
     supportApi.queue.mockReturnValueOnce(initial.promise).mockResolvedValue(queueOf('OPEN', [visitor]))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
@@ -270,7 +278,7 @@ describe('AdminSupportPage', () => {
 
   it('does not alternate reads when the same older detail disagrees with the queue', async () => {
     const first = deferred<SupportRequestDetail>()
-    const newer = summary({ updatedAt: new Date(Date.parse(now) + 1).toISOString() })
+    const newer = summary({ updatedAt: later })
     supportApi.get.mockReturnValueOnce(first.promise).mockImplementation(async () => solved(summary()))
     // Bound the mock even if every detail and queue response triggers a read of the other one.
     supportApi.queue.mockImplementation(async () =>
@@ -286,10 +294,10 @@ describe('AdminSupportPage', () => {
   it('follows a newer queue even if an overlapping detail read returns the original version', async () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     const refresh = deferred<SupportRequestDetail>()
-    const latest = summary({ updatedAt: new Date(Date.parse(now) + 1).toISOString(), subject: 'Updated detail' })
+    const latest = summary({ updatedAt: later, subject: 'Updated detail' })
     supportApi.get.mockReturnValueOnce(refresh.promise).mockResolvedValue(detailOf(latest))
     supportApi.queue.mockResolvedValue(queueOf('OPEN', [latest]))
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     refresh.resolve(detailOf(summary()))
     await flushPromises()
@@ -301,16 +309,14 @@ describe('AdminSupportPage', () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     const refresh = deferred<SupportRequestDetail>()
     supportApi.get.mockReturnValueOnce(refresh.promise)
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     await replyInput(wrapper).setValue('My draft')
-    const updated = detailOf(summary({ updatedAt: new Date(Date.parse(now) + 60_000).toISOString() }))
-    updated.messages.push({ ...updated.messages[0]!, id: 2, body: 'Unseen message' })
-    refresh.resolve(updated)
+    refresh.resolve(detailOf(summary({ updatedAt: later }), 'Unseen message'))
     await flushPromises()
     expect(wrapper.text()).not.toContain('Unseen message')
     supportApi.reply.mockResolvedValue(detailOf(summary({ status: 'ANSWERED' })))
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await flushPromises()
     expect(supportApi.reply).toHaveBeenCalledWith(41, 'My draft', expect.any(String), 1, now)
   })
@@ -326,7 +332,6 @@ describe('AdminSupportPage', () => {
     expect(supportApi.get).toHaveBeenCalledExactlyOnceWith(42)
     // Disabled while it read, the button dropped the focus.
     expect(document.activeElement).toBe(refresh.element)
-    wrapper.unmount()
   })
 
   it('follows an update from another tab during the first read of an off-page request', async () => {
@@ -335,7 +340,7 @@ describe('AdminSupportPage', () => {
     supportApi.queue.mockResolvedValue(queueOf('OPEN', [visitor]))
     supportApi.get.mockReturnValueOnce(initial.promise).mockResolvedValueOnce(latest)
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     initial.resolve(detailOf(summary()))
     await flushPromises()
@@ -362,7 +367,7 @@ describe('AdminSupportPage', () => {
 
   it('keeps the conversation and the draft when an update of them fails, with a way to try again', async () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Half a reply')
+    await replyInput(wrapper).setValue('Half a reply')
     supportApi.get.mockRejectedValueOnce(new Error('offline'))
     const refresh = wrapper.get('[data-testid="admin-support-refresh"]')
     await refresh.trigger('click')
@@ -382,7 +387,7 @@ describe('AdminSupportPage', () => {
 
   it('goes on to the next request, without a draft to warn about, when the open one was deleted', async () => {
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Half a reply')
+    await replyInput(wrapper).setValue('Half a reply')
     supportApi.queue.mockImplementation(async (status: SupportStatus) =>
       queueOf(status, status === 'OPEN' ? [summary()] : []),
     )
@@ -402,7 +407,7 @@ describe('AdminSupportPage', () => {
     supportApi.reply.mockReturnValueOnce(pending.promise)
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue('An unsent reply')
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await router.replace({ query: { request: '42' } })
     await flushPromises()
     supportApi.queue.mockResolvedValue(queueOf('OPEN', [visitor]))
@@ -437,15 +442,7 @@ describe('AdminSupportPage', () => {
   })
 
   it('keeps the request and draft if the reply being published is gone', async () => {
-    const request = detailOf(summary())
-    request.messages.push({
-      ...request.messages[0]!,
-      id: 2,
-      body: 'First reply',
-      fromSupport: true,
-      deliveryStatus: 'UNCONFIRMED',
-    })
-    supportApi.get.mockResolvedValueOnce(request)
+    supportApi.get.mockResolvedValueOnce(repliedTo(summary(), 'First reply'))
     supportApi.publishReply.mockRejectedValueOnce(apiStatusError(404, 'Reply was not found.'))
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue('Keep this draft')
@@ -458,11 +455,9 @@ describe('AdminSupportPage', () => {
   })
 
   it('refreshes a pending delivery without sending the same reply again', async () => {
-    const request = detailOf(visitor)
-    const reply = { ...request.messages[0]!, id: 2, fromSupport: true, body: 'Your account is ready.' }
     supportApi.get
-      .mockResolvedValueOnce({ ...request, messages: [...request.messages, { ...reply, deliveryStatus: 'PENDING' }] })
-      .mockResolvedValue({ ...request, messages: [...request.messages, { ...reply, deliveryStatus: 'ACCEPTED' }] })
+      .mockResolvedValueOnce(repliedTo(visitor, 'Your account is ready.', 'PENDING'))
+      .mockResolvedValue(repliedTo(visitor, 'Your account is ready.', 'ACCEPTED'))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=42')
     expect(wrapper.text()).toContain('Waiting for email confirmation.')
     await buttonNamed(wrapper, 'Refresh delivery status').trigger('click')
@@ -471,6 +466,7 @@ describe('AdminSupportPage', () => {
     expect(wrapper.text()).not.toContain('Waiting for email confirmation.')
     expect(supportApi.reply).not.toHaveBeenCalled()
   })
+
   it.each([
     ['reply', 'success'],
     ['reply', 'failure'],
@@ -481,15 +477,15 @@ describe('AdminSupportPage', () => {
     supportApi[action].mockReturnValue(change.promise)
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     if (action === 'reply') {
-      await wrapper.get('[data-testid="admin-support-reply"]').setValue('Reply to Daniel')
-      await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+      await replyInput(wrapper).setValue('Reply to Daniel')
+      await sendReply(wrapper)
     } else await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
 
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('aria-busy')).toBe(String(action === 'reply'))
     expect(wrapper.get('[data-testid="admin-support-solve"]').attributes('aria-busy')).toBe(String(action === 'solve'))
     await router.replace({ query: { request: '42' } })
     await flushPromises()
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Visitor draft')
+    await replyInput(wrapper).setValue('Visitor draft')
     if (outcome === 'success') change.resolve(detailOf(summary({ status: action === 'reply' ? 'ANSWERED' : 'SOLVED' })))
     else change.reject(new Error('Old request failed'))
     await flushPromises()
@@ -505,9 +501,7 @@ describe('AdminSupportPage', () => {
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
     await router.replace({ query: { request: '42' } })
-    const latest = detailOf(summary())
-    latest.messages.push({ ...latest.messages[0]!, id: 2, body: 'A newer reply' })
-    supportApi.get.mockResolvedValue(latest)
+    supportApi.get.mockResolvedValue(detailOf(summary(), 'A newer reply'))
     await router.replace({ query: { request: '41' } })
     await flushPromises()
     expect(wrapper.text()).toContain('A newer reply')
@@ -522,7 +516,7 @@ describe('AdminSupportPage', () => {
     supportApi.reply.mockReturnValueOnce(sending.promise)
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue('Please try again.')
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     void router.push('/admin/dashboard')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/admin/support')
@@ -533,22 +527,12 @@ describe('AdminSupportPage', () => {
     expect(replyInput(wrapper).element.value).toBe('Please try again.')
 
     // Recorded, but the e-mail did not arrive: its status is on this page. Leaving again asks nothing.
-    const undelivered = detailOf(summary())
-    undelivered.messages.push({
-      id: 2,
-      fromSupport: true,
-      authorName: 'Support',
-      body: 'Please try again.',
-      createdAt: now,
-      attachment: null,
-      deliveryStatus: 'UNCONFIRMED',
-    })
     const mailing = deferred<SupportRequestDetail>()
     supportApi.reply.mockReturnValueOnce(mailing.promise)
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     void router.push('/admin/dashboard')
     await flushPromises()
-    mailing.resolve(undelivered)
+    mailing.resolve(repliedTo(summary(), 'Please try again.'))
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/admin/support')
     expect(wrapper.text()).toContain('Email delivery could not be confirmed.')
@@ -560,7 +544,7 @@ describe('AdminSupportPage', () => {
     supportApi.reply.mockResolvedValueOnce(detailOf(summary()))
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue('Please try again.')
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     void router.push('/admin/dashboard')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/admin/dashboard')
@@ -588,23 +572,13 @@ describe('AdminSupportPage', () => {
 
   it('retains the operation after a lost response and lets the admin compose a new reply from an unconfirmed attempt', async () => {
     const body = 'Please try again.'
-    const responded = detailOf(summary())
-    responded.messages.push({
-      id: 2,
-      fromSupport: true,
-      authorName: 'Support',
-      body,
-      createdAt: now,
-      attachment: null,
-      deliveryStatus: 'UNCONFIRMED',
-    })
-    supportApi.reply.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValue(responded)
+    supportApi.reply.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValue(repliedTo(summary(), body))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue(body)
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await flushPromises()
     expect(replyInput(wrapper).element.value).toBe(body)
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await flushPromises()
     const first = supportApi.reply.mock.calls[0]![2]
     expect(first).toEqual(expect.any(String))
@@ -612,29 +586,25 @@ describe('AdminSupportPage', () => {
     expect(wrapper.text()).toContain('Email delivery could not be confirmed.')
     await buttonNamed(wrapper, 'Use this reply again').trigger('click')
     expect(replyInput(wrapper).element.value).toBe(body)
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await flushPromises()
     expect(supportApi.reply.mock.calls[2]![2]).not.toBe(first)
   })
 
   it('retries an unacknowledged reply against its original thread even after a manual refresh', async () => {
     const body = 'Try opening the lesson again.'
-    const refreshed = detailOf(summary({ updatedAt: new Date(Date.parse(now) + 60000).toISOString() }))
-    refreshed.messages.push(
-      { ...refreshed.messages[0]!, id: 2, fromSupport: true, body, deliveryStatus: 'UNCONFIRMED' },
-      { ...refreshed.messages[0]!, id: 3, body: 'I have another question.' },
-    )
+    const refreshed = repliedTo(summary({ updatedAt: later }), body)
+    refreshed.messages.push({ ...refreshed.messages[0]!, id: 3, body: 'I have another question.' })
     supportApi.reply.mockRejectedValueOnce(new Error('Lost receipt')).mockResolvedValue(refreshed)
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
-    const send = () => wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
     await replyInput(wrapper).setValue(body)
-    await send()
+    await sendReply(wrapper)
     await flushPromises()
     supportApi.get.mockResolvedValue(refreshed)
     await wrapper.get('[data-testid="admin-support-refresh"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('I have another question.')
-    await send()
+    await sendReply(wrapper)
     await flushPromises()
     expect(supportApi.reply).toHaveBeenCalledTimes(2)
     expect(supportApi.reply.mock.calls[1]).toEqual(supportApi.reply.mock.calls[0])
@@ -643,35 +613,25 @@ describe('AdminSupportPage', () => {
 
   it('uses the reread version after the server definitively rejected a reply', async () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
-    const updatedAt = new Date(Date.parse(now) + 60000).toISOString()
-    const newer = detailOf(summary({ updatedAt }))
-    newer.messages.push({ ...newer.messages[0]!, id: 3, body: 'A detail' })
+    const newer = detailOf(summary({ updatedAt: later }), 'A detail')
     supportApi.get.mockResolvedValue(newer)
     supportApi.reply.mockRejectedValueOnce(apiStatusError(409, 'New messages')).mockResolvedValue(newer)
     await replyInput(wrapper).setValue('Please try again.')
-    const send = () => wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
-    await send()
+    await sendReply(wrapper)
     await flushPromises()
     expect(wrapper.text()).toContain('A detail')
-    await send()
+    await sendReply(wrapper)
     await flushPromises()
-    expect(supportApi.reply).toHaveBeenLastCalledWith(41, 'Please try again.', expect.any(String), 3, updatedAt)
+    expect(supportApi.reply).toHaveBeenLastCalledWith(41, 'Please try again.', expect.any(String), 2, later)
   })
 
   it('starts a new send when explicitly reusing an unconfirmed reply found after a lost response', async () => {
-    const detail = detailOf(summary())
     const body = 'Please try again.'
-    detail.messages.push({
-      ...detail.messages[0]!,
-      id: 2,
-      body,
-      fromSupport: true,
-      deliveryStatus: 'UNCONFIRMED',
-    })
+    const detail = repliedTo(summary(), body)
     supportApi.reply.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValue(detail)
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue(body)
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await flushPromises()
     await router.replace({ query: { request: '42' } })
     await flushPromises()
@@ -680,7 +640,7 @@ describe('AdminSupportPage', () => {
     await flushPromises()
     await replyInput(wrapper).setValue('')
     await buttonNamed(wrapper, 'Use this reply again').trigger('click')
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await flushPromises()
     expect(supportApi.reply).toHaveBeenLastCalledWith(41, body, expect.any(String), 2, now)
     expect(supportApi.reply.mock.calls[1]![2]).not.toBe(supportApi.reply.mock.calls[0]![2])
@@ -689,12 +649,11 @@ describe('AdminSupportPage', () => {
   it('locks the pending reply against edits and repeated form submission', async () => {
     supportApi.reply.mockReturnValue(new Promise(() => {}))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Reply to Daniel')
-    const form = wrapper.get('[data-testid="admin-support-detail"] form')
-    await form.trigger('submit')
-    await form.trigger('submit')
+    await replyInput(wrapper).setValue('Reply to Daniel')
+    await sendReply(wrapper)
+    await sendReply(wrapper)
     expect(supportApi.reply).toHaveBeenCalledOnce()
-    expect(wrapper.get('[data-testid="admin-support-reply"]').attributes('disabled')).toBeDefined()
+    expect(replyInput(wrapper).attributes('disabled')).toBeDefined()
   })
 
   it('tracks overlapping attachment downloads by message', async () => {
@@ -732,13 +691,13 @@ describe('AdminSupportPage', () => {
     const oldReply = deferred<SupportRequestDetail>()
     supportApi.reply.mockReturnValueOnce(oldReply.promise).mockReturnValueOnce(new Promise(() => {}))
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Reply to Daniel')
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await replyInput(wrapper).setValue('Reply to Daniel')
+    await sendReply(wrapper)
     await router.replace({ query: { request: '42' } })
     await flushPromises()
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Visitor reply')
+    await replyInput(wrapper).setValue('Visitor reply')
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeUndefined()
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     oldReply.resolve(detailOf(summary({ status: 'ANSWERED' })))
     await flushPromises()
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
@@ -841,8 +800,8 @@ describe('AdminSupportPage', () => {
     expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 1, 20, '')
     expect(wrapper.findAll('[data-testid="admin-support-item"]')).toHaveLength(1)
 
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Fixed now.')
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await replyInput(wrapper).setValue('Fixed now.')
+    await sendReply(wrapper)
     await flushPromises()
 
     expect(supportApi.queue).toHaveBeenLastCalledWith('OPEN', 0, 20, '')
@@ -868,7 +827,7 @@ describe('AdminSupportPage', () => {
     expect(detail.find('a[href="/admin/users?user=90"]').exists()).toBe(true)
   })
 
-  it('waits for a reply before Send reply works, then confirms who was told (A1.03, A1.04)', async () => {
+  it('waits for a reply before Send reply works, then confirms it by the request’s number (A1.03, A1.04)', async () => {
     supportApi.reply.mockResolvedValue(detailOf(summary({ status: 'ANSWERED' })))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     const send = () => wrapper.get('[data-testid="admin-support-send"]')
@@ -876,15 +835,15 @@ describe('AdminSupportPage', () => {
     // Both actions sit under the reply; Send reply waits until there is one, Mark as solved never does.
     expect(send().attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="admin-support-solve"]').attributes('disabled')).toBeUndefined()
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('   ')
+    await replyInput(wrapper).setValue('   ')
     expect(send().attributes('disabled')).toBeDefined()
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     expect(supportApi.reply).not.toHaveBeenCalled()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
 
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('  The time is now fixed.  ')
+    await replyInput(wrapper).setValue('  The time is now fixed.  ')
     expect(send().attributes('disabled')).toBeUndefined()
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await flushPromises()
 
     expect(supportApi.reply).toHaveBeenCalledWith(41, 'The time is now fixed.', expect.any(String), 1, now)
@@ -892,7 +851,7 @@ describe('AdminSupportPage', () => {
     expect(replyInput(wrapper).element.value).toBe('')
     expect(supportApi.queue).toHaveBeenCalledTimes(2)
     // After the reply the composer stays, for another reply or to mark the request solved.
-    expect(wrapper.get('[data-testid="admin-support-reply"]').attributes('placeholder')).toBe('Add another reply…')
+    expect(replyInput(wrapper).attributes('placeholder')).toBe('Add another reply…')
     expect(wrapper.find('[data-testid="admin-support-solve"]').exists()).toBe(true)
     expect(send().attributes('disabled')).toBeDefined()
   })
@@ -916,19 +875,18 @@ describe('AdminSupportPage', () => {
     supportApi.reply.mockReturnValueOnce(sending.promise)
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue('Try again now.')
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     await itemAt(wrapper.findAll('[data-testid="admin-support-item"]'), 1).trigger('click')
     await flushPromises()
     if (outcome === 'refused') {
       sending.reject(apiStatusError(400, 'This request is solved. Reopen it first if you need to reply.'))
     } else {
-      const answered = detailOf(summary())
-      const sent = { ...answered.messages[0]!, id: 2, body: 'Try again now.', fromSupport: true }
       const accepted = outcome === 'recorded' || outcome === 'later failure'
-      answered.messages.push({ ...sent, deliveryStatus: accepted ? 'ACCEPTED' : 'UNCONFIRMED' })
+      const answered = repliedTo(summary(), 'Try again now.', accepted ? 'ACCEPTED' : 'UNCONFIRMED')
+      const [question, sent] = answered.messages
       // The reply returns the current thread, including messages written while SMTP was in flight.
-      if (outcome === 'follow-up') answered.messages.push({ ...answered.messages[0]!, id: 3 })
-      if (outcome === 'later failure') answered.messages.push({ ...sent, id: 3, deliveryStatus: 'UNCONFIRMED' })
+      if (outcome === 'follow-up') answered.messages.push({ ...question!, id: 3 })
+      if (outcome === 'later failure') answered.messages.push({ ...sent!, id: 3, deliveryStatus: 'UNCONFIRMED' })
       sending.resolve(answered)
     }
     await flushPromises()
@@ -941,7 +899,7 @@ describe('AdminSupportPage', () => {
   it('keeps unsent drafts separate while switching between requests', async () => {
     const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
 
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Half a reply')
+    await replyInput(wrapper).setValue('Half a reply')
     await router.replace({ query: { request: '42' } })
     await flushPromises()
 
@@ -1007,18 +965,14 @@ describe('AdminSupportPage', () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await wrapper.get('button.admin-support-attachment').trigger('click')
     expect(supportApi.attachment).toHaveBeenCalledOnce()
-    setAccessToken('different-session')
-    try {
-      if (outcome === 'success')
-        pending.resolve({ blob: new Blob(['photo'], { type: 'image/png' }), fileName: 'image.png' })
-      else pending.reject(new Error('offline'))
-      await flushPromises()
-      expect(tab.location.href).toBe('')
-      expect(tab.close).toHaveBeenCalledOnce()
-      expect(wrapper.find('.data-notice[role="alert"]').exists()).toBe(false)
-    } finally {
-      setAccessToken(null)
-    }
+    setAccessToken(null)
+    if (outcome === 'success')
+      pending.resolve({ blob: new Blob(['photo'], { type: 'image/png' }), fileName: 'image.png' })
+    else pending.reject(new Error('offline'))
+    await flushPromises()
+    expect(tab.location.href).toBe('')
+    expect(tab.close).toHaveBeenCalledOnce()
+    expect(wrapper.find('.data-notice[role="alert"]').exists()).toBe(false)
   })
 
   it('shows a requester closure discovered after a lost response without offering to undo it', async () => {
@@ -1045,15 +999,13 @@ describe('AdminSupportPage', () => {
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue('Keep this draft')
     supportApi.solve.mockRejectedValue({ request: {} })
-    const latest = detailOf(summary({ updatedAt: new Date(Date.parse(now) + 60_000).toISOString() }))
-    latest.messages.push({ ...latest.messages[0]!, id: 2, body: 'One more thing' })
-    supportApi.get.mockResolvedValueOnce(latest)
+    supportApi.get.mockResolvedValueOnce(detailOf(summary({ updatedAt: later }), 'One more thing'))
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="admin-support-detail"]').text()).toContain('One more thing')
     expect(replyInput(wrapper).element.value).toBe('Keep this draft')
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
-    expect(supportApi.solve).toHaveBeenLastCalledWith(41, 2, latest.request.updatedAt)
+    expect(supportApi.solve).toHaveBeenLastCalledWith(41, 2, later)
   })
 
   it.each([403, null])('keeps an unsent draft when a solve has no effect (status %s)', async (status) => {
@@ -1094,18 +1046,8 @@ describe('AdminSupportPage', () => {
   })
 
   it('publishes a reply in Support when its email could not be confirmed, and keeps another draft', async () => {
-    const failed = detailOf(summary())
-    failed.messages.push({
-      ...failed.messages[0]!,
-      id: 2,
-      body: 'Open Account.',
-      fromSupport: true,
-      deliveryStatus: 'UNCONFIRMED',
-    })
-    supportApi.get.mockResolvedValue(failed)
-    const published = detailOf(summary({ status: 'ANSWERED' }))
-    published.messages.push({ ...failed.messages[1]!, deliveryStatus: 'IN_APP' })
-    supportApi.publishReply.mockResolvedValueOnce(published)
+    supportApi.get.mockResolvedValue(repliedTo(summary(), 'Open Account.'))
+    supportApi.publishReply.mockResolvedValueOnce(repliedTo(summary({ status: 'ANSWERED' }), 'Open Account.', 'IN_APP'))
     const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     await replyInput(wrapper).setValue('One more thing')
     await wrapper.get('[data-testid="admin-support-publish-2"]').trigger('click')
@@ -1137,7 +1079,7 @@ describe('AdminSupportPage', () => {
     expect(detail.text()).not.toContain('View user')
 
     // An unsent draft is not kept once the request is solved.
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Unsent draft')
+    await replyInput(wrapper).setValue('Unsent draft')
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
     await flushPromises()
 
@@ -1210,12 +1152,12 @@ describe('AdminSupportPage', () => {
     const refresh = deferred<SupportRequestDetail>()
     supportApi.get.mockReturnValueOnce(refresh.promise)
 
-    await wrapper.get('[data-testid="admin-support-reply"]').setValue('Following up')
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await replyInput(wrapper).setValue('Following up')
+    await sendReply(wrapper)
     await flushPromises()
     expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="admin-support-solve"]').attributes('disabled')).toBeDefined()
-    await wrapper.get('[data-testid="admin-support-detail"] form').trigger('submit')
+    await sendReply(wrapper)
     expect(supportApi.reply).toHaveBeenCalledOnce()
     refresh.resolve(detailOf(summary()))
     await flushPromises()
@@ -1228,23 +1170,26 @@ describe('AdminSupportPage', () => {
     expect(progressVersion.value).toBe(beforeProgress + 1)
   })
 
-  it('offers Reopen on solved requests and clears selection without reloading a missing 404 detail', async () => {
+  it('offers Reopen on solved requests', async () => {
     const solvedReq = summary({ id: 55, number: 1055, status: 'SOLVED', solvedAt: now, closedBy: 'SUPPORT' })
     supportApi.queue.mockResolvedValue(queueOf('SOLVED', [solvedReq]))
     supportApi.get.mockResolvedValue(detailOf(solvedReq))
     supportApi.reopen.mockResolvedValueOnce(
       detailOf({ ...solvedReq, status: 'ANSWERED', solvedAt: null, closedBy: null }),
     )
-    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?status=SOLVED&request=55')
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?status=SOLVED&request=55')
 
     await wrapper.get('[data-testid="admin-support-reopen"]').trigger('click')
     await flushPromises()
     expect(supportApi.reopen).toHaveBeenCalledWith(55, now)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('#1055 reopened.')
     expect(wrapper.find('[data-testid="admin-support-reply"]').exists()).toBe(true)
+  })
 
+  it('clears the selection, without reading the request again, when a solve finds that it is gone', async () => {
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
     supportApi.get.mockClear()
-    supportApi.queue.mockResolvedValueOnce(queueOf('SOLVED', []))
+    supportApi.queue.mockResolvedValue(queueOf('OPEN', []))
     supportApi.solve.mockRejectedValueOnce(apiStatusError(404, 'Support request not found.'))
     await wrapper.get('[data-testid="admin-support-solve"]').trigger('click')
     await flushPromises()

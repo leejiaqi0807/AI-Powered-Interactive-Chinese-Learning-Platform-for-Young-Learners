@@ -35,10 +35,11 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.dto.learn.LevelCheckNextRequest.Answer;
+import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.dto.plan.PlanRequests;
 import com.example.aichinese.entity.LearningPlan;
+import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanPace;
 import com.example.aichinese.entity.enums.PlanReason;
@@ -46,8 +47,8 @@ import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanSetupState;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.account.AccountDeletionService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.LevelCheckService;
@@ -119,8 +120,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         }), 401);
         assertThat(jdbc.queryForObject("select count(*) from learning_plans where student_id = ?",
                 Long.class, studentId)).isZero();
-        assertThat(studentProfileRepository.findById(studentId).orElseThrow().getPlanSetupState())
-                .isEqualTo(PlanSetupState.NOT_STARTED);
+        assertThat(student().getPlanSetupState()).isEqualTo(PlanSetupState.NOT_STARTED);
     }
 
     @ParameterizedTest
@@ -140,7 +140,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         assertThat(saved.getGoalText()).isEqualTo(LATEST);
         assertThat(saved.getPlacedLevel()).isEqualTo(MandarinLevel.NEW_TO_MANDARIN);
         // No plan changes the daily goal: the new learner's 20 XP stays.
-        assertThat(studentProfileRepository.findById(studentId).orElseThrow().getDailyGoalXp()).isEqualTo(20);
+        assertThat(student().getDailyGoalXp()).isEqualTo(20);
     }
 
     @Test
@@ -184,8 +184,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
 
         assertHttpError(() -> duringDraft(() -> service.build(principal, dueTomorrow(tomorrow)),
                 () -> doReturn(midnight).when(clock).now()), 400, "Pick a date in the future, within 2 years.");
-        assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId))
-                .get().extracting(LearningPlan::getGoalText).isEqualTo(ORIGINAL);
+        assertThat(draft()).get().extracting(LearningPlan::getGoalText).isEqualTo(ORIGINAL);
     }
 
     @Test
@@ -234,7 +233,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
     void buildIsRefusedOnceAPlanIsAlreadyActive() {
         build();
         assertHttpError(() -> buildDraft(LATEST, PlanPace.UNDER_30_MIN), 409);
-        assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId)).isEmpty();
+        assertThat(draft()).isEmpty();
     }
 
     @Test
@@ -277,9 +276,8 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
             else buildDraft(ORIGINAL, PlanPace.HOURS_1_TO_2);
         }, () -> service.skip(principal, null, true)), 409);
 
-        assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId)).isEmpty();
-        assertThat(studentProfileRepository.findById(studentId).orElseThrow().getPlanSetupState())
-                .isEqualTo(PlanSetupState.SKIPPED);
+        assertThat(draft()).isEmpty();
+        assertThat(student().getPlanSetupState()).isEqualTo(PlanSetupState.SKIPPED);
     }
 
     @Test
@@ -290,9 +288,8 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
                 () -> buildDraft(ORIGINAL, PlanPace.HOURS_1_TO_2),
                 () -> otherWorker.skip(principal, null, true)), 409);
 
-        assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId)).isEmpty();
-        assertThat(studentProfileRepository.findById(studentId).orElseThrow().getPlanSetupState())
-                .isEqualTo(PlanSetupState.SKIPPED);
+        assertThat(draft()).isEmpty();
+        assertThat(student().getPlanSetupState()).isEqualTo(PlanSetupState.SKIPPED);
     }
 
     @Test
@@ -304,8 +301,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
                     tx.setRollbackOnly();
                 }));
 
-        assertThat(plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId))
-                .get().extracting(LearningPlan::getGoalText).isEqualTo(ORIGINAL);
+        assertThat(draft()).get().extracting(LearningPlan::getGoalText).isEqualTo(ORIGINAL);
     }
 
     @Test
@@ -315,7 +311,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         assertHttpError(() -> duringDraft(() -> updateGoal("An earlier goal", PlanPace.HOURS_2_PLUS),
                 () -> updateGoal(LATEST, PlanPace.UNDER_30_MIN)), 409);
 
-        LearningPlan saved = plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId).orElseThrow();
+        LearningPlan saved = draft().orElseThrow();
         assertThat(saved.getGoalText()).isEqualTo(LATEST);
         assertThat(saved.isActive()).isFalse();
     }
@@ -352,28 +348,26 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void delayedSkipPreservesAStartedPlanAndTheDailyGoal() throws Exception {
-        withEarlierRead(transactions, () -> studentProfileRepository.findById(studentId).orElseThrow(),
+        withEarlierRead(transactions, this::student,
                 () -> service.skip(principal, null, true), () -> {
                     build(ORIGINAL, PlanPace.HOURS_2_PLUS);
                     xpService.changeDailyGoal(principal, 30);
                 });
-        var student = studentProfileRepository.findById(studentId).orElseThrow();
-        assertThat(student.getPlanSetupState()).isEqualTo(PlanSetupState.COMPLETED);
-        assertThat(student.getDailyGoalXp()).isEqualTo(30);
+        assertThat(student().getPlanSetupState()).isEqualTo(PlanSetupState.COMPLETED);
+        assertThat(student().getDailyGoalXp()).isEqualTo(30);
         assertThat(current().getVersion()).isEqualTo(1);
     }
 
     @Test
     void delayedSkipPreservesXpEarnedAfterItsEarlierRead() throws Exception {
-        withEarlierRead(transactions, () -> studentProfileRepository.findById(studentId).orElseThrow(),
+        withEarlierRead(transactions, this::student,
                 () -> service.skip(principal, null, true), () -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                    var session = xpService.begin(studentProfileRepository.findById(studentId).orElseThrow());
+                    var session = xpService.begin(student());
                     session.award("CONCURRENT_PRACTICE", 1L, 5, "Practice completed");
                     session.finish();
                 }));
-        var student = studentProfileRepository.findById(studentId).orElseThrow();
-        assertThat(student.getPlanSetupState()).isEqualTo(PlanSetupState.SKIPPED);
-        assertThat(student.getTotalPoints()).isEqualTo(5);
+        assertThat(student().getPlanSetupState()).isEqualTo(PlanSetupState.SKIPPED);
+        assertThat(student().getTotalPoints()).isEqualTo(5);
     }
 
     @Test
@@ -442,6 +436,14 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
         return plans.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(studentId).orElseThrow();
     }
 
+    private Optional<LearningPlan> draft() {
+        return plans.findFirstByStudentIdAndConfirmedFalseOrderByVersionDesc(studentId);
+    }
+
+    private StudentProfile student() {
+        return studentProfileRepository.findById(studentId).orElseThrow();
+    }
+
     private FinishedCheck finishCheck(boolean correct) {
         List<Answer> answers = new ArrayList<>();
         var step = levelCheck.next(principal, new LevelCheckNextRequest(MandarinLevel.NEW_TO_MANDARIN, answers, null));
@@ -449,7 +451,7 @@ class LearningPlanConcurrencyTests extends ApiIntegrationTest {
             assertThat(answers.size()).isLessThan(8);
             Long questionId = step.next().id();
             Long optionId = correct ? rightLevelCheckOption(questionId) : null;
-            answers.add(new Answer(questionId, optionId));
+            answers.add(new Answer(questionId, optionId, false));
             step = levelCheck.next(principal,
                     new LevelCheckNextRequest(MandarinLevel.NEW_TO_MANDARIN, answers, step.runToken()));
         }

@@ -13,6 +13,7 @@ import java.util.Set;
 
 import org.springframework.http.HttpHeaders;
 
+import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.util.TextUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 
@@ -21,7 +22,8 @@ final class AnthropicMessages extends AiProtocol {
 
     /** The models that accept server-side refusal fallbacks; others are sent without them. */
     private static final Set<String> FALLBACK_MODELS = Set.of(
-            "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5");
+            "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5",
+            "claude-sonnet-5-6", "claude-sonnet-5-5");
 
     static final String JSON_INSTRUCTION =
             "Reply with one JSON object and nothing else: no Markdown code fence and no text before or after it.";
@@ -60,19 +62,18 @@ final class AnthropicMessages extends AiProtocol {
             if (TextUtils.isBlankOrSpaces(turn.content())) {
                 continue;
             }
-            boolean assistant = "assistant".equals(turn.role());
-            if (assistant && turns.isEmpty()) {
-                turns.add(Map.of("role", "user", "content", CONVERSATION_START));
+            if (turn.role() == AiChatSenderRole.ASSISTANT && turns.isEmpty()) {
+                turns.add(message("user", CONVERSATION_START));
             }
-            turns.add(Map.of("role", assistant ? "assistant" : "user", "content", turn.content()));
+            turns.add(message(turn));
         }
         var image = prompt.image();
         if (image == null) {
-            turns.add(Map.of("role", "user", "content", prompt.userPrompt()));
+            turns.add(message("user", prompt.userPrompt()));
         } else {
             var source = Map.of("type", "base64", "media_type", image.mimeType(),
                     "data", Base64.getEncoder().encodeToString(image.data()));
-            turns.add(Map.of("role", "user", "content", List.of(Map.of("type", "image", "source", source),
+            turns.add(message("user", List.of(Map.of("type", "image", "source", source),
                     Map.of("type", "text", "text", prompt.userPrompt()))));
         }
         return turns;

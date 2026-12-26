@@ -11,7 +11,7 @@
     </div>
     <div class="plan-layout">
       <div class="panel plan-road-card">
-        <div :inert="starting">
+        <div :inert="busy">
           <PlanPath :plan="plan" :picked="picked" @pick="emit('pick', $event)" />
         </div>
         <p v-if="pickError" class="field-error" role="alert" data-testid="pick-error">{{ pickError }}</p>
@@ -32,7 +32,7 @@
             </div>
             <div>
               <dt>{{ retakeWhen }}</dt>
-              <dd>{{ t(plan.level.selfSelected ? 'plan.page.takeCheck' : 'plan.side.workingRetake') }}</dd>
+              <dd>{{ t(plan.level.selfSelected ? 'plan.page.takeCheck' : 'plan.retake.title') }}</dd>
             </div>
           </dl>
         </section>
@@ -60,7 +60,7 @@ const props = defineProps<{
   plan: LearningPlan
   picked: number | null
   pickError: string | null
-  starting: boolean
+  busy: boolean
 }>()
 const emit = defineEmits<{
   pick: [classId: number]

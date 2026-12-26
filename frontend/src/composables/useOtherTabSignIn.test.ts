@@ -11,7 +11,7 @@ import AuthPage from '@/pages/public/AuthPage.vue'
 import { resolveNavigation } from '@/router/guard'
 import { sessionExpiredRedirect } from '@/router/redirects'
 import { useAuthStore } from '@/stores/auth'
-import { deferred } from '@/test/helpers'
+import { accountOf, deferred } from '@/test/helpers'
 import { publicTestPages } from '@/test/routes'
 import type { CurrentUserResponse } from '@/types/api'
 import { storageKeys } from '@/utils/storage'
@@ -24,8 +24,8 @@ vi.mock('@/api/http', async (importOriginal) => ({
 }))
 vi.mock('@/api/services', () => ({ authApi: { me: mocks.me } }))
 
-const mei: CurrentUserResponse = { id: 1, email: 'mei@example.com', fullName: 'Tan Mei', roles: ['STUDENT'] }
-const lin: CurrentUserResponse = { id: 2, email: 'lin@example.com', fullName: 'Lim Lin', roles: ['STUDENT'] }
+const mei = accountOf('Tan Mei')
+const lin = accountOf('Lim Lin', { id: 2, email: 'lin@example.com' })
 
 const VisitorPage = { components: { PublicTopNav }, template: '<PublicTopNav />' }
 const LearnerPage = { template: '<textarea />' }
@@ -89,14 +89,12 @@ function enterAddress(wrapper: VueWrapper, address: string, event: Event): void 
   email.dispatchEvent(event)
 }
 
-function showTab(hidden: boolean): void {
+function setTabHidden(hidden: boolean): void {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden)
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
 beforeEach(() => {
-  mocks.refresh.mockReset()
-  mocks.me.mockReset()
   browserSession(null)
 })
 
@@ -129,18 +127,18 @@ describe('a tab that hears of a sign-in in another tab', () => {
 
   it('waits in a hidden tab until it is shown, and does nothing when the sign-in has ended by then', async () => {
     const tab = await openTab('/')
-    showTab(true)
+    setTabHidden(true)
     await tab.otherTabHas(mei)
     await tab.otherTabHas(null)
-    showTab(false)
+    setTabHidden(false)
     await flushPromises()
     expect(mocks.refresh).not.toHaveBeenCalled()
 
-    showTab(true)
+    setTabHidden(true)
     await tab.otherTabHas(mei)
     expect(mocks.refresh).not.toHaveBeenCalled()
     expect(tab.header()).toContain('Create account')
-    showTab(false)
+    setTabHidden(false)
     await flushPromises()
     expect(tab.header()).toBe('Open my home')
   })
@@ -189,7 +187,7 @@ describe('a tab that hears of a sign-in in another tab', () => {
     const tab = await openTab('/student/learn')
 
     await tab.otherTabHas(lin)
-    showTab(false)
+    setTabHidden(false)
     await flushPromises()
     expect(tab.at()).toBe('/auth?redirect=/student/learn&reason=expired')
     expect(tab.wrapper.get<HTMLInputElement>('#login-email').element.value).toBe(mei.email)

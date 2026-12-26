@@ -16,8 +16,8 @@ public record AiExecutionResult<T>(AiRequestStatus status, T value, String userM
         return new AiExecutionResult<>(AiRequestStatus.SUCCESS, value, null);
     }
 
-    public static <T> AiExecutionResult<T> unavailable(String userMessage) {
-        return new AiExecutionResult<>(AiRequestStatus.UNAVAILABLE, null, userMessage);
+    public static <T> AiExecutionResult<T> unavailable() {
+        return new AiExecutionResult<>(AiRequestStatus.UNAVAILABLE, null, UNAVAILABLE_MESSAGE);
     }
 
     public static <T> AiExecutionResult<T> failed(String userMessage) {

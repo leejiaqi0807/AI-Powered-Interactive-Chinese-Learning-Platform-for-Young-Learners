@@ -4,7 +4,6 @@ import static com.example.aichinese.support.HttpErrorAssertions.assertHttpErrorC
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,10 +12,9 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.function.Supplier;
+import java.util.List;
 import java.util.stream.Stream;
 
-import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,8 +37,6 @@ import jakarta.persistence.EntityManager;
  */
 class FileStorageServiceTests {
 
-    private static final String METADATA_FAILURE_MESSAGE = "metadata failed";
-
     private final UploadedFileRepository uploadedFileRepository = mock(UploadedFileRepository.class);
 
     @TempDir
@@ -48,52 +44,36 @@ class FileStorageServiceTests {
 
     private final TransactionTemplate transaction = TestTransactions.synchronizingTemplate();
 
-    @Test
-    void supportScreenshotUploadDeletesStoredObjectWhenMetadataSaveFails() throws IOException {
+    /** Saving the metadata fails after the file was written (reaching save proves it), so nothing is left on disk. */
+    @ParameterizedTest(name = "video={0}")
+    @ValueSource(booleans = {false, true})
+    void aFailedMetadataSaveDeletesTheStoredFile(boolean video) throws IOException {
         FileStorageService storage = storageService();
-        assertStoredObjectDeletedWhenMetadataSaveFails(() -> {
-            var screenshot = multipart("screen.png", "image/png", TestUploadFixtures.minimalPng());
-            try (var staged = storage.stageSupportScreenshot(screenshot, false)) {
-                storage.saveStagedUpload(staged, new User());
-            }
-        });
+        when(uploadedFileRepository.save(any(UploadedFile.class))).thenThrow(new IllegalStateException("metadata failed"));
+
+        assertThatThrownBy(() -> stageAndSave(storage, video))
+                .isInstanceOf(IllegalStateException.class).hasMessage("metadata failed");
+
+        assertNoStoredFiles();
+    }
+
+    @ParameterizedTest(name = "video={0}")
+    @ValueSource(booleans = {false, true})
+    void aDiscardedStagedUploadLeavesNoStoredFile(boolean video) throws IOException {
+        var staged = stage(storageService(), video);
+        assertThat(storedFiles()).hasSize(1);
+
+        staged.close();
+
+        assertNoStoredFiles();
     }
 
     @Test
     void screenshotFingerprintMatchesTheBytesWrittenDuringStaging() throws IOException {
         byte[] image = TestUploadFixtures.minimalPng();
-        try (var staged = storageService().stageSupportScreenshot(multipart("keep.png", "image/png", image), true)) {
+        try (var staged = storageService().stageSupportScreenshot(multipart("keep.png", "image/png", image))) {
             assertThat(staged.fingerprint()).containsExactly("keep.png", SecureTokens.sha256Hex(image));
         }
-        assertNoStoredFiles();
-    }
-
-    @Test
-    void discardedStagedSupportScreenshotLeavesNoStoredFile() throws IOException {
-        FileStorageService storage = storageService();
-        var staged = storage
-                .stageSupportScreenshot(multipart("screen.png", "image/png", TestUploadFixtures.minimalPng()), false);
-        staged.close();
-        assertNoStoredFiles();
-    }
-
-    @Test
-    void recordedVideoUploadDeletesStoredObjectWhenMetadataSaveFails() throws IOException {
-        FileStorageService storage = storageService();
-        assertStoredObjectDeletedWhenMetadataSaveFails(() -> {
-            var video = multipart("lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4());
-            try (var staged = storage.stageRecordedVideo(video)) {
-                storage.saveStagedUpload(staged, new User());
-            }
-        });
-    }
-
-    @Test
-    void discardedStagedVideoLeavesNoStoredFile() throws IOException {
-        FileStorageService storage = storageService();
-        var staged = storage
-                .stageRecordedVideo(multipart("lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4()));
-        staged.close();
         assertNoStoredFiles();
     }
 
@@ -152,7 +132,7 @@ class FileStorageServiceTests {
                 return closed;
             }
         };
-        assertHttpErrorContaining(() -> storageService().stageSupportScreenshot(image, false), 400, "could not be read");
+        assertHttpErrorContaining(() -> storageService().stageSupportScreenshot(image), 400, "could not be read");
         assertNoStoredFiles();
     }
 
@@ -192,7 +172,7 @@ class FileStorageServiceTests {
         if (practice) {
             assertThat(storageService().readPracticeImage(photo).data()).isEqualTo(image);
         } else {
-            try (var staged = storageService().stageSupportScreenshot(photo, true)) {
+            try (var staged = storageService().stageSupportScreenshot(photo)) {
                 assertThat(staged.fingerprint()).containsExactly("character.png", SecureTokens.sha256Hex(image));
             }
         }
@@ -205,40 +185,38 @@ class FileStorageServiceTests {
         FileStorageService storage = storageService();
         when(uploadedFileRepository.save(any(UploadedFile.class))).thenAnswer(call -> call.getArgument(0));
 
-        byte[] content = video ? TestUploadFixtures.minimalMp4() : TestUploadFixtures.minimalPng();
-        Supplier<UploadedFile> save = () -> {
-            try (var staged = video
-                    ? storage.stageRecordedVideo(multipart("lesson.mp4", "video/mp4", content))
-                    : storage.stageSupportScreenshot(multipart("screen.png", "image/png", content), false)) {
-                return storage.saveStagedUpload(staged, new User());
-            }
-        };
-
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            save.get();
+            stageAndSave(storage, video);
             throw new IllegalStateException("later write failed");
         })).isInstanceOf(IllegalStateException.class).hasMessage("later write failed");
         assertNoStoredFiles();
 
-        UploadedFile committed = transaction.execute(status -> save.get());
+        UploadedFile committed = transaction.execute(status -> stageAndSave(storage, video));
         var download = video ? storage.loadRecordedVideo(committed) : storage.loadSupportScreenshot(committed);
-        assertThat(download.resource().getContentAsByteArray()).isEqualTo(content);
+        assertThat(download.resource().getContentAsByteArray())
+                .isEqualTo(video ? TestUploadFixtures.minimalMp4() : TestUploadFixtures.minimalPng());
     }
 
-    /** Saving the metadata fails after the file was written (reaching save proves it), so nothing is left on disk. */
-    private void assertStoredObjectDeletedWhenMetadataSaveFails(ThrowingCallable upload) throws IOException {
-        doThrow(new IllegalStateException(METADATA_FAILURE_MESSAGE)).when(uploadedFileRepository).save(any(UploadedFile.class));
+    /** Stages a lesson video or a support screenshot. */
+    private static FileStorageService.StagedUpload stage(FileStorageService storage, boolean video) {
+        return video
+                ? storage.stageRecordedVideo(multipart("lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4()))
+                : storage.stageSupportScreenshot(multipart("screen.png", "image/png", TestUploadFixtures.minimalPng()));
+    }
 
-        assertThatThrownBy(upload)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage(METADATA_FAILURE_MESSAGE);
-
-        assertNoStoredFiles();
+    private static UploadedFile stageAndSave(FileStorageService storage, boolean video) {
+        try (var staged = stage(storage, video)) {
+            return storage.saveStagedUpload(staged, new User());
+        }
     }
 
     private void assertNoStoredFiles() throws IOException {
+        assertThat(storedFiles()).isEmpty();
+    }
+
+    private List<Path> storedFiles() throws IOException {
         try (Stream<Path> files = Files.walk(uploadRoot)) {
-            assertThat(files.filter(Files::isRegularFile)).isEmpty();
+            return files.filter(Files::isRegularFile).toList();
         }
     }
 

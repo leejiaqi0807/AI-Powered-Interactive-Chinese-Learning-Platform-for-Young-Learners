@@ -1,7 +1,6 @@
 package com.example.aichinese.util;
 
 import java.net.Inet4Address;
-import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.ByteBuffer;
@@ -12,6 +11,7 @@ import java.util.regex.Pattern;
 public final class NetworkAddresses {
 
     private static final Pattern IPV6_LITERAL = Pattern.compile("[0-9a-f]*:[0-9a-f:.]*");
+    private static final Pattern IPV4_OCTET = Pattern.compile("[0-9]{1,3}");
 
     private NetworkAddresses() {
     }
@@ -68,7 +68,7 @@ public final class NetworkAddresses {
         byte[] address = new byte[4];
         for (int index = 0; index < parts.length; index++) {
             String part = parts[index];
-            if (part.isEmpty() || part.length() > 3 || !isAsciiDigits(part)
+            if (!IPV4_OCTET.matcher(part).matches()
                     || (!allowZeroPadded && part.length() > 1 && part.charAt(0) == '0')) {
                 return null;
             }
@@ -79,16 +79,6 @@ public final class NetworkAddresses {
             address[index] = (byte) octet;
         }
         return address;
-    }
-
-    private static boolean isAsciiDigits(String value) {
-        for (int i = 0; i < value.length(); i++) {
-            char ch = value.charAt(i);
-            if (ch < '0' || ch > '9') {
-                return false;
-            }
-        }
-        return true;
     }
 
     /**
@@ -114,19 +104,15 @@ public final class NetworkAddresses {
                     || (b0 == 203 && b1 == 0 && b2 == 113) // 203.0.113.0/24 TEST-NET-3
                     || b0 >= 240; // 240.0.0.0/4 reserved & 255.255.255.255 broadcast
         }
-        if (address instanceof Inet6Address) {
-            ByteBuffer prefix = ByteBuffer.wrap(bytes);
-            int first32 = prefix.getInt();
-            // Only global unicast (2000::/3) is eligible. Compare reserved prefixes in network byte order.
-            if ((first32 >>> 29) != 1) {
-                return true;
-            }
-            return first32 == 0x2001_0000 // Teredo
-                    || (first32 == 0x2001_0002 && prefix.getShort() == 0) // benchmarking 2001:2::/48
-                    || (first32 >>> 4) == 0x2001_001 || (first32 >>> 4) == 0x2001_002 // ORCHID /28
-                    || first32 == 0x2001_0db8 // documentation
-                    || (first32 >>> 16) == 0x2002; // 6to4
-        }
-        return false;
+        // Any other address is IPv6. Only global unicast (2000::/3) is eligible. Compare reserved prefixes in network
+        // byte order.
+        ByteBuffer prefix = ByteBuffer.wrap(bytes);
+        int first32 = prefix.getInt();
+        return (first32 >>> 29) != 1
+                || first32 == 0x2001_0000 // Teredo
+                || (first32 == 0x2001_0002 && prefix.getShort() == 0) // benchmarking 2001:2::/48
+                || (first32 >>> 4) == 0x2001_001 || (first32 >>> 4) == 0x2001_002 // ORCHID /28
+                || first32 == 0x2001_0db8 // documentation
+                || (first32 >>> 16) == 0x2002; // 6to4
     }
 }

@@ -237,14 +237,6 @@
   gap: var(--space-2);
 }
 
-.admin-learning-option .choice {
-  align-items: center;
-}
-
-.admin-learning-option .choice input[type='radio'] {
-  margin-top: 0;
-}
-
 /* A level check answer: its text, the right / wrong mark and why. */
 .admin-learning-answer {
   display: grid;

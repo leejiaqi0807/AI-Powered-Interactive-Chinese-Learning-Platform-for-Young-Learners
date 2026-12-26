@@ -45,7 +45,10 @@ export const apiPut = <T>(url: string, body?: unknown, config?: AxiosRequestConf
 export const apiPatch = <T>(url: string, body?: unknown) => unwrap<T>(http.patch(url, body))
 export const apiDelete = <T>(url: string, config?: AxiosRequestConfig) => unwrap<T>(http.delete(url, config))
 
-/** A missing receipt can follow a committed change. Read once in the same session and keep the original error on a mismatch. */
+/**
+ * A missing receipt can follow a committed change. Read once in the same session and keep the original error on a
+ * mismatch.
+ */
 export async function writeWithReadback<T>(
   write: () => Promise<T>,
   read: () => Promise<T>,

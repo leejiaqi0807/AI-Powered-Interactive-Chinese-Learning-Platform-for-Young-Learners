@@ -1,5 +1,24 @@
-import type { EditorActivity, EditorQuestion, LessonEditor } from '@/types/adminClasses'
+import type { AdminClassPage, EditorActivity, EditorQuestion, LessonEditor } from '@/types/adminClasses'
 import type { AiQuizGeneratorResponse } from '@/types/api'
+
+/** A class as its admin page shows it: a new draft with a title only, until `overrides` say otherwise. */
+export function adminClassPage(overrides: Partial<AdminClassPage> = {}): AdminClassPage {
+  return {
+    id: 5,
+    title: 'Hawker Food Mandarin',
+    description: null,
+    category: null,
+    bestAfterUnit: null,
+    status: 'DRAFT',
+    lessonCount: 0,
+    learnersJoined: 0,
+    units: [],
+    canPublish: false,
+    detailsRevision: 'class-revision',
+    updatedAt: 'class-version',
+    ...overrides,
+  }
+}
 
 /** A multiple-choice editor question with default optional metadata fields populated. */
 export function editorQuestion(overrides: Partial<EditorQuestion> = {}): EditorQuestion {
@@ -42,6 +61,13 @@ export function editorVideo(
     durationSeconds: 340,
     ...overrides,
   }
+}
+
+/** A quiz that no learner has taken, without questions unless overridden. */
+export function editorQuiz(
+  overrides: Partial<NonNullable<LessonEditor['quiz']>> = {},
+): NonNullable<LessonEditor['quiz']> {
+  return { id: 3, hintsAllowed: false, questionsLocked: false, correctionsWaiting: false, questions: [], ...overrides }
 }
 
 export function draftLesson(overrides: Partial<LessonEditor> = {}): LessonEditor {
@@ -110,6 +136,7 @@ export const adminAiQuizDraft: AiQuizGeneratorResponse = {
     },
   ],
   status: 'SUCCESS',
+  message: null,
 }
 
 for (const question of adminAiQuizDraft.questions) {

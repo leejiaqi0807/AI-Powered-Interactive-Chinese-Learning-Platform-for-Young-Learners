@@ -53,7 +53,7 @@ function loadPlayer(): Promise<PlayerConstructor> {
   if (pending) return pending
   pending = new Promise<PlayerConstructor>((resolve, reject) => {
     const script = document.createElement('script')
-    const timer = window.setTimeout(fail, 15000)
+    const timer = window.setTimeout(fail, 15_000)
     const ready = window.setInterval(() => {
       if (!host.YT?.Player) return
       cleanup()
@@ -92,7 +92,7 @@ export async function playYoutube(
   if (signal.aborted) return
   const mount = document.createElement('div')
   container.replaceChildren(mount)
-  const timer = window.setTimeout(onError, 20000)
+  const timer = window.setTimeout(onError, 20_000)
   signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
   const player = new YoutubePlayer(mount, {
     host: 'https://www.youtube-nocookie.com',

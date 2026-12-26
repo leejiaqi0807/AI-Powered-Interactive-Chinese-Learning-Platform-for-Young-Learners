@@ -76,9 +76,11 @@ export const XIAOMEI_SCENARIOS: readonly XiaomeiScenarioOption[] = [
   },
 ]
 
-export interface TalkEntry extends AiStoryLine {
+/** A line of the talk. The learner's own lines and those of a live call come without pinyin and translation. */
+export interface TalkEntry extends Partial<AiStoryLine> {
   id: number
   speaker: XiaomeiTurn['speaker']
+  chinese: string
   /** False for the scenario's scripted opener. */
   ai: boolean
   via?: 'voice' | 'typed'
@@ -123,10 +125,7 @@ export function buildLineReportTarget(
   youLabel: string,
 ): TalkReportTarget {
   const index = entries.indexOf(entry)
-  const slice =
-    index >= 0
-      ? entries.slice(Math.max(0, index - REPORT_CONTEXT_ENTRIES), index)
-      : entries.slice(-REPORT_CONTEXT_ENTRIES)
+  const slice = entries.slice(Math.max(0, index - REPORT_CONTEXT_ENTRIES), index)
   const prior = slice.at(-1)?.speaker === 'STUDENT' ? slice.at(-1) : undefined
   return {
     targetId: entry.id,
@@ -152,7 +151,7 @@ export function buildSummaryReportTarget(
   written: XiaomeiSummary,
   youLabel: string,
 ): TalkReportTarget {
-  const expression = (line: AiStoryLine) => [line.chinese, line.pinyin, line.translation].filter(Boolean).join(' ')
+  const expression = (line: AiStoryLine) => `${line.chinese} ${line.pinyin} ${line.translation}`
   const naturalLines = summaryNaturalTips(entries).flatMap((item) => [item.natural, item.tip])
   return {
     targetId: 'summary',
@@ -164,7 +163,7 @@ export function buildSummaryReportTarget(
         written.feedback,
         ...written.newExpressions.map(expression),
         ...naturalLines,
-        ...written.wordsUsed.map((word) => [word.chinese, word.translation].filter(Boolean).join(' ')),
+        ...written.wordsUsed.map((word) => `${word.chinese} ${word.translation}`),
       ]
         .filter((part) => part?.trim())
         .join('\n'),

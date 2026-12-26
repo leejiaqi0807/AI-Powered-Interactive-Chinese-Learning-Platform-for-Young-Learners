@@ -8,8 +8,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
@@ -33,29 +31,30 @@ import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.RoleRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.repository.UserRepository;
-import com.example.aichinese.service.AuthService;
-import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.PlatformSettingsService.SettingDefinition;
+import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.account.AccountGuards;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.util.LanguageCodes;
 import com.example.aichinese.util.TextUtils;
 
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Reference data every installation needs, in every profile: the roles, the class themes, the badges, the platform
  * settings' defaults and, when configured, the default admin. Rows are only added when missing (a badge row is kept
  * aligned with {@link RewardBadge}), so the seeder runs safely on every start against a persistent database.
  */
+@Slf4j
 @Component
 @Order(0)
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
     /** Class themes (the "topics" of the class catalogue API): one for each reason to learn that the setup offers. */
     private static final List<String> LEARNING_CATEGORIES = Arrays.stream(PlanReason.values())
             .map(PlanReason::classTheme).filter(Objects::nonNull).toList();
@@ -144,8 +143,8 @@ public class DataSeeder implements CommandLineRunner {
 
     /** A normalized login address, or null when bootstrap credentials are absent. */
     private String validateAdminCredentials() {
-        boolean emailBlank = defaultAdminEmail == null || defaultAdminEmail.isBlank();
-        boolean passwordBlank = defaultAdminPassword == null || defaultAdminPassword.isBlank();
+        boolean emailBlank = defaultAdminEmail.isBlank();
+        boolean passwordBlank = defaultAdminPassword.isBlank();
         if (emailBlank && passwordBlank) {
             log.warn("Default admin credentials are not configured. Skipping default admin creation safely.");
             return null;
@@ -194,10 +193,7 @@ public class DataSeeder implements CommandLineRunner {
         boolean existingInstallation = owner.isEmpty()
                 && !systemSettingRepository.existsBySettingKeyStartingWith(DEFAULT_ADMIN_MARKER)
                 && !userRepository.findActiveIdsByRoleName(RoleName.ADMIN).isEmpty();
-        SystemSetting created = new SystemSetting();
-        created.setSettingKey(marker);
-        created.setSettingValue("created");
-        systemSettingRepository.save(created);
+        systemSettingRepository.save(SystemSetting.of(marker, "created"));
         if (owner.isPresent()) {
             return;
         }

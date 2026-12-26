@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.XiaomeiMemoryService;
+import com.example.aichinese.service.ai.XiaomeiMemoryService;
 
 import lombok.RequiredArgsConstructor;
 

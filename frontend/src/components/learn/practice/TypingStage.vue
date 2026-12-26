@@ -79,6 +79,11 @@ const CANDIDATE_DELAY_MS = 250
 const model = defineModel<string | null>({ required: true })
 const typed = defineModel<string>('typed', { required: true })
 
+/**
+ * Pinyin typing: the meaning to write, a field for its pinyin and the words that pinyin spells, as a keyboard offers
+ * them. A click or a number key makes one of them the answer. The words are looked up once the typing pauses, and a new
+ * spelling drops the words and the answer of the one before.
+ */
 const props = defineProps<{
   setId: number
   revision: string
@@ -87,7 +92,6 @@ const props = defineProps<{
   locked: boolean
   check: AnswerCheck | null
 }>()
-const emit = defineEmits<{ poke: [] }>()
 
 const { t } = useLocalMessages({ answer: practiceAnswerMessages })
 const baseId = useId()
@@ -119,7 +123,6 @@ const noMatch = computed(() => {
 watch([typed, () => props.itemKey, () => props.locked], ([text, key, locked], [previous, lastKey], cleanup) => {
   const changed = text !== previous || key !== lastKey
   if (changed) {
-    emit('poke')
     model.value = null
     lookup.replace(null)
   }
@@ -140,9 +143,7 @@ function retryCandidates(): void {
 }
 
 function choose(word: string): void {
-  if (props.locked) return
-  model.value = word
-  emit('poke')
+  if (!props.locked) model.value = word
 }
 
 function onKey(event: KeyboardEvent): void {

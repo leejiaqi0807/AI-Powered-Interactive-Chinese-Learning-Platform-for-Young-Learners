@@ -1,5 +1,7 @@
 package com.example.aichinese.dto.auth;
 
+import static com.example.aichinese.dto.DtoNormalization.redactValue;
+
 import java.time.Duration;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -19,6 +21,6 @@ public record RefreshTokenIssue(
 
     @Override
     public String toString() {
-        return "RefreshTokenIssue[rawToken=***REDACTED***, ttl=" + ttl + ", persistent=" + persistent + "]";
+        return "RefreshTokenIssue[rawToken=" + redactValue(rawToken) + ", ttl=" + ttl + ", persistent=" + persistent + "]";
     }
 }

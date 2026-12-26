@@ -1,12 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
 
 import { classThemeLabel } from './classThemes'
 
 describe('classThemeLabel', () => {
-  afterEach(() => (i18n.global.locale.value = 'en'))
-
   it.each([
     ['en', ['Travel', 'Work and career', 'Study or exchange', 'Daily life', 'Personal interest']],
     ['ms', ['Melancong', 'Kerja dan kerjaya', 'Belajar atau pertukaran', 'Kehidupan harian', 'Minat peribadi']],

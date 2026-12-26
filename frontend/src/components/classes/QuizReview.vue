@@ -75,8 +75,8 @@ import { useQuizAudio } from '@/components/classes/useQuizAudio'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
+import { onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { AI_QUESTION_LIMIT } from '@/types/ai'
@@ -128,10 +128,7 @@ const canAsk = computed(() => {
 
 /** "Questions 1–3 and 5 were correct.": runs of numbers in a row read as a range. */
 const correctSummary = computed(() => {
-  const numbers = props.result.questions
-    .filter((question) => question.correct)
-    .map((question) => question.number)
-    .sort((a, b) => a - b)
+  const numbers = props.result.questions.filter((question) => question.correct).map((question) => question.number)
   let start = numbers[0]
   if (start === undefined) return ''
   const runs: string[] = []

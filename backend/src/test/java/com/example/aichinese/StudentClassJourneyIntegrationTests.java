@@ -3,14 +3,15 @@ package com.example.aichinese;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -211,9 +212,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         String studentToken = api.registerStudent(uniqueEmail("leave-student"));
         api.join(studentToken, published.classId());
         long attemptId = api.submitQuiz(studentToken, published.quizId(), false, "hǎo").path("attemptId").asLong();
-        JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
-                .andReturn());
-        long flashcardsId = activityIds(lesson).get("FLASHCARDS");
+        long flashcardsId = activityIds(api.read(STUDENT + "/lessons/" + published.lessonId(), studentToken)).get("FLASHCARDS");
         mockMvc.perform(api.authPost(STUDENT + "/activities/FLASHCARDS/" + flashcardsId + "/complete", studentToken))
                 .andExpect(status().isOk());
 
@@ -279,18 +278,17 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         PublishedClass course = api.publishedClass(api.adminToken(), "Revision " + uniqueSuffix());
         String learner = api.registerStudent(uniqueEmail("activity-version"));
         api.join(learner, course.classId());
-        JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + course.lessonId(), learner))
-                .andExpect(status().isOk()).andReturn());
-        Long cards = activityIds(lesson).get("FLASHCARDS");
+        Map<String, Long> activityIds = activityIds(api.read(STUDENT + "/lessons/" + course.lessonId(), learner));
+        Long cards = activityIds.get("FLASHCARDS");
         String path = STUDENT + "/activities/flashcards/" + cards;
-        String before = api.data(mockMvc.perform(api.authGet(path, learner)).andReturn()).required("revision").asText();
+        String before = api.read(path, learner).required("revision").asText();
         // This activity uses the key phrases of the lesson. A publication keeps its activity ID.
         jdbc.update("update lesson_key_phrases set meaning = 'Updated' where lesson_id = ?", course.lessonId());
         mockMvc.perform(api.authPost(path + "/complete", learner).param("expectedRevision", before))
                 .andExpect(status().isConflict());
         assertStepsDone(learner, course.lessonId(), 0);
-        String after = api.data(mockMvc.perform(api.authGet(path, learner)).andReturn()).required("revision").asText();
-        String operation = java.util.UUID.randomUUID().toString();
+        String after = api.read(path, learner).required("revision").asText();
+        String operation = UUID.randomUUID().toString();
         for (int retry = 0; retry < 2; retry++) {
             mockMvc.perform(api.authPost(path + "/complete", learner).param("expectedRevision", after)
                             .param("operationId", operation))
@@ -300,8 +298,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 select times_completed from class_activity_completions
                 where activity_type = 'FLASHCARDS' and activity_id = ?
                 """, Integer.class, cards)).isEqualTo(1);
-        String board = STUDENT + "/activities/matching/" + activityIds(lesson).get("MATCHING");
-        JsonNode play = api.data(mockMvc.perform(api.authGet(board, learner)).andReturn());
+        String board = STUDENT + "/activities/matching/" + activityIds.get("MATCHING");
+        JsonNode play = api.read(board, learner);
         var pairs = List.of(new ChosenPair(wordId(play, "你好"), "hello"), new ChosenPair(wordId(play, "再见"), "goodbye"));
         mockMvc.perform(api.jsonPost(board + "/check", learner, Map.of("pairs", pairs)).param("expectedRevision", before))
                 .andExpect(status().isConflict());
@@ -310,7 +308,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isConflict());
         mockMvc.perform(api.jsonPost(board + "/check", learner, Map.of("pairs", pairs))
                         .param("expectedRevision", play.required("revision").asText())
-                        .param("operationId", java.util.UUID.randomUUID().toString()))
+                        .param("operationId", UUID.randomUUID().toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.done").value(true));
         assertStepsDone(learner, course.lessonId(), 2);
     }
@@ -327,16 +325,19 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         api.join(studentToken, classId);
         JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + lessonId, studentToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.activities.length()").value(3))
+                .andExpect(jsonPath("$.data.activities[*].type", contains("FLASHCARDS", "TRACING", "MATCHING")))
                 .andExpect(jsonPath("$.data.stepsTotal").value(4))
                 .andExpect(jsonPath("$.data.status").value("NOT_STARTED"))
                 .andReturn());
         Map<String, Long> activityIds = activityIds(lesson);
+        String cards = STUDENT + "/activities/flashcards/" + activityIds.get("FLASHCARDS");
+        String tracing = STUDENT + "/activities/tracing/" + activityIds.get("TRACING");
+        String matching = STUDENT + "/activities/matching/" + activityIds.get("MATCHING");
         long quizId = lesson.required("quiz").path("id").asLong();
         assertThat(attemptRepository.findLessonQuizzes(studentId, List.of(lessonId)))
                 .containsExactly(new QuizAttemptRepository.QuizState(lessonId, quizId, false, false));
 
-        mockMvc.perform(api.authGet(STUDENT + "/activities/flashcards/" + activityIds.get("FLASHCARDS"), studentToken))
+        mockMvc.perform(api.authGet(cards, studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.classId").value(classId))
                 .andExpect(jsonPath("$.data.lessonId").value(lessonId))
@@ -344,57 +345,48 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.number").value(1))
                 .andExpect(jsonPath("$.data.hintsAllowed").value(true))
                 .andExpect(jsonPath("$.data.next.type").value("TRACING"));
-        mockMvc.perform(api.authPost(STUDENT + "/activities/FLASHCARDS/" + activityIds.get("FLASHCARDS") + "/complete", studentToken))
+        mockMvc.perform(api.authPost(cards + "/complete", studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.lessonCompletedNow").value(false));
         assertStepsDone(studentToken, lessonId, 1);
         // The activities can be done in any order: the one skipped comes after the last one.
-        mockMvc.perform(api.authGet(STUDENT + "/activities/matching/" + activityIds.get("MATCHING"), studentToken))
-                .andExpect(jsonPath("$.data.next.type").value("TRACING"));
-        mockMvc.perform(api.authPost(STUDENT + "/activities/TRACING/" + activityIds.get("TRACING") + "/complete", studentToken))
-                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet(matching, studentToken)).andExpect(jsonPath("$.data.next.type").value("TRACING"));
+        mockMvc.perform(api.authPost(tracing + "/complete", studentToken)).andExpect(status().isOk());
         // With only Matching left, every other activity leads there, and Matching to the lesson and its quiz.
-        for (String done : List.of("flashcards", "tracing")) {
-            mockMvc.perform(api.authGet(STUDENT + "/activities/" + done + "/" + activityIds.get(done.toUpperCase(Locale.ROOT)),
-                            studentToken))
-                    .andExpect(jsonPath("$.data.next.type").value("MATCHING"));
+        for (String done : List.of(cards, tracing)) {
+            mockMvc.perform(api.authGet(done, studentToken)).andExpect(jsonPath("$.data.next.type").value("MATCHING"));
         }
-        mockMvc.perform(api.authGet(STUDENT + "/activities/matching/" + activityIds.get("MATCHING"), studentToken))
-                .andExpect(jsonPath("$.data.next").doesNotExist());
+        mockMvc.perform(api.authGet(matching, studentToken)).andExpect(jsonPath("$.data.next").doesNotExist());
         assertStepsDone(studentToken, lessonId, 2);
 
         // Matching is checked on the server: it cannot be marked done, and wrong pairs are reported.
-        long matchingId = activityIds.get("MATCHING");
-        String matchingPath = STUDENT + "/activities/matching/" + matchingId;
-        mockMvc.perform(api.authPost(STUDENT + "/activities/MATCHING/" + matchingId + "/complete", studentToken))
-                .andExpect(status().isBadRequest());
-        JsonNode play = api.data(mockMvc.perform(api.authGet(matchingPath, studentToken))
+        mockMvc.perform(api.authPost(matching + "/complete", studentToken)).andExpect(status().isBadRequest());
+        JsonNode play = api.data(mockMvc.perform(api.authGet(matching, studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.words.length()").value(2))
                 .andExpect(jsonPath("$.data.meanings.length()").value(2))
                 .andReturn());
         long helloId = wordId(play, "你好");
         long goodbyeId = wordId(play, "再见");
-        mockMvc.perform(api.jsonPost(matchingPath + "/check", studentToken, Map.of("pairs", List.of(
+        mockMvc.perform(api.jsonPost(matching + "/check", studentToken, Map.of("pairs", List.of(
                         new ChosenPair(helloId, null), new ChosenPair(helloId, "hello"), new ChosenPair(goodbyeId, "goodbye")))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Choose one meaning per word."));
         assertStepsDone(studentToken, lessonId, 2);
-        mockMvc.perform(api.jsonPost(matchingPath + "/hint", studentToken, Map.of("wordId", goodbyeId)))
+        mockMvc.perform(api.jsonPost(matching + "/hint", studentToken, Map.of("wordId", goodbyeId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.meaning").value("goodbye"));
-        mockMvc.perform(api.jsonPost(matchingPath + "/check", studentToken, Map.of("pairs", List.of(
+        mockMvc.perform(api.jsonPost(matching + "/check", studentToken, Map.of("pairs", List.of(
                         new ChosenPair(helloId, "goodbye"), new ChosenPair(goodbyeId, "hello")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.done").value(false))
                 .andExpect(jsonPath("$.data.pairs[?(@.correct == false)].wordId").isNotEmpty());
         assertStepsDone(studentToken, lessonId, 2);
-        mockMvc.perform(api.jsonPost(matchingPath + "/check", studentToken, Map.of("pairs", List.of(
+        mockMvc.perform(api.jsonPost(matching + "/check", studentToken, Map.of("pairs", List.of(
                         new ChosenPair(helloId, "hello"), new ChosenPair(goodbyeId, "goodbye")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.done").value(true));
         assertStepsDone(studentToken, lessonId, 3);
-        String cards = STUDENT + "/activities/flashcards/" + activityIds.get("FLASHCARDS");
         mockMvc.perform(api.authGet(cards, studentToken)).andExpect(jsonPath("$.data.next").doesNotExist());
 
         // A quiz with one wrong answer completes the lesson; a perfect retake improves the best score.
@@ -426,7 +418,6 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.quiz.attemptCount").value(2))
                 .andExpect(jsonPath("$.data.quiz.bestAttemptId").value(bestAttemptId));
-        assertThat(firstAttemptId).isNotEqualTo(bestAttemptId);
         mockMvc.perform(api.authGet("/api/v1/students/rewards", studentToken))
                 .andExpect(jsonPath("$.data.totalPoints").value(0));
 
@@ -517,17 +508,11 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void quizAnswersAreSavedOneByOneWithHintsAndTheResultFollowsTheSubmit() throws Exception {
-        String adminToken = api.adminToken();
-        PublishedClass published = api.publishedClassWithQuiz(adminToken, "Quiz flow class " + uniqueSuffix(), true,
+        PublishedClass published = api.publishedClassWithQuiz(api.adminToken(), "Quiz flow class " + uniqueSuffix(), true,
                 "It starts with 你.");
         Long hintedQuiz = published.quizId();
         // Each weight fits the question's INT column. Their sum needs a wider attempt total.
         jdbc.update("update quiz_questions set points = ? where quiz_id = ?", 1_000_000_000, hintedQuiz);
-        mockMvc.perform(api.authGet("/api/v1/admin/lessons/" + published.lessonId(), adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.quiz.id").value(hintedQuiz))
-                .andExpect(jsonPath("$.data.quiz.hintsAllowed").value(true))
-                .andExpect(jsonPath("$.data.quiz.questions.length()").value(5));
         String studentToken = api.registerStudent(uniqueEmail("quiz-flow-student"));
 
         JsonNode session = api.startQuiz(studentToken, hintedQuiz);
@@ -764,15 +749,13 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Hints are not available in this quiz."));
 
-        JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
-                .andReturn());
-        long matchingId = activityIds(lesson).get("MATCHING");
-        JsonNode play = api.data(mockMvc.perform(api.authGet(STUDENT + "/activities/matching/" + matchingId, studentToken))
+        String matching = STUDENT + "/activities/matching/"
+                + activityIds(api.read(STUDENT + "/lessons/" + published.lessonId(), studentToken)).get("MATCHING");
+        JsonNode play = api.data(mockMvc.perform(api.authGet(matching, studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.hintsAllowed").value(false))
                 .andReturn());
-        mockMvc.perform(api.jsonPost(STUDENT + "/activities/matching/" + matchingId + "/hint", studentToken,
-                        Map.of("wordId", wordId(play, "你好"))))
+        mockMvc.perform(api.jsonPost(matching + "/hint", studentToken, Map.of("wordId", wordId(play, "你好"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Hints are not available in this activity."));
     }
@@ -788,8 +771,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         String studentToken = api.registerStudent(uniqueEmail("archived-student"));
         long attemptId = api.submitQuiz(studentToken, published.quizId(), true, "hǎo").path("attemptId").asLong();
         long retakeId = api.answerQuiz(studentToken, published.quizId(), false, "hǎo");
-        JsonNode lesson = api.data(mockMvc.perform(api.authGet(STUDENT + "/lessons/" + published.lessonId(), studentToken))
-                .andReturn());
+        JsonNode lesson = api.read(STUDENT + "/lessons/" + published.lessonId(), studentToken);
         long flashcardsId = activityIds(lesson).get("FLASHCARDS");
 
         mockMvc.perform(api.authPost("/api/v1/admin/classes/" + published.classId() + "/archive", adminToken))

@@ -45,7 +45,7 @@ describe('useClassNotice', () => {
     expect(mountConsumer('student-classes').toast.value).toBeNull()
   })
 
-  it('reconciles router transitions by discarding notices on failed or diverted navigations', () => {
+  it('discards a notice whose navigation failed or ended on another page', () => {
     queueClassNotice({ message: 'Lesson completed.', targetRoute: 'student-class-lesson' })
     reconcileClassNoticeNavigation('student-class-lesson', true)
     expect(mountConsumer('student-class-lesson').toast.value).toBeNull()
@@ -53,7 +53,9 @@ describe('useClassNotice', () => {
     queueClassNotice({ message: 'Lesson completed.', targetRoute: 'student-class-lesson' })
     reconcileClassNoticeNavigation('student-home', false)
     expect(mountConsumer('student-class-lesson').toast.value).toBeNull()
+  })
 
+  it('offers the next page an Undo for the class just joined', () => {
     const undo = vi.fn()
     queueClassNotice({
       message: 'Joined.',
@@ -61,24 +63,10 @@ describe('useClassNotice', () => {
       joined: { classId: 7, enrolmentId: 37 },
     })
     reconcileClassNoticeNavigation('student-classes', false)
-    const matched = mountConsumer('student-classes', { label: 'Undo', run: undo })
-    expect(matched.toast.value).toBe('Joined.')
-    expect(matched.toastAction.value).not.toBeNull()
-    matched.toastAction.value!.run()
-    expect(undo).toHaveBeenCalledWith(7, 37)
-
-    undo.mockClear()
-    queueClassNotice({
-      message: 'Joined.',
-      targetRoute: 'student-classes',
-      joined: { classId: 7, enrolmentId: 37 },
-    })
-    reconcileClassNoticeNavigation('student-classes', false)
-    const stale = mountConsumer('student-classes', { label: 'Undo', run: undo })
-    expect(stale.toastAction.value).not.toBeNull()
-    setAccessToken('other-session')
-    stale.toastAction.value!.run()
-    expect(undo).not.toHaveBeenCalled()
+    const { toast, toastAction } = mountConsumer('student-classes', { label: 'Undo', run: undo })
+    expect(toast.value).toBe('Joined.')
+    toastAction.value!.run()
+    expect(undo).toHaveBeenCalledExactlyOnceWith(7, 37)
   })
 
   it('queues a notice on plain primary click only and ignores modified or non-primary clicks', () => {

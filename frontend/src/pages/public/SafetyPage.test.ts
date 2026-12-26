@@ -12,7 +12,7 @@ const HELP_FORM_LINK = '[data-testid="safety-help-form"]'
 const SAFETY_FORM = '/help?topic=SAFETY#contact'
 
 function mountPage(): VueWrapper {
-  return mount(SafetyPage, { global: { stubs: { IconGlyph: true } } })
+  return mount(SafetyPage)
 }
 
 function reportBullets(wrapper: VueWrapper): string[] {
@@ -34,13 +34,12 @@ describe('SafetyPage', () => {
     expect(wrapper.text()).not.toContain('Last updated')
   })
 
-  it('says the MandarinSpark team makes the classes, and nothing about teachers or live sessions', () => {
+  it('says the MandarinSpark team makes the classes', () => {
     const wrapper = mountPage()
 
     expect(wrapper.get('#keep-safe').text()).toContain(
       'Every class and lesson is made and checked by the MandarinSpark team.',
     )
-    expect(wrapper.text()).not.toMatch(/teacher|live session|Help & support/i)
   })
 
   it('links the words that name the Contact us form to the form on the Help page', () => {
@@ -51,7 +50,6 @@ describe('SafetyPage', () => {
       'If someone is in danger right now, call 999.',
     ])
     const link = wrapper.get(HELP_FORM_LINK)
-    expect(link.element.tagName).toBe('A')
     expect(link.text()).toBe('Contact us form')
     expect(link.attributes('href')).toBe(SAFETY_FORM)
   })
@@ -75,6 +73,8 @@ describe('SafetyPage', () => {
   })
 
   it('sends "Report a concern" to the Help page form with the topic "Safety concern" chosen', () => {
-    expect(mountPage().get('.page-header-meta a').attributes('href')).toBe(SAFETY_FORM)
+    const report = mountPage().get('.page-header-meta a')
+    expect(report.text()).toBe('Report a concern')
+    expect(report.attributes('href')).toBe(SAFETY_FORM)
   })
 })

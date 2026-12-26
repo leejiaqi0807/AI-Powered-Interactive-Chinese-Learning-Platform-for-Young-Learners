@@ -12,7 +12,7 @@ describe('useOnlineStatus', () => {
   it('starts from the browser’s own state', () => {
     setBrowserOnline(false)
 
-    expect(withSetup(useOnlineStatus).result.online.value).toBe(false)
+    expect(withSetup(() => useOnlineStatus(vi.fn())).result.online.value).toBe(false)
   })
 
   it('follows the offline and online events and reports the reconnect once', () => {

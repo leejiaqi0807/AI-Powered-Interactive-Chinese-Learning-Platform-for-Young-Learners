@@ -143,6 +143,11 @@ interface Pair {
   number?: number
 }
 
+/**
+ * Matching: choose a word, then its meaning, and the pair is checked at once. A wrong pair can be tried again, and the
+ * third miss shows the answer. Each word is scored by its first try: See result sends those once every word is paired.
+ * A pair whose check was not confirmed stays until Retry sends it again.
+ */
 const props = defineProps<{ set: PracticeSet }>()
 const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 const { t } = useLocalMessages({ practice: practiceMessages })
@@ -181,23 +186,21 @@ const meaningRows = computed(() => {
   return props.set.matchingChoices.map((meaning) => ({ meaning, pair: pairs.get(meaning) }))
 })
 
+/** The word the board's one hint was asked for. */
 const hintWordKey = shallowRef<string | null>(null)
-let unansweredHint: string | null = null
 const hint = useStuckHint({
   itemKey: computed(() => `board-${props.set.id}`),
   open: computed(() => !allMatched.value && !pending.value && !run.locked.value),
   perSetBudget: false,
-  async load() {
-    // The board's one hint belongs to the word it was asked for: a lost answer can only be asked for again.
+  load: () => {
+    // The server gives the hint again only for the word it was given for, so a lost answer is asked for there.
     const word =
-      props.set.items.find((item) => item.key === unansweredHint && !matches.has(item.key)) ??
+      props.set.items.find((item) => item.key === hintWordKey.value && !matches.has(item.key)) ??
       selected.value ??
       unpaired.value!
-    hintWordKey.value = unansweredHint = word.key
+    hintWordKey.value = word.key
     if (selected.value) selected.value = word
-    const step = await practiceApi.hint('MATCHING', props.set.id, word.key, props.set)
-    unansweredHint = null
-    return step
+    return practiceApi.hint('MATCHING', props.set.id, word.key, props.set)
   },
 })
 // Keep the board's one hint spent, but only show its answer while working on that word.
@@ -241,14 +244,13 @@ function verdictLabel(pair: Pair): string {
 }
 
 function selectWord(word: PracticeItem): void {
-  if (locked.value || matches.has(word.key)) return
+  if (locked.value) return
   selected.value = selected.value?.key === word.key && attempt.value?.state !== 'wrong' ? null : word
   attempt.value = null
 }
 
 function pairWith(meaning: string): void {
-  if (locked.value || !selected.value || meaningRows.value.some((row) => row.meaning === meaning && row.pair)) return
-  void checkPair(selected.value, meaning)
+  if (!locked.value && selected.value) void checkPair(selected.value, meaning)
 }
 
 function retryPair(): void {

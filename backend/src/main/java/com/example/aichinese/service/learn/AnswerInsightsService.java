@@ -1,6 +1,7 @@
 package com.example.aichinese.service.learn;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -64,16 +65,10 @@ public class AnswerInsightsService {
 
     /** Only name an activity when it beats lessons and Revision. Break practice ties by name. */
     private static PracticeType leadingActivity(Map<PracticeType, Long> byType, long outsidePractice) {
-        PracticeType leader = null;
-        long highest = outsidePractice;
-        for (var entry : byType.entrySet()) {
-            PracticeType type = entry.getKey();
-            long count = entry.getValue();
-            if (count > highest || (count == highest && leader != null && type.name().compareTo(leader.name()) < 0)) {
-                leader = type;
-                highest = count;
-            }
-        }
-        return leader;
+        return byType.keySet().stream()
+                .filter(type -> byType.get(type) > outsidePractice)
+                .max(Comparator.<PracticeType>comparingLong(byType::get)
+                        .thenComparing(PracticeType::name, Comparator.reverseOrder()))
+                .orElse(null);
     }
 }

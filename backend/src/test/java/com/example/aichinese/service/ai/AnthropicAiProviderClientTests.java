@@ -2,7 +2,6 @@ package com.example.aichinese.service.ai;
 
 import static com.example.aichinese.service.ai.AiTestSupport.generate;
 import static com.example.aichinese.support.StubHttpServer.requestBody;
-import static com.example.aichinese.support.StubHttpServer.respond;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -12,26 +11,25 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 
 import com.example.aichinese.config.AiProperties;
+import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.support.StubHttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 
 /**
- * {@link AnthropicMessages} against a stub of the Messages API: the request (system, turns,
- * image, effort, fallbacks), how the reply is read, and the never-throw failure contract shared with the other
- * provider clients.
+ * {@link AnthropicMessages} against a stub of the Messages API: the request (system, turns, image, effort, fallbacks)
+ * and how the reply is read. Redirects, error statuses, timeouts and missing settings are the same for every provider:
+ * see {@link HttpAiProviderClientTests} and the tests of the two other protocols.
  */
 class AnthropicAiProviderClientTests {
 
@@ -58,10 +56,10 @@ class AnthropicAiProviderClientTests {
             respondJson(exchange, TEXT_REPLY);
         })) {
             AiProviderResult result = generate(properties(server), prompt(false, List.of(
-                    new AiProviderPrompt.AiMessage("assistant", "大家好！I am Xiaomei."),
-                    new AiProviderPrompt.AiMessage("user", "  "),
-                    new AiProviderPrompt.AiMessage("user", "Hi Xiaomei"),
-                    new AiProviderPrompt.AiMessage("assistant", "Previous answer")), null));
+                    new AiProviderPrompt.AiMessage(AiChatSenderRole.ASSISTANT, "大家好！I am Xiaomei."),
+                    new AiProviderPrompt.AiMessage(AiChatSenderRole.USER, "  "),
+                    new AiProviderPrompt.AiMessage(AiChatSenderRole.USER, "Hi Xiaomei"),
+                    new AiProviderPrompt.AiMessage(AiChatSenderRole.ASSISTANT, "Previous answer")), null));
 
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("你好 (nǐ hǎo) means hello.");
@@ -95,7 +93,7 @@ class AnthropicAiProviderClientTests {
             sentBody.set(requestBody(exchange));
             respondJson(exchange, reply("```json\\n{\\\"word\\\":\\\"你好\\\"}\\n```", "end_turn"));
         })) {
-            AiProviderResult result = generate(properties(server), prompt(true, List.of(), null));
+            AiProviderResult result = generate(properties(server), prompt(true));
 
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("{\"word\":\"你好\"}");
@@ -142,12 +140,12 @@ class AnthropicAiProviderClientTests {
             properties.setModelName("claude-haiku-4-5");
             properties.setEffort(" ");
 
-            assertThat(generate(properties, prompt(false, List.of(), null)).success()).isTrue();
+            assertThat(generate(properties, prompt(false)).success()).isTrue();
 
             JsonNode body = JSON.readTree(sentBody.get());
             assertThat(body.has("fallbacks")).isFalse();
             assertThat(body.has("output_config")).isFalse();
-            assertThat(String.valueOf(betaHeader.get())).doesNotContain("server-side-fallback");
+            assertThat(betaHeader.get()).isNull();
         }
     }
 
@@ -159,7 +157,7 @@ class AnthropicAiProviderClientTests {
                             {"type":"text","text":"谢谢 means thank you."}],
                  "stop_reason":"end_turn","usage":{"input_tokens":5,"output_tokens":5}}
                 """))) {
-            AiProviderResult result = generate(properties(server), prompt(false, List.of(), null));
+            AiProviderResult result = generate(properties(server), prompt(false));
 
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("谢谢 means thank you.");
@@ -170,7 +168,7 @@ class AnthropicAiProviderClientTests {
     @ValueSource(strings = { "{}", "{\"content\":[{\"type\":\"text\",\"text\":\"partial\"}]}" })
     void repliesWithoutUsageAreRejected(String body) throws Exception {
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> respondJson(exchange, body))) {
-            assertThat(generate(properties(server), prompt(false, List.of(), null)))
+            assertThat(generate(properties(server), prompt(false)))
                     .isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR));
         }
     }
@@ -183,7 +181,7 @@ class AnthropicAiProviderClientTests {
                 {"usage":{"input_tokens":3,"output_tokens":5},
                  "content":[{"type":"text","text":"partial"},%s]}
                 """.formatted(brokenBlock)))) {
-            assertThat(generate(properties(server), prompt(false, List.of(), null)))
+            assertThat(generate(properties(server), prompt(false)))
                     .isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR, 8));
         }
     }
@@ -194,7 +192,7 @@ class AnthropicAiProviderClientTests {
                 {"usage":{"input_tokens":3,"output_tokens":5},
                  "content":[{"type":"text","text":"partial"},{"type":"refusal"}]}
                 """))) {
-            assertThat(generate(properties(server), prompt(false, List.of(), null)))
+            assertThat(generate(properties(server), prompt(false)))
                     .isEqualTo(AiProviderResult.failure(AiProviderResult.FILTERED_ERROR, 8));
         }
     }
@@ -203,7 +201,7 @@ class AnthropicAiProviderClientTests {
     void refusalIsReportedAsFiltered() throws Exception {
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH,
                 exchange -> respondJson(exchange, reply("", "refusal")))) {
-            AiProviderResult result = generate(properties(server), prompt(false, List.of(), null));
+            AiProviderResult result = generate(properties(server), prompt(false));
 
             assertThat(result.success()).isFalse();
             assertThat(result.errorSummary()).isEqualTo(AiProviderResult.FILTERED_ERROR);
@@ -211,73 +209,15 @@ class AnthropicAiProviderClientTests {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void truncatedReplyIsRejectedOnlyWhenItShouldBeJson(boolean expectJson) throws Exception {
+    @Test
+    void truncatedReplyIsRejectedOnlyWhenItShouldBeJson() throws Exception {
         try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH,
                 exchange -> respondJson(exchange, reply("{\\\"word\\\":\\\"你", "max_tokens")))) {
-            AiProviderResult result = generate(properties(server), prompt(expectJson, List.of(), null));
-
-            if (expectJson) {
-                assertThat(result.success()).isFalse();
-                assertThat(result.errorSummary()).isEqualTo(AiProviderResult.INCOMPLETE_ERROR);
-            } else {
-                assertThat(result.success()).isTrue();
-                // A chat answer is kept, and shows that it was cut.
-                assertThat(result.text()).isEqualTo("{\"word\":\"你…");
-            }
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {400, 401, 429, 500, 529})
-    void apiErrorBecomesAFailureWithItsStatusOnly(int status) throws Exception {
-        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> respond(exchange, status, """
-                {"type":"error","error":{"type":"some_error","message":"echo test-anthropic-key"}}
-                """))) {
-            AiProviderResult result = generate(properties(server), prompt(false, List.of(), null));
-
-            assertThat(result.success()).isFalse();
-            assertThat(result.errorSummary()).isEqualTo("Provider answered with HTTP " + status + ".");
-        }
-    }
-
-    @Test
-    void redirectIsNotFollowedSoTheKeyStaysWithTheConfiguredHost() throws Exception {
-        AtomicBoolean redirectTargetCalled = new AtomicBoolean();
-        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> {
-            if (exchange.getRequestURI().getPath().endsWith("/elsewhere")) {
-                redirectTargetCalled.set(true);
-                respondJson(exchange, TEXT_REPLY);
-                return;
-            }
-            requestBody(exchange);
-            exchange.getResponseHeaders().set("Location", MESSAGES_PATH + "/elsewhere");
-            respond(exchange, 307, null);
-        })) {
-            AiProviderResult result = generate(properties(server), prompt(false, List.of(), null));
-
-            assertThat(result.success()).isFalse();
-            assertThat(result.errorSummary()).isEqualTo("Provider answered with HTTP 307.");
-            assertThat(redirectTargetCalled).isFalse();
-        }
-    }
-
-    @Test
-    void missingKeyFailsWithoutCallingTheProvider() throws Exception {
-        AtomicBoolean called = new AtomicBoolean();
-        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> {
-            called.set(true);
-            respondJson(exchange, TEXT_REPLY);
-        })) {
-            AiProperties properties = properties(server);
-            properties.setApiKey(null);
-
-            AiProviderResult result = generate(properties, prompt(false, List.of(), null));
-
-            assertThat(result.success()).isFalse();
-            assertThat(result.errorSummary()).isEqualTo("AI provider is not configured.");
-            assertThat(called).isFalse();
+            assertThat(generate(properties(server), prompt(true)))
+                    .isEqualTo(AiProviderResult.failure(AiProviderResult.INCOMPLETE_ERROR, 15));
+            // A chat answer is kept, and shows that it was cut.
+            assertThat(generate(properties(server), prompt(false)))
+                    .isEqualTo(AiProviderResult.success("{\"word\":\"你…", 15));
         }
     }
 
@@ -293,22 +233,13 @@ class AnthropicAiProviderClientTests {
             properties.setApiKey(null);
             properties.setApiKeyFile(keyFile);
             try (var client = new AiProviderClient(properties, new RestTemplateBuilder())) {
-                var prompt = prompt(false, List.of(), null);
                 for (String key : List.of("first-key\n", "second-key", "first-key")) {
                     Files.writeString(keyFile, key);
-                    assertThat(client.generateText(AiTestSupport.target(properties), prompt).success()).isTrue();
+                    assertThat(client.generateText(AiTestSupport.target(properties), prompt(false)).success()).isTrue();
                 }
             }
 
             assertThat(sentKeys).containsExactly("Bearer first-key", "Bearer second-key", "Bearer first-key");
-        }
-    }
-
-    @Test
-    @Timeout(10)
-    void slowProviderTimesOutWithAControlledFailure() throws Exception {
-        try (StubHttpServer server = StubHttpServer.stalled(MESSAGES_PATH)) {
-            AiTestSupport.assertProviderTimeout(properties(server), prompt(false, List.of(), null));
         }
     }
 
@@ -328,9 +259,12 @@ class AnthropicAiProviderClientTests {
         properties.setApiBaseUrl(server.baseUrl());
         properties.setApiKey(API_KEY);
         properties.setModelName(MODEL_NAME);
-        properties.setTimeoutSeconds(5);
         properties.setMaxOutputTokens(64);
         return properties;
+    }
+
+    private static AiProviderPrompt prompt(boolean expectJson) {
+        return prompt(expectJson, List.of(), null);
     }
 
     private static AiProviderPrompt prompt(

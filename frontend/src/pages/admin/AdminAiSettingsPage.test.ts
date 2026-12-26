@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { adminAiApi } from '@/api/ai'
@@ -41,9 +41,14 @@ async function mountPage() {
   return wrapper
 }
 
+async function saveNotice(wrapper: VueWrapper, text: string) {
+  await wrapper.get('textarea').setValue(text)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+
 describe('AdminAiSettingsPage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
     api.settings.mockResolvedValue(SETTINGS)
   })
 
@@ -131,9 +136,7 @@ describe('AdminAiSettingsPage', () => {
       .mockResolvedValueOnce({ ...SETTINGS, revision: 'new', aiNoticeText: 'Saved elsewhere.' })
     const wrapper = await mountPage()
     const field = wrapper.get<HTMLTextAreaElement>('textarea')
-    await field.setValue('My draft.')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
+    await saveNotice(wrapper, 'My draft.')
     expect(field.element.value).toBe('My draft.')
     expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
     await wrapper.get('[role="alert"] button').trigger('click')
@@ -156,11 +159,8 @@ describe('AdminAiSettingsPage', () => {
       .mockRejectedValueOnce({ response: { status: 409 } })
       .mockResolvedValueOnce({ ...SETTINGS, revision: 'saved', aiNoticeText: 'First. Second.' })
     const wrapper = await mountPage()
-    for (const text of ['First.', 'First. Second.']) {
-      await wrapper.get('textarea').setValue(text)
-      await wrapper.get('form').trigger('submit')
-      await flushPromises()
-    }
+    await saveNotice(wrapper, 'First.')
+    await saveNotice(wrapper, 'First. Second.')
     expect(api.updateSettings.mock.calls.map(([payload, revision]) => [payload.aiNoticeText, revision])).toEqual([
       ['First.', SETTINGS.revision],
       ['First. Second.', SETTINGS.revision],
@@ -177,16 +177,11 @@ describe('AdminAiSettingsPage', () => {
       .mockResolvedValueOnce({ ...SETTINGS, revision: 'other' })
       .mockResolvedValueOnce({ ...SETTINGS, revision: 'latest', aiNoticeText: 'New policy.' })
       .mockResolvedValueOnce({ ...SETTINGS, revision: 'later', aiNoticeText: 'First.' })
-    async function submit(text: string) {
-      await wrapper.get('textarea').setValue(text)
-      await wrapper.get('form').trigger('submit')
-      await flushPromises()
-    }
-    await submit('First.')
-    await submit('Second.')
+    await saveNotice(wrapper, 'First.')
+    await saveNotice(wrapper, 'Second.')
     await wrapper.get('[role="alert"] button').trigger('click')
     await flushPromises()
-    await submit('Third.')
+    await saveNotice(wrapper, 'Third.')
     expect(api.updateSettings.mock.calls.map(([, revision]) => revision)).toEqual([
       SETTINGS.revision,
       SETTINGS.revision,
@@ -206,6 +201,7 @@ describe('AdminAiSettingsPage', () => {
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Still editing.')
     expect(api.updateSettings).not.toHaveBeenCalled()
   })
+
   it('updates the shared change history after a hint save without replacing the open settings draft or its revision', async () => {
     const wrapper = await mountPage()
     await wrapper.get('textarea').setValue('My draft.')
@@ -231,8 +227,7 @@ describe('AdminAiSettingsPage', () => {
     const save = deferred<AdminAiSettings>()
     api.updateSettings.mockReturnValue(save.promise)
     const wrapper = await mountPage()
-    await wrapper.get('textarea').setValue('New notice.')
-    await wrapper.get('form').trigger('submit')
+    await saveNotice(wrapper, 'New notice.')
     api.settings.mockResolvedValue({ ...SETTINGS, lastChangedBy: 'Mira' })
     wrapper.getComponent({ name: 'AdminHintRules' }).vm.$emit('saved', 'Hint rules saved.')
     await flushPromises()
@@ -254,9 +249,7 @@ describe('AdminAiSettingsPage', () => {
 
   it('does not save an empty notice', async () => {
     const wrapper = await mountPage()
-
-    await wrapper.get('textarea').setValue('   ')
-    await wrapper.get('form').trigger('submit')
+    await saveNotice(wrapper, '   ')
 
     expect(api.updateSettings).not.toHaveBeenCalled()
     expect(wrapper.find('.field-error').exists()).toBe(true)
@@ -282,8 +275,7 @@ describe('AdminAiSettingsPage', () => {
 
   it('shows the missing-notice error in the language the admin switches to', async () => {
     const wrapper = await mountPage()
-    await wrapper.get('textarea').setValue('')
-    await wrapper.get('form').trigger('submit')
+    await saveNotice(wrapper, '')
 
     i18n.global.locale.value = 'ms'
     await flushPromises()
@@ -297,8 +289,7 @@ describe('AdminAiSettingsPage', () => {
       const save = deferred<AdminAiSettings>()
       api.updateSettings.mockReturnValue(save.promise)
       const wrapper = await mountPage()
-      await wrapper.get('textarea').setValue('Submitted notice.')
-      await wrapper.get('form').trigger('submit')
+      await saveNotice(wrapper, 'Submitted notice.')
 
       expect(wrapper.get<HTMLTextAreaElement>('textarea').element.disabled).toBe(true)
       for (const toggle of wrapper.findAll<HTMLInputElement>('input[role="switch"]')) {

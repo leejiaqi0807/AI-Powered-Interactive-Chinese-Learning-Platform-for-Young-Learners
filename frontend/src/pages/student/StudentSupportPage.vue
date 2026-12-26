@@ -165,8 +165,8 @@
                 :file-label="screenshot?.name"
                 accept="image/png,image/jpeg"
                 :disabled="sending"
-                :invalid="!!refusedFile"
-                :aria-describedby="refusedFile ? 'ticket-file-error' : undefined"
+                :invalid="!!fileError"
+                :aria-describedby="fileError ? 'ticket-file-error' : undefined"
                 @change="updateScreenshot()"
               />
               <button
@@ -182,9 +182,7 @@
                 <IconGlyph name="close" :size="16" />
               </button>
             </div>
-            <p v-if="refusedFile" id="ticket-file-error" class="field-error" role="alert">
-              {{ t(refusedFile.key, refusedFile.values()) }}
-            </p>
+            <p v-if="fileError" id="ticket-file-error" class="field-error" role="alert">{{ fileError }}</p>
           </div>
           <p id="ticket-privacy" class="field-hint">{{ t('inbox.privacy') }}</p>
           <div class="form-actions">
@@ -241,11 +239,11 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive, usePageNavigation } from '@/composables/usePageNavigation'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
-import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import {
   useDeferredReload,
   useRecordById,
@@ -274,7 +272,7 @@ const { toast, showToast, openPage } = usePageNavigation()
 const { captureSession } = useStaleGuard()
 const page = ref(0)
 const list = useResource(() => supportApi.list(page.value))
-const { items, displayedPage, totalPages, goToPage } = useServerPage(list, page, { stepBackFromEmpty: true })
+const { items, displayedPage, totalPages, goToPage } = useServerPage(list, page)
 const selected = computed(() => parseRecordId(route.query.request))
 const thread = useRecordById(selected, supportApi.get)
 const conversation = thread.data
@@ -300,19 +298,18 @@ const creation = retryableSubmission()
 const { settings, reload: reloadSettings } = usePublicPlatformSettings()
 const screenshotMax = computed(() => settings.value?.supportScreenshotMaxBytes)
 /** A file the server would refuse is not kept, so the message written with it can still be sent. */
-const refusedFile = shallowRef<{ key: string; values: () => Record<string, string> } | null>(null)
+const refusedFile = shallowRef<{ size: number; tooLarge: boolean } | null>(null)
+const fileError = computed(() => {
+  const file = refusedFile.value
+  if (!file) return null
+  if (!file.tooLarge) return t('inbox.screenshotRefused')
+  const size = formatFileSize(file.size, locale.value)
+  // Only a limit that is known can be exceeded.
+  return t('inbox.screenshotTooLarge', { size, max: formatFileSize(screenshotMax.value!, locale.value) })
+})
 function updateScreenshot(file = upload.value?.input?.files?.[0]) {
   const issue = file ? uploadFileIssue(file, 'image', screenshotMax.value) : null
-  refusedFile.value =
-    file && issue
-      ? {
-          key: issue === 'fileTooLarge' ? 'inbox.screenshotTooLarge' : 'inbox.screenshotRefused',
-          values: () => ({
-            size: formatFileSize(file.size, locale.value),
-            max: formatFileSize(screenshotMax.value, locale.value),
-          }),
-        }
-      : null
+  refusedFile.value = file && issue ? { size: file.size, tooLarge: issue === 'fileTooLarge' } : null
   if (issue && upload.value?.input) upload.value.input.value = ''
   keepScreenshot(issue ? undefined : file)
 }
@@ -375,9 +372,9 @@ onDataChange(['support', 'resume'], () => {
   refreshList()
   if (selected.value) refreshThread()
 })
-const { failure, error } = useRequestFailure((reason, fallback) =>
-  isWriteOutcomeUnknown(reason) ? (fallback ?? t('inbox.retry')) : resolveApiError(reason),
-)
+const failureText = (reason: unknown, fallback?: string) =>
+  isWriteOutcomeUnknown(reason) ? (fallback ?? t('inbox.sendUnconfirmed')) : resolveApiError(reason)
+const { failure, error } = useRequestFailure(failureText)
 const guardSelection = useRecordGuard(selected, () => {
   emptyFileField()
   screenshotError.value = null
@@ -412,14 +409,11 @@ function statusText(status: SupportStatus) {
   return t(status === 'OPEN' ? 'inbox.waiting' : QUEUE_STATUS_KEYS[status])
 }
 
-function refresh() {
-  void list.reload()
-  if (selected.value) void thread.reload()
-}
 function refreshAll() {
   failure.value = null
   nextFocus = () => refreshButton.value
-  refresh()
+  void list.reload()
+  if (selected.value) void thread.reload()
 }
 
 async function openScreenshot(messageId: number) {
@@ -540,10 +534,10 @@ async function send(): Promise<boolean> {
     if (current()) emptyFileField()
     if ('request' in receipt) {
       applyReceipt(receipt, current)
-      showToast(t('inbox.sent'))
+      showToast(t('inbox.followUpSent'))
     } else {
       subject.value = ''
-      showToast(t('inbox.received', { number: receipt.number }))
+      showToast(t('inbox.requestSent', { number: receipt.number }))
       if (active.value && current()) openPage({ name: 'student-support', query: { request: receipt.number } })
     }
     return true
@@ -556,7 +550,7 @@ async function send(): Promise<boolean> {
       showToast({
         text: t('inbox.notSent', {
           request: target ? '#' + target : t('inbox.newRequest'),
-          reason: isWriteOutcomeUnknown(reason) ? t('inbox.retry') : resolveApiError(reason),
+          reason: failureText(reason),
         }),
         tone: 'error',
       })

@@ -14,13 +14,6 @@
     />
     <section v-else-if="path.data.value" class="panel admin-path" aria-labelledby="learning-path-title">
       <h2 id="learning-path-title" class="card-title">{{ t('adminLearning.unitsTitle') }}</h2>
-      <StatePanel
-        v-if="!path.data.value.levels.length"
-        tone="empty"
-        icon="route"
-        :title="t('adminLearning.noUnits')"
-        :message="t('adminLearning.noUnitsHint')"
-      />
       <section
         v-for="level in path.data.value.levels"
         :key="level.level"
@@ -44,7 +37,7 @@
               </span>
             </span>
             <span class="row-list-actions">
-              <StatusPill :label="t(setStatusKey(unit.status))" :tone="contentStatusTone(unit.status)" />
+              <StatusPill :label="t(STATUS_KEYS[unit.status])" :tone="contentStatusTone(unit.status)" />
               <button
                 class="btn btn-secondary btn-sm"
                 type="button"
@@ -98,29 +91,19 @@
       </div>
       <DataNotice :error="questionActionError" />
       <form class="admin-filters" role="search" @submit.prevent>
-        <div class="field is-search">
-          <label class="field-label" for="level-check-search">{{ t('common.search') }}</label>
-          <div class="input-with-icon">
-            <IconGlyph class="input-icon" name="search" :size="16" />
-            <input
-              id="level-check-search"
-              ref="searchField"
-              v-model="searchTerm"
-              class="input"
-              type="search"
-              maxlength="200"
-              autocomplete="off"
-              :placeholder="t('adminLearning.questionSearchPlaceholder')"
-              data-testid="question-search"
-            />
-          </div>
-        </div>
+        <AdminSearchField
+          id="level-check-search"
+          ref="searchField"
+          v-model="searchTerm"
+          :placeholder="t('adminLearning.questionSearchPlaceholder')"
+          data-testid="question-search"
+        />
         <div class="field">
           <label class="field-label" for="level-check-status">{{ t('adminLearning.status') }}</label>
           <select id="level-check-status" v-model="statusFilter" class="select" data-testid="question-status">
             <option value="">{{ t('adminLearning.statusAll') }}</option>
             <option v-for="status in PUBLISH_STATUSES" :key="status" :value="status">
-              {{ t(setStatusKey(status)) }}
+              {{ t(STATUS_KEYS[status]) }}
             </option>
           </select>
         </div>
@@ -212,7 +195,7 @@
                 <td class="admin-cell-muted admin-cell-level">
                   {{ t('hsk.number', { level: LEVEL_HSK[row.level] }) }}
                 </td>
-                <td><StatusPill :label="t(setStatusKey(row.status))" :tone="contentStatusTone(row.status)" /></td>
+                <td><StatusPill :label="t(STATUS_KEYS[row.status])" :tone="contentStatusTone(row.status)" /></td>
                 <td class="col-actions">
                   <span class="admin-questions-actions">
                     <!-- A draft is not asked in level checks until it is published (A4.06 → A4.16). -->
@@ -253,13 +236,7 @@
       </template>
     </section>
 
-    <UnitDetail
-      v-if="unitId !== null"
-      :unit-id="unitId"
-      @close="unitId = null"
-      @changed="path.reload"
-      @stale="path.reload"
-    />
+    <UnitDetail v-if="unitId !== null" :unit-id="unitId" @close="unitId = null" @changed="path.reload" />
     <LevelCheckQuestionDrawer
       v-if="questionId !== undefined"
       :question-id="questionId"
@@ -276,6 +253,7 @@ import { ref, watch } from 'vue'
 import { adminLearningApi } from '@/api/learn'
 import { syncContentCount } from '@/components/admin/adminContentCounts'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
+import AdminSearchField from '@/components/admin/AdminSearchField.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import { useAdminContentList } from '@/components/admin/useAdminContentList'
 import AppToast from '@/components/common/AppToast.vue'
@@ -304,7 +282,8 @@ import { apiErrorStatus } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatBadgeCount, formatNumber } from '@/utils/format'
 import { hskLevelName } from '@/utils/hsk'
-import { DIFFICULTY_KEYS, LEVEL_HSK, setStatusKey, SKILL_KEYS } from '@/utils/learnLabels'
+import { DIFFICULTY_KEYS, LEVEL_HSK, SKILL_KEYS, STATUS_KEYS } from '@/utils/learnLabels'
+import { hasMarkedText } from '@/utils/plainClick'
 import '@/styles/admin-shared.css'
 import '@/styles/learn-admin.css'
 
@@ -373,8 +352,7 @@ const { failure: questionActionFailure, error: questionActionError } = useReques
 const publishingId = ref<number | null>(null)
 
 function onQuestionRowClick(id: number): void {
-  if (window.getSelection()?.toString()) return
-  openQuestion(id)
+  if (!hasMarkedText()) openQuestion(id)
 }
 
 function openQuestion(id: number | null): void {
@@ -390,9 +368,9 @@ function closeQuestion(unconfirmed: boolean): void {
 
 /**
  * A new question is saved as a draft unless its Status says otherwise: a draft waits for Publish on its row (A4.06).
- * The toast says how the question was kept; publishing a new or draft question can be taken back with Undo.
+ * The toast says how the question was kept. Undo takes back only a publication made by this save, which
+ * `previousStatus` tells (null for a new question): the list may predate another editor's change.
  */
-// The list may predate another editor's change. Only undo a publication made by this save.
 function onQuestionSaved(question: LevelCheckQuestionDetail, previousStatus: PublishStatus | null): void {
   const published = question.status === 'PUBLISHED'
   lastSavedId.value = question.id
@@ -422,7 +400,7 @@ function showPublished(receipt: LevelCheckQuestionRow | null): void {
  */
 async function setQuestionPublished({ id, updatedAt }: LevelCheckQuestionRow, publish: boolean): Promise<void> {
   if (publishingId.value !== null || questionId.value !== undefined) return
-  const hadFocus = Boolean(document.activeElement && questionsTableRef.value?.contains(document.activeElement))
+  const hadFocus = questionsTableRef.value?.contains(document.activeElement)
   hideToast()
   const isStale = guardRequest()
   publishingId.value = id
@@ -443,7 +421,6 @@ async function setQuestionPublished({ id, updatedAt }: LevelCheckQuestionRow, pu
   } finally {
     if (!isUnmounted()) publishingId.value = null
   }
-  if (isStale()) return
   if (hadFocus) {
     const button = questionActionFailure.value ? 'button:not(:disabled)' : 'button:last-child'
     const selector = `tr[data-question-id="${id}"] .admin-questions-actions ${button}`

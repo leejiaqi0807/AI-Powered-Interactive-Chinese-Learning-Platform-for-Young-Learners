@@ -1,20 +1,19 @@
+import { SERVER_MESSAGE } from './matched'
 import type { MessageRow } from './types'
 
 export const INVALID_SECRET_ID = 'Enter a SecretId of up to 200 characters without spaces.'
-export const MEMORY_NOTE_GONE_MESSAGE = 'Xiaomei no longer remembers this.'
-export const CHECK_IN_PROGRESS_MESSAGE = 'This practice check is in progress. Please try again shortly.'
 
 /** Backend messages of the ai module, translated like the rows in utils/serverMessages.ts. */
 export const AI_MESSAGES: readonly MessageRow[] = [
   // Pronunciation and handwriting check failures (TencentPronunciationClient, AiPracticeCheckService)
   [
-    CHECK_IN_PROGRESS_MESSAGE,
+    SERVER_MESSAGE.CHECK_IN_PROGRESS,
     'Semakan latihan ini masih berjalan. Cuba lagi sebentar nanti.',
     '这次练习仍在评分，请稍后重试。',
   ],
   [
     'The previous check was interrupted. Check the recording or photo again for a new score.',
-    'Semakan sebelum ini terhenti. Hantar semula rakaman atau foto untuk mendapatkan skor baharu.',
+    'Semakan sebelum ini terhenti. Hantar semula rakaman atau foto untuk mendapatkan markah baharu.',
     '上次评分已中断。请重新提交录音或照片。',
   ],
   [
@@ -58,14 +57,14 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ['Uploaded file could not be read.', 'Fail yang dimuat naik tidak dapat dibaca.', '无法读取上传的文件。'],
 
   // What Xiaomei remembers: "Forget" and its Undo (XiaomeiMemoryService), and conversation summary (XiaomeiService)
-  [MEMORY_NOTE_GONE_MESSAGE, 'Xiaomei tidak lagi mengingat perkara ini.', '小美已经不记得这一条了。'],
+  [SERVER_MESSAGE.MEMORY_NOTE_GONE, 'Xiaomei tidak lagi mengingat perkara ini.', '小美已经不记得这一条了。'],
   ['The conversation has no turns yet.', 'Perbualan ini belum mempunyai giliran lagi.', '对话还没有任何内容。'],
 
   // AI answer reports, chat sessions and admin usage log (AiResponseReportService, AiLogService, AiService, AiPracticeCheckService)
   ['Message is required.', 'Mesej diperlukan.', '请填写消息内容。'],
-  ['Topic is required.', 'Topik diperlukan.', '请填写主题。'],
-  ['Target text is required.', 'Teks sasaran diperlukan.', '请填写目标文本。'],
-  ['AI chat session was not found.', 'Sesi sembang AI tidak ditemui.', '找不到该 AI 聊天会话。'],
+  ['Topic is required.', 'Topik diperlukan.', '请填写话题。'],
+  ['Target text is required.', 'Teks sasaran diperlukan.', '请填写目标文字。'],
+  [SERVER_MESSAGE.CHAT_GONE, 'Sesi sembang AI tidak ditemui.', '找不到该 AI 聊天会话。'],
   [
     'Chat history changed. Reopen it before clearing.',
     'Sejarah sembang berubah. Buka semula sebelum memadamkannya.',
@@ -95,7 +94,7 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ['Unknown AI feature.', 'Ciri AI tidak dikenali.', '未知的 AI 功能。'],
   [
     'These AI provider settings changed while you were editing. Reload the page to see the saved values.',
-    'Tetapan penyedia AI ini berubah semasa anda mengedit. Muat semula halaman untuk melihat nilai yang disimpan.',
+    'Tetapan penyedia AI ini berubah semasa anda menyunting. Muat semula halaman untuk melihat nilai yang disimpan.',
     '在你编辑期间，这些 AI 服务提供方设置已被更改。请重新加载页面查看已保存的值。',
   ],
   [
@@ -249,7 +248,8 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   ],
   ['This provider cannot read images.', 'Penyedia ini tidak dapat membaca imej.', '该服务提供方无法读取图片。'],
   ['The saved settings are incomplete.', 'Tetapan yang disimpan tidak lengkap.', '已保存的设置不完整。'],
-  // Why a request in the admin usage log has no answer (AiGateway, AiProtocol). Configuration details stay in English.
+  // Why a request in the admin usage log has no answer (AiGateway and the provider clients). Configuration details stay
+  // in English.
   [
     'Blocked by the AI safety check before the provider call.',
     'Disekat oleh semakan keselamatan AI sebelum dihantar kepada penyedia.',
@@ -258,7 +258,7 @@ export const AI_MESSAGES: readonly MessageRow[] = [
   [
     'AI reply withheld by the AI safety check.',
     'Balasan AI ditahan oleh semakan keselamatan AI.',
-    'AI 回复被安全检查拦截，未向学习者显示。',
+    'AI 回复未通过 AI 安全检查，已被隐藏。',
   ],
   [
     'The user reached their own AI request limit.',
@@ -305,7 +305,7 @@ export const AI_MESSAGES: readonly MessageRow[] = [
     'Balasan penyedia tidak mempunyai medan yang diperlukan oleh ciri ini.',
     '服务提供方返回的内容缺少该功能需要的字段。',
   ],
-  ['Invalid pronunciation target.', 'Teks sasaran sebutan tidak sah.', '发音目标文本无效。'],
+  ['Invalid pronunciation target.', 'Teks sasaran sebutan tidak sah.', '发音目标文字无效。'],
   ['The audio upload could not be decoded.', 'Audio yang dimuat naik tidak dapat dinyahkod.', '无法解码上传的音频。'],
   ['The recording was longer than 300 seconds.', 'Rakaman melebihi 300 saat.', '录音超过 300 秒。'],
   [

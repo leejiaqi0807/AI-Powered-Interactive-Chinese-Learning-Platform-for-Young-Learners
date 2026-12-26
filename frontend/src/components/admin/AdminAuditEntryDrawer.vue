@@ -52,15 +52,11 @@
     </template>
     <template v-if="entry?.targetUserId" #footer>
       <RouterLink
-        class="btn btn-secondary admin-audit-open"
+        class="btn btn-secondary btn-wrap"
         :to="{ name: 'admin-users', query: { user: entry.targetUserId } }"
         data-testid="admin-audit-open-target"
       >
-        {{
-          t('adminAudit.openTarget', {
-            target: entry.targetLabel || t('adminAudit.userUnknown', { id: entry.targetUserId }),
-          })
-        }}
+        {{ t('adminAudit.openTarget', { target: entry.targetLabel }) }}
         <IconGlyph name="chevronRight" :size="16" />
       </RouterLink>
     </template>

@@ -163,16 +163,12 @@ test('the dashboard lists what needs attention, and Analytics has the platform n
   await expect(main.getByRole('heading', { name: /^AI reports/ })).toBeVisible()
   await expect(main.getByRole('heading', { name: /^Support/ })).toBeVisible()
   for (const title of DRAFTS) await expect(main.getByRole('link', { name: new RegExp(title) })).toBeVisible()
-  // No teacher applications or review queue any more.
-  await expect(main).not.toContainText('Teacher applications')
-  await expect(main).not.toContainText('Review queue')
 
   await sidebar(page).getByRole('link', { name: 'Analytics' }).click()
   await expect(page).toHaveURL(/\/admin\/analytics$/)
   const registrations = page.getByRole('region', { name: 'Registrations' })
   await expect(registrations).toContainText(/[1-9]\d*\s+learners?/)
   await expect(registrations).toContainText(/[1-9]\d*\s+admins?/)
-  await expect(registrations).not.toContainText(/teacher/i)
 })
 
 test('Users finds a learner and her row opens her account', async ({ page }) => {

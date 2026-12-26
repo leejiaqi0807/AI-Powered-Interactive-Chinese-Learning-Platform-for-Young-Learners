@@ -18,9 +18,9 @@ describe('content governance wording', () => {
   })
 
   it('says that learners keep the published lesson until the changes are published in every locale', () => {
-    expect(lessonEditorMessages.en.status.publishedMeta).toMatch(/published version/)
-    expect(lessonEditorMessages.ms.status.publishedMeta).toMatch(/diterbitkan/)
-    expect(lessonEditorMessages['zh-CN'].status.publishedMeta).toMatch(/已发布的版本/)
+    expect(lessonEditorMessages.en.status.publishedMeta).toContain('the published version until you publish your edits')
+    expect(lessonEditorMessages.ms.status.publishedMeta).toContain('versi yang diterbitkan sehingga anda menerbitkan')
+    expect(lessonEditorMessages['zh-CN'].status.publishedMeta).toContain('你发布修改之前，学习者看到的仍是已发布的版本')
   })
 
   it('uses the agreed class, unit and lesson terminology', () => {

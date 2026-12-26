@@ -2,7 +2,7 @@ import { computed, reactive, ref, shallowRef } from 'vue'
 
 import { aiHelperApi } from '@/api/ai'
 import { getAuthSessionVersion } from '@/api/http'
-import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { useRequestFailure } from '@/composables/useResource'
 import type { ToastEvent } from '@/composables/useToast'
 import { appLocale } from '@/plugins/i18n'
@@ -113,7 +113,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
         ...options.getContext(),
         languagePreference: appLocale.value,
       })
-      if (result.memory) notesChanged(mine)
+      notesChanged(mine)
       if (!currentConversation(mine)) return
       if (result.status === 'SUCCESS') summary.value = result
       else {
@@ -123,7 +123,7 @@ export function useXiaomeiSummaryMemory(options: UseXiaomeiSummaryMemoryOptions)
           fallback: () => serverMessageOr(message, options.t('aiHelper.summaryError')),
         }
       }
-      if (result.memory && read === latestRead && remembered.value === previousNotes) remembered.value = result.memory
+      if (read === latestRead && remembered.value === previousNotes) remembered.value = result.memory
       else void loadMemory(mine)
     } catch (reason) {
       if (isWriteOutcomeUnknown(reason)) notesChanged(mine)

@@ -13,6 +13,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import com.example.aichinese.util.RequestIdHolder;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
 
 class RequestIdFilterTests {
 
@@ -107,7 +109,7 @@ class RequestIdFilterTests {
         private String mdcDuringChain;
 
         @Override
-        public void doFilter(jakarta.servlet.ServletRequest request, jakarta.servlet.ServletResponse response) {
+        public void doFilter(ServletRequest request, ServletResponse response) {
             requestIdDuringChain = RequestIdHolder.get();
             mdcDuringChain = MDC.get(REQUEST_ID_MDC_KEY);
         }

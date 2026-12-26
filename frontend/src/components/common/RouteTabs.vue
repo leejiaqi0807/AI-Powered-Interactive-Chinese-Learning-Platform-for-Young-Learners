@@ -41,7 +41,10 @@ export interface RouteTab {
   readonly icon?: IconName
   /** A count shown after the label (items in the tab); zero, null or undefined shows no badge. */
   readonly count?: number | null
-  /** The count is work waiting (a review queue), shown as an amber badge; otherwise it is neutral grey (or violet on the active tab). */
+  /**
+   * The count is work waiting (a review queue), shown as an amber badge; otherwise it is neutral grey (or violet on the
+   * active tab).
+   */
   readonly attention?: boolean
   readonly testId?: string
 }

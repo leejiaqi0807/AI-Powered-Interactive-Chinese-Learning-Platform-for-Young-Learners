@@ -172,31 +172,39 @@ describe('admin class authoring API', () => {
 
   it('sends the list filters as query parameters, and a question’s Undo place and AI draft mark in its body', async () => {
     const calls = installAxiosCapture()
-    const videoFile = new File(['v'], 'tour.mp4', { type: 'video/mp4' })
 
     await adminClassesApi.list({ keyword: 'tea', type: 'CLASS', status: 'PUBLISHED', page: 2, size: 10 })
     await lessonEditorApi.addQuestion(LESSON, 3, { ...QUESTION, position: 5, aiDraft: true }, 'undo-operation')
-    await lessonEditorApi.saveVideo(LESSON, { title: 'Campus tour', file: videoFile, durationSeconds: 95 })
 
     expect(calls[0]?.params).toEqual({ keyword: 'tea', type: 'CLASS', status: 'PUBLISHED', page: 2, size: 10 })
     expect(calls[1]?.data).toEqual({ ...QUESTION, position: 5, aiDraft: true })
     expect(calls[1]?.params).toEqual({ operationId: 'undo-operation', expectedUpdatedAt: UPDATED_AT })
-    expect(calls[2]?.params).toEqual({ expectedUpdatedAt: UPDATED_AT })
-    const form = capturedForm(calls, 2)
-    expect(form.get('title')).toBe('Campus tour')
-    expect(form.get('file')).toBe(videoFile)
-    expect(form.get('durationSeconds')).toBe('95')
   })
 
-  it('forwards the 30-minute timeout, AbortSignal and omitted null duration on saveVideo, and 45s timeout on quiz drafts', async () => {
-    const controller = new AbortController()
+  it('uploads a video as a form that can be cancelled and has 30 minutes, without a length it does not know', async () => {
     const calls = installAxiosCapture()
+    const { signal } = new AbortController()
+    const video = {
+      title: 'Campus tour',
+      file: new File(['v'], 'tour.mp4', { type: 'video/mp4' }),
+      durationSeconds: 95,
+    }
 
-    await lessonEditorApi.saveVideo(
-      LESSON,
-      { title: 'Short clip', file: new File(['v'], 'clip.mp4', { type: 'video/mp4' }), durationSeconds: null },
-      controller.signal,
-    )
+    await lessonEditorApi.saveVideo(LESSON, video, signal)
+    await lessonEditorApi.saveVideo(LESSON, { ...video, durationSeconds: null })
+
+    expect(calls[0]?.params).toEqual({ expectedUpdatedAt: UPDATED_AT })
+    expect(calls[0]?.timeout).toBe(1_800_000)
+    expect(calls[0]?.signal).toBe(signal)
+    const form = capturedForm(calls, 0)
+    expect(form.get('title')).toBe('Campus tour')
+    expect(form.get('file')).toBe(video.file)
+    expect(form.get('durationSeconds')).toBe('95')
+    expect(capturedForm(calls, 1).has('durationSeconds')).toBe(false)
+  })
+
+  it('gives an AI quiz draft 45 seconds', async () => {
+    const calls = installAxiosCapture()
     await adminQuizDraftApi.draft({
       lessonId: 11,
       topic: 'tea',
@@ -204,11 +212,6 @@ describe('admin class authoring API', () => {
       numberOfQuestions: 2,
       languagePreference: 'en',
     })
-
-    expect(calls[0]?.timeout).toBe(1_800_000)
-    expect(calls[0]?.signal).toBe(controller.signal)
-    expect(capturedForm(calls, 0).has('durationSeconds')).toBe(false)
-    expect(calls[1]?.url).toBe('/admin/ai/quiz-draft')
-    expect(calls[1]?.timeout).toBe(45_000)
+    expect(calls[0]).toMatchObject({ url: '/admin/ai/quiz-draft', timeout: 45_000 })
   })
 })

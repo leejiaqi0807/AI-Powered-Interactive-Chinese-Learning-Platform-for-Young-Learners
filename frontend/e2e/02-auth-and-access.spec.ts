@@ -6,6 +6,7 @@ import {
   API_BASE_URL,
   apiAuthHeaders,
   expect,
+  failedWith,
   registerStudent,
   resultOf,
   sidebar,
@@ -71,7 +72,8 @@ test('retries a protected link after both session restoration and service health
   page,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 503\b/)
+  expectedConsoleErrors.push(failedWith(503))
+  // Signs the browser in without opening a page: the app then has only the session cookie to start from.
   await apiAuthHeaders(page.request, E2E_ACCOUNTS.student)
   const target = '/student/learn?unit=2'
   let offline = true
@@ -102,7 +104,7 @@ test('a service outage after sign-in lets the learner return to the interrupted 
   page,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 503\b/)
+  expectedConsoleErrors.push(failedWith(503))
   await signIn(page, E2E_ACCOUNTS.student)
   const target = '/student/learn?unit=2'
   for (const endpoint of ['students/learn/path', 'health']) {
@@ -181,7 +183,6 @@ for (const { role, account, home, sidebar } of ROLES) {
 
 test('saving a name in an open tab keeps the language chosen in another tab', async ({ page, context }) => {
   await registerStudent(page, 'Siti Hassan', 'profile')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/account')
   const name = page.locator('#account-name')
   await expect(name).toHaveValue('Siti Hassan')
@@ -225,11 +226,13 @@ test('a visitor opening a learner page signs in first and is sent back to it', a
   await expect(page).toHaveURL(/\/student\/home$/)
 })
 
-for (const [role, account, path] of [
-  ['admin', E2E_ACCOUNTS.admin, '/student/home'],
-  ['learner', E2E_ACCOUNTS.student, '/admin/dashboard'],
+for (const [role, account, other, path] of [
+  ['admin', E2E_ACCOUNTS.admin, E2E_ACCOUNTS.student, '/student/home'],
+  ['learner', E2E_ACCOUNTS.student, E2E_ACCOUNTS.admin, '/admin/dashboard'],
 ] as const) {
-  test(`a ${role} gets the No access page for the other role's pages`, async ({ page }) => {
+  test(`a ${role} gets the No access page for the other role's pages, and another account can sign in to them`, async ({
+    page,
+  }) => {
     await signIn(page, account)
 
     await page.goto(path)
@@ -237,6 +240,13 @@ for (const [role, account, path] of [
     await expect(page).toHaveURL(`/unauthorized?redirect=${path}`)
     await expect(page.getByRole('heading', { name: 'You don’t have access to this page' })).toBeVisible()
     await expect(page.getByRole('main').getByRole('link', { name: 'Go to my home' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Use another account' }).click()
+    await expect(page.getByTestId('login-submit')).toBeVisible()
+    // The first account is signed out: the page still asks who signs in when it is loaded again.
+    await page.reload()
+    await submitSignIn(page, other)
+    await expect(page).toHaveURL(path)
   })
 }
 

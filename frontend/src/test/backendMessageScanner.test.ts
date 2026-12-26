@@ -159,13 +159,19 @@ describe('backend message source scanning', () => {
               return ${last};
             }
           }
+          final class Matching extends TypeSupport {
+            String problemWith(Request request) { return request.isEmpty() ? "Enter the pairs." : null; }
+          }
+          final class Listening extends TypeSupport {
+            String problemWith(Request request) { return null; }
+          }
         }`,
         },
       ])
         .extract()
         .map(({ parts }) => messageText(parts))
 
-    expect(messages('null')).toEqual(['A set needs material.', 'Enter the strokes.'])
+    expect(messages('null')).toEqual(['A set needs material.', 'Enter the strokes.', 'Enter the pairs.'])
     expect(messages('unknownSupplier.get()')).toEqual(['{}'])
   })
 
@@ -267,7 +273,8 @@ describe('backend message source scanning', () => {
       {
         path: 'Shared.java',
         source: `class Shared {
-          private static final List<String> HINTS = List.of("first hint", "second hint");
+          static final String PART = "second ";
+          private static final List<String> HINTS = List.of("first " + "hint", PART + "hint");
           static final String SHARED_MSG = "From shared constant.";
           static String fixedGetter() { return "From fixed getter."; }
           void shadow() {
@@ -318,13 +325,19 @@ describe('backend message source scanning', () => {
           void check(UploadPolicy policy) {
             throw new ResponseStatusException(PAYLOAD_TOO_LARGE, policy.tooLargeMessage());
           }
+          void checkAgain(UploadPolicy policy) {
+            refuse(CONFLICT, policy);
+          }
+          private void refuse(HttpStatus status, UploadPolicy policy) {
+            throw new ResponseStatusException(status, policy.tooLargeMessage());
+          }
           void unusedOther() {
             new OtherDto("Unrelated DTO message.");
           }
         }`,
       },
     ])
-    expect(statusTexts(extractor)).toEqual(['413 Image is too large.'])
+    expect(statusTexts(extractor)).toEqual(['413 Image is too large.', '409 Image is too large.'])
   })
 
   it('keeps quoted operators in a message instead of evaluating them as Java syntax', () => {
@@ -498,6 +511,13 @@ describe('backend message source scanning', () => {
           void check(String token, boolean comma) {
             throw new ResponseStatusException(BAD_REQUEST, explain(token));
             throw new ResponseStatusException(BAD_REQUEST, "Expected " + (comma ? "," : ";") + ".");
+            throw new ResponseStatusException(BAD_REQUEST, "Found " + nameOf(token) + ".");
+          }
+          private static String nameOf(String token) {
+            return switch (token) {
+              case "->" -> "an arrow";
+              default -> "a sign";
+            };
           }
           private static String explain(String token) {
             switch (token) {
@@ -518,6 +538,8 @@ describe('backend message source scanning', () => {
     expect(sortedTexts(extractor)).toEqual([
       'Expected ,.',
       'Expected ;.',
+      'Found a sign.',
+      'Found an arrow.',
       'Parenthesis is not allowed.',
       'Semicolon is not allowed.',
       'Token is not allowed.',
@@ -562,61 +584,6 @@ describe('backend message source scanning', () => {
     expect(extractor.files[0]?.constants.has('LOCAL_ONLY')).toBe(false)
     expect(extractor.files[0]?.fieldTypes.has('i')).toBe(false)
     expect(statusTexts(extractor)).toEqual(['400 Missing field in payload.'])
-  })
-
-  it('handles single-return null overrides, "->" switch literals, concatenated List.of entries, and parameterized status with record components', () => {
-    const extractor = new BackendMessageExtractor([
-      {
-        path: 'UploadPolicy.java',
-        source: `public record UploadPolicy(long maxBytes, String tooLargeMessage) {}`,
-      },
-      {
-        path: 'EdgeCases.java',
-        source: `class EdgeCases {
-          static final String PART = "second ";
-          private static final List<String> HINTS = List.of("first " + "hint", PART + "hint");
-          static final UploadPolicy IMAGE = new UploadPolicy(1024, "Image exceeds limit.");
-
-          abstract class Check {
-            abstract String problemWith(String value);
-            void run(String value) {
-              String issue = problemWith(value);
-              if (issue != null) throw new ResponseStatusException(BAD_REQUEST, issue);
-            }
-          }
-          final class NoOpCheck extends Check {
-            String problemWith(String value) { return null; }
-          }
-          final class TernaryCheck extends Check {
-            String problemWith(String value) { return value.isEmpty() ? "Value is required." : null; }
-          }
-
-          void handle(String token, UploadPolicy policy) {
-            throw new ResponseStatusException(BAD_REQUEST, arrowReason(token));
-            failPolicy(PAYLOAD_TOO_LARGE, policy);
-          }
-
-          private void failPolicy(HttpStatus status, UploadPolicy policy) {
-            throw new ResponseStatusException(status, policy.tooLargeMessage());
-          }
-
-          private static String arrowReason(String token) {
-            return switch (token) {
-              case "->" -> "Arrow token is not allowed.";
-              default -> "Other token is not allowed.";
-            };
-          }
-        }`,
-      },
-    ])
-
-    expect(extractor.stringList('EdgeCases', 'HINTS')).toEqual(['first hint', 'second hint'])
-    expect(statusTexts(extractor).sort()).toEqual([
-      '400 Arrow token is not allowed.',
-      '400 Other token is not allowed.',
-      '400 Value is required.',
-      '413 Image exceeds limit.',
-    ])
   })
 
   it('distinguishes mark operators from string/char literals, literal receivers, and qualified field or enum labels', () => {

@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
+import com.example.aichinese.service.ai.TencentPronunciationClient.Failure;
 
 /** Real, synthetic audio fixtures through the same executable used by the application, plus decoder guard tests. */
 class PracticeAudioDecoderTests {
@@ -39,10 +40,7 @@ class PracticeAudioDecoderTests {
     void acceptsFiveMinutesAndRejectsLongerAudioWithoutSilentlyTruncatingIt() throws Exception {
         var decoder = decoder();
         assertThat(decoder.pcm(silentRecording(300))).hasSize(300 * 16_000 * Short.BYTES);
-        PracticeUpload tooLong = silentRecording(301);
-        assertThatThrownBy(() -> decoder.pcm(tooLong))
-                .isInstanceOfSatisfying(PracticeAudioDecoder.DecodeException.class,
-                        error -> assertThat(error.failure()).isEqualTo(TencentPronunciationClient.Failure.AUDIO_TOO_LONG));
+        assertFails(decoder, silentRecording(301), Failure.AUDIO_TOO_LONG);
     }
 
     private PracticeUpload silentRecording(int seconds) throws Exception {
@@ -68,9 +66,7 @@ class PracticeAudioDecoderTests {
     @EnabledIfEnvironmentVariable(named = "AI_FFMPEG_PATH", matches = ".+")
     @Test
     void damagedAudioReturnsASpecificFailure() {
-        var upload = new PracticeUpload(new byte[] { 1, 2 }, "audio/webm");
-        assertThatThrownBy(() -> decoder().pcm(upload)).isInstanceOfSatisfying(PracticeAudioDecoder.DecodeException.class,
-                error -> assertThat(error.failure()).isEqualTo(TencentPronunciationClient.Failure.UNREADABLE_AUDIO));
+        assertFails(decoder(), new PracticeUpload(new byte[] { 1, 2 }, "audio/webm"), Failure.UNREADABLE_AUDIO);
     }
 
     @Test
@@ -83,14 +79,16 @@ class PracticeAudioDecoderTests {
                 new PracticeUpload(new byte[] { 1 }, null),
                 new PracticeUpload(new byte[] { 1 }, "application/pdf")
         }) {
-            assertThatThrownBy(() -> missingExecutableDecoder.pcm(invalid))
-                    .isInstanceOfSatisfying(PracticeAudioDecoder.DecodeException.class,
-                            error -> assertThat(error.failure()).isEqualTo(TencentPronunciationClient.Failure.UNREADABLE_AUDIO));
+            assertFails(missingExecutableDecoder, invalid, Failure.UNREADABLE_AUDIO);
         }
 
-        assertThatThrownBy(() -> missingExecutableDecoder.pcm(new PracticeUpload(new byte[] { 1, 2 }, "audio/webm")))
-                .isInstanceOfSatisfying(PracticeAudioDecoder.DecodeException.class,
-                        error -> assertThat(error.failure()).isEqualTo(TencentPronunciationClient.Failure.DECODER_UNAVAILABLE));
+        assertFails(missingExecutableDecoder, new PracticeUpload(new byte[] { 1, 2 }, "audio/webm"),
+                Failure.DECODER_UNAVAILABLE);
+    }
+
+    private static void assertFails(PracticeAudioDecoder decoder, PracticeUpload upload, Failure expected) {
+        assertThatThrownBy(() -> decoder.pcm(upload)).isInstanceOfSatisfying(PracticeAudioDecoder.DecodeException.class,
+                error -> assertThat(error.failure()).isEqualTo(expected));
     }
 
     private PracticeAudioDecoder decoder() {

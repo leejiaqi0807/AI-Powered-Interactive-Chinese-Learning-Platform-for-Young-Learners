@@ -114,7 +114,7 @@ public class SecurityConfig {
                             // Learner AI tools stay learner-only; the admins' AI quiz draft is under /api/v1/admin/ai/**.
                             .requestMatchers("/api/v1/ai/**").hasRole("STUDENT")
                             .requestMatchers("/api/v1/students/**").hasRole("STUDENT")
-                            .requestMatchers("/api/v1/users/me/support", "/api/v1/users/me/support/**").hasRole("STUDENT")
+                            .requestMatchers("/api/v1/users/me/support/**").hasRole("STUDENT")
                             .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                             // Everything else is open to every signed-in role: the session (/auth/me, /auth/logout),
                             // notifications and account management under /users/me (FRAUTH07-08).

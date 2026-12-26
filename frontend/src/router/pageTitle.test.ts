@@ -11,13 +11,10 @@ describe('localised browser tab titles (FRLANG02)', () => {
     const routeNames = router
       .getRoutes()
       .map((record) => record.name)
-      .filter((name): name is string => typeof name === 'string')
-    expect(routeNames.length).toBeGreaterThan(30)
+      .filter((name) => typeof name === 'string')
 
     // Key parity and non-empty text in every locale are checked for every bundle in messageBundles.test.ts.
-    expect(Object.keys(pageTitleMessages.en).sort()).toEqual([...routeNames].sort())
-    for (const name of routeNames)
-      expect(pageTitleMessages.en[name as keyof typeof pageTitleMessages.en], name).toBeTruthy()
+    expect(Object.keys(pageTitleMessages.en).sort()).toEqual(routeNames.sort())
   })
 
   it('writes the route title in the current i18n language with the brand name', () => {

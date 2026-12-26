@@ -99,7 +99,7 @@
         <HomeNextTile
           :has-published-lessons="home.hasPublishedLessons"
           :next="home.next"
-          :review="home.today.dailyReview ?? null"
+          :review="home.today.dailyReview"
           :has-plan="planRunning"
           :first-time="home.firstTime"
         />
@@ -184,6 +184,7 @@ import HomeSkeleton from '@/components/home/HomeSkeleton.vue'
 import HomeTimeline, { type TimelineItem } from '@/components/home/HomeTimeline.vue'
 import { goalTitle, planExpired, practiceSetTitle } from '@/components/plan/planFormat'
 import { REASON_ICONS } from '@/components/plan/planLabels'
+import { onDataChange } from '@/composables/dataChanges'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { canTalkWithXiaomei, usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
 import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
@@ -192,7 +193,6 @@ import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useResource } from '@/composables/useResource'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { revisionSessionInfo, practiceSetRoute } from '@/config/practiceActivities'
@@ -361,9 +361,10 @@ function optionalClassItem(optional: NonNullable<PlanSummary['optionalClass']>):
     meta: optional.bestAfterUnit
       ? t('studentHome.classBestAfter', { unit: optional.bestAfterUnit })
       : t('studentHome.classFromWeek', { week: optional.weekFrom }),
-    action: optional.classId
-      ? { label: t('studentHome.viewClass'), to: { name: 'student-class', params: { classId: optional.classId } } }
-      : { label: t('studentHome.findClass'), to: { name: 'student-classes-find' } },
+    action: {
+      label: t('studentHome.viewClass'),
+      to: { name: 'student-class', params: { classId: optional.classId } },
+    },
   }
 }
 
@@ -405,7 +406,7 @@ const todayItems = computed<TimelineItem[]>(() => {
         key: 'revision',
         title: t('studentHome.reviewItems', review.count),
         // S3.01: where the review is, what it takes and pays, as the Practice tab's Revision footer says it.
-        meta: t('studentHome.fixMeta', {
+        meta: t('studentHome.reviewItemsMeta', {
           minutes: review.minutes,
           reward: t('common.revisionReward', { xp: review.xp }),
         }),
@@ -504,7 +505,7 @@ async function sendAgain(): Promise<void> {
     if (!isUnmounted()) sending.value = false
   }
   await restoreFocusIfDropped(
-    () => (sendAgainButton.value?.isConnected ? sendAgainButton.value : document.getElementById('main-content')),
+    () => sendAgainButton.value ?? document.getElementById('main-content'),
     () => !isUnmounted(),
   )
 }

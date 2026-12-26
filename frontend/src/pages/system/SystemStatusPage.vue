@@ -108,8 +108,8 @@ import { systemApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
 import AppBrand from '@/components/layout/AppBrand.vue'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
 import { useRequestFailure } from '@/composables/useResource'
 import { systemMessages } from '@/plugins/systemMessages'
@@ -308,7 +308,7 @@ async function tryAgain(): Promise<void> {
   try {
     const health = await systemApi.health()
     if (started !== visit || session !== getAuthSessionVersion()) return
-    if (health?.status !== 'UP') {
+    if (health.status !== 'UP') {
       stillDown.value = true
     } else {
       // A page that was loaded during the outage could not restore its session then: it can now.

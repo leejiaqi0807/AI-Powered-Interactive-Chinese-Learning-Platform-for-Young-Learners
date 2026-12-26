@@ -76,6 +76,7 @@
         v-else-if="error"
         :title="t('classes.classLoadError')"
         :message="error"
+        :reason="errorReason"
         :back-to="catalogue"
         :back-label="t('common.exploreClasses')"
         @retry="reload"
@@ -111,7 +112,7 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const classId = computed(() => (route.name === 'class-detail' ? parseRecordId(route.params.classId) : null))
-const { data: detail, loading, error, reload } = useRecordById(classId, publicClassesApi.detail)
+const { data: detail, loading, error, errorReason, reload } = useRecordById(classId, publicClassesApi.detail)
 const isLearner = computed(() => auth.roles.includes('STUDENT'))
 const isAdmin = computed(() => !isLearner.value && auth.roles.includes('ADMIN'))
 const catalogue = computed(() => ({ name: 'classes', query: catalogueQuery(route.query) }))

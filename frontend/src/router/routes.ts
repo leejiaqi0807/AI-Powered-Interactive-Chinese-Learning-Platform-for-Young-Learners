@@ -1,8 +1,9 @@
 import type { RouteRecordRaw } from 'vue-router'
 
-import { PRACTICE_ACTIVITIES, PRACTICE_TYPES } from '@/config/practiceActivities'
+import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
 import type { UserRole } from '@/types/api'
 import { CLASS_ACTIVITY_TYPES } from '@/types/classes'
+import { PRACTICE_TYPES } from '@/types/learn'
 import { activitySlug } from '@/utils/classes'
 
 const DashboardLayout = () => import('@/layouts/DashboardLayout.vue')

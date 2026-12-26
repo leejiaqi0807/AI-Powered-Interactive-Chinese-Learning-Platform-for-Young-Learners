@@ -157,7 +157,7 @@
             class="input"
             maxlength="300"
             :aria-label="t('adminLearning.explanationFor', { number: index + 1 })"
-            :placeholder="option === rightOption ? t('adminLearning.whyRight') : t('adminLearning.wrongOptionHint')"
+            :placeholder="option === rightOption ? t('adminLearning.whyRight') : t('adminLearning.whyWrong')"
           />
           <button
             class="btn btn-ghost btn-icon btn-sm"
@@ -237,8 +237,11 @@ import { MAX_ANSWERS, MIN_ANSWERS, normalizeAnswerText, optionLabelProblem } fro
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { DIFFICULTY_KEYS, LEVEL_HSK, SKILL_KEYS } from '@/utils/learnLabels'
-import { LISTENING_TEXT_REQUIRED_MESSAGE, RIGHT_ANSWER_REQUIRED_MESSAGE } from '@/utils/serverMessageRows/learn'
-import { QUESTION_CHANGED_MESSAGE } from '@/utils/serverMessageRows/ops'
+import {
+  LISTENING_TEXT_REQUIRED_MESSAGE,
+  QUESTION_CHANGED_MESSAGE,
+  RIGHT_ANSWER_REQUIRED_MESSAGE,
+} from '@/utils/serverMessageRows/learn'
 import { localizeServerMessage } from '@/utils/serverMessages'
 import { holdsFields, versionedSave } from '@/utils/versionedSave'
 

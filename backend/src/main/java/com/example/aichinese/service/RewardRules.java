@@ -44,8 +44,8 @@ public final class RewardRules {
         return Math.max(0, totalXp) % XP_PER_LEVEL;
     }
 
-    public static boolean isDailyGoalOption(Integer xp) {
-        return xp != null && DAILY_GOAL_OPTIONS.contains(xp);
+    public static boolean isDailyGoalOption(int xp) {
+        return DAILY_GOAL_OPTIONS.contains(xp);
     }
 
     /**
@@ -83,8 +83,12 @@ public final class RewardRules {
 
     /** The UI uses 0 for “none completed” and 100 for “complete”, even in a large catalogue. */
     public static int progressPercent(long completed, long total) {
-        if (completed <= 0 || total <= 0) return 0;
-        if (completed >= total) return 100;
+        if (completed <= 0 || total <= 0) {
+            return 0;
+        }
+        if (completed >= total) {
+            return 100;
+        }
         return Math.clamp(accuracyPercent(completed, total), 1, 99);
     }
 

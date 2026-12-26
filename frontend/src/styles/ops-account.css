@@ -125,13 +125,6 @@
   gap: var(--space-4);
 }
 
-/* Hints: what the chosen mode does, the chips, then the rule of the learner's level. */
-.account-hints-intro {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-}
-
 .account-hints-loading {
   display: grid;
   gap: var(--space-2);
@@ -176,22 +169,10 @@
   gap: var(--space-3);
 }
 
-.account-password-actions .choice {
-  align-items: center;
-}
-
-.account-password-actions .choice input[type='checkbox'] {
-  margin-top: 0;
-}
-
 /* This device: the card title with the browser and system under it. */
 .account-device-copy {
   display: grid;
   gap: var(--space-1);
-}
-
-.account-device-copy p {
-  margin: 0;
 }
 
 .account-danger {

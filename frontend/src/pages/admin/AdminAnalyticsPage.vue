@@ -112,12 +112,14 @@
               </dd>
             </div>
             <div>
-              <dt>{{ t('adminInsights.needsSupport') }}</dt>
+              <dt>{{ t('adminInsights.lowQuizAverage') }}</dt>
               <dd>{{ formatNumber(data.learning.needsSupport) }}</dd>
             </div>
           </dl>
           <p class="admin-meta">{{ t('adminInsights.activeDefinition') }}</p>
-          <p class="admin-meta">{{ t('adminInsights.needsSupport') }} · {{ t('adminInsights.supportDefinition') }}</p>
+          <p class="admin-meta">
+            {{ t('adminInsights.lowQuizAverage') }} · {{ t('adminInsights.lowQuizAverageDefinition') }}
+          </p>
         </section>
 
         <section
@@ -240,7 +242,7 @@ async function loadPeriod(period: Period, { syncAddress = true } = {}): Promise<
   if (trigger) {
     void restoreFocusIfDropped(
       () => trigger,
-      () => !isUnmounted() && sequence === loadSequence && trigger.isConnected && !trigger.hasAttribute('disabled'),
+      () => !isUnmounted() && sequence === loadSequence,
     )
   }
 }
@@ -333,8 +335,8 @@ function buildCsv() {
     [t('adminInsights.activeStudents'), value.learning.activeStudents],
     [t('adminInsights.lessonsCompleted'), value.learning.lessonsCompleted],
     [t('adminInsights.quizAverage'), value.learning.quizAverage],
-    [t('adminInsights.needsSupport'), value.learning.needsSupport],
-    [t('adminInsights.supportDefinition')],
+    [t('adminInsights.lowQuizAverage'), value.learning.needsSupport],
+    [t('adminInsights.lowQuizAverageDefinition')],
     [],
     [t('adminInsights.csvDate'), t('adminInsights.registrationsChart')],
     ...value.registrations.map((day) => [day.date, day.count]),

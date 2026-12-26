@@ -101,12 +101,12 @@ export interface DailyReview {
 }
 
 export interface TodaySummary {
-  readonly dailyReview?: DailyReview | null
   readonly dailyGoalXp: number
   readonly todayXp: number
   readonly goalReached: boolean
   readonly week: readonly { readonly date: string; readonly goalReached: boolean }[]
   readonly mistakesWaiting: number
+  readonly dailyReview: DailyReview | null
 }
 
 export interface DailyGoal {
@@ -155,14 +155,14 @@ export interface PathCheckpoint {
   readonly passPercent: number
   readonly state: StopState
   /** While locked by an unfinished unit: its number. */
-  readonly unlockAfterUnit?: number | null
+  readonly unlockAfterUnit: number | null
 }
 
 export interface PathLevel {
-  readonly optionalReview?: boolean
   readonly level: number
   readonly hskLevel: number
   readonly locked: boolean
+  readonly optionalReview: boolean
   readonly units: readonly PathUnit[]
   readonly checkpoint: PathCheckpoint | null
 }
@@ -209,12 +209,12 @@ interface LessonReview {
 }
 
 export interface LessonResult {
-  readonly dailyReview?: LessonReview | null
   readonly kind: LessonKind
   readonly passed: boolean
   readonly passPercent: number | null
   readonly accuracy: number
   readonly nextLesson: { readonly title: string; readonly unlockedNow: boolean } | null
+  readonly dailyReview: LessonReview | null
   readonly xp: XpResult
 }
 
@@ -262,10 +262,9 @@ export interface RevisionAnswer extends QuestionAnswer {
 export interface RevisionResult {
   readonly cleared: number
   readonly left: number
-  /** Older saved operation receipts only contain the total. */
-  readonly learnLeft?: number | null
-  readonly practiceLeft?: number | null
-  readonly changed?: number
+  readonly learnLeft: number
+  readonly practiceLeft: number
+  readonly changed: number
   readonly xp: XpResult
 }
 
@@ -598,7 +597,7 @@ export interface LevelCheckStep {
   readonly answeredCount: number
   readonly maxQuestions: number
   /** Server-signed token binding the question, answers and marks to the learner. Absent for an unavailable check. */
-  readonly runToken?: string | null
+  readonly runToken: string | null
 }
 
 /** The placement a finished level check reports. */

@@ -9,10 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.util.UrlPathHelper;
-import org.springframework.web.util.WebUtils;
 
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -73,7 +70,7 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
                     FriendlyErrorMessageResolver.INVALID_REQUEST);
             return;
         }
-        long contentLength = requestBodyBytes(request);
+        long contentLength = request.getContentLengthLong();
         if (contentLength < 0) {
             ApiErrorResponseWriter.write(
                     objectMapper,
@@ -92,32 +89,6 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
             return;
         }
         filterChain.doFilter(request, response);
-    }
-
-    /**
-     * The declared Content-Length; -1 when the request declares none and has no parsed parts to count. MockMvc
-     * pre-populates a MultipartHttpServletRequest without a Content-Length header (wrapped by Spring Security before
-     * reaching this filter), so its parts are counted instead; real Tomcat requests arrive before DispatcherServlet
-     * parses parts and must declare Content-Length.
-     */
-    private static long requestBodyBytes(HttpServletRequest request) {
-        long contentLength = request.getContentLengthLong();
-        if (contentLength >= 0) {
-            return contentLength;
-        }
-        MultipartHttpServletRequest multipartRequest =
-                WebUtils.getNativeRequest(request, MultipartHttpServletRequest.class);
-        return multipartRequest == null ? -1 : preParsedBytes(multipartRequest);
-    }
-
-    private static long preParsedBytes(MultipartHttpServletRequest request) {
-        long total = 0L;
-        for (var files : request.getMultiFileMap().values()) {
-            for (MultipartFile file : files) {
-                total += Math.max(0L, file.getSize());
-            }
-        }
-        return total;
     }
 
     private Long maxFileBytesForUploadRoute(HttpServletRequest request) {

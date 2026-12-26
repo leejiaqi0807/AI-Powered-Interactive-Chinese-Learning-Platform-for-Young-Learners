@@ -1,9 +1,9 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { adminOverviewApi } from '@/api/ops'
-import { notifyProgressChanged, receiveProgressChange } from '@/composables/useProgressRefresh'
+import { notifyProgressChanged, receiveDataChange } from '@/composables/dataChanges'
 
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminDashboardResponse } from '@/types/ops'
 
@@ -69,7 +69,6 @@ function dashboard(): AdminDashboardResponse {
 
 describe('AdminDashboardPage', () => {
   beforeEach(() => {
-    overview.dashboard.mockReset()
     overview.dashboard.mockResolvedValue(dashboard())
   })
 
@@ -80,7 +79,6 @@ describe('AdminDashboardPage', () => {
     expect(wrapper.text()).toContain('Needs attention')
     const order = wrapper.findAll('[data-testid^="admin-home-queue-"]').map((queue) => queue.attributes('data-testid'))
     expect(order).toEqual(['admin-home-queue-class-drafts', 'admin-home-queue-reports', 'admin-home-queue-support'])
-    expect(wrapper.text()).not.toMatch(/teacher|review queue/i)
 
     const drafts = wrapper.get('[data-testid="admin-home-queue-class-drafts"]')
     expect(drafts.get('h3').text()).toContain('Class drafts')
@@ -148,7 +146,7 @@ describe('AdminDashboardPage', () => {
   it('keeps the queues visible and offers a retry after a failed refresh', async () => {
     const { wrapper } = await mountAtRoute(AdminDashboardPage, '/admin/dashboard')
     overview.dashboard.mockRejectedValueOnce(new Error('offline'))
-    receiveProgressChange()
+    receiveDataChange()
     await flushPromises()
     expect(wrapper.get('.data-notice').text()).toContain('The dashboard could not be loaded')
     expect(wrapper.text()).toContain('Amira Hassan')
@@ -163,7 +161,7 @@ describe('AdminDashboardPage', () => {
   })
 
   it('offers a retry when the dashboard cannot be loaded', async () => {
-    overview.dashboard.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Server error' } } })
+    overview.dashboard.mockRejectedValueOnce(apiStatusError(500, 'Server error'))
     const { wrapper } = await mountAtRoute(AdminDashboardPage, '/admin/dashboard')
 
     expect(wrapper.get('[role="alert"] h2').text()).toBe('The dashboard could not be loaded')

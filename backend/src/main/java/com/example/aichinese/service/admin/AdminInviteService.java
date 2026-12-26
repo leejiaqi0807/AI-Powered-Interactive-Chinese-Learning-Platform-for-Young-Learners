@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.EmailProperties;
-import com.example.aichinese.dto.admin.AdminInviteResponse;
 import com.example.aichinese.dto.admin.AdminInviteResponse.State;
+import com.example.aichinese.dto.admin.AdminInviteResponse;
 import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.LinkTokenResponse;
 import com.example.aichinese.entity.AdminInvite;
@@ -31,16 +31,15 @@ import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.AdminInviteRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
-import com.example.aichinese.service.AuthService;
+import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
 import com.example.aichinese.service.account.AccountGuards;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.LanguageCodes;
-import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
@@ -105,10 +104,9 @@ public class AdminInviteService {
      * SERIALIZABLE full-table shared locks on {@code users} and S-to-X lock-upgrade deadlocks.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminInviteResponse invite(SecurityUserDetails currentUser, String rawEmail, UUID operationId,
+    public AdminInviteResponse invite(SecurityUserDetails currentUser, String email, UUID operationId,
             Instant expectedSentAt) {
         User admin = currentAccount.lock(currentUser);
-        String email = TextUtils.normalizeEmail(rawEmail);
         return receipts.runWithReference(operationId, admin.getId(),
                 Arrays.asList("admin.invite", email, expectedSentAt), SentInvite.class,
                 () -> sendInvite(admin, email, expectedSentAt),
@@ -135,9 +133,7 @@ public class AdminInviteService {
             if (invite.getCancelledAt() != null) {
                 throw new ResponseStatusException(CONFLICT, INVITE_CHANGED);
             }
-            if (!invite.getExpiresAt().isAfter(LocalDateTime.now())) {
-                throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
-            }
+            requireUnexpired(invite);
         }
         invite.setEmail(email);
         String rawToken = SecureTokens.newHexToken();
@@ -162,11 +158,8 @@ public class AdminInviteService {
         if (invite.getCancelledAt() != null) {
             throw new ResponseStatusException(NOT_FOUND, INVITE_NOT_FOUND);
         }
-        LocalDateTime now = LocalDateTime.now();
-        if (!invite.getExpiresAt().isAfter(now)) {
-            throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
-        }
-        inviteRepository.markCancelled(invite.getId(), invite.getUpdatedAt(), now);
+        requireUnexpired(invite);
+        inviteRepository.markCancelled(invite.getId(), invite.getUpdatedAt(), LocalDateTime.now());
         auditLogService.record(admin, ACTION_INVITE_CANCELLED,
                 new AuditTarget(TARGET_TYPE, invite.getId(), invite.getEmail()), null,
                 "Admin cancelled the admin invite.");
@@ -196,9 +189,7 @@ public class AdminInviteService {
     public AdminInviteResponse restore(SecurityUserDetails currentUser, Long inviteId, Instant expectedSentAt) {
         User admin = currentAccount.lock(currentUser);
         AdminInvite invite = requireUnacceptedForUpdate(inviteId, expectedSentAt);
-        if (!invite.getExpiresAt().isAfter(LocalDateTime.now())) {
-            throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
-        }
+        requireUnexpired(invite);
         AccountGuards.requireUnregisteredEmail(userRepository, invite.getEmail());
         AdminInviteResponse response = new AdminInviteResponse(
                 invite.getId(), invite.getEmail(), invite.getUpdatedAt(), invite.getExpiresAt());
@@ -227,8 +218,14 @@ public class AdminInviteService {
 
     /** Cancel and Undo preserve updatedAt. Only a new sending changes it. Check under the invite row lock. */
     private static void requireSameLink(AdminInvite invite, Instant expectedSentAt) {
-        if (expectedSentAt != null && !invite.matchesUpdateTime(expectedSentAt)) {
+        if (!invite.isUnchangedSince(expectedSentAt)) {
             throw new ResponseStatusException(CONFLICT, INVITE_CHANGED);
+        }
+    }
+
+    private static void requireUnexpired(AdminInvite invite) {
+        if (!invite.getExpiresAt().isAfter(LocalDateTime.now())) {
+            throw new ResponseStatusException(CONFLICT, INVITE_EXPIRED);
         }
     }
 
@@ -265,11 +262,9 @@ public class AdminInviteService {
 
     /** The invite of a link that still works: not accepted, not cancelled and not expired. */
     private AdminInvite requireUsable(String rawToken) {
-        AdminInvite invite = inviteRepository.findByTokenHash(SecureTokens.sha256Hex(rawToken.strip()))
+        AdminInvite invite = inviteRepository.findByTokenHash(SecureTokens.sha256Hex(rawToken))
+                .filter(found -> found.getAcceptedAt() == null)
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, INVALID_INVITE));
-        if (invite.getAcceptedAt() != null) {
-            throw new ResponseStatusException(BAD_REQUEST, INVALID_INVITE);
-        }
         // Signing up with the invited address cancels the invite, and no new one can be sent to it. Say so first: "ask
         // for a new invite" would send the invitee in a circle.
         AccountGuards.requireUnregisteredEmail(userRepository, invite.getEmail());

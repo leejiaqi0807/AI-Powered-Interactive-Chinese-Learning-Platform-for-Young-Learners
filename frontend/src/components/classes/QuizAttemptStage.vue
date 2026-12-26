@@ -15,150 +15,143 @@
       </template>
     </DataNotice>
 
-    <template v-if="question">
-      <!-- Keyed with its answers, so the next question rises in instead of changing its words in place. -->
-      <div :key="`q-${question.id}`" class="class-quiz-question">
-        <p class="page-eyebrow" data-testid="quiz-position">
-          {{ t('classPlayer.quiz.position', { number: index + 1, total: session.questions.length }) }}
+    <!-- Keyed with its answers, so the next question rises in instead of changing its words in place. -->
+    <div :key="`q-${question.id}`" class="class-quiz-question">
+      <p class="page-eyebrow" data-testid="quiz-position">
+        {{ t('classPlayer.quiz.position', { number: index + 1, total: session.questions.length }) }}
+      </p>
+      <h2 ref="questionHeading" class="focus-title" tabindex="-1"><CjkText :text="questionParts.title" /></h2>
+      <div v-if="questionParts.aside || instruction || question.audioUrl" class="class-player-row">
+        <p v-if="questionParts.aside || instruction" class="class-focus-sub">
+          <template v-if="questionParts.aside"><CjkText :text="questionParts.aside" />&nbsp;</template>
+          {{ instruction }}
         </p>
-        <h2 ref="questionHeading" class="focus-title" tabindex="-1"><CjkText :text="questionParts.title" /></h2>
-        <div v-if="questionParts.aside || instruction || question.audioUrl" class="class-player-row">
-          <p v-if="questionParts.aside || instruction" class="class-focus-sub">
-            <template v-if="questionParts.aside"><CjkText :text="questionParts.aside" />&nbsp;</template>
-            {{ instruction }}
-          </p>
-          <button
-            v-if="question.audioUrl"
-            type="button"
-            class="btn btn-secondary btn-sm"
-            @click="playAudio(question.audioUrl)"
-          >
-            <IconGlyph name="audio" :size="16" />{{ t('classPlayer.quiz.playAudio') }}
-          </button>
-        </div>
-      </div>
-
-      <DataNotice v-if="failedUrl" :error="t('classPlayer.quiz.audioError')" />
-      <img
-        v-if="question.imageUrl && !pictureFailed"
-        :key="question.id"
-        ref="questionPicture"
-        class="class-quiz-image"
-        :src="question.imageUrl"
-        :alt="t('classPlayer.quiz.imageAlt')"
-        @error="onPictureError"
-      />
-      <DataNotice
-        v-else-if="question.imageUrl && pictureFailed"
-        :error="t('classPlayer.quiz.imageError')"
-        @retry="retryPicture"
-      />
-
-      <div v-if="isTypedQuestion(question.type)" :key="`a-${question.id}`" class="field class-quiz-typed">
-        <label class="field-label" :for="`answer-${question.id}`">{{ t('classPlayer.quiz.answerLabel') }}</label>
-        <input
-          :id="`answer-${question.id}`"
-          v-model="currentTypedAnswer"
-          class="input cjk-text"
-          maxlength="1000"
-          autocomplete="off"
-          :disabled="locked"
-          @compositionstart="offer.poke()"
-          @compositionupdate="offer.poke()"
-          @blur="saveTyped(question.id)"
-          @keydown.enter="onTypedEnter"
-        />
-      </div>
-      <div
-        v-else
-        :key="`o-${question.id}`"
-        class="class-quiz-options"
-        role="radiogroup"
-        :aria-label="question.text"
-        @keydown="onOptionGroupKeydown"
-      >
         <button
-          v-for="(option, optionIndex) in optionDisplay"
-          :key="option.id"
+          v-if="question.audioUrl"
           type="button"
-          role="radio"
-          class="option-row"
-          :aria-checked="chosen[question.id] === option.id"
-          :aria-disabled="savingOption || undefined"
-          :tabindex="optionIndex === tabStop ? 0 : -1"
-          :data-testid="`quiz-option-${option.id}`"
-          :disabled="locked"
-          @click="choose(question.id, option.id)"
+          class="btn btn-secondary btn-sm"
+          @click="playAudio(question.audioUrl)"
         >
-          <span class="option-keycap" aria-hidden="true">{{ optionIndex + 1 }}</span>
-          <span class="class-quiz-option-copy">
-            <span class="class-quiz-option-text"><CjkText :text="option.main" /></span>
-            <span v-if="option.sub" class="type-caption">{{ option.sub }}</span>
-          </span>
+          <IconGlyph name="audio" :size="16" />{{ t('classPlayer.quiz.playAudio') }}
         </button>
       </div>
+    </div>
 
-      <FocusFooter>
-        <template #start>
-          <button
-            type="button"
-            class="btn btn-secondary btn-lg"
-            :disabled="index === 0 || busy"
-            @click="goTo(index - 1)"
-          >
-            {{ t('classPlayer.quiz.previous') }}
-          </button>
-        </template>
-        <!-- A submit that failed says so here, beside the button that tries again (S11.26). -->
-        <template v-if="submitError && !submitConflict" #default>
-          <span class="focus-footer-error" role="alert" data-testid="quiz-submit-error">{{ submitError }}</span>
-        </template>
-        <template v-else-if="question.hasHint && (offer.offered.value || hints[question.id])" #middle>
-          <HintPanel
-            variant="class"
-            :hint-key="question.id"
-            :offered="offer.offered.value"
-            :text="hints[question.id] ?? null"
-            :loading="hintLoadingIds.has(question.id)"
-            :error="hintError"
-            :footnote="t('classPlayer.hint.changeInAccount')"
-            :report-context="hintContext"
-            :reported="reportedHintIds.has(question.id)"
-            :own-toast="false"
-            @show="showHint(question.id)"
-            @reported="onHintReported(question.id)"
-          />
-        </template>
-        <template v-else-if="isLast && remaining === 0" #default>
-          <span role="status">{{ t('classPlayer.quiz.allAnswered') }}</span>
-        </template>
-        <template #end>
-          <!-- Each question is answered before the next one: Next waits for the answer (and its save). -->
-          <button
-            v-if="!isLast"
-            type="button"
-            class="btn btn-primary btn-lg"
-            :disabled="!canGoOn"
-            data-testid="quiz-next"
-            @click="goTo(index + 1)"
-          >
-            {{ t('classPlayer.quiz.next') }}
-          </button>
-          <button
-            v-else
-            ref="submitButton"
-            type="button"
-            class="btn btn-primary btn-lg"
-            :disabled="remaining > 0 || busy"
-            :aria-busy="submitting"
-            data-testid="quiz-submit"
-            @click="submit"
-          >
-            {{ t('classPlayer.quiz.submit') }}
-          </button>
-        </template>
-      </FocusFooter>
-    </template>
+    <DataNotice v-if="failedUrl" :error="t('classPlayer.quiz.audioError')" />
+    <img
+      v-if="question.imageUrl && !pictureFailed"
+      :key="question.id"
+      ref="questionPicture"
+      class="class-quiz-image"
+      :src="question.imageUrl"
+      :alt="t('classPlayer.quiz.imageAlt')"
+      @error="onPictureError"
+    />
+    <DataNotice
+      v-else-if="question.imageUrl && pictureFailed"
+      :error="t('classPlayer.quiz.imageError')"
+      @retry="retryPicture"
+    />
+
+    <div v-if="isTypedQuestion(question.type)" :key="`a-${question.id}`" class="field class-quiz-typed">
+      <label class="field-label" :for="`answer-${question.id}`">{{ t('classPlayer.quiz.answerLabel') }}</label>
+      <input
+        :id="`answer-${question.id}`"
+        v-model="currentTypedAnswer"
+        class="input cjk-text"
+        maxlength="1000"
+        autocomplete="off"
+        :disabled="locked"
+        @compositionstart="offer.poke()"
+        @compositionupdate="offer.poke()"
+        @blur="onTypedBlur"
+        @keydown.enter="onTypedEnter"
+      />
+    </div>
+    <div
+      v-else
+      :key="`o-${question.id}`"
+      class="class-quiz-options"
+      role="radiogroup"
+      :aria-label="question.text"
+      @keydown="onOptionGroupKeydown"
+    >
+      <button
+        v-for="(option, optionIndex) in optionDisplay"
+        :key="option.id"
+        type="button"
+        role="radio"
+        class="option-row"
+        :aria-checked="chosen[question.id] === option.id"
+        :aria-disabled="savingOption || undefined"
+        :tabindex="optionIndex === tabStop ? 0 : -1"
+        :data-testid="`quiz-option-${option.id}`"
+        :disabled="locked"
+        @click="choose(question.id, option.id)"
+      >
+        <span class="option-keycap" aria-hidden="true">{{ optionIndex + 1 }}</span>
+        <span class="class-quiz-option-copy">
+          <span class="class-quiz-option-text"><CjkText :text="option.main" /></span>
+          <span v-if="option.sub" class="type-caption">{{ option.sub }}</span>
+        </span>
+      </button>
+    </div>
+
+    <FocusFooter>
+      <template #start>
+        <button type="button" class="btn btn-secondary btn-lg" :disabled="index === 0 || busy" @click="goTo(index - 1)">
+          {{ t('classPlayer.quiz.previous') }}
+        </button>
+      </template>
+      <!-- A submit that failed says so here, beside the button that tries again (S11.26). -->
+      <template v-if="submitError && !submitConflict" #default>
+        <span class="focus-footer-error" role="alert" data-testid="quiz-submit-error">{{ submitError }}</span>
+      </template>
+      <template v-else-if="question.hasHint && (offer.offered.value || hints[question.id])" #middle>
+        <HintPanel
+          variant="class"
+          :hint-key="question.id"
+          :offered="offer.offered.value"
+          :text="hints[question.id] ?? null"
+          :loading="hintLoadingIds.has(question.id)"
+          :error="hintError"
+          :footnote="t('classPlayer.hint.changeInAccount')"
+          :report-context="hintContext"
+          :reported="reportedHintIds.has(question.id)"
+          :own-toast="false"
+          @show="showHint(question.id)"
+          @reported="onHintReported(question.id)"
+        />
+      </template>
+      <template v-else-if="isLast && remaining === 0" #default>
+        <span role="status">{{ t('classPlayer.quiz.allAnswered') }}</span>
+      </template>
+      <template #end>
+        <!-- Each question is answered before the next one: Next waits for the answer (and its save). -->
+        <button
+          v-if="!isLast"
+          type="button"
+          class="btn btn-primary btn-lg"
+          :disabled="!canGoOn"
+          data-testid="quiz-next"
+          @click="goTo(index + 1)"
+        >
+          {{ t('classPlayer.quiz.next') }}
+        </button>
+        <button
+          v-else
+          ref="submitButton"
+          type="button"
+          class="btn btn-primary btn-lg"
+          :disabled="remaining > 0 || busy"
+          :aria-busy="submitting"
+          data-testid="quiz-submit"
+          @click="submit"
+        >
+          {{ t('classPlayer.quiz.submit') }}
+        </button>
+      </template>
+    </FocusFooter>
   </div>
 </template>
 
@@ -173,10 +166,10 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import HintPanel from '@/components/learning/HintPanel.vue'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
@@ -232,7 +225,8 @@ const submitConflict = computed(() => attemptOutdated(submitStatus.value))
 const { session: account, isStale } = useStaleGuard().captureSession()
 const ownsAttempt = () => !isStale()
 
-const question = computed(() => props.session.questions[index.value] ?? null)
+// The page opens only a quiz with questions, and the index stays within them.
+const question = computed(() => props.session.questions[index.value]!)
 const isLast = computed(() => index.value >= props.session.questions.length - 1)
 const questionHeading = ref<HTMLHeadingElement | null>(null)
 const questionPicture = ref<HTMLImageElement | null>(null)
@@ -322,41 +316,39 @@ window.addEventListener('beforeunload', warnBeforeUnload)
 defineExpose({ pause, hasUnsaved, pausing, focusQuestion })
 
 const currentTypedAnswer = computed({
-  get: () => (question.value ? (typed.value[question.value.id] ?? '') : ''),
-  set: (value: string) => {
-    if (question.value) typeAnswer(question.value.id, value)
-  },
+  get: () => typed.value[question.value.id] ?? '',
+  set: (value: string) => typeAnswer(question.value.id, value),
 })
+
+/** Chromium also blurs a focused field while removing it, when the next question is already the current one. */
+function onTypedBlur(): void {
+  if (isTypedQuestion(question.value.type)) void saveTyped(question.value.id)
+}
 
 watch(
   answeredCount,
-  (answered) => {
-    emit('progress', ratioPercent(answered, props.session.questions.length))
+  (count) => {
+    emit('progress', ratioPercent(count, props.session.questions.length))
   },
   { immediate: true },
 )
 
-const canGoOn = computed(() => {
-  const current = question.value
-  if (!current || busy.value) return false
-  return isAnswered(current.id)
-})
+const answered = computed(() => isAnswered(question.value.id))
+const canGoOn = computed(() => answered.value && !busy.value)
 
 const questionParts = computed(() => {
-  const text = question.value?.text ?? ''
+  const { text } = question.value
   const match = /^(.+?)\s*\(([^()]+)\)$/.exec(text)
   return match ? { title: match[1]!, aside: match[2]! } : { title: text, aside: '' }
 })
 
 const instruction = computed(() => {
-  const current = question.value
-  if (!current) return ''
-  if (isTypedQuestion(current.type)) return t('classPlayer.quiz.typeAnswer')
+  if (isTypedQuestion(question.value.type)) return t('classPlayer.quiz.typeAnswer')
   return SAYS_WHAT_TO_DO.test(questionParts.value.title) ? '' : t('classPlayer.quiz.chooseBest')
 })
 
 const optionDisplay = computed(() =>
-  (question.value?.options ?? []).map(({ id, text }) => {
+  question.value.options.map(({ id, text }) => {
     const [main = '', ...rest] = text.split('\n')
     return { id, main, sub: rest.join(' ') }
   }),
@@ -364,14 +356,14 @@ const optionDisplay = computed(() =>
 
 const offer = useHintOffer({
   settings: props.session.questions.some((item) => item.hasHint) ? useHintSettings().settings : ref(null),
-  itemKey: computed(() => question.value?.id ?? null),
+  itemKey: computed(() => question.value.id),
   open: computed(() => {
-    const current = question.value
-    return Boolean(current?.hasHint && !isAnswered(current.id) && !hints.value[current.id] && !submitting.value)
+    const { id, hasHint } = question.value
+    return hasHint && !answered.value && !hints.value[id] && !submitting.value
   }),
 })
 
-const hintContext = computed(() => `${props.session.quiz.lessonTitle} · ${question.value?.text ?? ''}`)
+const hintContext = computed(() => `${props.session.quiz.lessonTitle} · ${question.value.text}`)
 
 function stopTimersAndAudio(): void {
   stopTypingTimer()
@@ -389,15 +381,9 @@ watch(
   { flush: 'sync' },
 )
 
-watch(
-  () => {
-    const current = question.value
-    return current ? isAnswered(current.id) : false
-  },
-  (answered) => {
-    if (answered) hintFailure.value = null
-  },
-)
+watch(answered, (done) => {
+  if (done) hintFailure.value = null
+})
 
 async function goTo(next: number): Promise<void> {
   if (busy.value || (next > index.value && !canGoOn.value)) return
@@ -406,7 +392,7 @@ async function goTo(next: number): Promise<void> {
   openedFrom = document.activeElement
   navigating.value = true
   try {
-    if (current && isTypedQuestion(current.type) && !(await saveTyped(current.id)).ok) {
+    if (isTypedQuestion(current.type) && !(await saveTyped(current.id)).ok) {
       if (hadFocus && ownsAttempt()) {
         void restoreFocusIfDropped(() => document.getElementById(`answer-${current.id}`), ownsAttempt)
       }
@@ -414,7 +400,7 @@ async function goTo(next: number): Promise<void> {
     }
     if (isStale()) return
     stopAudio()
-    index.value = Math.min(Math.max(0, next), props.session.questions.length - 1)
+    index.value = next
     emit('failure', null)
     hintFailure.value = null
     submitFailure.value = null
@@ -434,7 +420,7 @@ async function showHint(questionId: number): Promise<void> {
   } catch (reason) {
     if (isStale() || props.leaving) return
     if (attemptOver(reason)) emit('failure', { reason })
-    else if (question.value?.id === questionId && !isAnswered(questionId)) {
+    else if (question.value.id === questionId && !isAnswered(questionId)) {
       hintFailure.value = { reason, fallback: () => t('classPlayer.hint.error') }
     }
   } finally {
@@ -497,11 +483,10 @@ function goOn(): void {
 }
 
 const tabStop = computed(() => {
-  const current = question.value
-  if (!current) return 0
+  const { id, options } = question.value
   return Math.max(
     0,
-    current.options.findIndex((option) => option.id === chosen.value[current.id]),
+    options.findIndex((option) => option.id === chosen.value[id]),
   )
 })
 
@@ -512,24 +497,22 @@ function onTypedEnter(event: KeyboardEvent): void {
 }
 
 function onOptionGroupKeydown(event: KeyboardEvent): void {
-  const current = question.value
-  if (!current || props.leaveOpen || busy.value || !isPlainKey(event)) return
+  if (props.leaveOpen || busy.value || !isPlainKey(event)) return
   const step = ARROW_STEPS.get(event.key)
-  const group = event.currentTarget
-  if (!step || !current.options.length || !(group instanceof HTMLElement)) return
+  if (!step) return
   event.preventDefault()
+  const { id, options } = question.value
+  const group = event.currentTarget as HTMLElement
   const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('button[role="radio"]'))
-  const activeIndex = buttons.findIndex((button) => button === document.activeElement)
-  const baseIndex = activeIndex >= 0 ? activeIndex : tabStop.value
-  const nextIndex = (baseIndex + step + current.options.length) % current.options.length
-  const nextOption = current.options[nextIndex]
-  buttons[nextIndex]?.focus()
-  if (nextOption) void choose(current.id, nextOption.id)
+  const focused = buttons.findIndex((button) => button === document.activeElement)
+  const next = ((focused < 0 ? tabStop.value : focused) + step + options.length) % options.length
+  buttons[next]!.focus()
+  void choose(id, options[next]!.id)
 }
 
 useQuestionShortcuts((action, event) => {
   const current = question.value
-  if (!current || props.leaveOpen) return
+  if (props.leaveOpen) return
   if (typeof action === 'number' && !isTypedQuestion(current.type)) {
     const option = current.options[action]
     if (!option) return

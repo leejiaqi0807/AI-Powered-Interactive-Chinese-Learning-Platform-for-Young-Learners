@@ -85,8 +85,8 @@ const { t } = useLocalMessages({ adminUsers: adminUsersMessages })
 
 const inviteEmail = ref('')
 const inviteField = ref<HTMLInputElement | null>(null)
-/** What is wrong with the address as typed: shown under the field, and Send invite waits until it is fixed. */
 const normalizedEmail = computed(() => normalizeEmail(inviteEmail.value))
+/** What is wrong with the address as typed: shown under the field, and Send invite waits until it is fixed. */
 const { error: inviteError, validate: validateInvite } = useFieldCheck(normalizedEmail, (email) => {
   if (!email) return t('adminUsers.inviteEmailMissing')
   return isValidEmail(email) ? null : t('adminUsers.inviteEmailInvalid', { example: EMAIL_EXAMPLE })

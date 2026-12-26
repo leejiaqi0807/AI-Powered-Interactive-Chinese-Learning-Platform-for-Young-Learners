@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { LevelCheckQuestionDetail, LevelCheckStep } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { useLocalSpeech } from './localSpeech'
+import { skipUntil } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -11,6 +12,7 @@ import {
   expect,
   expectFocusMode,
   expectLeaveStep,
+  failedWith,
   registerStudent,
   requireFixture,
   resultOf,
@@ -97,9 +99,14 @@ async function skipToBeginnerResult(page: Page, next: Locator): Promise<void> {
   await next.click()
 }
 
-async function buildSetupDraft(tab: Page, reason: 'TRAVEL' | 'STUDY'): Promise<void> {
+/** Answers every step, naming her own level, up to the road map of a plan that still waits for "Start my path". */
+async function buildSetupDraft(
+  tab: Page,
+  reason: 'TRAVEL' | 'STUDY',
+  level: 'NEW' | 'ELEMENTARY' | 'INTERMEDIATE' = 'NEW',
+): Promise<void> {
   const next = await reachLevelPicker(tab, reason)
-  await tab.locator('[data-value="NEW"]').click()
+  await tab.locator(`[data-value="${level}"]`).click()
   await next.click()
   await next.click()
   await expect(tab.getByTestId('plan-result')).toBeVisible()
@@ -114,7 +121,6 @@ test('replacing a setup draft in another tab preserves the new draft until its o
 }) => {
   expectedConsoleErrors.push(CONFLICT)
   await registerStudent(page, 'Plan Revision Learner', 'plan-revision')
-  await expect(page).toHaveURL(/\/student\/setup$/)
 
   const welcome = await context.newPage()
   await welcome.goto('/student/setup')
@@ -168,9 +174,8 @@ for (const action of ['confirm', 'skip'] as const) {
 }
 
 test('a new learner signs up, builds her plan towards a goal date and starts her path', async ({ page }) => {
-  const email = await registerStudent(page, 'Nadia Rahman', 'setup')
+  const { email } = await registerStudent(page, 'Nadia Rahman', 'setup')
 
-  await expect(page).toHaveURL(/\/student\/setup$/)
   await expectFocusMode(page)
   await expect(page.getByRole('heading', { name: 'Let’s build your Mandarin plan', level: 2 })).toBeVisible()
   await page.getByRole('button', { name: 'Let’s start' }).click()
@@ -304,7 +309,6 @@ test('a new learner signs up, builds her plan towards a goal date and starts her
 test('a learner who picks No date gets a plan that follows her daily time', async ({ page }) => {
   await registerStudent(page, 'Siti Aminah', 'nodate')
 
-  await expect(page).toHaveURL(/\/student\/setup$/)
   await page.getByRole('button', { name: 'Let’s start' }).click()
   const next = continueButton(page)
   await answerWhyAndGoal(page, /^Work and career/, ['Greet customers'])
@@ -379,7 +383,7 @@ test('an admin editing the current question lets the learner restart without sco
   }
   const revised = await changePrompt(original.prompt + ' (revised)', original.revision)
   try {
-    expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+    expectedConsoleErrors.push(failedWith(400))
     const rejected = page.waitForResponse((response) => response.url().endsWith('/students/level-check/next'))
     await page.getByTestId('skip').click()
     expect((await rejected).status()).toBe(400)
@@ -499,48 +503,62 @@ for (const [choice, label, firstUnit, optionalReviews] of [
     await expect(page.locator('.plan-stat-value').first()).toContainText(label)
     await expect(page.getByTestId('plan-stats')).toContainText('Self-selected level')
     expect(checks).toHaveLength(0)
-
-    if (choice === 'ELEMENTARY' || choice === 'INTERMEDIATE') {
-      await page.getByRole('link', { name: 'Take level check' }).click()
-      const skipCheck = page.getByRole('button', { name: 'Skip level check', exact: true })
-      await expect(skipCheck).toHaveText('Skip level check')
-      if (choice === 'ELEMENTARY') {
-        await skipCheck.click()
-        const dialog = await expectLeaveStep(page, 'Leave the level check?', 'Leave')
-        await dialog.getByRole('button', { name: 'Leave', exact: true }).click()
-        await expect(page.getByTestId('plan-stats')).toContainText('Self-selected level')
-        await expect(page.locator('.plan-stat-value').first()).toContainText(label)
-        await page.getByRole('link', { name: 'Take level check' }).click()
-      }
-      const review = page.getByTestId('placement-result')
-      const unknown = page.getByTestId('skip')
-      for (let asked = 0; ; asked++) {
-        await expect(unknown.or(review)).toBeVisible()
-        if (await review.isVisible()) break
-        expect(asked).toBeLessThan(8)
-        await unknown.click()
-        await page.getByTestId('continue').click()
-      }
-      await expect(review).toContainText('Pre-HSK')
-      if (choice === 'ELEMENTARY') {
-        await page.getByTestId('keep-level').click()
-        await expect(page.getByTestId('plan-stats')).toContainText(label)
-        await page.goto('/student/learn')
-        await expect(page.locator('.learn-path-header')).toContainText(firstUnit)
-      } else {
-        const learn = await page.context().newPage()
-        await learn.goto('/student/learn')
-        await expect(learn.locator('.learn-path-header')).toContainText(firstUnit)
-        await page.getByTestId('apply-placement').click()
-        await page.getByTestId('back-to-plan').click()
-        await expect(page.getByTestId('plan-stats')).toContainText('Pre-HSK')
-        await expect(page.getByTestId('plan-stats')).not.toContainText('Self-selected level')
-        await expect(learn.locator('.learn-path-header')).toContainText('Pinyin and tones')
-        await expect(learn.getByTestId('optional-review')).toHaveCount(0)
-      }
-    }
   })
 }
+
+test('a learner who leaves the level check, or turns its lower result down, keeps the level she chose', async ({
+  page,
+}) => {
+  await registerStudent(page, 'Amina Lee', 'keep-level')
+  await buildSetupDraft(page, 'TRAVEL', 'ELEMENTARY')
+  await startMyPath(page)
+  await page.goto('/student/progress/plan')
+  const takeCheck = page.getByRole('link', { name: 'Take level check' })
+  await takeCheck.click()
+  const skipCheck = page.getByRole('button', { name: 'Skip level check', exact: true })
+  await expect(skipCheck).toHaveText('Skip level check')
+  await skipCheck.click()
+  const dialog = await expectLeaveStep(page, 'Leave the level check?', 'Leave')
+  await dialog.getByRole('button', { name: 'Leave', exact: true }).click()
+  const stats = page.getByTestId('plan-stats')
+  await expect(stats).toContainText('Self-selected level')
+  await expect(page.locator('.plan-stat-value').first()).toContainText('HSK 3')
+
+  await takeCheck.click()
+  const result = page.getByTestId('placement-result')
+  await skipUntil(page, result)
+  await expect(result).toContainText('Pre-HSK')
+  await page.getByTestId('keep-level').click()
+  await expect(stats).toContainText('HSK 3')
+  await page.goto('/student/learn')
+  await expect(page.locator('.learn-path-header')).toContainText('Getting around town')
+})
+
+test('a lower level check result that the learner applies moves her path back, also in a tab that shows it', async ({
+  page,
+  context,
+}) => {
+  await registerStudent(page, 'Amina Lee', 'lower-level')
+  await buildSetupDraft(page, 'TRAVEL', 'INTERMEDIATE')
+  await startMyPath(page)
+  await page.goto('/student/progress/plan')
+  await page.getByRole('link', { name: 'Take level check' }).click()
+  const result = page.getByTestId('placement-result')
+  await skipUntil(page, result)
+  await expect(result).toContainText('Pre-HSK')
+
+  const learn = await context.newPage()
+  await learn.goto('/student/learn')
+  const path = learn.locator('.learn-path-header')
+  await expect(path).toContainText('Planning a team project')
+  await page.getByTestId('apply-placement').click()
+  await page.getByTestId('back-to-plan').click()
+  const stats = page.getByTestId('plan-stats')
+  await expect(stats).toContainText('Pre-HSK')
+  await expect(stats).not.toContainText('Self-selected level')
+  await expect(path).toContainText('Pinyin and tones')
+  await expect(learn.getByTestId('optional-review')).toHaveCount(0)
+})
 
 test('a new learner can still leave setup when the choices fail to load', async ({ page, expectedConsoleErrors }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
@@ -581,14 +599,7 @@ test('skipping midway leaves the standard path available and a later plan keeps 
   await home.getByRole('link', { name: 'Start Unit 1' }).click()
   await expect(page.getByRole('heading', { name: 'The four tones · 声调', level: 1 })).toBeAttached()
   const say = page.getByTestId('say-done')
-  const skipQuestion = page.getByTestId('skip')
-  for (let count = 0; ; count++) {
-    await expect(skipQuestion.or(say)).toBeVisible()
-    if (await say.isVisible()) break
-    expect(count).toBeLessThan(10)
-    await skipQuestion.click()
-    await page.getByTestId('continue').click()
-  }
+  await skipUntil(page, say)
   await say.click()
   await expect(page.getByTestId('lesson-continue')).toBeVisible()
   await page.locator('a[href="/student/practice/revision"]').click()
@@ -612,9 +623,8 @@ test('skipping midway leaves the standard path available and a later plan keeps 
 })
 
 test('a new learner can set the plan up later and gets Home without a plan', async ({ page }) => {
-  const email = await registerStudent(page, 'Farid Ismail', 'later')
+  const { email } = await registerStudent(page, 'Farid Ismail', 'later')
 
-  await expect(page).toHaveURL(/\/student\/setup$/)
   await page.getByRole('button', { name: 'Set up later' }).click()
   let dialog = await expectLeaveStep(page, 'Set up your plan later?', 'Set up later')
   await expect(dialog).toContainText('You can build it any time from Home.')
@@ -673,7 +683,7 @@ test('a rejected placement can restart from plan creation and a higher reassessm
   page,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+  expectedConsoleErrors.push(failedWith(400))
   // A skipped listening question counts as an answer only if this browser could have played it.
   await useLocalSpeech(page)
   await registerStudent(page, 'Recheck Learner', 'recheck-learner')

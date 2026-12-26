@@ -71,7 +71,7 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
         List<LearnQuestion> questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId());
         LessonPlayResponse run = learnPathService.lesson(principal, lesson.getId());
         Function<LearnQuestion, HintDto.QuestionRequest> request = question ->
-                new HintDto.QuestionRequest(question.getId(), run.runStartedAt(), run.runSignature());
+                new HintDto.QuestionRequest(question.getId(), run.runStartedAt(), run.runSignature(), null);
 
         race(() -> learnPathService.hint(principal, lesson.getId(), request.apply(questions.get(0))),
                 () -> learnPathService.hint(principal, lesson.getId(), request.apply(questions.get(1))));
@@ -84,12 +84,12 @@ class HintLimitConcurrencyTests extends ApiIntegrationTest {
         LearnLesson lesson = learnLesson("The four tones · 声调");
         var questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId());
         for (LearnQuestion question : questions.subList(0, 2)) {
-            learnPathService.check(principal, lesson.getId(), new QuestionAnswerRequest(question.getId(), "wrong"), null);
+            learnPathService.check(principal, lesson.getId(), new QuestionAnswerRequest(question.getId(), "wrong", null, false), null);
         }
         var run = mistakeService.review(principal, null, null);
         Long first = run.questions().getFirst().id();
         Long second = run.questions().getLast().id();
-        var answer = new QuestionAnswerRequest(first, questions.getFirst().getAnswer(), 1);
+        var answer = new QuestionAnswerRequest(first, questions.getFirst().getAnswer(), 1, false);
         var finish = new MistakeReviewCompleteRequest(List.of(answer));
         var hint = new HintDto.QuestionRequest(first, run.runStartedAt(), run.runSignature(), 1);
 

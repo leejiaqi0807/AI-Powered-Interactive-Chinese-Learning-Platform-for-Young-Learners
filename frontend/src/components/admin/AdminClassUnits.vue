@@ -74,9 +74,10 @@
               <div class="row-list-actions">
                 <button
                   v-if="editable && lessonIndex > 0"
+                  :id="`${baseId}-move-${lesson.id}`"
                   type="button"
                   class="btn btn-ghost btn-icon btn-sm"
-                  :title="t('adminClasses.units.moveEarlier')"
+                  :title="t('adminClasses.units.moveEarlierLabel', { title: lesson.title })"
                   :aria-label="t('adminClasses.units.moveEarlierLabel', { title: lesson.title })"
                   :disabled="writePending"
                   :data-testid="`move-earlier-${lesson.id}`"
@@ -90,6 +91,7 @@
                 />
                 <RouterLink
                   v-if="editable"
+                  :id="`${baseId}-edit-${lesson.id}`"
                   class="btn btn-secondary btn-sm"
                   :to="{ name: 'admin-lesson', params: { classId, lessonId: lesson.id } }"
                   :data-testid="`edit-lesson-${lesson.id}`"
@@ -195,9 +197,9 @@ import { holdsFields, versionedSave } from '@/utils/versionedSave'
 import { contentStatusTone } from './adminDisplay'
 
 /**
- * The Lessons tab of a class page: numbered units with their lessons and statuses; adding and renaming units and
- * adding lessons (X2.08, X2.11–X2.13). A class has 2 units, so Add unit stops there. An archived class shows them
- * read-only.
+ * The Lessons tab of a class page: numbered units with their lessons and statuses; adding and renaming units, adding
+ * lessons and moving a lesson up in its unit (X2.08, X2.11–X2.13). A class has 2 units, so Add unit stops there. An
+ * archived class shows them read-only.
  */
 const props = defineProps<{
   classId: number
@@ -324,11 +326,10 @@ async function moveEarlier(unit: AdminUnit, lessonId: number, index: number): Pr
   } finally {
     if (!isUnmounted()) busy.value = false
   }
-  if (isStale()) return
-  const control = (name: string) => document.querySelector<HTMLElement>(`[data-testid="${name}-${lessonId}"]`)
+  const control = (name: 'move' | 'edit') => document.getElementById(`${baseId}-${name}-${lessonId}`)
   await restoreFocusIfDropped(
-    () => control('move-earlier') ?? control('edit-lesson'),
-    () => !isUnmounted(),
+    () => control('move') ?? control('edit'),
+    () => !isStale(),
     { preventScroll: true },
   )
 }

@@ -67,17 +67,7 @@
         type="submit"
         :disabled="mailPaused || submitting || Boolean(emailError)"
         :aria-busy="submitting"
-        :aria-describedby="
-          mailPaused
-            ? 'forgot-paused'
-            : emailError
-              ? 'forgot-email-error'
-              : sendFailure
-                ? 'forgot-send-error'
-                : sent
-                  ? 'forgot-sent'
-                  : undefined
-        "
+        :aria-describedby="submitDescribedBy"
         data-testid="forgot-submit"
         @mousedown.prevent
       >
@@ -149,6 +139,13 @@ watch(
 const submitLabel = computed(() => {
   if (submitting.value) return t('common.sending')
   return sent.value ? t('recovery.sendAgain') : t('recovery.sendLink')
+})
+/** What stands in the way of sending, or how the last request went. */
+const submitDescribedBy = computed(() => {
+  if (mailPaused.value) return 'forgot-paused'
+  if (emailError.value) return 'forgot-email-error'
+  if (sendFailure.value) return 'forgot-send-error'
+  return sent.value ? 'forgot-sent' : undefined
 })
 
 // Another address is a new request: the confirmation belonged to the address it was sent for.

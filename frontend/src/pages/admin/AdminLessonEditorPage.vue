@@ -117,7 +117,7 @@
         :inert="saving"
         @updated="applyEditor"
         @notice="showToast"
-        @error="onPanelError"
+        @error="onQuizError"
         @deleted="offerQuestionUndo"
         @draft-pending="pendingQuizDraft = $event"
         @copy="copyLesson"
@@ -200,6 +200,7 @@
         v-else
         :title="t('classes.lessonLoadError')"
         :message="resource.error.value"
+        :reason="resource.errorReason.value"
         :back-to="classRoute"
         :back-label="t('classes.openClass')"
         @retry="resource.reload"
@@ -270,17 +271,17 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, provide, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { RouterLink, useRoute, useRouter, type RouteLocationNormalized, type RouteLocationRaw } from 'vue-router'
 
 import { lessonEditorApi } from '@/api/adminClasses'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
-import LessonActivitiesPanel from '@/components/classes/LessonActivitiesPanel.vue'
-import LessonContentPanel from '@/components/classes/LessonContentPanel.vue'
-import LessonPreviewPanel from '@/components/classes/LessonPreviewPanel.vue'
-import LessonQuizPanel from '@/components/classes/LessonQuizPanel.vue'
-import { LessonOvertakenError, sendLessonChange } from '@/components/classes/lessonChanges'
-import { lessonDrawerKey } from '@/components/classes/useLessonPanelGuard'
+import LessonActivitiesPanel from '@/components/classes/admin/LessonActivitiesPanel.vue'
+import LessonContentPanel from '@/components/classes/admin/LessonContentPanel.vue'
+import LessonPreviewPanel from '@/components/classes/admin/LessonPreviewPanel.vue'
+import LessonQuizPanel from '@/components/classes/admin/LessonQuizPanel.vue'
+import { LessonOvertakenError, sendLessonChange } from '@/components/classes/admin/lessonChanges'
+import { lessonDrawerKey } from '@/components/classes/admin/useLessonPanelGuard'
 import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
@@ -316,6 +317,7 @@ import {
   sameLessonContent,
   savedLessonContent,
   type LessonMissingPart,
+  type LessonPublishBlocker,
 } from '@/utils/lessonEditor'
 import { parseRecordId } from '@/utils/recordId'
 import { retryableSubmission } from '@/utils/retryableSubmission'
@@ -347,41 +349,26 @@ const classRoute = computed<RouteLocationRaw>(() =>
     ? { name: 'admin-class', params: { classId: resolvedClassId.value } }
     : { name: 'admin-classes' },
 )
-const contentRoute = computed<RouteLocationRaw>(() =>
-  resolvedClassId.value !== null && lessonId.value !== null
-    ? { name: 'admin-lesson', params: { classId: resolvedClassId.value, lessonId: lessonId.value } }
-    : classRoute.value,
-)
+/** The address of one of the lesson's tabs. Content, the first one, goes without a name. */
+function tabRoute(name?: 'activities' | 'quiz' | 'preview'): RouteLocationRaw {
+  return { name: 'admin-lesson', params: { classId: resolvedClassId.value, lessonId: lessonId.value, tab: name } }
+}
+const contentRoute = computed(() => tabRoute())
 
 const quiz = computed(() => editor.value?.quiz ?? null)
 const lessonQuizCount = computed(() => quiz.value?.questions.length ?? 0)
 
-const tabs = computed<RouteTab[]>(() => {
-  const currentClassId = resolvedClassId.value
-  const currentLessonId = editor.value?.lessonId ?? lessonId.value
-  if (currentClassId === null || currentLessonId === null) return []
-  const params = { classId: currentClassId, lessonId: currentLessonId }
-  return [
-    { label: t('lessonEditor.tabs.content'), to: { name: 'admin-lesson', params }, icon: 'file' },
-    {
-      label: t('lessonEditor.activities.title'),
-      to: { name: 'admin-lesson', params: { ...params, tab: 'activities' } },
-      icon: 'target',
-      count: editor.value?.activities.length ?? null,
-    },
-    {
-      label: t('lessonEditor.tabs.quiz'),
-      to: { name: 'admin-lesson', params: { ...params, tab: 'quiz' } },
-      icon: 'quiz',
-      count: lessonQuizCount.value,
-    },
-    {
-      label: t('lessonEditor.tabs.preview'),
-      to: { name: 'admin-lesson', params: { ...params, tab: 'preview' } },
-      icon: 'eye',
-    },
-  ]
-})
+const tabs = computed<RouteTab[]>(() => [
+  { label: t('lessonEditor.tabs.content'), to: contentRoute.value, icon: 'file' },
+  {
+    label: t('lessonEditor.activities.title'),
+    to: tabRoute('activities'),
+    icon: 'target',
+    count: editor.value?.activities.length,
+  },
+  { label: t('lessonEditor.tabs.quiz'), to: tabRoute('quiz'), icon: 'quiz', count: lessonQuizCount.value },
+  { label: t('lessonEditor.tabs.preview'), to: tabRoute('preview'), icon: 'eye' },
+])
 
 // Status: what the lesson is for learners right now (A3.14, A3.34).
 
@@ -431,10 +418,11 @@ const readOnlyReason = computed(() =>
 
 const content = ref<LessonContentPayload>({ title: '', unitId: null, keyPhrases: [] })
 const draft = computed(() => lessonDraftFields(content.value))
-const draftJson = computed(() => JSON.stringify(draft.value))
-const savedDraft = computed(() => (editor.value ? JSON.stringify(lessonDraftFields(editor.value)) : null))
 const formSnapshot = computed(() => contentSnapshot(content.value))
-const publishableContentDirty = computed(() => Boolean(editor.value?.editable) && draftJson.value !== savedDraft.value)
+const publishableContentDirty = computed(
+  () =>
+    editor.value?.editable === true && JSON.stringify(draft.value) !== JSON.stringify(lessonDraftFields(editor.value)),
+)
 const contentTitle = computed(() => content.value.title)
 const {
   error: titleError,
@@ -442,10 +430,7 @@ const {
   reset: resetTitleError,
 } = useFieldCheck(contentTitle, (value) => (value.trim() ? null : t('lessonEditor.details.titleMissing')))
 
-const dirty = computed(
-  () =>
-    publishableContentDirty.value || Boolean(editor.value?.editable && content.value.unitId !== editor.value.unitId),
-)
+const dirty = computed(() => editor.value?.editable === true && formSnapshot.value !== contentSnapshot(editor.value))
 
 const livePreview = computed<LessonEditor | null>(() =>
   editor.value
@@ -525,7 +510,7 @@ const noticeRef = ref<{ $el: HTMLElement } | null>(null)
 watch(
   failure,
   (shown) => {
-    if (shown) noticeRef.value?.$el.scrollIntoView?.({ block: 'nearest' })
+    if (shown) noticeRef.value?.$el.scrollIntoView({ block: 'nearest' })
   },
   { flush: 'post' },
 )
@@ -533,8 +518,8 @@ watch(
 const panelSaving = ref(false)
 const pendingQuizDraft = ref(false)
 
-function onPanelError(reason: unknown, errorKey: string): void {
-  failure.value = { message: showLatest(reason) ?? (() => resolveApiError(reason, t(errorKey))) }
+function onQuizError(reason: unknown): void {
+  failure.value = { message: showLatest(reason) ?? (() => resolveApiError(reason, t('lessonEditor.quiz.error'))) }
 }
 
 /**
@@ -567,7 +552,7 @@ async function showCurrentVideo(): Promise<void> {
   if (message) failure.value = { message }
 }
 
-function isCurrentLessonRoute(target: { name?: unknown; params: Record<string, unknown> }): boolean {
+function isCurrentLessonRoute(target: RouteLocationNormalized): boolean {
   return (
     target.name === 'admin-lesson' &&
     lessonId.value !== null &&
@@ -615,12 +600,10 @@ async function runPageAction(
 const unconfirmedContents = new Set<string>()
 
 async function persistContent(
-  id: number,
+  current: LessonEditor,
   isCurrent: () => boolean,
   submittedSnapshot = formSnapshot.value,
 ): Promise<'saved' | 'readBack' | false> {
-  const current = editor.value
-  if (!current || current.lessonId !== id) return false
   const original = contentSnapshot(current)
   const payload = { ...draft.value, unitId: content.value.unitId }
   let readBack = false
@@ -656,17 +639,17 @@ function saveFailureMessage(reason: unknown): string {
 }
 
 async function saveContent(restoreFocus = false): Promise<void> {
-  const id = lessonId.value
-  if (id === null || writePending.value || !editor.value?.editable || !validateTitle()) return
+  const current = editor.value
+  if (writePending.value || !current?.editable || !validateTitle()) return
   const stillOpen = guardLesson()
   const shouldRestoreFocus = restoreFocus || document.activeElement === saveDraftButton.value
-  const movedPublishedUnit = editor.value.status === 'PUBLISHED' && content.value.unitId !== editor.value.unitId
+  const movedPublishedUnit = current.status === 'PUBLISHED' && content.value.unitId !== current.unitId
   const hadDraftContentChange = publishableContentDirty.value
   const submittedSnapshot = formSnapshot.value
   const save = runPageAction(
     'save',
     async (isCurrent) => {
-      if (await persistContent(id, isCurrent, submittedSnapshot)) {
+      if (await persistContent(current, isCurrent, submittedSnapshot)) {
         const key = movedPublishedUnit
           ? hadDraftContentChange
             ? 'lessonEditor.savedWithUnitMove'
@@ -690,11 +673,11 @@ async function saveContent(restoreFocus = false): Promise<void> {
     },
   )
   await trackSave(save, () => formSnapshot.value === submittedSnapshot && !panelSaving.value && !pendingQuizDraft.value)
-  if (shouldRestoreFocus && stillOpen()) {
-    await restoreFocusIfDropped(() => {
-      const buttons = [saveDraftButton.value, publishButton.value, archiveLessonButton.value]
-      return buttons.find((button) => button && !button.disabled) ?? statusRef.value
-    }, stillOpen)
+  if (shouldRestoreFocus) {
+    await restoreFocusIfDropped(
+      () => [saveDraftButton.value, publishButton.value, archiveLessonButton.value, statusRef.value],
+      stillOpen,
+    )
   }
 }
 
@@ -722,11 +705,7 @@ const MISSING_PART_KEYS: Record<LessonMissingPart, string> = {
 
 const lessonRequirements = { activities: CLASS_ACTIVITY_TYPES.length, questions: QUIZ_SIZE }
 
-const publishBlocker = computed<string | null>(() => {
-  const current = editor.value
-  if (!current) return null
-  const blocker = lessonPublishBlocker(current, draft.value, publishableContentDirty.value)
-  if (!blocker) return null
+function publishBlockerText(blocker: LessonPublishBlocker): string {
   switch (blocker.kind) {
     case 'titleMissing':
       return t('lessonEditor.details.titleMissing')
@@ -754,12 +733,13 @@ const publishBlocker = computed<string | null>(() => {
     case 'needsPinyin':
       return t('lessonEditor.footer.needsPinyin')
     case 'nothingNew':
-      return t(`lessonEditor.footer.${current.quiz?.correctionsWaiting ? 'correctionsWaiting' : 'nothingNew'}`)
-    default: {
-      const exhaustive: never = blocker
-      return exhaustive
-    }
+      return t(`lessonEditor.footer.${quiz.value?.correctionsWaiting ? 'correctionsWaiting' : 'nothingNew'}`)
   }
+}
+const publishBlocker = computed(() => {
+  if (!editor.value) return null
+  const blocker = lessonPublishBlocker(editor.value, draft.value, publishableContentDirty.value)
+  return blocker && publishBlockerText(blocker)
 })
 
 const publishChecklist = computed(() => [
@@ -786,13 +766,13 @@ function withUnsavedNote(message: string): string {
     : message
 }
 
-async function publishLesson(id: number, isCurrent: () => boolean): Promise<void> {
+async function publishLesson(current: LessonEditor, isCurrent: () => boolean): Promise<void> {
   if (dirty.value) {
-    const result = await persistContent(id, isCurrent)
+    const result = await persistContent(current, isCurrent)
     if (!result || !isCurrent()) return
     // This only confirms the form. The quiz, activities or video may have changed since the admin confirmed.
     if (result === 'readBack' || dirty.value) {
-      showToast(t('lessonEditor.reviewBeforePublishing'))
+      showToast({ text: t('lessonEditor.reviewBeforePublishing'), tone: 'info' })
       return
     }
   }
@@ -861,15 +841,15 @@ async function archiveOrDiscard(
 }
 
 async function confirmAction(): Promise<void> {
-  const id = lessonId.value
   const action = dialog.value
   const current = editor.value
-  if (!action || id === null || writePending.value || !current?.editable) return
+  if (!action || writePending.value || !current?.editable) return
   const stillOpen = guardLesson()
   dialogFailure.value = null
   const done = await runPageAction(
     action,
-    (isCurrent) => (action === 'publish' ? publishLesson(id, isCurrent) : archiveOrDiscard(current, action, isCurrent)),
+    (isCurrent) =>
+      action === 'publish' ? publishLesson(current, isCurrent) : archiveOrDiscard(current, action, isCurrent),
     (reason) => {
       dialogFailure.value = { reason, fallback: showLatest(reason) ?? (() => t(`lessonEditor.${action}.error`)) }
     },
@@ -887,7 +867,6 @@ async function restoreLesson(): Promise<void> {
   const current = editor.value
   if (writePending.value || current?.status !== 'ARCHIVED' || current.classStatus === 'ARCHIVED') return
   const stillOpen = guardLesson()
-  const hadFocus = document.activeElement === restoreLessonButton.value
   const restored = await runPageAction(
     'restoreLesson',
     async (isCurrent) => {
@@ -921,12 +900,10 @@ async function restoreLesson(): Promise<void> {
       }
     },
   )
-  if (stillOpen() && (hadFocus || !document.activeElement || document.activeElement === document.body)) {
-    await restoreFocusIfDropped(
-      () => (restored ? (archiveLessonButton.value ?? statusRef.value) : restoreLessonButton.value),
-      stillOpen,
-    )
-  }
+  await restoreFocusIfDropped(
+    () => (restored ? (archiveLessonButton.value ?? statusRef.value) : restoreLessonButton.value),
+    stillOpen,
+  )
 }
 
 // Correcting a quiz that learners have taken: its questions stay locked, so the lesson is copied into a new draft.

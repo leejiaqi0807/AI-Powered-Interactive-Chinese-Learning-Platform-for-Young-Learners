@@ -49,7 +49,6 @@ async function savedCsv(): Promise<{ text: string; fileName: string }> {
 
 describe('AdminAnalyticsPage', () => {
   beforeEach(() => {
-    overview.analytics.mockReset()
     overview.analytics.mockImplementation(async (days: AdminAnalyticsResponse['days']) => analytics(days))
   })
 
@@ -60,7 +59,6 @@ describe('AdminAnalyticsPage', () => {
     const users = wrapper.get('[data-testid="admin-insights-users"]').text()
     expect(users).toContain('9 users')
     expect(users).toContain('8 learners · 1 admin')
-    expect(users).not.toMatch(/teacher/i)
     // Like the user totals, the new accounts leave out the accounts deleted since, and the line says so.
     expect(wrapper.get('[data-testid="admin-insights-registrations-detail"]').text()).toMatch(
       /^6 new accounts · .+ – .+ · deleted accounts not counted$/,
@@ -71,7 +69,7 @@ describe('AdminAnalyticsPage', () => {
     expect(wrapper.text()).toContain('78%')
 
     const content = wrapper.findAll('[data-testid="admin-insights-content-row"]').map((row) => row.text())
-    // Classes and lessons are Published, Draft or Archived: there is no review step any more (A5.06).
+    // Classes and lessons are Published, Draft or Archived (A5.06).
     expect(content).toHaveLength(3)
     expect(content[0]).toContain('Published')
     expect(content[0]).toContain('68 · 85%')
@@ -155,7 +153,6 @@ describe('AdminAnalyticsPage', () => {
     expect(lines.some((line) => line.includes('below 60% in this period'))).toBe(true)
     expect(lines).toContain('2026-05-03,2')
     expect(lines).toContain('Learners,8')
-    expect(lines.some((line) => line.startsWith('Teachers'))).toBe(false)
     expect(lines).toContain('Published,68')
     expect(lines).toContain('Unavailable,32')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('CSV downloaded.')

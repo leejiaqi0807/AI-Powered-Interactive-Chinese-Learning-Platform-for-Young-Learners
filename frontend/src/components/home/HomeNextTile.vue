@@ -91,7 +91,7 @@ import type { HomeNextLesson } from '@/types/plan'
  */
 const props = defineProps<{
   next: HomeNextLesson | null
-  review?: DailyReview | null
+  review: DailyReview | null
   /** The learner has a plan that is still running (its date has not passed). */
   hasPlan: boolean
   firstTime: boolean

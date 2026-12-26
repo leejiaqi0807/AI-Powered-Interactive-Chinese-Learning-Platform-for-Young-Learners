@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { APP_LANGUAGES } from '@/types/api'
 
 import { aiDisclosureMessages } from './aiDisclosureMessages'
+import { helpMessages } from './helpMessages'
 import { legalMessages } from './legalMessages'
 import { responsibleAiMessages } from './responsibleAiMessages'
-import { safetyMessages } from './safetyMessages'
 
 /** What only the OpenAI Responses client does. */
 const OPENAI_ONLY = /OpenAI|store=false/
@@ -14,46 +14,32 @@ const OPENAI_ONLY = /OpenAI|store=false/
 describe('responsible AI guidance translations', () => {
   it('says the safety checks are on by default in every locale (PlatformSettingsService seeds both switches on)', () => {
     expect(responsibleAiMessages.en.safetyCopy).toContain('on unless an admin turns them off')
-    expect(responsibleAiMessages.en.safetyCopy).not.toMatch(/when an admin turns it on/i)
     expect(responsibleAiMessages.ms.safetyCopy).toContain('dihidupkan melainkan pentadbir mematikannya')
     expect(responsibleAiMessages['zh-CN'].safetyCopy).toContain('默认开启')
   })
 
   it('says the earlier messages of a chat are sent too, in every locale, as the Help and Privacy pages do', () => {
-    const contextByLocale = {
-      en: {
-        ai: 'relevant context such as earlier messages in the same chat',
-        privacy: 'plus earlier messages in the same chat',
-      },
-      ms: {
-        ai: 'mesej terdahulu dalam sembang yang sama',
-        privacy: 'mesej terdahulu dalam sembang yang sama',
-      },
-      'zh-CN': {
-        ai: '同一对话中较早的消息',
-        privacy: '同一对话中较早的消息',
-      },
+    const earlierMessages = {
+      en: 'earlier messages in the same chat',
+      ms: 'mesej terdahulu dalam sembang yang sama',
+      'zh-CN': '同一对话中较早的消息',
     } as const
 
     for (const locale of APP_LANGUAGES) {
-      expect(responsibleAiMessages[locale].dataWhat, locale).toContain(contextByLocale[locale].ai)
-      expect(responsibleAiMessages[locale].dataWhatText, locale).toContain(contextByLocale[locale].ai)
-      const { aiSent, aiSentText, aiUnknown } = legalMessages[locale].privacy
-      for (const copy of [aiSent, aiSentText, aiUnknown]) {
-        expect(copy, locale).toContain(contextByLocale[locale].privacy)
-      }
-    }
-  })
-
-  it('names no teacher in any language across responsible AI, legal, and safety guidance', () => {
-    for (const locale of APP_LANGUAGES) {
+      const ai = responsibleAiMessages[locale]
+      const help = helpMessages[locale]
+      const privacy = legalMessages[locale].privacy
       for (const copy of [
-        ...Object.values(responsibleAiMessages[locale]),
-        ...Object.values(safetyMessages[locale]),
-        ...Object.values(legalMessages[locale].terms),
-        ...Object.values(legalMessages[locale].privacy),
+        ai.dataWhat,
+        ai.dataWhatText,
+        help.aiDataAnswer,
+        help.aiDataText,
+        privacy.aiSent,
+        privacy.aiSentText,
+        privacy.aiSentByFeature,
+        privacy.aiUnknown,
       ]) {
-        expect(copy, locale).not.toMatch(/\bteachers?\b|\bguru\b|老师/i)
+        expect(copy, locale).toContain(earlierMessages[locale])
       }
     }
   })

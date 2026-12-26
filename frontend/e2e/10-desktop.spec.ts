@@ -66,8 +66,8 @@ async function checkDesktop(page: Page, info: TestInfo, paths: string[]) {
   for (const path of paths) {
     await test.step(path, async () => {
       await page.goto(path, { waitUntil: 'networkidle' })
-      await expect(page).toHaveURL((url) => url.pathname === path, { timeout: 3000 })
-      await expect(page.locator('h1').first()).toBeAttached({ timeout: 3000 })
+      await expect(page).toHaveURL((url) => url.pathname === path)
+      await expect(page.locator('h1').first()).toBeAttached()
       if (path.startsWith('/student/') || path.startsWith('/admin/')) {
         await expect(page.getByTestId('system-copy')).toHaveCount(0)
       }
@@ -100,7 +100,6 @@ async function checkDesktop(page: Page, info: TestInfo, paths: string[]) {
 test('public pages, system states and new learner setup fit desktop widths', async ({ page }, info) => {
   await checkDesktop(page, info, publicPages)
   await registerStudent(page, 'Desktop Learner', 'desktop')
-  await expect(page).toHaveURL(/\/student\/setup/)
   await checkDesktop(page, info, ['/student/setup'])
 })
 

@@ -35,7 +35,6 @@ test('a tracing set brings the faint character only with a hint when the adminis
   await signOut(page, E2E_ACCOUNTS.admin)
 
   await registerStudent(page, 'Own Strokes', 'own-strokes')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/account')
   const onRequest = page.getByTestId('hint-mode-on-request')
   await onRequest.click()
@@ -76,7 +75,7 @@ test('a draft excluded by the library filters can be reviewed and published with
   const row = page.getByTestId('library-row').filter({ hasText: title })
   await expect(row).toHaveCount(0)
   const details = page.getByTestId('set-details')
-  await expect(details).toContainText(title, { timeout: 3500 })
+  await expect(details).toContainText(title)
   await expect(details).toContainText('Draft')
   await page.getByTestId('set-publish').click()
   await expect(row).toContainText('Published')

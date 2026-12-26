@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { publicClassesApi } from '@/api/classes'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassPreview } from '@/types/classes'
 
@@ -23,6 +23,7 @@ const campusLife: ClassPreview = {
     topicName: 'Study or exchange',
     bestAfterUnit: 3,
     lessonCount: 2,
+    videoSeconds: null,
   },
   units: [
     { id: 5, number: 1, title: 'First Conversations', lessons: [{ id: 9, title: 'Meeting Classmates' }] },
@@ -42,12 +43,11 @@ async function mountClass(classPreview: ClassPreview) {
 }
 
 beforeEach(() => {
-  detail.mockReset()
   session.role = null
 })
 
 describe('PublicClassDetailPage', () => {
-  it('says what the class is, that it is free and where it fits in Learn, with no teacher and no live sessions', async () => {
+  it('says what the class is, that it is free and where it fits in Learn', async () => {
     const wrapper = await mountClass(campusLife)
 
     expect(wrapper.get('h1').text()).toBe('Mandarin for Campus Life')
@@ -55,7 +55,6 @@ describe('PublicClassDetailPage', () => {
     expect(wrapper.get('[data-testid="pub-class-facts"]').text()).toBe(
       'Study or exchange · Free · Beginner · best after Unit 3 of Learn',
     )
-    expect(wrapper.text()).not.toMatch(/teacher|verified|live session/i)
   })
 
   it('lists what is inside, every lesson locked, and tells a visitor the lessons open with a free account', async () => {
@@ -81,11 +80,12 @@ describe('PublicClassDetailPage', () => {
   })
 
   it('returns visitors to the catalogue when there are no published lessons to preview', async () => {
-    detail.mockRejectedValueOnce({ response: { status: 404, data: { message: 'Class was not found.' } } })
+    detail.mockRejectedValueOnce(apiStatusError(404, 'Class was not found.'))
     const { wrapper } = await mountAtRoute(PublicClassDetailPage, '/classes/4?theme=Travel')
     const notice = wrapper.get('[role="alert"]')
     expect(notice.text()).toContain('Class was not found.')
     expect(notice.get('a').attributes('href')).toBe('/classes?theme=Travel')
+    expect(notice.find('button').exists()).toBe(false)
     expect(wrapper.find('[data-testid="pub-class-register"]').exists()).toBe(false)
   })
 

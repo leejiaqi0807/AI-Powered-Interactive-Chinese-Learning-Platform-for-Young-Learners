@@ -29,6 +29,8 @@ export function useResponsibleAiGuidance(hasLiveVideo?: MaybeRefOrGetter<boolean
   const { t, locale } = useLocalMessages(BUNDLES, 'isolated')
   const { settings } = usePublicPlatformSettings()
 
+  const liveVideo = computed(() => toValue(hasLiveVideo) ?? Boolean(settings.value?.liveVideoDeploymentId))
+
   /** The notice learners really see with every AI answer, by the same rule as the AI Helper (see `shownAiNotice`). */
   const shownNotice = computed(() => shownAiNotice(settings.value?.aiDisclaimerText, t))
 
@@ -47,17 +49,12 @@ export function useResponsibleAiGuidance(hasLiveVideo?: MaybeRefOrGetter<boolean
     {
       id: 'responsible-ai-data',
       title: t('responsibleAi.dataTitle'),
-      paragraphs: aiDisclosureParagraphs('guidance', settings.value, t, locale.value, toValue(hasLiveVideo)),
+      paragraphs: aiDisclosureParagraphs('guidance', settings.value, t, locale.value, liveVideo.value),
     },
     {
       id: 'responsible-ai-safety',
       title: t('responsibleAi.safetyTitle'),
-      paragraphs: [
-        t('responsibleAi.safetyCopy'),
-        ...((toValue(hasLiveVideo) ?? Boolean(settings.value?.liveVideoDeploymentId))
-          ? [t('responsibleAi.safetyLiveCalls')]
-          : []),
-      ],
+      paragraphs: [t('responsibleAi.safetyCopy'), ...(liveVideo.value ? [t('responsibleAi.safetyLiveCalls')] : [])],
     },
     { id: 'responsible-ai-report', title: t('responsibleAi.reportTitle'), paragraphs: [t('responsibleAi.reportCopy')] },
   ])

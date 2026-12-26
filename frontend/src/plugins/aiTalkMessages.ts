@@ -218,7 +218,7 @@ export const aiTalkMessages = {
     memoryRestoreError: 'Xiaomei tidak dapat mengingatnya semula. Sila cuba lagi.',
   },
   'zh-CN': {
-    liveVideoStart: '开始和小美实时聊天',
+    liveVideoStart: '开始和小美实时通话',
     liveVideoEnd: '结束通话',
     liveVideoLoading: '正在连接小美…',
     liveVideoWaiting: '尚未接通',

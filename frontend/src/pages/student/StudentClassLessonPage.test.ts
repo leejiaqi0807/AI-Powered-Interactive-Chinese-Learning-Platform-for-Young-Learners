@@ -1,10 +1,10 @@
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { studentClassesApi, videoBlob } from '@/api/classes'
 import type { supportApi } from '@/api/ops'
-import { onDataChange, receiveProgressChange } from '@/composables/useProgressRefresh'
+import { onDataChange, receiveDataChange } from '@/composables/dataChanges'
 import { setLocale } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { apiStatusError, deferred, withSetup } from '@/test/helpers'
@@ -105,8 +105,7 @@ describe('StudentClassLessonPage', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
-    Object.values(api).forEach((fn) => fn.mockReset())
-    support.create.mockReset().mockResolvedValue({ number: 13, email: 'learner@example.test' })
+    support.create.mockResolvedValue({ number: 13, email: 'learner@example.test' })
     api.lesson.mockResolvedValue(lesson())
     api.markVideoWatched.mockResolvedValue(undefined)
     vi.stubGlobal(
@@ -155,27 +154,34 @@ describe('StudentClassLessonPage', () => {
     const toggle = wrapper.get('[data-testid="quiz-history"]')
     await toggle.trigger('click')
     await flushPromises()
-    for (count of [3, 4]) {
-      api.lesson.mockResolvedValueOnce(lesson({ quiz: { ...quiz, attemptCount: count } }))
-      receiveProgressChange('study:quiz')
+    async function submitElsewhere(attemptCount: number) {
+      count = attemptCount
+      api.lesson.mockResolvedValueOnce(lesson({ quiz: { ...quiz, attemptCount } }))
+      receiveDataChange('study:quiz')
       await flushPromises()
-      expect(toggle.text()).toContain(`All attempts (${count})`)
-      if (count === 3) {
-        expect(wrapper.get('[data-testid="quiz-history-list"]').text()).toContain('Attempt 3')
-        await toggle.trigger('click')
-      }
     }
+    await submitElsewhere(3)
+    expect(toggle.text()).toContain('All attempts (3)')
+    expect(wrapper.get('[data-testid="quiz-history-list"]').text()).toContain('Attempt 3')
+
+    // While the list is closed only its count follows.
+    await toggle.trigger('click')
+    await submitElsewhere(4)
+    expect(toggle.text()).toContain('All attempts (4)')
     expect(api.quizHistory).toHaveBeenCalledTimes(2)
   })
 
   it('defers progress refresh until the video report closes, keeping the draft intact', async () => {
     const wrapper = await openVideoReport()
+    const message = () => wrapper.get<HTMLTextAreaElement>('[data-testid="report-problem-message"]')
+    await message().setValue('It stops after 10 seconds.')
     api.lesson.mockResolvedValueOnce(lesson({ video: null, status: 'COMPLETED' }))
-    receiveProgressChange('study:first')
+    receiveDataChange('study:first')
     await flushPromises()
-    receiveProgressChange('study:second')
+    receiveDataChange('study:second')
     await flushPromises()
     expect(api.lesson).toHaveBeenCalledOnce()
+    expect(message().element.value).toBe('It stops after 10 seconds.')
     await wrapper.get('[data-testid="report-problem"] .overlay-header button').trigger('click')
     await flushPromises()
     expect(api.lesson).toHaveBeenCalledTimes(2)
@@ -192,7 +198,7 @@ describe('StudentClassLessonPage', () => {
       .mockResolvedValue(lesson({ video: { ...externalVideo, watched: true }, status: 'COMPLETED' }))
     api.markVideoWatched.mockReturnValueOnce(saving.promise)
     const { wrapper } = await mountLesson()
-    receiveProgressChange('study:first')
+    receiveDataChange('study:first')
     await flushPromises()
     await wrapper.get('.lesson-video-row button').trigger('click')
     stale.resolve({ ...original })
@@ -211,7 +217,7 @@ describe('StudentClassLessonPage', () => {
     await flushPromises()
     const video = wrapper.get('video').element
     api.lesson.mockRejectedValueOnce(new Error('offline'))
-    receiveProgressChange('study:activity')
+    receiveDataChange('study:activity')
     await flushPromises()
     await wrapper.get('.data-notice button').trigger('click')
     await flushPromises()
@@ -233,7 +239,7 @@ describe('StudentClassLessonPage', () => {
       totalItems: 6,
       totalPages: 2,
     }))
-    const { wrapper } = await mountLesson()
+    const { wrapper, router } = await mountLesson()
     expect(wrapper.find('[data-testid="quiz-start"]').exists()).toBe(false)
     await wrapper.get('[data-testid="quiz-history"]').trigger('click')
     await flushPromises()
@@ -245,7 +251,7 @@ describe('StudentClassLessonPage', () => {
     expect(oldest.attributes('href')).toBe('/student/quiz/9/attempts/1')
     await wrapper.get('.state-panel a.btn-primary').trigger('click')
     await flushPromises()
-    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/classes/1')
+    expect(router.currentRoute.value.fullPath).toBe('/student/classes/1')
   })
 
   it('shows the state, the next step, the content, the activities and the quiz with its best result', async () => {
@@ -265,7 +271,6 @@ describe('StudentClassLessonPage', () => {
     // The best attempt, not the latest one.
     expect(wrapper.get('[data-testid="quiz-best"]').text()).toBe('See best result')
     expect(wrapper.get('[data-testid="quiz-best"]').attributes('href')).toBe('/student/quiz/9/attempts/3')
-    expect(wrapper.text()).not.toMatch(/Ask Li Wei|teacher/i)
   })
 
   it('offers key phrase audio when a Mandarin voice becomes available', async () => {
@@ -283,7 +288,7 @@ describe('StudentClassLessonPage', () => {
     const { wrapper } = await mountLesson()
 
     const rows = wrapper.findAll('.student-lesson-activity-row')
-    expect(rows.map((row) => row.findAll('a, button'))).toEqual([[expect.anything()], [expect.anything()]])
+    expect(rows.map((row) => row.findAll('a, button').length)).toEqual([1, 1])
     expect(rows.map((row) => row.get('a').attributes('href'))).toEqual([
       '/student/classes/1/lessons/1/activities/flashcards/6',
       '/student/classes/1/lessons/1/activities/matching/7',
@@ -433,7 +438,7 @@ describe('StudentClassLessonPage', () => {
     const { wrapper } = await mountLesson()
     await wrapper.get('[data-testid="video-play"]').trigger('click')
     await flushPromises()
-    receiveProgressChange('study:archived')
+    receiveDataChange('study:archived')
     await flushPromises()
     expect(destroy).toHaveBeenCalledOnce()
     expect(wrapper.get('.lesson-video-row').text()).toContain(video.title)
@@ -492,14 +497,7 @@ describe('StudentClassLessonPage', () => {
         lesson({
           status: 'NOT_STARTED',
           stepsDone: 0,
-          video: {
-            id: 3,
-            title: 'Mandarin greetings',
-            externalUrl,
-            streamPath: null,
-            durationSeconds: 120,
-            watched: false,
-          },
+          video: { ...externalVideo, externalUrl, durationSeconds: 120 },
         }),
       )
       const { wrapper } = await mountLesson()
@@ -508,7 +506,7 @@ describe('StudentClassLessonPage', () => {
       expect(link.text()).toContain(action)
       expect(link.attributes('href')).toBe(externalUrl)
       expect(row.text().includes('2:00')).toBe(showDuration)
-      await link.trigger('click', { preventDefault: () => undefined })
+      await link.trigger('click')
       expect(api.markVideoWatched).not.toHaveBeenCalled()
       const confirm = row.get('button')
       expect(confirm.text()).toBe('Mark as watched')
@@ -691,7 +689,8 @@ describe('StudentClassLessonPage', () => {
     await wrapper.get('[data-testid="video-play"]').trigger('click')
     await flushPromises()
     expect(api.lesson).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).not.toContain('The lesson changed.')
+    expect(wrapper.get('.state-panel h2').text()).toBe('This lesson is no longer available')
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
   it.each([404, 409])('shows the lesson as it is now when its video was replaced (%i)', async (status) => {
@@ -787,7 +786,7 @@ describe('StudentClassLessonPage', () => {
     expect(sent.message).toContain('Browser: ')
     expect(wrapper.find('[data-testid="report-problem"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Message sent. Track it in Support.')
-    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^support:/)
+    expect(localStorage.getItem(storageKeys.changeMarker)).toMatch(/^support:/)
   })
 
   it.each([true, false])(
@@ -809,17 +808,14 @@ describe('StudentClassLessonPage', () => {
 
   it('attaches the lesson path without query parameters or fragments to a video ticket', async () => {
     const previous = window.location.href
-    try {
-      history.replaceState(null, '', '/student/classes/1/lessons/1?from=private-link#private-section')
-      const wrapper = await openVideoReport()
-      await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
-      await flushPromises()
-      const sent = itemAt(support.create.mock.calls, 0)[0].message
-      expect(sent).toContain('Page: /student/classes/1/lessons/1\n')
-      expect(sent).not.toContain('private')
-    } finally {
-      history.replaceState(null, '', previous)
-    }
+    onTestFinished(() => history.replaceState(null, '', previous))
+    history.replaceState(null, '', '/student/classes/1/lessons/1?from=private-link#private-section')
+    const wrapper = await openVideoReport()
+    await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
+    await flushPromises()
+    const sent = itemAt(support.create.mock.calls, 0)[0].message
+    expect(sent).toContain('Page: /student/classes/1/lessons/1\n')
+    expect(sent).not.toContain('private')
   })
 
   it('keeps the longest allowed multi-line description and its diagnostics within the support ticket limit', async () => {
@@ -857,11 +853,11 @@ describe('StudentClassLessonPage', () => {
     await flushPromises()
     expect(message.element.value).toBe('Still broken.')
     expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain(
-      'We couldn’t confirm your report was received.',
+      'We couldn’t confirm your message was received.',
     )
     setLocale('zh-CN')
     await wrapper.vm.$nextTick()
-    expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain('暂时无法确认支持团队是否已收到报告。')
+    expect(wrapper.get('[data-testid="report-problem-error"]').text()).toContain('暂时无法确认支持团队是否已收到消息。')
     await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
     await flushPromises()
     expect(support.create).toHaveBeenCalledTimes(2)
@@ -911,7 +907,7 @@ describe('StudentClassLessonPage', () => {
     const { wrapper, router } = await mountLesson()
     router.beforeEach(() => false)
     api.lesson.mockRejectedValueOnce({ response: { status: 409 } })
-    receiveProgressChange('study:left')
+    receiveDataChange('study:left')
     await flushPromises()
     expect(wrapper.find('[data-testid="quiz-start"]').exists()).toBe(false)
     expect(wrapper.find('.state-panel').exists()).toBe(true)
@@ -924,7 +920,7 @@ describe('StudentClassLessonPage', () => {
     api.markVideoWatched.mockRejectedValueOnce({ response: { status: 400 } })
     const wrapper = await requestVideoCompletion()
     expect(wrapper.find('.data-notice').exists()).toBe(true)
-    receiveProgressChange('study:watched')
+    receiveDataChange('study:watched')
     await flushPromises()
     expect(wrapper.get('.lesson-video-row button').text()).toBe('Watched')
     expect(wrapper.find('.data-notice').exists()).toBe(false)

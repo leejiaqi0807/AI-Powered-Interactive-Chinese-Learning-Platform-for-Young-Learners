@@ -5,7 +5,6 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,6 +26,7 @@ import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.TracingExercise;
+import com.example.aichinese.entity.UploadedFile;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.base.PublishableContent;
 import com.example.aichinese.entity.enums.ClassActivityType;
@@ -61,11 +61,12 @@ public class ClassContentSupport {
 
     static final String CLASS_NOT_FOUND = "Class was not found.";
     static final String LESSON_NOT_FOUND = "Lesson was not found.";
+    static final String ACTIVITY_NOT_FOUND = "Activity was not found.";
+    static final String VIDEO_NOT_FOUND = "Recorded video was not found.";
 
     /** A lesson has at most one activity of each type, shown in the type's fixed slot. */
-    private static final Comparator<LessonActivity> ACTIVITY_ORDER = Comparator
-            .comparingInt((LessonActivity activity) -> typeOf(activity).lessonPosition())
-            .thenComparing(LessonActivity::getId);
+    private static final Comparator<LessonActivity> ACTIVITY_ORDER =
+            Comparator.comparingInt(activity -> typeOf(activity).lessonPosition());
 
     private final CoursePackageRepository coursePackageRepository;
     private final LearningModuleRepository learningModuleRepository;
@@ -104,16 +105,12 @@ public class ClassContentSupport {
         if (units.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<Lesson>> result = new LinkedHashMap<>();
-        units.forEach(unit -> result.put(unit.getId(), new ArrayList<>()));
-        for (Lesson lesson : lessonRepository.findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(
-                units.stream().map(LearningModule::getId).toList())) {
-            result.get(lesson.getModule().getId()).add(lesson);
-        }
-        return result;
+        List<Long> unitIds = units.stream().map(LearningModule::getId).toList();
+        return lessonRepository.findByModuleIdInAndRevisionOfIsNullOrderByUnitPositionAscIdAsc(unitIds).stream()
+                .collect(Collectors.groupingBy(lesson -> lesson.getModule().getId()));
     }
 
-    /** Every lesson of {@link #lessonsByUnit}, unit after unit. */
+    /** Every lesson of {@link #lessonsByUnit}. */
     static List<Lesson> allLessons(Map<Long, List<Lesson>> lessonsByUnit) {
         return lessonsByUnit.values().stream().flatMap(List::stream).toList();
     }
@@ -127,7 +124,7 @@ public class ClassContentSupport {
         if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
             return false;
         }
-        List<Lesson> published = lessons.stream().filter(ClassContentSupport::isLive).toList();
+        List<Lesson> published = lessons.stream().filter(ClassContentSupport::isLessonLive).toList();
         return published.size() >= MIN_PUBLISHED_LESSONS && published.size() <= MAX_PUBLISHED_LESSONS
                 && published.stream().map(lesson -> lesson.getModule().getId()).distinct().count() == UNITS_PER_CLASS;
     }
@@ -172,6 +169,14 @@ public class ClassContentSupport {
     /** The lesson’s current video. */
     public Optional<RecordedLessonVideo> video(Long lessonId) {
         return videoRepository.findByLessonIdAndActiveTrue(lessonId);
+    }
+
+    /** The recording a stream link names, while it is the lesson's current video. */
+    UploadedFile requireRecording(Long lessonId, Long videoId) {
+        return video(lessonId)
+                .filter(video -> video.getId().equals(videoId))
+                .map(RecordedLessonVideo::getUploadedFile)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, VIDEO_NOT_FOUND));
     }
 
     Map<Long, RecordedLessonVideo> videoByLesson(Collection<Long> lessonIds) {
@@ -288,13 +293,6 @@ public class ClassContentSupport {
 
     int questionCount(Long quizId) {
         return Math.toIntExact(quizQuestionRepository.countByQuizId(quizId));
-    }
-
-    /** Activities in different tables can have the same numeric ID. */
-    record ActivityKey(ClassActivityType type, Long id) {
-        static ActivityKey of(LessonActivity activity) {
-            return new ActivityKey(typeOf(activity), activity.getId());
-        }
     }
 
     public static ClassActivityType typeOf(LessonActivity activity) {

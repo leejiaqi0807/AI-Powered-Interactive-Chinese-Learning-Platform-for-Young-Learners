@@ -3,6 +3,8 @@ package com.example.aichinese.entity.enums;
 import java.util.Locale;
 import java.util.Optional;
 
+import com.example.aichinese.util.EnumLookups;
+
 /**
  * The six Practice activity types, in the order of the Practice tabs. URL slugs are the lower-case names with
  * hyphens ({@code drag-drop}).

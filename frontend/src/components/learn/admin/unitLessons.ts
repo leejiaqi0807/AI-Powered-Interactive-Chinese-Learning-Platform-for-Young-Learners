@@ -1,7 +1,7 @@
 import type { Translate } from '@/plugins/i18n'
 import type { AdminUnitRow } from '@/types/learn'
 import { formatNumber } from '@/utils/format'
-import { setStatusKey } from '@/utils/learnLabels'
+import { STATUS_KEYS } from '@/utils/learnLabels'
 
 type UnitCounts = Pick<AdminUnitRow, 'lessonCount' | 'bonusCount'>
 
@@ -27,7 +27,7 @@ export function unitRowMeta(t: Translate, unit: AdminUnitRow): string {
 
 /** The unit drawer's line under its title (A4.02): "HSK 1 · 8 learners started · Published". */
 export function unitDrawerMeta(t: Translate, unit: AdminUnitRow): string {
-  return [t('hsk.number', { level: unit.hskLevel }), ...learnersStarted(t, unit), t(setStatusKey(unit.status))].join(
+  return [t('hsk.number', { level: unit.hskLevel }), ...learnersStarted(t, unit), t(STATUS_KEYS[unit.status])].join(
     ' · ',
   )
 }

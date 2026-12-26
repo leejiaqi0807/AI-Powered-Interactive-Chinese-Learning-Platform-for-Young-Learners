@@ -23,8 +23,8 @@ import com.example.aichinese.entity.enums.LearnQuestionType;
 import com.example.aichinese.util.TextUtils;
 
 /**
- * Answer keys and choice lists of Learn questions, mistakes and Practice items: the JSON stored in {@code choices} /
- * {@code options} columns, and the comparison of a given answer with the key.
+ * Answer keys and choice lists of Learn questions, mistakes and Practice items: the JSON of the {@code choices} columns
+ * and of a listening question's options, and the comparison of a given answer with the key.
  */
 public final class LearnAnswers {
 
@@ -257,7 +257,7 @@ public final class LearnAnswers {
         for (ChoiceOptionDto option : options) {
             ObjectNode node = array.addObject();
             node.put("text", option.text());
-            if (option.pinyin() != null && !option.pinyin().isBlank()) {
+            if (option.pinyin() != null) {
                 node.put("pinyin", option.pinyin());
             }
         }
@@ -277,9 +277,7 @@ public final class LearnAnswers {
     static List<ChoiceOptionDto> optionsOf(JsonNode array) {
         List<ChoiceOptionDto> options = new ArrayList<>();
         for (JsonNode node : array) {
-            options.add(new ChoiceOptionDto(
-                    node.path("text").asText(),
-                    node.hasNonNull("pinyin") ? node.get("pinyin").asText() : null));
+            options.add(new ChoiceOptionDto(node.path("text").asText(), node.path("pinyin").asText(null)));
         }
         return List.copyOf(options);
     }
@@ -294,12 +292,8 @@ public final class LearnAnswers {
 
     /** The index of the option that matches {@code answer}, or -1 when none does. */
     static int indexOf(List<ChoiceOptionDto> options, String answer) {
-        String key = normalize(answer);
-        if (key.isEmpty()) {
-            return -1;
-        }
         for (int index = 0; index < options.size(); index++) {
-            if (key.equals(normalize(options.get(index).text()))) {
+            if (matches(options.get(index).text(), answer)) {
                 return index;
             }
         }
@@ -312,12 +306,12 @@ public final class LearnAnswers {
         return index < 0 ? null : options.get(index).pinyin();
     }
 
-    /** A stored JSON payload, as {@link PracticeCatalog} wrote it. */
+    /** Stored choices, or a Practice set's payload as {@link PracticeCatalog} wrote it. */
     static JsonNode read(String json) {
         try {
             return MAPPER.readTree(json);
         } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Stored practice payload is not JSON", exception);
+            throw new IllegalStateException("Stored choices or practice payload is not JSON", exception);
         }
     }
 }

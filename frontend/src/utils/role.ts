@@ -10,6 +10,11 @@ const ROLE_HOMES: Readonly<Record<UserRole, string>> = {
   ADMIN: '/admin/dashboard',
 }
 
+/** A page that names no roles is open to everyone, any other to an account that has one of its roles. */
+export function mayOpenPage(pageRoles: readonly UserRole[] | undefined, grantedRoles: readonly UserRole[]): boolean {
+  return !pageRoles?.length || pageRoles.some((role) => grantedRoles.includes(role))
+}
+
 export function workspacePathForRole(role: UserRole, section: 'notifications' | 'account'): string {
   return `${ROLE_PREFIXES[role]}/${section}`
 }

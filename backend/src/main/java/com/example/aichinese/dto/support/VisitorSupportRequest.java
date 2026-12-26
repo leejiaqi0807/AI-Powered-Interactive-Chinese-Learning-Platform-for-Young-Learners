@@ -32,10 +32,6 @@ public record VisitorSupportRequest(
         String language,
         UUID operationId) {
 
-    public VisitorSupportRequest(String email, SupportTopic topic, String message, String language) {
-        this(email, topic, message, language, null);
-    }
-
     public VisitorSupportRequest {
         email = normalizeEmail(email);
         message = sanitizeMultiline(message);

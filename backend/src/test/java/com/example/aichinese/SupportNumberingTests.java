@@ -55,9 +55,7 @@ class SupportNumberingTests extends ApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void earlierSnapshotDoesNotReuseAnotherRequestsNumber(boolean signedIn) throws Exception {
-        String email = uniqueEmail("support-number");
-        api.registerStudentAccount(email);
-        SecurityUserDetails requester = principalFor(email);
+        SecurityUserDetails requester = registerLearner("support-number").principal();
         AtomicInteger delayedNumber = new AtomicInteger();
         AtomicInteger otherNumber = new AtomicInteger();
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
@@ -77,12 +75,8 @@ class SupportNumberingTests extends ApiIntegrationTest {
 
     @Test
     void simultaneousVisitorsAndDifferentUsersAllReceiveUniqueNumbers() throws Exception {
-        List<SecurityUserDetails> requesters = new ArrayList<>();
-        for (int i = 0; i < 2; i++) {
-            String email = uniqueEmail("number-parallel");
-            api.registerStudentAccount(email);
-            requesters.add(principalFor(email));
-        }
+        List<SecurityUserDetails> requesters = List.of(
+                registerLearner("number-parallel").principal(), registerLearner("number-parallel").principal());
         CountDownLatch ready = new CountDownLatch(4);
         CountDownLatch start = new CountDownLatch(1);
         try (var executor = Executors.newFixedThreadPool(4)) {
@@ -124,11 +118,9 @@ class SupportNumberingTests extends ApiIntegrationTest {
 
     @Test
     void deletingTheLastRequestDoesNotReuseItsPublishedNumber() throws Exception {
-        String email = uniqueEmail("number-deleted");
-        api.registerStudentAccount(email);
-        SecurityUserDetails requester = principalFor(email);
+        SecurityUserDetails requester = registerLearner("number-deleted").principal();
         int deletedNumber = create(requester);
-        accountDeletionService.delete(requester, email);
+        accountDeletionService.delete(requester, requester.getUsername());
 
         assertThat(visitor()).isGreaterThan(deletedNumber);
     }
@@ -180,12 +172,12 @@ class SupportNumberingTests extends ApiIntegrationTest {
 
     private int create(SecurityUserDetails requester) {
         return supportService.create(requester,
-                new CreateSupportRequest(SupportTopic.ACCOUNT, "Number allocation", "Help please"), null)
+                new CreateSupportRequest(SupportTopic.ACCOUNT, "Number allocation", "Help please", null), null)
                 .number();
     }
 
     private int visitor() {
         return supportService.createForVisitor(new VisitorSupportRequest(
-                uniqueEmail("visitor-number"), SupportTopic.ACCOUNT, "Help with my account", null)).number();
+                uniqueEmail("visitor-number"), SupportTopic.ACCOUNT, "Help with my account", null, null)).number();
     }
 }

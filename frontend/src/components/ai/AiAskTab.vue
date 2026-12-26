@@ -197,7 +197,7 @@ import { hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { aiInputText, redactAndTruncate } from '@/utils/personalDataRedactor'
 import { isImeComposing } from '@/utils/questionShortcut'
-import { serverMessageOr } from '@/utils/serverMessages'
+import { SERVER_MESSAGE, serverMessageOr } from '@/utils/serverMessages'
 
 import AiChatHistory from './AiChatHistory.vue'
 import AiNotice from './AiNotice.vue'
@@ -238,7 +238,7 @@ const STARTERS = [
 ] as const
 const { t } = useLocalMessages({ aiHelper: aiAskBundle })
 const baseId = useId()
-const { isUnmounted, captureSession } = useStaleGuard()
+const { captureSession } = useStaleGuard()
 
 const question = ref(redactAndTruncate(props.initialQuestion ?? '', AI_QUESTION_LIMIT))
 const input = ref<HTMLTextAreaElement | null>(null)
@@ -257,7 +257,7 @@ const reported = reactive(new Set<number>())
 let stream: AbortController | null = null
 const stopAsking = () => stream?.abort()
 let activeOnScreen = true
-let threadResize: ResizeObserver | undefined
+const threadResize = new ResizeObserver(scrollToEnd)
 let followedTop = 0
 
 const placeholder = computed(() => {
@@ -267,10 +267,7 @@ const placeholder = computed(() => {
 
 onMounted(() => {
   if (question.value) input.value?.focus()
-  if (thread.value && typeof ResizeObserver !== 'undefined') {
-    threadResize = new ResizeObserver(scrollToEnd)
-    threadResize.observe(thread.value)
-  }
+  if (thread.value) threadResize.observe(thread.value)
 })
 
 onActivated(() => {
@@ -374,7 +371,7 @@ async function ask(text: string): Promise<void> {
     if (!isCurrentRequest()) return
     current.status = reply.status === 'SUCCESS' ? 'answered' : 'problem'
     current.answer = reply.aiResponse
-    current.messageId = reply.chatMessageId ?? null
+    current.messageId = reply.chatMessageId
     if (reply.sessionId) sessionId = reply.sessionId
   } catch (reason) {
     if (!isCurrentRequest()) return
@@ -400,7 +397,7 @@ async function ask(text: string): Promise<void> {
     if (hadPromptFocus) {
       void restoreFocusIfDropped(
         () => input.value,
-        () => !isStale() && activeOnScreen && !props.blocked,
+        () => !isStale() && activeOnScreen,
         { preventScroll: true },
       )
     }
@@ -412,16 +409,12 @@ function newChat(): void {
   exchanges.value = []
   sessionId = undefined
   failure.value = null
-  if (!props.blocked) {
-    void nextTick(() => {
-      if (!isUnmounted() && !props.blocked) input.value?.focus({ preventScroll: true })
-    })
-  }
+  void nextTick(() => input.value?.focus({ preventScroll: true }))
 }
 
 function sessionEnded(reason: unknown): boolean {
   // The stream may already be open: its error event carries the message without a status.
-  return hasServerMessage(reason, 'AI chat session was not found.')
+  return hasServerMessage(reason, SERVER_MESSAGE.CHAT_GONE)
 }
 
 function onCleared(): void {
@@ -438,7 +431,7 @@ function onReported(): void {
 }
 
 onBeforeUnmount(() => {
-  threadResize?.disconnect()
+  threadResize.disconnect()
   stopAsking()
 })
 </script>

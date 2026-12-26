@@ -25,20 +25,18 @@ defineProps<{ tone?: 'correct' | 'wrong' | 'done' | null }>()
 // The last answer must scroll clear of a wrapped explanation, a retry message or an expanded hint.
 // The document's scroll padding and the focus page's bottom space use the same measured height.
 const footer = useTemplateRef('footer')
-let observer: ResizeObserver | undefined
+const observer = new ResizeObserver(([entry]) => {
+  if (!entry?.target.isConnected) return
+  document.documentElement.style.setProperty(
+    '--focus-footer-clearance',
+    `${entry.target.getBoundingClientRect().height}px`,
+  )
+})
 onMounted(() => {
-  if (!footer.value || typeof ResizeObserver === 'undefined') return
-  observer = new ResizeObserver(([entry]) => {
-    if (!entry || !entry.target.isConnected) return
-    document.documentElement.style.setProperty(
-      '--focus-footer-clearance',
-      `${entry.target.getBoundingClientRect().height}px`,
-    )
-  })
-  observer.observe(footer.value, { box: 'border-box' })
+  if (footer.value) observer.observe(footer.value, { box: 'border-box' })
 })
 onBeforeUnmount(() => {
-  observer?.disconnect()
+  observer.disconnect()
   document.documentElement.style.removeProperty('--focus-footer-clearance')
 })
 </script>

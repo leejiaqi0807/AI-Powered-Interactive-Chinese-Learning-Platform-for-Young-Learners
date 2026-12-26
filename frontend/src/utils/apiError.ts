@@ -32,7 +32,7 @@ function errorData(reason: unknown) {
 }
 
 /** Maps an HTTP status code to its generic SDD Table 6.3 message, or null when no status-specific message applies. */
-export function httpStatusMessage(status: number | null | undefined, fallback?: string): string | null {
+export function httpStatusMessage(status: number | null, fallback?: string): string | null {
   if (status === 401) return apiClientMessage('unauthorized')
   if (status === 403) return apiClientMessage('forbidden')
   if (status === 404) return fallback ?? apiClientMessage('notFound')

@@ -48,10 +48,6 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
 
     Optional<SupportRequest> findByRequesterIdAndNumber(Long requesterId, int number);
 
-    /** The open requests whose requesters have waited longest (the dashboard's short list). */
-    @EntityGraph(attributePaths = { "requester" })
-    List<SupportRequest> findByStatusOrderByWaitingSinceAscIdAsc(SupportRequestStatus status, Pageable pageable);
-
     /** A literal search: the request's number, its subject, or who sent it. A null {@code keyword} matches all. */
     String SEARCH = """
              (:keyword is null or cast(r.number as string) = :number
@@ -61,8 +57,7 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
             """;
 
     /** One status of the admin queue, in the order of {@code pageable}. */
-    @EntityGraph(attributePaths = { "requester" })
-    @Query("select r from SupportRequest r left join r.requester requester where r.status = :status and" + SEARCH)
+    @Query("select r from SupportRequest r left join fetch r.requester requester where r.status = :status and" + SEARCH)
     List<SupportRequest> findQueue(@Param("status") SupportRequestStatus status, @Param("keyword") String keyword,
             @Param("number") String number, Pageable pageable);
 
@@ -83,9 +78,7 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     /** Bounded keyset slice of answered requests past their auto-close deadline, in ascending id order. */
     @Query("""
             select r.id from SupportRequest r
-            where r.status = com.example.aichinese.entity.enums.SupportRequestStatus.ANSWERED
-              and r.closesAt <= :now
-              and r.id > :afterId
+            where r.status = ANSWERED and r.closesAt <= :now and r.id > :afterId
             order by r.id asc
             """)
     List<Long> findExpiredIdsAfter(

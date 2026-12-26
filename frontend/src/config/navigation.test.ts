@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RouteLocationRaw } from 'vue-router'
 
+import { i18n } from '@/plugins/i18n'
 import { router } from '@/router'
 import { USER_ROLES, type UserRole } from '@/types/api'
 import { defaultRouteForRole } from '@/utils/role'
@@ -31,7 +32,11 @@ const EXPECTED_SIDEBARS = {
 describe('navigation configuration', () => {
   it('keeps public navigation anchored to first-party routes', () => {
     expect(publicNav.map((item) => item.to)).toEqual(['/classes', '/#how-it-works', '/help'])
-    expect(publicNav.every((item) => item.labelKey.startsWith('nav.'))).toBe(true)
+  })
+
+  it('has a text for the label of every item', () => {
+    const items = [...publicNav, ...roleNavigation.STUDENT, ...roleNavigation.ADMIN]
+    expect(items.filter((item) => !i18n.global.te(item.labelKey))).toEqual([])
   })
 
   it('gives each role the sidebar of the information architecture, starting with its home', () => {
@@ -39,7 +44,6 @@ describe('navigation configuration', () => {
       const paths = roleNavigation[role].map((item) => item.to)
       expect(paths).toEqual(EXPECTED_SIDEBARS[role])
       expect(paths[0]).toBe(defaultRouteForRole(role))
-      expect(roleNavigation[role].every((item) => item.labelKey.startsWith('nav.') && item.icon.trim())).toBe(true)
     }
   })
 

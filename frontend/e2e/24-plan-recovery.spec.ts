@@ -1,9 +1,17 @@
 import type { Page } from '@playwright/test'
 
-import { NEW_STUDENT_PASSWORD } from './accounts'
-import { CONFLICT, CONNECTION_RESET, expect, loseNextReply, registerStudent, submitSignIn, test } from './support'
-
-test.use({ actionTimeout: 9000 })
+import {
+  CONFLICT,
+  CONNECTION_RESET,
+  expect,
+  failedWith,
+  loseNextReply,
+  newStudent,
+  registerStudent,
+  submitRegistration,
+  submitSignIn,
+  test,
+} from './support'
 
 async function refuseConfirmation(page: Page, message: string) {
   await page.route(
@@ -19,11 +27,7 @@ test('custom goals survive calendar cancellation, build retries and an expired d
   page,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(
-    CONNECTION_RESET,
-    CONFLICT,
-    /^Failed to load resource: the server responded with a status of 400\b/,
-  )
+  expectedConsoleErrors.push(CONNECTION_RESET, CONFLICT, failedWith(400))
   await registerStudent(page, 'Practice With Family', 'goals')
   const next = page.getByTestId('setup-primary')
   await next.click()
@@ -129,29 +133,30 @@ test('registration, password change and account closure remain recoverable when 
   expectedConsoleErrors.push(CONNECTION_RESET)
   const recorded: string[] = []
   const interrupt = (path: string) => loseNextReply(page, '**/api/v1/' + path, () => recorded.push(path))
-  const name = 'Account recovery learner'
+  const learner = newStudent('Account recovery learner', 'account-receipt')
   await interrupt('auth/register/student')
-  const email = await registerStudent(page, name, 'account-receipt')
+  await page.goto('/auth?tab=register')
+  await submitRegistration(page, learner)
   await page.getByTestId('register-error').getByRole('button').click()
-  await expect(page.locator('#login-email')).toHaveValue(email)
+  await expect(page.locator('#login-email')).toHaveValue(learner.email)
   await expect(page.locator('#login-password')).toHaveValue('')
-  await submitSignIn(page, { email, password: NEW_STUDENT_PASSWORD })
+  await submitSignIn(page, learner)
   await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/account')
   const password = 'Recovered-Account-2026!'
-  await page.locator('#account-currentPassword').fill(NEW_STUDENT_PASSWORD)
+  await page.locator('#account-currentPassword').fill(learner.password)
   await page.locator('#account-newPassword').fill(password)
   await page.locator('#account-confirmPassword').fill(password)
   await interrupt('users/me/password')
   await page.getByTestId('account-change-password').click()
   await page.getByTestId('account-password-signin').click()
   await expect(page.getByTestId('login-submit')).toBeVisible()
-  await submitSignIn(page, { email, password })
+  await submitSignIn(page, { ...learner, password })
   await expect(page).toHaveURL(/\/student\//)
   await page.goto('/student/account')
-  await expect(page.locator('#account-email')).toHaveValue(email)
+  await expect(page.locator('#account-email')).toHaveValue(learner.email)
   await page.getByTestId('account-delete').click()
-  await page.locator('#account-delete-confirm').fill(email)
+  await page.locator('#account-delete-confirm').fill(learner.email)
   await interrupt('users/me/delete')
   await page.getByTestId('account-delete-confirm').click()
   await page.getByTestId('account-delete-signin').click()

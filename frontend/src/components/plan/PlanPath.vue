@@ -221,7 +221,7 @@ const canPick = computed(
 
 const quietSteps = computed(() =>
   props.plan.steps.filter((step) =>
-    step.kind === 'LEARN_UNIT' ? step !== current.value : !step.joined && step.status === 'UNAVAILABLE',
+    step.kind === 'LEARN_UNIT' ? step !== current.value : step.status === 'UNAVAILABLE',
   ),
 )
 
@@ -307,7 +307,6 @@ function learnMeta(step: PlanStep): string {
 }
 
 function statusLabel(step: PlanStep): string {
-  if (step.status === 'IN_MY_CLASSES' || step.status === 'OPTIONAL') return ''
   return t(`plan.stepStatus.${step.status}`, { done: step.completedCount, total: step.lessonCount })
 }
 
@@ -339,7 +338,7 @@ function branchSide(index: number): string {
 
 const root = ref<HTMLElement | null>(null)
 const segments = ref<RoadSegment[]>([])
-let observer: ResizeObserver | null = null
+const observer = new ResizeObserver(draw)
 
 function draw(): void {
   const element = root.value
@@ -376,12 +375,9 @@ watch(() => [props.plan, props.picked, props.live, locale.value], draw, { flush:
 
 onMounted(() => {
   draw()
-  if (typeof ResizeObserver !== 'undefined' && root.value) {
-    observer = new ResizeObserver(draw)
-    observer.observe(root.value)
-  }
-  void document.fonts?.ready.then(draw)
+  if (root.value) observer.observe(root.value)
+  void document.fonts.ready.then(draw)
 })
 
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => observer.disconnect())
 </script>

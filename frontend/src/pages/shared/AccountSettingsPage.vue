@@ -81,14 +81,14 @@
                     class="btn btn-secondary"
                     type="button"
                     data-testid="account-change-email"
-                    :disabled="emailBusy || settings.emailDeliveryAvailable === false"
-                    :aria-describedby="settings.emailDeliveryAvailable === false ? 'account-email-paused' : undefined"
+                    :disabled="emailBusy || mailPaused"
+                    :aria-describedby="mailPaused ? 'account-email-paused' : undefined"
                     @click="emailDialogOpen = true"
                   >
                     {{ t('account.changeEmail') }}
                   </button>
                 </div>
-                <p v-if="settings.emailDeliveryAvailable === false" id="account-email-paused" class="field-hint">
+                <p v-if="mailPaused" id="account-email-paused" class="field-hint">
                   {{ t('common.emailLinksPaused') }}
                 </p>
                 <!-- A change waits for its link: send it again, or cancel the change (its link stops working). -->
@@ -101,7 +101,7 @@
                     ref="resendEmailButton"
                     class="btn btn-link"
                     type="button"
-                    :disabled="emailBusy || !settings.pendingChangeId || settings.emailDeliveryAvailable === false"
+                    :disabled="emailBusy || mailPaused"
                     data-testid="account-email-resend"
                     @click="changePendingEmail('resend')"
                   >
@@ -112,7 +112,7 @@
                     ref="cancelEmailButton"
                     class="btn btn-link"
                     type="button"
-                    :disabled="emailBusy || !settings.pendingChangeId"
+                    :disabled="emailBusy"
                     data-testid="account-email-cancel"
                     @click="changePendingEmail('cancel')"
                   >
@@ -188,7 +188,7 @@
                 <label class="row-list-copy account-preference-label" for="account-pref-daily-summary">
                   <span class="row-list-title">{{ t('account.dailySummaryTitle') }}</span>
                   <span class="row-list-meta">{{
-                    t(settings.emailDeliveryAvailable ? 'account.dailySummaryHint' : 'account.dailySummaryPaused')
+                    t(mailPaused ? 'account.dailySummaryPaused' : 'account.dailySummaryHint')
                   }}</span>
                 </label>
                 <span class="row-list-actions">
@@ -215,9 +215,7 @@
                     t(isLearner ? 'account.securityHintLearner' : 'account.securityHint')
                   }}</span>
                 </span>
-                <span class="tag">{{
-                  t(settings.emailDeliveryAvailable ? 'account.alwaysOn' : 'account.deliveryPaused')
-                }}</span>
+                <span class="tag">{{ t(mailPaused ? 'account.deliveryPaused' : 'account.alwaysOn') }}</span>
               </li>
             </ul>
             <p v-if="preferencesError" class="field-error" role="alert">{{ preferencesError }}</p>
@@ -315,7 +313,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, shallowRef, toRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { xpApi } from '@/api/learn'
@@ -329,22 +327,21 @@ import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterC
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import HintSettingsCard from '@/components/learn/HintSettingsCard.vue'
+import { onDataChange } from '@/composables/dataChanges'
 import { updateDailyGoal } from '@/composables/useDailyGoalPicker'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation } from '@/composables/usePageNavigation'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRequestFailure, useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { accountMessages } from '@/plugins/accountMessages'
 import { appLocale } from '@/plugins/i18n'
 import { routeTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
-import type { UserRole } from '@/types/api'
 import type { DailyGoalChange } from '@/types/learn'
 import type { AccountSettingsResponse, EmailChangeResponse } from '@/types/ops'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -382,17 +379,15 @@ const withRewards = useGoalRewardText()
 const auth = useAuthStore()
 const router = useRouter()
 const { toast, toastAction, showToast, hideToast } = useToast()
+const { isUnmounted, captureSession, guardRequest } = useStaleGuard()
 
-const isUnmounted = useIsUnmounted()
-
-function canUpdatePage(version: number): boolean {
-  return !isUnmounted() && version === getAuthSessionVersion()
+/** A new save clears the last confirmation, but never an Undo that is still offered. */
+function hideConfirmation(): void {
+  if (!toastAction.value) hideToast()
 }
 
-// Keep the last roles during sign-out so controls don't change while the page is leaving.
-const grantedRoles = computed<readonly UserRole[]>((previous) => (auth.roles.length ? auth.roles : (previous ?? [])))
-const isLearner = computed(() => grantedRoles.value.includes('STUDENT'))
-const isAdmin = computed(() => grantedRoles.value.includes('ADMIN'))
+const isLearner = computed(() => auth.roles.includes('STUDENT'))
+const isAdmin = computed(() => auth.roles.includes('ADMIN'))
 const workspace = useWorkspaceRole()
 const otherWorkspace = computed(() => (workspace.value === 'ADMIN' ? 'STUDENT' : 'ADMIN'))
 
@@ -402,15 +397,17 @@ const {
   error,
   reload,
 } = useResource(async () => {
-  const version = getAuthSessionVersion()
+  const isStale = guardRequest()
   const marker = safeGetItem(storageKeys.emailChange)
   const account = await accountOpsApi.settings()
-  if (!canUpdatePage(version)) return null
+  if (isStale()) return null
   // Another tab requested or cancelled a link during this read. Keep its marker and fetch the current row once.
   if (safeGetItem(storageKeys.emailChange) !== marker) return accountOpsApi.settings()
   auth.setEmailChangePending(Boolean(account.pendingEmail))
   return account
 })
+/** The server can send no e-mail for now: neither links nor the daily summary. */
+const mailPaused = computed(() => settings.value?.emailDeliveryAvailable === false)
 // The learn module serves the daily goal (learners only). Its control waits, disabled, for the goal; when the goal
 // cannot be loaded it says so and the rest of the page works.
 const dailyGoalResource = useResource(xpApi.dailyGoal, isLearner.value)
@@ -418,17 +415,10 @@ const sessionResource = useResource(accountOpsApi.session)
 const dailyGoalChips = ref<FilterChipsHandle | null>(null)
 const dailyGoalRetryButton = ref<HTMLButtonElement | null>(null)
 
-watch(isLearner, (learner) => {
-  if (learner && !dailyGoalResource.data.value && !dailyGoalResource.loading.value) {
-    void dailyGoalResource.reload()
-  }
-})
-
 async function retryDailyGoal(): Promise<void> {
   await dailyGoalResource.reload()
-  await restoreFocusIfDropped(
-    () => (dailyGoalResource.data.value ? () => dailyGoalChips.value?.focusSelected() : dailyGoalRetryButton.value),
-    () => !isUnmounted(),
+  await restoreFocusIfDropped(() =>
+    dailyGoalResource.data.value ? () => dailyGoalChips.value?.focusSelected() : dailyGoalRetryButton.value,
   )
 }
 
@@ -544,19 +534,21 @@ const { error: nameError, validate: checkName } = useFieldCheck(toRef(profile, '
   name.trim() ? null : 'account.nameRequired',
 )
 
-async function saveDisplayName(version: number, name: string): Promise<void> {
+async function saveDisplayName(name: string): Promise<void> {
+  const session = getAuthSessionVersion()
   const user = await accountOpsApi.updateProfile({ displayName: name })
-  if (version !== getAuthSessionVersion()) return
+  if (session !== getAuthSessionVersion()) return
   // The header still needs the saved name if the user has left this page.
-  auth.applySavedName(user, version)
+  auth.applySavedName(user, session)
   if (isUnmounted() || !settings.value) return
   settings.value = { ...settings.value, fullName: user.fullName }
   if (profile.name.trim() === name) profile.name = user.fullName
 }
 
-async function saveProfileGoal(version: number, requested: number): Promise<DailyGoalChange | undefined> {
-  const goal = await updateDailyGoal(requested, version, isUnmounted)
-  if (!canUpdatePage(version)) return undefined
+async function saveProfileGoal(requested: number): Promise<DailyGoalChange | undefined> {
+  const { session, isStale } = captureSession()
+  const goal = await updateDailyGoal(requested, session, isUnmounted)
+  if (isStale()) return undefined
   dailyGoalResource.replace(goal)
   if (profile.dailyGoal === requested) profile.dailyGoal = goal.dailyGoalXp
   return goal
@@ -577,16 +569,16 @@ async function saveProfile(): Promise<void> {
 async function writeProfile(): Promise<boolean> {
   const name = nameToSave.value
   const goal = goalToSave.value
-  if (!toastAction.value) hideToast()
+  hideConfirmation()
   savingProfile.value = true
-  const version = getAuthSessionVersion()
+  const isStale = guardRequest()
   // A failed write must not unlock Save while the other write is still running.
   const [nameResult, goalResult] = await Promise.allSettled([
-    name === null ? undefined : saveDisplayName(version, name),
-    goal === null ? undefined : saveProfileGoal(version, goal),
+    name === null ? undefined : saveDisplayName(name),
+    goal === null ? undefined : saveProfileGoal(goal),
   ])
   if (!isUnmounted()) savingProfile.value = false
-  if (!canUpdatePage(version)) return true
+  if (isStale()) return true
   const change = goalResult.status === 'fulfilled' ? goalResult.value : undefined
   profileResult.value = {
     name: name === null ? undefined : fieldResult(nameResult, profileResult.value.name),
@@ -595,8 +587,8 @@ async function writeProfile(): Promise<boolean> {
   const saved = !profileFeedback.value.length && !profileChanged.value
   if (saved) showToast(withRewards(t('account.changesSaved'), change))
   void restoreFocusIfDropped(
-    () => (saveProfileButton.value?.disabled ? document.getElementById('account-name') : saveProfileButton.value),
-    () => canUpdatePage(version),
+    () => [saveProfileButton.value, document.getElementById('account-name')],
+    () => !isStale(),
   )
   return saved
 }
@@ -611,32 +603,29 @@ const { failure: preferencesFailure, error: preferencesError } = useRequestFailu
 
 async function toggleDailySummary(enabled: boolean): Promise<void> {
   if (changingPassword.value || savingSummary.value) return
-  const version = getAuthSessionVersion()
+  const isStale = guardRequest()
   const previous = dailySummary.value
   dailySummary.value = enabled
   savingSummary.value = true
-  if (!toastAction.value) hideToast()
+  hideConfirmation()
   preferencesFailure.value = null
   try {
     const saved = await accountOpsApi.updatePreferences({ reviewQueues: enabled })
-    if (canUpdatePage(version)) {
+    if (!isStale()) {
       dailySummary.value = Boolean(saved.reviewQueues)
       showToast(t('account.changesSaved'))
     }
   } catch (reason) {
     if (!isUnmounted()) dailySummary.value = previous
-    if (!canUpdatePage(version)) return
+    if (isStale()) return
     const fresh = isWriteOutcomeUnknown(reason) ? await accountOpsApi.settings().catch(() => null) : null
-    if (!canUpdatePage(version)) return
+    if (isStale()) return
     if (fresh) dailySummary.value = Boolean(fresh.notifications.reviewQueues)
     if (!fresh || dailySummary.value !== enabled) preferencesFailure.value = { reason }
   } finally {
     if (!isUnmounted()) savingSummary.value = false
   }
-  await restoreFocusIfDropped(
-    () => dailySummarySwitch.value,
-    () => !isUnmounted(),
-  )
+  await restoreFocusIfDropped(() => dailySummarySwitch.value)
 }
 
 // Pending e-mail change & password update hooks
@@ -653,7 +642,6 @@ const pendingBusy = ref(false)
 const emailBusy = computed(() => changingPassword.value || pendingBusy.value)
 const pendingFailure = shallowRef<{ reason: unknown; action: 'resend' | 'cancel' } | null>(null)
 const pendingError = computed(() => {
-  if (settings.value?.pendingEmail && !settings.value.pendingChangeId) return t('account.emailChangeUnavailable')
   const failure = pendingFailure.value
   if (!failure) return null
   if (isWriteOutcomeUnknown(failure.reason)) {
@@ -695,27 +683,27 @@ function onPasswordChanged(): void {
 /** A pending change can get a new link or be cancelled; restoring focus when the pending row unmounts or re-enables. */
 async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
   const changeId = settings.value?.pendingChangeId
-  if (emailBusy.value || !changeId || (action === 'resend' && settings.value?.emailDeliveryAvailable === false)) return
-  const version = getAuthSessionVersion()
+  if (emailBusy.value || !changeId || (action === 'resend' && mailPaused.value)) return
+  const { session, isStale } = captureSession()
   pendingBusy.value = true
-  if (!toastAction.value) hideToast()
+  hideConfirmation()
   pendingFailure.value = null
   try {
     const change =
       action === 'resend'
         ? await accountOpsApi.resendEmailChange(changeId)
         : await accountOpsApi.cancelEmailChange(changeId)
-    if (version !== getAuthSessionVersion()) return
+    if (session !== getAuthSessionVersion()) return
     setPendingChange(change)
     if (!isUnmounted())
       showToast(t(action === 'resend' ? 'account.emailLinkSentAgain' : 'account.emailChangeCancelled'))
   } catch (reason) {
-    if (version !== getAuthSessionVersion()) return
+    if (session !== getAuthSessionVersion()) return
     const latest =
       apiErrorStatus(reason) === 409 || isWriteOutcomeUnknown(reason)
         ? await accountOpsApi.settings().catch(() => null)
         : null
-    if (version !== getAuthSessionVersion()) return
+    if (session !== getAuthSessionVersion()) return
     if (latest) setPendingChange(latest)
     else if (action === 'resend' && hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE)) {
       setPendingChange(null)
@@ -728,10 +716,12 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
     if (!isUnmounted()) pendingBusy.value = false
   }
   await restoreFocusIfDropped(
-    () =>
-      (action === 'resend' ? resendEmailButton.value : cancelEmailButton.value) ??
-      (changeEmailButton.value?.disabled ? document.getElementById('account-email') : changeEmailButton.value),
-    () => canUpdatePage(version),
+    () => [
+      action === 'resend' ? resendEmailButton.value : cancelEmailButton.value,
+      changeEmailButton.value,
+      document.getElementById('account-email'),
+    ],
+    () => !isStale(),
   )
 }
 

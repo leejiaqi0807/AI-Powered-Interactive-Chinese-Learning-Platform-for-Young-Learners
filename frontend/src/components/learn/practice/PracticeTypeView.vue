@@ -15,23 +15,15 @@
     </PracticeSetList>
 
     <section class="panel practice-stage" :aria-labelledby="selected ? `${baseId}-title` : undefined">
-      <StatePanel
-        v-if="sets.loading.value && !setList.length"
-        class="practice-stage-state"
-        heading-tag="h2"
-        tone="loading"
-        :title="t('practice.setsLoading')"
-        :message="t('practice.setsLoadingHint')"
-      />
       <!-- Only without a list: a list read again after a finished set keeps the last one, its result and run. -->
-      <StatePanel
-        v-else-if="sets.error.value && !setList.length"
+      <ResourcePanel
+        v-if="(sets.loading.value || sets.error.value) && !setList.length"
         class="practice-stage-state"
         heading-tag="h2"
-        tone="error"
-        :title="t('practice.setsError')"
-        :message="sets.error.value"
-        @retry="sets.reload"
+        :resource="sets"
+        :loading-title="t('practice.setsLoading')"
+        :loading-message="t('practice.setsLoadingHint')"
+        :error-title="t('practice.setsError')"
       />
       <StatePanel
         v-else-if="!selected"
@@ -59,7 +51,7 @@
           class="practice-stage-state"
           tone="error"
           :title="t('practice.setError')"
-          :message="invalidated.error.value ?? detail.error.value ?? undefined"
+          :message="invalidated.error.value ?? detail.error.value"
           @retry="retryDetail"
         />
         <StatePanel
@@ -82,7 +74,7 @@
           :is="PLAYERS[type]"
           v-else
           ref="player"
-          :key="`${detail.data.value.id}-${detail.data.value.runSignature ?? ''}`"
+          :key="detail.data.value.runSignature"
           :set="detail.data.value"
           @finished="onFinished"
         />
@@ -112,13 +104,14 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { practiceApi } from '@/api/learn'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
+import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import RankUpDialog from '@/components/learn/RankUpDialog.vue'
+import { onDataChange } from '@/composables/dataChanges'
+import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRecordById, useRequestFailure, useResource } from '@/composables/useResource'
-import { PRACTICE_ACTIVITIES, practiceSetRoute, practiceXpClaimed } from '@/config/practiceActivities'
+import { PRACTICE_ACTIVITIES, practiceSetRoute, practiceXpLabel } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSetSummary, PracticeType } from '@/types/learn'
 import { parseRecordId } from '@/utils/recordId'
@@ -220,7 +213,7 @@ const meta = computed(() => {
   const parts = [t(`practiceType.${props.type}`)]
   if (units !== null) parts.push(t(PRACTICE_ACTIVITIES[props.type].unitKey, units))
   if (set.hskLevel) parts.push(t('hsk.number', { level: set.hskLevel }))
-  parts.push(practiceXpClaimed(props.type, set) ? t('practice.xpClaimed') : t('practice.xpTag', { xp: set.xpReward }))
+  parts.push(practiceXpLabel(t, props.type, set))
   return parts.join(' · ')
 })
 

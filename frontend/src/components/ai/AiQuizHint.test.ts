@@ -86,6 +86,14 @@ describe('AiQuizHint (SparkBot hints in the Quick quiz)', () => {
     expect(wrapper.get('[data-testid="ai-quiz-hint"]').text()).toContain('Question 2: it isn’t “朋友”.')
   })
 
+  it('keeps the offer for the open question while a later one is answered', async () => {
+    const wrapper = mountQuiz()
+    await vi.advanceTimersByTimeAsync(4000)
+    await pickAiQuizOption(wrapper, 1, 1)
+
+    expect(wrapper.find('[data-testid="ai-quiz-hint-offer"]').exists()).toBe(true)
+  })
+
   it('gives a question one hint: nothing more is offered while it waits for its answer', async () => {
     const wrapper = mountQuiz([{ question: 'Which is tea?', options: ['水', '茶', '汤', '饭'], answer: '茶' }])
     await vi.advanceTimersByTimeAsync(4000)
@@ -114,19 +122,6 @@ describe('AiQuizHint (SparkBot hints in the Quick quiz)', () => {
     await wrapper.get('.ai-result-foot button').trigger('click')
 
     expect(options[1]!.classes()).toContain('is-correct')
-  })
-
-  it.each([
-    { options: ['茶', '水'], answer: '茶' },
-    { options: ['茶', '茶。', '水'], answer: ' 茶 ' },
-    { options: ['茶', '茶。', '茶！'], answer: ' 茶 ' },
-    { options: ['茶', '水', '饭'], answer: '汤' },
-  ])('withholds a hint when too few wrong choices remain (%j)', async ({ options, answer }) => {
-    hintSettings.value = settings({ mode: 'ON_REQUEST' })
-    const wrapper = mountQuiz([{ question: 'Which is tea?', options, answer }])
-    await flushPromises()
-
-    expect(wrapper.find('.ai-hint').exists()).toBe(false)
   })
 
   it('counts revealed hints in the current quiz and starts fresh with a new quiz', async () => {

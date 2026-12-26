@@ -25,9 +25,9 @@ public record AiRoute(
         return new AiRoute(feature, problem, provider, model, null, null, null);
     }
 
-    /** The technical reason for the usage log, null when available. */
+    /** The technical reason for the usage log of a feature that is not available. */
     public String unavailableReason() {
-        return problem == null ? null : problem.logMessage;
+        return problem.logMessage;
     }
 
     @Override

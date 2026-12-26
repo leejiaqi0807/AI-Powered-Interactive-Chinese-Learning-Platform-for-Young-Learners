@@ -62,7 +62,7 @@ public interface AdminInviteRepository extends JpaRepository<AdminInvite, Long> 
             delete from AdminInvite i where i.email = :email and i.acceptedAt is null
               and (:since is null or i.updatedAt >= :since) and (:until is null or i.updatedAt < :until)
             """)
-    int deleteUnacceptedByEmail(@Param("email") String email,
+    void deleteUnacceptedByEmail(@Param("email") String email,
             @Param("since") LocalDateTime since, @Param("until") LocalDateTime until);
 
     /**

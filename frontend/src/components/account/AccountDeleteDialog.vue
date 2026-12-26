@@ -79,10 +79,10 @@ import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { finishSessionEndNavigation, openSessionDestination } from '@/composables/usePageNavigation'
 import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { accountMessages } from '@/plugins/accountMessages'
 import { useAuthStore } from '@/stores/auth'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
@@ -96,7 +96,7 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useLocalMessages({ account: accountMessages })
 const auth = useAuthStore()
 const router = useRouter()
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, captureSession } = useStaleGuard()
 const warningId = `${useId()}-warning`
 
 const confirmText = ref('')
@@ -114,26 +114,21 @@ async function deleteAccount(): Promise<void> {
   if (!confirmed.value || busy.value || unconfirmedVersion.value !== null) return
   busy.value = true
   failure.value = null
-  const version = getAuthSessionVersion()
+  const { session, isStale } = captureSession()
   try {
     await accountOpsApi.deleteAccount(confirmText.value.trim())
-    if (version !== getAuthSessionVersion()) return
+    if (session !== getAuthSessionVersion()) return
     emit('close')
     auth.clearSessionInAllTabs()
     await openSessionDestination(router, { name: 'landing', query: { notice: 'account-deleted' } }, true)
   } catch (reason) {
-    if (!isUnmounted() && version === getAuthSessionVersion()) {
-      if (isWriteOutcomeUnknown(reason)) unconfirmedVersion.value = version
-      else failure.value = { reason, fallback: () => t('account.deleteError') }
-    }
+    if (isStale()) return
+    if (isWriteOutcomeUnknown(reason)) unconfirmedVersion.value = session
+    else failure.value = { reason, fallback: () => t('account.deleteError') }
   } finally {
     if (!isUnmounted()) {
       busy.value = false
-      if (unconfirmedVersion.value !== null)
-        void restoreFocusIfDropped(
-          () => signOutButton.value,
-          () => !isUnmounted(),
-        )
+      if (unconfirmedVersion.value !== null) void restoreFocusIfDropped(() => signOutButton.value)
     }
   }
 }

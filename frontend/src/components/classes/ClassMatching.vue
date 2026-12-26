@@ -119,8 +119,6 @@
           ref="checkAgainButton"
           type="button"
           class="btn btn-primary btn-lg"
-          :disabled="busy"
-          :aria-busy="busy"
           data-testid="matching-check-again"
           @click="check"
         >
@@ -140,10 +138,10 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import HintPanel from '@/components/learning/HintPanel.vue'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
@@ -161,8 +159,8 @@ import { retryableSubmission } from '@/utils/retryableSubmission'
  * until the learner changes them, right ones stay, and the board is checked again once it is full with no pair marked
  * wrong. A check that could not reach the server offers "Check again". Once all are right (`done`) the page's result
  * band replaces the footer. When the lesson allows hints, the learner's setting controls when to offer the meaning
- * of the chosen word, or of the first one not paired yet. `error` reports a failed
- * check, and null when the next check starts, so the page never keeps an old failure beside a newer answer.
+ * of the chosen word, or of the first one not paired yet. `error` reports a failed check, and null once the pairs
+ * change or are sent again, so the page never keeps an old failure beside a newer answer.
  */
 const props = defineProps<{
   title: string
@@ -202,9 +200,7 @@ function onHintReported(): void {
 const { failure: checkFailed, error: checkError } = useRequestFailure((reason) =>
   resolveApiError(reason, t('classPlayer.matching.checkError')),
 )
-watch(checkError, (message) => {
-  if (message) emit('error', message)
-})
+watch(checkError, (message) => emit('error', message))
 const hintWordId = computed(() => selectedWord.value ?? props.words.find((word) => !pairs.value[word.id])?.id)
 const hintRequest = useResource(async () => {
   const wordId = hintWordId.value
@@ -258,25 +254,14 @@ const meaningRows = computed(() => props.meanings.map((text) => ({ text, word: w
 // A full board with no pair marked wrong is checked at once. A board that still has a wrong pair waits for it to change:
 // checking the same pairs again would only mark them again.
 watch(pairedCount, (count) => {
-  if (checkFailed.value) {
-    checkFailed.value = null
-    emit('error', null)
-  }
-  if (count === props.words.length && count > 0 && wrongCount.value === 0 && !props.done) void check()
+  checkFailed.value = null
+  if (count === props.words.length && wrongCount.value === 0 && !props.done) void check()
 })
 
 const offer = useHintOffer({
   settings: props.hintsAllowed ? useHintSettings().settings : ref(null),
   itemKey: pairedCount,
-  open: computed(
-    () =>
-      props.hintsAllowed &&
-      !props.done &&
-      !busy.value &&
-      !hint.value &&
-      wrongCount.value === 0 &&
-      pairedCount.value < props.words.length,
-  ),
+  open: computed(() => !busy.value && !hint.value && wrongCount.value === 0 && pairedCount.value < props.words.length),
 })
 
 /** What a report of the hint is about: the lesson and the activity. */
@@ -344,7 +329,6 @@ async function check(): Promise<void> {
   const hadBoardFocus = board.value?.contains(focused) || focused === checkAgainButton.value
   busy.value = true
   checkFailed.value = null
-  emit('error', null)
   try {
     const answers = Object.entries(pairs.value).map(([wordId, meaning]) => ({ wordId: Number(wordId), meaning }))
     const outcome = await submission.send(answers, (id) =>

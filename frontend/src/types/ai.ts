@@ -21,18 +21,18 @@ export interface AiChatTurn {
 }
 
 export interface AiChatResponse {
-  sessionId?: number | null
+  sessionId: number | null
   /** The stored answer, named when the student reports it; null when SparkBot did not answer. */
-  chatMessageId?: number | null
+  chatMessageId: number | null
   aiResponse: string
   status: AiResultStatus
 }
 
 interface AiStoryVocabularyItemResponse {
   chineseWord: string
-  pinyin?: string | null
-  englishMeaning?: string | null
-  bahasaMelayuMeaning?: string | null
+  pinyin: string
+  englishMeaning: string
+  bahasaMelayuMeaning: string
 }
 
 export interface ChoiceQuestion {
@@ -45,36 +45,36 @@ export interface ChoiceQuestion {
 
 /**
  * Chinese with its pinyin and its translation into the student's language: a sentence of a story, or a line (or, for
- * a word, the meaning) in a talk with Xiaomei.
+ * a word, the meaning) in a talk with Xiaomei. The server leaves out any that lacks one of them.
  */
 export interface AiStoryLine {
   chinese: string
-  pinyin?: string | null
-  translation?: string | null
+  pinyin: string
+  translation: string
 }
 
 export interface AiStoryGeneratorResponse {
   title: string | null
-  titleTranslation?: string | null
+  titleTranslation: string | null
   lines: AiStoryLine[]
   vocabularyList: AiStoryVocabularyItemResponse[]
   comprehensionQuestions: ChoiceQuestion[]
   status: AiResultStatus
   /** Why there is no story (a fixed server message), when status is not SUCCESS. */
-  message?: string | null
+  message: string | null
 }
 
 export interface StudentAiResponseReportResponse {
   id: number
   featureKey: AiFeatureKey
   reasonCategory: AiResponseReportReason
-  promptSnapshot?: string | null
-  aiResponseSnapshot?: string | null
+  promptSnapshot: string | null
+  aiResponseSnapshot: string | null
   status: AiResponseReportStatus
   createdAt: string
-  reviewedAt?: string | null
+  reviewedAt: string | null
   /** The admin's note to the student, once the report is resolved or dismissed. */
-  reviewerNote?: string | null
+  reviewerNote: string | null
 }
 
 export interface AdminAiResponseReportResponse extends StudentAiResponseReportResponse {
@@ -83,9 +83,9 @@ export interface AdminAiResponseReportResponse extends StudentAiResponseReportRe
   studentDeleted: boolean
   studentEmail: string
   /** The student's own note about the report. */
-  description?: string | null
+  description: string | null
   /** Who decided, once the report is resolved or dismissed. */
-  reviewerName?: string | null
+  reviewerName: string | null
 }
 
 /** The learner AI features the AI Helper status reports (true = usable now). */
@@ -97,7 +97,10 @@ type AiHelperFeature =
   | 'HANDWRITING_CHECK'
   | 'PRONUNCIATION_CHECK'
 
-/** The AI Helper toolbar: which AI features work now (each can be configured or turned off on its own) and today's request count. */
+/**
+ * The AI Helper toolbar: which AI features work now (each can be configured or turned off on its own) and today's
+ * request count.
+ */
 export interface AiHelperStatus {
   features: Record<AiHelperFeature, boolean>
   audioUploadMaxBytes: number
@@ -119,23 +122,23 @@ export interface XiaomeiTurn {
 export interface XiaomeiReply {
   status: AiResultStatus
   /** Why there is no reply (a fixed server message), when status is not SUCCESS. */
-  message?: string | null
-  reply?: AiStoryLine | null
+  message: string | null
+  reply: AiStoryLine | null
   /** A more natural Mandarin version of the student's last line; null when it was fine. */
-  naturalVersion?: string | null
+  naturalVersion: string | null
   /** A short note explaining why `naturalVersion` sounds more natural; null when none is needed. */
-  tip?: string | null
+  tip: string | null
 }
 
 export interface XiaomeiSummary {
   status: AiResultStatus
-  message?: string | null
-  goodbye?: AiStoryLine | null
-  feedback?: string | null
+  message: string | null
+  goodbye: AiStoryLine | null
+  feedback: string | null
   newExpressions: AiStoryLine[]
   wordsUsed: AiStoryLine[]
   /** What Xiaomei will remember; also listed when SparkBot could not write the rest (the plan's goal is no AI text). */
-  memory?: XiaomeiMemoryNote[]
+  memory: XiaomeiMemoryNote[]
 }
 
 /**
@@ -152,10 +155,6 @@ export interface XiaomeiMemoryNote {
 export type PracticeCheckType = 'RECORDING' | 'HANDWRITING'
 
 export type MandarinTone = 1 | 2 | 3 | 4
-
-export function isMandarinTone(tone: unknown): tone is MandarinTone {
-  return tone === 1 || tone === 2 || tone === 3 || tone === 4
-}
 
 export interface ToneComparison {
   text: string
@@ -180,12 +179,12 @@ export interface PracticeCheck {
   id: number
   type: PracticeCheckType
   targetText: string
-  lessonTitle?: string | null
+  lessonTitle: string | null
   score: number
   /** A recording's pronunciation assessment; null for handwriting. */
-  pronunciation?: PronunciationFeedback | null
+  pronunciation: PronunciationFeedback | null
   headline: string
-  feedback?: string | null
+  feedback: string | null
   tips: string[]
   checkedAt: string
   /** The student has reported this score. */
@@ -194,8 +193,8 @@ export interface PracticeCheck {
 
 export interface PracticeCheckResult {
   status: AiResultStatus
-  message?: string | null
-  check?: PracticeCheck | null
+  message: string | null
+  check: PracticeCheck | null
 }
 
 export interface PracticeCheckLesson {
@@ -230,7 +229,7 @@ export interface AdminAiUsageLogResponse {
   userRole: UserRole
   featureKey: AiFeatureKey
   status: AiResultStatus
-  errorSummary?: string | null
+  errorSummary: string | null
   createdAt: string
 }
 
@@ -249,8 +248,8 @@ export interface AdminAiSettings {
   aiSafetyCheck: boolean
   requestsPerMinute: number
   requestsPerDay: number
-  lastChangedAt?: string | null
-  lastChangedBy?: string | null
+  lastChangedAt: string | null
+  lastChangedBy: string | null
 }
 
 export type AdminAiSettingsUpdate = Pick<AdminAiSettings, 'aiNoticeText' | 'sensitiveWordFilter' | 'aiSafetyCheck'>

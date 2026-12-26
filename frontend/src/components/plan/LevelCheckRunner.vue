@@ -95,7 +95,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   /** The question on screen: how many are answered and the most there can be, for the page's progress bar. */
-  progress: [answered: number, max: number]
+  progress: [question: { answered: number; max: number }]
   unavailable: []
   finished: [answers: LevelCheckAnswer[], result: LevelCheckResult, runToken: string]
 }>()
@@ -190,7 +190,7 @@ function show(step: LevelCheckStep): void {
   after.value = null
   choice.value = null
   audioFailed.value = false
-  emit('progress', step.answeredCount, step.maxQuestions)
+  emit('progress', { answered: step.answeredCount, max: step.maxQuestions })
 }
 
 function restart(): void {
@@ -215,9 +215,7 @@ async function request(sent: LevelCheckAnswer[]): Promise<void> {
   pending.value = true
   failure.value = null
   try {
-    const step = current.value
-      ? await levelCheckApi.next(props.startLevel, sent, current.value.runToken ?? null)
-      : await levelCheckApi.next(props.startLevel, sent)
+    const step = await levelCheckApi.next(props.startLevel, sent, current.value?.runToken)
     if (isStale()) return
     // Retain the previous signed step until the learner can see the verdict and continue or save.
     const missingSignature = (!step.done || step.result) && !step.runToken?.trim()

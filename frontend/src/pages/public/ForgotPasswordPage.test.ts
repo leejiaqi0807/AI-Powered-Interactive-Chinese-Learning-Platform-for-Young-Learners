@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { authApi, publicApi } from '@/api/services'
-import { deferred, EXPANDING_EMAIL, publicSettings, toastMessageStub } from '@/test/helpers'
+import { apiStatusError, deferred, EXPANDING_EMAIL, publicSettings, toastMessageStub } from '@/test/helpers'
 import { setRecoveryEmail } from '@/components/public/recoveryEmail'
 
 const mocks = vi.hoisted(() => ({
@@ -55,7 +55,6 @@ async function requestResetLink() {
 beforeEach(() => {
   Object.assign(account, { currentUser: null, activeRole: null })
   mocks.platformSettings.mockResolvedValue(publicSettings({ emailDeliveryAvailable: true }))
-  mocks.forgotPassword.mockReset()
   mocks.forgotPassword.mockResolvedValue(undefined)
 })
 
@@ -103,19 +102,13 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.get(SUBMIT).attributes('disabled')).toBeUndefined()
   })
 
-  it('checks the length of the lowercased address that will be sent', async () => {
-    const wrapper = mountPage()
-    expect(EXPANDING_EMAIL).toHaveLength(150)
-    await wrapper.get('#forgot-email').setValue(EXPANDING_EMAIL)
-    await send(wrapper)
-    expect(wrapper.get('#forgot-email-error').text()).toBe('Enter a valid email address.')
-    expect(mocks.forgotPassword).not.toHaveBeenCalled()
-  })
-
-  it('checks the address before sending anything', async () => {
+  it.each([
+    ['one that is not an address', 'not-an-email'],
+    ['one that lowercasing makes too long', EXPANDING_EMAIL],
+  ])('sends nothing for an invalid address: %s', async (_case, address) => {
     const wrapper = mountPage()
 
-    await wrapper.get('#forgot-email').setValue('not-an-email')
+    await wrapper.get('#forgot-email').setValue(address)
     await send(wrapper)
 
     expect(wrapper.get('#forgot-email-error').text()).toBe('Enter a valid email address.')
@@ -130,7 +123,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.find(SENT).exists()).toBe(true)
   })
 
-  it('sends the link and shows the inbox step the real product shows, with no links to open', async () => {
+  it('sends the link and says to check the inbox, with no link to open on the page', async () => {
     const wrapper = mountPage()
 
     await wrapper.get('#forgot-email').setValue(' Mei@Example.com ')
@@ -176,12 +169,12 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('New link requested. Check your inbox and spam folder.')
   })
 
-  it.each(['address', 'failure'])('clears a previous resend confirmation after a change of %s', async (change) => {
+  it.each(['another address', 'a failed request'])('clears a previous resend confirmation after %s', async (event) => {
     const wrapper = await requestResetLink()
     await send(wrapper)
     const toast = wrapper.get('[data-testid="toast"]')
     expect(toast.text()).toContain('New link requested.')
-    if (change === 'address') {
+    if (event === 'another address') {
       await wrapper.get('#forgot-email').setValue('new@example.com')
     } else {
       mocks.forgotPassword.mockRejectedValueOnce(new Error('offline'))
@@ -225,7 +218,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
   })
 
   it.each([{ request: {} }, { response: { status: 500, data: {} } }])(
-    'explains an unconfirmed request and keeps the address editable',
+    'explains an unconfirmed request and keeps the address editable (%j)',
     async (reason) => {
       mocks.forgotPassword.mockRejectedValue(reason)
       const wrapper = await requestResetLink()
@@ -243,7 +236,7 @@ describe('ForgotPasswordPage (FRAUTH04)', () => {
 
   it('shows the actual reason when email delivery is unavailable', async () => {
     const message = 'Email links are currently unavailable. Please try again later.'
-    mocks.forgotPassword.mockRejectedValue({ response: { status: 409, data: { message } } })
+    mocks.forgotPassword.mockRejectedValue(apiStatusError(409, message))
     const wrapper = await requestResetLink()
     expect(wrapper.get('#forgot-send-error').text()).toBe(message)
   })

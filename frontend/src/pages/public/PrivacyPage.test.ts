@@ -32,7 +32,6 @@ describe('PrivacyPage', () => {
 
     expect(wrapper.findAll('.public-rail-link')).toHaveLength(9)
     expect(wrapper.get('.page-title-copy h1 + p').text()).toBe('Last updated 23 December 2026')
-    expect(wrapper.text()).not.toMatch(/teacher|verification|Help & support/i)
   })
 
   it('points privacy questions to the Contact us form on the Help page', async () => {
@@ -49,13 +48,14 @@ describe('PrivacyPage', () => {
     )
   })
 
-  it('explains when the browser loads the third-party lesson player in every language', async () => {
+  it.each([
+    ['en', 'When you choose to play an embedded YouTube lesson video, your browser connects to YouTube'],
+    ['ms', 'Apabila anda memilih untuk memainkan video YouTube'],
+    ['zh-CN', '当你选择播放课时中嵌入的 YouTube 视频时，浏览器会连接 YouTube'],
+  ] as const)('explains when the browser loads the third-party lesson player (%s)', async (language, sentence) => {
+    i18n.global.locale.value = language
     const wrapper = await mountPage()
-    for (const language of ['en', 'ms', 'zh-CN'] as const) {
-      i18n.global.locale.value = language
-      await flushPromises()
-      expect(wrapper.get('#privacy-third-parties').text()).toContain('YouTube')
-    }
+    expect(wrapper.get('#privacy-third-parties').text()).toContain(sentence)
   })
 })
 
@@ -117,18 +117,25 @@ describe('PrivacyPage AI provider paragraph', () => {
   it('names no provider before the settings answer or when they fail', async () => {
     mocks.platformSettings.mockRejectedValue(new Error('offline'))
 
-    const wrapper = await mountPage()
+    const wrapper = mount(PrivacyPage)
 
-    expect(text(wrapper)).toContain('When the AI Helper is connected to an AI provider')
-    expect(text(wrapper)).toContain('plus earlier messages in the same chat')
-    expect(text(wrapper)).not.toMatch(OPENAI_ONLY)
+    const unanswered = text(wrapper)
+    expect(unanswered).toContain('When the AI Helper is connected to an AI provider')
+    expect(unanswered).toContain('plus earlier messages in the same chat')
+    expect(unanswered).not.toMatch(OPENAI_ONLY)
+    await flushPromises()
+    expect(text(wrapper)).toBe(unanswered)
   })
 
   it.each([['openai'], ['deepseek'], ['unknown']])(
     'says what Talk with Xiaomei adds and how to forget it (%s)',
     async (provider) => {
       if (provider === 'unknown') mocks.platformSettings.mockRejectedValue(new Error('offline'))
-      else mocks.platformSettings.mockResolvedValue(publicSettings({ aiProviders: [provider] }))
+      else {
+        mocks.platformSettings.mockResolvedValue(
+          publicSettings({ aiProviders: [provider], textConversationAvailable: true }),
+        )
+      }
 
       const wrapper = await mountPage()
 

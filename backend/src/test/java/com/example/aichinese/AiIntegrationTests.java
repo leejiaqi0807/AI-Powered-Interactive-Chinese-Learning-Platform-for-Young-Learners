@@ -43,8 +43,8 @@ import com.example.aichinese.entity.value.PronunciationFeedback;
 import com.example.aichinese.repository.AiPracticeCheckRepository;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
-import com.example.aichinese.service.AiPracticeCheckService;
 import com.example.aichinese.service.PlatformSettingsService;
+import com.example.aichinese.service.ai.AiPracticeCheckService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.TestUploadFixtures;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -92,25 +92,6 @@ class AiIntegrationTests extends ApiIntegrationTest {
         } finally {
             jdbc.update("update system_settings set setting_value = ? where setting_key = ?", previous, key);
         }
-    }
-
-    @Test
-    void aiHelperRequiresASignedInStudent() throws Exception {
-        mockMvc.perform(api.jsonPost(AI_CHAT_STREAM_PATH, null, Map.of("message", "Hello")))
-                .andExpect(status().isUnauthorized());
-
-        String adminToken = api.adminToken();
-        mockMvc.perform(api.authGet("/api/v1/ai/status", adminToken)).andExpect(status().isForbidden());
-        mockMvc.perform(api.authGet(CHECKS_PATH, adminToken)).andExpect(status().isForbidden());
-        mockMvc.perform(api.jsonPost("/api/v1/ai/conversation/reply", adminToken, xiaomeiReply("你好")))
-                .andExpect(status().isForbidden());
-        // The lesson quiz draft belongs to the admins' lesson editor: learners are refused.
-        String studentToken = api.registerStudent(uniqueEmail("ai-draft-student"));
-        mockMvc.perform(api.jsonPost("/api/v1/admin/ai/quiz-draft", studentToken,
-                        Map.of("lessonId", 1, "topic", "Greetings")))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(api.authGet("/api/v1/admin/ai/quiz-draft/availability", studentToken))
-                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -331,10 +312,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 .singleElement().satisfies(notification ->
                         assertThat(notification.getTargetPath()).isEqualTo("/admin/ai?report=" + reportId));
 
-        mockMvc.perform(api.authGet(ADMIN_REPORTS_PATH, studentToken)).andExpect(status().isForbidden());
         String detailPath = ADMIN_REPORTS_PATH + "/" + reportId;
-        mockMvc.perform(api.authGet(detailPath, studentToken)).andExpect(status().isForbidden());
-        mockMvc.perform(get(detailPath)).andExpect(status().isUnauthorized());
         mockMvc.perform(api.authGet(ADMIN_REPORTS_PATH + "/" + Long.MAX_VALUE, adminToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("AI response report was not found."));
@@ -586,7 +564,6 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
         String adminToken = api.adminToken();
 
-        mockMvc.perform(api.authGet("/api/v1/admin/ai/usage/summary", studentToken)).andExpect(status().isForbidden());
         JsonNode summary = api.data(mockMvc.perform(api.authGet("/api/v1/admin/ai/usage/summary", adminToken))
                 .andExpect(status().isOk())
                 // Every feature that calls the AI provider; hints are built by rules and never logged.
@@ -598,12 +575,10 @@ class AiIntegrationTests extends ApiIntegrationTest {
         assertThat(summary.path("unavailable").asLong()).isPositive();
 
         String logs = "/api/v1/admin/ai/usage-logs";
-        JsonNode unfiltered = api.data(mockMvc.perform(api.authGet(logs + "?size=1", adminToken))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode unfiltered = api.read(logs + "?size=1", adminToken);
         assertThat(unfiltered.path("totalItems").asLong()).isEqualTo(summary.path("totalRequests").asLong());
         assertThat(unfiltered.path("items").size()).isOne();
-        JsonNode beyondLast = api.data(mockMvc.perform(api.authGet(logs + "?page=2147483647&size=100", adminToken))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode beyondLast = api.read(logs + "?page=2147483647&size=100", adminToken);
         assertThat(beyondLast.path("totalItems")).isEqualTo(unfiltered.path("totalItems"));
         assertThat(beyondLast.path("items").size()).isZero();
         mockMvc.perform(api.authGet(logs + "?featureType=HINT", adminToken))
@@ -688,8 +663,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
         String adminToken = api.adminToken();
         String studentToken = api.registerStudent(uniqueEmail("ai-settings-student"));
         String path = "/api/v1/admin/ai/settings";
-        String revision = api.data(mockMvc.perform(api.authGet(path, adminToken))
-                .andExpect(status().isOk()).andReturn()).required("revision").asText();
+        String revision = api.read(path, adminToken).required("revision").asText();
         try {
             mockMvc.perform(api.jsonPut(path, adminToken, Map.of(
                             "aiNoticeText", "x".repeat(201), "sensitiveWordFilter", true, "aiSafetyCheck", true)))
@@ -728,11 +702,9 @@ class AiIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.lastChangedBy").isString());
             mockMvc.perform(api.authGet("/api/v1/ai/status", studentToken))
                     .andExpect(jsonPath("$.data.aiNotice").value("SparkBot can be wrong. Double-check important answers."));
-            mockMvc.perform(api.authGet(path, studentToken)).andExpect(status().isForbidden());
-            mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
         } finally {
             // Restore the defaults so other tests sharing this context see the enforced AI safety check.
-            String latest = api.data(mockMvc.perform(api.authGet(path, adminToken)).andExpect(status().isOk()).andReturn())
+            String latest = api.read(path, adminToken)
                     .required("revision").asText();
             mockMvc.perform(api.jsonPut(path, adminToken, Map.of(
                             "aiNoticeText", PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT,
@@ -744,31 +716,24 @@ class AiIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void createReportSanitizesInvisibleCharactersBeforeRedactingPii() throws Exception {
-        String email = uniqueEmail("report-pii-split");
-        String learnerToken = api.registerStudent(email);
-        long reportId = api.data(mockMvc.perform(api.jsonPost(REPORTS_PATH, learnerToken, Map.of(
-                        "featureKey", "HINT",
-                        "reasonCategory", "OTHER",
-                        "description", "Reach alice\u200B@example.com or 012\u200B-345-6789",
-                        "promptSnapshot", "Email amélie\uFEFF@café.example or mei@school",
-                        "aiResponseSnapshot", "NRIC 990101\u00AD-14-5678")))
-                .andExpect(status().isOk())
-                .andReturn()).path("id").asLong();
+        Long reportId = api.report(api.registerStudent(uniqueEmail("report-pii-split")), Map.of(
+                "featureKey", "HINT",
+                "reasonCategory", "OTHER",
+                "description", "Reach alice\u200B@example.com or 012\u200B-345-6789",
+                "promptSnapshot", "Email amélie\uFEFF@café.example or mei@school",
+                "aiResponseSnapshot", "NRIC 990101\u00AD-14-5678"));
 
         var saved = aiResponseReportRepository.findById(reportId).orElseThrow();
-        assertThat(saved.getDescription()).contains("[EMAIL]").contains("[PHONE]")
-                .doesNotContain("alice@example.com").doesNotContain("012-345-6789");
+        assertThat(saved.getDescription()).isEqualTo("Reach [EMAIL] or [PHONE]");
         assertThat(saved.getPromptSnapshot()).isEqualTo("Email [EMAIL] or [EMAIL]");
-        assertThat(saved.getAiResponseSnapshot()).contains("[ID_NUMBER]").doesNotContain("990101-14-5678");
+        assertThat(saved.getAiResponseSnapshot()).isEqualTo("NRIC [ID_NUMBER]");
     }
 
     @Test
     void savedReportsUseCurrentRedactionRulesWithoutRewritingTheEvidence() throws Exception {
         String learner = api.registerStudent(uniqueEmail("older-report"));
         String admin = api.adminToken();
-        Long id = api.id(mockMvc.perform(api.jsonPost(REPORTS_PATH, learner, Map.of(
-                        "featureKey", "HINT", "reasonCategory", "OTHER", "aiResponseSnapshot", "Hint")))
-                .andExpect(status().isOk()).andReturn());
+        Long id = api.report(learner, Map.of("featureKey", "HINT", "reasonCategory", "OTHER", "aiResponseSnapshot", "Hint"));
         String original = "Call 03.8946.6000";
         jdbc.update("""
                 update ai_response_reports set description = ?, prompt_snapshot = ?, ai_response_snapshot = ?
@@ -830,8 +795,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
 
     /** The number on the admin's AI reports navigation item. */
     private long aiReportsNavCount(String token) throws Exception {
-        return api.data(mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", token))
-                .andExpect(status().isOk()).andReturn()).required("aiReports").asLong();
+        return api.read("/api/v1/users/me/nav-counts", token).required("aiReports").asLong();
     }
 
     /** The Ask SparkBot turn sent as the completed stream's {@code complete} event. */

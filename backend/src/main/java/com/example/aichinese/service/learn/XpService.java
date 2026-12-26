@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -194,9 +193,8 @@ public class XpService {
         if (!reviewsAvailable(student, day)) {
             return null;
         }
-        return lessonCompletionRepository.reviewCandidates(student.getId(), clock.startOf(day),
-                        LearnLessonKind.COUNTED_AS_LESSONS, reviewSource(day), Pageable.ofSize(1)).stream()
-                .findFirst()
+        return lessonCompletionRepository.nextReview(student.getId(), clock.startOf(day),
+                        LearnLessonKind.COUNTED_AS_LESSONS, reviewSource(day))
                 .map(lesson -> new TodayResponse.Review(lesson.getId(), lesson.getTitle(),
                         RewardRules.DAILY_REVIEW_XP, RewardRules.DAILY_REVIEW_LIMIT))
                 .orElse(null);
@@ -204,11 +202,7 @@ public class XpService {
 
     @Transactional(readOnly = true)
     public DailyGoalResponse dailyGoalOf(SecurityUserDetails currentUser) {
-        return dailyGoalOf(accessService.requireStudent(currentUser));
-    }
-
-    private static DailyGoalResponse dailyGoalOf(StudentProfile student) {
-        return new DailyGoalResponse(student.getDailyGoalXp());
+        return new DailyGoalResponse(accessService.requireStudent(currentUser).getDailyGoalXp());
     }
 
     /**
@@ -336,8 +330,9 @@ public class XpService {
             LocalDate today = sessionDay;
             int goal = student.getDailyGoalXp();
             int todayXp = todayXp(student, today);
+            boolean goalReached = todayXp >= goal;
             int bonus = 0;
-            if (todayXp >= goal) {
+            if (goalReached) {
                 bonus = awardOnce(SOURCE_DAILY_GOAL, today.toEpochDay(), RewardRules.DAILY_GOAL_BONUS_XP, "Daily goal reached");
                 // Also without the bonus, which is paid once a day: the goal may have been raised and reached again.
                 learnerNotifications.dailyGoalReached(student.getUser());
@@ -350,8 +345,8 @@ public class XpService {
             if (totalXp >= RewardRules.XP_300_THRESHOLD) {
                 badge(RewardBadge.XP_300);
             }
-            if (finishedSomething && (!earnedBadges().contains(RewardBadge.FIRST_STEPS.badgeName())
-                    || !earnedBadges().contains(RewardBadge.LESSON_FINISHER.badgeName()))) {
+            // Whoever has Lesson Finisher has First Steps too.
+            if (finishedSomething && !earnedBadges().contains(RewardBadge.LESSON_FINISHER.badgeName())) {
                 long finished = lessonCompletionRepository.countByStudentIdAndLessonKinds(
                         student.getId(), LearnLessonKind.COUNTED_AS_LESSONS)
                         + practiceCompletionRepository.countFinishedSets(student.getId());
@@ -362,8 +357,8 @@ public class XpService {
                     badge(RewardBadge.LESSON_FINISHER);
                 }
             }
-            return new XpResultResponse(xpEarned, bonus, todayXp + bonus, goal, todayXp + bonus >= goal, streak,
-                    newBadges, rankUp(totalXp));
+            return new XpResultResponse(xpEarned, bonus, todayXp + bonus, goal, goalReached, streak, newBadges,
+                    rankUp(totalXp));
         }
 
         private XpResultResponse.RankUp rankUp(int totalXp) {

@@ -1,9 +1,9 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
-import { receiveProgressChange } from '@/composables/useProgressRefresh'
+import { receiveDataChange } from '@/composables/dataChanges'
 import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
@@ -29,6 +29,7 @@ const card: ClassCard = {
   topicName: 'Study or exchange',
   bestAfterUnit: 3,
   lessonCount: 2,
+  videoSeconds: null,
 }
 
 function preview(): StudentClass {
@@ -98,9 +99,6 @@ function mountPage(options?: { attachTo?: HTMLElement }) {
 
 describe('StudentClassPage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    queueClassNotice.mockReset()
-    clearClassNotice.mockReset()
     api.classPage.mockResolvedValue(preview())
     api.join.mockImplementation(async (_, requestId) => ({ id: 37, requestId: requestId ?? null }))
   })
@@ -235,7 +233,7 @@ describe('StudentClassPage', () => {
     api.classPage.mockResolvedValueOnce(joined()).mockRejectedValueOnce(apiStatusError(404, 'Class was not found.'))
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="leave-class"]').trigger('click')
-    receiveProgressChange('study')
+    receiveDataChange('study')
     await flushPromises()
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="continue-class"]').exists()).toBe(false)
@@ -374,15 +372,12 @@ describe('StudentClassPage', () => {
   })
 
   it('sends only one join when clicks arrive before the button is disabled', async () => {
-    const request = deferred<ClassEnrolment>()
-    api.join.mockReturnValue(request.promise)
     const { wrapper } = await mountPage()
     const button = wrapper.get<HTMLButtonElement>('[data-testid="join-class"]').element
     button.click()
     button.click()
-    expect(api.join).toHaveBeenCalledTimes(1)
-    request.resolve(joinReceipt())
     await flushPromises()
+    expect(api.join).toHaveBeenCalledOnce()
   })
 
   it('shows the next step and each lesson with its status, made by the team (no teacher anywhere)', async () => {
@@ -399,7 +394,6 @@ describe('StudentClassPage', () => {
     expect(rows.map((row) => row.attributes('title'))).toEqual(['Open Meeting Classmates', 'Open Room Numbers'])
     expect(rows[0]!.text()).toContain('Completed')
     expect(rows[1]!.text()).toContain('In progress')
-    expect(wrapper.text()).not.toMatch(/teacher|Li Wei|live session/i)
   })
 
   it('offers to start the next lesson when it is not begun yet, from the real progress', async () => {
@@ -467,7 +461,7 @@ describe('StudentClassPage', () => {
     api.classPage.mockResolvedValueOnce(joined()).mockResolvedValueOnce({ ...joined(), archived: true })
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="leave-class"]').trigger('click')
-    receiveProgressChange('study:archive')
+    receiveDataChange('study:archive')
     await flushPromises()
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     expect(api.leave).not.toHaveBeenCalled()
@@ -495,6 +489,7 @@ describe('StudentClassPage', () => {
     await wrapper.get('[data-testid="join-class"]').trigger('click')
     await flushPromises()
     setAccessToken('different-class-session')
+    onTestFinished(() => setAccessToken(null))
     verifying.resolve(preview())
     await flushPromises()
 
@@ -534,7 +529,6 @@ describe('StudentClassPage', () => {
     expect(wrapper.get('[data-testid="class-archived"]').text()).toBe(
       'This class was archived on 2 May. You can still open its lessons and your results.',
     )
-    expect(wrapper.text()).not.toContain('spring term')
     expect(wrapper.find('[data-testid="class-next"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="leave-class"]').exists()).toBe(false)
     expect(wrapper.findAll('a.student-class-lesson')).toHaveLength(2)

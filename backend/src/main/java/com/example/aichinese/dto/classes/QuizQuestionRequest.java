@@ -41,7 +41,7 @@ public record QuizQuestionRequest(
         String audioUrl,
 
         /** Picture for a MATCH_WORD_IMAGE question (SDD 5.4); scheme/host validated in LessonQuizEditor when required. */
-        @Size(max = 500, message = "Image link must be 500 characters or fewer.")
+        @Size(max = 500, message = "Picture link must be 500 characters or fewer.")
         String imageUrl,
 
         /** Where a new question goes in its quiz (1 = first); none: last. Ignored when a question is updated. */

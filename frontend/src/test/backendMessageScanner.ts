@@ -1,4 +1,4 @@
-import { messageKey } from '@/utils/serverMessages'
+import { collapseWhitespace, messageKey } from '@/utils/serverMessages'
 
 import { itemAt } from './itemAt'
 import {
@@ -31,12 +31,14 @@ type MessagePart =
   | { param: number; text: string }
   | { record: string; arity: number; index: number; text: string }
   | { hole: string }
-export type MessageParts = MessagePart[]
+type MessageParts = MessagePart[]
+/** A message followed to the place that writes it: fixed texts, and a hole for every value between them. */
+export type TextParts = Array<{ lit: string } | { hole: string }>
 type StatusExpression = { code: number } | { param: number }
 
 export type ExtractedMessage = {
   status: number
-  parts: MessageParts
+  parts: TextParts
   /** A template message finished with a fixed value that the code passes in. */
   example: boolean
 }
@@ -48,6 +50,19 @@ type Sink = ({ kind: 'call' } | { kind: 'new'; fieldIndex: number }) & {
   arity: number
   isPrivate: boolean
   template: MessageParts
+}
+
+type SinkCall = { file: JavaFile; args: Array<[number, number]>; method: JavaMethod | null }
+
+/** The fields of a sink that name `method`, whose callers supply the message or a value in it. */
+function methodSink(file: JavaFile, method: JavaMethod) {
+  return {
+    kind: 'call',
+    cls: file.cls,
+    name: method.name,
+    arity: method.params.length,
+    isPrivate: method.isPrivate,
+  } as const
 }
 
 /** A recursive caller can keep appending text, so comparing complete templates alone cannot stop cycles. */
@@ -119,7 +134,7 @@ function singleLiteral(alternatives: readonly MessageParts[]): string | null {
 }
 
 /** Replaces unresolved parameter/record placeholders with opaque `{}` holes. */
-function asHoles(parts: MessageParts): MessageParts {
+function asHoles(parts: MessageParts): TextParts {
   return parts.map((p) => ('record' in p || 'param' in p ? { hole: p.text } : p))
 }
 
@@ -136,26 +151,6 @@ function combinations<T>(groups: readonly (readonly T[])[]): T[][] {
     (partial, options) => partial.flatMap((combination) => options.map((option) => [...combination, option])),
     [[]],
   )
-}
-
-/** Substitutes every parameter in `slots` across the cartesian product of caller argument alternatives. */
-function substituteSlots(
-  template: MessageParts,
-  slots: readonly number[],
-  choices: readonly MessageParts[][],
-): Array<{ parts: MessageParts; substitutedLiteral: boolean }> {
-  return combinations(choices).map((combination) => {
-    let substitutedLiteral = false
-    const parts = template.flatMap((part): MessagePart[] => {
-      if (!('param' in part)) return [part]
-      const index = slots.indexOf(part.param)
-      if (index < 0) return [part]
-      const value = itemAt(combination, index)
-      if (isAllLiterals(value)) substitutedLiteral = true
-      return value
-    })
-    return { parts, substitutedLiteral }
-  })
 }
 
 /** Finds the top-level ternary `?` / `:` split in `tokens[from..to)`, respecting nested ternaries and `<?>` wildcards. */
@@ -231,10 +226,8 @@ export class BackendMessageExtractor {
   /** The literal string value of a `final String` constant, e.g. `PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT`. */
   stringConstant(cls: string, constant: string): string | null {
     const file = this.classes.get(cls)
-    const entry = file?.constants.get(constant)
-    if (!file || !entry || entry.numeric) return null
-    const end = expressionEnd(file.tokens, entry.index)
-    return singleLiteral(this.evaluate(file, entry.index, end, null))
+    const values = file && this.constant(file, constant)
+    return values ? singleLiteral(values) : null
   }
 
   private indexCallsAndRecords(file: JavaFile) {
@@ -492,7 +485,7 @@ export class BackendMessageExtractor {
     return file.cls === sink.cls
   }
 
-  private *callsOf(sink: Sink) {
+  private *callsOf(sink: Sink): Generator<SinkCall> {
     for (const { file, index } of this.calls.get(sink.name) ?? []) {
       if (sink.kind === 'call' && sink.isPrivate && file.cls !== sink.cls) continue
       const method = enclosingMethod(file.methods, index)
@@ -502,19 +495,22 @@ export class BackendMessageExtractor {
     }
   }
 
-  private addCallSink(
-    sinks: ForwardingQueue<MessageSink>,
-    file: JavaFile,
-    method: JavaMethod,
-    sink: Pick<MessageSink, 'status' | 'template' | 'embedded' | 'example'>,
-  ): void {
-    sinks.add({
-      kind: 'call',
-      cls: file.cls,
-      name: method.name,
-      arity: method.params.length,
-      isPrivate: method.isPrivate,
-      ...sink,
+  /** What a template reads at one call: its parameters replaced by what the call passes, in every combination. */
+  private fillTemplate(
+    template: MessageParts,
+    { file, args, method }: SinkCall,
+  ): Array<{ parts: MessageParts; substitutedLiteral: boolean }> {
+    const slots = paramSlots(template)
+    const choices = slots.map((slot) => this.evaluate(file, ...itemAt(args, slot), method))
+    return combinations(choices).map((combination) => {
+      let substitutedLiteral = false
+      const parts = template.flatMap((part): MessagePart[] => {
+        if (!('param' in part)) return [part]
+        const value = itemAt(combination, slots.indexOf(part.param))
+        if (isAllLiterals(value)) substitutedLiteral = true
+        return value
+      })
+      return { parts, substitutedLiteral }
     })
   }
 
@@ -549,12 +545,7 @@ export class BackendMessageExtractor {
         continue
       }
       if (only && 'param' in only && method) {
-        this.addCallSink(state.sinks, file, method, {
-          status,
-          template: alt,
-          embedded: false,
-          example: false,
-        })
+        state.sinks.add({ ...methodSink(file, method), status, template: alt, embedded: false, example: false })
         continue
       }
       if ('code' in status) {
@@ -565,12 +556,7 @@ export class BackendMessageExtractor {
         })
       }
       if ((paramSlots(alt).length > 0 || 'param' in status) && method) {
-        this.addCallSink(state.sinks, file, method, {
-          status,
-          template: alt,
-          embedded: true,
-          example,
-        })
+        state.sinks.add({ ...methodSink(file, method), status, template: alt, embedded: true, example })
       }
     }
   }
@@ -578,12 +564,11 @@ export class BackendMessageExtractor {
   private expandEmbeddedSink(
     state: { found: Map<string, ExtractedMessage>; sinks: ForwardingQueue<MessageSink> },
     sink: MessageSink,
-    slots: readonly number[],
-    call: { file: JavaFile; args: Array<[number, number]>; method: JavaMethod | null },
+    call: SinkCall,
     status: StatusExpression,
   ): void {
-    const { file, args, method } = call
-    if (slots.length === 0) {
+    const { file, method } = call
+    if (paramSlots(sink.template).length === 0) {
       this.recordThrown(state, file, method, status, [sink.template], sink.example)
       return
     }
@@ -595,12 +580,9 @@ export class BackendMessageExtractor {
       })
     }
     const enqueue = (template: MessageParts, example: boolean) => {
-      if (method) {
-        this.addCallSink(state.sinks, file, method, { status, template, embedded: true, example })
-      }
+      if (method) state.sinks.add({ ...methodSink(file, method), status, template, embedded: true, example })
     }
-    const choices = slots.map((slot) => this.evaluate(file, ...itemAt(args, slot), method))
-    for (const { parts, substitutedLiteral } of substituteSlots(sink.template, slots, choices)) {
+    for (const { parts, substitutedLiteral } of this.fillTemplate(sink.template, call)) {
       const nextExample = sink.example || substitutedLiteral
       if (paramSlots(parts).length > 0) {
         enqueue(parts, nextExample)
@@ -642,19 +624,18 @@ export class BackendMessageExtractor {
 
     // Follow each forwarded parameter or record component to the places that supply it, until nothing new is found.
     state.sinks.follow((sink) => {
-      const slots = paramSlots(sink.template)
       let called = false
       for (const call of this.callsOf(sink)) {
         called = true
         const { file, args, method } = call
         const status: StatusExpression =
           'param' in sink.status ? this.evaluateStatus(file, ...itemAt(args, sink.status.param), method) : sink.status
-        if (!sink.embedded) {
-          const argIndex = sink.kind === 'new' ? sink.fieldIndex : itemAt(slots, 0)
+        if (sink.embedded) {
+          this.expandEmbeddedSink(state, sink, call, status)
+        } else {
+          const argIndex = sink.kind === 'new' ? sink.fieldIndex : itemAt(paramSlots(sink.template), 0)
           this.recordThrown(state, file, method, status, this.evaluate(file, ...itemAt(args, argIndex), method))
-          continue
         }
-        this.expandEmbeddedSink(state, sink, slots, call, status)
       }
       // Fail loudly when a forwarded message or parameterized-status sink has no matching Java call site.
       if (!called && (!sink.embedded || !('code' in sink.status))) {
@@ -693,16 +674,7 @@ export class BackendMessageExtractor {
       origin = parts.some((p) => 'lit' in p) ? file.path : undefined,
     ) => {
       if (method && parts.some((p) => 'param' in p)) {
-        sinks.add({
-          kind: 'call',
-          cls: file.cls,
-          name: method.name,
-          arity: method.params.length,
-          isPrivate: method.isPrivate,
-          field,
-          template: parts,
-          origin,
-        })
+        sinks.add({ ...methodSink(file, method), field, template: parts, origin })
         return
       }
       collectDistinct(found, {
@@ -725,13 +697,11 @@ export class BackendMessageExtractor {
     }
 
     sinks.follow((sink) => {
-      const slots = paramSlots(sink.template)
       let called = false
-      for (const { file, args, method } of this.callsOf(sink)) {
+      for (const call of this.callsOf(sink)) {
         called = true
-        const choices = slots.map((slot) => this.evaluate(file, ...itemAt(args, slot), method))
-        for (const { parts } of substituteSlots(sink.template, slots, choices)) {
-          resolve(file, method, sink.field, parts, sink.origin)
+        for (const { parts } of this.fillTemplate(sink.template, call)) {
+          resolve(call.file, call.method, sink.field, parts, sink.origin)
         }
       }
       // A method no Java code calls (a request handler, a scheduled job) gets its parameters from outside: values.
@@ -744,20 +714,15 @@ export class BackendMessageExtractor {
 
 type NotificationField = 'title' | 'message'
 /** A notification title or message as the backend writes it, and the file that writes it. */
-export type NotificationText = { field: NotificationField; parts: MessageParts; file: string }
+export type NotificationText = { field: NotificationField; parts: TextParts; file: string }
 const NOTIFICATION_SETTERS = new Map<string, NotificationField>([
   ['setTitle', 'title'],
   ['setMessage', 'message'],
 ])
 
 /** Renders extracted message parts into normalized English text with `{}` placeholders. */
-export function messageText(parts: MessageParts): string {
-  return parts
-    .map((p) => ('lit' in p ? p.lit : '{}'))
-    .join('')
-    .split(' ')
-    .filter(Boolean)
-    .join(' ')
+export function messageText(parts: TextParts): string {
+  return collapseWhitespace(parts.map((p) => ('lit' in p ? p.lit : '{}')).join(''))
 }
 
 /** Every string literal of the backend sources, with `"a" + "b"` joined, as lookup keys. */

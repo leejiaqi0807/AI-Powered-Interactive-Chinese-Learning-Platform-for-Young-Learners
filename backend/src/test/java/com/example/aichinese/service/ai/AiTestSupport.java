@@ -1,12 +1,10 @@
 package com.example.aichinese.service.ai;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import org.mockito.Mockito;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -15,12 +13,11 @@ import org.springframework.mock.env.MockEnvironment;
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.AiFeatureConfig;
 import com.example.aichinese.entity.enums.AiFeature;
+import com.example.aichinese.entity.enums.AiFeatureSource;
 import com.example.aichinese.repository.AiFeatureConfigRepository;
 
 /** Builds the per-feature AI settings for unit tests: the server configuration, optionally with saved rows. */
 public final class AiTestSupport {
-
-    public static final String TEST_JWT_SECRET = "UnitTestJwtSecretForAiCredentials0123456789";
 
     private AiTestSupport() {
     }
@@ -31,22 +28,27 @@ public final class AiTestSupport {
         }
     }
 
-    /** A connection failure shares the same summary. The lower bound verifies the client waited for its deadline. */
-    public static void assertProviderTimeout(AiProperties properties, AiProviderPrompt prompt) {
-        properties.setTimeoutSeconds(1);
-        long started = System.nanoTime();
-        AiProviderResult result = generate(properties, prompt);
-        long elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
-        assertThat(result).isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR));
-        assertThat(elapsedMillis).as("provider call with a 1 s timeout").isBetween(900L, 5_000L);
+    static AiCredentialCipher cipher() {
+        return new AiCredentialCipher("UnitTestJwtSecretForAiCredentials0123456789");
     }
 
-    public static AiCredentialCipher cipher() {
-        return new AiCredentialCipher(TEST_JWT_SECRET);
+    /** {@code plaintext} as saved before JWT_SECRET changed: no longer readable. */
+    public static String encryptedUnderAnotherSecret(String plaintext) {
+        return new AiCredentialCipher("AnotherJwtSecretForTheSameServer0123456789").encrypt(plaintext);
     }
 
-    public static AiCredentialCipher cipherWithDifferentSecret() {
-        return new AiCredentialCipher("AnotherJwtSecretForTheSameServer0123456789");
+    /** The saved CUSTOM settings of a text or image feature, its key encrypted; null is a field left empty. */
+    static AiFeatureConfig customRow(AiFeature feature, String provider, String baseUrl, String model, String effort,
+            String apiKey) {
+        AiFeatureConfig row = new AiFeatureConfig();
+        row.setFeature(feature);
+        row.setSource(AiFeatureSource.CUSTOM);
+        row.setProvider(provider);
+        row.setApiBaseUrl(baseUrl);
+        row.setModelName(model);
+        row.setEffort(effort);
+        row.setSecretCiphertext(cipher().encrypt(apiKey));
+        return row;
     }
 
     /** The settings with no saved row: every feature uses {@code properties} (DEFAULT). */
@@ -110,9 +112,5 @@ public final class AiTestSupport {
     public static AiRoute availableSpeech() {
         return new AiRoute(AiFeature.PRONUNCIATION_CHECK, null, TencentPronunciationClient.PROVIDER, null, null,
                 new TencentPronunciationClient.Credentials("test-id", "test-secret", "1251234567"), null);
-    }
-
-    public static AiRoute unavailable(AiFeature feature, AiFeatureProblem problem, String provider, String model) {
-        return AiRoute.unavailable(feature, problem, provider, model);
     }
 }

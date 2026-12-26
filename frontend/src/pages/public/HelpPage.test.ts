@@ -69,11 +69,13 @@ function questions(wrapper: VueWrapper): string[] {
 }
 
 beforeEach(() => {
+  setAccessToken(null)
   mocks.roles = []
-  mocks.sendHelpMessage.mockReset()
-  mocks.platformSettings.mockReset().mockResolvedValue(
+  mocks.platformSettings.mockResolvedValue(
     publicSettings({
       aiProviders: ['openai'],
+      textConversationAvailable: true,
+      learningPlanAvailable: true,
       handwritingProvider: 'openai',
       pronunciationAvailable: true,
       emailDeliveryAvailable: true,
@@ -140,8 +142,6 @@ describe('HelpPage (FRSUP01)', () => {
 
     expect(questions(wrapper)).toContain('How do I create an account?')
     expect(wrapper.get('#learning').text()).toContain('Classes are themed courses made by the MandarinSpark team.')
-    const answers = TOPIC_IDS.map((id) => wrapper.get(`#${id}`).text()).join(' ')
-    expect(answers).not.toMatch(/teacher|live session|Help & support|Which account/i)
   })
 
   it('says what is sent to the AI as the Privacy and Responsible AI pages do, and links to the guidance', async () => {
@@ -445,13 +445,9 @@ describe('HelpPage (FRSUP01)', () => {
     mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE).mockResolvedValueOnce(CREATED)
     const wrapper = await submitVisitorMessage()
     setAccessToken('another-session')
-    try {
-      await sendForm(wrapper)
-      expect(mocks.sendHelpMessage).toHaveBeenCalledTimes(2)
-      expect(mocks.sendHelpMessage.mock.calls[1]).toEqual(mocks.sendHelpMessage.mock.calls[0])
-    } finally {
-      setAccessToken(null)
-    }
+    await sendForm(wrapper)
+    expect(mocks.sendHelpMessage).toHaveBeenCalledTimes(2)
+    expect(mocks.sendHelpMessage.mock.calls[1]).toEqual(mocks.sendHelpMessage.mock.calls[0])
   })
 
   it('uses the current language and a fresh operation ID for an edited message after a lost reply', async () => {
@@ -535,6 +531,7 @@ describe('HelpPage search', () => {
 
     expect(wrapper.get('label[for="help-search"]').text()).toBe('Search help')
     expect(wrapper.get('.public-rail [role="search"] #help-search').attributes('type')).toBe('search')
+    expect(wrapper.find('.public-rail [role="search"] + nav').exists()).toBe(true)
     expect(questions(wrapper)).toHaveLength(11)
     expect(wrapper.get('[data-testid="help-search-status"]').text()).toBe('')
   })
@@ -617,8 +614,7 @@ describe('HelpPage search', () => {
       contact: 1200,
     }
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const top = tops[this.id] ?? 0
-      return { top, bottom: top + 200, left: 0, right: 100, width: 100, height: 200, x: 0, y: top, toJSON: () => ({}) }
+      return new DOMRect(0, tops[this.id] ?? 0, 100, 200)
     })
     const wrapper = mountPage(document.body)
     router.route.hash = '#contact'

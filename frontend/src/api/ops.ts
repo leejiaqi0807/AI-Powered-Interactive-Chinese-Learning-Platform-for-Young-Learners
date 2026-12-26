@@ -35,7 +35,7 @@ export const accountOpsApi = {
   },
   /**
    * This browser's session (Account › This device): `signedInAt`, the local date-time it signed in, or null when the
-   * request's token names no session.
+   * account was deleted meanwhile.
    */
   session() {
     return apiGet<{ signedInAt: string | null }>('/users/me/session')

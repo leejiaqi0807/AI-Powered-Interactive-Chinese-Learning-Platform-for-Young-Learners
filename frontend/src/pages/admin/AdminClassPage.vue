@@ -148,6 +148,7 @@
           deletedTitle ? t('adminClasses.list.deleted', { title: deletedTitle }) : t('adminClasses.page.loadErrorTitle')
         "
         :message="deletedTitle ? t('common.openPageError') : resource.error.value"
+        :reason="resource.errorReason.value"
         :back-to="{ name: 'admin-classes' }"
         :back-label="t('adminClasses.page.goToClasses')"
         :on-retry="deletedTitle ? undefined : resource.reload"
@@ -226,7 +227,7 @@ import AdminClassUnits from '@/components/admin/AdminClassUnits.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import { useClassForm } from '@/components/admin/useClassForm'
 import ClassLoadError from '@/components/classes/ClassLoadError.vue'
-import ClassDetailsFields from '@/components/classes/ClassDetailsFields.vue'
+import ClassDetailsFields from '@/components/classes/admin/ClassDetailsFields.vue'
 import AppBreadcrumb from '@/components/common/AppBreadcrumb.vue'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
@@ -243,7 +244,7 @@ import { useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useRecordGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
-import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
+import type { AdminClassPage, AdminUnit, ClassDetailsForm } from '@/types/adminClasses'
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { classDetailsForm, classDetailsPayload } from '@/utils/classes'
 import { classThemeLabel } from '@/utils/classThemes'
@@ -485,17 +486,17 @@ const { leaveDialog, leaveTo, trackSave } = useEditorLeaveGuard(isCurrentClass, 
  */
 async function run(
   errorKey: string,
-  action: (id: number, isCurrent: () => boolean) => Promise<void>,
+  action: (opened: AdminClassPage, isCurrent: () => boolean) => Promise<void>,
 ): Promise<boolean> {
-  if (saving.value || !page.value || classId.value === null || page.value.id !== classId.value) return false
-  const id = classId.value
+  const opened = page.value
+  if (saving.value || !opened || opened.id !== classId.value) return false
   const isCurrent = guardClass()
   const fromDialog = dialog.value !== null
   classSaving.value = true
   actionFailure.value = null
   dialogFailure.value = null
   try {
-    await action(id, isCurrent)
+    await action(opened, isCurrent)
     return isCurrent()
   } catch (reason) {
     if (!isCurrent()) return false
@@ -533,18 +534,20 @@ async function writeDetails(id: number, isCurrent: () => boolean, expectedUpdate
 }
 
 async function reviewSavedDetails(): Promise<void> {
-  await run('adminClasses.details.error', async (id, isCurrent) => {
+  await run('adminClasses.details.error', async ({ id }, isCurrent) => {
     const latest = await adminClassesApi.classPage(id)
     if (!isCurrent()) return
     const before = classDetailsForm(detailsBase)
     const draft = form.value
+    const saved = classDetailsForm(latest)
     replaceFromDetailsSave(latest, true)
     // Preserve edits to fields untouched by the other editor. Show their saved value where edits overlap.
-    for (const key of ['title', 'description'] as const) {
-      if (form.value[key] === before[key]) form.value[key] = draft[key]
-    }
-    for (const key of ['categoryId', 'bestAfterUnit'] as const) {
-      if (form.value[key] === before[key]) form.value[key] = draft[key]
+    const merged = <K extends keyof ClassDetailsForm>(key: K) => (saved[key] === before[key] ? draft[key] : saved[key])
+    form.value = {
+      title: merged('title'),
+      description: merged('description'),
+      categoryId: merged('categoryId'),
+      bestAfterUnit: merged('bestAfterUnit'),
     }
   })
 }
@@ -556,23 +559,14 @@ async function saveDetails(): Promise<void> {
     detailsFields.value?.focusTitle()
     return
   }
-  const hadFocus = document.activeElement === saveDetailsButton.value
   const canRestoreFocus = guardClass()
   const submittedSnapshot = detailsSnapshot.value
-  const save = run('adminClasses.details.error', async (id, isCurrent) => {
+  const save = run('adminClasses.details.error', async ({ id }, isCurrent) => {
     await writeDetails(id, isCurrent)
     if (isCurrent()) showToast(t('adminClasses.details.saved'))
   })
   await trackSave(save, () => detailsSnapshot.value === submittedSnapshot)
-  if (hadFocus && canRestoreFocus()) {
-    void restoreFocusIfDropped(
-      () =>
-        saveDetailsButton.value && !saveDetailsButton.value.disabled
-          ? saveDetailsButton.value
-          : () => detailsFields.value?.focusTitle(),
-      canRestoreFocus,
-    )
-  }
+  void restoreFocusIfDropped(() => [saveDetailsButton.value, () => detailsFields.value?.focusTitle()], canRestoreFocus)
 }
 
 // Publish, archive, restore, delete
@@ -613,7 +607,7 @@ async function saveDirtyDetails(id: number, isCurrent: () => boolean): Promise<b
 
 async function changeStatus(action: 'publish' | 'archive'): Promise<void> {
   const publishing = action === 'publish'
-  await run(publishing ? 'adminClasses.publish.error' : 'adminClasses.archive.error', async (id, isCurrent) => {
+  await run(publishing ? 'adminClasses.publish.error' : 'adminClasses.archive.error', async ({ id }, isCurrent) => {
     if (!(await saveDirtyDetails(id, isCurrent)) || !isCurrent()) return
     if (!page.value || dialog.value !== action) return
     const updated = await adminClassesApi[action](id, page.value.updatedAt)
@@ -631,21 +625,16 @@ async function changeStatus(action: 'publish' | 'archive'): Promise<void> {
 async function restore(): Promise<void> {
   const hadFocus = document.activeElement === restoreClassButton.value
   const canRestoreFocus = guardClass()
-  await run('adminClasses.page.restoreError', async (id, isCurrent) => {
-    if (!page.value) return
-    const restored = await adminClassesApi.restore(id, page.value.updatedAt)
+  await run('adminClasses.page.restoreError', async ({ id, updatedAt }, isCurrent) => {
+    const restored = await adminClassesApi.restore(id, updatedAt)
     if (!isCurrent()) return
     resource.replace(restored)
     const asDraft = restored.status === 'DRAFT'
     showToast(t(asDraft ? 'adminClasses.page.restoredDraft' : 'adminClasses.page.restored', { title: restored.title }))
   })
-  if (hadFocus && canRestoreFocus()) {
+  if (hadFocus) {
     void restoreFocusIfDropped(
-      () =>
-        archiveClassButton.value ??
-        (publishClassButton.value && !publishClassButton.value.disabled ? publishClassButton.value : null) ??
-        deleteClassButton.value ??
-        restoreClassButton.value,
+      () => [archiveClassButton.value, publishClassButton.value, deleteClassButton.value, restoreClassButton.value],
       canRestoreFocus,
     )
   }
@@ -666,9 +655,7 @@ function removedContentMessage(units: AdminUnit[]): string {
 const deleteMessage = computed(() => removedContentMessage(page.value?.units ?? []))
 
 async function remove(): Promise<void> {
-  await run('adminClasses.remove.error', async (id, isCurrent) => {
-    if (!page.value) return
-    const { title, updatedAt } = page.value
+  await run('adminClasses.remove.error', async ({ id, title, updatedAt }, isCurrent) => {
     await adminClassesApi.remove(id, updatedAt)
     if (!isCurrent()) return
     const failed = await leaveTo({ name: 'admin-classes', query: { deleted: title } }).catch(() => true)

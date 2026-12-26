@@ -22,8 +22,6 @@ import com.example.aichinese.support.MySqlSchema;
 @ActiveProfiles("test")
 class MySqlMigrationSmokeTests {
 
-    private static final LocalDateTime SAMPLE_TIME = LocalDateTime.of(2026, 10, 3, 9, 30);
-
     @Autowired
     private Flyway flyway;
 
@@ -222,7 +220,7 @@ class MySqlMigrationSmokeTests {
      */
     @Test
     void enforcesDatabaseConstraintsAndColumnContracts() {
-        LocalDateTime at = SAMPLE_TIME;
+        LocalDateTime at = LocalDateTime.of(2026, 10, 3, 9, 30);
         LocalDateTime expires = at.plusDays(7);
         // "_schema_check" matches the database name provisioned for the least-privilege MySQL test user.
         try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {

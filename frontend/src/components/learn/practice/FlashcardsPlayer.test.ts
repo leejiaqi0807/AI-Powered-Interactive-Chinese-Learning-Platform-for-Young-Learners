@@ -25,7 +25,7 @@ import FlashcardsPlayer from './FlashcardsPlayer.vue'
 
 describe('FlashcardsPlayer', () => {
   beforeEach(() => {
-    api.complete.mockReset().mockResolvedValue(practiceResult())
+    api.complete.mockResolvedValue(practiceResult())
   })
 
   it('shows the meaning from Show meaning or a click on the card, and rates only on the back', async () => {
@@ -38,10 +38,12 @@ describe('FlashcardsPlayer', () => {
     expect(card.text()).toContain('你好')
     expect(card.text()).not.toContain('hello')
     const flip = wrapper.get('[data-testid="flip"]')
-    expect(flip.element.tagName).toBe('BUTTON')
     expect(flip.text()).toBe('Show meaning')
     expect(flip.classes()).toContain('btn-primary')
-    expect(flip.element.closest('.practice-footer')).not.toBeNull()
+    expect(wrapper.findAll('.practice-footer button').map((button) => button.text())).toEqual([
+      'Previous',
+      'Show meaning',
+    ])
     expect(wrapper.find('[data-testid="rate-card"]').exists()).toBe(false)
 
     await flip.trigger('click')

@@ -40,7 +40,7 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 import ResetPasswordPage from './ResetPasswordPage.vue'
 
 const PASSWORD = 'New-spark-2026'
-const INVALID_RESET_LINK = { response: { status: 400, data: { message: 'Reset token is invalid.' } } }
+const INVALID_RESET_LINK = apiStatusError(400, 'Reset token is invalid or has already been used.')
 
 function validResetLink(): void {
   route.query = { token: 'reset-token' }
@@ -66,20 +66,13 @@ async function submitForm(wrapper: VueWrapper): Promise<void> {
 }
 
 beforeEach(() => {
-  for (const mock of [
-    ...Object.values(authApi),
-    router.replace,
-    router.push,
-    auth.clearSessionInAllTabs,
-    auth.logout,
-  ]) {
-    mock.mockReset()
-  }
   router.replace.mockResolvedValue(undefined)
   router.push.mockResolvedValue(undefined)
   router.currentRoute.value.meta = {}
   route.query = {}
+  setAccessToken(null)
   auth.currentUser = null
+  auth.activeRole = null
 })
 
 describe('ResetPasswordPage password reset (FRAUTH05)', () => {
@@ -276,7 +269,6 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
       return true
     })
     setAccessToken('other-session')
-    onTestFinished(() => setAccessToken(null))
     const wrapper = await mountPage()
     await choosePassword(wrapper)
     await submitForm(wrapper)
@@ -313,7 +305,6 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     'requires fresh password input if the session changes %s after a missing receipt',
     async (when) => {
       validResetLink()
-      onTestFinished(() => setAccessToken(null))
       const write = deferred<void>()
       authApi.resetPassword.mockReturnValueOnce(write.promise)
       const wrapper = await mountPage()
@@ -386,16 +377,16 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
     expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
   })
 
-  it('keeps the session and shows the error alert when the reset fails', async () => {
+  it('keeps the session and the form, and says why, when the server refuses the new password', async () => {
     auth.currentUser = { email: 'admin@example.com' }
     validResetLink()
-    authApi.resetPassword.mockRejectedValue(INVALID_RESET_LINK)
+    authApi.resetPassword.mockRejectedValue(apiStatusError(400, 'Confirm password does not match.'))
     const wrapper = await mountPage()
 
     await choosePassword(wrapper)
     await submitForm(wrapper)
 
-    expect(wrapper.get('.callout.is-danger[role="alert"]').text()).toContain('Reset token is invalid.')
+    expect(wrapper.get('form .callout.is-danger[role="alert"]').text()).toBe('Confirm password does not match.')
     expect(auth.logout).not.toHaveBeenCalled()
     expect(auth.clearSessionInAllTabs).not.toHaveBeenCalled()
     expect(router.push).not.toHaveBeenCalled()
@@ -403,7 +394,6 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
 
   it('preserves a session opened while the reset request was in flight, even on CanceledError', async () => {
     validResetLink()
-    onTestFinished(() => setAccessToken(null))
     authApi.resetPassword.mockImplementationOnce(async () => {
       setAccessToken('later-session')
       auth.currentUser = { email: 'another@example.com' }
@@ -439,7 +429,6 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
 
   it('preserves a newer session when the reset resolves after a session change without CanceledError', async () => {
     validResetLink()
-    onTestFinished(() => setAccessToken(null))
     const result = deferred<void>()
     auth.currentUser = { email: 'mei@example.com' }
     authApi.resetPassword.mockReturnValueOnce(result.promise)
@@ -518,13 +507,9 @@ describe('ResetPasswordPage password reset (FRAUTH05)', () => {
 
   it('leads someone who is signed in back to Account, since the sign-in page is closed to them', async () => {
     auth.activeRole = 'STUDENT'
-    try {
-      const back = (await mountPage()).get('.auth-text-link')
-      expect(back.text()).toBe('Open Account')
-      expect(back.attributes('href')).toBe('/student/account')
-    } finally {
-      auth.activeRole = null
-    }
+    const back = (await mountPage()).get('.auth-text-link')
+    expect(back.text()).toBe('Open Account')
+    expect(back.attributes('href')).toBe('/student/account')
   })
 })
 
@@ -554,7 +539,6 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
   })
 
   it('clears the name and both passwords when an unconfirmed invite is reopened in another session', async () => {
-    onTestFinished(() => setAccessToken(null))
     authApi.acceptAdminInvite.mockRejectedValueOnce({ request: {} })
     const wrapper = await mountPage()
     await wrapper.get('#invite-full-name').setValue('Mei Tan')

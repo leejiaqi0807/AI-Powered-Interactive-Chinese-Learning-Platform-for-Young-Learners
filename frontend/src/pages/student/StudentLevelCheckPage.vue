@@ -41,7 +41,7 @@
       ref="runner"
       :start-level="planSummary.level"
       :paused="leaveDialog.open"
-      @progress="onProgress"
+      @progress="checkQuestion = $event"
       @unavailable="phase = { kind: 'unavailable' }"
       @finished="finishCheck"
     />
@@ -93,7 +93,7 @@
     <section v-else-if="outcome" class="plan-center" data-testid="level-check-done">
       <span class="plan-icon-tile is-lg" aria-hidden="true"><IconGlyph name="target" :size="28" /></span>
       <h2 ref="doneHeading" class="focus-headline" tabindex="-1">{{ outcome.title }}</h2>
-      <p v-if="outcome.lead" class="plan-center-lead" data-testid="level-check-lead">{{ outcome.lead }}</p>
+      <p class="plan-center-lead" data-testid="level-check-lead">{{ outcome.lead }}</p>
     </section>
 
     <FocusFooter v-if="phase.kind === 'review' && planSummary">
@@ -131,15 +131,10 @@
     </FocusFooter>
 
     <ConfirmDialog
-      :open="leaveDialog.open"
-      :busy="leaveDialog.busy"
-      :error="leaveDialog.error"
-      :title="leaveDialog.title"
+      v-bind="leaveDialog"
       :message="planSummary ? t('plan.retake.leaveMessage', { level: t(LEVEL_KEYS[planSummary.level]) }) : ''"
       :confirm-label="t('plan.retake.leave')"
       :cancel-label="t('plan.retake.keepGoing')"
-      @confirm="leaveDialog.onConfirm"
-      @cancel="leaveDialog.onCancel"
     />
   </div>
 </template>
@@ -163,11 +158,11 @@ import FocusTopBar from '@/components/layout/FocusTopBar.vue'
 import LevelCheckRunner from '@/components/plan/LevelCheckRunner.vue'
 import { planSubmission } from '@/components/plan/planGoalSubmission'
 import { ladderRung, LEVEL_CODE_KEYS, LEVEL_KEYS } from '@/components/plan/planLabels'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { invalidateHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation } from '@/composables/usePageNavigation'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { planSetupBundle } from '@/plugins/planSetupMessages'
@@ -228,7 +223,7 @@ const { leaveDialog, askToLeave } = useEditorLeaveGuard(
 )
 
 const progress = computed(() => {
-  if (overview.loading.value || overview.error.value || !planSummary.value) return null
+  if (!planSummary.value) return null
   if (phase.value.kind !== 'checking') return 100
   return checkQuestion.value ? ratioPercent(checkQuestion.value.answered + 0.5, checkQuestion.value.max) : null
 })
@@ -244,25 +239,14 @@ const outcome = computed(() => {
   const level = t(LEVEL_KEYS[value.level])
   const rung = ladderRung(value.level)
   const previous = ladderRung(before.level)
-  if (rung === previous) {
-    return {
-      title: t('plan.retake.sameTitle', { level }),
-      lead: value.changed ? t('plan.retake.changedLead') : t('plan.retake.sameLead'),
-      canSetGoal: false,
-    }
-  }
+  // Without a lesson to plan from the new level on, the learner keeps the plan they have at that level.
+  const lead = t(value.changed ? 'plan.retake.changedLead' : 'plan.retake.sameLead')
+  if (rung === previous) return { title: t('plan.retake.sameTitle', { level }), lead, canSetGoal: false }
   const target = ladderRung(before.targetLevel)
   const targetReached = rung > previous && rung >= target
   return {
     title: t(rung > previous ? 'plan.retake.upTitle' : 'plan.retake.downTitle', { level }),
-    // Without a lesson to plan from the new level on, the learner keeps the plan they have at that level.
-    lead: t(
-      targetReached && rung === target
-        ? 'plan.retake.targetLead'
-        : value.changed
-          ? 'plan.retake.changedLead'
-          : 'plan.retake.sameLead',
-    ),
+    lead: targetReached && rung === target ? t('plan.retake.targetLead') : lead,
     // A finished path stays until more lessons are published, so there is no new goal to set.
     canSetGoal: targetReached && !value.pathFinished,
   }
@@ -275,32 +259,21 @@ const planRoute = computed<RouteLocationRaw>(() =>
     : { name: 'student-plan' },
 )
 
-const statusAnnouncement = computed(() => {
-  if (outcome.value) return [outcome.value.title, outcome.value.lead].filter(Boolean).join(' ')
-  return saveError.value
-})
+/** The result; a failed save is an alert of its own. */
+const statusAnnouncement = computed(() => (outcome.value ? `${outcome.value.title} ${outcome.value.lead}` : ''))
 
+// The button that led here is gone: the focus goes to the new screen's heading, or to the way on after a failed save.
 watch(
   phase,
-  (next) => {
-    if (next.kind === 'unavailable' || next.kind === 'review' || (next.kind === 'done' && outcome.value)) {
-      void restoreFocusIfDropped(
-        () => doneHeading.value,
-        () => !isUnmounted(),
-      )
-    } else if (next.kind === 'error') {
-      void restoreFocusIfDropped(
-        () => stageRef.value?.querySelector<HTMLElement>('.state-panel button'),
-        () => !isUnmounted(),
-      )
-    }
+  ({ kind }) => {
+    if (kind === 'checking' || kind === 'saving') return
+    void restoreFocusIfDropped(
+      () => (kind === 'error' ? stageRef.value?.querySelector<HTMLElement>('.state-panel button') : doneHeading.value),
+      () => !isUnmounted(),
+    )
   },
   { flush: 'post' },
 )
-
-function onProgress(count: number, total: number): void {
-  checkQuestion.value = { answered: count, max: total }
-}
 
 function restartCheck(): void {
   retake.reset()

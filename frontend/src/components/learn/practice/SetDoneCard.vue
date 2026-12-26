@@ -128,9 +128,8 @@ const title = computed(() => {
   const result = props.result
   if (result.type === 'FLASHCARDS') return t('practice.doneFlashcards')
   if (result.type === 'TRACING') {
-    const raw = props.set.items[0]?.hanzi ?? ''
-    const characters = tracingGlyphs(raw).join('') || raw
-    return result.allCorrect ? t('practice.doneTracing', { characters }) : t('practice.notFinished')
+    const characters = tracingGlyphs(props.set.items[0]?.hanzi ?? '').join('')
+    return t('practice.doneTracing', { characters })
   }
   if (result.type === 'MATCHING') {
     return result.allCorrect
@@ -145,18 +144,15 @@ const title = computed(() => {
 
 const subtitle = computed(() => {
   const result = props.result
+  const added = revisionItemsAdded.value
   if (result.type === 'FLASHCARDS') {
     // "5 got it · 1 added to Revision": the cards rated Still learning wait there.
-    const again = result.itemCount - result.correctCount
     const known = t('practice.cardsKnown', { count: result.correctCount })
-    return again > 0 ? `${known} · ${t('practice.cardsAddedToRevision', { count: again })}` : known
+    return added > 0 ? `${known} · ${t('practice.cardsAddedToRevision', { count: added })}` : known
   }
-  if (result.type === 'TRACING') return result.allCorrect ? (props.recap ?? '') : ''
-  if (result.type === 'MATCHING' && result.allCorrect) return props.recap ?? ''
-  if (revisionItemsAdded.value === 0 && props.tally?.unsure) return ''
-  return revisionItemsAdded.value === 0
-    ? t('practice.noNewRevisionItems')
-    : t('practice.revisionItemsSaved', revisionItemsAdded.value)
+  if (result.type === 'TRACING' || (result.type === 'MATCHING' && result.allCorrect)) return props.recap ?? ''
+  if (added > 0) return t('practice.revisionItemsSaved', added)
+  return props.tally?.unsure ? '' : t('practice.noNewRevisionItems')
 })
 
 /** Why the run earned nothing: the set's XP was earned before, or comes with every item right (once only). */

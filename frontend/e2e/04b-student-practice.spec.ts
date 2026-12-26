@@ -4,9 +4,11 @@ import type { PracticeResult, PracticeSet, RevisionSession } from '../src/types/
 import { GOAL_BONUS_XP, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
 import {
   CONNECTION_RESET,
+  deliverTwice,
   expect,
   expectFocusMode,
   expectLeaveStep,
+  failedWith,
   numberIn,
   requiredAttribute,
   requireFixture,
@@ -17,36 +19,17 @@ import {
   vary,
 } from './support'
 
-/** Compare only the first attempt and its retry. Later guesses on the same set are independent writes. */
-async function dropFirstPracticeReply(page: Page, path: string) {
-  const ids: string[] = []
-  let firstBody: unknown
-  await page.route(
-    '**/api/v1/students/practice/' + path,
-    async (route) => {
-      const request = route.request()
-      const id = requireFixture(new URL(request.url()).searchParams.get('operationId'), 'practice operation id')
-      expect(id).toMatch(/\S/)
-      ids.push(id)
-      if (ids.length > 1) {
-        expect(request.postDataJSON()).toEqual(firstBody)
-        return route.continue()
-      }
-      firstBody = request.postDataJSON()
-      await resultOf(route.fetch())
-      await route.abort('connectionreset')
-    },
-    { times: 2 },
-  )
-  return ids
-}
-
 test.describe('Practice', () => {
   test.describe.configure({ mode: 'serial' })
 
   /** Practice's tabs: the six activities and Revision. */
   function activities(page: Page): Locator {
     return page.getByRole('navigation', { name: 'Practice activities' })
+  }
+
+  /** The last tab, with the number of items to review. */
+  function revisionTab(page: Page): Locator {
+    return activities(page).getByRole('link', { name: /^Revision/ })
   }
 
   /** Today's XP and goal from the strip above the stage ("20 / 30 XP"). */
@@ -88,8 +71,7 @@ test.describe('Practice', () => {
       'Typing',
       /^Revision\s*\d+$/,
     ])
-    const revisionTab = activities(page).getByRole('link', { name: /^Revision/ })
-    const revisionCountBefore = await numberIn(revisionTab.innerText(), /(\d+)/)
+    const revisionCountBefore = await numberIn(revisionTab(page).innerText(), /(\d+)/)
     const { today, goal } = await todayAndGoal(page)
 
     // The sets are listed by level beside the stage; the HSK 2 group folds open.
@@ -105,9 +87,9 @@ test.describe('Practice', () => {
     await expect(
       page.getByRole('heading', { name: /^Travel Words · Flashcards · 6 cards · HSK 2/, level: 2 }),
     ).toBeAttached()
-    await expect(sets.getByRole('link', { name: /^Travel Words/ })).toHaveAttribute('aria-current', 'true')
+    await expect(travelWords).toHaveAttribute('aria-current', 'true')
     await page.reload()
-    await expect(sets.getByRole('link', { name: /^Travel Words/ })).toBeInViewport({ ratio: 1 })
+    await expect(travelWords).toBeInViewport({ ratio: 1 })
 
     // The front shows the word; Show meaning turns it to the meaning and asks how well she knows it.
     const counter = page.getByText(/^Card \d of 6$/)
@@ -142,7 +124,7 @@ test.describe('Practice', () => {
     }
     // The server saves the last rating, but the response is lost. Retrying the same rating must give the same result.
     await expect(counter).toHaveText('Card 6 of 6')
-    const submissions = await dropFirstPracticeReply(page, 'flashcards/sets/*/complete?*')
+    const submissions = await deliverTwice(page, '**/practice/flashcards/sets/*/complete?*operationId=*')
     await rateCard(page, 'Got it')
     await expect(page.getByRole('alert')).toContainText('We couldn’t confirm your practice was saved.')
     await page.getByRole('button', { name: 'Got it', exact: true }).click()
@@ -153,7 +135,7 @@ test.describe('Practice', () => {
     const result = page.getByRole('region', { name: 'Set reviewed' })
     await expect(result).toContainText('5 got it · 1 added to Revision')
     expect(submissions).toHaveLength(2)
-    expect(submissions[1]).toBe(submissions[0])
+    expect(submissions[1]).toEqual(submissions[0])
     await expect(result.getByText(`+${earned} XP`, { exact: true })).toBeVisible()
     await expect(page.getByText('6 of 6 cards', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Practise again' })).toBeVisible()
@@ -164,9 +146,9 @@ test.describe('Practice', () => {
     await expect(sidebarStatus(page)).toContainText(`${xpBefore + earned} XP`)
 
     // 机场 waits in Revision, asked as what it means.
-    await expect(revisionTab).toHaveText(new RegExp(`^Revision\\s*${revisionCountBefore + 1}$`))
-    await revisionTab.click()
     const total = revisionCountBefore + 1
+    await expect(revisionTab(page)).toHaveText(new RegExp(`^Revision\\s*${total}$`))
+    await revisionTab(page).click()
     const revisionList = page.getByRole('region', { name: `${total} items to review` })
     // This card supplies the extra mistake that exercises the six-row preview.
     expect(total).toBeGreaterThan(6)
@@ -294,26 +276,25 @@ test.describe('Practice', () => {
       await expect(verdict).not.toContainText('XP')
     }
 
-    for (const tab of [page, second]) {
+    async function finish(tab: Page): Promise<number> {
       const receipt = tab.waitForResponse(
         (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/complete'),
       )
       await tab.getByTestId('continue').click()
       const { xpEarned, bonusXp } = (await resultOf<PracticeResult>(receipt)).xp
-      const result = tab.getByTestId('set-done')
-      if (tab === page) {
-        expect(xpEarned).toBeGreaterThan(0)
-        await expect(result.getByText(`+${xpEarned + bonusXp} XP`, { exact: true })).toBeVisible()
-        const nextXp = xpBefore + xpEarned + bonusXp
-        await expect(sidebarStatus(second)).toContainText(`${nextXp} XP`)
-        await expect(second.getByTestId('check-bar')).toContainText('4 of 4 pairs right')
-        await expect(sidebarStatus(progress)).toContainText(`${nextXp} XP`)
-        await expect(rankBar).toHaveAttribute('aria-valuenow', String(nextXp % 100))
-      } else {
-        expect(xpEarned + bonusXp).toBe(0)
-        await expect(result).toContainText('You earned this set’s XP before.')
-      }
+      return xpEarned + bonusXp
     }
+
+    const earned = await finish(page)
+    expect(earned).toBeGreaterThan(0)
+    await expect(page.getByTestId('set-done').getByText(`+${earned} XP`, { exact: true })).toBeVisible()
+    await expect(sidebarStatus(second)).toContainText(`${xpBefore + earned} XP`)
+    await expect(second.getByTestId('check-bar')).toContainText('4 of 4 pairs right')
+    await expect(sidebarStatus(progress)).toContainText(`${xpBefore + earned} XP`)
+    await expect(rankBar).toHaveAttribute('aria-valuenow', String((xpBefore + earned) % 100))
+
+    expect(await finish(second)).toBe(0)
+    await expect(second.getByTestId('set-done')).toContainText('You earned this set’s XP before.')
   })
 
   test('Revision keeps its count and destination when the learner changes language', async ({ page }) => {
@@ -346,13 +327,12 @@ test.describe('Practice', () => {
     await expect(page.getByText('You have 6 items to review. Allow about 3 minutes.')).toBeVisible()
     await page.getByRole('button', { name: 'Open: Revision reminder' }).click()
     await expect(page).toHaveURL('/student/practice/revision')
-    const revision = activities(page).getByRole('link', { name: /^Revision/ })
-    await expect(revision).toHaveAttribute('aria-current', 'page')
+    await expect(revisionTab(page)).toHaveAttribute('aria-current', 'page')
 
     await page.goto('/student/practice/mistakes?source=LEARN')
     await expect(page).toHaveURL('/student/practice/revision?source=LEARN')
     await expect(page).toHaveTitle('Revision | MandarinSpark')
-    await expect(revision).toHaveAttribute('aria-current', 'page')
+    await expect(revisionTab(page)).toHaveAttribute('aria-current', 'page')
     await expect(page.getByTestId('filter-learn')).toHaveAttribute('aria-pressed', 'true')
 
     const item = page.getByTestId('review-one').first()
@@ -372,7 +352,7 @@ test.describe('Practice', () => {
 
   test('Revision lists saved items and shows the right answer during review', async ({ page }) => {
     await signInAmira(page, '/student/practice/flashcards')
-    const tab = activities(page).getByRole('link', { name: /^Revision/ })
+    const tab = revisionTab(page)
     // The tab counts items on her Revision list once they are read.
     await expect(tab).toHaveText(/^Revision\s*\d+$/)
     const total = await numberIn(tab.innerText(), /(\d+)/)
@@ -440,7 +420,7 @@ test.describe('Practice', () => {
     await signInAmira(page, '/student/practice/revision')
     const xpBefore = await numberIn(sidebarStatus(page).innerText(), /(\d+) XP/)
     const { today, goal } = await todayAndGoal(page)
-    const tab = activities(page).getByRole('link', { name: /^Revision/ })
+    const tab = revisionTab(page)
     await expect(tab).toHaveText(/^Revision\s*\d+$/)
     const total = await numberIn(tab.innerText(), /(\d+)/)
 
@@ -504,7 +484,7 @@ test.describe('Practice', () => {
     await expect(other.getByTestId('review-complete')).toBeVisible()
     await other.getByTestId('review-done').click()
     await expect(list).toHaveCount(1)
-    expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 404\b/)
+    expectedConsoleErrors.push(failedWith(404))
     const stale = page.waitForResponse(/\/mistakes\/review\/check$/)
     await page.getByTestId('skip').click()
     expect((await stale).status()).toBe(404)
@@ -544,9 +524,7 @@ test.describe('Practice', () => {
     const result = page.getByTestId('set-done')
     await expect(result).toContainText('3 of 4 correct on the first try')
     await expect(result).toContainText('1 item saved to Revision.')
-    await activities(page)
-      .getByRole('link', { name: /^Revision/ })
-      .click()
+    await revisionTab(page).click()
     const mistake = page.getByTestId('revision-row').filter({ hasText: 'What does 三 mean?' })
     await expect(mistake).toHaveCount(1)
     await expect(mistake).toContainText('You answered five · correct: three')
@@ -568,7 +546,7 @@ test.describe('Practice', () => {
     await expect(feedback).toContainText('Try another meaning for 爸爸')
     // Drop only the response to the third miss. The retry must recover it without recording a fourth guess.
     expectedConsoleErrors.push(CONNECTION_RESET)
-    const checks = await dropFirstPracticeReply(page, 'matching/sets/*/check?*')
+    const checks = await deliverTwice(page, '**/practice/matching/sets/*/check?*operationId=*')
     await page.getByTestId('meaning-younger sister').click()
     await expect(page.getByRole('alert')).toContainText('We couldn’t confirm your practice was saved.')
     await expect(counter).toContainText('1 try left')
@@ -576,7 +554,7 @@ test.describe('Practice', () => {
     await page.getByTestId('retry-pair').click()
     await expect(feedback).toContainText('Answer shown · 爸爸 — dad')
     expect(checks).toHaveLength(2)
-    expect(checks[1]).toBe(checks[0])
+    expect(checks[1]).toEqual(checks[0])
     await expect(counter).toContainText('1 of 4 paired')
     await expect(page.getByTestId('meaning-dad')).toBeDisabled()
     await expect(page.getByTestId('meaning-dad')).toHaveAccessibleName('dad, paired with 爸爸 — Answer shown')
@@ -587,9 +565,7 @@ test.describe('Practice', () => {
     ])
     await page.getByTestId('continue').click()
     await expect(page.getByTestId('set-done')).toContainText('3 of 4 correct on the first try')
-    await activities(page)
-      .getByRole('link', { name: /^Revision/ })
-      .click()
+    await revisionTab(page).click()
     const mistake = page.getByTestId('revision-row').filter({ hasText: 'What does 爸爸 mean?' })
     await expect(mistake).toHaveCount(1)
     await expect(mistake).toContainText('You answered younger sister · correct: dad')
@@ -613,9 +589,7 @@ test.describe('Practice', () => {
     await expect(page.getByTestId('meaning-red')).toHaveAccessibleName('red, paired with 红色 — correct pair')
     await pairWords(page, [['黑色', 'white']])
     await expect(counter).toContainText('黑色 · 1 try left')
-    await activities(page)
-      .getByRole('link', { name: /^Revision/ })
-      .click()
+    await revisionTab(page).click()
     const leave = await expectLeaveStep(page, 'Leave this set?', 'Leave')
     await leave.getByRole('button', { name: 'Leave', exact: true }).click()
     const revisionRows = page.getByTestId('revision-row')
@@ -636,7 +610,7 @@ test.describe('Practice', () => {
     await signInAmira(page, '/student/practice/matching')
     await selectPracticeSet(page, 'Numbers Match')
     const counter = page.getByTestId('practice-counter')
-    const badge = activities(page).getByRole('link', { name: /^Revision/ })
+    const badge = revisionTab(page)
     await expect(badge).toHaveText(/^Revision\s*\d+$/)
     const initial = await numberIn(badge.innerText(), /(\d+)/)
     const waiting = new RegExp(`^Revision\\s*${initial + 1}$`)
@@ -702,22 +676,8 @@ test.describe('Practice', () => {
 
     // Let the server commit both writes but drop their first replies.
     expectedConsoleErrors.push(CONNECTION_RESET)
-    const firstAttempts = new Map<string, string>()
-    await page.route(/\/practice\/matching\/sets\/\d+\/(check|complete)\?/, async (route) => {
-      const request = route.request()
-      const url = new URL(request.url())
-      if (url.pathname.endsWith('/check') && request.postDataJSON().answer !== 'five') return route.continue()
-      const id = url.searchParams.get('operationId')
-      expect(id).toBeTruthy()
-      const operation = JSON.stringify([id, request.postDataJSON()])
-      if (firstAttempts.has(url.pathname)) {
-        expect(operation).toBe(firstAttempts.get(url.pathname))
-        return route.continue()
-      }
-      firstAttempts.set(url.pathname, operation)
-      await resultOf(route.fetch())
-      await route.abort('connectionreset')
-    })
+    const checks = await deliverTwice(page, '**/practice/matching/sets/*/check?*operationId=*')
+    const completions = await deliverTwice(page, '**/practice/matching/sets/*/complete?*operationId=*')
     await page.getByTestId('meaning-five').click()
     await expect(counter).toContainText('五 · 1 try left')
     await page.getByTestId('retry-pair').click()
@@ -734,10 +694,12 @@ test.describe('Practice', () => {
     await page.getByTestId('continue').click()
     await expect(page.getByTestId('set-done')).toContainText('3 of 4 correct on the first try')
     await expect(page.getByTestId('set-done')).toContainText('1 item saved to Revision.')
+    for (const deliveries of [checks, completions]) {
+      expect(deliveries).toHaveLength(2)
+      expect(deliveries[1]).toEqual(deliveries[0])
+    }
 
-    await activities(page)
-      .getByRole('link', { name: /^Revision/ })
-      .click()
+    await revisionTab(page).click()
     const row = page.getByTestId('revision-row').filter({ hasText: 'What does 五 mean?' })
     await expect(row).toHaveCount(1)
     await expect(row).toContainText('You answered ten · correct: five')

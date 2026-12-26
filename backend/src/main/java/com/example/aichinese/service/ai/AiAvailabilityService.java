@@ -23,9 +23,9 @@ import com.example.aichinese.util.NetworkAddresses;
 /**
  * The effective AI settings of each feature ({@link AiRoute}), read from the database on every request so every
  * backend instance agrees as soon as an admin saves: {@link AiFeatureSource#DEFAULT} (or no saved row) uses the server
- * configuration exactly as before, {@link AiFeatureSource#CUSTOM} the settings saved on the admin AI providers page
- * (secret decrypted), {@link AiFeatureSource#OFF} nothing. {@code AI_ENABLE_REAL_PROVIDER=false} makes every feature
- * unavailable whatever is saved.
+ * configuration, {@link AiFeatureSource#CUSTOM} the settings saved on the admin AI providers page (secret decrypted),
+ * {@link AiFeatureSource#OFF} nothing. {@code AI_ENABLE_REAL_PROVIDER=false} makes every feature unavailable whatever
+ * is saved.
  */
 @Service
 public class AiAvailabilityService {
@@ -100,17 +100,11 @@ public class AiAvailabilityService {
         return route(feature, configs.findById(feature).orElse(null), serverText());
     }
 
-    /** Public and learner status only need provider details for available features. */
+    /** The settings of every feature, from one query. */
     public Map<AiFeature, AiRoute> resolveAll() {
-        Map<AiFeature, AiRoute> routes = new EnumMap<>(AiFeature.class);
-        if (!masterSwitchOn()) {
-            for (AiFeature feature : AiFeature.values()) {
-                routes.put(feature, AiRoute.unavailable(feature, AiFeatureProblem.MASTER_SWITCH_OFF, null, null));
-            }
-            return routes;
-        }
         var saved = byFeature(configs.findAll());
         var defaults = serverText();
+        Map<AiFeature, AiRoute> routes = new EnumMap<>(AiFeature.class);
         for (AiFeature feature : AiFeature.values()) {
             routes.put(feature, route(feature, saved.get(feature), defaults));
         }
@@ -200,9 +194,8 @@ public class AiAvailabilityService {
             case TEXT, IMAGE -> {
                 String provider = saved.getProvider();
                 String url = AiProperties.normalizeApiBaseUrl(customBaseUrl(provider, saved.getApiBaseUrl()));
-                String effort = AiProperties.ANTHROPIC.equals(provider) ? saved.getEffort() : null;
                 yield textRoute(feature, AiFeatureSource.CUSTOM,
-                        new AiTextTarget(provider, url, secret, customModel(saved), effort), unreadable);
+                        new AiTextTarget(provider, url, secret, customModel(saved), saved.getEffort()), unreadable);
             }
             case SPEECH -> {
                 String provider = TencentPronunciationClient.PROVIDER;

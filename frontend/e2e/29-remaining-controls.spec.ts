@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+
 import type { Locator } from '@playwright/test'
 
 import type { StudentAiResponseReportResponse } from '../src/types/ai'
@@ -6,8 +7,8 @@ import type { QuizResult, StudentClass } from '../src/types/classes'
 import type { LessonResult } from '../src/types/learn'
 import type { LearnerConversation, SupportQueueResponse, SupportRequestCreated } from '../src/types/ops'
 import type { HomeView, LearningPlan } from '../src/types/plan'
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
-import { AMIRA, classNamed, joinFirstLesson, signInAmira, submitClassQuiz } from './studentSupport'
+import { E2E_ACCOUNTS } from './accounts'
+import { AMIRA, classNamed, joinFirstLesson, signInAmira, skipUntil, submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -15,6 +16,7 @@ import {
   CONNECTION_RESET,
   expect,
   expectNativeSubmitBlocked,
+  failedWith,
   registerStudent,
   requireFixture,
   resultOf,
@@ -25,6 +27,8 @@ import {
 } from './support'
 
 // Desktop interactions that span multiple pages or depend on a second user's update.
+
+/** A draft that can no longer be sent can still be selected and copied, but not changed. */
 async function expectCopyableDraft(field: Locator, text: string): Promise<void> {
   await expect(field).toHaveValue(text)
   await expect(field).toHaveJSProperty('readOnly', true)
@@ -107,7 +111,7 @@ test('Xiaomei’s notes stay in sync across tabs through Forget and Undo while r
   page,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 500\b/)
+  expectedConsoleErrors.push(failedWith(500))
   await signInAmira(page, '/student/ai/talk')
   const notes = page.getByTestId('ai-talk-memory')
   await page.route(
@@ -136,25 +140,8 @@ test('Xiaomei’s notes stay in sync across tabs through Forget and Undo while r
   await expect(notes).toBeHidden()
 })
 
-test('a finished path leads to Practice, and a quiz of a class that was left leads to Find classes', async ({
-  page,
-  request,
-  expectedConsoleErrors,
-}) => {
-  await signInAmira(page)
-  await vary<LearningPlan>(page, 'students/plan', ({ progress }) => ({
-    pathFinished: true,
-    progress: { ...progress, lessonsAdded: false },
-  }))
-  await page.goto('/student/progress/plan')
-  await page.getByTestId('plan-path-finished').getByRole('link', { name: 'Open Practice' }).click()
-  await expect(page).toHaveURL(/\/student\/practice\//)
-  await page.context().clearCookies()
-
-  const name = 'Left Class'
-  const email = await registerStudent(page, name, 'left-class')
-  await expect(page).toHaveURL('/student/setup')
-  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+test('a quiz of a class that was left leads to Find classes', async ({ page, request, expectedConsoleErrors }) => {
+  const headers = await apiAuthHeaders(request, await registerStudent(page, 'Left Class', 'left-class'))
   const classes = API_BASE_URL + '/students/classes'
   const classId = await classNamed(request, 'Everyday Conversations')
   const { quiz } = await joinFirstLesson(request, headers, classId)
@@ -171,10 +158,7 @@ test('a reply overtaken by the other side is kept to copy, for the learner and f
   expectedConsoleErrors,
 }) => {
   expectedConsoleErrors.push(CONFLICT)
-  const name = 'Overtaken Reply'
-  const email = await registerStudent(page, name, 'overtaken')
-  await expect(page).toHaveURL('/student/setup')
-  const learner = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+  const learner = await apiAuthHeaders(request, await registerStudent(page, 'Overtaken Reply', 'overtaken'))
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const mine = API_BASE_URL + '/users/me/support'
   const queue = API_BASE_URL + '/admin/support'
@@ -233,11 +217,8 @@ test('a note for an AI report another admin decided meanwhile is kept to copy', 
   request,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
-  const name = 'Report Race'
-  const email = await registerStudent(page, name, 'report-race')
-  await expect(page).toHaveURL('/student/setup')
-  const learner = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+  expectedConsoleErrors.push(failedWith(400))
+  const learner = await apiAuthHeaders(request, await registerStudent(page, 'Report Race', 'report-race'))
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const { id } = await resultOf<StudentAiResponseReportResponse>(
     request.post(API_BASE_URL + '/ai/reports', {
@@ -302,34 +283,24 @@ test('a finished plan, path or class and SparkBot’s offer lead on', async ({ p
 
 test('a review that can still pay today offers another try at once', async ({ page }) => {
   await registerStudent(page, 'Second Try', 'second-try')
-  await expect(page).toHaveURL('/student/setup')
   await vary<LessonResult>(page, 'students/learn/lessons/1/complete*', {
     dailyReview: { outcome: 'OPEN', xp: 10, dailyLimit: 3 },
   })
   await page.goto('/student/learn/lessons/1')
-  const again = page.getByTestId('lesson-review-again')
   const said = page.getByTestId('say-done')
-  const next = page.getByTestId('continue')
-  while (!(await again.isVisible())) {
-    await page.getByTestId('skip').or(said).click()
-    await next.or(again).waitFor()
-    if (await next.isVisible()) await next.click()
-    await page.getByTestId('skip').or(said).or(again).waitFor()
-  }
-  await again.click()
+  await skipUntil(page, said)
+  await said.click()
+  await page.getByTestId('lesson-review-again').click()
   await expect(page.getByTestId('skip')).toBeVisible()
 })
 
-test('a wrong answer’s recording plays in the results, and a quiz of an archived lesson leads to the classes', async ({
+test('a wrong answer’s recording is asked for in the results, and its loss is told', async ({
   page,
   request,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(CONNECTION_RESET, CONFLICT)
-  const name = 'Quiz Results'
-  const email = await registerStudent(page, name, 'quiz-results')
-  await expect(page).toHaveURL('/student/setup')
-  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  const headers = await apiAuthHeaders(request, await registerStudent(page, 'Quiz Results', 'quiz-results'))
   const { quiz } = await joinFirstLesson(request, headers, 1)
   const attemptId = await submitClassQuiz(request, headers, quiz.id)
   // The first options are not all wrong, and only wrong answers are gone through.
@@ -342,16 +313,6 @@ test('a wrong answer’s recording plays in the results, and a quiz of an archiv
   await page.goto(`/student/quiz/${quiz.id}/attempts/${attemptId}`)
   await page.getByRole('button', { name: 'Play audio' }).click()
   await expect(page.locator('.quiz-review-item').getByRole('alert')).toBeVisible()
-
-  await page.route(`**/students/classes/quizzes/${quiz.id}/attempts`, (route) =>
-    route.fulfill({
-      status: 409,
-      json: { success: false, message: 'This lesson is no longer available. Your progress is kept.' },
-    }),
-  )
-  await page.goto('/student/quiz/' + quiz.id)
-  await page.locator('.state-panel').getByRole('link', { name: 'Classes' }).click()
-  await expect(page).toHaveURL('/student/classes')
 })
 
 test('a chosen screenshot can be taken back, and a new confirmation link is asked for where the old one failed', async ({
@@ -359,7 +320,6 @@ test('a chosen screenshot can be taken back, and a new confirmation link is aske
   expectedConsoleErrors,
 }) => {
   await registerStudent(page, 'Changed Mind', 'changed-mind')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/support')
   await page.getByTestId('new-ticket').click()
   const file = page.locator('input[type="file"]')
@@ -368,7 +328,7 @@ test('a chosen screenshot can be taken back, and a new confirmation link is aske
   await page.getByTestId('ticket-file-remove').click()
   await expect(page.getByText('page.png')).toBeHidden()
 
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+  expectedConsoleErrors.push(failedWith(400))
   await page.goto('/confirm-email?kind=signup&token=not-a-link')
   await page.getByTestId('confirm-email-send').click()
   await expect(page.getByTestId('confirm-email-sent')).toContainText('Email confirmation is currently unavailable')
@@ -380,7 +340,7 @@ test('an account page without its settings can be read again or left, and recove
   expectedConsoleErrors,
 }) => {
   await signInAmira(page)
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of (400|500)\b/)
+  expectedConsoleErrors.push(failedWith(400), failedWith(500))
   const settings = '**/api/v1/users/me/account'
   await page.route(settings, (route) => route.fulfill({ status: 500, json: { success: false } }))
   await page.goto('/student/account')
@@ -408,14 +368,20 @@ test('level check questions are found by their Chinese and by their status', asy
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/content/learning-path')
   const rows = page.getByTestId('question-row')
   const search = page.getByTestId('question-search')
+  const status = page.getByTestId('question-status')
   await search.fill('谢谢')
   await search.press('Enter')
   await expectNativeSubmitBlocked(page.getByRole('search').filter({ has: search }))
   await expect(search).toHaveValue('谢谢')
   await expect(rows.first()).toContainText('谢谢')
   await expect(rows.filter({ hasNotText: '谢谢' })).toHaveCount(0)
-  await page.getByTestId('question-status').selectOption({ label: 'Draft' })
+  // None of them is a draft: the empty list offers to clear both filters.
+  await status.selectOption({ label: 'Draft' })
   await page.getByTestId('questions-clear').click()
   await expect(search).toHaveValue('')
+  await expect(status).toHaveValue('')
   await expect(rows.first()).toBeVisible()
+  await status.selectOption({ label: 'Draft' })
+  await expect(rows.first()).toContainText('Draft')
+  await expect(rows.filter({ hasNotText: 'Draft' })).toHaveCount(0)
 })

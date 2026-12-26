@@ -45,3 +45,10 @@ export function useSelectedRecord<T>(
 
   return { selectedId, detail, select }
 }
+
+/** In a narrow window the record stands below its list: focusing it there scrolls it into view when it is off screen. */
+export function focusRecordPanel(panel: HTMLElement | null): void {
+  if (!panel) return
+  const { top } = panel.getBoundingClientRect()
+  panel.focus({ preventScroll: top >= 0 && top < window.innerHeight })
+}

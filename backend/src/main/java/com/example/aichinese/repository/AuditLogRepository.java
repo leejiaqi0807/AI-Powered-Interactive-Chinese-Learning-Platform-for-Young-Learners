@@ -101,11 +101,11 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update AuditLog a set a.actorEmail = :anonymousEmail where a.actorUser.id = :userId")
-    int anonymiseActorEmail(@Param("userId") Long userId, @Param("anonymousEmail") String anonymousEmail);
+    void anonymiseActorEmail(@Param("userId") Long userId, @Param("anonymousEmail") String anonymousEmail);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update AuditLog a set a.targetLabel = :anonymousLabel where a.targetType = :targetType and a.targetId = :targetId")
-    int anonymiseTargetLabel(
+    void anonymiseTargetLabel(
             @Param("targetType") String targetType,
             @Param("targetId") Long targetId,
             @Param("anonymousLabel") String anonymousLabel);
@@ -116,7 +116,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             where a.targetType = :targetType and collate(a.targetLabel as utf8mb4_0900_bin) = :email
                 and (:since is null or a.createdAt >= :since) and (:until is null or a.createdAt < :until)
             """)
-    int anonymiseTargetLabelByEmail(
+    void anonymiseTargetLabelByEmail(
             @Param("targetType") String targetType,
             @Param("email") String email,
             @Param("since") LocalDateTime since,
@@ -129,7 +129,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             update audit_logs set reason = regexp_replace(reason, :identifiers, '…', 1, 0, 'i')
             where target_type = :targetType and target_id = :targetId and reason is not null
             """, nativeQuery = true)
-    int anonymiseReason(@Param("targetType") String targetType, @Param("targetId") Long targetId,
+    void anonymiseReason(@Param("targetType") String targetType, @Param("targetId") Long targetId,
             @Param("identifiers") String identifiers);
 
     /**
@@ -142,7 +142,7 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
             set a.targetLabel = concat('#', (select s.number from SupportRequest s where s.id = a.targetId))
             where a.targetType = :targetType and a.targetId in :requestIds
             """)
-    int anonymiseSupportTargetLabels(
+    void anonymiseSupportTargetLabels(
             @Param("targetType") String targetType,
             @Param("requestIds") Collection<Long> requestIds);
 }

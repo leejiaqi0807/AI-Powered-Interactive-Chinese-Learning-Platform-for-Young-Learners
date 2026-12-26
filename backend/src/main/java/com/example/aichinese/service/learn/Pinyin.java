@@ -15,7 +15,6 @@ final class Pinyin {
     private static final Pattern UMLAUT = Pattern.compile("[üǖǘǚǜ]");
     private static final Pattern NON_ASCII_LOWER = Pattern.compile("[^a-z]");
     private static final Pattern SYLLABLE_DELIMITERS = Pattern.compile("(?U)[\\s'’0-5-]+");
-    private static final String[] TWO_CHAR_INITIALS = { "zh", "ch", "sh" };
 
     private Pinyin() {
     }
@@ -55,51 +54,38 @@ final class Pinyin {
                 .toList();
     }
 
-    /** The initial of a typed syllable ("zh", "x", or "" for a syllable that starts with a vowel). */
-    static String initial(String typedSyllable) {
-        for (String two : TWO_CHAR_INITIALS) {
-            if (typedSyllable.startsWith(two)) {
-                return two;
-            }
-        }
-        if (!typedSyllable.isEmpty() && "bpmfdtnlgkhjqxrzcsyw".indexOf(typedSyllable.charAt(0)) >= 0) {
-            return typedSyllable.substring(0, 1);
-        }
-        return "";
+    /** What a typed syllable starts with: its initial ("zh", "x"), or its first letter when that is a vowel. */
+    static String firstSound(String typedSyllable) {
+        boolean twoLetters = typedSyllable.startsWith("zh") || typedSyllable.startsWith("ch") || typedSyllable.startsWith("sh");
+        return typedSyllable.substring(0, twoLetters ? 2 : 1);
     }
 
     /** A greedy split of one typed word into syllables: an initial, then a final up to the next initial. */
     private static List<String> splitWord(String typed) {
         List<String> parts = new ArrayList<>();
         int start = 0;
-        int index = 0;
         boolean seenVowel = false;
-        while (index < typed.length()) {
-            char letter = typed.charAt(index);
-            boolean vowel = "aeiouv".indexOf(letter) >= 0;
-            if (vowel) {
+        for (int index = 0; index < typed.length(); index++) {
+            if (isVowel(typed.charAt(index))) {
                 seenVowel = true;
             } else if (seenVowel && startsSyllable(typed, index)) {
                 parts.add(typed.substring(start, index));
                 start = index;
                 seenVowel = false;
             }
-            index++;
         }
         parts.add(typed.substring(start));
         return parts;
     }
 
-    /** True when a consonant at {@code index} begins a new syllable rather than ending this one (n, ng, r). */
+    /** True when a consonant after a vowel begins a new syllable rather than ending this one (n, ng, r). */
     private static boolean startsSyllable(String typed, int index) {
         char letter = typed.charAt(index);
-        boolean nextIsVowel = index + 1 < typed.length() && "aeiouv".indexOf(typed.charAt(index + 1)) >= 0;
-        if (letter == 'n' || letter == 'r') {
-            return nextIsVowel;
-        }
-        if (letter == 'g' && index > 0 && typed.charAt(index - 1) == 'n') {
-            return nextIsVowel;
-        }
-        return true;
+        boolean canEndSyllable = letter == 'n' || letter == 'r' || (letter == 'g' && typed.charAt(index - 1) == 'n');
+        return !canEndSyllable || (index + 1 < typed.length() && isVowel(typed.charAt(index + 1)));
+    }
+
+    private static boolean isVowel(char letter) {
+        return "aeiouv".indexOf(letter) >= 0;
     }
 }

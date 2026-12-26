@@ -145,35 +145,25 @@ public class MistakeService {
         mistake.setYourAnswer(TextUtils.trimToNull(yourAnswer));
     }
 
-    /** A wrong pair or a card still being learned (no answer). */
-    record PracticeMistake(GradableItem question, String answer) {
-    }
-
-    /** Reopen existing items under the learner lock and insert only new ones, in set order. */
+    /**
+     * Flashcards marked "Still learning", by mistake key: existing rows are reopened under the learner lock, new ones
+     * inserted in set order.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    void recordPracticeBatchLocked(
-            StudentProfile lockedStudent, String sourceTitle, Map<String, PracticeMistake> mistakes) {
-        if (mistakes.isEmpty()) {
-            return;
-        }
+    void recordStillLearningLocked(StudentProfile lockedStudent, String sourceTitle, Map<String, GradableItem> cards) {
         LocalDateTime now = clock.serverNow();
         Map<String, LearningMistake> existingByRef = mistakeRepository
-                .findLockedByStudentIdAndItemRefIn(lockedStudent.getId(), mistakes.keySet()).stream()
+                .findLockedByStudentIdAndItemRefIn(lockedStudent.getId(), cards.keySet()).stream()
                 .collect(Collectors.toMap(LearningMistake::getItemRef, Function.identity()));
-        List<LearningMistake> created = new ArrayList<>();
-        for (var entry : mistakes.entrySet()) {
+        for (var entry : cards.entrySet()) {
             LearningMistake existing = existingByRef.get(entry.getKey());
-            PracticeMistake item = entry.getValue();
             LearningMistake mistake = prepareMistake(existing, lockedStudent, entry.getKey(), now);
-            snapshot(mistake, MistakeSource.PRACTICE, sourceTitle, item.question(), item.answer());
+            snapshot(mistake, MistakeSource.PRACTICE, sourceTitle, entry.getValue(), null);
             mistake.setSureWrong(false);
-            mistake.setStillLearning(item.answer() == null);
+            mistake.setStillLearning(true);
             if (existing == null) {
-                created.add(mistake);
+                mistakeRepository.save(mistake);
             }
-        }
-        if (!created.isEmpty()) {
-            mistakeRepository.saveAll(created);
         }
     }
 
@@ -256,7 +246,9 @@ public class MistakeService {
             QuestionAnswerRequest answer = answers.get(mistake.getId());
             String given = answer.answer();
             if (changed(mistake, answer.expectedWrongCount())) {
-                if (given != null) changedCount++;
+                if (given != null) {
+                    changedCount++;
+                }
                 continue;
             }
             mistake.setLastReviewedAt(now);

@@ -60,8 +60,7 @@ public class ProgressOverviewService {
                         today,
                         joinedOn,
                         goalDays,
-                        xpService.xpByDay(student, shown.atDay(1), shown.equals(current)
-                                ? today.plusDays(1) : shown.plusMonths(1).atDay(1)),
+                        xpService.xpByDay(student, shown.atDay(1), shown.plusMonths(1).atDay(1)),
                         shown.isAfter(first) ? shown.minusMonths(1).toString() : null,
                         shown.isBefore(current) ? shown.plusMonths(1).toString() : null),
                 badges(student));

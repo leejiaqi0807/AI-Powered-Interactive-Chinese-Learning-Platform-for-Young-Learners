@@ -233,13 +233,11 @@ watch(
 /** Refresh the displayed minutes at each boundary and unlock at the server's deadline. */
 function pauseSignIn(seconds: number): void {
   clearTimeout(unlockTimer)
-  lockTicked.value = false
   const deadline = Date.now() + seconds * 1000
   function updateRemaining(ticked: boolean): void {
     const remaining = deadline - Date.now()
     if (remaining <= 0) {
       lockedMinutes.value = null
-      lockTicked.value = false
       return
     }
     lockTicked.value = ticked
@@ -316,6 +314,6 @@ function handleLoginFailure(reason: unknown, password: string, previous: Element
     focusField('login-password', previous)
     return
   }
-  if (isShown()) focusField('login-email', previous)
+  focusField('login-email', previous)
 }
 </script>

@@ -26,17 +26,9 @@ public record QuestionAnswerRequest(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         @Positive Integer expectedWrongCount,
 
-        // Left out of the receipt of every other answer, as before the field existed.
+        // Left out when false, so that a retry still matches a receipt (OperationReceipts) saved before this field existed.
         @JsonInclude(JsonInclude.Include.NON_DEFAULT)
         boolean audioFailed) {
-
-    public QuestionAnswerRequest(Long questionId, String answer) {
-        this(questionId, answer, null);
-    }
-
-    public QuestionAnswerRequest(Long questionId, String answer, Integer expectedWrongCount) {
-        this(questionId, answer, expectedWrongCount, false);
-    }
 
     public QuestionAnswerRequest {
         answer = stripAnswer(answer);

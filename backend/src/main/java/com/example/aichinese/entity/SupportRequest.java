@@ -40,7 +40,10 @@ public class SupportRequest extends BaseEntity {
     @JoinColumn(name = "requester_user_id", updatable = false)
     private User requester;
 
-    /** Where a visitor's replies are e-mailed and what support sees; a snapshot taken when the request was sent. */
+    /**
+     * The address the request was sent from. Support shows and writes to it only for a visitor: a learner's address is
+     * read from the account.
+     */
     @Column(name = "requester_email", nullable = false, updatable = false, length = 150)
     private String requesterEmail;
 

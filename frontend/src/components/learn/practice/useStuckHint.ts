@@ -1,12 +1,11 @@
 import { computed, reactive, ref, watch, type Ref } from 'vue'
 
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useHintOffer } from '@/composables/useHintOffer'
 import { useHintSettings } from '@/composables/useHintSettings'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { HintStep, PracticeItem, PracticeSet, QuestionContent } from '@/types/learn'
-
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 
 import { watchPracticeError } from './usePracticeRun'
@@ -14,8 +13,11 @@ import { watchPracticeError } from './usePracticeRun'
 interface StuckHintOptions {
   /** The item on screen; a new item starts over. */
   readonly itemKey: Readonly<Ref<string | null>>
-  /** Stable identifier for set-budget deduplication (defaults to `itemKey`, so retries of the same item don't double-count). */
-  readonly budgetKey?: Readonly<Ref<string | null>>
+  /**
+   * The item as the set's hint limit counts it, where `itemKey` tells its appearances apart: one that comes back counts
+   * once. Without it, `itemKey` counts.
+   */
+  readonly budgetKey?: Readonly<Ref<string>>
   /** True while the item waits for an answer (not checked, not saving). */
   readonly open: Readonly<Ref<boolean>>
   /** Set to false on single-hint boards/sets (Matching, Tracing) so a multi-hint per-set counter is not shown. */
@@ -53,7 +55,10 @@ export function useStuckHint(options: StuckHintOptions) {
     const perSet = settings.value?.perSet ?? 0
     return perSet > 0 ? Math.max(perSet - usedItems.size, 0) : null
   })
-  /** The item's hint can still be offered: hints are on, it has not opened yet, and the set has budget (or already served this item). */
+  /**
+   * The item's hint can still be offered: hints are on, it has not opened yet, and the set has budget (or already
+   * served this item).
+   */
   const available = computed(
     () =>
       options.itemKey.value !== null &&

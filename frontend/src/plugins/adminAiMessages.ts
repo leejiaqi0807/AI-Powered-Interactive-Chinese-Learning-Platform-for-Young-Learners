@@ -1,6 +1,7 @@
 import { type AI_EFFORTS, AI_PROVIDER_BRANDS, type AiProviderFeature, type AiProviderProblem } from '@/types/ai'
 
 import { aiProviderFeatureLabels } from './aiProviderFeatureLabels'
+import type { Translate } from './i18n'
 
 type EffortLabels = Record<(typeof AI_EFFORTS)[number], string>
 
@@ -249,8 +250,6 @@ export const adminAiMessages = {
       test: 'Test connection',
       testSavedOnly: 'The test uses the saved settings.',
       testRunning: 'Testing the connection…',
-      testOk: 'The connection works.',
-      testFailed: 'The connection failed.',
       testDetail: 'Technical detail: {detail}',
       testError: 'The test could not be run. Please try again.',
       applyAll: 'Use these settings for all text features',
@@ -432,8 +431,8 @@ export const adminAiMessages = {
         STORY_GENERATOR: 'Menulis cerita ringkas bersama perkataan dan soalannya.',
         LEARNING_PLAN: 'Menulis teks pelan pelajar.',
         QUIZ_DRAFT: 'Mendraf soalan kuiz dalam editor pelajaran.',
-        HANDWRITING_CHECK: 'Memberi skor kepada foto tulisan tangan. Memerlukan OpenAI atau Anthropic.',
-        PRONUNCIATION_CHECK: 'Memberi skor kepada rakaman dengan penilaian pertuturan Tencent Cloud.',
+        HANDWRITING_CHECK: 'Memberi markah kepada foto tulisan tangan. Memerlukan OpenAI atau Anthropic.',
+        PRONUNCIATION_CHECK: 'Memberi markah kepada rakaman dengan penilaian pertuturan Tencent Cloud.',
         LIVE_VIDEO: 'Panggilan video Tavus dalam Berbual dengan Xiaomei.',
       } satisfies Record<AiProviderFeature, string>,
       source: 'Guna',
@@ -512,8 +511,6 @@ export const adminAiMessages = {
       test: 'Uji sambungan',
       testSavedOnly: 'Ujian menggunakan tetapan yang disimpan.',
       testRunning: 'Menguji sambungan…',
-      testOk: 'Sambungan berfungsi.',
-      testFailed: 'Sambungan gagal.',
       testDetail: 'Butiran teknikal: {detail}',
       testError: 'Ujian tidak dapat dijalankan. Sila cuba lagi.',
       applyAll: 'Gunakan tetapan ini untuk semua ciri teks',
@@ -684,7 +681,7 @@ export const adminAiMessages = {
       featureHint: {
         CHAT_TUTOR: '在 AI 助手中回答学习者的问题。',
         XIAOMEI_CONVERSATION: '小美的文字和语音回复以及聊天总结。',
-        QUIZ_GENERATOR: '根据学习者的主题出一份简短测验。',
+        QUIZ_GENERATOR: '根据学习者的话题出一份简短测验。',
         STORY_GENERATOR: '写一篇附带词语和问题的小故事。',
         LEARNING_PLAN: '撰写学习者计划的文字。',
         QUIZ_DRAFT: '在课时编辑器中起草测验题。',
@@ -761,8 +758,6 @@ export const adminAiMessages = {
       test: '测试连接',
       testSavedOnly: '测试使用已保存的设置。',
       testRunning: '正在测试连接…',
-      testOk: '连接正常。',
-      testFailed: '连接失败。',
       testDetail: '技术详情：{detail}',
       testError: '无法运行测试，请重试。',
       applyAll: '将这些设置用于所有文字功能',
@@ -780,7 +775,7 @@ export const adminAiMessages = {
   },
 } as const
 
-export function adminAiProviderLabel(provider: string, t: (key: string) => string): string {
+export function adminAiProviderLabel(t: Translate, provider: string): string {
   if (provider === 'openai-compatible') return t('adminAi.providers.providerCompatible')
   if (provider === 'tencent-soe') return t('adminAi.providers.providerTencent')
   return AI_PROVIDER_BRANDS.get(provider) ?? provider

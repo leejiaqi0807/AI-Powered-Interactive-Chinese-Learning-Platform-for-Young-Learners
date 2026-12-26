@@ -1,5 +1,3 @@
-import path from 'node:path'
-
 import type { SupportRequestCreated } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
 import { CONNECTION_RESET, expect, loseNextReply, resultOf, signIn, signOut, test } from './support'
@@ -13,7 +11,6 @@ test('a published recording plays to the end and removing it from a draft leaves
   const file = page.locator('#lesson-video-file')
   await file.setInputFiles({ name: 'wrong.txt', mimeType: 'text/plain', buffer: Buffer.from('wrong type') })
   await expect(page.locator('#lesson-video-error')).toBeVisible()
-  // 1.1 seconds of solid colour generated with FFmpeg. A real WebM keeps the media decoder in the test.
   // Simulate a browser reporting zero width for a valid recording. Upload requires explicit confirmation.
   await file.evaluate((field) => {
     const video = field.ownerDocument.defaultView.HTMLVideoElement.prototype
@@ -30,7 +27,8 @@ test('a published recording plays to the end and removing it from a draft leaves
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().includes('/video')) writes.push(r.url())
   })
-  await file.setInputFiles(path.resolve('e2e/fixtures/Playback.webm'))
+  // 1.1 seconds of solid colour generated with FFmpeg. A real WebM keeps the media decoder in the test.
+  await file.setInputFiles('e2e/fixtures/Playback.webm')
   const warning = page.locator('#lesson-video-picture')
   await expect(warning).toContainText('Playback.webm')
   expect(writes).toEqual([])
@@ -59,12 +57,11 @@ test('a published recording plays to the end and removing it from a draft leaves
   const response = await stream
   expect(response.ok()).toBe(true)
   expect(response.headers()['content-type']).toContain('video/webm')
-  await expect(page.locator('.lesson-video video')).toBeVisible()
-  expect((await watched).status()).toBe(200)
-  await expect.poll(() => page.locator('.lesson-video video').evaluate((el) => el.ended)).toBe(true)
-  const seek = page.locator('.lesson-video-seek')
-  await seek.press('Home')
   const video = page.locator('.lesson-video video')
+  await expect(video).toBeVisible()
+  expect((await watched).status()).toBe(200)
+  await expect.poll(() => video.evaluate((el) => el.ended)).toBe(true)
+  await page.locator('.lesson-video-seek').press('Home')
   await expect.poll(() => video.evaluate((el) => el.currentTime)).toBe(0)
   await video.click()
   await expect.poll(() => video.evaluate((el) => el.paused)).toBe(false)

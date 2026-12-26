@@ -1,6 +1,8 @@
+import { ANSWER_REPEATED_MESSAGE, ANSWER_TEXT_REQUIRED_MESSAGE } from './serverMessageRows/learn'
+
 const invisibleControls = /[\p{Cc}\p{Cf}]/gu
 
-/** Shared limits for the level check and listening practice editors. */
+/** Shared limits for the level check, listening practice and lesson quiz editors. */
 export const MIN_ANSWERS = 2
 export const MAX_ANSWERS = 6
 
@@ -58,9 +60,9 @@ export function practiceChoiceProblem(options: readonly { text: string }[]) {
 
 function labelProblem(labels: readonly (string | null)[]) {
   const empty = labels.indexOf('')
-  if (empty !== -1) return { index: empty, message: 'Every answer needs text.' }
+  if (empty !== -1) return { index: empty, message: ANSWER_TEXT_REQUIRED_MESSAGE }
   const repeated = labels.findIndex((label, index) => label !== null && labels.indexOf(label) < index)
-  return repeated === -1 ? null : { index: repeated, message: 'The answers of a question must all be different.' }
+  return repeated === -1 ? null : { index: repeated, message: ANSWER_REPEATED_MESSAGE }
 }
 
 /** Matches TextUtils.normalizeAnswerText on the server. Pinyin tones and punctuation stay significant. */

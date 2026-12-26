@@ -96,9 +96,9 @@
       <button
         class="btn btn-primary"
         type="button"
-        :disabled="!pending || !isPickable(pending)"
+        :disabled="!pending"
         data-testid="calendar-use"
-        @click="pending && isPickable(pending) && emit('pick', pending)"
+        @click="emit('pick', pending)"
       >
         {{ t('plan.date.use') }}
       </button>
@@ -123,7 +123,6 @@ import {
   parseDate,
   shiftDay,
 } from '@/utils/format'
-
 import { isPlainKey } from '@/utils/questionShortcut'
 
 import { earliestDeadline, latestDeadline } from './goalDraft'
@@ -166,6 +165,7 @@ function monthStart(index: number): Date {
 
 const todayMonth = computed(() => monthIndex(props.today))
 const lastMonth = computed(() => monthIndex(latest.value))
+/** The picked day: always one the goal can have. The watcher below drops it once the platform's day has passed it. */
 const pending = ref(props.value !== null && isPickable(props.value) ? props.value : null)
 const focusDay = ref(pending.value ?? earliest.value)
 /** The first month shown, as a count of months (year × 12 + month). */
@@ -173,10 +173,7 @@ const firstMonth = ref(windowFor(focusDay.value))
 const announcedRange = computed(() => `${months.value[0]!.title} – ${months.value.at(-1)!.title}`)
 
 function clampFocusToWindow(): void {
-  if (!inWindow(focusDay.value)) {
-    const start = isoDay(monthStart(firstMonth.value))
-    focusDay.value = start < earliest.value ? earliest.value : start
-  }
+  if (!inWindow(focusDay.value)) focusDay.value = clampToPickable(isoDay(monthStart(firstMonth.value)))
 }
 
 watch(
@@ -190,12 +187,7 @@ watch(
     focusDay.value = clampToPickable(focusDay.value)
     firstMonth.value = Math.max(todayMonth.value, Math.min(firstMonth.value, windowFor(latest.value)))
     clampFocusToWindow()
-    if (
-      activeDay &&
-      (!isPickable(activeDay) || activeDay !== focusDay.value || firstMonth.value !== previousFirstMonth)
-    ) {
-      void focusDate()
-    }
+    if (activeDay && (activeDay !== focusDay.value || firstMonth.value !== previousFirstMonth)) void focusDate()
   },
 )
 
@@ -292,8 +284,8 @@ function onKeydown(event: KeyboardEvent): void {
   const day = clampToPickable(step(from))
   focusDay.value = day
   if (!inWindow(day)) {
-    const targetMonth = monthIndex(day)
-    firstMonth.value = targetMonth < firstMonth.value ? Math.max(todayMonth.value, targetMonth) : windowFor(day)
+    const month = monthIndex(day)
+    firstMonth.value = month < firstMonth.value ? month : windowFor(day)
   }
   void focusDate()
 }

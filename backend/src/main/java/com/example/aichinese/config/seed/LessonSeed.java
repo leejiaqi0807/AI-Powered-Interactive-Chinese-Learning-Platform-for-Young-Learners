@@ -12,9 +12,11 @@ import com.example.aichinese.entity.MatchingGameItem;
 import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
+import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.TracingExercise;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.base.LessonActivity;
+import com.example.aichinese.entity.enums.RecordedVideoSourceType;
 import com.example.aichinese.service.classes.TracingCharacters;
 
 import jakarta.persistence.EntityManager;
@@ -29,6 +31,17 @@ record LessonSeed(EntityManager entityManager, Lesson lesson, User author) {
     }
 
     record SavedQuestion(QuizQuestion question, List<QuizOption> options) {
+    }
+
+    /** {@code seconds} is null for a link without a length of its own, such as a topic search. */
+    RecordedLessonVideo video(String title, String url, Integer seconds) {
+        RecordedLessonVideo video = new RecordedLessonVideo();
+        video.setLesson(lesson);
+        video.setTitle(title);
+        video.setSourceType(RecordedVideoSourceType.EXTERNAL_URL);
+        video.setExternalVideoUrl(url);
+        video.setDurationSeconds(seconds);
+        return persist(video);
     }
 
     void phrases(List<Word> words) {

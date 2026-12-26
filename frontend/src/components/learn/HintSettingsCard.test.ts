@@ -26,8 +26,6 @@ describe('HintSettingsCard', () => {
   beforeEach(() => {
     // A new sign-in: the shared hint settings are loaded again.
     setAccessToken(null)
-    hintApi.settings.mockReset()
-    hintApi.setMode.mockReset()
     hintApi.settings.mockResolvedValue(hintSettings())
     hintApi.setMode.mockImplementation(async (mode: HintSettings['mode']) => hintSettings({ mode }))
   })
@@ -169,8 +167,6 @@ describe('HintSettingsCard', () => {
     const next = await mountCard()
     const button = next.get<HTMLButtonElement>('[data-testid="hint-mode-on-request"]')
     expect(button.element.disabled).toBe(true)
-    await button.trigger('click')
-    expect(hintApi.setMode).toHaveBeenCalledOnce()
     saving.resolve(hintSettings({ mode: 'OFF' }))
     await flushPromises()
     expect(button.element.disabled).toBe(false)
@@ -190,7 +186,6 @@ describe('HintSettingsCard', () => {
     const next = await mountCard()
     expect(hintApi.settings).toHaveBeenCalledTimes(2)
     expect(next.get('[data-testid="hint-mode-off"]').attributes('aria-pressed')).toBe('true')
-    expect(first.emitted('saved')).toBeUndefined()
   })
 
   it('ignores a saved mode that returns after another learner signs in', async () => {

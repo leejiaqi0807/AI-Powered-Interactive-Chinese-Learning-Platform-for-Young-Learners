@@ -45,7 +45,6 @@ import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.LevelCheckService;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.LanguageCodes;
-import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -70,8 +69,6 @@ public class LearningPlanService {
     private static final Duration DRAFT_LIFETIME = Duration.ofDays(1);
     /** During a draft, a retry must not start a second external request. */
     private static final Duration DRAFT_IN_PROGRESS = Duration.ofMinutes(2);
-    /** The length of a step's stored title ({@code learning_plan_steps.title}). */
-    private static final int MAX_STEP_TITLE = 200;
     private static final String PATH_FINISHED =
             "You have finished every lesson on your path. Set a new goal when more lessons are published.";
     private static final int MAX_REASON_TEXT = PlanRequests.GoalInput.MAX_REASON_TEXT;
@@ -119,7 +116,9 @@ public class LearningPlanService {
         if (basePlanId != null) {
             Optional<LearningPlan> draft = lockedDraft(student.getId());
             if (draft.isEmpty()) {
-                if (lockedActive(student.getId()).isPresent()) throw planChanged();
+                if (lockedActive(student.getId()).isPresent()) {
+                    throw planChanged();
+                }
                 return; // Retrying a discard that already removed this draft.
             }
             requireSamePlan(draft.get(), basePlanId);
@@ -498,18 +497,17 @@ public class LearningPlanService {
 
     /**
      * A plan built earlier from a known SparkBot draft, for the demo data: composed by the same rules as of
-     * {@code startsOn} and saved as started then.
+     * {@code builtAt} and saved as started then.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void seed(
             StudentProfile student,
-            PlanComposer.Goal seeded,
+            PlanComposer.Goal goal,
             PlanComposer.Placement placement,
             Optional<PlanComposer.AiDraft> draft,
             LocalDateTime builtAt) {
         // builtAt is server-local; a plan's days are platform days, like everywhere else in the plan.
         LocalDate startsOn = clock.dayOf(builtAt);
-        PlanComposer.Goal goal = seeded.startingOn(startsOn);
         PlanComposer.Candidates candidates = PlanComposer.candidates(goal, placement, planCatalogue.forNewPlan(student));
         PlanComposer.Composed composed = PlanComposer.compose(goal, placement, candidates, draft, startsOn);
         LearningPlan plan = newVersion(accessService.lockProfile(student), false, goal, startsOn, builtAt);
@@ -562,7 +560,7 @@ public class LearningPlanService {
             plan.setGoalSummary(found.summary());
             plan.setWorkOn(PlanCodec.lines(found.workOn()));
             plan.setOutcomes(PlanCodec.lines(found.outcomes()));
-            plan.setMilestoneText(composed.ambitious() ? found.milestone() : null);
+            plan.setMilestoneText(found.milestone());
         });
         plan.setMilestoneWeek(composed.milestoneWeek());
         plan.setTotalWeeks(composed.totalWeeks());
@@ -599,7 +597,7 @@ public class LearningPlanService {
             step.setPosition(position++);
             step.setStepKind(composed.kind());
             step.setRefId(composed.refId());
-            step.setTitle(TextUtils.safeTruncate(composed.title(), MAX_STEP_TITLE));
+            step.setTitle(composed.title());
             step.setReason(composed.reason());
             step.setGoalPicks(PlanCodec.names(composed.goals()));
             step.setQuickReview(composed.quickReview());
@@ -654,7 +652,9 @@ public class LearningPlanService {
 
     private static void requireEditablePlan(LearningPlan plan, Long basePlanId, boolean draftOnly) {
         requireSamePlan(plan, basePlanId);
-        if (draftOnly && plan.isConfirmed()) throw planChanged();
+        if (draftOnly && plan.isConfirmed()) {
+            throw planChanged();
+        }
     }
 
     private static void requireSamePlan(LearningPlan plan, Long basePlanId) {

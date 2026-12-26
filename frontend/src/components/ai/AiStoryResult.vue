@@ -1,7 +1,10 @@
 <template>
   <h3 class="ai-story-title">
-    <span v-if="story.title" lang="zh-CN">{{ story.title }}</span>
-    <span v-if="titleGloss" class="ai-story-title-gloss">{{ story.title ? ` · ${titleGloss}` : titleGloss }}</span>
+    <span lang="zh-CN">{{ story.title }}</span>
+    <!-- For Chinese readers the translation can be the title itself. -->
+    <span v-if="story.titleTranslation !== story.title" class="ai-story-title-gloss">{{
+      ` · ${story.titleTranslation}`
+    }}</span>
   </h3>
 
   <div class="ai-story-columns">
@@ -10,8 +13,10 @@
         <h4 :id="`${baseId}-story`" class="page-eyebrow">{{ t('aiHelper.storyText') }}</h4>
         <div class="ai-story-show" role="group" :aria-label="t('aiHelper.show')">
           <span aria-hidden="true">{{ t('aiHelper.show') }}</span>
-          <label class="choice"><input v-model="showPinyin" type="checkbox" />{{ t('aiHelper.pinyin') }}</label>
-          <label class="choice">
+          <label class="choice is-centered">
+            <input v-model="showPinyin" type="checkbox" />{{ t('aiHelper.pinyin') }}
+          </label>
+          <label class="choice is-centered">
             <input v-model="showTranslation" type="checkbox" />{{ t('aiHelper.translation') }}
           </label>
         </div>
@@ -19,8 +24,8 @@
       <ol class="ai-story-lines">
         <li v-for="(line, index) in story.lines" :key="index" :class="{ 'is-reading': readingIndex === index }">
           <p class="ai-story-line" lang="zh-CN">{{ line.chinese }}</p>
-          <p v-if="showPinyin && line.pinyin" class="ai-line-pinyin" lang="zh-Latn">{{ line.pinyin }}</p>
-          <p v-if="showTranslation && line.translation" class="ai-line-pinyin">{{ line.translation }}</p>
+          <p v-if="showPinyin" class="type-caption" lang="zh-Latn">{{ line.pinyin }}</p>
+          <p v-if="showTranslation" class="type-caption">{{ line.translation }}</p>
         </li>
       </ol>
       <button
@@ -34,17 +39,17 @@
       </button>
     </section>
 
-    <section v-if="words.length" class="ai-story-words" :aria-labelledby="`${baseId}-words`">
+    <section class="ai-story-words" :aria-labelledby="`${baseId}-words`">
       <h4 :id="`${baseId}-words`" class="page-eyebrow">{{ t('aiHelper.keyWords') }}</h4>
       <ul class="row-list ai-key-words">
-        <li v-for="(word, index) in words" :key="`${index}-${word.chineseWord}`">
+        <li v-for="(word, index) in words" :key="index">
           <component
             :is="speech.canSpeak.value ? 'button' : 'div'"
             class="ai-key-word"
             :type="speech.canSpeak.value ? 'button' : undefined"
-            @click="speech.canSpeak.value ? readText(word.chineseWord, readingIndex) : undefined"
+            @click="speech.canSpeak.value ? readText(word.chinese, readingIndex) : undefined"
           >
-            <strong lang="zh-CN">{{ word.chineseWord }}</strong>
+            <strong lang="zh-CN">{{ word.chinese }}</strong>
             <span class="ai-key-word-pinyin" lang="zh-Latn">{{ word.pinyin }}</span>
             <span>{{ word.meaning }}</span>
             <template v-if="speech.canSpeak.value">
@@ -57,14 +62,14 @@
     </section>
   </div>
 
-  <section v-if="story.comprehensionQuestions.length" class="ai-story-check" :aria-labelledby="`${baseId}-check`">
+  <section class="ai-story-check" :aria-labelledby="`${baseId}-check`">
     <h4 :id="`${baseId}-check`" class="page-eyebrow">{{ t('aiHelper.checkUnderstanding') }}</h4>
-    <AiChoiceQuestions :questions="story.comprehensionQuestions" :columns="2" />
+    <AiChoiceQuestions :questions="story.comprehensionQuestions" side-by-side />
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onDeactivated, ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -72,14 +77,11 @@ import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { aiGeneratorBundle } from '@/plugins/aiGeneratorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiStoryGeneratorResponse } from '@/types/ai'
-import { storyVocabularyRows } from '@/utils/aiPracticeQuiz'
 
 import AiChoiceQuestions from './AiChoiceQuestions.vue'
+import { storyWords } from './aiHelper'
 
-const props = defineProps<{
-  story: AiStoryGeneratorResponse
-  topic: string
-}>()
+const props = defineProps<{ story: AiStoryGeneratorResponse }>()
 
 const { t } = useLocalMessages({ aiHelper: aiGeneratorBundle })
 const baseId = useId()
@@ -88,11 +90,7 @@ const speech = useMandarinReadAloud()
 const showPinyin = ref(true)
 const showTranslation = ref(false)
 const readingIndex = ref<number | null>(null)
-const words = computed(() => storyVocabularyRows(props.story, appLocale.value))
-const titleGloss = computed(() => {
-  const gloss = (props.story.titleTranslation || props.topic).trim()
-  return gloss && gloss !== props.story.title?.trim() ? gloss : ''
-})
+const words = computed(() => storyWords(props.story, appLocale.value))
 
 /** A key word can interrupt a story line and resume at the next line once the word finishes. */
 function readText(text: string, storyIndex: number | null): void {
@@ -106,31 +104,17 @@ function readText(text: string, storyIndex: number | null): void {
 }
 
 function readFrom(index: number): void {
-  const lines = props.story.lines
-  for (let at = index; at < lines.length; at++) {
-    const text = lines[at]!.chinese
-    if (!text.trim()) continue
-    readText(text, at)
-    return
-  }
-  readingIndex.value = null
+  const line = props.story.lines[index]
+  if (line) readText(line.chinese, index)
+  else readingIndex.value = null
 }
 
 function toggleReading(): void {
   if (readingIndex.value === null) readFrom(0)
-  else stopReading()
+  else speech.stopSpeaking()
 }
 
-function stopReading(): void {
-  readingIndex.value = null
-  speech.stopSpeaking()
-}
+watch(() => props.story, speech.stopSpeaking)
 
-watch(
-  () => props.story,
-  () => stopReading(),
-)
-onDeactivated(stopReading)
-
-defineExpose({ stopReading })
+defineExpose({ stopReading: speech.stopSpeaking })
 </script>

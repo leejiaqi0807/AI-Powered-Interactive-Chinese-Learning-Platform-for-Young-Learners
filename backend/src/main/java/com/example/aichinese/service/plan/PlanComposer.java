@@ -84,12 +84,8 @@ public final class PlanComposer {
 
         /** The goals the plan works towards: the picks, or the reason's defaults when there are none. */
         public List<PlanGoal> effectiveGoals() {
-            if (picks.isEmpty() || picks.equals(List.of(PlanGoal.NOT_SURE))) {
-                return reason.defaultGoals();
-            }
-            return picks.contains(PlanGoal.NOT_SURE)
-                    ? picks.stream().filter(goal -> goal != PlanGoal.NOT_SURE).toList()
-                    : picks;
+            List<PlanGoal> named = picks.stream().filter(goal -> goal != PlanGoal.NOT_SURE).toList();
+            return named.isEmpty() ? reason.defaultGoals() : named;
         }
 
         /**
@@ -101,11 +97,6 @@ public final class PlanComposer {
             return deadline == null || deadline.isAfter(startsOn)
                     ? this
                     : new Goal(reason, reasonText, picks, ownWords, null, pace, focus);
-        }
-
-        /** {@link PlanComposer#weeksToDeadline} from {@code today} to this goal's date. */
-        public Integer weeksToDeadline(LocalDate today) {
-            return PlanComposer.weeksToDeadline(today, deadline);
         }
     }
 
@@ -184,12 +175,12 @@ public final class PlanComposer {
             int weekTo) {
     }
 
+    /** {@code milestoneWeek} is null when the path fits the time there is. */
     public record Composed(
             List<Step> steps,
             MandarinLevel targetLevel,
             int contentWeeks,
             int totalWeeks,
-            boolean ambitious,
             Integer milestoneWeek) {
     }
 
@@ -361,12 +352,11 @@ public final class PlanComposer {
         Map<PlanClass, Long> anchors = classAnchors(goal, candidates, draft, learnSteps);
         List<Step> steps = withClasses(goal, learnSteps, anchors, reasons, contentWeeks);
 
-        // Weeks and the deadline.
-        Schedule schedule = schedule(contentWeeks, goal.weeksToDeadline(today),
+        Schedule schedule = schedule(contentWeeks, weeksToDeadline(today, goal.deadline()),
                 draft.map(AiDraft::unrealistic).orElse(false));
 
         return new Composed(steps, targetLevel(placement, units, draft), contentWeeks,
-                schedule.totalWeeks(), schedule.ambitious(), schedule.milestoneWeek());
+                schedule.totalWeeks(), schedule.milestoneWeek());
     }
 
     /** Assigns weeks in path order, both at composition and when a draft starts on a later day. */
@@ -412,8 +402,8 @@ public final class PlanComposer {
     }
 
     /**
-     * The Learn steps with each class after the Learn unit it backs up (joined classes first); a class without a unit of
-     * the plan (or without any unit) goes with the first unit.
+     * The Learn steps with each class after the Learn unit it backs up (joined classes first); a class that backs up
+     * none goes with the first unit.
      */
     private static List<Step> withClasses(Goal goal, List<Step> learnSteps,
             Map<PlanClass, Long> anchors, Map<StepRef, String> reasons, int contentWeeks) {
@@ -440,17 +430,23 @@ public final class PlanComposer {
         return steps;
     }
 
-    record Schedule(int totalWeeks, boolean ambitious, Integer milestoneWeek) {
+    record Schedule(int totalWeeks, Integer milestoneWeek) {
     }
 
-    /** Computes plan length and milestone week from study content weeks and optional deadline weeks. */
-    static Schedule schedule(int contentWeeks, Integer weeksToDeadline, boolean aiUnrealistic) {
-        Integer availableWeeks = weeksToDeadline == null ? null : Math.min(weeksToDeadline, MAX_WEEKS);
-        boolean overDeadline = availableWeeks != null && contentWeeks > availableWeeks;
-        boolean ambitious = overDeadline || aiUnrealistic;
-        int totalWeeks = availableWeeks == null ? Math.min(MAX_WEEKS, contentWeeks + 1) : availableWeeks;
-        Integer milestoneWeek = !ambitious ? null : overDeadline ? availableWeeks : contentWeeks;
-        return new Schedule(totalWeeks, ambitious, milestoneWeek);
+    /**
+     * The plan's length: the weeks to its goal date, or without one the Learn steps' weeks and one more for review. The
+     * first milestone is the last of these weeks with a Learn step, for a goal that is {@code unrealistic} or whose
+     * date comes before the end of the Learn steps.
+     */
+    static Schedule schedule(int contentWeeks, Integer weeksToDeadline, boolean unrealistic) {
+        int totalWeeks = weeksToDeadline != null ? weeksToDeadline : Math.min(MAX_WEEKS, contentWeeks + 1);
+        boolean needsMilestone = unrealistic || contentWeeks > totalWeeks;
+        return new Schedule(totalWeeks, needsMilestone ? Math.min(contentWeeks, totalWeeks) : null);
+    }
+
+    /** The days from a plan's first day to {@code day}: 0 when a new platform time zone has moved it before that. */
+    static long daysInto(LocalDate startsOn, LocalDate day) {
+        return Math.max(0, ChronoUnit.DAYS.between(startsOn, day));
     }
 
     /**
@@ -458,8 +454,7 @@ public final class PlanComposer {
      * Jul is 10 weeks, Mon 18 May is week 2), the last week once the plan has ended.
      */
     public static int weekOf(LocalDate startsOn, LocalDate day, int totalWeeks) {
-        long days = Math.max(0, ChronoUnit.DAYS.between(startsOn, day));
-        return (int) Math.min(totalWeeks, days / 7 + 1);
+        return (int) Math.min(totalWeeks, daysInto(startsOn, day) / 7 + 1);
     }
 
     /**
@@ -476,15 +471,9 @@ public final class PlanComposer {
             return anchors;
         }
         Map<Long, PlanClass> byId = new HashMap<>();
-        int joinedCount = 0;
-        for (PlanClass option : candidates.classes()) {
-            byId.put(option.id(), option);
-            if (option.joined()) {
-                joinedCount++;
-            }
-        }
-        int optionalCap = Math.max(0, MAX_PLAN_CLASSES - joinedCount);
-        int optionalPicked = 0;
+        candidates.classes().forEach(option -> byId.put(option.id(), option));
+        // The joined classes keep their places, also those SparkBot left out. Its optional ones share the rest.
+        long optionalPlaces = MAX_PLAN_CLASSES - candidates.classes().stream().filter(PlanClass::joined).count();
         Long anchor = null;
         for (DraftStep step : draft.get().steps()) {
             if (step.kind() == PlanStepKind.LEARN_UNIT) {
@@ -492,21 +481,17 @@ public final class PlanComposer {
                 continue;
             }
             PlanClass option = byId.get(step.refId());
-            if (option == null || anchors.containsKey(option) || anchors.size() >= MAX_PLAN_CLASSES) {
+            if (option == null) {
                 continue;
             }
             if (option.joined()) {
                 anchors.put(option, anchor);
-            } else if (optionalPicked < optionalCap) {
+            } else if (optionalPlaces > 0) {
                 anchors.put(option, anchor);
-                optionalPicked++;
+                optionalPlaces--;
             }
         }
-        // Keep every joined class even when SparkBot left it out; optionalCap reserved slots for them above.
         for (PlanClass option : candidates.classes()) {
-            if (anchors.size() >= MAX_PLAN_CLASSES) {
-                break;
-            }
             if (option.joined() && !anchors.containsKey(option)) {
                 anchors.put(option, ruleAnchor(goal, candidates.units(), learnSteps, option));
             }
@@ -517,12 +502,12 @@ public final class PlanComposer {
     private static Step classStep(
             Goal goal, PlanClass option, Map<StepRef, String> reasons, int weekFrom, int contentWeeks) {
         return new Step(PlanStepKind.CLASS, option.id(), option.title(), reasons.get(new StepRef(PlanStepKind.CLASS, option.id())),
-                goalsOf(goal, classText(option)), false, weekFrom, Math.max(weekFrom, contentWeeks));
+                goalsOf(goal, classText(option)), false, weekFrom, contentWeeks);
     }
 
     /**
      * A class backs up its authored {@code bestAfterUnit} when that unit is in the plan, and the last unit when it comes
-     * later. Any other class backs up the first Learn unit that shares one of its goals, else the first unit.
+     * later. Any other class backs up the first Learn unit that shares one of its goals, else none (null).
      */
     private static Long ruleAnchor(
             Goal goal, List<PlanCatalogue.Unit> units, List<Step> learnSteps, PlanClass option) {
@@ -543,7 +528,7 @@ public final class PlanComposer {
                 .filter(step -> step.goals().stream().anyMatch(classGoals::contains))
                 .map(Step::refId)
                 .findFirst()
-                .orElse(learnSteps.isEmpty() ? null : learnSteps.get(0).refId());
+                .orElse(null);
     }
 
     /**
@@ -598,7 +583,6 @@ public final class PlanComposer {
         return Stream.of(option.title(), option.description(), option.topicName())
                 .filter(Objects::nonNull).collect(Collectors.joining(" · "));
     }
-
 
     private record ClassFit(int uncoveredGoals, boolean theme, boolean fitsThePlan, int score) {
         static final Comparator<ClassFit> BEST_FIRST = Comparator.comparingInt(ClassFit::uncoveredGoals)

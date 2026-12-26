@@ -93,11 +93,8 @@ export async function clearLinkTokens(router: Router, name: string, query: Locat
 }
 
 /** Defer a watcher's automatic URL update until the visitor stays on this page. */
-export function pauseDuringNavigation(
-  watcher: WatchHandle,
-  pageActive: Readonly<Ref<boolean>> = usePageActive(),
-): void {
-  watch(pageActive, (active) => (active ? watcher.resume() : watcher.pause()), { flush: 'sync', immediate: true })
+export function pauseDuringNavigation(watcher: WatchHandle): void {
+  watch(usePageActive(), (active) => (active ? watcher.resume() : watcher.pause()), { flush: 'sync', immediate: true })
 }
 
 /** Resolve a redirect from loaded page data while the user is still on that page. */

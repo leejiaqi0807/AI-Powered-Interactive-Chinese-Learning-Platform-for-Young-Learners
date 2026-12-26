@@ -1,7 +1,6 @@
-import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
 import { expect, registerStudent, requireFixture, signIn, signOut, test } from './support'
 
 const course = 'Mandarin at the weekend market'
@@ -37,7 +36,7 @@ async function addLesson(page: Page, index: number) {
   await page.getByTestId('save-draft').click()
   await expect(page.locator('#lesson-video-file')).toBeEnabled()
   await expect(page.getByTestId('save-draft')).toBeDisabled()
-  await page.locator('#lesson-video-file').setInputFiles(path.resolve('e2e/fixtures/Playback.webm'))
+  await page.locator('#lesson-video-file').setInputFiles('e2e/fixtures/Playback.webm')
   await expect(page.locator('.lesson-video-file')).toContainText('Playback')
   await page.getByRole('link', { name: /^Activities/ }).click()
   const drawer = page.getByTestId('activity-drawer')
@@ -140,7 +139,6 @@ test('a new two-unit class stays private until four lessons and class publicatio
   await catalogue.close()
   await signOut(page, E2E_ACCOUNTS.admin)
   await registerStudent(page, 'Market Learner', 'market')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/classes/find')
   const card = page.locator('.class-catalogue-card').filter({ hasText: course })
   await expect(card).toContainText('4 lessons')
@@ -157,10 +155,8 @@ test('a new two-unit class stays private until four lessons and class publicatio
 test('a requester can follow up in the same thread after support reopens and answers a closed ticket', async ({
   page,
 }) => {
-  const name = 'Reopened Request'
   const subject = 'Question about market vocabulary'
-  const email = await registerStudent(page, name, 'market-help')
-  await expect(page).toHaveURL('/student/setup')
+  const learner = await registerStudent(page, 'Reopened Request', 'market-help')
   await page.goto('/student/support')
   await page.locator('#ticket-subject').fill(subject)
   await page.locator('#ticket-body').fill('Which lesson covers drinks?')
@@ -171,8 +167,7 @@ test('a requester can follow up in the same thread after support reopens and ans
   await page.getByTestId('ticket-close').click()
   await page.getByTestId('confirm-dialog-confirm').click()
   await expect(page.getByTestId('ticket-close')).toHaveCount(0)
-  const account = { email, name, password: NEW_STUDENT_PASSWORD }
-  await signOut(page, account)
+  await signOut(page, learner)
   // Learner links use the public number. Open the matching staff record through the queue.
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
   await page.getByTestId('admin-support-tab-solved').click()
@@ -187,7 +182,7 @@ test('a requester can follow up in the same thread after support reopens and ans
   await detail.getByTestId('admin-support-send').click()
   await expect(detail).toContainText('Delivered in Support')
   await signOut(page, E2E_ACCOUNTS.admin)
-  await signIn(page, account, '/student/notifications')
+  await signIn(page, learner, '/student/notifications')
   await page
     .getByTestId('notification-item')
     .filter({ hasText: '#' + ticket })
@@ -199,7 +194,7 @@ test('a requester can follow up in the same thread after support reopens and ans
   await page.locator('#ticket-body').fill('Does it also cover water?')
   await page.getByTestId('ticket-send').click()
   await expect(page.locator('.support-messages li')).toHaveCount(3)
-  await signOut(page, account)
+  await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/notifications')
   await page
     .getByTestId('notification-item')
@@ -211,7 +206,7 @@ test('a requester can follow up in the same thread after support reopens and ans
   await detail.getByTestId('admin-support-solve').click()
   await expect(detail.getByTestId('admin-support-reopen')).toBeVisible()
   await signOut(page, E2E_ACCOUNTS.admin)
-  await signIn(page, account, '/student/support?request=' + ticket)
+  await signIn(page, learner, '/student/support?request=' + ticket)
   await expect(page.locator('.support-messages li')).toHaveCount(3)
   await expect(page.locator('.support-panel').last()).toContainText('This request is closed.')
   await expect(page.getByTestId('ticket-send')).toBeHidden()

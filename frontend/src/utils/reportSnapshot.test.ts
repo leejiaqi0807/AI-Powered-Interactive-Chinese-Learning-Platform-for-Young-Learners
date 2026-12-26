@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
 
@@ -16,10 +16,6 @@ const score = {
 }
 
 describe('report snapshots', () => {
-  afterEach(() => {
-    i18n.global.locale.value = 'en'
-  })
-
   it('reads a pronunciation score in the interface language', () => {
     expect(reportAnswer(score)).toBe(
       [

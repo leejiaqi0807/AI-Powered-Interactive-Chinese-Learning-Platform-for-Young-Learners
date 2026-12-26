@@ -115,15 +115,13 @@ export const lessonEditorApi = {
   /** Upload duration depends on file size and connection speed; callers pass an AbortSignal to cancel on leave. */
   saveVideo(
     { lessonId, updatedAt }: LessonTarget,
-    payload: { title: string; file: File; durationSeconds?: number | null },
+    payload: { title: string; file: File; durationSeconds: number | null },
     signal?: AbortSignal,
   ) {
     const form = new FormData()
     form.append('title', payload.title)
     form.append('file', payload.file)
-    if (payload.durationSeconds !== null && payload.durationSeconds !== undefined) {
-      form.append('durationSeconds', String(payload.durationSeconds))
-    }
+    if (payload.durationSeconds !== null) form.append('durationSeconds', String(payload.durationSeconds))
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, {
       ...withUpdatedAt(updatedAt),
       timeout: VIDEO_UPLOAD_TIMEOUT_MS,

@@ -7,8 +7,6 @@ import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -39,20 +37,21 @@ import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
 import com.example.aichinese.repository.UserRepository;
-import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.AuditLogService;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.PlatformSettingsService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.admin.AdminUserService;
+import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.classes.ClassAuthoringAccess;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.learn.LearnerNotifications;
 import com.example.aichinese.service.learn.LearnerReminderJobs;
 import com.example.aichinese.service.learn.PracticeSetDirectory;
-import com.example.aichinese.service.support.SupportService;
+import com.example.aichinese.service.support.SupportNotices;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Demo data of the ops module, as in the prototype: support requests (Amira's open #1042 "Lesson video won't play" from
@@ -61,13 +60,13 @@ import lombok.RequiredArgsConstructor;
  * archived, drafts), the deactivated learner of {@link DemoContentSeeder} and the reviewed AI reports. Dates are
  * relative to the day the demo starts, on the platform clock ({@link DemoClock}).
  */
+@Slf4j
 @Component
 @Order(20)
 @DemoOnly
 @RequiredArgsConstructor
 public class DemoOpsSeeder implements CommandLineRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(DemoOpsSeeder.class);
     private static final String VISITOR_EMAIL = "aisyah.k@example.com";
     private static final String OTHER_VISITOR_EMAIL = "daniel.ng@example.com";
 
@@ -85,7 +84,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        User student = userRepository.findByEmailWithRoles(DemoPersonas.STUDENT.email()).orElse(null);
+        User student = userRepository.findByEmail(DemoPersonas.STUDENT.email()).orElse(null);
         if (student == null) {
             return;
         }
@@ -103,7 +102,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
         if (supportRequestRepository.count() > 0) {
             return;
         }
-        User deactivated = userRepository.findByEmailWithRoles(DemoPersonas.ZHANG_YUXI.email()).orElseThrow();
+        User deactivated = userRepository.findByEmail(DemoPersonas.ZHANG_YUXI.email()).orElseThrow();
         List<AiResponseReport> reports = aiResponseReportRepository.findAll();
 
         seedSupport(admin, student);
@@ -121,10 +120,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
 
     private void seedSettingIfAbsent(String key, String value) {
         if (!systemSettingRepository.existsBySettingKey(key)) {
-            SystemSetting setting = new SystemSetting();
-            setting.setSettingKey(key);
-            setting.setSettingValue(value);
-            entityManager.persist(setting);
+            entityManager.persist(SystemSetting.of(key, value));
         }
     }
 
@@ -154,7 +150,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
         SupportRequest visitorRequest = request(1041, null, SupportTopic.ACCOUNT,
                 "Can't sign in after resetting my password", VISITOR_EMAIL, clock.now().minusHours(2));
         save(visitorRequest, "I reset my password, but the new one still doesn't work on the sign-in page.");
-        notify(admin, SupportService.newRequestDraft(visitorRequest, "A visitor (" + VISITOR_EMAIL + ")"),
+        notify(admin, SupportNotices.newRequestDraft(visitorRequest, "A visitor (" + VISITOR_EMAIL + ")"),
                 visitorRequest.getCreatedAt(), false);
 
         // Sent from "Still not loading? Report a problem" under the lesson video (Topic Classes, the message prefilled).
@@ -163,7 +159,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
         save(videoRequest,
                 "The video “Meeting a classmate” in the Meeting Classmates lesson doesn’t load. It stays at 0:00. "
                         + "I tried Chrome and Edge.");
-        notify(admin, SupportService.newRequestDraft(videoRequest, student.getDisplayName()),
+        notify(admin, SupportNotices.newRequestDraft(videoRequest, student.getDisplayName()),
                 videoRequest.getCreatedAt(), false);
     }
 
@@ -283,7 +279,7 @@ public class DemoOpsSeeder implements CommandLineRunner {
     private void seedAuditLog(User admin, User student, User deactivated, List<AiResponseReport> reports) {
         accountCreated(student);
         for (var persona : DemoPersonas.OTHER_STUDENTS) {
-            accountCreated(userRepository.findByEmailWithRoles(persona.email()).orElseThrow());
+            accountCreated(userRepository.findByEmail(persona.email()).orElseThrow());
         }
         accountCreated(deactivated);
         audit(admin, AdminUserService.ACTION_DEACTIVATE, AuditLogService.TARGET_USER, deactivated.getId(),

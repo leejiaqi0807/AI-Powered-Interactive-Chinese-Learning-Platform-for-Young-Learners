@@ -411,7 +411,7 @@ export const appLocale = readonly(i18n.global.locale)
 const stopLangSync = watch(
   () => i18n.global.locale.value,
   (locale) => {
-    if (typeof document !== 'undefined') document.documentElement.lang = locale
+    document.documentElement.lang = locale
   },
   { immediate: true, flush: 'sync' },
 )

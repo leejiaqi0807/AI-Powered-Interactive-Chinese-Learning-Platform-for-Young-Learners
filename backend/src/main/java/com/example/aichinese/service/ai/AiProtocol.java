@@ -8,6 +8,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
 
+import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.TextUtils;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -24,6 +25,15 @@ abstract class AiProtocol {
     final String path;
 
     abstract Map<String, Object> request(AiTextTarget target, int maxTokens, AiProviderPrompt prompt, HttpHeaders headers);
+
+    /** One message as every protocol sends it. {@code content} is its text, or the parts of one with a photo. */
+    static Map<String, Object> message(String role, Object content) {
+        return Map.of("role", role, "content", content);
+    }
+
+    static Map<String, Object> message(AiProviderPrompt.AiMessage turn) {
+        return message(turn.role() == AiChatSenderRole.USER ? "user" : "assistant", turn.content());
+    }
 
     final AiProviderResult parse(JsonNode response, boolean expectJson) {
         if (response == null || response.isNull()) {

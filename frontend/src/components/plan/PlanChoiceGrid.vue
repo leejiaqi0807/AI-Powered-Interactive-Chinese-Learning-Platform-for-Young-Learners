@@ -29,7 +29,7 @@
           <span class="plan-choice-head">
             <span class="plan-choice-label">{{ choice.label }}</span>
             <span v-if="choice.tag" class="tag is-sm is-outline">{{ choice.tag }}</span>
-            <span v-if="choice.suggested && suggestedLabel" class="tag is-sm is-strong">{{ suggestedLabel }}</span>
+            <span v-if="choice.suggested" class="tag is-sm is-strong">{{ choice.suggested }}</span>
           </span>
           <span v-if="choice.lead" class="plan-choice-box">
             <strong>{{ choice.lead }}{{ locale === 'zh-CN' ? '：' : ':' }}</strong
@@ -61,7 +61,8 @@ export interface PlanChoice<V extends string> {
   label: string
   hint?: string
   icon?: IconName
-  suggested?: boolean
+  /** A strong tag beside the label ("Suggested"). */
+  suggested?: string
   /** A small tag beside the label ("HSK 1"). */
   tag?: string | null
   /** The hint in a box, led by this ("For your trip: …"). */
@@ -79,10 +80,9 @@ const props = withDefaults(
     columns?: number
     /** 32 high chips, for the drawer and the dialog. */
     compact?: boolean
-    suggestedLabel?: string
     testId: string
   }>(),
-  { columns: 4, suggestedLabel: '' },
+  { columns: 4 },
 )
 
 const emit = defineEmits<{ toggle: [value: T] }>()

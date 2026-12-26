@@ -1,4 +1,7 @@
-/** Shared path and interactive exercise strings (CheckBar, DailyGoalMeter, ListenButtons, QuestionStage, RankUpDialog). */
+/**
+ * Strings that several learning pages share: an empty path, the exercise widgets (CheckBar, DailyGoalMeter,
+ * ListenButtons, QuestionStage, RankUpDialog) and the Revision list (its tab in Practice and its player).
+ */
 export const learnSharedMessages = {
   en: {
     emptyPathTitle: 'The path is being prepared',
@@ -40,6 +43,8 @@ export const learnSharedMessages = {
     rankUpPractice: 'You reached {xp} XP with today’s practice.',
     rankUpStreak: 'Keep the {days}-day streak going — Rank {next} opens at {nextXp} XP.',
     rankUpNext: 'Rank {next} opens at {nextXp} XP.',
+    reviewLoadingHint: 'Getting your saved questions and flashcards ready.',
+    nothingToReviewHint: 'Questions you miss and flashcards you mark “Still learning” appear here.',
   },
   ms: {
     emptyPathTitle: 'Laluan sedang disediakan',
@@ -81,6 +86,8 @@ export const learnSharedMessages = {
     rankUpPractice: 'Anda mencapai {xp} XP dengan latihan hari ini.',
     rankUpStreak: 'Teruskan rentetan {days} hari anda — Pangkat {next} dibuka pada {nextXp} XP.',
     rankUpNext: 'Pangkat {next} dibuka pada {nextXp} XP.',
+    reviewLoadingHint: 'Soalan dan kad imbas anda sedang disediakan.',
+    nothingToReviewHint: 'Soalan yang dijawab salah dan kad imbas yang ditanda “Masih belajar” akan muncul di sini.',
   },
   'zh-CN': {
     emptyPathTitle: '学习路径正在准备中',
@@ -121,5 +128,7 @@ export const learnSharedMessages = {
     rankUpPractice: '今天的练习让你达到了 {xp} XP。',
     rankUpStreak: '继续保持连续 {days} 天——达到 {nextXp} XP 时开启第 {next} 段位。',
     rankUpNext: '达到 {nextXp} XP 时开启第 {next} 段位。',
+    reviewLoadingHint: '正在准备你保存的题目和闪卡。',
+    nothingToReviewHint: '答错的题和标记为“还在学”的闪卡会出现在这里。',
   },
 } as const

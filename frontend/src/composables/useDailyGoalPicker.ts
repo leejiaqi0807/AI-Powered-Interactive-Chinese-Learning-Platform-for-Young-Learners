@@ -2,7 +2,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 
 import { xpApi } from '@/api/learn'
 import type { FilterChipsHandle } from '@/components/common/FilterChips.vue'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { Translate } from '@/plugins/i18n'

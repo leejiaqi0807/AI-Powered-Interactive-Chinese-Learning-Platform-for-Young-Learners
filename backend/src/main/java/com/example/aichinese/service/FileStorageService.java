@@ -99,9 +99,9 @@ public class FileStorageService {
     }
 
     /** Validates and streams a support screenshot to disk outside any database lock. */
-    public StagedUpload stageSupportScreenshot(MultipartFile multipartFile, boolean fingerprint) {
+    public StagedUpload stageSupportScreenshot(MultipartFile multipartFile) {
         return stage(multipartFile, uploadProperties.getSupportScreenshotMaxFileSize(), IMAGE_POLICY,
-                supportDirectory(), "Uploaded file could not be stored.", fingerprint ? SecureTokens.sha256() : null);
+                supportDirectory(), "Uploaded file could not be stored.", SecureTokens.sha256());
     }
 
     private static StagedUpload stage(MultipartFile file, DataSize maxSize, UploadPolicy policy,
@@ -158,9 +158,6 @@ public class FileStorageService {
     /** Removes a batch of support screenshots in bounded DB deletes, detaches them, and schedules disk cleanup after commit. */
     @Transactional
     public void deleteSupportScreenshots(Collection<UploadedFile> files) {
-        if (files.isEmpty()) {
-            return;
-        }
         List<UploadStorageSupport.ManagedFileRef> refs = files.stream()
                 .map(UploadStorageSupport.ManagedFileRef::of)
                 .toList();

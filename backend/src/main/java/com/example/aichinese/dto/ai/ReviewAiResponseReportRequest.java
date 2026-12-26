@@ -4,7 +4,7 @@ import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
 
 import com.example.aichinese.entity.enums.AiResponseReportStatus;
-import com.example.aichinese.entity.enums.EnumLookups;
+import com.example.aichinese.util.EnumLookups;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;

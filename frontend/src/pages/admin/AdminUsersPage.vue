@@ -28,23 +28,13 @@
       <section v-hold-height="listLoading" class="panel admin-table-card">
         <h2 id="admin-users-list-title" class="sr-only">{{ t('nav.users') }}</h2>
         <form class="admin-filters" role="search" @submit.prevent>
-          <div class="field is-search">
-            <label class="field-label" for="admin-users-search">{{ t('common.search') }}</label>
-            <span class="input-with-icon">
-              <IconGlyph class="input-icon" name="search" :size="16" />
-              <input
-                id="admin-users-search"
-                ref="searchField"
-                v-model="searchTerm"
-                class="input"
-                type="search"
-                maxlength="200"
-                autocomplete="off"
-                :placeholder="t('adminUsers.searchPlaceholder')"
-                data-testid="admin-users-search"
-              />
-            </span>
-          </div>
+          <AdminSearchField
+            id="admin-users-search"
+            ref="searchField"
+            v-model="searchTerm"
+            :placeholder="t('adminUsers.searchPlaceholder')"
+            data-testid="admin-users-search"
+          />
           <div class="field">
             <label class="field-label" for="admin-users-role">{{ t('adminUsers.roleLabel') }}</label>
             <select id="admin-users-role" v-model="role" class="select" data-testid="admin-users-role">
@@ -212,6 +202,7 @@ import { useRoute, type LocationQueryRaw } from 'vue-router'
 import { adminUsersApi } from '@/api/ops'
 import AdminInviteDialog from '@/components/admin/AdminInviteDialog.vue'
 import AdminPendingInvitesStrip from '@/components/admin/AdminPendingInvitesStrip.vue'
+import AdminSearchField from '@/components/admin/AdminSearchField.vue'
 import AdminUserDetailPanel from '@/components/admin/AdminUserDetailPanel.vue'
 import DeactivateUserDialog from '@/components/admin/DeactivateUserDialog.vue'
 import { accountTone } from '@/components/admin/adminDisplay'
@@ -234,11 +225,12 @@ import { useToast } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { USER_ROLES, type UserRole } from '@/types/api'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
-import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
 import { vHoldHeight } from '@/utils/holdHeight'
+import { hasMarkedText } from '@/utils/plainClick'
 import { firstQueryText, pageFromQuery, pageQuery, queryOption } from '@/utils/routeQuery'
+import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -252,23 +244,25 @@ const route = useRoute()
 const syncQuery = useQuerySync()
 const { toast, toastAction, showToast, hideToast } = useToast()
 
-const detailPanelRef = ref<InstanceType<typeof AdminUserDetailPanel> | null>(null)
-const invitesStripRef = ref<InstanceType<typeof AdminPendingInvitesStrip> | null>(null)
+const detailPanelRef = useTemplateRef<InstanceType<typeof AdminUserDetailPanel>>('detailPanelRef')
+const invitesStripRef = useTemplateRef<InstanceType<typeof AdminPendingInvitesStrip>>('invitesStripRef')
 
 // The list, kept in the address (q, role, account and page) so that a reload or a link back keeps it.
 
-const {
-  searchTerm,
-  keyword,
-  clear: clearSearch,
-  restore: restoreSearch,
-} = useDebouncedSearch(firstQueryText(route.query.q))
+const { searchTerm, keyword, clear: clearSearch, restore: restoreSearch } = useDebouncedSearch('')
 // A pending search replaces the selected account. Do not offer status changes on the previous selection.
 const searchPending = computed(() => searchTerm.value.trim() !== keyword.value)
 const listLoading = computed(() => searchPending.value || users.loading.value)
-const role = ref<UserRole | ''>(queryOption(route.query.role, USER_ROLES) ?? '')
-const account = ref<AccountFilter | ''>(queryOption(route.query.account, ACCOUNT_OPTIONS) ?? '')
+const role = ref<UserRole | ''>('')
+const account = ref<AccountFilter | ''>('')
 const page = ref(pageFromQuery(route.query.page))
+/** Takes the filters from the address: when the page opens, and when the address changes under it. */
+function readFilters(): void {
+  restoreSearch(firstQueryText(route.query.q))
+  role.value = queryOption(route.query.role, USER_ROLES) ?? ''
+  account.value = queryOption(route.query.account, ACCOUNT_OPTIONS) ?? ''
+}
+readFilters()
 const hasFilters = computed(() => Boolean(keyword.value || role.value || account.value))
 
 // When the initial page is unfiltered, the main list response already carries the total account count.
@@ -278,7 +272,7 @@ const tabs = computed<RouteTab[]>(() => [
     label: t('adminUsers.tabAllUsers'),
     to: { name: 'admin-users' },
     icon: 'users',
-    count: accounts.data.value ?? undefined,
+    count: accounts.data.value,
     testId: 'admin-users-tab-all',
   },
 ])
@@ -316,10 +310,7 @@ function retryUsers(): void {
   loadMissingAccountCount()
 }
 
-const { items, displayedPage, totalPages, goToPage } = useServerPage(users, page, {
-  stepBackFromEmpty: true,
-  onPageChange: writeAddress,
-})
+const { items, displayedPage, totalPages, goToPage } = useServerPage(users, page, { onPageChange: writeAddress })
 
 function writeAddress(): void {
   syncQuery({ query: { ...route.query, ...listQuery() } })
@@ -328,14 +319,10 @@ function writeAddress(): void {
 usePageFilters([keyword, role, account], page, users, {
   keys: ['q', 'role', 'account'],
   onEdit: () => void select(null),
-  restore() {
-    restoreSearch(firstQueryText(route.query.q))
-    role.value = queryOption(route.query.role, USER_ROLES) ?? ''
-    account.value = queryOption(route.query.account, ACCOUNT_OPTIONS) ?? ''
-  },
+  restore: readFilters,
 })
 
-const searchField = useTemplateRef<HTMLInputElement>('searchField')
+const searchField = useTemplateRef<InstanceType<typeof AdminSearchField>>('searchField')
 /** The button goes with the empty state it stands in, so the focus goes back to the search field. */
 function clearFilters(): void {
   clearSearch()
@@ -356,8 +343,7 @@ const selectedUser = detail.data
 const showDetail = computed(() => selectedId.value !== null || items.value.length > 0 || users.loading.value)
 
 function onUserRowClick(id: number): void {
-  if (window.getSelection()?.toString()) return
-  void selectUser(id)
+  if (!hasMarkedText()) void selectUser(id)
 }
 
 async function selectUser(id: number): Promise<void> {

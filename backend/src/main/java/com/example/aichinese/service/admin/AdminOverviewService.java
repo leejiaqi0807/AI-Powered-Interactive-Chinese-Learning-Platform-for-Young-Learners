@@ -17,9 +17,7 @@ import com.example.aichinese.dto.admin.AdminAnalyticsResponse;
 import com.example.aichinese.dto.admin.AdminAnalyticsResponse.DayCount;
 import com.example.aichinese.dto.admin.AdminDashboardResponse;
 import com.example.aichinese.entity.enums.AiRequestStatus;
-import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
@@ -28,6 +26,7 @@ import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.service.support.SupportService;
+import com.example.aichinese.util.EnumLookups;
 
 import jakarta.persistence.EntityManager;
 
@@ -61,8 +60,8 @@ public class AdminOverviewService {
 
     @Transactional(readOnly = true)
     public AdminDashboardResponse dashboard() {
-        Page<AdminDashboardResponse.AiReportItem> aiReports = aiResponseReportRepository.findDashboardItems(
-                AiResponseReportStatus.PENDING_REVIEW, PageRequest.of(0, QUEUE_PREVIEW));
+        Page<AdminDashboardResponse.AiReportItem> aiReports =
+                aiResponseReportRepository.findDashboardItems(PageRequest.of(0, QUEUE_PREVIEW));
         return new AdminDashboardResponse(
                 classDrafts(),
                 new AdminDashboardResponse.Queue<>(aiReports.getTotalElements(), aiReports.getContent()),

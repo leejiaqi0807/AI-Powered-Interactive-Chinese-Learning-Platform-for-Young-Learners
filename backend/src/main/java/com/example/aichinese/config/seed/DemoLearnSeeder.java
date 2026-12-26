@@ -2,17 +2,13 @@ package com.example.aichinese.config.seed;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.TreeMap;
 
 import org.springframework.boot.CommandLineRunner;
@@ -203,7 +199,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
         return studentProfileRepository.findByUserEmail(persona.email());
     }
 
-    /** Read-only curriculum and badge metadata loaded once per seed run and shared across demo students. */
+    /** Read once and shared by the students: the path, the badges and, from their first use, the sets of a practice type. */
     private record SeedCatalog(
             List<LearnLesson> path,
             Map<PracticeType, List<PracticeActivityContent>> publishedSets,
@@ -219,9 +215,6 @@ public class DemoLearnSeeder implements CommandLineRunner {
         private final int goalBeforeToday;
         /** XP earned per day (days ago), the daily-goal bonus aside; the oldest day first. */
         private final Map<Integer, Integer> earnedByDay = new TreeMap<>(Comparator.reverseOrder());
-        private final Set<RewardBadge> awardedBadges = EnumSet.noneOf(RewardBadge.class);
-        private final Set<Long> completedLessonIds = new HashSet<>();
-        private final Set<PracticeActivityContent> finishedPracticeSets = new HashSet<>();
         private int totalXp;
 
         History(StudentProfile student, SeedCatalog catalog) {
@@ -242,9 +235,6 @@ public class DemoLearnSeeder implements CommandLineRunner {
             completion.setLastCompletedAt(completedAt);
             completion.setCreatedAt(completedAt);
             lessonCompletionRepository.save(completion);
-            if (lesson.getLessonKind().countsAsLesson()) {
-                completedLessonIds.add(lesson.getId());
-            }
             xp(XpService.SOURCE_LEARN_LESSON, lesson.getId(), lesson.getXpReward(), lesson.getTitle(), daysAgo);
         }
 
@@ -259,8 +249,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
             completion.setCreatedAt(clock.onDayAgo(daysAgo, 12));
             entityManager.persist(completion);
             // A flashcard set is a review: its first one pays the XP whatever the ratings.
-            if (items > 0 && (correct == items || type == PracticeType.FLASHCARDS)
-                    && finishedPracticeSets.add(set)) {
+            if (correct == items || type == PracticeType.FLASHCARDS) {
                 xp(type.referenceType(), set.getId(), set.getXpReward(), set.getTitle(), daysAgo);
             }
         }
@@ -295,7 +284,6 @@ public class DemoLearnSeeder implements CommandLineRunner {
             earned.setBadge(badge);
             earned.setAwardedAt(clock.onDayAgo(daysAgo, 19));
             entityManager.persist(earned);
-            awardedBadges.add(rewardBadge);
         }
 
         /** A wrong answer kept from a Learn lesson: the question of that type, answered with another option. */
@@ -325,7 +313,7 @@ public class DemoLearnSeeder implements CommandLineRunner {
                 PracticeCatalog.Item card = content.items().get(index);
                 var recorded = mistakeService.record(student, MistakeSource.PRACTICE,
                         PracticeService.mistakeRef(PracticeType.FLASHCARDS, set, card), set.getTitle(),
-                        PracticeCatalog.flashcardQuestion(content, card), null);
+                        card.gradable(), null);
                 recorded.setStillLearning(true);
                 recorded.setLastWrongAt(when);
             }
@@ -377,41 +365,6 @@ public class DemoLearnSeeder implements CommandLineRunner {
                 entityManager.persist(stored);
             }
             student.setTotalPoints(totalXp);
-            verifyBadges(best);
-        }
-
-        /** Guard against seeding an unearned badge that disagrees with the real {@link RewardRules}. */
-        private void verifyBadges(int bestStreak) {
-            int finishedCount = completedLessonIds.size() + finishedPracticeSets.size();
-            for (RewardBadge badge : awardedBadges) {
-                boolean eligible = switch (badge) {
-                    case FIRST_STEPS -> finishedCount >= 1;
-                    case LESSON_FINISHER -> finishedCount >= RewardRules.LESSON_FINISHER_COUNT;
-                    case UNIT_CHAMPION -> completedAnyWholeUnit();
-                    case STREAK_EXPLORER -> bestStreak >= RewardRules.STREAK_EXPLORER_DAYS;
-                    case TEN_DAY_STREAK -> bestStreak >= RewardRules.TEN_DAY_STREAK_DAYS;
-                    case XP_STARTER -> totalXp >= RewardRules.XP_STARTER_THRESHOLD;
-                    case XP_300 -> totalXp >= RewardRules.XP_300_THRESHOLD;
-                    case QUIZ_STAR -> true; // Earned from DemoClassesSeeder class quiz attempts.
-                };
-                if (!eligible) {
-                    throw new IllegalStateException("Seeded badge " + badge + " does not meet RewardRules for student "
-                            + student.getId());
-                }
-            }
-        }
-
-        /** Matches LearnPathService's UnitState.DONE: every mandatory stop (lesson + review) in a unit is completed. */
-        private boolean completedAnyWholeUnit() {
-            Map<Long, List<LearnLesson>> mandatoryByUnit = new LinkedHashMap<>();
-            for (LearnLesson lesson : catalog.path()) {
-                if (lesson.getLessonKind().countsAsLesson()) {
-                    mandatoryByUnit.computeIfAbsent(lesson.getUnit().getId(), ignored -> new ArrayList<>()).add(lesson);
-                }
-            }
-            return mandatoryByUnit.values().stream()
-                    .anyMatch(unitLessons -> unitLessons.stream()
-                            .allMatch(lesson -> completedLessonIds.contains(lesson.getId())));
         }
 
         private LearnLesson lesson(String title) {

@@ -1,8 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
 
-import { byTestId, pressEscape, visibleElementRects } from '@/test/helpers'
+import { byTestId, pressEscape } from '@/test/helpers'
 
 import AppOverlay from './AppOverlay.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
@@ -14,63 +14,26 @@ function pressTab(shiftKey = false): KeyboardEvent {
 }
 
 describe('AppOverlay', () => {
-  beforeEach(() => {
-    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(visibleElementRects())
-  })
-
   it('teleports newly opened overlays to the end of body so stacking order follows open order', async () => {
     const firstOpen = ref(false)
-    const secondOpen = ref(true)
-
     const Host = defineComponent(() => () => [
-      h(
-        AppOverlay,
-        {
-          open: firstOpen.value,
-          title: 'Confirm action',
-          testId: 'first-overlay',
-          onClose: () => {
-            firstOpen.value = false
-          },
-        },
-        () => h('p', 'First mounted, opened later'),
-      ),
-      h(
-        AppOverlay,
-        {
-          open: secondOpen.value,
-          variant: 'drawer',
-          title: 'Detail drawer',
-          testId: 'second-overlay',
-          onClose: () => {
-            secondOpen.value = false
-          },
-        },
-        () => h('p', 'Second mounted, opened earlier'),
-      ),
+      h(AppOverlay, { open: firstOpen.value, title: 'Confirm action' }),
+      h(AppOverlay, { variant: 'drawer', title: 'Detail drawer' }),
     ])
+    const titles = () => Array.from(document.body.querySelectorAll('.overlay-title'), (title) => title.textContent)
 
-    mount(Host, { attachTo: document.body, global: { stubs: { IconGlyph: true } } })
+    mount(Host, { attachTo: document.body })
     await nextTick()
-
-    expect(document.body.querySelector('[data-testid="first-overlay"]')).toBeNull()
-    expect(document.body.querySelector('[data-testid="second-overlay"]')).not.toBeNull()
+    expect(titles()).toEqual(['Detail drawer'])
 
     // Opening the earlier-mounted overlay while the drawer is open must place it after the drawer in DOM order.
     firstOpen.value = true
     await nextTick()
-
-    const overlays = Array.from(document.body.querySelectorAll('.overlay-panel')).map((el) =>
-      el.getAttribute('data-testid'),
-    )
-    expect(overlays).toEqual(['second-overlay', 'first-overlay'])
+    expect(titles()).toEqual(['Detail drawer', 'Confirm action'])
   })
 
   it('closes on a press on the scrim, but not on the second half of the double click that opened it', () => {
-    const wrapper = mount(AppOverlay, {
-      props: { title: 'Delete account' },
-      global: { stubs: { teleport: true, IconGlyph: true } },
-    })
+    const wrapper = mount(AppOverlay, { props: { title: 'Delete account' }, global: { stubs: { teleport: true } } })
     const press = (detail: number) =>
       wrapper.get('.overlay').element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, detail }))
     press(2)
@@ -82,11 +45,10 @@ describe('AppOverlay', () => {
   it('reclaims focus onto the overlay panel when busy disables the active button', async () => {
     const wrapper = mount(AppOverlay, {
       attachTo: document.body,
-      props: { open: true, title: 'Save changes', busy: false, testId: 'busy-overlay' },
+      props: { title: 'Save changes', testId: 'busy-overlay' },
       slots: {
         footer: '<button type="button" data-testid="confirm-btn">Confirm</button>',
       },
-      global: { stubs: { IconGlyph: true } },
     })
     await nextTick()
 
@@ -341,7 +303,7 @@ describe('AppOverlay', () => {
             : h('input', { type: 'text', 'data-autofocus': '', 'data-testid': 'async-input' }),
         ),
     )
-    mount(Host, { attachTo: document.body, global: { stubs: { IconGlyph: true } } })
+    mount(Host, { attachTo: document.body })
     await flushPromises()
 
     const panel = byTestId('async-overlay')
@@ -378,7 +340,7 @@ describe('AppOverlay', () => {
         busy: busy.value,
       }),
     ])
-    mount(Host, { attachTo: document.body, global: { stubs: { IconGlyph: true } } })
+    mount(Host, { attachTo: document.body })
     await flushPromises()
 
     const cancel = byTestId('confirm-dialog-cancel')

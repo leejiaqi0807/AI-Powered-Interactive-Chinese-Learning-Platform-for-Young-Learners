@@ -42,21 +42,23 @@ export function deadlinePassed(deadline: string | null | undefined, today: strin
   return Boolean(deadline && today && deadline <= today)
 }
 
-/**
- * The plan's goal as a draft. A date that has passed (on the plan's `today`) is left unpicked, so the learner chooses a
- * new date (or no date) before rebuilding.
- */
-export function draftFromPlan(plan: LearningPlan): GoalDraft {
-  const { deadline } = plan.goal
-  return {
-    reason: plan.goal.reason,
-    reasonText: plan.goal.reasonText ?? '',
-    goals: [...plan.goal.picks],
-    goalText: plan.goal.ownWords ?? '',
-    deadline: deadlinePassed(deadline, plan.today) ? undefined : deadline,
-    pace: plan.pace.key,
-    focus: [...plan.goal.focus],
+/** A date that has passed is left unpicked, so the learner chooses a new date (or no date) before rebuilding. */
+export function withoutPassedDeadline(draft: GoalDraft, today: string | null | undefined): GoalDraft {
+  return deadlinePassed(draft.deadline, today) ? { ...draft, deadline: undefined } : draft
+}
+
+/** The plan's goal as a draft, without a date that has passed on the plan's `today`. */
+export function draftFromPlan({ goal, pace, today }: LearningPlan): GoalDraft {
+  const draft: GoalDraft = {
+    reason: goal.reason,
+    reasonText: goal.reasonText ?? '',
+    goals: [...goal.picks],
+    goalText: goal.ownWords ?? '',
+    deadline: goal.deadline,
+    pace: pace.key,
+    focus: [...goal.focus],
   }
+  return withoutPassedDeadline(draft, today)
 }
 
 /** A date or "No date" is chosen. */

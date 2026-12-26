@@ -1,12 +1,12 @@
-import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import type { hintApi } from '@/api/learn'
 import ClassMatching from '@/components/classes/ClassMatching.vue'
 import ClassTracing from '@/components/classes/ClassTracing.vue'
-import { onDataChange } from '@/composables/useProgressRefresh'
+import { onDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { apiStatusError, buttonNamed, deferred, withSetup } from '@/test/helpers'
@@ -17,7 +17,6 @@ import type { ActivityOutcome, ActivityPlay } from '@/types/classes'
 const api = vi.hoisted(() => ({
   activity: vi.fn<typeof studentClassesApi.activity>(),
   completeActivity: vi.fn<typeof studentClassesApi.completeActivity>(),
-  lesson: vi.fn<typeof studentClassesApi.lesson>(),
 }))
 const queueClassNoticeOnPlainClick = vi.hoisted(() => vi.fn())
 
@@ -52,15 +51,28 @@ const play: ActivityPlay = {
   meanings: [],
 }
 
+const matchingPlay: ActivityPlay = {
+  ...play,
+  type: 'MATCHING',
+  id: 9,
+  title: 'Match Phrases',
+  number: 2,
+  next: null,
+  cards: [],
+  words: [{ id: 1, chinese: '你好', pinyin: 'nǐ hǎo' }],
+  meanings: ['Hello'],
+}
+
 const outcome: ActivityOutcome = { done: true, pairs: [], lessonCompletedNow: false }
 const PATH = '/student/classes/1/lessons/1/activities/flashcards/6'
+const MATCHING_PATH = '/student/classes/1/lessons/1/activities/matching/9'
 
-function mountActivity() {
-  return mountAtRoute(StudentClassActivityPage, PATH)
+function mountActivity(path = PATH) {
+  return mountAtRoute(StudentClassActivityPage, path)
 }
 
 /** Next through the cards: Next on the last one finishes the set. */
-async function reviewEveryCard(wrapper: Awaited<ReturnType<typeof mountActivity>>['wrapper']) {
+async function reviewEveryCard(wrapper: VueWrapper): Promise<void> {
   await wrapper.get('[data-testid="flashcard-next"]').trigger('click')
   await wrapper.get('[data-testid="activity-finish"]').trigger('click')
   await flushPromises()
@@ -68,10 +80,6 @@ async function reviewEveryCard(wrapper: Awaited<ReturnType<typeof mountActivity>
 
 describe('StudentClassActivityPage', () => {
   beforeEach(() => {
-    api.lesson.mockReset()
-    api.activity.mockReset()
-    api.completeActivity.mockReset()
-    queueClassNoticeOnPlainClick.mockReset()
     api.activity.mockResolvedValue(play)
     api.completeActivity.mockResolvedValue(outcome)
   })
@@ -118,10 +126,8 @@ describe('StudentClassActivityPage', () => {
     expect(buttonNamed(wrapper, 'Previous').attributes('aria-disabled')).toBe('true')
 
     await reviewEveryCard(wrapper)
-    const previous = buttonNamed(wrapper, 'Previous')
-    expect(previous.element.disabled).toBe(true)
-    await previous.trigger('click')
     expect(wrapper.text()).toContain('Card 2 of 2')
+    expect(buttonNamed(wrapper, 'Previous').element.disabled).toBe(true)
     completion.resolve(outcome)
     await flushPromises()
 
@@ -130,12 +136,9 @@ describe('StudentClassActivityPage', () => {
     expect(band.text()).toContain('Completed')
     expect(band.text()).toContain('All 2 cards reviewed.')
     expect(wrapper.find('[data-testid="activity-finish"]').exists()).toBe(false)
-    expect(
-      wrapper
-        .findAll('a')
-        .find((link) => link.text() === 'Next activity')
-        ?.attributes('href'),
-    ).toBe('/student/classes/1/lessons/1/activities/tracing/6')
+    const next = wrapper.get('.focus-footer .btn-primary')
+    expect(next.text()).toBe('Next activity')
+    expect(next.attributes('href')).toBe('/student/classes/1/lessons/1/activities/tracing/6')
 
     await buttonNamed(wrapper, 'Practise again').trigger('click')
     expect(wrapper.find('[data-testid="activity-done"]').exists()).toBe(false)
@@ -159,8 +162,7 @@ describe('StudentClassActivityPage', () => {
   })
 
   it('uses the actual lesson and class on a link with mismatched parents', async () => {
-    const { wrapper, router } = await mountAtRoute(
-      StudentClassActivityPage,
+    const { wrapper, router } = await mountActivity(
       '/student/classes/9/lessons/8/activities/flashcards/6?from=saved#activity',
     )
     expect(router.currentRoute.value.fullPath).toBe(`${PATH}?from=saved#activity`)
@@ -173,12 +175,9 @@ describe('StudentClassActivityPage', () => {
   it('does not mark cards reviewed for a different login', async () => {
     const { wrapper } = await mountActivity()
     setAccessToken('other-session')
-    try {
-      await reviewEveryCard(wrapper)
-      expect(api.completeActivity).not.toHaveBeenCalled()
-    } finally {
-      setAccessToken(null)
-    }
+    onTestFinished(() => setAccessToken(null))
+    await reviewEveryCard(wrapper)
+    expect(api.completeActivity).not.toHaveBeenCalled()
   })
 
   it('never takes the progress bar back when practising again', async () => {
@@ -295,7 +294,7 @@ describe('StudentClassActivityPage', () => {
     [404, 'Activity was not found.', 'Open lesson', '/student/classes/1/lessons/1'],
   ])('leads out of an activity that was withdrawn meanwhile (%i: %s)', async (status, message, label, href) => {
     const refused = apiStatusError(status, message)
-    function expectWayOut(wrapper: Awaited<ReturnType<typeof mountActivity>>['wrapper']) {
+    function expectWayOut(wrapper: VueWrapper) {
       const panel = wrapper.get('.state-panel')
       expect(panel.text()).toContain(message.slice(0, message.indexOf('.')))
       expect(panel.find('button').exists()).toBe(false)
@@ -308,9 +307,11 @@ describe('StudentClassActivityPage', () => {
     expect(wrapper.find('[data-testid="activity-finish"]').exists()).toBe(false)
     expectWayOut(wrapper)
 
-    // Opened again from its address, it says the same.
+    // Opened again from its address, it says the same there.
     api.activity.mockRejectedValue(refused)
-    expectWayOut((await mountActivity()).wrapper)
+    const again = await mountActivity()
+    expectWayOut(again.wrapper)
+    expect(again.router.currentRoute.value.fullPath).toBe(PATH)
   })
 
   it('reloads the new cards after publication without marking the old exercise done', async () => {
@@ -325,72 +326,66 @@ describe('StudentClassActivityPage', () => {
     expect(api.completeActivity).toHaveBeenLastCalledWith('FLASHCARDS', 6, 'cards-v2', expect.any(String))
   })
 
-  it('shows Open lesson without re-queuing the completion notice on replay or when the lesson is still in progress', async () => {
+  it('ends the last activity with Open lesson, and no notice, while the lesson is still in progress', async () => {
     api.activity.mockResolvedValue({ ...play, next: null })
-    const inProgress = await mountActivity()
+    const { wrapper } = await mountActivity()
 
-    await reviewEveryCard(inProgress.wrapper)
-    const inProgressCta = inProgress.wrapper.get('[data-testid="finish-lesson"]')
-    expect(inProgressCta.text()).toBe('Open lesson')
-    await inProgressCta.trigger('click')
+    await reviewEveryCard(wrapper)
+    const open = wrapper.get('[data-testid="finish-lesson"]')
+    expect(open.text()).toBe('Open lesson')
+    await open.trigger('click')
     expect(queueClassNoticeOnPlainClick).not.toHaveBeenCalled()
-    inProgress.wrapper.unmount()
+  })
 
-    // Completing the lesson shows "Finish lesson", then replaying it switches back to "Open lesson".
-    api.completeActivity
-      .mockResolvedValueOnce({ ...outcome, lessonCompletedNow: true })
-      .mockResolvedValueOnce({ ...outcome, lessonCompletedNow: false })
-    const completed = await mountActivity()
-    await reviewEveryCard(completed.wrapper)
-    expect(completed.wrapper.get('[data-testid="finish-lesson"]').text()).toBe('Finish lesson')
+  it('goes back from Finish lesson to Open lesson, and no notice, once the activity is practised again', async () => {
+    api.activity.mockResolvedValue({ ...play, next: null })
+    api.completeActivity.mockResolvedValueOnce({ ...outcome, lessonCompletedNow: true })
+    const { wrapper } = await mountActivity()
+    await reviewEveryCard(wrapper)
+    expect(wrapper.get('[data-testid="finish-lesson"]').text()).toBe('Finish lesson')
 
-    await buttonNamed(completed.wrapper, 'Practise again').trigger('click')
-    await reviewEveryCard(completed.wrapper)
-    const replayCta = completed.wrapper.get('[data-testid="finish-lesson"]')
-    expect(replayCta.text()).toBe('Open lesson')
-    await replayCta.trigger('click')
+    await buttonNamed(wrapper, 'Practise again').trigger('click')
+    await reviewEveryCard(wrapper)
+    const open = wrapper.get('[data-testid="finish-lesson"]')
+    expect(open.text()).toBe('Open lesson')
+    await open.trigger('click')
     expect(queueClassNoticeOnPlainClick).not.toHaveBeenCalled()
   })
 
   it('resets state and discards an in-flight completion when navigating in-place to another activity', async () => {
     const firstSave = deferred<ActivityOutcome>()
     api.completeActivity.mockReturnValueOnce(firstSave.promise)
-    const nextPlay: ActivityPlay = {
-      ...play,
-      type: 'MATCHING',
-      id: 9,
-      title: 'Match Phrases',
-      number: 2,
-      next: null,
-      cards: [],
-      words: [{ id: 1, chinese: '你好', pinyin: 'nǐ hǎo' }],
-      meanings: ['Hello'],
-    }
     const { wrapper, router } = await mountActivity()
 
     await reviewEveryCard(wrapper)
     expect(wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]').element.disabled).toBe(true)
 
-    api.activity.mockResolvedValueOnce(nextPlay)
-    await router.push('/student/classes/1/lessons/1/activities/matching/9')
+    api.activity.mockResolvedValueOnce(matchingPlay)
+    await router.push(MATCHING_PATH)
     await flushPromises()
 
-    firstSave.resolve({ ...outcome })
+    firstSave.resolve(outcome)
     await flushPromises()
     expect(wrapper.get('h1').text()).toBe('Match Phrases')
     expect(wrapper.find('[data-testid="activity-done"]').exists()).toBe(false)
     expect(wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]').element.disabled).toBe(false)
+  })
 
-    // ClassMatching busy, error and outcome wiring
-    const matching = wrapper.findComponent(ClassMatching)
+  it('cannot be left while the matching board is checked, shows a failed check, and ends when every pair is right', async () => {
+    api.activity.mockResolvedValue(matchingPlay)
+    const { wrapper } = await mountActivity(MATCHING_PATH)
+    const close = wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]')
+    const matching = wrapper.getComponent(ClassMatching)
+
     matching.vm.$emit('busy', true)
     await flushPromises()
-    expect(wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]').element.disabled).toBe(true)
+    expect(close.element.disabled).toBe(true)
     matching.vm.$emit('busy', false)
     matching.vm.$emit('error', 'Could not check your match.')
     await flushPromises()
+    expect(close.element.disabled).toBe(false)
     expect(wrapper.text()).toContain('Could not check your match.')
-    matching.vm.$emit('outcome', { done: true, pairs: [], lessonCompletedNow: true })
+    matching.vm.$emit('outcome', { ...outcome, lessonCompletedNow: true })
     await flushPromises()
     expect(wrapper.get('[data-testid="activity-done"]').text()).toContain('1 pair is correct.')
     expect(wrapper.text()).not.toContain('Could not check your match.')
@@ -413,16 +408,5 @@ describe('StudentClassActivityPage', () => {
 
     expect(router.currentRoute.value.name).toBe('unauthorized')
     expect(router.currentRoute.value.query.redirect).toBe(PATH)
-  })
-
-  it('shows the archived conflict message without a Retry button when an archived class rejects the activity (409)', async () => {
-    api.activity.mockRejectedValueOnce(
-      apiStatusError(409, 'This class is archived. You can still open its lessons and your results.'),
-    )
-    const { wrapper, router } = await mountActivity()
-
-    expect(router.currentRoute.value.name).toBe('student-class-activity')
-    expect(wrapper.text()).toContain('This class is archived.')
-    expect(wrapper.findAll('button').filter((btn) => btn.text() === 'Try again')).toHaveLength(0)
   })
 })

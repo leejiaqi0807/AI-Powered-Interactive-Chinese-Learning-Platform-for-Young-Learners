@@ -42,7 +42,7 @@ interface Props {
   /** h2 for a state directly under the page title, h3 inside a titled section. */
   headingTag?: 'h2' | 'h3'
   message?: string | null
-  tone?: PanelTone
+  tone: PanelTone
   /** Roomier padding for a state that replaces a whole page; the default is compact, for cards and side panels. */
   spacious?: boolean
   /** Shows placeholder skeleton lines under a loading message. */
@@ -51,15 +51,7 @@ interface Props {
   onRetry?: () => void
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  icon: undefined,
-  headingTag: 'h3',
-  message: '',
-  tone: 'empty',
-  spacious: false,
-  skeleton: true,
-  onRetry: undefined,
-})
+const props = withDefaults(defineProps<Props>(), { headingTag: 'h3', skeleton: true })
 
 const resolvedIcon = computed(() => props.icon ?? (props.tone === 'error' ? 'alert' : 'help'))
 

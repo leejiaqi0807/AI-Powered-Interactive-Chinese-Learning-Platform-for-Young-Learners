@@ -5,14 +5,12 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -22,7 +20,6 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.dto.learn.AnswerCheckResponse;
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.HintDto;
-import com.example.aichinese.dto.learn.MatchingCheckDto;
 import com.example.aichinese.dto.learn.PracticeCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeCompleteResponse;
 import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
@@ -39,15 +36,13 @@ import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.MistakeSource;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.PracticeAnswerRepository;
-import com.example.aichinese.repository.PracticeAnswerRepository.ItemTime;
 import com.example.aichinese.repository.PracticeCompletionRepository;
+import com.example.aichinese.repository.ServedHintRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.StudentLearningAccessService;
-import com.example.aichinese.service.learn.MistakeService.PracticeMistake;
 import com.example.aichinese.service.learn.PracticeCatalog.Item;
 import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
-import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -71,6 +66,7 @@ public class PracticeService {
     private final PracticeSetDirectory directory;
     private final PracticeCompletionRepository completionRepository;
     private final PracticeAnswerRepository answerRepository;
+    private final ServedHintRepository servedHintRepository;
     private final MistakeService mistakeService;
     private final XpService xpService;
     private final HintPolicyService hintPolicyService;
@@ -142,7 +138,7 @@ public class PracticeService {
         // Serialize with PracticeService.hint() on the student row so an earlier hint cannot race with this check.
         StudentProfile locked = accessService.lockProfile(student);
         String itemRef = mistakeRef(type, set, item);
-        PracticeAnswer logged = newAnswer(locked, type, itemRef, latestEvents(locked, List.of(itemRef)));
+        PracticeAnswer logged = newAnswer(locked, type, itemRef);
         AnswerConfidence confidence = type.asksConfidence() ? confidenceAfter(answer, logged.isHintUsed()) : null;
         AnswerCheckResponse result = question.check(answer.answer(), confidence);
         if (!result.correct()) {
@@ -155,67 +151,14 @@ public class PracticeService {
         return result;
     }
 
-    /** A board is one submission. Either all of its answers and mistakes are recorded or none of them are. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public MatchingCheckDto.Response checkPairs(SecurityUserDetails currentUser, Long id, MatchingCheckDto.Request request,
-            UUID operationId, String expectedRevision) {
-        StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
-        return receipts.run(operationId, currentUser.getUserId(), List.of("practice.checkPairs", id, request),
-                MatchingCheckDto.Response.class,
-                () -> checkPairs(student, published(PracticeType.MATCHING, id, expectedRevision, true), request));
-    }
-
-    private MatchingCheckDto.Response checkPairs(StudentProfile student, PublishedSet published,
-            MatchingCheckDto.Request request) {
-        PracticeActivityContent set = published.set();
-        List<Item> items = published.content().items();
-        Map<String, String> pairs = LearnAnswers.firstAnswers(request.answers(),
-                PracticeItemAnswerRequest::itemKey, PracticeItemAnswerRequest::answer);
-        Set<String> meanings = items.stream().map(item -> LearnAnswers.normalize(item.data().meaning()))
-                .collect(Collectors.toSet());
-        Set<String> submitted = pairs.values().stream().map(LearnAnswers::normalize).collect(Collectors.toSet());
-        if (request.answers().size() != items.size() || !submitted.equals(meanings)
-                || items.stream().anyMatch(item -> !pairs.containsKey(item.key()))) {
-            throw new ResponseStatusException(BAD_REQUEST, "Pair each word with one meaning.");
-        }
-
-        StudentProfile locked = accessService.lockProfile(student);
-        List<String> refs = items.stream().map(item -> mistakeRef(PracticeType.MATCHING, set, item)).toList();
-        Map<String, LocalDateTime> latest = latestEvents(locked, refs);
-        Map<String, Boolean> correct = new LinkedHashMap<>();
-        Map<String, PracticeMistake> mistakes = new LinkedHashMap<>();
-        List<PracticeAnswer> answers = new ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            Item item = items.get(i);
-            String ref = refs.get(i);
-            String given = pairs.get(item.key());
-            boolean matched = LearnAnswers.matches(item.data().meaning(), given);
-            correct.put(item.key(), matched);
-            if (!matched) {
-                mistakes.put(ref, new PracticeMistake(item.gradable(), given));
-            }
-            PracticeAnswer logged = newAnswer(locked, PracticeType.MATCHING, ref, latest);
-            logged.setCorrect(matched);
-            answers.add(logged);
-        }
-        mistakeService.recordPracticeBatchLocked(locked, set.getTitle(), mistakes);
-        answerRepository.saveAll(answers);
-        return new MatchingCheckDto.Response(correct);
-    }
-
-    private Map<String, LocalDateTime> latestEvents(StudentProfile locked, List<String> refs) {
-        List<String> hints = refs.stream().map(ref -> HINT_REF + ref).toList();
-        return answerRepository.latestEvents(locked.getId(), refs, hints).stream()
-                .collect(Collectors.toMap(ItemTime::getItemRef, ItemTime::getLatest));
-    }
-
     /** Keep timestamps monotonic with HintPolicyService so no later answer consumes the same hint twice. */
-    private PracticeAnswer newAnswer(StudentProfile locked, PracticeType type, String itemRef,
-            Map<String, LocalDateTime> latest) {
-        LocalDateTime previous = latest.getOrDefault(itemRef, LocalDateTime.MIN);
-        LocalDateTime hint = latest.getOrDefault(HINT_REF + itemRef, LocalDateTime.MIN);
-        boolean hintUsed = hint.isAfter(previous);
-        LocalDateTime lastEvent = hintUsed ? hint : previous;
+    private PracticeAnswer newAnswer(StudentProfile locked, PracticeType type, String itemRef) {
+        LocalDateTime lastAnswer = Objects.requireNonNullElse(
+                answerRepository.findLastAnsweredAt(locked.getId(), itemRef), LocalDateTime.MIN);
+        LocalDateTime lastHint = Objects.requireNonNullElse(
+                servedHintRepository.findLastServedAt(locked.getId(), HINT_REF + itemRef), LocalDateTime.MIN);
+        boolean hintUsed = lastHint.isAfter(lastAnswer);
+        LocalDateTime lastEvent = hintUsed ? lastHint : lastAnswer;
         LocalDateTime now = clock.serverNow();
         LocalDateTime checkedAt = now.isBefore(lastEvent) ? lastEvent : now;
         PracticeAnswer logged = new PracticeAnswer();
@@ -290,21 +233,19 @@ public class PracticeService {
         boolean allCorrect = correctCount == itemCount;
 
         XpService.XpSession session = xpService.begin(student);
-        String setTitle = TextUtils.defaultIfBlank(set.getTitle(), "Practice set");
         boolean finishedSet = allCorrect || type == PracticeType.FLASHCARDS;
         if (finishedSet) {
-            session.award(type.referenceType(), set.getId(), set.getXpReward(), setTitle);
+            session.award(type.referenceType(), set.getId(), set.getXpReward(), set.getTitle());
             session.finishedLessonOrSet();
         }
         if (type == PracticeType.FLASHCARDS && !allCorrect) {
-            Map<String, PracticeMistake> cards = new LinkedHashMap<>();
+            Map<String, GradableItem> cards = new LinkedHashMap<>();
             for (Item card : content.items()) {
                 if (STILL_LEARNING.equals(answers.get(card.key()))) {
-                    cards.put(mistakeRef(type, set, card),
-                            new PracticeMistake(PracticeCatalog.flashcardQuestion(content, card), null));
+                    cards.put(mistakeRef(type, set, card), card.gradable());
                 }
             }
-            mistakeService.recordPracticeBatchLocked(session.student(), setTitle, cards);
+            mistakeService.recordStillLearningLocked(session.student(), set.getTitle(), cards);
         }
         PracticeCompletion completion = new PracticeCompletion();
         completion.setStudent(session.student());
@@ -396,7 +337,7 @@ public class PracticeService {
 
     /** What a run of a set is signed for, and its items' served hints start with ({@code PRACTICE#LISTENING#3#}). */
     private static String hintScope(PracticeType type, PracticeActivityContent set) {
-        return HINT_REF + type.name() + "#" + set.getId() + "#";
+        return HINT_REF + mistakeRef(type, set, "");
     }
 
     /** What a student may see of an item before answering it. */

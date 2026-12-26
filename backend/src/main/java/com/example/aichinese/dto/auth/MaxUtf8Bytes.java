@@ -15,8 +15,8 @@ import jakarta.validation.ConstraintValidatorContext;
 import jakarta.validation.Payload;
 
 /**
- * Ensures a string's UTF-8 encoding does not exceed {@link #value()} bytes (e.g. BCrypt's 72-byte password ceiling).
- * Reports violations directly on the annotated field rather than a synthetic {@code @AssertTrue} method name.
+ * A password BCrypt can hash as typed: valid UTF-8 of at most {@value #BCRYPT_MAX_PASSWORD_BYTES} bytes. The violation
+ * is reported on the annotated field, not on the name of an {@code @AssertTrue} method.
  */
 @Documented
 @Constraint(validatedBy = MaxUtf8Bytes.Validator.class)
@@ -26,9 +26,7 @@ public @interface MaxUtf8Bytes {
 
     int BCRYPT_MAX_PASSWORD_BYTES = 72;
 
-    int value() default BCRYPT_MAX_PASSWORD_BYTES;
-
-    String message() default "Password must be valid UTF-8 and at most {value} bytes";
+    String message() default "Password must be valid UTF-8 and at most " + BCRYPT_MAX_PASSWORD_BYTES + " bytes";
 
     Class<?>[] groups() default {};
 
@@ -36,25 +34,18 @@ public @interface MaxUtf8Bytes {
 
     final class Validator implements ConstraintValidator<MaxUtf8Bytes, String> {
 
-        private int maxBytes;
-
-        @Override
-        public void initialize(MaxUtf8Bytes constraintAnnotation) {
-            this.maxBytes = constraintAnnotation.value();
-        }
-
         @Override
         public boolean isValid(String value, ConstraintValidatorContext context) {
             if (value == null) {
                 return true;
             }
             // Each UTF-16 char encodes to at least 1 UTF-8 byte, so oversized strings fail without allocating.
-            if (value.length() > maxBytes) {
+            if (value.length() > BCRYPT_MAX_PASSWORD_BYTES) {
                 return false;
             }
             // String.getBytes silently replaces malformed input with '?', changing the password before hashing.
             try {
-                return StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(value)).remaining() <= maxBytes;
+                return StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(value)).remaining() <= BCRYPT_MAX_PASSWORD_BYTES;
             } catch (CharacterCodingException malformed) {
                 return false;
             }

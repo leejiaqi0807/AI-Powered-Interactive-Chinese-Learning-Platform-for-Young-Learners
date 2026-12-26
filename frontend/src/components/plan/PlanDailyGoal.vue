@@ -26,11 +26,10 @@ import { computed, ref } from 'vue'
 
 import { xpApi } from '@/api/learn'
 import FilterChips from '@/components/common/FilterChips.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
+import { onDataChange } from '@/composables/dataChanges'
 import { useDailyGoalPicker } from '@/composables/useDailyGoalPicker'
 import { useGoalRewardText } from '@/composables/useGoalRewardText'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useResource } from '@/composables/useResource'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { restoreFocusIfDropped } from '@/utils/focus'
@@ -49,7 +48,6 @@ const { t } = useLocalMessages({ plan: planSummaryMessages })
 const withRewards = useGoalRewardText()
 const resource = useResource(xpApi.dailyGoal)
 const retryButton = ref<HTMLButtonElement | null>(null)
-const isUnmounted = useIsUnmounted()
 
 const current = computed(() => resource.data.value?.dailyGoalXp ?? null)
 const lessons = computed(() => Math.max(1, Math.round((current.value ?? 0) / LESSON_XP)))
@@ -62,11 +60,6 @@ onDataChange(['progress', 'resume'], useDeferredReload(resource, saving))
 async function retry(): Promise<void> {
   const hadFocus = document.activeElement === retryButton.value
   await resource.reload()
-  if (hadFocus) {
-    await restoreFocusIfDropped(
-      () => (current.value !== null ? focusSelected : retryButton.value),
-      () => !isUnmounted(),
-    )
-  }
+  if (hadFocus) await restoreFocusIfDropped(() => (current.value !== null ? focusSelected : retryButton.value))
 }
 </script>

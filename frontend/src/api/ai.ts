@@ -55,11 +55,11 @@ interface XiaomeiContext {
 }
 
 export interface PracticeCheckUpload {
-  operationId?: string
+  operationId: string
   type: PracticeCheckType
   file: File
   targetText: string
-  lessonId?: number | null
+  lessonId: number | null
   languagePreference: AppLanguage
 }
 
@@ -67,10 +67,10 @@ function practiceCheckForm(upload: PracticeCheckUpload): FormData {
   const form = new FormData()
   form.append('type', upload.type)
   form.append('file', upload.file)
-  if (upload.operationId) form.append('operationId', upload.operationId)
+  form.append('operationId', upload.operationId)
   form.append('targetText', upload.targetText.trim())
   form.append('languagePreference', upload.languagePreference)
-  if (upload.lessonId) form.append('lessonId', String(upload.lessonId))
+  if (upload.lessonId !== null) form.append('lessonId', String(upload.lessonId))
   return form
 }
 

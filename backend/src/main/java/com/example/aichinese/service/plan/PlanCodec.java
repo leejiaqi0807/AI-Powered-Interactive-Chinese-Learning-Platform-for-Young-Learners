@@ -18,7 +18,7 @@ final class PlanCodec {
     }
 
     static String names(Collection<? extends Enum<?>> values) {
-        return values.stream().map(Enum::name).distinct().collect(Collectors.joining(","));
+        return values.stream().map(Enum::name).collect(Collectors.joining(","));
     }
 
     /** The constants {@link #names} wrote, in order (an empty list is stored as an empty string). */

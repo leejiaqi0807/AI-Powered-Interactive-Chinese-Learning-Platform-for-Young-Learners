@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import { deferred, withSetup } from '@/test/helpers'
 import { testRouter } from '@/test/routes'
 import type { PageResponse } from '@/types/api'
@@ -25,13 +26,16 @@ describe('useResource', () => {
     expect(resource.data.value).toEqual({ count: 1 })
   })
 
-  it('shows a translated error when the request fails, never placeholder data', async () => {
+  it('shows a failed request in the interface language, never placeholder data', async () => {
     const resource = mountResource(() => Promise.reject({ response: { status: 500, data: {} } }))
     await flushPromises()
 
     expect(resource.error.value).toBe(SERVER_TROUBLE)
     expect(resource.data.value).toBeNull()
     expect(resource.loading.value).toBe(false)
+
+    i18n.global.locale.value = 'zh-CN'
+    expect(resource.error.value).toBe('学习服务目前出现问题，请稍后重试。')
   })
 
   it('loads on demand and clears the previous error on reload', async () => {
@@ -340,12 +344,13 @@ describe('usePageFilters', () => {
 })
 
 describe('useServerPage', () => {
-  it('reads the rows and totals of a server page and keeps page changes within the known pages', () => {
+  it('reads the rows and totals of a server page and keeps page changes within the known pages', async () => {
     const data = ref<PageResponse<string> | null>(null)
     const reload = vi.fn(async () => {})
     const page = ref(0)
     const onPageChange = vi.fn()
-    const view = useServerPage({ data, reload }, page, { onPageChange })
+    const router = await testRouter('/admin/content')
+    const { result: view } = withSetup(() => useServerPage({ data, reload }, page, { onPageChange }), [router])
     expect([view.items.value, view.totalItems.value, view.totalPages.value]).toEqual([[], 0, 1])
 
     data.value = { items: ['a', 'b'], page: 0, totalItems: 5, totalPages: 3 }
@@ -361,13 +366,13 @@ describe('useServerPage', () => {
     expect(onPageChange).toHaveBeenCalledTimes(2)
   })
 
-  it('steps back from a later page left empty when asked to, and tells the page', async () => {
+  it('steps back from a later page left empty, and tells the page', async () => {
     const data = ref<PageResponse<string> | null>(null)
     const reload = vi.fn()
     const onPageChange = vi.fn()
     const page = ref(4)
     const router = await testRouter('/admin/content')
-    withSetup(() => useServerPage({ data, reload }, page, { stepBackFromEmpty: true, onPageChange }), [router])
+    withSetup(() => useServerPage({ data, reload }, page, { onPageChange }), [router])
 
     data.value = { items: [], page: 4, totalItems: 25, totalPages: 3 }
     await nextTick()
@@ -387,18 +392,6 @@ describe('useServerPage', () => {
     await nextTick()
     expect(page.value).toBe(0)
     expect(reload).toHaveBeenCalledOnce()
-  })
-
-  it('stays on an empty later page unless asked to step back', async () => {
-    const data = ref<PageResponse<string> | null>(null)
-    const reload = vi.fn()
-    const page = ref(1)
-    useServerPage({ data, reload }, page)
-
-    data.value = { items: [], page: 1, totalItems: 10, totalPages: 1 }
-    await nextTick()
-    expect(page.value).toBe(1)
-    expect(reload).not.toHaveBeenCalled()
   })
 
   it('keeps an empty list on its first page with a total of zero', () => {

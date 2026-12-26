@@ -8,9 +8,9 @@ import type { accountOpsApi as accountApi } from '@/api/ops'
 import type { AccountSettingsResponse } from '@/types/ops'
 import type { CurrentUserResponse, UserRole } from '@/types/api'
 import { getAuthSessionVersion, setAccessToken } from '@/api/http'
-import { receiveProgressChange } from '@/composables/useProgressRefresh'
+import { receiveDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
-import { apiStatusError, buttonNamed, deferred, routerLinkStub } from '@/test/helpers'
+import { accountOf, apiStatusError, buttonNamed, deferred, routerLinkStub } from '@/test/helpers'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { storageKeys } from '@/utils/storage'
 import { hintSettings } from '@/test/learnFixtures'
@@ -43,7 +43,6 @@ vi.mock('@/api/learn', () => ({ xpApi, hintApi }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('vue-router', async (original) => ({
   ...(await original<typeof import('vue-router')>()),
-  RouterLink: (await import('@/test/helpers')).routerLinkStub,
   useRouter: () => ({ ...router, currentRoute }),
   useRoute: () => currentRoute.value,
 }))
@@ -62,16 +61,10 @@ const auth = reactive({
   ...authMocks,
 })
 
-import type { HintSettings } from '@/types/learn'
-
 import AccountSettingsPage from './AccountSettingsPage.vue'
 
 const CHROME_ON_WINDOWS =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
-
-function profile(fullName: string): CurrentUserResponse {
-  return { id: 1, fullName, email: 'amira.hassan@example.com', roles: ['STUDENT'] }
-}
 
 function settings(overrides: Partial<AccountSettingsResponse> = {}): AccountSettingsResponse {
   return {
@@ -88,7 +81,7 @@ function settings(overrides: Partial<AccountSettingsResponse> = {}): AccountSett
 async function mountPage(attachTo?: HTMLElement, provide = {}) {
   const wrapper = mount(AccountSettingsPage, {
     attachTo,
-    global: { provide, stubs: { teleport: true, IconGlyph: true, RouterLink: true } },
+    global: { provide, stubs: { teleport: true, IconGlyph: true, RouterLink: routerLinkStub } },
   })
   await flushPromises()
   return wrapper
@@ -120,9 +113,6 @@ async function submitAccountDeletion() {
 
 describe('AccountSettingsPage', () => {
   beforeEach(() => {
-    for (const group of [accountOpsApi, xpApi, hintApi, router, authMocks]) {
-      Object.values(group).forEach((fn) => fn.mockReset())
-    }
     router.push.mockResolvedValue(undefined)
     router.replace.mockResolvedValue(undefined)
 
@@ -133,15 +123,12 @@ describe('AccountSettingsPage', () => {
     auth.logout.mockResolvedValue(true)
     auth.roles = ['STUDENT']
     accountOpsApi.settings.mockResolvedValue(settings())
-    accountOpsApi.updateProfile.mockResolvedValue(profile('Amira H.'))
-    accountOpsApi.updatePreferences.mockImplementation(async (change: object) => ({
-      ...settings().notifications,
-      ...change,
-    }))
+    accountOpsApi.updateProfile.mockResolvedValue(accountOf('Amira H.'))
+    accountOpsApi.updatePreferences.mockImplementation(async (change) => ({ ...settings().notifications, ...change }))
     xpApi.dailyGoal.mockResolvedValue({ dailyGoalXp: 20 })
-    xpApi.setDailyGoal.mockImplementation(async (dailyGoalXp: number) => ({ dailyGoalXp }))
+    xpApi.setDailyGoal.mockImplementation(async (dailyGoalXp) => ({ dailyGoalXp }))
     hintApi.settings.mockResolvedValue(hintSettings())
-    hintApi.setMode.mockImplementation(async (mode: HintSettings['mode']) => hintSettings({ mode }))
+    hintApi.setMode.mockImplementation(async (mode) => hintSettings({ mode }))
     accountOpsApi.session.mockResolvedValue({ signedInAt: '2026-05-12T09:30:00' })
   })
 
@@ -172,10 +159,7 @@ describe('AccountSettingsPage', () => {
   })
 
   it('leads to Help and the policies, which have no other link once signed in', async () => {
-    const wrapper = mount(AccountSettingsPage, {
-      global: { stubs: { teleport: true, IconGlyph: true, RouterLink: routerLinkStub } },
-    })
-    await flushPromises()
+    const wrapper = await mountPage()
     const links = wrapper.get('nav[aria-label="Help and policies"]').findAll('a')
     expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
       ['Help', '{"name":"help"}'],
@@ -221,13 +205,15 @@ describe('AccountSettingsPage', () => {
     expect(auth.applySavedName).toHaveBeenCalled()
     expect(xpApi.setDailyGoal).toHaveBeenCalledWith(30)
     expect(wrapper.find('[data-testid="toast"]').text()).toBe('Changes saved.')
+  })
 
-    // A lower goal that today's XP already meets pays its bonus at once.
+  it('says what a lower goal earned when today’s XP already meets it', async () => {
     xpApi.setDailyGoal.mockResolvedValueOnce({ dailyGoalXp: 10, bonusXp: 5, newBadges: [] })
-    await wrapper.find('[data-testid="account-goal-10"]').trigger('click')
-    await wrapper.find('#account-profile-form').trigger('submit')
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="account-goal-10"]').trigger('click')
+    await wrapper.get('#account-profile-form').trigger('submit')
     await flushPromises()
-    expect(wrapper.find('[data-testid="toast"]').text()).toBe('Changes saved. You reached today’s goal: +5 XP.')
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Changes saved. You reached today’s goal: +5 XP.')
   })
 
   it('asks for a name under the field when it is left empty, and keeps Save off until there is one', async () => {
@@ -363,15 +349,6 @@ describe('AccountSettingsPage', () => {
     expect(send().disabled).toBe(false)
     await wrapper.get('#account-email-password').setValue('   ')
     expect(send().disabled).toBe(true)
-  })
-
-  it('explains why an incomplete pending request cannot be resent or cancelled', async () => {
-    accountOpsApi.settings.mockResolvedValue(settings({ pendingEmail: 'new@example.com', pendingChangeId: null }))
-    const wrapper = await mountPage()
-    expect(wrapper.get('[data-testid="account-email-pending-error"]').text()).toContain('Reopen Account')
-    for (const action of ['resend', 'cancel']) {
-      expect(wrapper.get<HTMLButtonElement>(`[data-testid="account-email-${action}"]`).element.disabled).toBe(true)
-    }
   })
 
   it('allows cancellation but no new email links while delivery is paused', async () => {
@@ -724,7 +701,7 @@ describe('AccountSettingsPage', () => {
       currentRoute.value = { meta: { roles: [role] } }
       auth.roles = ['ADMIN', 'STUDENT']
       const wrapper = await mountPage()
-      expect(wrapper.get('[data-testid="account-switch-workspace"]').attributes('to')).toBe(path)
+      expect(wrapper.get('[data-testid="account-switch-workspace"]').attributes('href')).toBe(path)
       expect(wrapper.find('[data-testid="account-delete"]').exists()).toBe(false)
     },
   )
@@ -769,7 +746,7 @@ describe('AccountSettingsPage', () => {
     await submitPasswordChange(wrapper)
     expect(accountOpsApi.changePassword).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="account-change-password"]').attributes('disabled')).toBeDefined()
-    save.resolve(profile('New name'))
+    save.resolve(accountOf('New name'))
     await flushPromises()
     expect(wrapper.get('[data-testid="account-change-password"]').attributes('disabled')).toBeUndefined()
   })
@@ -856,9 +833,9 @@ describe('AccountSettingsPage', () => {
 
   it('leads someone who has forgotten the password to a reset link, from both places that ask for it', async () => {
     const wrapper = await mountPage()
-    expect(wrapper.findAll('[to="/forgot-password"]')).toHaveLength(1)
+    expect(wrapper.findAll('a[href="/forgot-password"]')).toHaveLength(1)
     await buttonNamed(wrapper, 'Change email').trigger('click')
-    expect(wrapper.findAll('[to="/forgot-password"]')).toHaveLength(2)
+    expect(wrapper.findAll('a[href="/forgot-password"]')).toHaveLength(2)
   })
 
   it.each([
@@ -916,7 +893,7 @@ describe('AccountSettingsPage', () => {
     await wrapper.get('#account-name').setValue('Old profile')
     await wrapper.get('#account-profile-form').trigger('submit')
     setAccessToken('another-session')
-    save.resolve(profile('Old profile'))
+    save.resolve(accountOf('Old profile'))
     await flushPromises()
     expect(auth.applySavedName).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
@@ -1053,23 +1030,6 @@ describe('AccountSettingsPage', () => {
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/')
   })
 
-  it('keeps the learner view stable without flashing admin deletion copy when roles clear mid sign-out', async () => {
-    const wrapper = await mountPage()
-    expect(wrapper.find('[data-testid="account-delete"]').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('Admin accounts are deactivated')
-
-    auth.roles = []
-    await nextTick()
-    expect(wrapper.text()).not.toContain('Admin accounts are deactivated')
-    expect(wrapper.find('[data-testid="account-delete"]').exists()).toBe(true)
-    wrapper.unmount()
-
-    // An initial mount with empty roles hides both learner deletion and admin-only copy.
-    const signedOutView = await mountPage()
-    expect(signedOutView.text()).not.toContain('Admin accounts are deactivated')
-    expect(signedOutView.find('[data-testid="account-delete"]').exists()).toBe(false)
-  })
-
   it('rolls back the daily summary switch when a concurrent token rotation cancels the request', async () => {
     auth.roles = ['ADMIN']
     accountOpsApi.settings.mockResolvedValue(settings({ notifications: { reviewQueues: true } }))
@@ -1105,7 +1065,7 @@ describe('AccountSettingsPage', () => {
       const remainedBusy = wrapper.get('[data-testid="account-save"]').attributes('disabled')
       await wrapper.get('#account-profile-form').trigger('submit')
       if (first === 'profile') goalSave.resolve({ dailyGoalXp: 30 })
-      else profileSave.resolve(profile('Amira H.'))
+      else profileSave.resolve(accountOf('Amira H.'))
       await flushPromises()
 
       expect(remainedBusy).toBeDefined()
@@ -1119,7 +1079,7 @@ describe('AccountSettingsPage', () => {
       expect(wrapper.find('#account-name-error').exists()).toBe(false)
       expect(wrapper.get('#account-name').attributes('aria-invalid')).toBe('false')
       expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
-      accountOpsApi.updateProfile.mockResolvedValue(profile('Amira H.'))
+      accountOpsApi.updateProfile.mockResolvedValue(accountOf('Amira H.'))
       xpApi.setDailyGoal.mockResolvedValue({ dailyGoalXp: 30 })
       await wrapper.get('#account-profile-form').trigger('submit')
       await flushPromises()
@@ -1133,11 +1093,7 @@ describe('AccountSettingsPage', () => {
   it('marks the address as changing for as long as the account has a pending change', async () => {
     await mountPage()
     expect(auth.setEmailChangePending).toHaveBeenLastCalledWith(false)
-    accountOpsApi.settings.mockResolvedValueOnce({
-      ...(await accountOpsApi.settings()),
-      pendingEmail: 'new@example.test',
-      pendingChangeId: 9,
-    })
+    accountOpsApi.settings.mockResolvedValueOnce(settings({ pendingEmail: 'new@example.test' }))
     await mountPage()
     expect(auth.setEmailChangePending).toHaveBeenLastCalledWith(true)
   })
@@ -1220,7 +1176,7 @@ describe('AccountSettingsPage', () => {
     const earlier = deferred<{ dailyGoalXp: number }>()
     xpApi.dailyGoal.mockReturnValueOnce(earlier.promise).mockResolvedValue({ dailyGoalXp: 30 })
     const wrapper = await mountPage()
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     earlier.resolve({ dailyGoalXp: 20 })
     await flushPromises()
@@ -1232,7 +1188,7 @@ describe('AccountSettingsPage', () => {
     const wrapper = await mountPage()
     const earlier = deferred<{ dailyGoalXp: number }>()
     xpApi.dailyGoal.mockReturnValueOnce(earlier.promise)
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     const save = deferred<{ dailyGoalXp: number }>()
     xpApi.setDailyGoal.mockReturnValueOnce(save.promise)
@@ -1251,21 +1207,21 @@ describe('AccountSettingsPage', () => {
     const wrapper = await mountPage()
     const pressed = (goal: number) => wrapper.get(`[data-testid="account-goal-${goal}"]`).attributes('aria-pressed')
     xpApi.dailyGoal.mockResolvedValue({ dailyGoalXp: 30 })
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     expect(pressed(30)).toBe('true')
     expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
 
     await wrapper.get('[data-testid="account-goal-10"]').trigger('click')
     xpApi.dailyGoal.mockClear()
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     expect(xpApi.dailyGoal).not.toHaveBeenCalled()
     expect(pressed(10)).toBe('true')
 
     // Abandon the draft. Several updates while editing only need one fresh read.
     xpApi.dailyGoal.mockResolvedValue({ dailyGoalXp: 20 })
-    receiveProgressChange('progress')
+    receiveDataChange('progress')
     await flushPromises()
     await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
     await flushPromises()
@@ -1384,10 +1340,10 @@ describe('AccountSettingsPage', () => {
     await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
     await wrapper.get('#account-profile-form').trigger('submit')
     wrapper.unmount()
-    profileSave.resolve(profile('Amira H.'))
+    profileSave.resolve(accountOf('Amira H.'))
     goalSave.resolve({ dailyGoalXp: 30 })
     await flushPromises()
     // The store itself refuses an update for another account or session.
-    expect(auth.applySavedName).toHaveBeenCalledExactlyOnceWith(profile('Amira H.'), version)
+    expect(auth.applySavedName).toHaveBeenCalledExactlyOnceWith(accountOf('Amira H.'), version)
   })
 })

@@ -47,12 +47,12 @@ final class FixedWindowCounter {
 
     /** An e-mail address as part of a limiter key: stripped, compared ignoring case, and bounded. */
     static String emailKeyPart(String email) {
-        return email == null ? "" : TextUtils.safeTruncate(TextUtils.normalizeEmail(email), MAX_EMAIL_KEY_LENGTH);
+        return TextUtils.safeTruncate(TextUtils.normalizeEmail(email), MAX_EMAIL_KEY_LENGTH);
     }
 
-    /** A client IP (already canonical, see ClientIpResolver) as part of a limiter key: stripped and bounded. */
+    /** A client IP (already canonical, see ClientIpResolver) as part of a limiter key: bounded. */
     static String ipKeyPart(String clientIp) {
-        return clientIp == null ? "" : TextUtils.safeTruncate(clientIp.strip(), MAX_IP_KEY_LENGTH);
+        return TextUtils.safeTruncate(clientIp, MAX_IP_KEY_LENGTH);
     }
 
     boolean isExhausted(String key, int maxRequests) {

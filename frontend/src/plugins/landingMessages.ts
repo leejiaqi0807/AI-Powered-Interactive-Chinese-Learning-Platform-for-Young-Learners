@@ -112,7 +112,7 @@ export const landingMessages = {
     planLevelTitle: 'Kenal pasti tahap',
     planLevelCopy: 'Pilih tahap anda. Jika kurang pasti, cuba sehingga 8 soalan ringkas.',
     planPathTitle: 'Mulakan pelan',
-    planPathCopy: 'Ikuti pelajaran mingguan dan ubah sasaran harian mengikut keperluan.',
+    planPathCopy: 'Ikuti pelajaran mingguan dan ubah matlamat harian mengikut keperluan.',
   },
   'zh-CN': {
     accountDeleted: '你的账号已删除。',
@@ -136,7 +136,7 @@ export const landingMessages = {
       beijing: { scene: '北京天坛的祈年殿坐落在白色石台上，蓝瓦映着晚霞。', gloss: 'Wǒ zài Běijīng guàng Tiāntán.' },
       hangzhou: { scene: '小船驶过杭州西湖，远处山上矗立着雷峰塔。', gloss: 'Wǒ zài Hángzhōu yóu Xīhú.' },
       chengdu: { scene: '成都的竹林里，一只大熊猫正抱着竹子吃。', gloss: 'Wǒ zài Chéngdū kàn xióngmāo.' },
-      xian: { scene: '西安城墙沿着砖砌的城楼向远处延伸。', gloss: 'Wǒ zài Xī’ān guàng chéngqiáng.' },
+      xian: { scene: '西安的砖砌城墙上矗立着一座城楼。', gloss: 'Wǒ zài Xī’ān guàng chéngqiáng.' },
     },
     postcardQuestionGloss: 'Nǐ jīntiān hǎo ma?',
     listen: '听一听',

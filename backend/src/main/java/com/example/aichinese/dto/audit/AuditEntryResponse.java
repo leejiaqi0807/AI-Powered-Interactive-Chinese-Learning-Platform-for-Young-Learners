@@ -5,11 +5,12 @@ import static com.example.aichinese.dto.DtoNormalization.redactValue;
 
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 /** One audit log entry; {@code targetLabel} names what the entry is about in words. */
 public record AuditEntryResponse(
         Long id,
         String actionType,
-        AuditCategory category,
         Long actorUserId,
         String actorName,
         String actorEmail,
@@ -22,19 +23,16 @@ public record AuditEntryResponse(
         String description,
         LocalDateTime createdAt) {
 
-    /** Shared projection for the admin log, account history and CSV export. */
-    public AuditEntryResponse(Long id, String actionType, Long actorUserId, String actorName, String actorEmail,
-            String targetLabel, String targetEmail, Long targetUserId, String reason, String description,
-            LocalDateTime createdAt) {
-        this(id, actionType, AuditCategory.of(actionType), actorUserId, actorName, actorEmail, targetLabel, targetEmail,
-                targetUserId, reason, description, createdAt);
+    @JsonProperty("category")
+    public AuditCategory category() {
+        return AuditCategory.of(actionType);
     }
 
     @Override
     public String toString() {
         return "AuditEntryResponse[id=" + id
                 + ", actionType=" + actionType
-                + ", category=" + category
+                + ", category=" + category()
                 + ", actorUserId=" + actorUserId
                 + ", actorName=" + redactValue(actorName)
                 + ", actorEmail=" + redactValue(actorEmail)

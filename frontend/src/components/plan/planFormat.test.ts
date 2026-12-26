@@ -69,6 +69,10 @@ describe('plan labels', () => {
     expect(paceDaily(t, band('HOURS_1_TO_2'))).toBe('1–2 hours a day')
     expect(levelSpan(t, 'BEGINNER_1', 'BEGINNER_2')).toBe('HSK 1 → HSK 2')
     expect(levelSpan(t, 'BEGINNER_2', 'BEGINNER_2')).toBe('HSK 2')
+  })
+
+  it('joins units that follow each other into a range and keeps a gap between them', () => {
+    const t = planTranslator()
     expect(unitsWord(t, [], 'en')).toBe('')
     expect(unitsWord(t, [2], 'en')).toBe('Unit 2')
     expect(unitsWord(t, [2, 3, 4], 'en')).toBe('Units 2–4')

@@ -5,7 +5,6 @@ test('class and unit edits, lesson revisions, withdrawal and restoration preserv
   page,
   expectedConsoleErrors,
 }) => {
-  page.setDefaultTimeout(12000)
   const admin = '/admin/content/classes/1'
   const lesson = admin + '/lessons/1'
   const learner = '/student/classes/1'

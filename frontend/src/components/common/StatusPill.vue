@@ -17,13 +17,10 @@ export type PillTone = 'strong' | 'success' | 'warning' | 'danger' | 'info' | 'n
 
 interface Props {
   label: string
-  tone?: PillTone
+  tone: PillTone
   /** Optional icon shown before the label (replaces the default status dot). */
   icon?: IconName
 }
 
-withDefaults(defineProps<Props>(), {
-  tone: 'info',
-  icon: undefined,
-})
+defineProps<Props>()
 </script>

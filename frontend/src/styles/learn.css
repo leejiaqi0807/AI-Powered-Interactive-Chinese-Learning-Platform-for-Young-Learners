@@ -65,20 +65,6 @@
   padding: var(--space-4) 0 var(--space-12);
 }
 
-/* "HSK 1 (Basic)", unit banner, checkpoint and rail overlines. */
-.learn-level-title,
-.learn-checkpoint-overline,
-.learn-banner-overline,
-.learn-rail-overline {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--type-overline-size);
-  font-weight: var(--font-weight-heading);
-  letter-spacing: var(--letter-spacing-wide);
-  line-height: var(--line-height-snug);
-  text-transform: uppercase;
-}
-
 .learn-level-title,
 .learn-checkpoint-overline {
   font-weight: var(--font-weight-strong);
@@ -712,15 +698,6 @@
 
 .learn-checkpoint-title {
   font-size: var(--type-card-title-size);
-  line-height: var(--line-height-snug);
-}
-
-.learn-checkpoint-meta,
-.learn-rail-note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: var(--type-caption-size);
-  line-height: var(--line-height-normal);
 }
 
 /* Side column beside the path */

@@ -43,7 +43,7 @@ public enum AiFeature {
         /** A Tavus Embed deployment id. */
         VIDEO;
 
-        /** TEXT and IMAGE: the settings of a provider called through the text provider clients. */
+        /** TEXT and IMAGE: the settings of a provider called through AiProviderClient. */
         public boolean textProvider() {
             return this == TEXT || this == IMAGE;
         }

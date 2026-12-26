@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
+import { onDataChange, receiveDataChange } from '@/composables/dataChanges'
 import { clearClassNotice, queueClassNotice } from '@/composables/useClassNotice'
-import { onDataChange, receiveProgressChange } from '@/composables/useProgressRefresh'
-import { deferred, withSetup } from '@/test/helpers'
+import { classCard, deferred, withSetup } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
-import type { ClassCard, MyClassCard, MyClasses } from '@/types/classes'
+import type { MyClassCard, MyClasses } from '@/types/classes'
 
 const api = vi.hoisted(() => ({
   myClasses: vi.fn<typeof studentClassesApi.myClasses>(),
@@ -18,14 +18,7 @@ vi.mock('@/api/classes', () => ({ studentClassesApi: api }))
 
 import StudentClassesPage from './StudentClassesPage.vue'
 
-const campus: ClassCard = {
-  id: 7,
-  title: 'Mandarin for Campus Life',
-  description: null,
-  topicName: 'Study or exchange',
-  bestAfterUnit: 3,
-  lessonCount: 5,
-}
+const campus = classCard(7, 'Mandarin for Campus Life', 'Study or exchange', 3)
 
 function entry(overrides: Partial<MyClassCard> = {}): MyClassCard {
   return {
@@ -64,8 +57,8 @@ const archived = entry({
   lessons: [],
 })
 
-function overview(classes: MyClassCard[], moreClassCount = 7): MyClasses {
-  return { classes, moreClassCount }
+function overview(classes: MyClassCard[]): MyClasses {
+  return { classes, moreClassCount: 7 }
 }
 
 function queueJoinNotice(): void {
@@ -82,8 +75,6 @@ function mountPage() {
 
 describe('StudentClassesPage', () => {
   beforeEach(() => {
-    api.myClasses.mockReset()
-    api.leave.mockReset()
     setAccessToken(null)
     clearClassNotice()
   })
@@ -139,7 +130,7 @@ describe('StudentClassesPage', () => {
   })
 
   it('says why My classes is empty and leads to Find classes', async () => {
-    api.myClasses.mockResolvedValue(overview([], 8))
+    api.myClasses.mockResolvedValue(overview([]))
     const { wrapper } = await mountPage()
 
     expect(wrapper.text()).toContain('No classes yet')
@@ -218,7 +209,7 @@ describe('StudentClassesPage', () => {
     expect(router.currentRoute.value.name).toBe('student-classes')
 
     api.myClasses.mockResolvedValue(overview([archived]))
-    receiveProgressChange('study:left')
+    receiveDataChange('study:left')
     await flushPromises()
     expect(wrapper.find('.data-notice').exists()).toBe(false)
   })
@@ -234,7 +225,7 @@ describe('StudentClassesPage', () => {
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="toast"] button').trigger('click')
     await flushPromises()
-    receiveProgressChange('study')
+    receiveDataChange('study')
     await flushPromises()
     expect(api.myClasses).toHaveBeenCalledTimes(2)
     checking.resolve(overview([]))
@@ -283,7 +274,7 @@ describe('StudentClassesPage', () => {
   })
 
   it.each(['cancelled', 'failed'])('refreshes My classes after Undo when navigation is %s', async (outcome) => {
-    api.myClasses.mockResolvedValueOnce(overview([entry()])).mockResolvedValueOnce(overview([], 8))
+    api.myClasses.mockResolvedValueOnce(overview([entry()])).mockResolvedValueOnce(overview([]))
     api.leave.mockResolvedValue(undefined)
     queueJoinNotice()
     const { wrapper, router } = await mountPage()
@@ -303,7 +294,7 @@ describe('StudentClassesPage', () => {
     api.myClasses
       .mockResolvedValueOnce(overview([entry()]))
       .mockRejectedValueOnce(new Error('Reload offline'))
-      .mockResolvedValueOnce(overview([], 8))
+      .mockResolvedValueOnce(overview([]))
     api.leave.mockResolvedValue(undefined)
     queueJoinNotice()
     const { wrapper, router } = await mountPage()
@@ -322,7 +313,7 @@ describe('StudentClassesPage', () => {
   })
 
   it('shows the confirmation of a left class without Undo', async () => {
-    api.myClasses.mockResolvedValue(overview([archived], 8))
+    api.myClasses.mockResolvedValue(overview([archived]))
     queueClassNotice({ message: 'You left Mandarin for Campus Life.', targetRoute: 'student-classes' })
     const { wrapper } = await mountPage()
 
@@ -331,21 +322,20 @@ describe('StudentClassesPage', () => {
     expect(toast.find('button').exists()).toBe(false)
   })
 
-  it.each(['before display', 'before Undo'])(
-    'keeps a join notice with its session when it changes %s',
-    async (when) => {
-      api.myClasses.mockResolvedValue(overview([entry()]))
-      setAccessToken('original-class-session')
-      queueJoinNotice()
-      if (when === 'before display') setAccessToken('new-class-session')
-      const { wrapper } = await mountPage()
-      if (when === 'before display') {
-        expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
-      } else {
-        setAccessToken('new-class-session')
-        await wrapper.get('[data-testid="toast"] button').trigger('click')
-      }
-      expect(api.leave).not.toHaveBeenCalled()
-    },
-  )
+  it('does not show a join notice to the next account', async () => {
+    api.myClasses.mockResolvedValue(overview([entry()]))
+    queueJoinNotice()
+    setAccessToken('new-class-session')
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it('does not leave the class when the next account clicks Undo on a notice still on screen', async () => {
+    api.myClasses.mockResolvedValue(overview([entry()]))
+    queueJoinNotice()
+    const { wrapper } = await mountPage()
+    setAccessToken('new-class-session')
+    await wrapper.get('[data-testid="toast"] button').trigger('click')
+    expect(api.leave).not.toHaveBeenCalled()
+  })
 })

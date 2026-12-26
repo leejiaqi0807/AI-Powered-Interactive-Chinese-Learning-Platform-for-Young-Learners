@@ -205,8 +205,7 @@ class UploadStorageSupportTests {
     }
 
     @Test
-    void loadManagedFileReturnsNotFoundForMissingBlankOrEscapingMetadata() {
-        assertNotFoundWhenLoading(null);
+    void loadManagedFileReturnsNotFoundForBlankOrEscapingMetadata() {
         assertNotFoundWhenLoading(uploadedFile(BLANK_STORED_FILE_NAME));
         assertNotFoundWhenLoading(uploadedFile(ESCAPING_FILE_NAME));
     }

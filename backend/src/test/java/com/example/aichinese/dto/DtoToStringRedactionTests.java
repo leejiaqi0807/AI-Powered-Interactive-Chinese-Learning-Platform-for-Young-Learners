@@ -178,6 +178,11 @@ class DtoToStringRedactionTests {
                 assertThat(request.toString()).doesNotContain(privateText));
         assertThat(answer.itemKey()).isEqualTo(privateText);
         assertThat(new HintDto.Request("0", null, null).toString()).contains("itemKey=0");
+
+        var typing = new TypingCandidatesDto.Request("17", "ni hao jane");
+        var check = new CreatePracticeCheckRequest("HANDWRITING", "你好 Jane", 5L, "en");
+        assertThat(typing.toString()).doesNotContain("ni hao", "jane").contains("itemKey=17");
+        assertThat(check.toString()).doesNotContain("你好", "Jane").contains("type=HANDWRITING", "lessonId=5");
     }
 
     @Test
@@ -253,10 +258,5 @@ class DtoToStringRedactionTests {
         assertThat(saved.toString()).doesNotContain("Jane", "personal").contains("questionId=1");
         assertThat(reviewed.toString()).doesNotContain("Jane", "submitted").contains("questionId=1");
         assertThat(chosen.toString()).doesNotContain("Jane", "chosen").contains("wordId=2");
-
-        var typing = new TypingCandidatesDto.Request("17", "ni hao jane");
-        var check = new CreatePracticeCheckRequest("HANDWRITING", "你好 Jane", 5L, "en");
-        assertThat(typing.toString()).doesNotContain("ni hao", "jane").contains("itemKey=17");
-        assertThat(check.toString()).doesNotContain("你好", "Jane").contains("type=HANDWRITING", "lessonId=5");
     }
 }

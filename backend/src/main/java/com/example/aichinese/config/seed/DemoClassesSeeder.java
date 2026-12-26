@@ -37,7 +37,6 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.VideoProgress;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.RecordedVideoSourceType;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
@@ -264,8 +263,7 @@ public class DemoClassesSeeder implements CommandLineRunner {
         unit.setTitle(title);
         unit.setCoursePackage(coursePackage);
         unit.setSortOrder(position);
-        entityManager.persist(unit);
-        return unit;
+        return persist(unit);
     }
 
     private Seeded createLesson(LearningModule unit, LessonSpec spec, int position, ContentStatus status, int daysAgo,
@@ -286,7 +284,8 @@ public class DemoClassesSeeder implements CommandLineRunner {
             return new Seeded(lesson, null, null, null, null, List.of(), null);
         }
         // The parts share the lesson's status: those of a draft lesson go live when it is published.
-        RecordedLessonVideo video = video(lesson, spec.video());
+        RecordedLessonVideo video = seed.video(spec.video(), "https://www.youtube.com/results?search_query="
+                + URLEncoder.encode("learn mandarin " + spec.video(), StandardCharsets.UTF_8), null);
         Flashcard flashcards = seed.flashcards(spec.flashcards());
         TracingExercise tracing = seed.tracing(spec.trace());
         MatchingGame matching = seed.matching(spec.matching(), spec.pairs());
@@ -297,16 +296,6 @@ public class DemoClassesSeeder implements CommandLineRunner {
             questions.add(saveQuestion(seed, quiz, question, questionOrder++));
         }
         return new Seeded(lesson, flashcards, tracing, matching, quiz, questions, video);
-    }
-
-    private RecordedLessonVideo video(Lesson lesson, String title) {
-        RecordedLessonVideo video = new RecordedLessonVideo();
-        video.setLesson(lesson);
-        video.setTitle(title);
-        video.setSourceType(RecordedVideoSourceType.EXTERNAL_URL);
-        video.setExternalVideoUrl("https://www.youtube.com/results?search_query="
-                + URLEncoder.encode("learn mandarin " + title, StandardCharsets.UTF_8));
-        return persist(video);
     }
 
     /** Saves a new question of the quiz with the content and options of {@code question}. */

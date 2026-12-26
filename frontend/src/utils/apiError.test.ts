@@ -60,7 +60,6 @@ describe('resolveApiError', () => {
     )
     document.documentElement.lang = 'zh-CN'
     expect(resolveApiError(refused(pinyin))).toBe('每条重点短语都必须填写拼音。')
-    document.documentElement.lang = 'en'
   })
 
   it('maps timeout, cancellation, and network failures to learner-friendly messages', () => {

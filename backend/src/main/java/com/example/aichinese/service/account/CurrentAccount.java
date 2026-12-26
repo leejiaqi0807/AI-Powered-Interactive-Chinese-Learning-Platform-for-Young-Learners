@@ -37,7 +37,7 @@ public class CurrentAccount {
      * absence is treated as an invalidated session (401). Lookups by any other user id need their own 404 check.
      */
     public User findById(Long userId) {
-        return userRepository.findById(userId).orElseThrow(CurrentAccount::authenticatedUserMissing);
+        return userRepository.findById(userId).orElseThrow(CurrentAccount::sessionExpired);
     }
 
     /** Load roles and confirm that the browser session still belongs to the original account in one read. */
@@ -72,6 +72,7 @@ public class CurrentAccount {
     /**
      * Locks both the acting account and {@code other} in deterministic ascending id order (preventing deadlocks when
      * two accounts act on each other), then verifies the actor's session version and browser session family.
+     * {@code other} is null for a visitor's support request, which has no account.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public User lockWith(SecurityUserDetails actor, User other) {
@@ -96,15 +97,10 @@ public class CurrentAccount {
      * has not been signed out or expired. Callers must already hold the lock on {@code users} so global lock order
      * ({@code users -> refresh_tokens}) is preserved.
      */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void requireActiveSession(Long userId, String sessionId) {
+    private void requireActiveSession(Long userId, String sessionId) {
         if (refreshTokenRepository.findActiveSessionTokenIdsLocked(userId, sessionId, LocalDateTime.now()).isEmpty()) {
             throw sessionExpired();
         }
-    }
-
-    private static ResponseStatusException authenticatedUserMissing() {
-        return new ResponseStatusException(UNAUTHORIZED, "Authenticated user could not be found.");
     }
 
     private static ResponseStatusException sessionExpired() {

@@ -126,8 +126,8 @@ export function useDeferredReload<T>(resource: ResourceState<T>, busy: Readonly<
 }
 
 /**
- * The record a key/id names, emptied and loaded again whenever the key changes. A null key clears the record before the next render and
- * invalidates any in-flight request for the previous key so stale responses or errors never land.
+ * The record a key/id names, emptied and loaded again whenever the key changes. A null key clears the record before the
+ * next render and invalidates any in-flight request for the previous key so stale responses or errors never land.
  */
 export function useRecordById<T, K = number>(id: Readonly<Ref<K | null>>, load: (id: K) => Promise<T>) {
   const record = useResource(() => (id.value === null ? Promise.resolve(null) : load(id.value)), false)
@@ -202,25 +202,17 @@ interface ServerPage<T> {
   readonly goToPage: (next: number) => void
 }
 
-interface ServerPageOptions {
-  /**
-   * A later page that comes back without rows (its last row was answered, moved or removed, or an address points past
-   * the end) steps back to the last page that has some and loads it, instead of saying there is nothing.
-   */
-  readonly stepBackFromEmpty?: boolean
-  /** Keeps a paginated address in sync with both navigation and a step back from an empty page. */
-  readonly onPageChange?: () => void
-}
-
 /**
- * The rows and totals of a server-paged resource, and `goToPage`, which keeps the 0-based `page` within
- * the known pages and reloads. A page that sits inside a larger answer (`{ requests: page, counts }`) comes in as a
- * computed `data`.
+ * The rows and totals of a server-paged resource, and `goToPage`, which keeps the 0-based `page` within the known pages
+ * and reloads. A later page that comes back without rows (its last row was answered, moved or removed, or an address
+ * points past the end) steps back to the last page that has some, instead of saying there is nothing. `onPageChange`
+ * keeps a paginated address in sync with both. A page that sits inside a larger answer (`{ requests: page, counts }`)
+ * comes in as a computed `data`.
  */
 export function useServerPage<T>(
   resource: { readonly data: Readonly<Ref<PageResponse<T> | null>>; readonly reload: () => unknown },
   page: Ref<number>,
-  { stepBackFromEmpty = false, onPageChange }: ServerPageOptions = {},
+  { onPageChange }: { readonly onPageChange?: () => void } = {},
 ): ServerPage<T> {
   const current = resource.data
   const items = computed(() => current.value?.items ?? [])
@@ -234,13 +226,10 @@ export function useServerPage<T>(
     void resource.reload()
   }
 
-  if (stepBackFromEmpty) {
-    const stepBack = watch(current, (loaded) => {
-      if (!loaded || loaded.items.length || page.value === 0) return
-      goToPage(page.value - 1)
-    })
-    if (onPageChange) pauseDuringNavigation(stepBack)
-  }
+  const stepBack = watch(current, (loaded) => {
+    if (loaded && !loaded.items.length && page.value > 0) goToPage(page.value - 1)
+  })
+  if (onPageChange) pauseDuringNavigation(stepBack)
 
   return { items, displayedPage, totalItems, totalPages, goToPage }
 }

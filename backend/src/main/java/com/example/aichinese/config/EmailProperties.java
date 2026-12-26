@@ -76,7 +76,7 @@ public record EmailProperties(
         }
         URI uri = HttpUrlValidation.requireAbsoluteHttpUrl(url, "Password reset base URL");
         String rawPath = uri.getRawPath();
-        if (rawPath != null && rawPath.contains("//")) {
+        if (rawPath.contains("//")) {
             return UriComponentsBuilder.fromUri(uri)
                     .replacePath(rawPath.replaceAll("/{2,}", "/"))
                     .build(true)
@@ -91,14 +91,8 @@ public record EmailProperties(
             throw new IllegalArgumentException(
                     label + " must be at most " + MAX_FROM_LENGTH + " characters.");
         }
-        if (trimmed.indexOf('\r') >= 0 || trimmed.indexOf('\n') >= 0) {
-            throw new IllegalArgumentException(label + " must not contain line breaks.");
-        }
-        for (int i = 0, length = trimmed.length(); i < length; i++) {
-            char ch = trimmed.charAt(i);
-            if ((ch < 0x20 && ch != '\t') || ch == 0x7F) {
-                throw new IllegalArgumentException(label + " must not contain control characters.");
-            }
+        if (trimmed.chars().anyMatch(ch -> ch != '\t' && Character.isISOControl(ch))) {
+            throw new IllegalArgumentException(label + " must not contain line breaks or other control characters.");
         }
         return trimmed;
     }

@@ -27,23 +27,13 @@
         :aria-label="t('adminAudit.filtersLabel')"
         @submit.prevent
       >
-        <div class="field is-search">
-          <label class="field-label" for="admin-audit-search">{{ t('common.search') }}</label>
-          <span class="input-with-icon">
-            <IconGlyph class="input-icon" name="search" :size="16" />
-            <input
-              id="admin-audit-search"
-              ref="searchField"
-              v-model="searchTerm"
-              class="input"
-              type="search"
-              maxlength="200"
-              autocomplete="off"
-              :placeholder="t('adminAudit.searchPlaceholder')"
-              data-testid="admin-audit-search"
-            />
-          </span>
-        </div>
+        <AdminSearchField
+          id="admin-audit-search"
+          ref="searchField"
+          v-model="searchTerm"
+          :placeholder="t('adminAudit.searchPlaceholder')"
+          data-testid="admin-audit-search"
+        />
         <div class="field">
           <label class="field-label" for="admin-audit-from">{{ t('adminAudit.fromLabel') }}</label>
           <input
@@ -229,6 +219,7 @@ import { useRoute, type LocationQueryRaw } from 'vue-router'
 
 import { adminOverviewApi, adminUsersApi } from '@/api/ops'
 import AdminAuditEntryDrawer from '@/components/admin/AdminAuditEntryDrawer.vue'
+import AdminSearchField from '@/components/admin/AdminSearchField.vue'
 import { useCsvExport } from '@/components/admin/useCsvExport'
 import AppToast from '@/components/common/AppToast.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
@@ -254,8 +245,9 @@ import {
 } from '@/utils/auditActions'
 import { formatDateTime, formatNumber, isoDay, parseDate } from '@/utils/format'
 import { vHoldHeight } from '@/utils/holdHeight'
-import { firstQueryText, pageFromQuery, pageQuery } from '@/utils/routeQuery'
+import { hasMarkedText } from '@/utils/plainClick'
 import { parseRecordId } from '@/utils/recordId'
+import { firstQueryText, pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import '@/styles/admin-shared.css'
 import '@/styles/ops-admin.css'
 
@@ -280,22 +272,16 @@ function queryDate(name: string): string {
 
 // Filters and page, kept in the address: q, from, to, action, actor, user and page.
 
-const {
-  searchTerm,
-  keyword,
-  apply: applySearch,
-  restore: restoreSearch,
-  clear: clearSearch,
-} = useDebouncedSearch(firstQueryText(route.query.q))
+const { searchTerm, keyword, apply: applySearch, restore: restoreSearch, clear: clearSearch } = useDebouncedSearch('')
 const {
   searchTerm: actorTerm,
   keyword: actor,
   apply: applyActor,
   restore: restoreActor,
   clear: clearActor,
-} = useDebouncedSearch(firstQueryText(route.query.actor))
-const from = ref(queryDate('from'))
-const to = ref(queryDate('to'))
+} = useDebouncedSearch('')
+const from = ref('')
+const to = ref('')
 const validFrom = computed(() => (isAuditDateInBounds(from.value) ? from.value : ''))
 const validTo = computed(() => (isAuditDateInBounds(to.value) ? to.value : ''))
 const actions = useResource(adminOverviewApi.auditActions)
@@ -306,9 +292,20 @@ function queryAction(): string | undefined {
   if (!actions.data.value) return undefined
   return actions.data.value.includes(value) ? value : ''
 }
-const action = ref(queryAction())
-const userId = ref<number | null>(parseRecordId(route.query.user))
+const action = ref<string | undefined>('')
+const userId = ref<number | null>(null)
 const page = ref(pageFromQuery(route.query.page))
+
+/** Takes the filters from the address: when the page opens, and when the address changes under it. */
+function readFilters(): void {
+  restoreSearch(firstQueryText(route.query.q))
+  restoreActor(firstQueryText(route.query.actor))
+  from.value = queryDate('from')
+  to.value = queryDate('to')
+  action.value = queryAction()
+  userId.value = parseRecordId(route.query.user)
+}
+readFilters()
 
 function listQuery(): LocationQueryRaw {
   return {
@@ -333,7 +330,7 @@ const hasRangeError = computed(() => rangeError.value !== null)
 const matchedActions = computed(() => matchingAuditCodes(t, 'action', keyword.value, locale.value))
 const matchedFeatures = computed(() => matchingAuditCodes(t, 'aiFeature', keyword.value, locale.value))
 const matchesDeletedAccounts = computed(() => {
-  const text = keyword.value.trim().toLocaleLowerCase(locale.value)
+  const text = keyword.value.toLocaleLowerCase(locale.value)
   return Boolean(text) && t('common.deletedAccount').toLocaleLowerCase(locale.value).includes(text)
 })
 
@@ -363,10 +360,7 @@ const {
   totalItems,
   totalPages,
   goToPage,
-} = useServerPage(log, page, {
-  stepBackFromEmpty: true,
-  onPageChange: writeAddress,
-})
+} = useServerPage(log, page, { onPageChange: writeAddress })
 
 function writeAddress(extra: LocationQueryRaw = {}): void {
   syncQuery({ query: { ...route.query, ...listQuery(), ...extra } })
@@ -392,14 +386,7 @@ const restoreFilters = usePageFilters(
     onEdit: () => {
       if (!hasRangeError.value) writeAddress()
     },
-    restore() {
-      restoreSearch(firstQueryText(route.query.q))
-      restoreActor(firstQueryText(route.query.actor))
-      from.value = queryDate('from')
-      to.value = queryDate('to')
-      action.value = queryAction()
-      userId.value = parseRecordId(route.query.user)
-    },
+    restore: readFilters,
   },
 )
 
@@ -410,7 +397,7 @@ watch(actions.data, () => {
   })
 })
 
-const searchField = useTemplateRef<HTMLInputElement>('searchField')
+const searchField = useTemplateRef<InstanceType<typeof AdminSearchField>>('searchField')
 /** The button goes with the empty state it stands in, so the focus goes back to the search field. */
 function clearFilters(): void {
   clearSearch()
@@ -463,8 +450,7 @@ const entryDetail = useRecordById(offPageId, adminOverviewApi.auditEntry)
 const selectedEntry = computed(() => listedEntry.value ?? entryDetail.data.value)
 
 function onRowClick(id: number): void {
-  if (window.getSelection()?.toString()) return
-  selectEntry(id)
+  if (!hasMarkedText()) selectEntry(id)
 }
 
 function selectEntry(id: number | null): void {

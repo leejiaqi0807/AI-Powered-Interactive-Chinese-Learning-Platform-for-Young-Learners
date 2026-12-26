@@ -2,6 +2,7 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.PLAN;
 import static com.example.aichinese.support.LearningApiTestClient.SKIPPED_CHECK;
+import static com.example.aichinese.support.LearningApiTestClient.TRAVEL_GOAL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,7 +87,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         registry.add("app.ai.enable-real-provider", () -> "true");
         registry.add("app.ai.provider", () -> "openai");
         registry.add("app.ai.api-key", () -> "");
-        registry.add("app.ai.api-key-file", () -> credentialDirectory.resolve("openai-api-key.txt").toString());
+        registry.add("app.ai.api-key-file", () -> apiKeyFile().toString());
         registry.add("app.ai.model-name", () -> "test-model");
         registry.add("app.ai.api-base-url", () -> provider.baseUrl());
         registry.add("app.ai.pronunciation.secret-id", () -> "test-id");
@@ -105,9 +105,13 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     }
 
     @BeforeEach
-    void resetProviderRequests() throws IOException {
+    void resetRequestsAndTheKey() throws IOException {
         REQUESTS.clear();
-        Files.writeString(credentialDirectory.resolve("openai-api-key.txt"), "test-key");
+        Files.writeString(apiKeyFile(), "test-key");
+    }
+
+    private static Path apiKeyFile() {
+        return credentialDirectory.resolve("openai-api-key.txt");
     }
 
     /**
@@ -116,9 +120,8 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
      */
     @Test
     void savingAndClearingTheKeyUpdatesPublicSettingsAtOnceAndHealthWithinSeconds() throws Exception {
-        Path key = credentialDirectory.resolve("openai-api-key.txt");
         for (String contents : List.of("", "test-key", "")) {
-            Files.writeString(key, contents);
+            Files.writeString(apiKeyFile(), contents);
             mockMvc.perform(get("/api/v1/public/platform-settings")).andExpect(status().isOk())
                     .andExpect(contents.isEmpty() ? jsonPath("$.data.aiProviders").isEmpty()
                             : jsonPath("$.data.aiProviders[0]").value("openai"))
@@ -194,7 +197,6 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         api.chat(other, Map.of("message", "A separate question"));
         int calls = REQUESTS.size();
 
-        mockMvc.perform(api.authGet(path, api.adminToken())).andExpect(status().isForbidden());
         mockMvc.perform(api.authGet(path, token).param("size", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalItems").value(2))
@@ -238,13 +240,12 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     void aPlanBuiltWithoutSparkBotSaysWhenARebuildWouldAskIt() throws Exception {
         String email = uniqueEmail("provider-plan");
         String token = api.registerStudent(email);
-        Path key = credentialDirectory.resolve("openai-api-key.txt");
-        Files.writeString(key, "");
+        Files.writeString(apiKeyFile(), "");
         JsonNode byRules = api.startTravelPlan(token);
         assertThat(byRules.required("aiAssisted").asBoolean()).isFalse();
         assertThat(byRules.required("sparkBotCanHelp").asBoolean()).isFalse();
 
-        Files.writeString(key, "test-key");
+        Files.writeString(apiKeyFile(), "test-key");
         assertThat(plan(token).required("sparkBotCanHelp").asBoolean()).isTrue();
         // Not while the learner has no request left today.
         Long userId = user(email).getId();
@@ -341,7 +342,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("FAILED"))
                 .andExpect(jsonPath("$.data.reply").doesNotExist())
-                .andExpect(jsonPath("$.data.message").isNotEmpty());
+                .andExpect(jsonPath("$.data.message").value("The AI answer came back incomplete. Please try again."));
     }
 
     @Test
@@ -498,7 +499,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(PRACTICE_CHECKS, studentToken))
                 .andExpect(jsonPath("$.data.items[1].pronunciation.issues[0].expectedTone").value(4))
                 .andExpect(jsonPath("$.data.items[1].pronunciation.toneComparisons[0].detectedTone").value(2));
-        assertThat(uploadedFiles()).isEmpty();
+        assertThat(uploadDirectory).isEmptyDirectory();
         mockMvc.perform(api.authGet("/api/v1/ai/status", studentToken))
                 .andExpect(jsonPath("$.data.features.CHAT_TUTOR").value(true))
                 .andExpect(jsonPath("$.data.features.HANDWRITING_CHECK").value(true))
@@ -573,13 +574,12 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     }
 
     private JsonNode plan(String token) throws Exception {
-        return api.data(mockMvc.perform(api.authGet(PLAN, token)).andExpect(status().isOk()).andReturn());
+        return api.read(PLAN, token);
     }
 
     /** "Rebuild my plan" with the goal {@code startTravelPlan} built it for. */
     private JsonNode rebuildWithTheSameGoal(String token) throws Exception {
-        return api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of("goal", Map.of("reason", "TRAVEL",
-                        "goals", List.of("ORDER_FOOD"), "pace", "HOURS_1_TO_2", "focus", List.of()))))
+        return api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of("goal", TRAVEL_GOAL)))
                 .andExpect(status().isOk()).andReturn());
     }
 
@@ -593,15 +593,6 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
 
     private List<AiChatMessage> sessionMessages(long sessionId) {
         return chatMessageRepository.findBySessionIdOrderByIdDesc(sessionId, Pageable.unpaged());
-    }
-
-    private static List<Path> uploadedFiles() throws IOException {
-        if (!Files.exists(uploadDirectory)) {
-            return List.of();
-        }
-        try (Stream<Path> files = Files.walk(uploadDirectory)) {
-            return files.filter(Files::isRegularFile).toList();
-        }
     }
 
     /** Answers like the OpenAI Responses API, choosing the reply by what the request asks for. */

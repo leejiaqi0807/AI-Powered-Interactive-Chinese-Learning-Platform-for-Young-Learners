@@ -11,25 +11,24 @@ import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.Test;
 
-import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.service.learn.LevelCheckRunSigner.Grade;
+import com.example.aichinese.support.ConfigFixtures;
 
 class LevelCheckRunSignerTests {
 
     @Test
     void aFullTranscriptWithBigintIdsFitsTheRequestAndExpiresAfterOneDay() {
-        var security = mock(SecurityProperties.class);
-        when(security.secret()).thenReturn(UUID.randomUUID().toString());
         var clock = mock(LearnClock.class);
         Instant start = Instant.parse("2026-05-01T00:00:00Z");
         when(clock.now()).thenReturn(start);
-        var signer = new LevelCheckRunSigner(security, clock);
+        var signer = new LevelCheckRunSigner(
+                ConfigFixtures.securityProperties("unit-test-level-check-signing-key", 60_000L, false), clock);
         var answers = LongStream.range(0, LevelCheckNextRequest.MAX_ANSWERS)
-                .mapToObj(i -> new LevelCheckNextRequest.Answer(Long.MAX_VALUE - i, Long.MAX_VALUE - i))
+                .mapToObj(i -> new LevelCheckNextRequest.Answer(Long.MAX_VALUE - i, Long.MAX_VALUE - i, false))
                 .toList();
         var level = MandarinLevel.NEW_TO_MANDARIN;
         var grades = answers.stream().map(answer -> new Grade(answer, LevelCheckSkill.CHARACTERS,

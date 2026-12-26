@@ -6,6 +6,7 @@
  */
 import { auditActionMessages } from '@/plugins/auditActionMessages'
 import type { Translate } from '@/plugins/i18n'
+import type { AppLanguage } from '@/types/api'
 import type { AuditCategory, AuditEntry } from '@/types/ops'
 import { accountName } from '@/utils/accountName'
 
@@ -36,7 +37,7 @@ export function matchingAuditCodes(
   t: Translate,
   kind: 'action' | 'aiFeature',
   text: string,
-  locale: string,
+  locale: AppLanguage,
 ): string | undefined {
   const wanted = text.trim().toLocaleLowerCase(locale)
   if (!wanted) return undefined

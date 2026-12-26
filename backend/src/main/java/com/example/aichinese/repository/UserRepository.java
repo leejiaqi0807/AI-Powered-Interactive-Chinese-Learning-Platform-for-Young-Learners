@@ -29,7 +29,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.email = lower(:email)")
     Optional<User> findByEmail(@Param("email") String email);
 
-    @Query("select distinct u from User u left join fetch u.roles where u.email = lower(:email)")
+    @Query("select u from User u left join fetch u.roles where u.email = lower(:email)")
     Optional<User> findByEmailWithRoles(@Param("email") String email);
 
     /** Read the account, roles and live browser session in a single database snapshot. */
@@ -52,8 +52,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Locks a batch of user rows in deterministic ascending id order so concurrent account deletions cannot deadlock. */
     @Lock(LockModeType.PESSIMISTIC_READ)
-    @Query("select u from User u where u.id in :ids order by u.id asc")
-    List<User> findWithReadLockByIdInOrderByIdAsc(@Param("ids") Collection<Long> ids);
+    List<User> findWithReadLockByIdInOrderByIdAsc(Collection<Long> ids);
 
     /**
      * Increments the stored value directly under the DB update lock, including when the caller read an older account
@@ -79,10 +78,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
             """)
     UserCounts countCurrentAccounts();
 
-    @Query("select distinct u from User u left join fetch u.roles where u.id = :id")
+    @Query("select u from User u left join fetch u.roles where u.id = :id")
     Optional<User> findWithRolesById(@Param("id") Long id);
 
-    String ADMIN_USER_FILTERS = """
+    /** A role filter matches either role. Always display the primary role, with ADMIN first as on sign-in. */
+    @Query("""
+            select new com.example.aichinese.dto.admin.AdminUserListItemResponse(
+                u.id, u.displayName, u.email,
+                (select r.name from u.roles r order by case when r.name = ADMIN then 0 else 1 end limit 1),
+                u.active, u.createdAt)
             from User u
             where u.deletedAt is null
               and (:roleName is null or exists (select 1 from u.roles role where role.name = :roleName))
@@ -90,15 +94,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
                    or locate(:keyword, lower(u.displayName)) > 0
                    or locate(:keyword, collate(lower(u.email) as utf8mb4_0900_ai_ci)) > 0)
               and (:active is null or u.active = :active)
-            """;
-
-    /** A role filter matches either role. Always display the primary role, with ADMIN first as on sign-in. */
-    @Query(value = """
-            select new com.example.aichinese.dto.admin.AdminUserListItemResponse(
-                u.id, u.displayName, u.email,
-                (select r.name from u.roles r order by case when r.name = ADMIN then 0 else 1 end limit 1),
-                u.active, u.createdAt)
-            """ + ADMIN_USER_FILTERS, countQuery = "select count(u) " + ADMIN_USER_FILTERS)
+            """)
     Page<AdminUserListItemResponse> findAdminUsers(
             @Param("roleName") RoleName roleName,
             @Param("keyword") String keyword,
@@ -106,16 +102,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
             Pageable pageable);
 
     @EntityGraph(attributePaths = { "roles" })
-    @Query("select distinct u from User u join u.roles r where r.name = :roleName and u.deletedAt is null order by u.id asc")
+    @Query("select u from User u join u.roles r where r.name = :roleName and u.deletedAt is null order by u.id asc")
     List<User> findAllByRoleName(@Param("roleName") RoleName roleName);
 
     @Query("select u.id from User u join u.roles r where r.name = :roleName and u.active = true and u.deletedAt is null")
     List<Long> findActiveIdsByRoleName(@Param("roleName") RoleName roleName);
 
     @Query("""
-            select distinct u from User u join u.roles r
-            where r.name = com.example.aichinese.entity.enums.RoleName.ADMIN
-              and u.active = true and u.deletedAt is null and u.notifyReviewQueues = true
+            select u from User u join u.roles r
+            where r.name = ADMIN and u.active = true and u.deletedAt is null and u.notifyReviewQueues = true
             """)
     List<User> findActiveDigestAdmins();
 

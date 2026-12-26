@@ -109,10 +109,10 @@ const props = withDefaults(
     /** Identity of the active hint; changing it closes any open report dialog. */
     hintKey: unknown
     reported: boolean
-    /** Set false when the parent displays the toast outside a conditionally unmounted footer slot. */
-    ownToast?: boolean
+    /** False when the parent displays the toast outside a conditionally unmounted footer slot. */
+    ownToast: boolean
   }>(),
-  { visible: true, offerText: undefined, ownToast: true },
+  { visible: true },
 )
 const emit = defineEmits<{ show: []; reported: [] }>()
 
@@ -125,8 +125,8 @@ const offerButton = ref<HTMLButtonElement | null>(null)
 const failure = ref<HTMLElement | null>(null)
 const reporting = ref(false)
 
-watch([() => props.hintKey, () => props.visible], ([nextKey, visible], [prevKey]) => {
-  if (nextKey !== prevKey || !visible) reporting.value = false
+watch([() => props.hintKey, () => props.visible], () => {
+  reporting.value = false
 })
 
 // When accepting an offer unmounts the offer button (replaced by the hint card or a hard refusal), move focus so
@@ -275,7 +275,6 @@ async function onReported(): Promise<void> {
 .hint-panel-text {
   font-size: var(--font-size-md);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
   white-space: pre-line;
 }
 

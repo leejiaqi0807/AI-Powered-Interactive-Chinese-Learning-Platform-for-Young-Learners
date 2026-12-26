@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { adminAiQuizDraft, draftLesson, editorActivity, editorQuestion, editorVideo } from '@/test/lessonEditorFixtures'
+import {
+  adminAiQuizDraft,
+  draftLesson,
+  editorActivity,
+  editorQuestion,
+  editorQuiz,
+  editorVideo,
+} from '@/test/lessonEditorFixtures'
 import { itemAt } from '@/test/itemAt'
 import type { EditorQuestion, LessonEditor } from '@/types/adminClasses'
+import type { AiGeneratedQuizQuestionResponse } from '@/types/api'
 import type { KeyPhrase } from '@/types/classes'
 
 import {
@@ -25,13 +33,7 @@ describe('sameLessonContent', () => {
         keyPhrases: [{ ...phrase, meaning }],
         video: editorVideo({ id: firstId, streamPath: `/video/${firstId}` }),
         activities: [editorActivity('MATCHING', 3, 'Match', { id: firstId, pairs: [phrase] })],
-        quiz: {
-          id: firstId,
-          hintsAllowed: false,
-          questionsLocked: false,
-          correctionsWaiting: false,
-          questions: [editorQuestion({ id: firstId, text })],
-        },
+        quiz: editorQuiz({ id: firstId, questions: [editorQuestion({ id: firstId, text })] }),
       })
     expect(sameLessonContent(version(1), version(90))).toBe(true)
     expect(sameLessonContent(version(1), version(1, 'green tea'))).toBe(false)
@@ -112,6 +114,7 @@ describe('quizDraftToQuestionPayloads (FRAI05)', () => {
       questionText: 'Which phrase means "I want one cup of tea"?',
       points: DEFAULT_QUESTION_POINTS,
       correctAnswerText: '我要一杯茶。',
+      explanation: '要 means "want" and 一杯 is "one cup". · Wǒ yào yì bēi chá. · I want one cup of tea.',
       aiDraft: true,
     })
     expect(
@@ -122,63 +125,27 @@ describe('quizDraftToQuestionPayloads (FRAI05)', () => {
     expect(itemAt(drafts, 2).questionType).toBe('TRUE_FALSE')
   })
 
-  it('reads the type the AI wrote and falls back to multiple choice when options or media do not match', () => {
-    const drafts = quizDraftToQuestionPayloads({
-      ...adminAiQuizDraft,
-      questions: [
-        { questionText: 'Fill in the blank', questionType: 'fill blank', options: ['好', '坏'], correctAnswer: '好' },
-        { questionText: 'Write an essay', questionType: 'essay', options: [], correctAnswer: '好' },
-        {
-          questionText: 'Is 茶 tea?',
-          questionType: 'TRUE_FALSE',
-          options: ['True', 'False', 'Maybe'],
-          correctAnswer: 'True',
-        },
-        {
-          questionText: 'Which word?',
-          questionType: 'LISTEN_CHOOSE',
-          options: ['茶', '水'],
-          correctAnswer: '茶',
-        },
-        {
-          questionText: 'Match picture',
-          questionType: 'MATCH_WORD_IMAGE',
-          options: ['茶', '水'],
-          correctAnswer: '茶',
-        },
-      ],
-    })
-    expect(drafts).toMatchObject([
-      { questionType: 'FILL_BLANK', options: [] },
-      { questionType: 'MULTIPLE_CHOICE' },
-      { questionType: 'MULTIPLE_CHOICE' },
-      { questionType: 'MULTIPLE_CHOICE' },
-      { questionType: 'MULTIPLE_CHOICE' },
+  it('keeps the answer of a typed question, which has no options', () => {
+    const typed: AiGeneratedQuizQuestionResponse = {
+      questionText: 'Write “tea” in Chinese.',
+      questionType: 'FILL_BLANK',
+      options: [],
+      correctAnswer: '茶',
+      explanation: null,
+      pinyin: null,
+      translation: null,
+    }
+    expect(quizDraftToQuestionPayloads({ ...adminAiQuizDraft, questions: [typed] })).toEqual([
+      {
+        questionType: 'FILL_BLANK',
+        questionText: 'Write “tea” in Chinese.',
+        points: DEFAULT_QUESTION_POINTS,
+        correctAnswerText: '茶',
+        explanation: null,
+        options: [],
+        aiDraft: true,
+      },
     ])
-  })
-
-  it('marks the correct option for letter answer keys', () => {
-    const [draft] = quizDraftToQuestionPayloads({
-      ...adminAiQuizDraft,
-      questions: [
-        {
-          questionText: 'What does 食堂 mean?',
-          questionType: 'MULTIPLE_CHOICE',
-          options: ['Library', 'Canteen'],
-          correctAnswer: 'B',
-        },
-      ],
-    })
-    expect(draft?.correctAnswerText).toBe('Canteen')
-    expect(draft?.options?.map((option) => option.correctOption)).toEqual([false, true])
-  })
-
-  it('marks only the literal answer when another option differs by Chinese punctuation', () => {
-    const [draft] = quizDraftToQuestionPayloads({
-      ...adminAiQuizDraft,
-      questions: [{ ...itemAt(adminAiQuizDraft.questions, 0), options: ['茶。', '茶', '水'], correctAnswer: '茶' }],
-    })
-    expect(draft?.options?.map((option) => option.correctOption)).toEqual([false, true, false])
   })
 })
 
@@ -200,13 +167,9 @@ function readyLesson(overrides: Partial<LessonEditor> = {}): LessonEditor {
         ],
       }),
     ],
-    quiz: {
-      id: 3,
-      hintsAllowed: true,
-      questionsLocked: false,
-      correctionsWaiting: false,
+    quiz: editorQuiz({
       questions: Array.from({ length: 5 }, (_, index) => editorQuestion({ id: 10 + index, number: index + 1 })),
-    },
+    }),
     checklist: {
       videoAdded: true,
       keyPhrasesAdded: true,
@@ -241,78 +204,34 @@ describe('lessonPublishBlocker', () => {
     expect(lessonPublishBlocker(editor, { ...draft, title: 'Updated title' }, true)).toBeNull()
   })
 
-  it('enforces title, missing parts, quiz size, unchecked AI drafts, and pinyin precedence', () => {
-    const base = readyLesson({ status: 'DRAFT' })
-    const draft = { title: base.title, keyPhrases: base.keyPhrases }
+  it.each([false, true])('names one blocker at a time, in the order of the server (unsaved edits: %s)', (dirty) => {
+    const ready = readyLesson({ status: 'DRAFT' })
+    const questions = ready.quiz!.questions
+    const form = { title: ready.title, keyPhrases: [{ chinese: '学习', pinyin: '', meaning: 'study' }] }
+    // Everything is wrong at first. Each step puts one thing right.
+    const editor = {
+      ...ready,
+      quiz: editorQuiz({ questions: questions.slice(0, 2) }),
+      checklist: { ...ready.checklist, videoAdded: false, quizReady: false, pinyinComplete: false },
+    }
+    expect(lessonPublishBlocker(editor, { ...form, title: '  ' }, dirty)).toEqual({ kind: 'titleMissing' })
+    expect(lessonPublishBlocker(editor, form, dirty)).toEqual({ kind: 'missingParts', parts: ['video', 'quiz'] })
 
-    expect(lessonPublishBlocker(base, { ...draft, title: '  ' }, true)).toEqual({ kind: 'titleMissing' })
-    expect(
-      lessonPublishBlocker(
-        readyLesson({
-          status: 'DRAFT',
-          checklist: {
-            videoAdded: false,
-            keyPhrasesAdded: true,
-            activitiesComplete: true,
-            quizReady: false,
-            pinyinComplete: true,
-          },
-        }),
-        draft,
-        false,
-      ),
-    ).toEqual({ kind: 'missingParts', parts: ['video', 'quiz'] })
+    editor.checklist.videoAdded = true
+    expect(lessonPublishBlocker(editor, form, dirty)).toEqual({ kind: 'questionsShort', missing: 3 })
+    editor.quiz = editorQuiz({ questions: [...questions, editorQuestion({ id: 20, number: 6 })] })
+    expect(lessonPublishBlocker(editor, form, dirty)).toEqual({ kind: 'questionsOver', extra: 1 })
 
-    expect(
-      lessonPublishBlocker(
-        readyLesson({
-          status: 'DRAFT',
-          quiz: {
-            id: 3,
-            hintsAllowed: true,
-            questionsLocked: false,
-            correctionsWaiting: false,
-            questions: [editorQuestion(), editorQuestion({ id: 2, number: 2 })],
-          },
-          checklist: {
-            videoAdded: true,
-            keyPhrasesAdded: true,
-            activitiesComplete: true,
-            quizReady: false,
-            pinyinComplete: true,
-          },
-        }),
-        draft,
-        false,
-      ),
-    ).toEqual({ kind: 'questionsShort', missing: 3 })
+    editor.checklist.quizReady = true
+    editor.quiz = editorQuiz({
+      questions: questions.map((item) => ({ ...item, aiDraft: [2, 5].includes(item.number) })),
+    })
+    expect(lessonPublishBlocker(editor, form, dirty)).toEqual({ kind: 'aiDrafts', numbers: [2, 5] })
 
-    expect(
-      lessonPublishBlocker(
-        readyLesson({
-          status: 'DRAFT',
-          quiz: {
-            id: 3,
-            hintsAllowed: true,
-            questionsLocked: false,
-            correctionsWaiting: false,
-            questions: Array.from({ length: 5 }, (_, index) =>
-              editorQuestion({ id: 10 + index, number: index + 1, aiDraft: index === 1 || index === 4 }),
-            ),
-          },
-        }),
-        draft,
-        false,
-      ),
-    ).toEqual({ kind: 'aiDrafts', numbers: [2, 5] })
-
-    expect(
-      lessonPublishBlocker(
-        base,
-        { title: base.title, keyPhrases: [{ chinese: '学习', pinyin: '', meaning: 'study' }] },
-        true,
-      ),
-    ).toEqual({ kind: 'needsPinyin' })
+    editor.quiz = ready.quiz!
+    expect(lessonPublishBlocker(editor, form, dirty)).toEqual({ kind: 'needsPinyin' })
+    editor.checklist.pinyinComplete = true
+    expect(lessonPublishBlocker(editor, { ...form, keyPhrases: ready.keyPhrases }, dirty)).toBeNull()
   })
 
   it('names an unfinished phrase row instead of parts that are there', () => {

@@ -73,9 +73,6 @@ public class ScheduledJobRunner {
                 marker.setSettingValue(page.nextCursor() == null ? day : day + "/" + page.nextCursor());
                 return page;
             });
-            if (batch == null) {
-                throw new IllegalStateException("Missing notification batch result");
-            }
             delivered += batch.delivered();
             if (batch.nextCursor() == null) {
                 return delivered;

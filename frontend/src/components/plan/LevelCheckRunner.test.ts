@@ -1,10 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { levelCheckApi } from '@/api/learn'
-import { checkChoice, deferred } from '@/test/helpers'
+import { apiStatusError, buttonElsewhere, checkChoice, deferred } from '@/test/helpers'
 import { checkDone, checkStep } from '@/test/planFixtures'
-import type { LevelCheckStep } from '@/types/learn'
+import type { LevelCheckSkill, LevelCheckStep } from '@/types/learn'
 
 const api = vi.hoisted(() => ({ next: vi.fn<typeof levelCheckApi.next>() }))
 
@@ -12,24 +12,19 @@ vi.mock('@/api/learn', () => ({ levelCheckApi: { next: api.next } }))
 
 import LevelCheckRunner from './LevelCheckRunner.vue'
 
-type Skill = NonNullable<LevelCheckStep['next']>['skill']
-
 /** The question `id` of the check, its right answer "Hello" among four. */
 function question(
   id: number,
   answeredCount: number,
   feedback: LevelCheckStep['feedback'] = null,
-  skill: Skill = 'VOCABULARY',
+  skill: LevelCheckSkill = 'VOCABULARY',
 ): LevelCheckStep {
   return checkStep({
     feedback,
     answeredCount,
     next: {
+      ...checkStep().next!,
       id,
-      prompt: 'What does this mean?',
-      hanzi: '你好',
-      pinyin: 'nǐ hǎo',
-      audioText: null,
       skill,
       options: [
         { id: id * 10 + 1, text: 'Thank you' },
@@ -59,18 +54,14 @@ function key(name: string): void {
 }
 
 describe('LevelCheckRunner', () => {
-  beforeEach(() => {
-    api.next.mockReset()
-  })
-
   it('retries an initial refusal without sending an answer', async () => {
     api.next.mockRejectedValueOnce({ response: { status: 400 } }).mockResolvedValueOnce(question(1, 0))
     const wrapper = await mountRunner()
     await wrapper.get('.state-panel button').trigger('click')
     await flushPromises()
     expect(api.next.mock.calls).toEqual([
-      ['BEGINNER_1', []],
-      ['BEGINNER_1', []],
+      ['BEGINNER_1', [], undefined],
+      ['BEGINNER_1', [], undefined],
     ])
     expect(wrapper.get('.page-eyebrow').text()).toContain('Question 1 of 8')
   })
@@ -96,38 +87,33 @@ describe('LevelCheckRunner', () => {
     expect(api.next.mock.lastCall?.[1]).toEqual([unheard, { questionId: 5, optionId: null }])
   })
 
-  it.each([2, 3, 8])(
-    'shows the answer with “No problem!” after “I don’t know yet” on question %i, then goes on',
-    async (number) => {
-      api.next
-        .mockResolvedValueOnce(question(number, number - 1))
-        .mockResolvedValueOnce(question(number + 1, number, SKIPPED))
-      const wrapper = await mountRunner()
+  it('shows the answer with “No problem!” after “I don’t know yet”, then goes on', async () => {
+    api.next.mockResolvedValueOnce(question(2, 1)).mockResolvedValueOnce(question(3, 2, SKIPPED))
+    const wrapper = await mountRunner()
 
-      expect(wrapper.get('.page-eyebrow').text()).toBe(`Question ${number} of 8 · Vocabulary · 词语`)
-      await wrapper.get('[data-testid="skip"]').trigger('click')
-      await flushPromises()
+    expect(wrapper.get('.page-eyebrow').text()).toBe('Question 2 of 8 · Vocabulary · 词语')
+    await wrapper.get('[data-testid="skip"]').trigger('click')
+    await flushPromises()
 
-      // The server got "I don't know yet" for this question and answered with the feedback first.
-      expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: number, optionId: null }], 'signed-step')
-      // The feedback stays on the same question.
-      expect(wrapper.get('.page-eyebrow').text()).toBe(`Question ${number} of 8 · Vocabulary · 词语`)
-      const bar = wrapper.get('[data-testid="check-bar"]')
-      expect(bar.text()).toContain('No problem!')
-      // Neutral: "I don't know yet" is not a mistake, so the band has no red and no cross.
-      expect(bar.classes()).toContain('is-done')
-      expect(bar.classes()).not.toContain('is-wrong')
-      expect(bar.text()).toContain('你好 (nǐ hǎo) means “Hello”.')
-      // The right option is marked in place; nothing was picked, so nothing is marked wrong.
-      expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-correct')
-      expect(wrapper.findAll('.learn-option.is-wrong')).toHaveLength(0)
+    // The server got "I don't know yet" for this question and answered with the feedback first.
+    expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 2, optionId: null }], 'signed-step')
+    // The feedback stays on the same question.
+    expect(wrapper.get('.page-eyebrow').text()).toBe('Question 2 of 8 · Vocabulary · 词语')
+    const bar = wrapper.get('[data-testid="check-bar"]')
+    expect(bar.text()).toContain('No problem!')
+    // Neutral: "I don't know yet" is not a mistake, so the band has no red and no cross.
+    expect(bar.classes()).toContain('is-done')
+    expect(bar.classes()).not.toContain('is-wrong')
+    expect(bar.text()).toContain('你好 (nǐ hǎo) means “Hello”.')
+    // The right option is marked in place; nothing was picked, so nothing is marked wrong.
+    expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-correct')
+    expect(wrapper.findAll('.learn-option.is-wrong')).toHaveLength(0)
 
-      await wrapper.get('[data-testid="continue"]').trigger('click')
-      await flushPromises()
-      expect(wrapper.find('[data-testid="continue"]').exists()).toBe(false)
-      expect(wrapper.emitted('progress')?.at(-1)).toEqual([number, 8])
-    },
-  )
+    await wrapper.get('[data-testid="continue"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="continue"]').exists()).toBe(false)
+    expect(wrapper.emitted('progress')?.at(-1)).toEqual([{ answered: 2, max: 8 }])
+  })
 
   it('marks a wrong pick with “Almost!” beside the right answer', async () => {
     api.next.mockResolvedValueOnce(question(1, 0)).mockResolvedValueOnce(question(2, 1, WRONG))
@@ -207,14 +193,14 @@ describe('LevelCheckRunner', () => {
     expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 1, optionId: 12 }], 'signed-step')
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Nice!')
 
-    // The answers count only once they are in: a key after the check picks nothing.
+    // The answer is checked: another number key picks nothing.
     key('3')
     await flushPromises()
     expect(wrapper.get('[data-testid="option-2"]').attributes('aria-pressed')).toBe('false')
     key('Enter')
     await flushPromises()
     expect(wrapper.find('[data-testid="continue"]').exists()).toBe(false)
-    expect(wrapper.emitted('progress')?.at(-1)).toEqual([1, 8])
+    expect(wrapper.emitted('progress')?.at(-1)).toEqual([{ answered: 1, max: 8 }])
     expect(wrapper.get('[data-testid="check-bar"]').text()).toContain('Press 1–4 to choose')
   })
 
@@ -260,41 +246,36 @@ describe('LevelCheckRunner', () => {
     ])
   })
 
-  it('forwards the server-signed runToken across steps and into finished', async () => {
+  it('sends each answer with the signature of its own step', async () => {
     api.next
-      .mockResolvedValueOnce({ ...question(1, 0), runToken: 'v1.step0.sig' })
-      .mockResolvedValueOnce(checkDone({ runToken: 'v1.done.sig' }))
+      .mockResolvedValueOnce({ ...question(1, 0), runToken: 'first-step' })
+      .mockResolvedValueOnce({ ...question(2, 1, WRONG), runToken: 'second-step' })
+      .mockResolvedValueOnce(checkDone())
     const wrapper = await mountRunner()
 
-    await checkChoice(wrapper, 1)
-    expect(api.next).toHaveBeenLastCalledWith('BEGINNER_1', [{ questionId: 1, optionId: 12 }], 'v1.step0.sig')
+    await checkChoice(wrapper, 2)
     await wrapper.get('[data-testid="continue"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.emitted('finished')?.[0]?.[2]).toBe('v1.done.sig')
+    await checkChoice(wrapper, 1)
+    expect(api.next.mock.calls.map(([, , runToken]) => runToken)).toEqual([undefined, 'first-step', 'second-step'])
   })
 
   it('keeps the learner’s new focus when an expired check offers a restart', async () => {
     const response = deferred<LevelCheckStep>()
     api.next.mockResolvedValueOnce(question(1, 0)).mockReturnValueOnce(response.promise)
     const wrapper = await mountRunner()
-    const leave = document.body.appendChild(document.createElement('button'))
-    try {
-      await checkChoice(wrapper, 1)
-      leave.focus()
-      response.reject({ isAxiosError: true, response: { status: 400, data: { message: 'Run expired.' } } })
-      await flushPromises()
-      expect(wrapper.find('.callout.is-danger button').exists()).toBe(true)
-      expect(document.activeElement).toBe(leave)
-    } finally {
-      leave.remove()
-    }
+    const leave = buttonElsewhere()
+    await checkChoice(wrapper, 1)
+    leave.focus()
+    response.reject(apiStatusError(400, 'Run expired.'))
+    await flushPromises()
+    expect(wrapper.find('.callout.is-danger button').exists()).toBe(true)
+    expect(document.activeElement).toBe(leave)
   })
 
   it('focuses the first question heading on mount and restores focus after a 400 restart', async () => {
     api.next
       .mockResolvedValueOnce(question(1, 0))
-      .mockRejectedValueOnce({ isAxiosError: true, response: { status: 400, data: { message: 'Run expired.' } } })
+      .mockRejectedValueOnce(apiStatusError(400, 'Run expired.'))
       .mockResolvedValueOnce(question(2, 0))
     const wrapper = await mountRunner()
 

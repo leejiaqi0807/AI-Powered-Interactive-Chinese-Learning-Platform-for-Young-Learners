@@ -1,10 +1,11 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { aiHelperApi } from '@/api/ai'
 import { setAccessToken } from '@/api/http'
 import { acceptReport, apiStatusError, buttonNamed, deferred, pageOf } from '@/test/helpers'
-import type { AiChatResponse } from '@/types/ai'
+import type { AiChatResponse, AiChatTurn } from '@/types/ai'
+import type { PageResponse } from '@/types/api'
 
 const api = vi.hoisted(() => ({
   chatStream: vi.fn<typeof aiHelperApi.chatStream>(),
@@ -34,14 +35,19 @@ async function askQuestion(wrapper: ReturnType<typeof mountAsk>, text: string) {
   await flushPromises()
 }
 
-function mockStream({ abortable = false } = {}) {
+function answered(aiResponse: string, ids: Partial<AiChatResponse> = {}): AiChatResponse {
+  return { sessionId: 9, chatMessageId: 55, aiResponse, status: 'SUCCESS', ...ids }
+}
+
+/** One answer streamed by hand; aborting it rejects the request, as in the browser. */
+function mockStream() {
   const reply = deferred<AiChatResponse>()
   let signal: AbortSignal | undefined
   let onDelta: ((chunk: string) => void) | undefined
   api.chatStream.mockImplementationOnce((_payload, handlers) => {
     signal = handlers?.signal
     onDelta = handlers?.onDelta
-    if (abortable) signal?.addEventListener('abort', () => reply.reject(new DOMException('Aborted', 'AbortError')))
+    signal?.addEventListener('abort', () => reply.reject(new DOMException('Aborted', 'AbortError')))
     return reply.promise
   })
   return {
@@ -71,10 +77,6 @@ async function openHistory(wrapper: ReturnType<typeof mountAsk>) {
 }
 
 describe('AiAskTab (Ask SparkBot)', () => {
-  beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-  })
-
   it('puts a quick start before the sentence already typed, and swaps one quick start for another', async () => {
     const wrapper = mountAsk()
     const box = () => wrapper.get('textarea').element.value
@@ -85,22 +87,18 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(box()).toBe('Explain this grammar: 我昨天去了学校')
   })
 
-  afterEach(() => {
-    setAccessToken(null)
-  })
-
   it('ignores pasted controls but keeps line breaks and tabs in the question', async () => {
     const wrapper = mountAsk()
     await askQuestion(wrapper, ' \u200b\n\u2060')
     expect(api.chatStream).not.toHaveBeenCalled()
     expect(wrapper.get<HTMLButtonElement>('.ai-ask-bar button').element.disabled).toBe(true)
 
-    api.chatStream.mockResolvedValue({ aiResponse: 'Yes', status: 'SUCCESS' })
+    api.chatStream.mockResolvedValue(answered('Yes'))
     await askQuestion(wrapper, ' 你\u200b好\nHi\tthere! ')
     expect(api.chatStream.mock.lastCall?.[0].message).toBe('你好\nHi\tthere!')
   })
 
-  it('masks personal details before the linked question is shortened', async () => {
+  it('fills the question box from a link, masking personal details before the question is shortened', async () => {
     const prefix = '你'.repeat(1992) + ' '
     const wrapper = mountAsk(prefix + 'person@example.org')
     const input = wrapper.get<HTMLTextAreaElement>('textarea')
@@ -109,14 +107,8 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(input.element.value).toBe(prefix + '[PHONE]')
   })
 
-  it('fills the question box from a link', () => {
-    const wrapper = mountAsk('What does 加油 mean?')
-
-    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('What does 加油 mean?')
-  })
-
   it('keeps the reading position during streaming until the learner returns to the latest message', async () => {
-    const stream = mockStream({ abortable: true })
+    const stream = mockStream()
     const wrapper = mountAsk()
     const log = wrapper.get<HTMLElement>('[role="log"]')
     Object.defineProperties(log.element, { scrollHeight: { value: 900 }, clientHeight: { value: 300 } })
@@ -131,12 +123,10 @@ describe('AiAskTab (Ask SparkBot)', () => {
     await latest.trigger('click')
     expect(log.element.scrollTop).toBe(900)
     expect(wrapper.find('.section-header .btn-link').exists()).toBe(false)
-    await wrapper.get('[data-testid="ai-ask-stop"]').trigger('click')
-    await flushPromises()
   })
 
   it.each([true, false])('keeps an unsent draft when trying a sample question (success=%s)', async (success) => {
-    if (success) api.chatStream.mockResolvedValue({ aiResponse: 'Sample answer', status: 'SUCCESS' })
+    if (success) api.chatStream.mockResolvedValue(answered('Sample answer'))
     else api.chatStream.mockRejectedValue(new Error('offline'))
     const wrapper = mountAsk()
     const field = wrapper.get<HTMLTextAreaElement>('textarea')
@@ -151,7 +141,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('does not start a request when the tab closes before its first render finishes', async () => {
-    api.chatStream.mockResolvedValue({ aiResponse: 'Answer', status: 'SUCCESS' })
+    api.chatStream.mockResolvedValue(answered('Answer'))
     const wrapper = mountAsk('Hello')
 
     wrapper.get('form.ai-ask-bar').element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
@@ -162,7 +152,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('aborts a request already streaming when the tab closes', async () => {
-    const stream = mockStream({ abortable: true })
+    const stream = mockStream()
     const wrapper = mountAsk()
     await askQuestion(wrapper, 'Hello')
     expect(stream.signal()?.aborted).toBe(false)
@@ -175,12 +165,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
 
   it('streams the answer, labels it as AI and keeps the chat session for follow-up questions', async () => {
     const firstReply = mockStream()
-    api.chatStream.mockResolvedValueOnce({
-      sessionId: 9,
-      chatMessageId: 56,
-      aiResponse: 'You can say 不客气 (bù kèqi).',
-      status: 'SUCCESS',
-    })
+    api.chatStream.mockResolvedValueOnce(answered('You can say 不客气 (bù kèqi).', { chatMessageId: 56 }))
     const wrapper = mountAsk()
 
     await askQuestion(wrapper, 'How do I say thank you?')
@@ -191,12 +176,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(wrapper.find('[data-testid="ai-result-label"]').exists()).toBe(false)
 
     firstReply.emitDelta('means thank you.')
-    firstReply.resolve({
-      sessionId: 9,
-      chatMessageId: 55,
-      aiResponse: '谢谢 (xièxie) means thank you.',
-      status: 'SUCCESS',
-    })
+    firstReply.resolve(answered('谢谢 (xièxie) means thank you.'))
     await flushPromises()
     await askQuestion(wrapper, 'And a reply?')
 
@@ -212,7 +192,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('reports an answer by its chat message, so the server attaches the question and answer', async () => {
-    api.chatStream.mockResolvedValue({ sessionId: 9, chatMessageId: 55, aiResponse: 'Answer', status: 'SUCCESS' })
+    api.chatStream.mockResolvedValue(answered('Answer'))
     api.report.mockImplementation(acceptReport)
     const wrapper = mountAsk()
     await askQuestion(wrapper, 'Is 我很好 correct?')
@@ -256,8 +236,8 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(wrapper.find('[data-testid="ai-result-label"]').exists()).toBe(false)
   })
 
-  it('ignores Enter during IME composition (including WebKit keyCode 229) and lets the learner stop a stream cleanly', async () => {
-    const stream = mockStream({ abortable: true })
+  it('sends on Enter, but not on the Enter that confirms Pinyin in an input method', async () => {
+    api.chatStream.mockResolvedValue(answered('Hello'))
     const wrapper = mountAsk()
     const textarea = wrapper.get('textarea')
     await textarea.setValue('nihao')
@@ -269,7 +249,12 @@ describe('AiAskTab (Ask SparkBot)', () => {
     await textarea.trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(api.chatStream).toHaveBeenCalledTimes(1)
+  })
 
+  it('keeps the part of the answer that has arrived when the learner stops it', async () => {
+    const stream = mockStream()
+    const wrapper = mountAsk()
+    await askQuestion(wrapper, 'What does 你好 mean?')
     stream.emitDelta('你好 means hello')
     await flushPromises()
     await wrapper.get('[data-testid="ai-ask-stop"]').trigger('click')
@@ -286,7 +271,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
     const wrapper = mountAsk('Hello')
 
     wrapper.get('form.ai-ask-bar').element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
-    setAccessToken('different-session-token')
+    setAccessToken(null)
     await flushPromises()
 
     expect(api.chatStream).not.toHaveBeenCalled()
@@ -299,9 +284,9 @@ describe('AiAskTab (Ask SparkBot)', () => {
     const wrapper = mountAsk()
     await askQuestion(wrapper, 'Private prompt')
     pending.emitDelta('Partial')
-    setAccessToken('new-account')
+    setAccessToken(null)
     pending.emitDelta('Late text')
-    pending.resolve({ status: 'SUCCESS', aiResponse: 'Old answer' })
+    pending.resolve(answered('Old answer'))
     await flushPromises()
 
     expect(wrapper.findAll('.ai-message')).toHaveLength(0)
@@ -335,7 +320,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('removes an empty bubble and restores the prompt when stopped before any delta arrives', async () => {
-    const stream = mockStream({ abortable: true })
+    const stream = mockStream()
     const wrapper = mountAsk()
 
     await askQuestion(wrapper, 'Explain 了')
@@ -349,10 +334,11 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('loads history only on request and lets a learner retry, page and report with AI offline', async () => {
+    const nextPage = deferred<PageResponse<AiChatTurn>>()
     api.chatHistory
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(pageOf([saved(29)], 0, 2, 1))
-      .mockResolvedValueOnce(pageOf([saved(6)], 1, 2, 1))
+      .mockReturnValueOnce(nextPage.promise)
     api.report.mockImplementation(acceptReport)
     const wrapper = mountAsk('Unsent question')
     await wrapper.setProps({ blocked: 'limit' })
@@ -365,6 +351,10 @@ describe('AiAskTab (Ask SparkBot)', () => {
     expect(api.chatHistory.mock.calls).toEqual([[0], [0]])
     expect(history().text()).toContain('Why 了?')
     await history().get('.pagination button:last-child').trigger('click')
+    // The page on screen stays, with its pager, until the next one is there.
+    expect(history().find('summary').exists()).toBe(true)
+    expect(history().find('.pagination').exists()).toBe(true)
+    nextPage.resolve(pageOf([saved(6)], 1, 2, 1))
     await flushPromises()
     expect(api.chatHistory.mock.calls).toEqual([[0], [0], [1]])
     expect(history().find('[data-testid="clear-chats"]').exists()).toBe(false)
@@ -392,7 +382,7 @@ describe('AiAskTab (Ask SparkBot)', () => {
   })
 
   it('requires a new confirmation after a concurrent answer and clears the current session but keeps a draft', async () => {
-    api.chatStream.mockResolvedValue({ sessionId: 9, chatMessageId: 55, aiResponse: 'First answer', status: 'SUCCESS' })
+    api.chatStream.mockResolvedValue(answered('First answer'))
     api.chatHistory.mockResolvedValueOnce(pageOf([saved(55)])).mockResolvedValueOnce(pageOf([saved(65)]))
     api.clearChats.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce(undefined)
     const wrapper = mountAsk()
@@ -426,9 +416,9 @@ describe('AiAskTab (Ask SparkBot)', () => {
     ['in the open stream', undefined],
   ])('recovers a question for explicit retry when another tab erased the conversation %s', async (_case, status) => {
     api.chatStream
-      .mockResolvedValueOnce({ sessionId: 9, chatMessageId: 55, aiResponse: 'First answer', status: 'SUCCESS' })
+      .mockResolvedValueOnce(answered('First answer'))
       .mockRejectedValueOnce(apiStatusError(status, 'AI chat session was not found.'))
-      .mockResolvedValueOnce({ sessionId: 10, chatMessageId: 62, aiResponse: 'Fresh answer', status: 'SUCCESS' })
+      .mockResolvedValueOnce(answered('Fresh answer', { sessionId: 10, chatMessageId: 62 }))
     const wrapper = mountAsk()
     await askQuestion(wrapper, 'First question')
     await askQuestion(wrapper, 'Follow-up')
@@ -442,8 +432,8 @@ describe('AiAskTab (Ask SparkBot)', () => {
 
   it('clears exchanges and starts a fresh session after clicking New chat', async () => {
     api.chatStream
-      .mockResolvedValueOnce({ sessionId: 9, chatMessageId: 55, aiResponse: 'First answer', status: 'SUCCESS' })
-      .mockResolvedValueOnce({ sessionId: 10, chatMessageId: 56, aiResponse: 'Fresh answer', status: 'SUCCESS' })
+      .mockResolvedValueOnce(answered('First answer'))
+      .mockResolvedValueOnce(answered('Fresh answer', { sessionId: 10, chatMessageId: 56 }))
     const wrapper = mountAsk()
 
     await askQuestion(wrapper, 'First question')

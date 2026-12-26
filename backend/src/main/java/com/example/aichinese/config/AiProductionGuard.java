@@ -39,7 +39,7 @@ public final class AiProductionGuard {
             }
         } else {
             HttpUrlValidation.requirePublicHttpsUrl(baseUrl, "AI_API_BASE_URL", PROD_CONTEXT);
-            // The provider clients refuse any other URL, which would leave the server default unusable.
+            // AiAvailabilityService offers no feature with any other URL, which would leave the server default unusable.
             if (aiProperties.normalizedApiBaseUrl() == null) {
                 throw new IllegalStateException(
                         requiredMessage("AI_API_BASE_URL", "must not contain a query or fragment"));

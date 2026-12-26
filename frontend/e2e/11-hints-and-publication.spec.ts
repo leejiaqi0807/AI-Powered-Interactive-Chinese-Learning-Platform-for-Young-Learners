@@ -11,10 +11,7 @@ import {
   test,
 } from './support'
 
-test('on-request hints reach lesson, practice, revision, class matching and quiz players', async ({
-  page,
-  expectedConsoleErrors,
-}) => {
+test('on-request hints reach lesson, practice, revision, class matching and quiz players', async ({ page }) => {
   await signIn(page, E2E_ACCOUNTS.student, '/student/account')
   const mode = page.getByTestId('hint-mode-on-request')
   await mode.click()
@@ -22,7 +19,7 @@ test('on-request hints reach lesson, practice, revision, class matching and quiz
   async function requestHint(path: string, inClass = false) {
     await page.goto('/student/' + path)
     const ask = page.getByTestId(inClass ? 'class-hint-show' : 'hint-show')
-    await expect(ask, path).toBeVisible({ timeout: 4500 })
+    await expect(ask, path).toBeVisible()
     await ask.click()
     await expect(page.getByTestId(inClass ? 'class-hint' : 'hint-card'), path).toBeVisible()
   }
@@ -41,6 +38,17 @@ test('on-request hints reach lesson, practice, revision, class matching and quiz
   await expect(report).toBeHidden()
   await expect(page.getByTestId('hint-report')).toBeDisabled()
   await requestHint('quiz/1', true)
+  await page.getByRole('button', { name: 'Leave the quiz' }).click()
+  await page.getByRole('button', { name: 'Discard attempt', exact: true }).click()
+  await expect(page).toHaveURL(/\/classes\/1\/lessons\/1$/)
+})
+
+test('a discarded quiz links to its lesson when the lesson page could not be downloaded', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  await signIn(page, E2E_ACCOUNTS.student, '/student/quiz/1')
+  await expect(page.getByTestId('quiz-position')).toBeVisible()
   // The delete succeeds but the lesson cannot be downloaded. Some browsers fetch a failed module a second time.
   expectedConsoleErrors.push(CONNECTION_RESET)
   const lessonDownload = '**/assets/StudentClassLessonPage-*.js'

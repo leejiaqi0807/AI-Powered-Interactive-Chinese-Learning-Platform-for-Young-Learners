@@ -69,7 +69,6 @@ class LearnAnswersTests {
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, alternative, reference)).isTrue();
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.LISTEN_BUILD, alternative, reference)).isFalse();
         assertThat(LearnAnswers.isCorrect(LearnQuestionType.LISTEN_BUILD, reference, alternative)).isFalse();
-        assertThat(LearnAnswers.isCorrect(LearnQuestionType.TRANSLATE_BUILD, reference, "我 很 昨天 忙")).isFalse();
     }
 
     /** The time or the pronoun is part of something longer here, so moving it alone makes another sentence or none. */
@@ -80,6 +79,7 @@ class LearnAnswersTests {
             "我 九 点 到 十 点 上课, 九 点 我 到 十 点 上课", "我 三 点 半 下课, 三 点 我 半 下课", "我 三 点 十五 下课, 三 点 我 十五 下课",
             "我 8 点 30 起床, 8 点 我 30 起床", "我 周一 三 五 上课, 周一 我 三 五 上课", "他 一点 都 不 忙, 一点 他 都 不 忙",
             "你 几 点 起床, 几 点 你 起床", "大家 早上 好, 早上 大家 好", "我 今天 两 点 来, 两 点 我 今天 来", "我 明天 去 学校, 我 去 明天 学校",
+            "我 昨天 很 忙, 我 很 昨天 忙",
             "我 周五 前 交 作业, 周五 我 前 交 作业", "我们 周六 周日 都 休息, 周六 我们 周日 都 休息", "大家 周末 愉快, 周末 大家 愉快",
             "今天 我 和 妹妹 很 忙, 我 今天 和 妹妹 很 忙", "今天 我们 这儿 很 热, 我们 今天 这儿 很 热",
             "我 一点 一点 地 学 中文, 一点 一点 我 地 学 中文",

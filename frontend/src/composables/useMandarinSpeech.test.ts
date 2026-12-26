@@ -124,7 +124,7 @@ describe('useMandarinSpeech', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
 
     expect(speech.canListen).toBe(true)
-    expect(speech.listen()).toBe(true)
+    speech.listen()
     const recognition = FakeRecognition.started()
     expect(recognition.lang).toBe('zh-CN')
     expect(speech.listening.value).toBe(true)
@@ -147,13 +147,13 @@ describe('useMandarinSpeech', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
 
     const finished = vi.fn()
-    expect(speech.listen(finished)).toBe(true)
+    speech.listen(finished)
     const recognition = FakeRecognition.started()
     recognition.onerror?.({ error: 'not-allowed' })
     expect(finished).toHaveBeenCalledExactlyOnceWith('denied')
     expect(speech.listening.value).toBe(false)
 
-    expect(speech.listen()).toBe(true)
+    speech.listen()
     expect(FakeRecognition.last).not.toBe(recognition)
     FakeRecognition.started().hear('你好')
     speech.cancelListening()
@@ -183,7 +183,8 @@ describe('useMandarinSpeech', () => {
     const { result: speech } = withSetup(useMandarinSpeech)
 
     expect(speech.canListen).toBe(false)
-    expect(speech.listen()).toBe(false)
+    speech.listen()
+    expect(speech.listening.value).toBe(false)
   })
 
   it('keeps unchanged interim results when a later result changes or disappears', () => {
@@ -238,7 +239,7 @@ describe('useMandarinSpeech', () => {
     )
     const { result: speech } = withSetup(useMandarinSpeech)
     const finished = vi.fn()
-    expect(speech.listen(finished)).toBe(false)
+    speech.listen(finished)
     expect(finished).toHaveBeenCalledExactlyOnceWith('failed')
     expect(speech.listening.value).toBe(false)
   })

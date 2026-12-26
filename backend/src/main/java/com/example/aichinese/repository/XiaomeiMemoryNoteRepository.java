@@ -24,10 +24,10 @@ public interface XiaomeiMemoryNoteRepository extends JpaRepository<XiaomeiMemory
             delete from XiaomeiMemoryNote n
             where n.studentUser.id = :studentUserId and n.planReason is null and n.forgottenAt < :cutoff
             """)
-    int deleteChatNotesForgottenBefore(@Param("studentUserId") Long studentUserId, @Param("cutoff") LocalDateTime cutoff);
+    void deleteChatNotesForgottenBefore(@Param("studentUserId") Long studentUserId, @Param("cutoff") LocalDateTime cutoff);
 
     /** Account deletion: everything Xiaomei remembers about the learner goes. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from XiaomeiMemoryNote n where n.studentUser.id = :userId")
-    int deleteByStudentUserId(@Param("userId") Long userId);
+    void deleteByStudentUserId(@Param("userId") Long userId);
 }

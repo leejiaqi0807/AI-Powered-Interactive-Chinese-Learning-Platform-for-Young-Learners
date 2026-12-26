@@ -27,12 +27,12 @@ import com.example.aichinese.dto.auth.SessionResponse;
 import com.example.aichinese.dto.auth.UpdateProfileRequest;
 import com.example.aichinese.security.ClientIpResolver;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.account.AccountEmailService;
 import com.example.aichinese.service.account.AccountService;
-import com.example.aichinese.service.navigation.NavCountService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.account.EmailConfirmationService;
+import com.example.aichinese.service.navigation.NavCountService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;

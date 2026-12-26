@@ -1,9 +1,10 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { adminLearningApi } from '@/api/learn'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import type { LevelCheckQuestionDetail } from '@/types/learn'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
@@ -45,39 +46,43 @@ async function mountDrawer(questionId: number | null = 1) {
   return wrapper
 }
 
+const promptText = (wrapper: VueWrapper) =>
+  wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]').element.value
+
+async function savePrompt(wrapper: VueWrapper, prompt: string): Promise<void> {
+  await wrapper.get('[data-testid="question-prompt"]').setValue(prompt)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+
 beforeEach(() => {
-  api.question.mockReset().mockResolvedValue(question)
-  api.saveQuestion.mockReset().mockResolvedValue(question)
+  api.question.mockResolvedValue(question)
+  api.saveQuestion.mockResolvedValue(question)
 })
 
 describe('LevelCheckQuestionDrawer', () => {
-  it('treats only changing the right answer as an edit and recognises a restored answer', async () => {
+  it('counts another right answer alone as an edit, and the old one ticked again as none', async () => {
     const wrapper = await mountDrawer()
     const options = wrapper.findAll('input[type="radio"]')
-    await options[0]!.setValue()
+    await itemAt(options, 0).setValue()
     await buttonNamed(wrapper, 'Cancel').trigger('click')
     expect(wrapper.emitted('close')).toBeUndefined()
     await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
-    await options[1]!.setValue()
+    await itemAt(options, 1).setValue()
     await buttonNamed(wrapper, 'Cancel').trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
     expect(api.saveQuestion).not.toHaveBeenCalled()
   })
 
-  it('goes on after its own save whose answer was lost, and tells of a new question without an answer', async () => {
-    api.question
-      .mockResolvedValueOnce(question)
-      .mockResolvedValueOnce({ ...question, prompt: 'First?', revision: 'own' })
+  it('goes on after its own save whose answer was lost', async () => {
+    const wrapper = await mountDrawer()
+    api.question.mockResolvedValueOnce({ ...question, prompt: 'First?', revision: 'own' })
     api.saveQuestion
       .mockRejectedValueOnce({ request: {} })
       .mockRejectedValueOnce({ response: { status: 409 } })
       .mockResolvedValueOnce({ ...question, prompt: 'First? Or second?' })
-    const wrapper = await mountDrawer()
-    for (const prompt of ['First?', 'First? Or second?']) {
-      await wrapper.get('[data-testid="question-prompt"]').setValue(prompt)
-      await wrapper.get('form').trigger('submit')
-      await flushPromises()
-    }
+    await savePrompt(wrapper, 'First?')
+    await savePrompt(wrapper, 'First? Or second?')
     expect(
       api.saveQuestion.mock.calls.map(([, payload, options]) => [payload.prompt, options?.expectedRevision]),
     ).toEqual([
@@ -86,28 +91,23 @@ describe('LevelCheckQuestionDrawer', () => {
       ['First? Or second?', 'own'],
     ])
     expect(wrapper.emitted('saved')).toHaveLength(1)
+  })
 
-    api.saveQuestion.mockReset().mockRejectedValue({ request: {} })
-    const created = await mountDrawer(null)
-    await created.get('[data-testid="question-prompt"]').setValue('New?')
-    for (const [index, input] of created.findAll('input[aria-label^="Answer"]').entries())
+  it.each([
+    ['a new question', null],
+    ['an edited question', 1],
+  ])('tells the page on closing that %s may be stored after the answer to its save was lost', async (_, questionId) => {
+    api.saveQuestion.mockRejectedValue({ request: {} })
+    const wrapper = await mountDrawer(questionId)
+    for (const [index, input] of wrapper.findAll('input[aria-label^="Answer"]').entries()) {
       await input.setValue('A' + index)
-    await created.get('form').trigger('submit')
-    await flushPromises()
+    }
+    await savePrompt(wrapper, 'Which one?')
     expect(api.saveQuestion).toHaveBeenCalledOnce()
-    await buttonNamed(created, 'Cancel').trigger('click')
-    await created.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-    expect(created.emitted('close')).toEqual([[true]])
 
-    // An edit without an answer as well: the list behind the drawer may be out of date.
-    api.question.mockReset().mockResolvedValue(question)
-    const edited = await mountDrawer()
-    await edited.get('[data-testid="question-prompt"]').setValue('Third?')
-    await edited.get('form').trigger('submit')
-    await flushPromises()
-    await buttonNamed(edited, 'Cancel').trigger('click')
-    await edited.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
-    expect(edited.emitted('close')).toEqual([[true]])
+    await buttonNamed(wrapper, 'Cancel').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    expect(wrapper.emitted('close')).toEqual([[true]])
   })
 
   it('keeps a conflict when a stored answer has different internal spacing', async () => {
@@ -116,14 +116,12 @@ describe('LevelCheckQuestionDrawer', () => {
     api.question.mockResolvedValueOnce({
       ...question,
       revision: 'other',
-      options: [{ ...question.options[0]!, text: 'See  you' }, ...question.options.slice(1)],
+      options: [{ text: 'See  you', correct: false, explanation: null }, ...question.options.slice(1)],
     })
     await wrapper.get('[data-testid="answer-0"]').setValue('See you')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    await wrapper.get('[data-testid="question-prompt"]').setValue('Hello?')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
+    await savePrompt(wrapper, 'Hello?')
     expect(api.saveQuestion).toHaveBeenCalledTimes(2)
     expect(wrapper.emitted('saved')).toBeUndefined()
   })
@@ -135,17 +133,12 @@ describe('LevelCheckQuestionDrawer', () => {
       .mockResolvedValueOnce({ ...question, prompt: 'Other?', revision: 'other' })
       .mockResolvedValueOnce({ ...question, prompt: 'Reopened?', revision: 'reopened' })
       .mockResolvedValueOnce({ ...question, prompt: 'First?', revision: 'other-again' })
-    async function submit(prompt: string) {
-      await wrapper.get('[data-testid="question-prompt"]').setValue(prompt)
-      await wrapper.get('form').trigger('submit')
-      await flushPromises()
-    }
-    await submit('First?')
-    await submit('Second?')
-    await wrapper.get('.overlay-footer button').trigger('click')
+    await savePrompt(wrapper, 'First?')
+    await savePrompt(wrapper, 'Second?')
+    await buttonNamed(wrapper, 'Discard my edits and reopen question').trigger('click')
     await flushPromises()
-    expect(wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]').element.value).toBe('Reopened?')
-    await submit('Third?')
+    expect(promptText(wrapper)).toBe('Reopened?')
+    await savePrompt(wrapper, 'Third?')
     expect(api.saveQuestion).toHaveBeenCalledTimes(3)
     expect(api.question).toHaveBeenCalledTimes(3)
   })
@@ -153,7 +146,7 @@ describe('LevelCheckQuestionDrawer', () => {
   it('loads an existing question when it mounts', async () => {
     const wrapper = await mountDrawer()
     expect(api.question).toHaveBeenCalledWith(1)
-    expect(wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]').element.value).toBe(question.prompt)
+    expect(promptText(wrapper)).toBe(question.prompt)
   })
 
   it('offers Try again instead of an empty form and a Save that does nothing when the question cannot be opened', async () => {
@@ -168,7 +161,7 @@ describe('LevelCheckQuestionDrawer', () => {
     await flushPromises()
     expect(api.question).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]').element.value).toBe(question.prompt)
+    expect(promptText(wrapper)).toBe(question.prompt)
     expect(wrapper.get('[data-testid="question-save"]').attributes('disabled')).toBeUndefined()
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).toHaveBeenCalledOnce()
@@ -222,17 +215,14 @@ describe('LevelCheckQuestionDrawer', () => {
 
   it('keeps the editor draft visible when another editor has changed the question', async () => {
     const message = 'This question changed. Reopen it before saving your edits.'
-    api.saveQuestion.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+    api.saveQuestion.mockRejectedValueOnce(apiStatusError(409, message))
     const wrapper = await mountDrawer()
-    const prompt = wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]')
-    await prompt.setValue('My unsaved wording')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
+    await savePrompt(wrapper, 'My unsaved wording')
     expect(wrapper.get('[role="alert"]').text()).toBe(message)
     i18n.global.locale.value = 'ms'
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe(localizeServerMessage(message, 'ms'))
-    expect(prompt.element.value).toBe('My unsaved wording')
+    expect(promptText(wrapper)).toBe('My unsaved wording')
     expect(wrapper.emitted('saved')).toBeUndefined()
     expect(api.saveQuestion).toHaveBeenCalledWith(
       question.id,
@@ -244,10 +234,7 @@ describe('LevelCheckQuestionDrawer', () => {
   it('blocks stale writes and keeps the draft until the saved question can be reopened', async () => {
     api.saveQuestion.mockRejectedValueOnce({ response: { status: 409 } })
     const wrapper = await mountDrawer()
-    const prompt = () => wrapper.get<HTMLInputElement>('[data-testid="question-prompt"]')
-    await prompt().setValue('My edit')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
+    await savePrompt(wrapper, 'My edit')
     expect(wrapper.get('[data-testid="question-save"]').attributes('disabled')).toBeDefined()
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).toHaveBeenCalledOnce()
@@ -259,11 +246,11 @@ describe('LevelCheckQuestionDrawer', () => {
     const reopen = () => buttonNamed(wrapper, 'Discard my edits and reopen question').trigger('click')
     await reopen()
     await flushPromises()
-    expect(prompt().element.value).toBe('My edit')
+    expect(promptText(wrapper)).toBe('My edit')
     expect(wrapper.get('[role="alert"]').text()).toContain('could not be opened')
     await reopen()
     await flushPromises()
-    expect(prompt().element.value).toBe('Saved edit')
+    expect(promptText(wrapper)).toBe('Saved edit')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).toHaveBeenLastCalledWith(1, expect.anything(), { expectedRevision: 'second-read' })
@@ -278,7 +265,7 @@ describe('LevelCheckQuestionDrawer', () => {
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe('请只勾选一个正确答案。')
-    await wrapper.findAll('input[type="radio"]')[0]!.setValue()
+    await wrapper.get('input[type="radio"]').setValue()
     await wrapper.get('form').trigger('submit')
     expect(api.saveQuestion).toHaveBeenCalledOnce()
   })
@@ -346,17 +333,14 @@ describe('LevelCheckQuestionDrawer', () => {
     expect(api.saveQuestion).toHaveBeenCalledOnce()
   })
 
-  it('words its own checks as the server words the same rules, in every language', async () => {
-    api.question.mockResolvedValue({ ...question, skill: 'LISTENING', status: 'PUBLISHED' })
+  it.each(['ms', 'zh-CN'] as const)('words its own check in %s as the same rule of the server', async (locale) => {
     const english = 'Every listening question needs the Chinese that is read aloud.'
-    for (const locale of ['en', 'ms', 'zh-CN'] as const) {
-      i18n.global.locale.value = locale
-      const wrapper = await mountDrawer()
-      await wrapper.get('form').trigger('submit')
-      const expected = localizeServerMessage(english, locale)
-      if (locale !== 'en') expect(expected, locale).not.toBe(english)
-      expect(wrapper.get('[role="alert"]').text(), locale).toBe(expected)
-      wrapper.unmount()
-    }
+    const translated = localizeServerMessage(english, locale)
+    expect(translated).not.toBe(english)
+    api.question.mockResolvedValue({ ...question, skill: 'LISTENING', status: 'PUBLISHED' })
+    i18n.global.locale.value = locale
+    const wrapper = await mountDrawer()
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.get('[role="alert"]').text()).toBe(translated)
   })
 })

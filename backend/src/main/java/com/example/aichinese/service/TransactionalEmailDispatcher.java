@@ -53,12 +53,8 @@ public class TransactionalEmailDispatcher {
     /** The link that confirms a new student's address; learning goes on while it waits. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueSignupConfirmation(User account, String confirmLink) {
-        String language = account.getPreferredLanguage();
-        String name = account.getDisplayName();
-        String greeting = name == null || name.isBlank()
-                ? texts.text(language, "signupConfirmation.greetingNoName")
-                : texts.text(language, "signupConfirmation.greeting", Map.of("name", name));
-        publish(account.getEmail(), language, "signupConfirmation", Map.of("greeting", greeting, "link", confirmLink));
+        publish(account.getEmail(), account.getPreferredLanguage(), "signupConfirmation",
+                Map.of("name", account.getDisplayName(), "link", confirmLink));
     }
 
     /**
@@ -67,10 +63,8 @@ public class TransactionalEmailDispatcher {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueAdminInvite(String email, User inviter, String inviteLink) {
-        String language = inviter.getPreferredLanguage();
-        String name = inviter.getDisplayName();
-        String inviterName = name == null || name.isBlank() ? texts.text(language, "adminInvite.someAdmin") : name;
-        publish(email, language, "adminInvite", Map.of("inviter", inviterName, "link", inviteLink));
+        publish(email, inviter.getPreferredLanguage(), "adminInvite",
+                Map.of("inviter", inviter.getDisplayName(), "link", inviteLink));
     }
 
     /**
@@ -150,9 +144,8 @@ public class TransactionalEmailDispatcher {
 
         @Override
         public String toString() {
-            return "EmailDeliveryRequested[email=[REDACTED], subjectLen="
-                    + subject.length()
-                    + ", bodyLen=" + (body == null ? 0 : body.length()) + "]";
+            return "EmailDeliveryRequested[email=[REDACTED], subjectLen=" + subject.length()
+                    + ", bodyLen=" + body.length() + "]";
         }
     }
 }

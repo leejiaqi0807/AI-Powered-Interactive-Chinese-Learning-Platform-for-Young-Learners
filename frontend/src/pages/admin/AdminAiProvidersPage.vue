@@ -5,7 +5,7 @@
 
     <!-- Only before the first answer: a later reload keeps every card (and its unsaved draft) on screen. -->
     <ResourcePanel
-      v-if="!providers && (resource.loading.value || resource.error.value)"
+      v-if="!providers"
       heading-tag="h2"
       :resource="resource"
       :loading-title="t('adminAi.providers.loading')"
@@ -13,7 +13,7 @@
       :error-title="t('adminAi.providers.loadError')"
     />
 
-    <template v-else-if="providers">
+    <template v-else>
       <!-- A reload that fails keeps every card and its draft on screen. -->
       <DataNotice :error="resource.error.value" :on-retry="retryLoad" />
 
@@ -78,7 +78,7 @@
       :confirm-label="t('adminAi.providers.applyAllConfirm')"
       :busy="applying"
       :error="applyError"
-      @cancel="closeApplyAll"
+      @cancel="applyFrom = null"
       @confirm="trackSave(applyAll())"
     />
     <ConfirmDialog v-bind="leaveDialog" :message="t('adminAi.providers.leaveMessage')" />
@@ -98,12 +98,12 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
-import { useToast } from '@/composables/useToast'
+import { useToast, type ToastMessage } from '@/composables/useToast'
 import { adminAiMessages, adminAiProviderLabel } from '@/plugins/adminAiMessages'
 import type { AdminAiFeatureConfig, AdminAiProviders, AiProviderFeature } from '@/types/ai'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -151,7 +151,7 @@ async function reloadProviders(onLoaded?: () => void): Promise<void> {
  * older versions of features saved meanwhile: per feature the higher revision wins (a tie takes the answer), the master
  * switch and server defaults come from the answer.
  */
-function saved(updated: AdminAiProviders, message: string): void {
+function saved(updated: AdminAiProviders, message: ToastMessage): void {
   showToast(message)
   retryLoad.value = undefined
   resource.replace({
@@ -167,7 +167,7 @@ const groups = computed(() => {
   return GROUPS.map((group) => ({
     ...group,
     features: group.features.flatMap((feature) => byFeature.value.get(feature) ?? []),
-  })).filter((group) => group.features.length > 0)
+  }))
 })
 
 const defaultRows = computed(() => {
@@ -176,7 +176,7 @@ const defaultRows = computed(() => {
   const { text } = defaults
   const textValue = text.configured
     ? [
-        text.provider ? adminAiProviderLabel(text.provider, t) : null,
+        text.provider ? adminAiProviderLabel(t, text.provider) : null,
         text.model,
         t(text.imageCapable ? 'adminAi.providers.readsPhotos' : 'adminAi.providers.textOnly'),
       ]
@@ -224,10 +224,6 @@ function openApplyAll({ feature, revision }: AdminAiFeatureConfig): void {
   applyFrom.value = { feature, revision, targets }
 }
 
-function closeApplyAll(): void {
-  if (!applying.value) applyFrom.value = null
-}
-
 async function applyAll(): Promise<boolean> {
   const from = applyFrom.value
   if (!from || applying.value) return false
@@ -241,7 +237,10 @@ async function applyAll(): Promise<boolean> {
     const copied = updated.features.some(
       ({ feature, revision }) => from.targets[feature] !== undefined && from.targets[feature] !== revision,
     )
-    saved(updated, t(copied ? 'adminAi.providers.applyAllDone' : 'adminAi.providers.applyAllNothing'))
+    saved(
+      updated,
+      copied ? t('adminAi.providers.applyAllDone') : { text: t('adminAi.providers.applyAllNothing'), tone: 'info' },
+    )
     applyFrom.value = null
     return true
   } catch (reason) {
@@ -250,7 +249,7 @@ async function applyAll(): Promise<boolean> {
     if (apiErrorStatus(reason) === 409) {
       // A source or target changed. Reload the cards and preserve any unsaved drafts.
       applyFrom.value = null
-      showToast(t('adminAi.providers.applyAllConflict'))
+      showToast({ text: t('adminAi.providers.applyAllConflict'), tone: 'error' })
       void reloadProviders()
     } else {
       applyFailure.value = { reason }

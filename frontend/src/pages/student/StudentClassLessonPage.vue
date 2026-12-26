@@ -172,6 +172,7 @@
         :message="loadError"
         :back-to="classRoute"
         :back-label="t('classes.openClass')"
+        :reason="resource.errorReason.value"
         @retry="resource.reload"
       />
       <section v-if="lesson && !lesson.available && quiz?.bestAttemptId" class="panel student-lesson-quiz">
@@ -198,10 +199,10 @@ import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { usePageRedirect } from '@/composables/usePageNavigation'
 import { useClassNotice } from '@/composables/useClassNotice'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRecordById, useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { classesMessages } from '@/plugins/classesMessages'

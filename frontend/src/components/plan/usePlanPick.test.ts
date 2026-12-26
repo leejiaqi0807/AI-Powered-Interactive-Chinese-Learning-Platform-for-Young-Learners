@@ -2,8 +2,8 @@ import { effectScope, ref } from 'vue'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { planApi } from '@/api/plan'
-import { studyVersion } from '@/composables/useProgressRefresh'
-import { deferred } from '@/test/helpers'
+import { studyVersion } from '@/composables/dataChanges'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { learningPlan, planStep } from '@/test/planFixtures'
 import type { LearningPlan } from '@/types/plan'
 
@@ -39,8 +39,7 @@ function setupPicker(initial = makePlan(), target: 'active' | 'draft' = 'active'
 
 describe('usePlanPick', () => {
   beforeEach(() => {
-    mocks.pickClass.mockReset()
-    mocks.plan.mockReset().mockResolvedValue(null)
+    mocks.plan.mockResolvedValue(null)
   })
 
   it('preserves pickError when a follow-up pick fails right after an earlier pick patched the plan', async () => {
@@ -69,7 +68,7 @@ describe('usePlanPick', () => {
   })
 
   it('shows an explicit refusal without re-reading the plan', async () => {
-    mocks.pickClass.mockRejectedValueOnce({ response: { status: 409, data: { message: 'The plan changed.' } } })
+    mocks.pickClass.mockRejectedValueOnce(apiStatusError(409, 'The plan changed.'))
     const { state } = setupPicker(makePlan(10))
     await expect(state.togglePick(20)).resolves.toBe(false)
     expect(mocks.plan).not.toHaveBeenCalled()
@@ -111,7 +110,7 @@ describe('usePlanPick', () => {
     ['active', 'unknown', 1],
     ['active', 'refused', 0],
     ['draft', 'saved', 0],
-  ] as const)('refreshes a replacement page after a late %s pick (%s)', async (target, result, changes) => {
+  ] as const)('refreshes a replacement page after a late %s pick (%s): %i time(s)', async (target, result, changes) => {
     const inFlight = deferred<LearningPlan>()
     mocks.pickClass.mockReturnValueOnce(inFlight.promise)
     const { plan, state, scope } = setupPicker(makePlan(), target)

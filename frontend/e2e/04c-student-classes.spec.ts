@@ -57,10 +57,9 @@ test.describe('Classes', () => {
     await expect(sections(page).getByRole('link', { name: 'My classes 2' })).toHaveAttribute('aria-current', 'page')
     await expect(sections(page).getByRole('link', { name: 'Find classes 7' })).toBeVisible()
 
-    // Classes are made by the MandarinSpark team: the card shows the class's initials, never a teacher.
+    // The card shows the class's initials, never its author.
     const card = myClass(page, MY_CLASS)
     await expect(card.getByText('MC', { exact: true })).toBeVisible()
-    await expect(card).not.toContainText(/teacher/i)
     await expect(card).not.toContainText(E2E_ACCOUNTS.admin.name)
     await expect(card.getByRole('progressbar', { name: `Progress in ${MY_CLASS}` })).toHaveAttribute(
       'aria-valuenow',
@@ -146,7 +145,6 @@ test.describe('Classes', () => {
       await expect(sections(page).getByRole('link', { name: 'My classes 3' })).toBeVisible()
       const card = myClass(page, CLASS_TO_JOIN)
       await expect(card.getByText('SC', { exact: true })).toBeVisible()
-      await expect(card).not.toContainText(/teacher/i)
       await expect(card).not.toContainText(E2E_ACCOUNTS.admin.name)
       await expect(card).toContainText('Not started')
       await expect(card.getByRole('link', { name: 'Start lesson 1: Greeting Customers' })).toBeVisible()
@@ -218,7 +216,6 @@ test.describe('Classes', () => {
     await expect(page).toHaveURL(/\/student\/classes\/\d+$/)
     await expect(page.getByRole('heading', { name: MY_CLASS, level: 1 })).toBeVisible()
     await expect(page.getByText('2 of 5 lessons done')).toBeVisible()
-    await expect(page.getByRole('main')).not.toContainText(/teacher/i)
     await expect(page.getByRole('main')).not.toContainText(E2E_ACCOUNTS.admin.name)
     await expect(page.getByRole('heading', { name: /^Unit \d+: / })).toHaveText([
       'Unit 1: First Conversations',

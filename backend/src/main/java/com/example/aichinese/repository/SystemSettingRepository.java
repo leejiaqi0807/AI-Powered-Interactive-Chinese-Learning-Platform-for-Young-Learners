@@ -26,7 +26,7 @@ public interface SystemSettingRepository extends JpaRepository<SystemSetting, Lo
             """, nativeQuery = true)
     void lockOrCreateEmpty(@Param("key") String key, @Param("now") LocalDateTime now);
 
-    /** Both startup seeders acquire this row before reading their inputs. */
+    /** The startup seeders acquire this row before reading their inputs. */
     default void lockForSeeding() {
         lockOrCreateEmpty("startup_seed_lock", LocalDateTime.now());
     }
@@ -35,8 +35,7 @@ public interface SystemSettingRepository extends JpaRepository<SystemSetting, Lo
 
     /** Locks settings rows in ascending key order so concurrent admin saves never interleave or deadlock. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from SystemSetting s where s.settingKey in :keys order by s.settingKey asc")
-    List<SystemSetting> findLockedBySettingKeyInOrderBySettingKeyAsc(@Param("keys") Collection<String> keys);
+    List<SystemSetting> findLockedBySettingKeyInOrderBySettingKeyAsc(Collection<String> keys);
 
     boolean existsBySettingKey(String settingKey);
 

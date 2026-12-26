@@ -26,10 +26,8 @@ import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizQuestion;
-import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.SystemSetting;
 import com.example.aichinese.entity.enums.QuizQuestionType;
-import com.example.aichinese.entity.enums.RecordedVideoSourceType;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearningCategoryRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
@@ -47,7 +45,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class CourseLibrarySeeder implements CommandLineRunner {
 
-    static final String INSTALLED = "mandarin_course_library_v1";
+    private static final String INSTALLED = "mandarin_course_library_v1";
 
     private final SystemSettingRepository settings;
     private final CoursePackageRepository courses;
@@ -80,10 +78,7 @@ public class CourseLibrarySeeder implements CommandLineRunner {
         for (Course course : library(mapper).reversed()) {
             createClass(course);
         }
-        SystemSetting marker = new SystemSetting();
-        marker.setSettingKey(INSTALLED);
-        marker.setSettingValue("installed");
-        settings.save(marker);
+        settings.save(SystemSetting.of(INSTALLED, "installed"));
     }
 
     private void createClass(Course spec) {
@@ -116,15 +111,9 @@ public class CourseLibrarySeeder implements CommandLineRunner {
         lesson.setContentStatus(PUBLISHED);
         entityManager.persist(lesson);
 
-        RecordedLessonVideo video = new RecordedLessonVideo();
-        video.setLesson(lesson);
-        video.setTitle(spec.title() + " · " + spec.video().author());
-        video.setSourceType(RecordedVideoSourceType.EXTERNAL_URL);
-        video.setExternalVideoUrl("https://www.youtube.com/watch?v=" + spec.video().id());
-        video.setDurationSeconds(spec.video().seconds());
-        entityManager.persist(video);
-
         LessonSeed seed = new LessonSeed(entityManager, lesson, null);
+        Video video = spec.video();
+        seed.video(spec.title() + " · " + video.author(), "https://www.youtube.com/watch?v=" + video.id(), video.seconds());
         seed.phrases(spec.phrases());
         seed.flashcards("Review the five key phrases");
         seed.tracing(spec.trace());

@@ -13,7 +13,7 @@
     <p v-if="context && !contextAfterPinyin" class="learn-question-context"><CjkText :text="context" /></p>
 
     <div v-if="isListening" class="learn-question-prompt">
-      <ListenButtons :key="question.id" v-model:failed="audioFailed" :text="question.audioText ?? ''" large />
+      <ListenButtons v-model:failed="audioFailed" :text="question.audioText ?? ''" large />
     </div>
     <div v-else-if="question.hanzi" class="learn-question-prompt">
       <ListenButtons v-if="listenText" :text="listenText" prompt />
@@ -165,7 +165,7 @@ interface Props {
   ruledOut?: readonly string[]
 }
 
-const props = withDefaults(defineProps<Props>(), { context: '', ruledOut: () => [] })
+const props = withDefaults(defineProps<Props>(), { ruledOut: () => [] })
 const audioFailed = defineModel<boolean>('audioFailed', { default: false })
 
 const answer = defineModel<string | null>({ required: true })
@@ -203,13 +203,7 @@ const listenText = computed(() => (props.question.type === 'PINYIN' ? props.ques
 
 /** A context line follows the word's pinyin ("nǐ hǎo · marked “Still learning” in Flashcards") when it has one. */
 const contextAfterPinyin = computed(() =>
-  Boolean(
-    props.context &&
-    !isListening.value &&
-    props.question.hanzi &&
-    props.question.type !== 'PINYIN' &&
-    props.question.pinyin,
-  ),
+  Boolean(!isListening.value && props.question.hanzi && props.question.type !== 'PINYIN' && props.question.pinyin),
 )
 
 useStepHeading(useTemplateRef('heading'), () => props.question)
@@ -239,8 +233,8 @@ const choiceOptions = computed(() => {
 
 // Tiles
 
-const answerRow = ref<HTMLDivElement | null>(null)
-const bankRow = ref<HTMLDivElement | null>(null)
+const answerRow = useTemplateRef<HTMLDivElement>('answerRow')
+const bankRow = useTemplateRef<HTMLDivElement>('bankRow')
 const placed = ref<number[]>([])
 const tiles = computed(() => {
   const placedIndexes = new Set(placed.value)
@@ -254,13 +248,10 @@ const tiles = computed(() => {
 let dragged: number | null = null
 
 // Every caller clears the answer on the next question, on Skip and on Reset. Also clear placed tiles on question switch.
-watch(
-  [answer, () => props.question, () => props.locked, () => props.draggableTiles],
-  ([value, nextQuestion], [, previousQuestion]) => {
-    if (value === null || nextQuestion !== previousQuestion) placed.value = []
-    dragged = null
-  },
-)
+watch([answer, () => props.question, () => props.locked], ([value, nextQuestion], [, previousQuestion]) => {
+  if (value === null || nextQuestion !== previousQuestion) placed.value = []
+  dragged = null
+})
 
 // A hint that rules out the chosen answer, or a placed tile, takes it back: what it greys out is never the answer sent.
 watch(
@@ -293,7 +284,7 @@ function focusBankTile(index: number): void {
 function add(index: number, event?: MouseEvent): void {
   // A placed tile can be dragged and dropped on the sentence again.
   if (!tiles.value[index]?.available) return
-  const moveFocus = Boolean(event?.currentTarget && event.currentTarget === document.activeElement)
+  const moveFocus = event?.currentTarget === document.activeElement
   placed.value.push(index)
   sync()
   if (!moveFocus) return
@@ -312,7 +303,7 @@ function add(index: number, event?: MouseEvent): void {
 
 function remove(position: number, event?: MouseEvent): void {
   if (props.locked) return
-  const moveFocus = Boolean(event?.currentTarget && event.currentTarget === document.activeElement)
+  const moveFocus = event?.currentTarget === document.activeElement
   const [removedIndex] = placed.value.splice(position, 1)
   sync()
   if (!moveFocus) return

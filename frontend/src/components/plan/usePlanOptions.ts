@@ -1,10 +1,9 @@
 import { computed, shallowRef } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
-import { platformDayVersion } from '@/composables/useProgressRefresh'
+import { platformDayVersion } from '@/composables/dataChanges'
 import { useResource } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { PlanOptions } from '@/types/plan'
 
 /**
@@ -14,20 +13,20 @@ import type { PlanOptions } from '@/types/plan'
  */
 export function usePlanOptions(immediate = true) {
   const resource = useResource(planApi.options, immediate)
-  const isUnmounted = useIsUnmounted()
+  const { captureSession } = useStaleGuard()
   const inFlight = shallowRef<{ session: number; day: number; promise: Promise<PlanOptions | null> } | null>(null)
   const refreshing = computed(() => inFlight.value !== null)
   const busy = computed(() => resource.loading.value || refreshing.value)
 
   function refresh(): Promise<PlanOptions | null> {
-    const session = getAuthSessionVersion()
+    const { session, isStale } = captureSession()
     const day = platformDayVersion.value
     const current = inFlight.value
     if (current?.session === session && current.day === day) return current.promise
     const promise = planApi
       .options()
       .then((fresh) => {
-        if (isUnmounted() || session !== getAuthSessionVersion() || day !== platformDayVersion.value) return null
+        if (isStale() || day !== platformDayVersion.value) return null
         resource.replace(fresh)
         return fresh
       })

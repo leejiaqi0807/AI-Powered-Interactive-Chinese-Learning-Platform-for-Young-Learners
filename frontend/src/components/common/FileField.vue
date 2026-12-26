@@ -34,5 +34,5 @@ defineProps<{ id: string; labelledBy: string; fileLabel?: string | null; invalid
 const inputRef = ref<HTMLInputElement | null>(null)
 defineExpose({ input: inputRef })
 
-const { t } = useI18n({ useScope: 'global' })
+const { t } = useI18n()
 </script>

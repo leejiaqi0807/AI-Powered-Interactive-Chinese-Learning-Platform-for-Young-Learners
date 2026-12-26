@@ -94,8 +94,6 @@ public class LearnClock {
 
     /** The platform-zone offset timestamp of a server-local timestamp (e.g. for CSV exports matching platform-day filters). */
     public OffsetDateTime platformOffsetDateTimeOf(LocalDateTime serverTime) {
-        return serverTime == null
-                ? null
-                : serverTime.atZone(ZoneId.systemDefault()).withZoneSameInstant(platformZone).toOffsetDateTime();
+        return serverTime.atZone(ZoneId.systemDefault()).withZoneSameInstant(platformZone).toOffsetDateTime();
     }
 }

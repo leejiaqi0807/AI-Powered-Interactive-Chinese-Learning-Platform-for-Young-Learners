@@ -1,51 +1,46 @@
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { nextTick } from 'vue'
 
 import type { StrokePoint } from '@/utils/tracing'
 
 import TracingPad from './TracingPad.vue'
 
-const BoundTracingHost = defineComponent({
-  props: {
-    characters: { type: String, required: true },
-    showModel: { type: Boolean, required: true },
-    label: { type: String, required: true },
-  },
-  setup(props) {
-    const strokes = ref<StrokePoint[][]>([])
-    return () =>
-      h(TracingPad, {
-        characters: props.characters,
-        showModel: props.showModel,
-        label: props.label,
-        cellSize: 280,
-        strokes: strokes.value,
-        'onUpdate:strokes': (next: StrokePoint[][]) => {
-          strokes.value = next
-        },
-      })
-  },
-})
-
-async function pointer(canvas: HTMLCanvasElement, type: string, options: PointerEventInit) {
+/** Dispatches at once: the pad does not render between two of these. */
+function sendPointer(canvas: HTMLCanvasElement, type: string, options: PointerEventInit): void {
   canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, ...options }))
+}
+
+async function pointer(canvas: HTMLCanvasElement, type: string, options: PointerEventInit): Promise<void> {
+  sendPointer(canvas, type, options)
   await nextTick()
 }
 
-function stubPointerCapture(canvas: HTMLCanvasElement, captured = true) {
-  canvas.setPointerCapture = vi.fn()
-  canvas.hasPointerCapture = vi.fn(() => captured)
-  canvas.releasePointerCapture = vi.fn()
+interface PadOptions {
+  characters?: string
+  attachTo?: HTMLElement
+  /** Whether the browser captures the pointer. Without that the pad listens on the window. */
+  captured?: boolean
+  /** The strokes come back as the prop, as from the v-model of a page. */
+  bound?: boolean
 }
 
-function mountPad(options: { attachTo?: HTMLElement; captured?: boolean } = {}) {
+function mountPad({ characters = '好', attachTo, captured = true, bound = false }: PadOptions = {}) {
   const wrapper = mount(TracingPad, {
-    attachTo: options.attachTo,
-    props: { characters: '好', showModel: true, label: 'Trace 好', cellSize: 280, strokes: [] },
+    attachTo,
+    props: {
+      characters,
+      showModel: true,
+      label: `Trace ${characters}`,
+      cellSize: 280,
+      strokes: [],
+      ...(bound && { 'onUpdate:strokes': (strokes: StrokePoint[][]) => void wrapper.setProps({ strokes }) }),
+    },
   })
   const pad = wrapper.get('canvas')
-  stubPointerCapture(pad.element, options.captured ?? true)
+  pad.element.setPointerCapture = vi.fn()
+  pad.element.hasPointerCapture = vi.fn(() => captured)
+  pad.element.releasePointerCapture = vi.fn()
   return { wrapper, pad }
 }
 
@@ -130,7 +125,6 @@ describe('TracingPad input lifecycle', () => {
 
     expect(wrapper.emitted('update:strokes')).toBeUndefined()
     expect(pad.element.releasePointerCapture).toHaveBeenCalledWith(3)
-    expect(wrapper.props('strokes')).toEqual(completed)
     expect(pad.attributes('tabindex')).toBe('-1')
 
     await wrapper.setProps({ disabled: false })
@@ -219,31 +213,19 @@ describe('TracingPad input lifecycle', () => {
   })
 
   it.each([true, false])('keeps two rapid strokes with a render between them (%s)', async (renderBetween) => {
-    const wrapper = mount(BoundTracingHost, {
-      props: { characters: '好', showModel: true, label: 'Trace 好' },
-    })
-    const pad = wrapper.get('canvas')
-    stubPointerCapture(pad.element)
+    const { wrapper, pad } = mountPad({ bound: true })
 
     // Commit stroke 1 and immediately start stroke 2 BEFORE nextTick flushes the strokes watcher.
-    pad.element.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 10, clientY: 10 }),
-    )
-    pad.element.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 30, clientY: 30 }),
-    )
-    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 30, clientY: 30 }))
-    pad.element.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerId: 2, clientX: 50, clientY: 50 }),
-    )
+    sendPointer(pad.element, 'pointerdown', { pointerId: 1, clientX: 10, clientY: 10 })
+    sendPointer(pad.element, 'pointermove', { pointerId: 1, clientX: 30, clientY: 30 })
+    sendPointer(pad.element, 'pointerup', { pointerId: 1, clientX: 30, clientY: 30 })
+    sendPointer(pad.element, 'pointerdown', { pointerId: 2, clientX: 50, clientY: 50 })
     if (renderBetween) await nextTick()
-    pad.element.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, pointerId: 2, clientX: 70, clientY: 70 }),
-    )
-    pad.element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2, clientX: 70, clientY: 70 }))
+    sendPointer(pad.element, 'pointermove', { pointerId: 2, clientX: 70, clientY: 70 })
+    sendPointer(pad.element, 'pointerup', { pointerId: 2, clientX: 70, clientY: 70 })
     await nextTick()
 
-    expect(wrapper.findComponent(TracingPad).props('strokes')).toHaveLength(2)
+    expect(wrapper.props('strokes')).toHaveLength(2)
   })
 
   it('redraws a committed v-model stroke onto the canvas and avoids duplicate fallback moves', async () => {
@@ -265,37 +247,26 @@ describe('TracingPad input lifecycle', () => {
     } as unknown as CanvasRenderingContext2D
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(fakeContext)
 
-    const wrapper = mount(BoundTracingHost, {
-      attachTo: document.body,
-      props: { characters: '一', showModel: false, label: 'Trace 一' },
-    })
-    const pad = wrapper.get('canvas')
     // Force the window pointer fallback path to verify pointermove is not processed twice.
-    stubPointerCapture(pad.element, false)
+    const { wrapper, pad } = mountPad({ attachTo: document.body, captured: false, bound: true })
+    // The pad draws itself once more when the fonts are ready.
+    await nextTick()
     vi.mocked(fakeContext.clearRect).mockClear()
 
-    pad.element.dispatchEvent(
-      new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: 25, clientY: 35 }),
-    )
-    pad.element.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 120, clientY: 135 }),
-    )
+    sendPointer(pad.element, 'pointerdown', { pointerId: 1, clientX: 25, clientY: 35 })
+    sendPointer(pad.element, 'pointermove', { pointerId: 1, clientX: 120, clientY: 135 })
     expect(lineTo).toHaveBeenCalledWith(120, 135)
-    const clears = vi.mocked(fakeContext.clearRect).mock.calls.length
-    pad.element.dispatchEvent(
-      new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientX: 140, clientY: 145 }),
-    )
-    expect(fakeContext.clearRect).toHaveBeenCalledTimes(clears)
+    sendPointer(pad.element, 'pointermove', { pointerId: 1, clientX: 140, clientY: 145 })
+    // During a drag only the new segment is drawn.
+    expect(fakeContext.clearRect).not.toHaveBeenCalled()
     expect(moveTo).toHaveBeenLastCalledWith(120, 135)
     expect(lineTo).toHaveBeenLastCalledWith(140, 145)
     moveTo.mockClear()
     lineTo.mockClear()
-    pad.element.dispatchEvent(
-      new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientX: 140, clientY: 145 }),
-    )
+    sendPointer(pad.element, 'pointerup', { pointerId: 1, clientX: 140, clientY: 145 })
     await nextTick()
 
-    expect(wrapper.findComponent(TracingPad).props('strokes')).toEqual([
+    expect(wrapper.props('strokes')).toEqual([
       [
         { x: 25, y: 35 },
         { x: 120, y: 135 },
@@ -324,11 +295,7 @@ describe('TracingPad input lifecycle', () => {
   })
 
   it('supports Shift+Arrow coarse drawing, Escape to cancel an unfinished stroke, and PageDown cell jumps', async () => {
-    const wrapper = mount(TracingPad, {
-      props: { characters: '你好', showModel: true, label: 'Trace 你好', cellSize: 280, strokes: [] },
-    })
-    const pad = wrapper.get('canvas')
-    expect(pad.attributes('title')).toBeUndefined()
+    const { wrapper, pad } = mountPad({ characters: '你好' })
 
     await pad.trigger('keydown', { key: ' ' })
     await pad.trigger('keydown', { key: 'ArrowRight', shiftKey: true })

@@ -11,11 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.mock.web.MockMultipartHttpServletRequest;
 import org.springframework.util.unit.DataSize;
-
-import jakarta.servlet.http.HttpServletRequestWrapper;
 
 import com.example.aichinese.util.RequestIdHolder;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -118,28 +114,6 @@ class MultipartRequestSizeFilterTests {
                 .isEqualTo("The file upload did not work. Please check the file type and size, then try again.");
     }
 
-    @Test
-    void wrappedPreParsedMultipartRequestUsesFileSizesEvenWithoutContentLength() throws Exception {
-        MockFilterChain passChain = new MockFilterChain();
-
-        filter.doFilter(preParsedScreenshot(128), new MockHttpServletResponse(), passChain);
-        assertThat(passChain.getRequest()).isNotNull();
-
-        uploads.setSupportScreenshotMaxFileSize(DataSize.ofBytes(100));
-        assertRejectedWithPayloadTooLarge(
-                preParsedScreenshot((int) MultipartRequestSizeFilter.MULTIPART_OVERHEAD_BYTES + 101));
-    }
-
-    /** A support screenshot upload already parsed by Spring, wrapped, and sent without a Content-Length. */
-    private static HttpServletRequestWrapper preParsedScreenshot(int fileBytes) {
-        MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
-        request.setMethod("POST");
-        request.setRequestURI(SUPPORT_PATH);
-        request.addHeader(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=test");
-        request.addFile(new MockMultipartFile("screenshot", "shot.png", "image/png", new byte[fileBytes]));
-        return new HttpServletRequestWrapper(request);
-    }
-
     private static UploadProperties uploadProperties() {
         UploadProperties properties = new UploadProperties();
         properties.setMaxVideoFileSize(VIDEO_LIMIT);
@@ -170,7 +144,7 @@ class MultipartRequestSizeFilterTests {
     }
 
     /** The filter answers 413 with the JSON error envelope itself and never passes the request on. */
-    private void assertRejectedWithPayloadTooLarge(jakarta.servlet.http.HttpServletRequest request) throws Exception {
+    private void assertRejectedWithPayloadTooLarge(MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 

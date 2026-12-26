@@ -24,10 +24,8 @@ public interface PracticeCompletionRepository extends JpaRepository<PracticeComp
      */
     @Query("""
             select count(distinct c.practiceType, c.activityId) from PracticeCompletion c
-            where c.student.id = :studentId
-              and c.itemCount > 0
-              and (c.correctCount = c.itemCount
-                   or c.practiceType = com.example.aichinese.entity.enums.PracticeType.FLASHCARDS)
+            where c.student.id = :studentId and c.itemCount > 0
+              and (c.correctCount = c.itemCount or c.practiceType = FLASHCARDS)
             """)
     long countFinishedSets(@Param("studentId") Long studentId);
 

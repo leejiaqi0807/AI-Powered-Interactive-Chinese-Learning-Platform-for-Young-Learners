@@ -1,7 +1,7 @@
 import type { DeepReadonly } from 'vue'
 
 import { AI_PROVIDER_BRANDS } from '@/types/ai'
-import type { PublicPlatformSettingsResponse } from '@/types/api'
+import type { AppLanguage, PublicPlatformSettingsResponse } from '@/types/api'
 import { formatList } from '@/utils/format'
 
 import type { Translate } from './i18n'
@@ -31,7 +31,7 @@ export const aiDisclosureMessages = {
     targetOther: 'the Chat Completions API of {provider}',
     targetCompatible: 'the Chat Completions API of an OpenAI-compatible AI service',
     piiFilter:
-      'A filter removes recognizable email addresses, phone numbers and IC-like numbers from text, but may miss personal details.',
+      'A filter removes recognisable email addresses, phone numbers and IC-like numbers from text, but may miss personal details.',
   },
   ms: {
     openAi:
@@ -60,7 +60,7 @@ export const aiDisclosureMessages = {
   },
   'zh-CN': {
     openAi:
-      'Responses API 请求带有 store=false，以关闭供后续获取的响应存储。这不保证零保留：提供方的安全日志仍可能保留内容。OpenAI 默认不将 API 数据用于训练；账号持有人可以选择加入数据共享。',
+      'Responses API 请求带有 store=false，以关闭供后续获取的响应存储。这不保证零保留：服务提供方的安全日志仍可能保留内容。OpenAI 默认不将 API 数据用于训练；账号持有人可以选择加入数据共享。',
     other: '{provider} 保存请求的时长以及是否将其用于训练，由其自身条款决定。',
     off: 'AI 文字和照片服务暂不可用。',
     learningPlan:
@@ -101,7 +101,7 @@ export function aiDisclosureParagraphs(
   page: 'privacy' | 'guidance',
   settings: DeepReadonly<PublicPlatformSettingsResponse> | null,
   t: Translate,
-  locale: string,
+  locale: AppLanguage,
   liveVideo = Boolean(settings?.liveVideoDeploymentId),
 ): string[] {
   const features = aiFeatureDisclosures(settings, t, liveVideo)
@@ -139,18 +139,15 @@ export function aiDisclosureParagraphs(
   return lines.concat(features)
 }
 
-/** Also used by Help. Older servers report only the combined list of text and photo providers. */
+/** Also used by Help. Until the settings arrive, every feature but the live call counts as available. */
 export function aiFeatureDisclosures(
   settings: DeepReadonly<PublicPlatformSettingsResponse> | null,
   t: Translate,
   liveVideo: boolean,
 ): string[] {
   const lines: string[] = []
-  const providersMayBeAvailable = settings?.aiProviders?.length !== 0
-  if (settings?.learningPlanAvailable ?? providersMayBeAvailable) {
-    lines.push(t('aiDisclosure.learningPlan'))
-  }
-  if (settings?.textConversationAvailable ?? providersMayBeAvailable) {
+  if (settings?.learningPlanAvailable !== false) lines.push(t('aiDisclosure.learningPlan'))
+  if (settings?.textConversationAvailable !== false) {
     lines.push(t('aiDisclosure.textConversation'))
     // With a live call set up, the microphone starts the call instead.
     if (!liveVideo) lines.push(t('aiDisclosure.speech'))

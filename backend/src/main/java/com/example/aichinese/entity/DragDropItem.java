@@ -12,9 +12,9 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * One item of a drag-and-drop activity. In a Practice sentence set an item is one sentence to build: {@code dragText}
- * holds its tiles in order separated by spaces, {@code targetZone} what the sentence means (the prompt the student
- * builds it from), {@code distractors} extra tiles that do not belong.
+ * One sentence to build in a Drag &amp; Drop set: {@code dragText} holds its tiles in order separated by spaces,
+ * {@code targetZone} what the sentence means (the prompt the student builds it from), {@code distractors} extra tiles
+ * that do not belong in it, separated by spaces too.
  */
 @Getter
 @Setter
@@ -35,7 +35,6 @@ public class DragDropItem extends BaseEntity {
     @Column(name = "pinyin", length = 255)
     private String pinyin;
 
-    /** Practice sentence sets: extra tiles that do not belong in the sentence, separated by spaces. */
     @Column(name = "distractors", length = 255)
     private String distractors;
 

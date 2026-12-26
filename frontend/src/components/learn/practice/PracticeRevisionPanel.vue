@@ -6,7 +6,7 @@
       heading-tag="h2"
       :resource="revisionList"
       :loading-title="t('practice.revisionLoading')"
-      :loading-message="t('practice.revisionLoadingHint')"
+      :loading-message="t('learn.reviewLoadingHint')"
       :error-title="t('practice.revisionError')"
     />
 
@@ -17,7 +17,7 @@
       tone="empty"
       icon="correct"
       :title="t('practice.emptyRevisionTitle')"
-      :message="t('practice.emptyRevisionHint')"
+      :message="t('learn.nothingToReviewHint')"
     >
       <template #actions>
         <RouterLink class="btn btn-primary" :to="{ name: 'student-practice', params: { type: 'flashcards' } }">
@@ -57,7 +57,7 @@
         class="practice-stage-state"
         tone="loading"
         :title="t('practice.revisionLoading')"
-        :message="t('practice.revisionLoadingHint')"
+        :message="t('learn.reviewLoadingHint')"
       />
       <template v-else>
         <ul v-if="rows.length" class="practice-revision-list">
@@ -114,11 +114,12 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import CjkText from '@/components/learning/CjkText.vue'
+import { onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useResource, useServerPage } from '@/composables/useResource'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { REVISION_SESSION_SIZE, revisionSource, revisionSessionInfo } from '@/config/practiceActivities'
+import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { RevisionItem, RevisionSource } from '@/types/learn'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
@@ -130,7 +131,7 @@ import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
  */
 const VISIBLE_ROWS = 6
 
-const { t } = useLocalMessages({ practice: practiceMessages })
+const { t } = useLocalMessages({ practice: practiceMessages, learn: learnSharedMessages })
 const titleId = useId()
 const emit = defineEmits<{ total: [count: number] }>()
 
@@ -153,7 +154,6 @@ const {
   totalPages,
   goToPage,
 } = useServerPage({ data: computed(() => revisionList.data.value?.page ?? null), reload: revisionList.reload }, page, {
-  stepBackFromEmpty: true,
   onPageChange: syncAddress,
 })
 

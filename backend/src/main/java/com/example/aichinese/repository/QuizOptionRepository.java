@@ -2,7 +2,6 @@ package com.example.aichinese.repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -26,15 +25,11 @@ public interface QuizOptionRepository extends JpaRepository<QuizOption, Long> {
 
     /** Options of the given questions in one query, grouped by question id in display order; no query for no questions. */
     default Map<Long, List<QuizOption>> findForQuestions(Collection<QuizQuestion> questions) {
-        List<Long> questionIds = questions.stream().map(QuizQuestion::getId).distinct().toList();
-        if (questionIds.isEmpty()) {
+        if (questions.isEmpty()) {
             return Map.of();
         }
-        return findInDisplayOrder(questionIds).stream()
-                .collect(Collectors.groupingBy(
-                        option -> option.getQuestion().getId(),
-                        LinkedHashMap::new,
-                        Collectors.toList()));
+        return findInDisplayOrder(questions.stream().map(QuizQuestion::getId).toList()).stream()
+                .collect(Collectors.groupingBy(option -> option.getQuestion().getId()));
     }
 
     @Modifying

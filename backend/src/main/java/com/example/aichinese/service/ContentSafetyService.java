@@ -10,8 +10,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -19,17 +17,17 @@ import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.util.AiInputSanitizer;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The platform's sensitive-word list (English, Bahasa Melayu and Chinese; full-width letters and separators such as
  * {@code p.o.r.n} do not hide a word). While the admin "Sensitive-word filter" is on, the text methods refuse matching
  * class content with 400. AI input screening uses either switch, while output screening uses the AI safety switch.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ContentSafetyService {
-
-    private static final Logger log = LoggerFactory.getLogger(ContentSafetyService.class);
 
     /*
      * Separators that cannot hide a word: Unicode spaces and line/paragraph separators (\p{Z}, which NFKC keeps for
@@ -142,9 +140,6 @@ public class ContentSafetyService {
      * toneless Pinyin "nu de" -> "nude") while still rejecting apostrophe-prefixed bypasses like "a'porn" or "a'p.o.r.n".
      */
     private static String latinWordAlternation(String word) {
-        if (word.codePointCount(0, word.length()) <= 1) {
-            return Pattern.quote(word);
-        }
         return "(?:" + joinCharacters(word, LATIN_OBFUSCATOR_CLASS + "*") + "|"
                 + joinCharacters(word, REQUIRED_SEPARATOR) + ")";
     }

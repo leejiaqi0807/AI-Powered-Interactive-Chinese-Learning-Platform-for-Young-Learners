@@ -87,11 +87,11 @@ import { adminOverviewApi } from '@/api/ops'
 import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import { progressVersion } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { progressVersion } from '@/composables/useProgressRefresh'
 import { adminDashboardMessages } from '@/plugins/adminDashboardMessages'
-import { reportReasonKey } from '@/plugins/aiSafetyMessages'
+import { AI_REPORT_REASON_KEYS } from '@/plugins/aiSafetyMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { accountName } from '@/utils/accountName'
 import { formatBadgeCount, formatRelativeTime, formatShortDate } from '@/utils/format'
@@ -151,7 +151,7 @@ const queues = computed<Queue[]>(() => {
       to: { name: 'admin-ai-reports' },
       items: value.aiReports.items.map((report) => ({
         key: `report-${report.id}`,
-        title: t(reportReasonKey(report.reason)),
+        title: t(AI_REPORT_REASON_KEYS[report.reason]),
         meta: t('adminHome.reportMeta', {
           student: accountName(t, report.studentName),
           date: formatShortDate(report.reportedAt),

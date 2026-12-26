@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import type { hintApi as learnHintApi, practiceApi } from '@/api/learn'
-import { progressVersion } from '@/composables/useProgressRefresh'
-import { deferred, mountPlayer } from '@/test/helpers'
+import { progressVersion } from '@/composables/dataChanges'
+import { buttonElsewhere, deferred, mountPlayer } from '@/test/helpers'
 import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { PracticeSet } from '@/types/learn'
 import { storageKeys } from '@/utils/storage'
@@ -50,8 +50,6 @@ async function pair(wrapper: VueWrapper, key: string, meaning: string) {
 
 describe('MatchingPlayer', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    Object.values(hintApi).forEach((fn) => fn.mockReset())
     setAccessToken(null)
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF' }))
     api.check.mockResolvedValue(right)
@@ -60,7 +58,8 @@ describe('MatchingPlayer', () => {
 
   it('grades one pair per click, numbers and locks both tiles, then finishes once in set order', async () => {
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
-    expect(wrapper.find('[data-testid="matching-check"]').exists()).toBe(false)
+    // No button checks the board: a pair is graded as soon as its meaning is picked.
+    expect(wrapper.find('.practice-footer').exists()).toBe(false)
     expect(tile(wrapper, 'meaning-mum').element.disabled).toBe(true)
     await pair(wrapper, '2', 'dad')
 
@@ -238,21 +237,17 @@ describe('MatchingPlayer', () => {
     const pending = deferred<typeof right>()
     api.check.mockReturnValueOnce(pending.promise)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
-    const elsewhere = document.body.appendChild(document.createElement('button'))
-    try {
-      await pair(wrapper, '1', 'mum')
-      expect(wrapper.findAll('.practice-match-tile:enabled')).toHaveLength(0)
-      await pair(wrapper, '2', 'dad')
-      expect(api.check).toHaveBeenCalledTimes(1)
-      expect(wrapper.text()).toContain('0 of 2 paired')
-      elsewhere.focus()
-      pending.resolve(right)
-      await flushPromises()
-      expect(wrapper.text()).toContain('1 of 2 paired')
-      expect(document.activeElement).toBe(elsewhere)
-    } finally {
-      elsewhere.remove()
-    }
+    const elsewhere = buttonElsewhere()
+    await pair(wrapper, '1', 'mum')
+    expect(wrapper.findAll('.practice-match-tile:enabled')).toHaveLength(0)
+    await pair(wrapper, '2', 'dad')
+    expect(api.check).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('0 of 2 paired')
+    elsewhere.focus()
+    pending.resolve(right)
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 of 2 paired')
+    expect(document.activeElement).toBe(elsewhere)
   })
 
   it('discards late grades and prevents an old board from submitting as another learner', async () => {
@@ -271,7 +266,6 @@ describe('MatchingPlayer', () => {
   })
 
   it('retries only the unconfirmed pair with its original operation ID', async () => {
-    localStorage.removeItem(storageKeys.progressMarker)
     const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
     await pair(wrapper, '1', 'mum')
     api.check.mockRejectedValueOnce(new Error('offline'))
@@ -285,7 +279,7 @@ describe('MatchingPlayer', () => {
     await flushPromises()
     expect(api.check).toHaveBeenCalledTimes(3)
     expect(api.check.mock.calls[2]).toEqual(api.check.mock.calls[1])
-    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^answers:/)
+    expect(localStorage.getItem(storageKeys.changeMarker)).toMatch(/^answers:/)
     expect(wrapper.get('[data-testid="check-bar"]').text()).toBe('2 of 2 pairs right')
     expect(api.complete).not.toHaveBeenCalled()
   })

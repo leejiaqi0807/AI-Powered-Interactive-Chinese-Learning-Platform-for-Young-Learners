@@ -19,4 +19,11 @@ public class SystemSetting extends BaseEntity {
 
     @Column(name = "setting_value", nullable = false, length = 2000)
     private String settingValue;
+
+    public static SystemSetting of(String key, String value) {
+        SystemSetting setting = new SystemSetting();
+        setting.setSettingKey(key);
+        setting.setSettingValue(value);
+        return setting;
+    }
 }

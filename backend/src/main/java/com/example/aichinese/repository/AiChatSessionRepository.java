@@ -21,5 +21,5 @@ public interface AiChatSessionRepository extends JpaRepository<AiChatSession, Lo
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from AiChatSession s where s.user.id = :userId")
-    int deleteByUserId(@Param("userId") Long userId);
+    void deleteByUserId(@Param("userId") Long userId);
 }

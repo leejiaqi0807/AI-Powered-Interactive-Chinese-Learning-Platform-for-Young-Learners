@@ -1,14 +1,11 @@
-import { NEW_STUDENT_PASSWORD } from './accounts'
 import { fixtureSql } from './localDatabase'
 import { CONNECTION_RESET, expect, registerStudent, signIn, signOut, test } from './support'
 
 // Dual-role users exist in the data model but there is no public role-grant endpoint. This fixture is
 // limited to a newly registered disposable user and the loopback Playwright database.
 test('an account with both roles can reach either workspace from Account without signing out', async ({ page }) => {
-  const name = 'Workspace Learner'
-  const email = await registerStudent(page, name, 'workspaces')
-  const account = { name, email, password: NEW_STUDENT_PASSWORD }
-  await expect(page).toHaveURL(/\/student\/setup/)
+  const account = await registerStudent(page, 'Workspace Learner', 'workspaces')
+  const { email } = account
   await page.goto('/student/account')
   const link = page.getByTestId('account-switch-workspace')
   await expect(page.getByTestId('account-delete')).toBeVisible()
@@ -56,7 +53,6 @@ test('a missing lesson download after joining can be reopened without enrolling 
   expectedConsoleErrors,
 }) => {
   await registerStudent(page, 'Lesson Recovery', 'lesson-recovery')
-  await expect(page).toHaveURL('/student/setup')
   const lesson = '/student/classes/1/lessons/1'
   await page.goto('/unauthorized?redirect=' + encodeURIComponent(lesson))
   let joins = 0
@@ -81,7 +77,6 @@ test('signing out hides private data and keeps a working sign-in link while the 
   page,
 }) => {
   await registerStudent(page, 'Private Workspace', 'workspace-exit')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/account')
   await expect(page.locator('#account-name')).toHaveValue('Private Workspace')
   // Hold the lazy route download until the user leaves the page.

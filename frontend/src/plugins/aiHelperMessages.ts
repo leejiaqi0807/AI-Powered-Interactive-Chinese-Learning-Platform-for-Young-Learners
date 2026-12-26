@@ -52,7 +52,6 @@ export const aiHelperMessages = {
     reportSent: '{feature} · sent {time}',
     reportWaiting: 'Waiting for an admin to check it',
     adminNote: 'Admin note · {time}',
-    adminNoteNoTime: 'Admin note',
     reportSentHere: 'Report sent. An admin replies in My reports.',
   },
   ms: {
@@ -94,7 +93,6 @@ export const aiHelperMessages = {
     reportSent: '{feature} · dihantar {time}',
     reportWaiting: 'Menunggu pentadbir menyemaknya',
     adminNote: 'Nota pentadbir · {time}',
-    adminNoteNoTime: 'Nota pentadbir',
     reportSentHere: 'Laporan dihantar. Pentadbir membalas dalam Laporan saya.',
   },
   'zh-CN': {
@@ -135,7 +133,6 @@ export const aiHelperMessages = {
     reportSent: '{feature} · 发送于 {time}',
     reportWaiting: '等待管理员检查',
     adminNote: '管理员备注 · {time}',
-    adminNoteNoTime: '管理员备注',
     reportSentHere: '举报已发送。管理员会在“我的举报”中回复。',
   },
 } as const

@@ -30,7 +30,7 @@
       </span>
       <span>{{ goalLine }}</span>
     </p>
-    <p v-if="result.nextLesson && result.passed" class="learn-done-next">
+    <p v-if="result.nextLesson" class="learn-done-next">
       <span class="learn-overline">{{ result.nextLesson.unlockedNow ? t('learn.unlocked') : t('learn.upNext') }}</span>
       <span class="learn-done-next-title">{{
         result.nextLesson.unlockedNow ? t('learn.nextUp', { title: result.nextLesson.title }) : result.nextLesson.title
@@ -76,11 +76,11 @@ const xpNote = computed(() => {
   const { dailyReview: review, xp } = props.result
   switch (review?.outcome) {
     case 'EARNED':
-      return t('learn.reviewEarned', { xp: xp.xpEarned })
+      return t('learn.dailyReviewEarned', { xp: xp.xpEarned })
     case 'OPEN':
-      return t('learn.reviewOpen', { xp: review.xp })
+      return t('learn.dailyReviewOpen', { xp: review.xp })
     case 'LIMIT_REACHED':
-      return t('learn.reviewLimit', { limit: review.dailyLimit })
+      return t('learn.dailyReviewLimit', { limit: review.dailyLimit })
     default:
       return xp.xpEarned === 0 ? t('learn.alreadyEarned') : ''
   }

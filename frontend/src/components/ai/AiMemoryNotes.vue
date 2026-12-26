@@ -1,13 +1,13 @@
 <template>
   <ul v-if="memory.length" ref="list" class="row-list">
-    <li v-for="note in memory" :key="note.id" data-testid="ai-memory-note">
+    <li v-for="(note, index) in memory" :key="note.id" data-testid="ai-memory-note">
       <span class="row-list-copy">{{ noteText(note) }}</span>
       <span class="row-list-actions">
         <button
           class="btn btn-secondary btn-sm"
           type="button"
           :aria-label="t('aiHelper.memoryForgetLabel', { note: noteText(note) })"
-          @click="forget(note)"
+          @click="forget(note, index)"
         >
           {{ t('aiHelper.memoryForget') }}
         </button>
@@ -29,7 +29,7 @@ import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import type { XiaomeiMemoryNote } from '@/types/ai'
 
 /** What Xiaomei remembers, each note with "Forget": in Talk's rail at any time and in the summary of a chat. */
-const props = defineProps<{
+defineProps<{
   memory: readonly XiaomeiMemoryNote[]
   /** Why the last "Forget" or its Undo did not work. */
   error: string | null
@@ -46,12 +46,12 @@ function noteText(note: XiaomeiMemoryNote): string {
   return t('aiHelper.memoryPlanNote', { goal: goalTitle(t, note.text, note.planReason) })
 }
 
-function forget(note: XiaomeiMemoryNote): void {
-  const index = props.memory.findIndex((item) => item.id === note.id)
+/** The forgotten note takes its button along: the focus goes on to the note in its place. */
+function forget(note: XiaomeiMemoryNote, index: number): void {
   emit('forget', note)
   void nextTick(() => {
     const remaining = list.value?.querySelectorAll<HTMLButtonElement>('button') ?? []
-    const next = remaining[Math.min(Math.max(0, index), remaining.length - 1)] ?? emptyText.value
+    const next = remaining[Math.min(index, remaining.length - 1)] ?? emptyText.value
     next?.focus({ preventScroll: true })
   })
 }

@@ -1,5 +1,5 @@
 import type { AppLanguage } from '@/types/api'
-import { documentLanguage, normalizeAppLanguage } from '@/utils/locale'
+import { documentLanguage } from '@/utils/locale'
 
 /** British English: the day comes before the month (UI rules · Dates). */
 const DISPLAY_LOCALES: Record<AppLanguage, string> = { en: 'en-GB', ms: 'ms-MY', 'zh-CN': 'zh-CN' }
@@ -17,7 +17,7 @@ function cached<T>(cache: Map<string, T>, key: string, create: () => T): T {
   return built
 }
 
-function getNumberFormat(locale: string | undefined, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
+function getNumberFormat(locale: AppLanguage | undefined, options?: Intl.NumberFormatOptions): Intl.NumberFormat {
   const displayLocale = getDisplayLocale(locale)
   const key = `${displayLocale}:${JSON.stringify(options)}`
   return cached(numberFormats, key, () => new Intl.NumberFormat(displayLocale, options))
@@ -28,13 +28,8 @@ function getNumberFormat(locale: string | undefined, options?: Intl.NumberFormat
  * together with the vue-i18n locale). A `computed` that formats without calling `t` passes the i18n `locale.value`, so
  * it re-runs on a language switch.
  */
-function getDisplayLocale(locale?: string): string {
-  const language = locale === undefined ? documentLanguage() : normalizeAppLanguage(locale)
-  return DISPLAY_LOCALES[language ?? 'en']
-}
-
-function toFiniteNumber(value: number | null | undefined): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+function getDisplayLocale(locale: AppLanguage = documentLanguage()): string {
+  return DISPLAY_LOCALES[locale]
 }
 
 /** Decimal places of a percentage (whole numbers by default). */
@@ -43,24 +38,17 @@ interface PercentOptions {
 }
 
 /** 0-100, rounded to `digits` decimals. */
-export function clampPercent(value: number | null | undefined, options?: PercentOptions): number {
+export function clampPercent(value: number, options?: PercentOptions): number {
   return ratioPercent(value, 100, options)
 }
 
 /** `numerator` as a percentage of `denominator` (0-100); 0 when there is nothing to divide by. */
-export function ratioPercent(
-  numerator: number | null | undefined,
-  denominator: number | null | undefined,
-  { digits = 0 }: PercentOptions = {},
-): number {
-  const count = toFiniteNumber(numerator)
-  const divisor = toFiniteNumber(denominator)
-  if (count <= 0 || divisor <= 0) return 0
-  if (count >= divisor) return 100
-  // Scale counts before division so half-way values like 23/40 stay exactly 57.5.
+export function ratioPercent(numerator: number, denominator: number, { digits = 0 }: PercentOptions = {}): number {
+  if (numerator <= 0 || denominator <= 0) return 0
+  if (numerator >= denominator) return 100
+  // Scaled before the division, so half-way values like 23/40 stay exactly 57.5.
   const factor = 10 ** digits
-  const scaled = count * (100 * factor)
-  return Math.round(Number.isFinite(scaled) ? scaled / divisor : (count / divisor) * 100 * factor) / factor
+  return Math.round((numerator * 100 * factor) / denominator) / factor
 }
 
 /** Progress through `total` steps on step `index` (0-based); the current step counts once its answer is checked. */
@@ -69,15 +57,15 @@ export function stepProgress(index: number, total: number, checked: boolean): nu
 }
 
 /** "80%", or "33.3%" with `digits: 1` (Intl, so the sign follows the interface language). */
-export function formatPercent(value: number | null | undefined, options: PercentOptions = {}, locale?: string): string {
+export function formatPercent(value: number, options: PercentOptions = {}, locale?: AppLanguage): string {
   const digits = options.digits ?? 0
   return getNumberFormat(locale, { style: 'percent', maximumFractionDigits: digits }).format(
     clampPercent(value, options) / 100,
   )
 }
 
-export function formatNumber(value: number | null | undefined, locale?: string): string {
-  return getNumberFormat(locale).format(toFiniteNumber(value))
+export function formatNumber(value: number, locale?: AppLanguage): string {
+  return getNumberFormat(locale).format(value)
 }
 
 /** The visible badge label; accessible text can still give the exact count. */
@@ -88,7 +76,7 @@ export function formatBadgeCount(count: number): string {
 /** Joins items with the conjunction ("and"), or the disjunction ("or"), and punctuation of the interface language. */
 export function formatList(
   items: readonly string[],
-  locale: string,
+  locale: AppLanguage,
   type: 'conjunction' | 'disjunction' = 'conjunction',
 ): string {
   const displayLocale = getDisplayLocale(locale)
@@ -100,16 +88,16 @@ export function formatList(
   return formatter.format(items)
 }
 
-/** "3:42" for 222 seconds (whole seconds, rounded down like a running timer); "0:00" when unknown. */
-export function formatClock(totalSeconds: number | null | undefined): string {
-  const seconds = Math.max(0, Math.floor(toFiniteNumber(totalSeconds)))
+/** "3:42" for 222 seconds (whole seconds, rounded down like a running timer). */
+export function formatClock(totalSeconds: number): string {
+  const seconds = Math.floor(totalSeconds)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 /** "512 B", "210 KB", "1.4 MB": a file size for a person, in the interface language. */
-export function formatFileSize(bytes: number | null | undefined, locale?: string): string {
+export function formatFileSize(bytes: number, locale?: AppLanguage): string {
   const units = ['B', 'KB', 'MB', 'GB']
-  let value = Math.max(0, toFiniteNumber(bytes))
+  let value = bytes
   let unit = 0
   // Promote values >= 1024 and those just below (e.g. 1023.999 KB) that would otherwise round up to "1,024 KB".
   while (unit < units.length - 1 && Math.round(value) >= 1024) {
@@ -157,13 +145,16 @@ export function parseDate(value: string | Date | null | undefined): Date | null 
 
 type DateValue = string | Date | null | undefined
 
-const LONG_DATE: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }
-const SHORT_DATE: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
-const TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
-const WEEKDAY_DATE: Intl.DateTimeFormatOptions = { weekday: 'short', ...SHORT_DATE }
-const WEEKDAY_LONG_DATE: Intl.DateTimeFormatOptions = { weekday: 'short', ...LONG_DATE }
-const DATE_TIME: Intl.DateTimeFormatOptions = { ...SHORT_DATE, ...TIME }
-const FULL_DATE_TIME: Intl.DateTimeFormatOptions = { ...LONG_DATE, ...TIME }
+/** What a date can show here. A time is always the hour with its minutes, after a day. */
+type DateParts = Pick<Intl.DateTimeFormatOptions, 'weekday' | 'day' | 'month' | 'year' | 'hour' | 'minute'>
+
+const LONG_DATE: DateParts = { month: 'short', day: 'numeric', year: 'numeric' }
+const SHORT_DATE: DateParts = { month: 'short', day: 'numeric' }
+const TIME: DateParts = { hour: 'numeric', minute: '2-digit' }
+const WEEKDAY_DATE: DateParts = { weekday: 'short', ...SHORT_DATE }
+const WEEKDAY_LONG_DATE: DateParts = { weekday: 'short', ...LONG_DATE }
+const DATE_TIME: DateParts = { ...SHORT_DATE, ...TIME }
+const FULL_DATE_TIME: DateParts = { ...LONG_DATE, ...TIME }
 
 const ENGLISH_DATE_PARTS = ['weekday', 'day', 'month', 'year'] as const
 
@@ -176,40 +167,25 @@ function formatEnglishDate(date: Date, formatter: Intl.DateTimeFormat, hasTime: 
   const parts = formatter.formatToParts(date)
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value
   const datePart = ENGLISH_DATE_PARTS.map(part).filter(Boolean).join(' ')
-  if (!hasTime) return datePart
-
-  const clock = [part('hour'), part('minute')].filter(Boolean).join(':')
-  const timePart = [clock, part('dayPeriod')?.toUpperCase()].filter(Boolean).join(' ')
-  return datePart ? `${datePart}, ${timePart}` : timePart
+  return hasTime ? `${datePart}, ${part('hour')}:${part('minute')} ${part('dayPeriod')?.toUpperCase()}` : datePart
 }
 
 /** Creates a formatter for several dates that share the same shape and interface language. */
-export function createDateFormatter(options: Intl.DateTimeFormatOptions, locale?: string): (date: Date) => string {
+export function createDateFormatter(options: DateParts, locale?: AppLanguage): (date: Date) => string {
   const displayLocale = getDisplayLocale(locale)
   const key = `${displayLocale}:${JSON.stringify(options)}`
   return cached(dateFormats, key, () => {
-    const useNative =
-      displayLocale !== DISPLAY_LOCALES.en ||
-      options.dateStyle !== undefined ||
-      options.timeStyle !== undefined ||
-      options.second !== undefined ||
-      options.hour12 === false ||
-      options.hourCycle !== undefined ||
-      options.timeZoneName !== undefined ||
-      options.era !== undefined
-    if (useNative) {
-      const nativeFormatter = new Intl.DateTimeFormat(displayLocale, options)
-      return (date) => nativeFormatter.format(date)
+    if (displayLocale !== DISPLAY_LOCALES.en) {
+      const formatter = new Intl.DateTimeFormat(displayLocale, options)
+      return (date) => formatter.format(date)
     }
-
-    const hasTime = options.hour !== undefined || options.minute !== undefined
-    const formatter = new Intl.DateTimeFormat(displayLocale, hasTime ? { ...options, hour12: true } : options)
-    return (date) => formatEnglishDate(date, formatter, hasTime)
+    const formatter = new Intl.DateTimeFormat(displayLocale, { ...options, hour12: true })
+    return (date) => formatEnglishDate(date, formatter, options.hour !== undefined)
   })
 }
 
 /** Short and accessible column labels for the app's Monday-first calendars. January 1, 2024 was a Monday. */
-export function calendarWeekdays(locale: string): { short: string; long: string }[] {
+export function calendarWeekdays(locale: AppLanguage): { short: string; long: string }[] {
   const shortDay = createDateFormatter({ weekday: 'narrow' }, locale)
   const longDay = createDateFormatter({ weekday: 'long' }, locale)
   return Array.from({ length: 7 }, (_, index) => {
@@ -237,7 +213,7 @@ export function calendarWeeks<T>(monthDate: Date, cell: (date: Date, day: number
  * A date in the interface language ("18 May 2026" by default), or "--" when there is none. The presets below cover
  * the shapes the pages repeat; `locale` is the i18n locale of a `computed` that must follow a language switch.
  */
-export function formatDate(value: DateValue, options: Intl.DateTimeFormatOptions = LONG_DATE, locale?: string): string {
+export function formatDate(value: DateValue, options: DateParts = LONG_DATE, locale?: AppLanguage): string {
   const date = parseDate(value)
   if (!date) return '--'
 
@@ -245,17 +221,17 @@ export function formatDate(value: DateValue, options: Intl.DateTimeFormatOptions
 }
 
 /** "18 May" */
-export function formatShortDate(value: DateValue, locale?: string): string {
+export function formatShortDate(value: string | Date, locale?: AppLanguage): string {
   return formatDate(value, SHORT_DATE, locale)
 }
 
 /** "Mon 18 May" */
-export function formatWeekdayDate(value: DateValue, locale?: string): string {
+export function formatWeekdayDate(value: string | Date, locale?: AppLanguage): string {
   return formatDate(value, WEEKDAY_DATE, locale)
 }
 
 /** "Mon 18 May 2026" */
-export function formatWeekdayLongDate(value: DateValue, locale?: string): string {
+export function formatWeekdayLongDate(value: string | Date, locale?: AppLanguage): string {
   return formatDate(value, WEEKDAY_LONG_DATE, locale)
 }
 
@@ -263,20 +239,20 @@ export function formatWeekdayLongDate(value: DateValue, locale?: string): string
 const NAME_YEAR_FROM_DAYS = 300
 
 /** A date of a plan as seen on `today`: "Mon 18 May", or "Mon 18 May 2028" when it is far away. */
-export function formatPlanDate(value: string, today: string, locale?: string): string {
+export function formatPlanDate(value: string, today: string, locale: AppLanguage): string {
   const far = Math.abs(daysBetween(today, value)) >= NAME_YEAR_FROM_DAYS
   return far ? formatWeekdayLongDate(value, locale) : formatWeekdayDate(value, locale)
 }
 
 /** "18 May, 3:05 PM", or "18 May 2024, 3:05 PM" when it is far away. */
-export function formatDateTime(value: DateValue, locale?: string): string {
+export function formatDateTime(value: string | Date, locale?: AppLanguage): string {
   const date = parseDate(value)
   const far = date && Math.abs(date.getTime() - Date.now()) >= NAME_YEAR_FROM_DAYS * DAY_MS
   return far ? formatFullDateTime(date, locale) : formatDate(date, DATE_TIME, locale)
 }
 
 /** "18 May 2026, 3:05 PM" */
-export function formatFullDateTime(value: DateValue, locale?: string): string {
+export function formatFullDateTime(value: string | Date, locale?: AppLanguage): string {
   return formatDate(value, FULL_DATE_TIME, locale)
 }
 
@@ -285,12 +261,13 @@ const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
 /**
- * "10 min ago", "2 hr ago", "yesterday" in the interface language (Intl.RelativeTimeFormat), or "--" when there is no
- * time; after a week the caller usually shows the date instead. `now` is injectable for tests.
+ * "10 min ago", "2 hr ago", "yesterday" in the interface language (Intl.RelativeTimeFormat), or "--" for a text that is
+ * no time; after a week the caller usually shows the date instead.
  */
-export function formatRelativeTime(value: DateValue, now: Date = new Date()): string {
+export function formatRelativeTime(value: string | Date): string {
   const date = parseDate(value)
-  if (!date || !Number.isFinite(now.getTime())) return '--'
+  if (!date) return '--'
+  const now = new Date()
   const elapsed = date.getTime() - now.getTime()
   const displayLocale = getDisplayLocale()
   const format = cached(

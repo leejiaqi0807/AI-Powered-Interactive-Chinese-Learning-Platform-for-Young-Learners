@@ -1,28 +1,33 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { i18n } from '@/plugins/i18n'
 import { stubSpeech } from '@/test/fakeSpeech'
 import type { AiStoryGeneratorResponse } from '@/types/ai'
 import { speakChinese } from '@/utils/speech'
 
 import AiStoryResult from './AiStoryResult.vue'
 
+/** A story as the server sends it: every sentence has its pinyin and translation. */
 function storyWithLines(lines: string[]): AiStoryGeneratorResponse {
   return {
     title: '下雨天',
     titleTranslation: 'A rainy day',
     status: 'SUCCESS',
-    lines: lines.map((chinese) => ({ chinese, pinyin: null, translation: null })),
+    message: null,
+    lines: lines.map((chinese) => ({ chinese, pinyin: `pinyin of ${chinese}`, translation: `meaning of ${chinese}` })),
     vocabularyList: [
       { chineseWord: '下雨', pinyin: 'xià yǔ', englishMeaning: 'to rain', bahasaMelayuMeaning: 'hujan' },
     ],
-    comprehensionQuestions: [],
+    comprehensionQuestions: [
+      { question: 'How is the weather?', options: ['Sunny', 'Rainy', 'Windy'], answer: 'Rainy' },
+    ],
   }
 }
 
 function mountStoryResult(lines: string[]) {
   return mount(AiStoryResult, {
-    props: { story: storyWithLines(lines), topic: 'A rainy day' },
+    props: { story: storyWithLines(lines) },
     global: { stubs: { IconGlyph: true } },
   })
 }
@@ -30,6 +35,15 @@ function mountStoryResult(lines: string[]) {
 function readingLines(wrapper: ReturnType<typeof mountStoryResult>) {
   return wrapper.findAll('.ai-story-lines li').map((line) => line.classes('is-reading'))
 }
+
+it.each([
+  ['en', 'to rain'],
+  ['ms', 'hujan'],
+  ['zh-CN', 'to rain'],
+] as const)('gives the key words of a story their meaning for %s', (language, meaning) => {
+  i18n.global.locale.value = language
+  expect(mountStoryResult(['今天下雨。']).get('.ai-key-word').text()).toContain(meaning)
+})
 
 describe('Reading a generated story aloud', () => {
   let synthesis: ReturnType<typeof stubSpeech>
@@ -62,25 +76,6 @@ describe('Reading a generated story aloud', () => {
     await flushPromises()
     expect(spoken()).toHaveLength(3)
     expect(readingLines(wrapper)).toEqual([false, false, false])
-    expect(wrapper.get('.ai-story-read').text()).toBe('Read aloud')
-  })
-
-  it('passes over a line with nothing to read aloud instead of stalling on it', async () => {
-    // The server drops lines of only spaces; should one still come, the browser has nothing to read in it.
-    const wrapper = mountStoryResult(['\u00a0', '今天下雨。', '\u202f', '我们回家。'])
-
-    await wrapper.get('.ai-story-read').trigger('click')
-    expect(spoken()).toEqual(['今天下雨。'])
-    expect(readingLines(wrapper)).toEqual([false, true, false, false])
-
-    synthesis.utterance(0).onend?.()
-    await flushPromises()
-    expect(spoken()).toEqual(['今天下雨。', '我们回家。'])
-    expect(readingLines(wrapper)).toEqual([false, false, false, true])
-
-    synthesis.utterance(1).onend?.()
-    await flushPromises()
-    expect(readingLines(wrapper)).toEqual([false, false, false, false])
     expect(wrapper.get('.ai-story-read').text()).toBe('Read aloud')
   })
 

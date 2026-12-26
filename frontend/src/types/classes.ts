@@ -20,7 +20,7 @@ export interface ClassCard {
   bestAfterUnit: number | null
   lessonCount: number
   /** Unknown when a published lesson has no timed recording. */
-  videoSeconds?: number | null
+  videoSeconds: number | null
 }
 
 export interface CatalogueQuery {
@@ -243,7 +243,7 @@ export type QuizAnswer = { questionId: number } & (
   | { optionId?: never; answerText: string }
 )
 
-export interface SavedAnswer {
+interface SavedAnswer {
   questionId: number
   optionId: number | null
   answerText: string | null

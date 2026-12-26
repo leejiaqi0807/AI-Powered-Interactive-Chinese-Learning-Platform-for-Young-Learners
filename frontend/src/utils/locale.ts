@@ -7,9 +7,8 @@ export function normalizeAppLanguage(value: string | null | undefined): AppLangu
 
 /**
  * Interface language of the current document (`<html lang>`, kept in sync with the UI locale), for code outside
- * the Vue i18n scope such as API-layer error messages. Safe in non-DOM environments.
+ * the Vue i18n scope such as API-layer error messages.
  */
 export function documentLanguage(): AppLanguage {
-  if (typeof document === 'undefined') return 'en'
   return normalizeAppLanguage(document.documentElement.lang) ?? 'en'
 }

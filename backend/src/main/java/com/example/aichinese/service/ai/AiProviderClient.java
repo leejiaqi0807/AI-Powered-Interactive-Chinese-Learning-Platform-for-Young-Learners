@@ -99,8 +99,9 @@ public class AiProviderClient implements AutoCloseable {
         };
     }
 
+    /** The provider's answer. Whatever goes wrong is a failure result, never an exception. */
     public AiProviderResult generateText(AiTextTarget target, AiProviderPrompt prompt) {
-        AiProtocol protocol = target == null ? null : protocolFor(target.provider());
+        AiProtocol protocol = protocolFor(target.provider());
         if (protocol == null || !target.complete()) {
             return AiProviderResult.failure("AI provider is not configured.");
         }
@@ -178,5 +179,4 @@ public class AiProviderClient implements AutoCloseable {
             throw new ResourceAccessException("AI provider call failed.");
         }
     }
-
 }

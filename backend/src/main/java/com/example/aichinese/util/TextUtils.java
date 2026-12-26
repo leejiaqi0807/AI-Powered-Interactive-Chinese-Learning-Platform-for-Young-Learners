@@ -43,15 +43,7 @@ public final class TextUtils {
 
     /** One tracing cell per base character. Separators, controls and combining marks have no cell of their own. */
     public static int tracingCharacterCount(String text) {
-        if (text == null) {
-            return 0;
-        }
-        var matcher = TRACING_BASE.matcher(text);
-        int cells = 0;
-        while (matcher.find()) {
-            cells++;
-        }
-        return cells;
+        return text == null ? 0 : (int) TRACING_BASE.matcher(text).results().count();
     }
 
     /** Choice labels are selected by id. Preserve case, width, word boundaries and tones when comparing them. */
@@ -126,7 +118,7 @@ public final class TextUtils {
         return Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint) || codePoint == ZERO_WIDTH_NO_BREAK_SPACE;
     }
 
-    /** A form label without surrounding spaces, including non-breaking spaces. A missing label is empty. */
+    /** The value without surrounding spaces ({@link #isSpace}); empty when it is null. */
     public static String stripFormSpaces(String value) {
         if (value == null) {
             return "";
@@ -155,11 +147,8 @@ public final class TextUtils {
 
     /** Non-empty tokens separated by Unicode or Java whitespace (including {@code U+FEFF}); empty for blank input. */
     public static List<String> splitSpaces(String value) {
-        String stripped = stripFormSpaces(value);
-        if (stripped.isEmpty()) {
-            return List.of();
-        }
-        return UNICODE_SPACES.splitAsStream(stripped).filter(part -> !part.isEmpty()).toList();
+        return value == null ? List.of()
+                : UNICODE_SPACES.splitAsStream(value).filter(part -> !part.isEmpty()).toList();
     }
 
     /** At most {@code maxLength} UTF-16 code units, never splitting a surrogate pair; {@code null} stays {@code null}. */
@@ -182,9 +171,6 @@ public final class TextUtils {
         String normalized = collapseWhitespaceToNull(value);
         if (normalized == null || normalized.length() <= maxLength) {
             return normalized;
-        }
-        if (maxLength <= ELLIPSIS.length()) {
-            return safeTruncate(ELLIPSIS, maxLength);
         }
         return stripFormSpaces(safeTruncate(normalized, maxLength - ELLIPSIS.length())) + ELLIPSIS;
     }

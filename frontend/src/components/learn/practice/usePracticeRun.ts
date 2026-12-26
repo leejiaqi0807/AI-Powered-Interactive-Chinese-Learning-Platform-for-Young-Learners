@@ -1,7 +1,7 @@
 import { computed, inject, ref, shallowRef, watch, type InjectionKey, type Ref } from 'vue'
 
 import { practiceApi } from '@/api/learn'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { AnswerCheck, PracticeItemAnswer, PracticeResult, PracticeSet } from '@/types/learn'

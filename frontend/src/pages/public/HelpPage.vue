@@ -274,7 +274,7 @@ function itemAnswer(item: (typeof TOPICS)[number]['items'][number]): string {
   const current = settings.value
   const text = current?.handwritingProvider === null ? 'help.aiDataText' : 'help.aiDataAnswer'
   const parts = [
-    t(current?.aiProviders?.length === 0 ? 'aiDisclosure.off' : text),
+    t(current?.aiProviders.length === 0 ? 'aiDisclosure.off' : text),
     ...aiFeatureDisclosures(current, t, Boolean(liveVideoDeploymentId.value)),
     t('help.aiDataCaution'),
   ]
@@ -343,11 +343,12 @@ watchPostEffect(() => {
   if (route.hash === '#contact') contactSection.value?.focus({ preventScroll: true })
 })
 
+const form = reactive({ email: '', topic: 'ACCOUNT' as SupportTopic, message: '' })
+
 /**
  * The topic a link opens the form on (`/help?topic=SAFETY#contact`: the Safety centre's "Report a concern"), when it is
  * one the form offers; anything else is ignored.
  */
-const form = reactive({ email: '', topic: 'ACCOUNT' as SupportTopic, message: '' })
 watch(
   () => route.query.topic,
   (value) => {
@@ -404,7 +405,7 @@ const sendError = computed(() => {
   if (!sendFailure.value) return null
   const { reason } = sendFailure.value
   const cause = isNetworkError(reason) ? t('help.checkConnection') : resolveApiError(reason, t('help.sendFailedRetry'))
-  return t(sendFailure.value.outcomeUnknown ? 'help.sendFailed' : 'help.sendRefused', { reason: cause })
+  return t(sendFailure.value.outcomeUnknown ? 'help.sendUnconfirmed' : 'help.sendRefused', { reason: cause })
 })
 const sendButtonDescribedBy = computed(() => {
   const ids = []

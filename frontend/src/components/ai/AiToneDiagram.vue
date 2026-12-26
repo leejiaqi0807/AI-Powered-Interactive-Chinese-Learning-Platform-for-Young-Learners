@@ -44,9 +44,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { aiVoiceMessages } from '@/plugins/aiVoiceMessages'
 import type { MandarinTone, ToneComparison } from '@/types/ai'
 
-withDefaults(defineProps<{ comparisons: readonly ToneComparison[]; headingTag?: 'h3' | 'h4' }>(), {
-  headingTag: 'h3',
-})
+defineProps<{ comparisons: readonly ToneComparison[]; headingTag: 'h3' | 'h4' }>()
 
 const { t } = useLocalMessages({ aiHelper: aiVoiceMessages })
 const titleId = useId()

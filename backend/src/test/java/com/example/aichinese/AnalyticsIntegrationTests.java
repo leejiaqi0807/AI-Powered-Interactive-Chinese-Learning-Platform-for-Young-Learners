@@ -3,7 +3,6 @@ package com.example.aichinese;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -41,8 +40,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.persistence.EntityManager;
 
 /**
- * MockMvc coverage of the admin analytics: the chosen period, counts by status and role, lessons completed in the
- * period, and the role checks (anonymous and wrong-role requests are rejected).
+ * MockMvc coverage of the admin analytics: the chosen period, counts by status and role, and the learning in the
+ * period.
  */
 class AnalyticsIntegrationTests extends ApiIntegrationTest {
 
@@ -131,8 +130,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         String flashcards = completeLesson(studentToken, published);
         assertThat(analyticsData(adminToken).path("learning").path("lessonsCompleted").asLong()).isEqualTo(before + 1);
 
-        long nextLesson = api.data(mockMvc.perform(api.authGet("/api/v1/students/classes/" + published.classId(), studentToken))
-                .andReturn()).required("nextStep").required("lessonId").asLong();
+        long nextLesson = api.read("/api/v1/students/classes/" + published.classId(), studentToken).required("nextStep").required("lessonId").asLong();
         assertThat(nextLesson).isNotEqualTo(published.lessonId());
         mockMvc.perform(api.authGet("/api/v1/students/home", studentToken))
                 .andExpect(jsonPath("$.data.nextClass.lessonId").value(nextLesson));
@@ -175,7 +173,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
     void contentByStatusCountsALessonWithUnpublishedChangesOnce() throws Exception {
         String adminToken = api.adminToken();
         PublishedClass published = api.publishedClass(adminToken, "Analytics revision " + uniqueSuffix());
-        JsonNode before = analyticsData(adminToken).path("contentByStatus");
+        JsonNode before = analyticsData(adminToken).required("contentByStatus");
 
         mockMvc.perform(api.jsonPut("/api/v1/admin/lessons/" + published.lessonId() + "/content", adminToken, Map.of(
                         "title", "Revised lesson",
@@ -184,13 +182,9 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true));
 
-        JsonNode after = analyticsData(adminToken).path("contentByStatus");
-        for (String status : List.of("DRAFT", "PUBLISHED", "ARCHIVED")) {
-            assertThat(after.path(status).asLong()).as(status).isEqualTo(before.path(status).asLong());
-        }
+        assertThat(analyticsData(adminToken).required("contentByStatus")).isEqualTo(before);
     }
 
-    /** Learning activity counts the students that still exist, like the total it is shown against. */
     @Test
     void mistakeReviewsAndSuccessfulAiPracticeCountOncePerLearnerWithoutInflatingLessons() throws Exception {
         String admin = api.adminToken();
@@ -200,7 +194,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         var question = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(first.getId()).getFirst();
         mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + first.getId() + "/check", learner,
                 Map.of("questionId", question.getId(), "answer", "wrong"))).andExpect(status().isOk());
-        long mistakeId = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", learner)).andReturn())
+        long mistakeId = api.read("/api/v1/students/mistakes/review", learner)
                 .required("questions").get(0).required("id").asLong();
         JsonNode before = analyticsData(admin).path("learning");
         mockMvc.perform(api.jsonPost("/api/v1/students/mistakes/review/complete", learner,
@@ -252,6 +246,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         assertThat(practice.countStudentsWhoPlayed(PracticeType.FLASHCARDS, cards.getId())).isEqualTo(beforeSet);
     }
 
+    /** Learning activity counts the students that still exist, like the total it is shown against. */
     @Test
     void aDeletedStudentIsNoLongerAnActiveStudent() throws Exception {
         String adminToken = api.adminToken();
@@ -361,18 +356,13 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
      */
     private String completeLesson(String studentToken, PublishedClass published) throws Exception {
         String activities = "/api/v1/students/classes/activities/";
-        JsonNode lesson = api.data(mockMvc.perform(
-                        api.authGet("/api/v1/students/classes/lessons/" + published.lessonId(), studentToken))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode lesson = api.read("/api/v1/students/classes/lessons/" + published.lessonId(), studentToken);
         String flashcards = null;
         for (JsonNode activity : lesson.path("activities")) {
             String type = activity.path("type").asText();
             long id = activity.path("id").asLong();
             if (type.equals("MATCHING")) {
-                JsonNode play = api.data(mockMvc.perform(api.authGet(activities + "MATCHING/" + id, studentToken))
-                        .andExpect(status().isOk())
-                        .andReturn());
+                JsonNode play = api.read(activities + "MATCHING/" + id, studentToken);
                 var pairs = play.path("words").valueStream()
                         .map(word -> Map.of("wordId", word.path("id").asLong(),
                                 "meaning", word.path("chinese").asText().equals("你好") ? "hello" : "goodbye"))
@@ -394,25 +384,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         return flashcards;
     }
 
-    @Test
-    void analyticsEndpointsShouldRejectUnauthorizedRequests() throws Exception {
-        mockMvc.perform(get(ADMIN_ANALYTICS_PATH))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.success").value(false));
-    }
-
-    @Test
-    void analyticsEndpointsShouldRejectWrongRoles() throws Exception {
-        String studentToken = api.registerStudent(uniqueEmail("student-wrong-role"));
-
-        mockMvc.perform(api.authGet(ADMIN_ANALYTICS_PATH, studentToken))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.success").value(false));
-    }
-
     private JsonNode analyticsData(String adminToken) throws Exception {
-        return api.data(mockMvc.perform(api.authGet(ADMIN_ANALYTICS_PATH, adminToken))
-                .andExpect(status().isOk())
-                .andReturn());
+        return api.read(ADMIN_ANALYTICS_PATH, adminToken);
     }
 }

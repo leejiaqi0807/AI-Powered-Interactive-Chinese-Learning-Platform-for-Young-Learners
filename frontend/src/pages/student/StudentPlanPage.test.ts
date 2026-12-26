@@ -5,7 +5,7 @@ import type { planApi } from '@/api/plan'
 import type { publicApi } from '@/api/services'
 import { setLocale } from '@/plugins/i18n'
 import { setAccessToken } from '@/api/http'
-import { receiveProgressChange, refreshPlatformDay, studyVersion } from '@/composables/useProgressRefresh'
+import { receiveDataChange, refreshPlatformDay, studyVersion } from '@/composables/dataChanges'
 import { mountAtRoute } from '@/test/routes'
 import { apiStatusError, buttonNamed, canUnload, deferred, publicSettings } from '@/test/helpers'
 import { learningPlan, planOptions, planWithClassChoice } from '@/test/planFixtures'
@@ -46,22 +46,21 @@ async function rebuildWithLongerPace() {
 
 describe('StudentPlanPage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
     // Pin the browser clock before 18 Jul 2026 so clock-skew tests verify the page follows the platform's day.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 4, 18) })
     api.plan.mockResolvedValue(learningPlan())
     api.options.mockResolvedValue(planOptions())
-    api.platformSettings.mockResolvedValue(publicSettings({ aiProviders: ['openai'] }))
+    api.platformSettings.mockResolvedValue(publicSettings())
   })
 
   it.each([
-    [false, '', false],
-    [true, '', true],
+    [false, null, false],
+    [true, null, true],
     [false, 'deployment-test', true],
   ] as const)(
-    'retains completed conversations and offers a new one only through an available method',
-    async (textConversationAvailable, deployment, canStart) => {
-      api.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId: deployment || null }))
+    'retains completed conversations and offers a new one only through an available method (text: %s, video: %s)',
+    async (textConversationAvailable, liveVideoDeploymentId, canStart) => {
+      api.platformSettings.mockResolvedValue(publicSettings({ liveVideoDeploymentId }))
       api.plan.mockResolvedValue(
         learningPlan({
           thisWeek: [
@@ -214,11 +213,16 @@ describe('StudentPlanPage', () => {
     api.plan.mockResolvedValue(
       learningPlan({ progress: { ...plan.progress, status, lessonsAdded }, weeks: { ...plan.weeks, current } }),
     )
+    api.updateGoal.mockResolvedValue(learningPlan({ id: 2 }))
     const wrapper = await openGoalDrawer()
     expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeUndefined()
     await wrapper.get('[data-testid="rebuild"]').trigger('click')
     await flushPromises()
-    expect(api.updateGoal).toHaveBeenCalledOnce()
+    expect(api.updateGoal).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ reason: 'TRAVEL', pace: 'HOURS_1_TO_2', deadline: '2026-07-18' }),
+      'en',
+      { basePlanId: 1, operationId: expect.any(String), draftOnly: false },
+    )
   })
 
   it('confirms a level the retake changed, once', async () => {
@@ -277,7 +281,6 @@ describe('StudentPlanPage', () => {
         steps: [done, base.steps[1]!, behind, base.steps[3]!],
         thisWeek: [
           { kind: 'LEARN_NEXT', title: 'HSK 1 checkpoint', minutes: 10, lessonId: 400, lessonKind: 'CHECKPOINT' },
-          { kind: 'CLASS_NEXT', title: 'Ordering tea', lessonId: 51, classTitle: 'Food and drink', classId: 4 },
         ],
       }),
     )
@@ -292,9 +295,22 @@ describe('StudentPlanPage', () => {
     const tasks = wrapper.get('[data-testid="plan-tasks"]')
     expect(tasks.get('a').attributes('href')).toBe('/student/learn/lessons/400')
     expect(tasks.text()).toContain('Learn · level checkpoint · 10 min')
-    expect(tasks.text()).toContain('Class · Food and drink')
-    expect(tasks.get('a[href="/student/classes/4/lessons/51"]').text()).toContain('Ordering tea')
     expect(tasks.text()).not.toContain('next lesson')
+  })
+
+  it('leads from this week’s tasks to the next lesson of a class', async () => {
+    api.plan.mockResolvedValue(
+      learningPlan({
+        thisWeek: [
+          { kind: 'CLASS_NEXT', title: 'Ordering tea', lessonId: 51, classTitle: 'Food and drink', classId: 4 },
+        ],
+      }),
+    )
+    const { wrapper } = await mountPage()
+    const tasks = wrapper.get('[data-testid="plan-tasks"]')
+    expect(tasks.text()).toContain('Class · Food and drink')
+    expect(tasks.get('a').text()).toBe('Ordering tea')
+    expect(tasks.get('a').attributes('href')).toBe('/student/classes/4/lessons/51')
   })
 
   it('ends a unit that does not fit before a near goal date with the plan', async () => {
@@ -320,7 +336,7 @@ describe('StudentPlanPage', () => {
     await pace().trigger('click')
     api.options.mockResolvedValue({ ...planOptions(), today: '2026-05-19' })
     refreshPlatformDay()
-    receiveProgressChange('study:1')
+    receiveDataChange('study:1')
     await flushPromises()
     expect(api.options).toHaveBeenCalledTimes(2)
     expect(api.plan).toHaveBeenCalledTimes(1)
@@ -334,7 +350,7 @@ describe('StudentPlanPage', () => {
   it('keeps the saved plan visible and offers a retry when a background refresh fails', async () => {
     const { wrapper } = await mountPage()
     api.plan.mockRejectedValueOnce(new Error('offline'))
-    receiveProgressChange('study:1')
+    receiveDataChange('study:1')
     await flushPromises()
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('18%')
     const retry = wrapper.get('[role="alert"] button')
@@ -359,7 +375,7 @@ describe('StudentPlanPage', () => {
     api.plan.mockResolvedValueOnce(original).mockReturnValueOnce(oldRead.promise).mockResolvedValue(selected)
     api.pickClass.mockReturnValueOnce(save.promise)
     const { wrapper } = await mountPage()
-    receiveProgressChange()
+    receiveDataChange()
     await flushPromises()
     const pick = () => wrapper.get('[data-testid="pick-class-23"]')
     await pick().trigger('click')
@@ -464,19 +480,20 @@ describe('StudentPlanPage', () => {
     const { wrapper } = await mountPage()
     const path = wrapper.get('[data-testid="plan-path"]').text()
     expect(path).toContain('You are here · week 5')
-    for (const [, from] of path.matchAll(/ · Weeks? (\d+)/g)) expect(Number(from)).toBeGreaterThanOrEqual(5)
+    // The next unit was planned for weeks 2 to 5.
+    expect(Array.from(path.matchAll(/ · (Weeks? [\d–]+)/g), ([, weeks]) => weeks)).toEqual(['Week 5'])
   })
 
   it('offers practice when no lessons count towards the plan', async () => {
     api.plan.mockResolvedValue(
       learningPlan({ steps: [], progress: { percent: 0, daysThisWeek: 0, status: 'NO_LESSONS', lessonsAdded: false } }),
     )
-    const { wrapper } = await mountPage()
+    const { wrapper, router } = await mountPage()
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('No lessons currently in this plan')
     expect(wrapper.get('[data-testid="no-plan-lessons"] a').attributes('href')).toBe('/student/practice')
     await wrapper.get('[data-testid="no-plan-lessons"] a').trigger('click')
     await flushPromises()
-    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/practice/flashcards')
+    expect(router.currentRoute.value.fullPath).toBe('/student/practice/flashcards')
   })
 
   it('moves on to the next unit when a Learn unit of the plan was unpublished', async () => {
@@ -824,7 +841,7 @@ describe('StudentPlanPage', () => {
     expect(api.updateGoal.mock.calls[1]).toEqual(api.updateGoal.mock.calls[0])
     expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('无法确认')
     const reads = api.plan.mock.calls.length
-    receiveProgressChange('study:2')
+    receiveDataChange('study:2')
     await flushPromises()
     await buttonNamed(wrapper, '取消').trigger('click')
     expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('无法确认')
@@ -837,16 +854,13 @@ describe('StudentPlanPage', () => {
   })
 
   it('shows the rebuild in progress in the drawer footer', async () => {
-    const rebuilt = deferred<ReturnType<typeof learningPlan>>()
-    api.updateGoal.mockReturnValue(rebuilt.promise)
+    api.updateGoal.mockReturnValue(new Promise(() => {}))
     const wrapper = await rebuildWithLongerPace()
 
     const rebuild = wrapper.get('[data-testid="rebuild"]')
     expect(rebuild.text()).toBe('Rebuilding…')
     expect(rebuild.attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="update-goal-drawer"]').text()).toContain('Updating your plan…')
-    rebuilt.resolve(learningPlan())
-    await flushPromises()
   })
 
   it('says when the plan was built from rules', async () => {
@@ -958,13 +972,14 @@ describe('StudentPlanPage', () => {
     expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()
   })
 
-  it('uses unique h2 section headings and shows an inline hint when Other reason has no text', async () => {
+  it('heads each section of the page with an h2 of its own', async () => {
     const { wrapper } = await mountPage()
     const h2Texts = wrapper.findAll('h2').map((heading) => heading.text())
     expect(h2Texts).toEqual(['Your path', 'This week', 'By the end, you should be able to'])
+  })
 
-    await wrapper.get('[data-testid="update-goal"]').trigger('click')
-    await flushPromises()
+  it('shows an inline hint when Other reason has no text', async () => {
+    const wrapper = await openGoalDrawer()
     const drawer = () => wrapper.get('[data-testid="update-goal-drawer"]')
     await drawer().get('[data-testid="reason-choices"] [data-value="OTHER"]').trigger('click')
     await drawer().get('textarea').setValue('')
@@ -990,7 +1005,7 @@ describe('StudentPlanPage', () => {
     expect(wrapper.get('[data-value="HOURS_2_PLUS"]').attributes('aria-pressed')).toBe('true')
   })
 
-  it('keeps Rebuild disabled while background options refresh is in flight and updates ended on day rollover', async () => {
+  it('keeps Rebuild disabled while the options are read again, and ends the plan if they bring a later day', async () => {
     const refreshedOptions = deferred<ReturnType<typeof planOptions>>()
     api.options
       .mockResolvedValueOnce({ ...planOptions(), today: '2026-07-17' })

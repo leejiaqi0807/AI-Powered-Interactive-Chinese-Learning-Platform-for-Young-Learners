@@ -6,8 +6,6 @@ import { adminLearningSharedMessages } from './adminLearningSharedMessages'
 export const adminLearningPathMessages = {
   en: {
     unitsTitle: 'Units',
-    noUnits: 'No units yet',
-    noUnitsHint: 'Units appear here once the learning path is seeded.',
     unitTag: 'Unit {number}',
     openUnit: 'Open unit {number}: {title}',
     unitLessonsBonus: '{lessons} + bonus chest | {lessons} + {count} bonus chests',
@@ -81,7 +79,7 @@ export const adminLearningPathMessages = {
     wrongAnswer: 'Wrong',
     explanationFor: 'Why, for answer {number}',
     whyRight: 'Why it’s right',
-    wrongOptionHint: 'Hint',
+    whyWrong: 'Why it’s wrong',
     questionRequired: 'Write the question first.',
     saveQuestion: 'Save question',
     questionSaved: 'Question saved.',
@@ -95,8 +93,6 @@ export const adminLearningPathMessages = {
   },
   ms: {
     unitsTitle: 'Unit',
-    noUnits: 'Belum ada unit',
-    noUnitsHint: 'Unit akan muncul di sini setelah laluan pembelajaran disediakan.',
     unitTag: 'Unit {number}',
     openUnit: 'Buka unit {number}: {title}',
     unitLessonsBonus: '{lessons} + peti bonus | {lessons} + {count} peti bonus',
@@ -170,7 +166,7 @@ export const adminLearningPathMessages = {
     wrongAnswer: 'Salah',
     explanationFor: 'Sebab, untuk jawapan {number}',
     whyRight: 'Sebab ia betul',
-    wrongOptionHint: 'Petunjuk',
+    whyWrong: 'Sebab ia salah',
     questionRequired: 'Tulis soalan dahulu.',
     saveQuestion: 'Simpan soalan',
     questionSaved: 'Soalan disimpan.',
@@ -184,8 +180,6 @@ export const adminLearningPathMessages = {
   },
   'zh-CN': {
     unitsTitle: '单元',
-    noUnits: '还没有单元',
-    noUnitsHint: '初始化学习路径后，单元会显示在这里。',
     unitTag: '单元 {number}',
     openUnit: '打开单元 {number}：{title}',
     unitLessonsBonus: '{lessons} + 奖励宝箱 | {lessons} + {count} 个奖励宝箱',
@@ -258,7 +252,7 @@ export const adminLearningPathMessages = {
     wrongAnswer: '错误',
     explanationFor: '答案 {number} 的说明',
     whyRight: '为什么正确',
-    wrongOptionHint: '提示',
+    whyWrong: '为什么错误',
     questionRequired: '请先填写题目。',
     saveQuestion: '保存题目',
     questionSaved: '题目已保存。',

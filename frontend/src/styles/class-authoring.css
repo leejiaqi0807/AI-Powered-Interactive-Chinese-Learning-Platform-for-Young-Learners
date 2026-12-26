@@ -19,10 +19,6 @@
   min-width: 0;
 }
 
-.authoring-card-head p {
-  margin: 0;
-}
-
 /* Divider rows: the first row's padding is the gap under the head, the last row's is taken back from the next block's
    (a list that ends the card has none, see .panel > .row-list). */
 .authoring-card > .row-list {
@@ -198,14 +194,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  min-width: 0;
   padding: var(--space-3);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-}
-
-.lesson-with-rail .field-hint {
-  overflow-wrap: anywhere;
 }
 
 @container (max-width: 38rem) {
@@ -323,12 +314,7 @@ html:has(.lesson-footer) {
 }
 
 .lesson-answer-row .choice {
-  align-items: center;
   font-size: var(--type-caption-size);
-}
-
-.lesson-answer-row .choice input[type='radio'] {
-  margin-top: 0;
 }
 
 @container (max-width: 34rem) {
@@ -396,7 +382,6 @@ html:has(.lesson-footer) {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-1) var(--space-4);
-  min-width: 0;
 }
 
 .lesson-quiz-setting > .row-list-meta {
@@ -405,7 +390,6 @@ html:has(.lesson-footer) {
 
 .lesson-quiz-switch {
   display: inline-flex;
-  flex: none;
   align-items: center;
   gap: var(--space-2);
   color: var(--text-secondary);
@@ -435,7 +419,6 @@ html:has(.lesson-footer) {
 .lesson-preview-title {
   color: var(--text-primary);
   font-size: var(--type-question-size);
-  line-height: var(--line-height-snug);
 }
 
 .lesson-preview-title .cjk-text {
@@ -445,7 +428,6 @@ html:has(.lesson-footer) {
 .lesson-preview-section {
   display: grid;
   gap: var(--space-3);
-  min-width: 0;
 }
 
 /* A Flashcards activity's cards in the preview: the word, then its pinyin and meaning, across the row's width. */

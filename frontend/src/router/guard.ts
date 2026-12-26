@@ -3,6 +3,7 @@ import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router'
 import type { UserRole } from '@/types/api'
 import { signedInDestination } from '@/utils/appRoute'
 import { hasInvalidRecordId } from '@/utils/recordId'
+import { mayOpenPage } from '@/utils/role'
 
 /** The part of the auth store the navigation guard depends on (kept small so it can be unit tested). */
 export interface GuardAuthState {
@@ -34,7 +35,6 @@ export async function resolveNavigation(to: GuardRoute, auth: GuardAuthState): P
   if (to.name === 'maintenance') return true
   if (hasInvalidRecordId(to.params)) return '/not-found'
 
-  const requiredRoles = to.meta.roles ?? []
   // Password recovery and invitation links also work while signed in.
   const isSignInPage = to.name === 'auth'
   try {
@@ -42,24 +42,13 @@ export async function resolveNavigation(to: GuardRoute, auth: GuardAuthState): P
     await auth.bootstrap(!isSignInPage)
   } catch {
     // A temporary failure leaves the account unconfirmed. Only protected pages need to wait.
-    return requiredRoles.length ? { name: 'maintenance', query: { redirect: to.fullPath } } : true
+    return to.meta.roles?.length ? { name: 'maintenance', query: { redirect: to.fullPath } } : true
   }
 
   if (isSignInPage && auth.isAuthenticated) {
     return signedInDestination(to.query.redirect, auth.roles)
   }
 
-  if (requiredRoles.length === 0) {
-    return true
-  }
-
-  if (!auth.isAuthenticated) {
-    return { name: 'auth', query: { redirect: to.fullPath } }
-  }
-
-  if (!requiredRoles.some((role) => auth.roles.includes(role))) {
-    return { name: 'unauthorized', query: { redirect: to.fullPath } }
-  }
-
-  return true
+  if (mayOpenPage(to.meta.roles, auth.roles)) return true
+  return { name: auth.isAuthenticated ? 'unauthorized' : 'auth', query: { redirect: to.fullPath } }
 }

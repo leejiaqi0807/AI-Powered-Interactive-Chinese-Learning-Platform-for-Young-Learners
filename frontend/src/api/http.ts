@@ -23,7 +23,10 @@ export const SERVICE_UNAVAILABLE_EVENT = 'mandarin-spark:service-unavailable'
 
 export const AUTHORIZATION_HEADER = 'Authorization'
 const REFRESH_ENDPOINT = '/auth/refresh'
-/** Their 401 is the answer itself (wrong password, rejected sign-in hydration, expired refresh cookie, already-signed-out logout), not a reason to refresh or invalidate a concurrent sign-in. */
+/**
+ * Their 401 is the answer itself (wrong password, rejected sign-in hydration, expired refresh cookie,
+ * already-signed-out logout), not a reason to refresh or invalidate a concurrent sign-in.
+ */
 const AUTH_SESSION_ENDPOINTS = new Set(['/auth/login', '/auth/logout', '/auth/me', REFRESH_ENDPOINT])
 /** The check behind the maintenance page: its own 503 is never reported, so the check cannot start itself again. */
 const HEALTH_ENDPOINT = '/health'
@@ -93,7 +96,7 @@ function isPublicUnauthenticatedPath(path: string): boolean {
 
 interface TokenIdentity {
   email: string
-  uid?: string
+  uid: string
 }
 
 /** Compare refreshes against the account the tab displays. Only the server authenticates a JWT. */
@@ -109,7 +112,7 @@ function tokenIdentity(token: string | null): TokenIdentity | null {
     const claims: unknown = JSON.parse(new TextDecoder().decode(bytes))
     if (!isRecord(claims)) return null
     const { sub, uid } = claims
-    if (typeof sub !== 'string' || !sub.trim() || (uid !== undefined && typeof uid !== 'string')) return null
+    if (typeof sub !== 'string' || !sub.trim() || typeof uid !== 'string') return null
     return { email: sub.trim().toLowerCase(), uid }
   } catch {
     return null
@@ -266,11 +269,9 @@ async function renewAccessToken(version: number): Promise<string | null> {
 
   // A delayed storage event may leave this tab using another account's refresh cookie.
   const identity = tokenIdentity(token)
-  // A released address can be registered again. Once an ID is known, never fall back to email alone.
+  // A released address can be registered again, so the same address alone is not the same account.
   const changedAccount =
-    sessionIdentity &&
-    (identity?.email !== sessionIdentity.email ||
-      (sessionIdentity.uid !== undefined && identity.uid !== sessionIdentity.uid))
+    sessionIdentity && (identity?.email !== sessionIdentity.email || identity.uid !== sessionIdentity.uid)
   if (sessionOwner() === null || changedAccount) {
     accessToken = null
     return null
@@ -300,9 +301,7 @@ http.interceptors.request.use(
     }
     return config
   },
-  (error: unknown) => {
-    throw error
-  },
+  undefined,
   // Capture the session when the caller starts the request, before any subsequent sign-in.
   { synchronous: true },
 )

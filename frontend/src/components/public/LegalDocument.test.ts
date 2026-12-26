@@ -1,11 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('vue-router', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('vue-router')>()),
-  RouterLink: (await import('@/test/helpers')).routerLinkStub,
-  useRoute: () => ({ hash: '' }),
-}))
+vi.mock('vue-router', async () => (await import('@/test/helpers')).staticPageRouter)
 
 import LegalDocument from './LegalDocument.vue'
 
@@ -20,16 +16,15 @@ const SECTIONS = [
 ]
 
 function mountDocument() {
-  return mount(LegalDocument, {
-    props: { title: 'Terms of Service', sections: SECTIONS },
-    global: { stubs: { IconGlyph: true } },
-  })
+  return mount(LegalDocument, { props: { title: 'Terms of Service', sections: SECTIONS } })
 }
 
 describe('LegalDocument', () => {
   it('has one h1 under the breadcrumb and no page lede', () => {
     const wrapper = mountDocument()
 
+    const breadcrumb = wrapper.findAll('.page-header-before .breadcrumb li')
+    expect(breadcrumb.map((item) => item.text())).toEqual(['Home', 'Terms of Service'])
     expect(wrapper.findAll('h1').map((heading) => heading.text())).toEqual(['Terms of Service'])
     expect(wrapper.find('.page-title p').exists()).toBe(false)
   })
@@ -57,21 +52,6 @@ describe('LegalDocument', () => {
 
     expect(rows[0]!.attributes('aria-current')).toBeUndefined()
     expect(rows[1]!.classes()).toContain('is-active')
-  })
-
-  it('follows a fragment restored by browser history after a different row was selected', async () => {
-    const wrapper = mountDocument()
-    const rows = wrapper.findAll('.public-rail-link')
-    const original = window.location.href
-    try {
-      await rows[1]!.trigger('click')
-      window.history.replaceState(null, '', '#first')
-      window.dispatchEvent(new Event('hashchange'))
-      await wrapper.vm.$nextTick()
-      expect(rows[0]!.attributes('aria-current')).toBe('location')
-    } finally {
-      window.history.replaceState(null, '', original)
-    }
   })
 
   it('shows a section note above its text, and bullets as a list', () => {

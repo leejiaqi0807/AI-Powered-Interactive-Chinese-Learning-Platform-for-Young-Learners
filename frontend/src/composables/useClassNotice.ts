@@ -1,4 +1,5 @@
 import { onMounted } from 'vue'
+import type { RouteLocationNormalized } from 'vue-router'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { useToast } from '@/composables/useToast'
@@ -38,14 +39,8 @@ export function clearClassNotice(): void {
  * Router transition hook: clears a queued notice when the navigation fails/aborts or lands on a route other than its
  * intended `targetRoute`, so abandoned transitions cannot leak a stale toast onto a later visit.
  */
-export function reconcileClassNoticeNavigation(
-  destinationName: string | symbol | null | undefined,
-  failed: boolean,
-): void {
-  if (!pending) return
-  if (failed || pending.targetRoute !== String(destinationName ?? '')) {
-    pending = null
-  }
+export function reconcileClassNoticeNavigation(destination: RouteLocationNormalized['name'], failed: boolean): void {
+  if (failed || pending?.targetRoute !== destination) pending = null
 }
 
 /**

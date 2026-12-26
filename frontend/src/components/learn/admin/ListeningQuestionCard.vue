@@ -51,7 +51,7 @@
       <span />
     </div>
     <div v-for="(option, optionIndex) in item.options" :key="optionIndex" class="admin-learning-option" data-row-item>
-      <label class="choice">
+      <label class="choice is-centered">
         <input
           v-model="item.correctIndex"
           v-bind="errorAttributes(`correct-${optionIndex}`)"

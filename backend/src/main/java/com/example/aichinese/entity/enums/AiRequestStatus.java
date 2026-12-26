@@ -6,5 +6,5 @@ public enum AiRequestStatus {
 
     FAILED,
 
-    UNAVAILABLE;
+    UNAVAILABLE
 }

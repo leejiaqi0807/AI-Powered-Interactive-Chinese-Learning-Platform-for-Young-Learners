@@ -2,6 +2,7 @@ package com.example.aichinese.config;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -22,6 +23,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class RequestIdFilter extends OncePerRequestFilter {
 
     private static final int MAX_REQUEST_ID_LENGTH = 120;
+    private static final Pattern UNSAFE_CHARACTER = Pattern.compile("[^A-Za-z0-9._:-]");
 
     @Override
     protected void doFilterInternal(
@@ -42,34 +44,14 @@ public class RequestIdFilter extends OncePerRequestFilter {
         }
     }
 
-    /** Stripped again after the cut, so the header, the log context and the response body carry the same id. */
+    /**
+     * The caller's id with {@code _} for each unsafe character; null when nothing else is left. Stripped again after
+     * the cut, so a space there does not end the id as {@code _}.
+     */
     private static String normalizeRequestId(String requestId) {
-        String stripped = TextUtils.trimToNull(requestId);
-        if (stripped == null) {
-            return null;
-        }
-        String bounded = TextUtils.stripFormSpaces(stripped.substring(0, Math.min(stripped.length(), MAX_REQUEST_ID_LENGTH)));
-        StringBuilder sanitized = new StringBuilder(bounded.length());
-        boolean hasSafeChar = false;
-        for (int i = 0; i < bounded.length(); i++) {
-            char c = bounded.charAt(i);
-            if (isAllowedRequestIdChar(c)) {
-                sanitized.append(c);
-                hasSafeChar = true;
-            } else {
-                sanitized.append('_');
-            }
-        }
-        return hasSafeChar ? sanitized.toString() : null;
-    }
-
-    private static boolean isAllowedRequestIdChar(char c) {
-        return (c >= 'a' && c <= 'z')
-                || (c >= 'A' && c <= 'Z')
-                || (c >= '0' && c <= '9')
-                || c == '.'
-                || c == '_'
-                || c == ':'
-                || c == '-';
+        String bounded = TextUtils.stripFormSpaces(
+                TextUtils.safeTruncate(TextUtils.stripFormSpaces(requestId), MAX_REQUEST_ID_LENGTH));
+        String safe = UNSAFE_CHARACTER.matcher(bounded).replaceAll("_");
+        return safe.chars().allMatch(ch -> ch == '_') ? null : safe;
     }
 }

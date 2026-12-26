@@ -5,7 +5,6 @@ import {
   type APIResponse,
   type Locator,
   type Page,
-  type Request,
   type Response,
 } from '@playwright/test'
 
@@ -16,15 +15,18 @@ import { E2E_BACKEND_PORT, E2E_FRONTEND_PORT, NEW_STUDENT_PASSWORD, type E2eAcco
 
 export { expect }
 
+/** What Chromium logs for a request that the server answered with this error status. */
+export function failedWith(status: number): RegExp {
+  return new RegExp(`^Failed to load resource: the server responded with a status of ${status}\\b`)
+}
+
 export const CONNECTION_RESET = /^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/
-export const CONFLICT = /^Failed to load resource: the server responded with a status of 409\b/
+export const CONFLICT = failedWith(409)
 
 // Each test can allow its own network errors. Only unauthenticated 401 checks are expected suite-wide.
 export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
   expectedConsoleErrors: async ({ browserName }, use) => {
-    await use(
-      browserName === 'chromium' ? [/^Failed to load resource: the server responded with a status of 401\b/] : [],
-    )
+    await use(browserName === 'chromium' ? [failedWith(401)] : [])
   },
   context: async ({ context, expectedConsoleErrors }, use) => {
     if (process.env.E2E_CONTROL_AUDIT === '1') {
@@ -89,7 +91,7 @@ export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
   },
 })
 
-/** The backend API, called directly (not through the Vite proxy) by the authorisation checks. */
+/** The backend API, for set-up, clean-up and checks that need no page: called directly, not through the Vite proxy. */
 export const API_BASE_URL = `http://127.0.0.1:${E2E_BACKEND_PORT}/api/v1`
 
 /** Require a successful real HTTP response before checking the business result. Keep request bodies out of logs. */
@@ -108,20 +110,39 @@ export async function resultOf<T>(pending: APIResponse | Response | Promise<APIR
 }
 
 /** Let the first write commit, then lose only its response. The retry reaches the server normally. */
-export async function loseNextReply<T>(
-  page: Page,
-  pattern: string | RegExp,
-  saved?: (data: T, request: Request) => void,
-) {
+export async function loseNextReply<T>(page: Page, pattern: string | RegExp, saved?: (data: T) => void) {
   await page.route(
     pattern,
     async (route) => {
       const data = await resultOf<T>(route.fetch())
-      saved?.(data, route.request())
+      saved?.(data)
       await route.abort('connectionreset')
     },
     { times: 1 },
   )
+}
+
+/**
+ * Lose the reply to the next write once the server has committed it, so that the page has to deliver it twice. Returns
+ * what both deliveries sent and received. They must be equal: the retry repeats the operation, and the server answers
+ * it with the original result instead of counting it again.
+ */
+export async function deliverTwice<T>(page: Page, pattern: string | RegExp) {
+  const deliveries: { query: string; body: unknown; result: T }[] = []
+  await page.route(pattern, async (route) => {
+    // Writes after the retry are operations of their own.
+    if (deliveries.length === 2) return route.continue()
+    const request = route.request()
+    const response = await route.fetch()
+    deliveries.push({
+      query: new URL(request.url()).search,
+      body: request.postDataJSON(),
+      result: await resultOf<T>(response),
+    })
+    if (deliveries.length === 1) await route.abort('connectionreset')
+    else await route.fulfill({ response })
+  })
+  return deliveries
 }
 
 /** Fail where a required demo record is missing, before using its id in another request. */
@@ -255,18 +276,29 @@ export function toast(page: Page, message: string): Locator {
   return page.getByRole('status').filter({ hasText: message })
 }
 
-/** Registers the named learner through the form and returns their new email address. */
-export async function registerStudent(page: Page, name: string, label: string): Promise<string> {
-  const email = `e2e.${label}.${Date.now()}@example.test`
-  await page.goto('/auth?tab=register')
-  await expect(page.getByRole('tab', { name: 'Create account' })).toHaveAttribute('aria-selected', 'true')
-  await page.getByLabel(/^Full name/).fill(name)
-  await page.getByLabel(/^Email address/).fill(email)
-  await page.getByLabel(/^Password/).fill(NEW_STUDENT_PASSWORD)
-  await page.getByLabel(/^Confirm password/).fill(NEW_STUDENT_PASSWORD)
+/** The details of a learner who has no account yet. The address is new on every run. */
+export function newStudent(name: string, label: string): E2eAccount {
+  return { name, email: `e2e.${label}.${Date.now()}@example.test`, password: NEW_STUDENT_PASSWORD }
+}
+
+/** Fills in and submits the create-account form of the page that is open (/auth, possibly with a redirect). */
+export async function submitRegistration(page: Page, account: E2eAccount): Promise<void> {
+  await page.getByLabel(/^Full name/).fill(account.name)
+  await page.getByLabel(/^Email address/).fill(account.email)
+  await page.getByLabel(/^Password/).fill(account.password)
+  await page.getByLabel(/^Confirm password/).fill(account.password)
   await page.getByRole('checkbox', { name: /^I am 18 or older and agree to the Terms of Service/ }).check()
   await page.getByRole('button', { name: 'Create account', exact: true }).click()
-  return email
+}
+
+/** Registers a new learner through the form and waits for the plan setup, where every new account starts. */
+export async function registerStudent(page: Page, name: string, label: string): Promise<E2eAccount> {
+  const learner = newStudent(name, label)
+  await page.goto('/auth?tab=register')
+  await expect(page.getByRole('tab', { name: 'Create account' })).toHaveAttribute('aria-selected', 'true')
+  await submitRegistration(page, learner)
+  await expect(page).toHaveURL('/student/setup')
+  return learner
 }
 
 /** Switches the interface language with the EN / BM / 中文 switch of the header. */

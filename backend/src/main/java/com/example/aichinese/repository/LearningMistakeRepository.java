@@ -33,7 +33,7 @@ public interface LearningMistakeRepository extends JpaRepository<LearningMistake
                 m.updatedAt = :now
             where m.itemRef = :itemRef and m.clearedAt is null
             """)
-    int refreshWaiting(
+    void refreshWaiting(
             @Param("itemRef") String itemRef,
             @Param("prompt") String prompt,
             @Param("hanzi") String hanzi,

@@ -33,9 +33,7 @@ export const legalMessages = {
       purposeCopy:
         'To run your account, deliver lessons, practice and classes, build your learning plan and show your progress, answer support requests and AI reports, keep the platform safe and evaluate the prototype.',
       aiTitle: 'AI provider',
-      // By the providers the server reports (PrivacyPage). One provider: aiSent when the handwriting photos go to it
-      // too, else aiSentText. Several: aiSentByFeature names them as "… or …", then aiSentPhoto names where handwriting
-      // photos go (when the check works). A paragraph per provider follows (aiDisclosure.openAi / other).
+      // The providers the server reports decide which of these are shown: see aiDisclosureParagraphs.
       aiSent:
         'When you use the AI Helper, the text or handwriting photo you submit, plus earlier messages in the same chat, is sent to {target} through our server, never straight from your browser.',
       aiSentText:
@@ -76,7 +74,7 @@ export const legalMessages = {
         'MandarinSpark adalah untuk pemula Mandarin berumur 18 tahun ke atas. Apabila mencipta akaun, anda mengesahkan bahawa anda berumur 18 tahun atau lebih. Anda memerlukan akaun untuk menyimpan kemajuan anda. Pelajar belajar, dan pentadbir mencipta kelas serta menguruskan akaun. Rahsiakan butiran log masuk anda.',
       learningTitle: 'Kandungan pembelajaran dan bantuan AI',
       learningCopy:
-        'Pelajaran, set latihan dan kelas mengajar Mandarin peringkat pemula; pasukan MandarinSpark membuat dan menyemak setiap kelas. SparkBot dan ciri AI lain ialah sokongan pilihan: jawapan dan skor latihannya boleh tersilap, jadi semak jawapan penting dalam pelajaran anda. Skor latihan tidak sekali-kali menjadi gred rasmi.',
+        'Pelajaran, set latihan dan kelas mengajar Mandarin peringkat pemula; pasukan MandarinSpark membuat dan menyemak setiap kelas. SparkBot dan ciri AI lain ialah sokongan pilihan: jawapan dan markah latihannya boleh tersilap, jadi semak jawapan penting dalam pelajaran anda. Markah latihan tidak sekali-kali menjadi gred rasmi.',
       freeTitle: 'Kelas adalah percuma',
       freeCopy:
         'Belajar, Latihan, Pembantu AI dan setiap kelas adalah percuma. Tiada pembelian, langganan atau peringkat berbayar, dan kami tidak menjual kandungan pembelajaran.',
@@ -92,7 +90,7 @@ export const legalMessages = {
       title: 'Notis Privasi',
       dataTitle: 'Data yang kami kumpul',
       dataCopy:
-        'Data akaun (nama, e-mel, peranan, bahasa dan pilihan pemberitahuan); data pembelajaran (pelajaran, latihan, cubaan kuiz, XP, rentetan, lencana dan pelan pembelajaran anda); kelas yang anda sertai; permintaan Pembantu AI, perkara yang Xiaomei ingat daripada perbualan anda, skor latihan dan laporan yang anda hantar; mesej anda kepada pasukan sokongan; pemberitahuan; dan log audit peristiwa keselamatan akaun serta tindakan pentadbir.',
+        'Data akaun (nama, e-mel, peranan, bahasa dan pilihan pemberitahuan); data pembelajaran (pelajaran, latihan, cubaan kuiz, XP, rentetan, lencana dan pelan pembelajaran anda); kelas yang anda sertai; permintaan Pembantu AI, perkara yang Xiaomei ingat daripada perbualan anda, markah latihan dan laporan yang anda hantar; mesej anda kepada pasukan sokongan; pemberitahuan; dan log audit peristiwa keselamatan akaun serta tindakan pentadbir.',
       purposeTitle: 'Mengapa kami menggunakannya',
       purposeCopy:
         'Untuk mengendalikan akaun anda, menyampaikan pelajaran, latihan dan kelas, membina pelan pembelajaran dan menunjukkan kemajuan anda, menjawab permintaan sokongan dan laporan AI, memastikan platform selamat dan menilai prototaip.',
@@ -139,7 +137,7 @@ export const legalMessages = {
         'MandarinSpark 面向 18 岁及以上的中文初学者。创建账号即表示你确认自己已年满 18 岁。你需要账号来保存学习进度。学习者在这里学习，管理员负责制作课堂和管理账号。请妥善保管你的登录信息。',
       learningTitle: '学习内容与 AI 支持',
       learningCopy:
-        '课时、练习和课堂教授初级中文；每个课堂都由 MandarinSpark 团队制作和检查。SparkBot 和其他 AI 功能是可选的辅助：它们的回答和练习评分可能有误，重要的答案请对照课时内容。练习评分绝不是正式成绩。',
+        '课时、练习和课堂教授初级中文；每个课堂都由 MandarinSpark 团队制作和检查。SparkBot 和其他 AI 功能是可选的辅助：它们的回答和练习分数可能有误，重要的答案请对照课时内容。练习分数绝不是正式成绩。',
       freeTitle: '课堂免费',
       freeCopy: '“学习”、“练习”、AI 助手以及所有课堂都免费。没有任何购买、订阅或付费等级，我们也不出售学习内容。',
       safetyTitle: '安全使用',
@@ -154,20 +152,20 @@ export const legalMessages = {
       title: '隐私声明',
       dataTitle: '我们收集的数据',
       dataCopy:
-        '账号数据（姓名、邮箱、角色、语言和通知设置）；学习数据（课时、练习、测验记录、XP、连续学习记录、徽章和学习计划）；你加入的课堂；AI 助手请求、小美从聊天中记住的内容、练习评分以及你提交的举报；你给支持团队的留言；通知；以及账号安全事件和管理员操作的审计日志。',
+        '账号数据（姓名、邮箱、角色、语言和通知设置）；学习数据（课时、练习、测验记录、XP、连续学习记录、徽章和学习计划）；你加入的课堂；AI 助手请求、小美从聊天中记住的内容、练习分数以及你提交的举报；你给支持团队的留言；通知；以及账号安全事件和管理员操作的审计日志。',
       purposeTitle: '使用目的',
       purposeCopy:
         '用于运行你的账号、提供课时、练习和课堂、制定学习计划并展示学习进度、回复支持请求和 AI 举报、保障平台安全以及评估原型。',
       aiTitle: 'AI 服务提供方',
       aiSent:
-        '当你使用 AI 助手时，你提交的文字或书写照片，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
+        '当你使用 AI 助手时，你提交的文字或手写照片，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
       aiSentText:
         '当你使用 AI 助手时，你提交的文字，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}。',
       aiSentByFeature:
         '当你使用 AI 助手时，你提交的文字，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送到 {target}，具体取决于所用的功能。',
       aiSentPhoto: '你为书写评测提交的照片也会以同样的方式发送，但只发送到 {target}。',
       aiUnknown:
-        '当 AI 助手连接到 AI 提供方时，你提交的文字或手写照片，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送给该提供方。',
+        '当 AI 助手连接到 AI 服务提供方时，你提交的文字或手写照片，以及同一对话中较早的消息，会通过我们的服务器（而不是直接从你的浏览器）发送给该服务提供方。',
       minimisationTitle: '数据最小化',
       minimisationCopy:
         '我们只收集功能所需的数据，绝不会把你的姓名、邮箱地址或账号资料附加到 AI 请求中。' +

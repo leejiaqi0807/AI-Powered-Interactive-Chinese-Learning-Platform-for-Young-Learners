@@ -14,7 +14,6 @@ import com.example.aichinese.dto.learn.UnitState;
 import com.example.aichinese.dto.plan.HomeResponse;
 import com.example.aichinese.dto.plan.PlanResponses;
 import com.example.aichinese.entity.LearningPlan;
-import com.example.aichinese.entity.LearningPlanStep;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.LearnLessonKind;
@@ -73,8 +72,7 @@ public class StudentHomeService {
                 firstName(user.getDisplayName()),
                 today,
                 firstTime,
-                live.path().levels().stream().filter(level -> !level.optionalReview())
-                        .flatMap(level -> level.units().stream()).anyMatch(unit -> unit.lessonCount() > 0),
+                live.requiredUnits().findAny().isPresent(),
                 aiStatus.canStartConversation(user.getId()),
                 emailConfirmationService.status(user),
                 student.getPlanSetupState(),
@@ -88,9 +86,8 @@ public class StudentHomeService {
         if (next == null) {
             return checkpoint(live);
         }
-        Optional<LearningPlanStep> planned = live.planSteps().stream()
-                .filter(step -> step.getStepKind() == PlanStepKind.LEARN_UNIT && step.getRefId().equals(next.unitId()))
-                .findFirst();
+        boolean quickReview = live.planSteps().stream().anyMatch(step -> step.isQuickReview()
+                && step.getStepKind() == PlanStepKind.LEARN_UNIT && step.getRefId().equals(next.unitId()));
         // The next lesson comes from the same path as the catalogue, so its unit is always there.
         LearnPathResponse.Unit unit = live.units().get(next.unitId());
         int level = live.path().levels().stream().filter(group -> group.units().contains(unit))
@@ -118,7 +115,7 @@ public class StudentHomeService {
                 tileHanzi,
                 phrase,
                 stops,
-                planned.map(LearningPlanStep::isQuickReview).orElse(false),
+                quickReview,
                 unit.lessons().stream()
                         .filter(stop -> stop.state() != StopState.DONE && stop.kind().countsAsLesson())
                         .mapToInt(LearnPathResponse.Stop::minutes).sum(),

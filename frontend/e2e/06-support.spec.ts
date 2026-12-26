@@ -1,16 +1,19 @@
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, signInAmira } from './studentSupport'
 import { expect, expectLeaveStep, registerStudent, sidebar, signIn, signOut, test } from './support'
 
 test('a visitor can keep an unfinished support message or discard it to sign in', async ({ page }) => {
   await page.goto('/help#contact')
   const message = page.locator('#help-message')
-  await message.fill('Question about my account')
+  await message.fill('I cannot play my first lesson.')
+  const topic = page.locator('#help-topic')
+  await topic.selectOption('CLASSES')
   const signInLink = page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true })
   await signInLink.click()
   const dialog = await expectLeaveStep(page, 'Leave without saving?', 'Leave without saving', 'Keep editing')
   await dialog.getByTestId('confirm-dialog-cancel').click()
-  await expect(message).toHaveValue('Question about my account')
+  await expect(message).toHaveValue('I cannot play my first lesson.')
+  await expect(topic).toHaveValue('CLASSES')
   await signInLink.click()
   await dialog.getByTestId('confirm-dialog-confirm').click()
   await expect(page).toHaveURL(/\/auth$/)
@@ -99,16 +102,14 @@ test('a learner and support exchange messages in the same ticket with email turn
 test('an administrator finds a request by its sender, and the learner is told when it is closed without a reply', async ({
   page,
 }) => {
-  const name = 'Closed Request'
   const subject = 'Please ignore my last message'
-  const email = await registerStudent(page, name, 'support-search')
-  await expect(page).toHaveURL('/student/setup')
+  const learner = await registerStudent(page, 'Closed Request', 'support-search')
   await page.goto('/student/support')
   await page.locator('#ticket-subject').fill(subject)
   await page.locator('#ticket-body').fill('I found the answer myself.')
   await page.getByTestId('ticket-send').click()
   await expect(page.getByTestId('ticket-title')).toContainText(subject)
-  await signOut(page, { name, email, password: NEW_STUDENT_PASSWORD })
+  await signOut(page, learner)
 
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
   const search = page.getByTestId('admin-support-search')
@@ -116,11 +117,11 @@ test('an administrator finds a request by its sender, and the learner is told wh
   await search.fill('nobody-has-this-address@example.test')
   await search.press('Enter')
   await expect(items).toHaveCount(0)
-  await search.fill(email)
+  await search.fill(learner.email)
   await search.press('Enter')
   await expect(items).toHaveCount(1)
   await page.reload()
-  await expect(search).toHaveValue(email)
+  await expect(search).toHaveValue(learner.email)
   await expect(items).toHaveCount(1)
   await expect(items).toContainText(subject)
   await items.click()
@@ -128,7 +129,7 @@ test('an administrator finds a request by its sender, and the learner is told wh
   await expect(page.getByTestId('admin-support-reopen')).toBeVisible()
   await signOut(page, E2E_ACCOUNTS.admin)
 
-  await signIn(page, { name, email, password: NEW_STUDENT_PASSWORD }, '/student/notifications')
+  await signIn(page, learner, '/student/notifications')
   await page
     .getByTestId('notification-item')
     .filter({ hasText: 'Support request closed' })

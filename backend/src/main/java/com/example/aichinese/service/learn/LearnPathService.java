@@ -82,11 +82,7 @@ public class LearnPathService {
 
     @Transactional(readOnly = true)
     public LearnPathResponse path(SecurityUserDetails currentUser) {
-        return path(accessService.requireStudent(currentUser));
-    }
-
-    @Transactional(readOnly = true)
-    public LearnPathResponse path(StudentProfile student) {
+        StudentProfile student = accessService.requireStudent(currentUser);
         return path(student, pathStart(student));
     }
 
@@ -256,7 +252,7 @@ public class LearnPathService {
             next = after.next()
                     .map(found -> new LessonCompleteResponse.NextStop(
                             found.lesson().getTitle(),
-                            before.stop(found.lesson().getId()).map(old -> old.state() == StopState.LOCKED).orElse(true)))
+                            before.stop(found.lesson().getId()).orElseThrow().state() == StopState.LOCKED))
                     .orElse(null);
         }
         XpResultResponse xp = session.finish();
@@ -287,7 +283,7 @@ public class LearnPathService {
                         stop.state() == StopState.LOCKED ? blockingUnit(stop) : null))
                 .orElse(null);
         boolean locked = unitViews.stream().allMatch(unit -> unit.state() == UnitState.LOCKED);
-        return new LearnPathResponse.Level(level, units.get(0).unit().getHskLevel(), locked, optionalReview, unitViews, checkpoint);
+        return new LearnPathResponse.Level(level, units.getFirst().unit().getHskLevel(), locked, optionalReview, unitViews, checkpoint);
     }
 
     private LearnQuestion lessonQuestion(Long lessonId, Long questionId) {
@@ -342,10 +338,10 @@ public class LearnPathService {
                 road.stream().map(stop -> toStop(stop, nextId)).toList());
     }
 
-    /** The number of the unit to finish before a stop opens, or null when an earlier level's checkpoint comes first. */
-    private static Integer blockingUnit(StopNode stop) {
-        LearnLesson after = stop.unlockAfter();
-        return after == null || after.getLessonKind() == LearnLessonKind.CHECKPOINT ? null : after.getUnit().getPosition();
+    /** The unit to finish before a locked stop opens, by its number. Null when an earlier level's checkpoint comes first. */
+    private static Integer blockingUnit(StopNode locked) {
+        LearnLesson after = locked.unlockAfter();
+        return after.getLessonKind() == LearnLessonKind.CHECKPOINT ? null : after.getUnit().getPosition();
     }
 
     private static LearnPathResponse.Stop toStop(StopNode stop, Long nextId) {

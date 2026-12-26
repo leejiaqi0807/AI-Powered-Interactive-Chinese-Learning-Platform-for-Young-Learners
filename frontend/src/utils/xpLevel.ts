@@ -31,13 +31,10 @@ interface XpLevel {
 
 /** `level` is 1-based; every level above the last title keeps that title. */
 export function xpLevelTitleKey(level: number): XpLevelTitleKey {
-  const normalized = Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1
-  const index = Math.min(normalized, LEVEL_TITLE_KEYS.length) - 1
-  return LEVEL_TITLE_KEYS[index]!
+  return LEVEL_TITLE_KEYS[Math.min(level, LEVEL_TITLE_KEYS.length) - 1]!
 }
 
 export function xpLevelFor(totalXp: number): XpLevel {
-  const safeXp = Number.isFinite(totalXp) ? Math.max(0, Math.floor(totalXp)) : 0
-  const level = Math.floor(safeXp / XP_PER_LEVEL) + 1
-  return { level, titleKey: xpLevelTitleKey(level), xpIntoLevel: safeXp % XP_PER_LEVEL }
+  const level = Math.floor(totalXp / XP_PER_LEVEL) + 1
+  return { level, titleKey: xpLevelTitleKey(level), xpIntoLevel: totalXp % XP_PER_LEVEL }
 }

@@ -45,19 +45,22 @@ import com.example.aichinese.repository.EmailConfirmationTokenRepository;
 import com.example.aichinese.repository.RefreshTokenRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.NotificationService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.account.AccountEmailService;
 import com.example.aichinese.service.account.AccountService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.account.EmailConfirmationService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.util.AfterCommit;
 
-/** Real concurrent transactions: an earlier account edit must not restore unrelated, stale account fields. */
+/**
+ * Account changes that overlap in real transactions: what one request read earlier must not bring back stale fields,
+ * sessions, links or a deleted account's data. Also versions and sign-in times while the server clock moves back.
+ */
 @WithEmailDelivery
 class UserConcurrentUpdateTests extends ApiIntegrationTest {
 
@@ -165,7 +168,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     @Test
     void deactivatingAnAccountKeepsItsEditVersionMovingForwardAcrossClockChanges() {
         LocalDateTime previous = LocalDateTime.now().plusHours(1).withNano(0);
-        jdbc.update("update users set updated_at = ? where id = ?", previous, student.getId());
+        jdbc.update("update users set updated_at = ? where id = ?", Timestamp.valueOf(previous), student.getId());
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
 
         var result = adminUserService.deactivate(admin, student.getId(), "Access review", null);
@@ -178,7 +181,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     void rotationPreservesTheOriginalSignInTimeWhenTheClockMovesBack() {
         var token = refreshTokenService.issue(student, true);
         LocalDateTime signIn = LocalDateTime.now().plusHours(1).withNano(0);
-        jdbc.update("update refresh_tokens set created_at = ? where family_id = ?", signIn, token.sessionId());
+        jdbc.update("update refresh_tokens set created_at = ? where family_id = ?", Timestamp.valueOf(signIn), token.sessionId());
 
         var rotated = refreshTokenService.rotate(token.rawToken());
 
@@ -252,7 +255,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     @ParameterizedTest
     @CsvSource({"true,true", "true,false", "false,true", "false,false"})
     void anEarlierLinkReadCannotConsumeAUsedOrRetiredEmailToken(boolean signup, boolean used) {
-        String raw = createEmailLink(signup, uniqueEmail("first-address"));
+        String raw = signup ? createSignupLink() : createChangeLink(uniqueEmail("first-address"));
         String hash = SecureTokens.sha256Hex(raw);
         assertHttpError(() -> withEarlierRead(transactionManager, () -> readEmailLink(signup, hash),
                 () -> confirmEmail(signup, raw), () -> {
@@ -260,7 +263,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
                 confirmEmail(signup, raw);
                 if (!signup) {
                     // The old destination becomes free again; replay must not revert the account to that address.
-                    confirmEmail(false, createEmailLink(false, uniqueEmail("second-address")));
+                    confirmChange(createChangeLink(uniqueEmail("second-address")));
                 }
             } else {
                 new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -294,7 +297,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void anEarlierLinkReadCannotConfirmAfterAccountDeactivation(boolean signup) {
-        String raw = createEmailLink(signup, uniqueEmail("disabled-address"));
+        String raw = signup ? createSignupLink() : createChangeLink(uniqueEmail("disabled-address"));
         String hash = SecureTokens.sha256Hex(raw);
         assertHttpError(() -> withEarlierRead(transactionManager, () -> readEmailLink(signup, hash),
                 () -> confirmEmail(signup, raw), () -> setStudentActive(false)),
@@ -330,7 +333,7 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     @ValueSource(booleans = {false, true})
     void emailResendUsesTheLatestSendHistoryAfterWaitingForTheAccount(boolean dailyLimit) {
         if (dailyLimit) {
-            for (int count = 0; count < 3; count++) createEmailLink(true, student.getEmail());
+            for (int count = 0; count < 3; count++) createSignupLink();
         }
         ageConfirmationLinks();
         assertHttpError(() -> withEarlierAccountRead(() -> emailConfirmationService.resend(principal), () -> {
@@ -359,21 +362,21 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     void confirmedAddressesRemainInOwnershipOrderWhenTheNextLinkOpensImmediately(boolean legacy) throws Exception {
         String first = student.getEmail();
         String second = uniqueEmail("next-owner-address");
-        String change = createEmailLink(false, second);
+        String change = createChangeLink(second);
 
         if (legacy) {
             // Older confirmations could be recorded after a subsequent change.
-            confirmEmail(false, change);
+            confirmChange(change);
             auditLogService.safeRecord(student, "EMAIL_CONFIRMED", AuditLogService.TARGET_USER,
                     student.getId(), "Earlier address confirmed.");
         } else {
-            String signup = createEmailLink(true, first);
+            String signup = createSignupLink();
             withPausedOperation(pause -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                 AfterCommit.run(pause);
-                confirmEmail(true, signup);
+                emailConfirmationService.confirm(signup);
             }), () -> {
                 assertThat(auditLogRepository.findConfirmedAddresses(student.getId())).hasSize(1);
-                confirmEmail(false, change);
+                confirmChange(change);
             });
         }
 
@@ -385,17 +388,18 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
     @Test
     void returningToTheSignupAddressCannotReviveItsOldConfirmationLink() {
         String first = student.getEmail();
-        String signup = createEmailLink(true, first);
-        confirmEmail(false, createEmailLink(false, uniqueEmail("temporary-address")));
-        confirmEmail(false, createEmailLink(false, first));
+        String signup = createSignupLink();
+        confirmChange(createChangeLink(uniqueEmail("temporary-address")));
+        confirmChange(createChangeLink(first));
 
-        assertHttpError(() -> confirmEmail(true, signup), 400, "This confirmation link is invalid or has already been used.");
+        assertHttpError(() -> emailConfirmationService.confirm(signup), 400,
+                "This confirmation link is invalid or has already been used.");
         assertThat(user(first).getEmailVerifiedAt()).isNotNull();
     }
 
     @Test
     void resendingAnEmailChangeRespectsACancellationThatCommittedWhileItWaited() {
-        createEmailLink(false, uniqueEmail("cancelled-destination"));
+        createChangeLink(uniqueEmail("cancelled-destination"));
         assertHttpError(() -> withEarlierAccountRead(
                 () -> accountEmailService.resendLink(principal, "203.0.113.130", null),
                 () -> accountEmailService.cancel(principal, null)), 400);
@@ -521,25 +525,33 @@ class UserConcurrentUpdateTests extends ApiIntegrationTest {
                 Timestamp.valueOf(LocalDateTime.now().minusMinutes(2)), student.getId());
     }
 
-    private String createEmailLink(boolean signup, String email) {
+    /** A link that confirms the account's own address; returns its raw token. */
+    private String createSignupLink() {
         String raw = SecureTokens.newHexToken();
-        if (signup) {
-            EmailConfirmationToken token = new EmailConfirmationToken();
-            token.initialize(student, SecureTokens.sha256Hex(raw), LocalDateTime.now().plusHours(1));
-            token.setEmail(student.getEmail());
-            emailConfirmationTokenRepository.save(token);
-        } else {
-            EmailChangeToken token = new EmailChangeToken();
-            token.initialize(student, SecureTokens.sha256Hex(raw), LocalDateTime.now().plusHours(1));
-            token.setNewEmail(email);
-            emailChangeTokenRepository.save(token);
-        }
+        EmailConfirmationToken token = new EmailConfirmationToken();
+        token.initialize(student, SecureTokens.sha256Hex(raw), LocalDateTime.now().plusHours(1));
+        token.setEmail(student.getEmail());
+        emailConfirmationTokenRepository.save(token);
         return raw;
+    }
+
+    /** A link that changes the account's address to {@code newEmail}; returns its raw token. */
+    private String createChangeLink(String newEmail) {
+        String raw = SecureTokens.newHexToken();
+        EmailChangeToken token = new EmailChangeToken();
+        token.initialize(student, SecureTokens.sha256Hex(raw), LocalDateTime.now().plusHours(1));
+        token.setNewEmail(newEmail);
+        emailChangeTokenRepository.save(token);
+        return raw;
+    }
+
+    private void confirmChange(String raw) {
+        accountEmailService.confirm(raw, "203.0.113.123");
     }
 
     private void confirmEmail(boolean signup, String raw) {
         if (signup) emailConfirmationService.confirm(raw);
-        else accountEmailService.confirm(raw, "203.0.113.123");
+        else confirmChange(raw);
     }
 
     private void readEmailLink(boolean signup, String hash) {

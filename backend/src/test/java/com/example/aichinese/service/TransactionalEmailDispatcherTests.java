@@ -99,11 +99,6 @@ class TransactionalEmailDispatcherTests {
         Sent chinese = assertEmail(dispatcher -> dispatcher.enqueueSignupConfirmation(named("zh-CN", "美玲"), LINK),
                 "确认你的邮箱地址", "美玲，你好，欢迎来到 MandarinSpark！");
         assertThat(chinese.body()).contains("（链接只能使用一次，有效期 3 天）：" + LINE + LINK);
-
-        assertThat(delivered(dispatcher -> dispatcher.enqueueSignupConfirmation(named("ms", " "), LINK)).body())
-                .startsWith("Hai, selamat datang ke MandarinSpark!");
-        assertThat(delivered(dispatcher -> dispatcher.enqueueSignupConfirmation(named("en", null), LINK)).body())
-                .startsWith("Hi there, welcome to MandarinSpark!");
     }
 
     /** The invitee has no account yet: the invite is in the language of the admin who sends it. */
@@ -117,8 +112,8 @@ class TransactionalEmailDispatcherTests {
         assertThat(sent.body()).contains("(pautan berfungsi selama 7 hari):" + LINE + LINK);
         assertEmail(dispatcher -> dispatcher.enqueueAdminInvite("new.admin@example.com", named("en", "Farid"), LINK),
                 "You are invited to be a MandarinSpark admin", "Farid invited you to help run MandarinSpark.");
-        assertEmail(dispatcher -> dispatcher.enqueueAdminInvite("new.admin@example.com", named("zh-CN", " "), LINK),
-                "你受邀成为 MandarinSpark 管理员", "一位管理员 邀请你协助管理 MandarinSpark。");
+        assertEmail(dispatcher -> dispatcher.enqueueAdminInvite("new.admin@example.com", named("zh-CN", "美玲"), LINK),
+                "你受邀成为 MandarinSpark 管理员", "美玲 邀请你协助管理 MandarinSpark。");
     }
 
     /** The request number and subject stay as they are; the footer follows the supplied requester language. */

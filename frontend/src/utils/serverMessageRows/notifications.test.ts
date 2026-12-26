@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  createNotificationMessageLocalizer,
-  localizeNotificationMessage,
-  placeholderNames,
-} from '../notificationMessages'
+import { createNotificationMessageLocalizer, localizeNotificationMessage, PLACEHOLDER } from '../notificationMessages'
 import { messageKey } from '../serverMessages'
 import { NOTIFICATION_MESSAGES } from './notifications'
+import type { MessageRow } from './types'
 
 /**
  * Sample notification texts as the backend stores them: fixed rows,
@@ -80,22 +77,19 @@ describe('the notification catalogue', () => {
   })
 
   it('names the same placeholders in every language of every template row', () => {
+    const placeholders = (text: string) => (text.match(PLACEHOLDER) ?? []).sort()
     const mismatched = NOTIFICATION_MESSAGES.filter(([en, ms, zh]) => {
-      const names = placeholderNames(en)
-      const same = (text: string) => placeholderNames(text).sort().join() === [...names].sort().join()
+      const names = placeholders(en)
+      const same = (text: string) => placeholders(text).join() === names.join()
       return new Set(names).size !== names.length || !same(ms) || !same(zh)
     })
     expect(mismatched).toEqual([])
-    expect(NOTIFICATION_MESSAGES.filter(([en]) => placeholderNames(en).length).length).toBeGreaterThan(20)
+    expect(NOTIFICATION_MESSAGES.filter(([en]) => placeholders(en).length).length).toBeGreaterThan(20)
   })
 
-  it('translates representative notification cases with localizeNotificationMessage', () => {
-    expect(TRANSLATION_CASES.length).toBeGreaterThan(10)
-    for (const example of TRANSLATION_CASES) {
-      expect(localizeNotificationMessage(example.en, 'en')).toBe(example.en)
-      for (const locale of ['ms', 'zh-CN'] as const) {
-        expect(localizeNotificationMessage(example.en, locale), `${locale}: ${example.en}`).toBe(example[locale])
-      }
+  it.each(TRANSLATION_CASES)('shows $en in every language', (example) => {
+    for (const locale of ['en', 'ms', 'zh-CN'] as const) {
+      expect(localizeNotificationMessage(example.en, locale)).toBe(example[locale])
     }
   })
 
@@ -108,13 +102,22 @@ describe('the notification catalogue', () => {
     )
   })
 
-  it('keeps custom template matcher precedence and value fidelity', () => {
-    const rows = [
+  it('puts each value where the language has it', () => {
+    const localize = createNotificationMessageLocalizer([
       [
         '{name} moved {lesson} to {class}.',
         '{lesson} dipindahkan oleh {name} ke {class}.',
         '{name} 把“{lesson}”移到了“{class}”。',
       ],
+    ])
+    const moved = 'Ali moved Greetings to Campus Life.'
+    expect(localize(moved, 'ms')).toBe('Greetings dipindahkan oleh Ali ke Campus Life.')
+    expect(localize(moved, 'zh-CN')).toBe('Ali 把“Greetings”移到了“Campus Life”。')
+    expect(localize(moved, 'en')).toBe(moved)
+  })
+
+  it.each(['as written', 'reversed'])('takes the row that says most of a message, with the rows %s', (order) => {
+    const rows: MessageRow[] = [
       ['{name} joined {class}.', '{name} menyertai {class}.', '{name} 加入了 {class}。'],
       [
         '{name} joined {class} as a helper.',
@@ -123,22 +126,18 @@ describe('the notification catalogue', () => {
       ],
       ['{title} approved', '{title} diluluskan', '{title} 已通过'],
       ['Class approved', 'Kelas diluluskan', '课堂已通过审核'],
-    ] as const
-    const localize = createNotificationMessageLocalizer(rows)
-    const reversed = createNotificationMessageLocalizer([...rows].reverse())
-
-    expect(localize('Ali moved Greetings to Campus Life.', 'ms')).toBe('Greetings dipindahkan oleh Ali ke Campus Life.')
-    expect(localize('Ali moved Greetings to Campus Life.', 'zh-CN')).toBe('Ali 把“Greetings”移到了“Campus Life”。')
-    expect(localize('Ali moved Greetings to Campus Life.', 'en')).toBe('Ali moved Greetings to Campus Life.')
-    for (const lookup of [localize, reversed]) {
-      expect(lookup('Ali joined Hawker Food as a helper.', 'ms')).toBe('Ali menyertai Hawker Food sebagai pembantu.')
-      expect(lookup('Ali joined Hawker Food.', 'ms')).toBe('Ali menyertai Hawker Food.')
-    }
+    ]
+    const localize = createNotificationMessageLocalizer(order === 'reversed' ? rows.reverse() : rows)
+    expect(localize('Ali joined Hawker Food as a helper.', 'ms')).toBe('Ali menyertai Hawker Food sebagai pembantu.')
+    expect(localize('Ali joined Hawker Food.', 'ms')).toBe('Ali menyertai Hawker Food.')
     expect(localize('Class approved', 'ms')).toBe('Kelas diluluskan')
     expect(localize('Lesson 3 approved', 'ms')).toBe('Lesson 3 diluluskan')
+    // A value ends at the first of the fixed words after it.
     expect(localize('Ali joined Bo joined Campus.', 'ms')).toBe('Ali menyertai Bo joined Campus.')
     expect(localize('Ali left Campus.', 'ms')).toBe('Ali left Campus.')
+  })
 
+  it('keeps a value as it was typed, signs and line breaks included', () => {
     const typed = 'Mei  Ling 美玲 "$1" $& $$ (A.B) [x]* \\d+? {title}'
     expect(localizeNotificationMessage(`A new flashcards set is ready: “${typed}”.`, 'ms')).toBe(
       `Set kad imbas baharu sudah sedia: “${typed}”.`,
@@ -151,6 +150,9 @@ describe('the notification catalogue', () => {
     expect(localizeNotificationMessage(`Aina sent #7 “${multiline}”. Reply within 2 working days.`, 'zh-CN')).toBe(
       `Aina 发送了 #7“${multiline}”。请在 2 个工作日内回复。`,
     )
+  })
+
+  it('knows a template in any case and spacing, but not without its values', () => {
     expect(localizeNotificationMessage('  YOU   reached   RANK  4  ', 'ms')).toBe('Anda mencapai Pangkat 4')
     expect(localizeNotificationMessage('You reached Rank 4.', 'ms')).toBe('Anda mencapai Pangkat 4.')
     expect(localizeNotificationMessage('  AINA   reported an AI answer (other) ', 'ms')).toBe(

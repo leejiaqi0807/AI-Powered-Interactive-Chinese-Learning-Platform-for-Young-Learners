@@ -3,11 +3,12 @@ import { createI18n } from 'vue-i18n'
 
 import { adminLearningPathBundle } from '@/plugins/adminLearningPathMessages'
 import { i18n } from '@/plugins/i18n'
-import type { AdminUnitRow } from '@/types/learn'
+import { adminUnit } from '@/test/learnFixtures'
+import type { AppLanguage } from '@/types/api'
 
 import { unitDrawerMeta, unitLessonsLabel, unitRowMeta } from './unitLessons'
 
-function translatorFor(locale: 'en' | 'ms' | 'zh-CN') {
+function translatorFor(locale: AppLanguage) {
   const translator = createI18n({
     legacy: false,
     locale,
@@ -21,18 +22,7 @@ function translatorFor(locale: 'en' | 'ms' | 'zh-CN') {
   return translator.global.t
 }
 
-const greetings: AdminUnitRow = {
-  updatedAt: '2026-05-10T08:00:00Z',
-  id: 1,
-  number: 1,
-  title: 'Greetings',
-  titleZh: '问候',
-  hskLevel: 1,
-  lessonCount: 7,
-  bonusCount: 1,
-  studentsStarted: 8,
-  status: 'PUBLISHED',
-}
+const greetings = adminUnit(1, 'Greetings', { lessonCount: 7, bonusCount: 1, studentsStarted: 8 })
 
 /** The server counts a unit's lessons without its bonus chests (as the learner's path does) and the chests apart. */
 describe('unitLessonsLabel', () => {

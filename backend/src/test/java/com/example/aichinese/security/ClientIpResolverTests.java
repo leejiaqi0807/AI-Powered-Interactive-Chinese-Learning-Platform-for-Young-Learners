@@ -8,6 +8,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import com.example.aichinese.config.ForwardedHeaderProperties;
@@ -65,14 +66,11 @@ class ClientIpResolverTests {
 
     /** The message is Spring Security's own (IpAddressMatcher). */
     @ParameterizedTest
-    @CsvSource(delimiter = '|', textBlock = """
-            proxy.internal/24 | Is it a host name
-            proxy.internal    | Is it a host name
-            """)
-    void rejectsHostnameBasedTrustedProxyEntries(String trustedProxy, String expectedMessage) {
+    @ValueSource(strings = {"proxy.internal/24", "proxy.internal"})
+    void rejectsHostnameBasedTrustedProxyEntries(String trustedProxy) {
         assertThatThrownBy(() -> resolver(trustedProxy))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining(expectedMessage);
+                .hasMessageContaining("Is it a host name");
     }
 
     private static ClientIpResolver resolver(String... trustedProxies) {

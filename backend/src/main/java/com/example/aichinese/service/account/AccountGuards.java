@@ -47,7 +47,7 @@ public final class AccountGuards {
         return user.isActive() && user.getDeletedAt() == null;
     }
 
-    /** 403 when the account was deactivated or deleted (sign-in, and the account's own security changes). */
+    /** 403 when the account was deactivated or deleted (sign-in). */
     public static void requireAvailable(User user) {
         if (!isAvailable(user)) {
             throw new ResponseStatusException(FORBIDDEN, ACCOUNT_UNAVAILABLE_MESSAGE);

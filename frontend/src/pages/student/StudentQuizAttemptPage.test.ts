@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { aiHelperApi as aiApi } from '@/api/ai'
 import type { studentClassesApi } from '@/api/classes'
-import { aiStatus, deferred } from '@/test/helpers'
+import { aiStatus, apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { QuizResult } from '@/types/classes'
 
@@ -55,8 +55,7 @@ function result(attemptId: number, correctCount: number): QuizResult {
 
 describe('StudentQuizAttemptPage', () => {
   beforeEach(() => {
-    api.quizResult.mockReset()
-    aiHelperApi.status.mockReset().mockResolvedValue(aiStatus({ usedToday: 0, dailyLimit: 20 }))
+    aiHelperApi.status.mockResolvedValue(aiStatus({ usedToday: 0, dailyLimit: 20 }))
   })
 
   it('shows the attempt of its link: when it was sent, its score and the answers to review', async () => {
@@ -127,9 +126,7 @@ describe('StudentQuizAttemptPage', () => {
   })
 
   it('leads a learner who left the class to Find classes, where they can join it again', async () => {
-    api.quizResult.mockRejectedValue({
-      response: { status: 409, data: { message: 'Join this class to open its lessons.' } },
-    })
+    api.quizResult.mockRejectedValue(apiStatusError(409, 'Join this class to open its lessons.'))
     const { wrapper } = await mountAtRoute(StudentQuizAttemptPage, '/student/quiz/9/attempts/40')
     expect(wrapper.text()).toContain('Join this class to open its lessons.')
     expect(wrapper.find('.state-panel button').exists()).toBe(false)

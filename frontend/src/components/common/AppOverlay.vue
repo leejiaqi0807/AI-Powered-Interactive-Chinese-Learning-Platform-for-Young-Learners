@@ -77,7 +77,10 @@ interface Props {
   size?: 'md' | 'lg'
   /** True while an action runs: the overlay cannot be closed meanwhile. */
   busy?: boolean
-  /** True while async body content is loading (does not block close; reclaims dropped focus and runs autofocus once ready). */
+  /**
+   * True while async body content is loading (does not block close; reclaims dropped focus and runs autofocus once
+   * ready).
+   */
   loading?: boolean
   role?: 'dialog' | 'alertdialog'
   /** Id of an additional element that describes the overlay; combined with the subtitle when both are set. */
@@ -87,14 +90,9 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   open: true,
-  subtitle: '',
   variant: 'dialog',
   size: 'md',
-  busy: false,
-  loading: false,
   role: 'dialog',
-  describedById: undefined,
-  testId: undefined,
 })
 
 const emit = defineEmits<{ close: [] }>()
@@ -117,7 +115,7 @@ watch(
   body,
   (element, _, onCleanup) => {
     bodyScrolls.value = false
-    if (!element || typeof ResizeObserver === 'undefined') return
+    if (!element) return
     const measure = () => {
       bodyScrolls.value = element.scrollHeight > element.clientHeight + 1
     }
@@ -154,7 +152,8 @@ function keepPanelKeys(event: KeyboardEvent): void {
   if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation()
 }
 
-// Disabling the active submit/confirm button when an overlay turns busy drops focus to document.body; reclaim it inside the panel.
+// Disabling the active submit/confirm button when an overlay turns busy drops focus to document.body; reclaim it inside
+// the panel.
 watch(
   () => props.busy,
   (isBusy) => {
@@ -167,16 +166,17 @@ watch(
   { flush: 'post' },
 )
 
-// Retrying a failed body load unmounts the Retry button; reclaim focus inside the panel, then move to [data-autofocus] once loaded.
+// Retrying a failed body load unmounts the Retry button; reclaim focus inside the panel, then move to [data-autofocus]
+// once loaded.
 watch(
   () => props.loading,
-  (isLoading, wasLoading) => {
+  (isLoading) => {
     if (!shown.value || !panel.value || panel.value.closest('[inert]')) return
     if (isLoading) {
       if (focusStayedOrDropped(null)) panel.value.focus({ preventScroll: true })
       return
     }
-    if (wasLoading && (focusStayedOrDropped(panel.value) || document.activeElement === closeButton.value)) {
+    if (focusStayedOrDropped(panel.value) || document.activeElement === closeButton.value) {
       const autofocus = panel.value.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)')
       autofocus?.focus({ preventScroll: true })
     }

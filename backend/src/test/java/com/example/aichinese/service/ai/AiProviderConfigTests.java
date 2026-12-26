@@ -17,7 +17,7 @@ import com.example.aichinese.entity.enums.AiFeature;
 class AiProviderConfigTests {
 
     @Test
-    void defaultProviderUsesOpenAiResponsesClient() {
+    void defaultProviderSpeaksOpenAiResponses() {
         assertThat(AiProviderClient.protocolFor(new AiProperties().getProvider())).isInstanceOf(OpenAiResponses.class);
         assertThat(AiProviderClient.protocolFor("openai")).isInstanceOf(OpenAiResponses.class);
         assertThat(AiProviderClient.protocolFor("unknown-provider")).isNull();
@@ -25,7 +25,7 @@ class AiProviderConfigTests {
     }
 
     @Test
-    void anthropicProviderUsesClaudeClientWithItsOwnEndpointAndReadsPhotos() {
+    void anthropicSpeaksClaudeMessagesAtItsOwnEndpointAndReadsPhotos() {
         assertThat(AiProviderClient.protocolFor("anthropic")).isInstanceOf(AnthropicMessages.class);
 
         AiProperties properties = new AiProperties();
@@ -57,7 +57,7 @@ class AiProviderConfigTests {
     }
 
     @Test
-    void alternativeProvidersUseOpenAiCompatibleClient() {
+    void alternativeProvidersSpeakChatCompletions() {
         assertThat(AiProviderClient.protocolFor("deepseek")).isInstanceOf(ChatCompletions.class);
         assertThat(AiProviderClient.protocolFor("openai-compatible")).isInstanceOf(ChatCompletions.class);
     }

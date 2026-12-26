@@ -25,8 +25,6 @@ import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.example.aichinese.config.AiProperties;
@@ -43,14 +41,15 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** Assesses the learner's completed recording using Tencent Cloud's New Age Mandarin engine. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class TencentPronunciationClient {
 
     static final String PROVIDER = "tencent-soe";
-    private static final Logger log = LoggerFactory.getLogger(TencentPronunciationClient.class);
     private static final Pattern HANZI = Pattern.compile("\\p{IsHan}+");
     private static final Pattern OTHER_THAN_TEXT_AND_PAUSES = Pattern.compile("[^\\p{IsHan}，。！？；、,.!?;]");
     private static final int SENTENCE_MAX_CHARACTERS = 30;
@@ -126,9 +125,7 @@ public class TencentPronunciationClient {
 
     /** A target the assessment takes: Chinese characters, and no letters or digits of another script. */
     public static boolean acceptsTarget(String target) {
-        return target != null
-                && HANZI.matcher(target).find()
-                && target.codePoints().noneMatch(TextUtils::isNonHanLetterOrDigit);
+        return HANZI.matcher(target).find() && target.codePoints().noneMatch(TextUtils::isNonHanLetterOrDigit);
     }
 
     /** Assesses {@code upload} with the account the pronunciation check resolved to ({@link AiAvailabilityService}). */
@@ -200,8 +197,7 @@ public class TencentPronunciationClient {
 
     /** Logs the failure's type only: its text can include the signed URL or the learner's reference text. */
     private static Assessment providerFailure(Throwable failure) {
-        log.warn("Tencent pronunciation assessment failed with exception type {}.",
-                failure == null ? "Unknown" : failure.getClass().getSimpleName());
+        log.warn("Tencent pronunciation assessment failed with exception type {}.", failure.getClass().getSimpleName());
         return Assessment.failed(Failure.PROVIDER_FAILURE);
     }
 

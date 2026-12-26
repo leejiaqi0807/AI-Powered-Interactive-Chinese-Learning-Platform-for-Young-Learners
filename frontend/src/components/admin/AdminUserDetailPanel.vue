@@ -133,6 +133,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { accountTone } from '@/components/admin/adminDisplay'
+import { focusRecordPanel } from '@/components/admin/useSelectedRecord'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PortraitAvatar from '@/components/common/PortraitAvatar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
@@ -167,20 +168,16 @@ const panelRef = ref<HTMLElement | null>(null)
 const actionButtonRef = ref<HTMLButtonElement | null>(null)
 
 function focus(): void {
-  const side = panelRef.value
-  if (!side) return
-  const { top } = side.getBoundingClientRect()
-  // Under 1200 the person sits below the table: focusing them there scrolls them into view when off-screen.
-  side.focus({ preventScroll: top >= 0 && top < window.innerHeight })
+  focusRecordPanel(panelRef.value)
 }
 
 // Restores keyboard focus into the detail panel if disabling/swapping Reactivate or Deactivate dropped focus to body.
 watch(
   () => props.saving,
-  (saving, wasSaving) => {
-    if (saving || !wasSaving || !panelRef.value) return
+  (saving) => {
+    if (saving) return
     void restoreFocusIfDropped(
-      () => (actionButtonRef.value && !actionButtonRef.value.disabled ? actionButtonRef.value : focus),
+      () => [actionButtonRef.value, focus],
       () => Boolean(panelRef.value),
       { preventScroll: true },
     )

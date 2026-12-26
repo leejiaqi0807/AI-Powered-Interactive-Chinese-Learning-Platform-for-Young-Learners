@@ -20,8 +20,8 @@ import jakarta.persistence.LockModeType;
 public interface LearningPlanRepository extends JpaRepository<LearningPlan, Long> {
 
     /**
-     * The goal of the learner's active plan: SparkBot's title for it, which is worded anew with every plan (null for a
-     * rule-built one), and what the learner chose.
+     * The goal of one plan: SparkBot's title for it, which is worded anew with every plan (null for a rule-built one),
+     * and what the learner chose.
      */
     record XiaomeiPlanGoal(String goalTitle, PlanReason reason, String reasonText, String goalPicks, String goalText) {
 
@@ -69,12 +69,12 @@ public interface LearningPlanRepository extends JpaRepository<LearningPlan, Long
     /** Removes the student's plans that were built but never started. Run after {@link LearningPlanStepRepository#deleteDraftSteps}. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from LearningPlan p where p.student.id = :studentId and p.confirmed = false")
-    int deleteDrafts(@Param("studentId") Long studentId);
+    void deleteDrafts(@Param("studentId") Long studentId);
 
     /** Keeps earlier versions but makes none of them the student's plan. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update LearningPlan p set p.active = false where p.student.id = :studentId and p.active = true")
-    int deactivateAll(@Param("studentId") Long studentId);
+    void deactivateAll(@Param("studentId") Long studentId);
 
     /** Account deletion: the goal in the student's own words, and what SparkBot wrote from it, is removed. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -84,5 +84,5 @@ public interface LearningPlanRepository extends JpaRepository<LearningPlan, Long
                 p.workOn = null, p.outcomes = null, p.milestoneText = null
             where p.student.id in (select s.id from StudentProfile s where s.user.id = :userId)
             """)
-    int clearOwnWords(@Param("userId") Long userId);
+    void clearOwnWords(@Param("userId") Long userId);
 }

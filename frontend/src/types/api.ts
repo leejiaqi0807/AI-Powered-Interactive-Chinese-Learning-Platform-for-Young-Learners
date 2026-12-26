@@ -37,9 +37,11 @@ export const AI_USAGE_FEATURES = [
   'LEARNING_PLAN',
 ] as const
 export type AiUsageFeatureKey = (typeof AI_USAGE_FEATURES)[number]
-/** All AI feature keys, used by reports and usage labels (usage filters use AI_USAGE_FEATURES). Rule-based hints can be reported without a provider request. */
-export const AI_FEATURES = [...AI_USAGE_FEATURES, 'HINT'] as const
-export type AiFeatureKey = (typeof AI_FEATURES)[number]
+/**
+ * All AI feature keys, used by reports and usage labels (usage filters use AI_USAGE_FEATURES). Rule-based hints can be
+ * reported without a provider request.
+ */
+export type AiFeatureKey = AiUsageFeatureKey | 'HINT'
 /** Outcomes of a provider-backed AI request, including a provider that is disabled or unavailable. */
 export const AI_RESULT_STATUSES = ['SUCCESS', 'FAILED', 'UNAVAILABLE'] as const
 export type AiResultStatus = (typeof AI_RESULT_STATUSES)[number]
@@ -88,9 +90,9 @@ export interface CurrentUserResponse {
   fullName: string
   email: string
   /** en | ms | zh-CN */
-  preferredLanguage?: string | null
+  preferredLanguage: string | null
   roles: UserRole[]
-  studentProfile?: {
+  studentProfile: {
     totalPoints: number
   } | null
 }
@@ -124,22 +126,24 @@ export interface HealthStatusResponse {
   ai: 'AVAILABLE' | 'UNAVAILABLE'
 }
 
+/** `platformDay` is the platform's calendar day (yyyy-MM-dd) and `nextDayInMillis` how long it still lasts. */
 export interface RewardSummaryResponse {
   totalPoints: number
   currentStreak: number
-  bestStreak?: number
-  platformDay?: string
-  nextDayInMillis?: number
+  bestStreak: number
+  platformDay: string
+  nextDayInMillis: number
 }
 
-interface AiGeneratedQuizQuestionResponse {
+/** A question with options has `correctAnswer` among them; a typed one has none. */
+export interface AiGeneratedQuizQuestionResponse {
   questionText: string
-  questionType: string
+  questionType: QuizQuestionType
   options: string[]
   correctAnswer: string
-  explanation?: string | null
-  pinyin?: string | null
-  translation?: string | null
+  explanation: string | null
+  pinyin: string | null
+  translation: string | null
 }
 
 export interface AiQuizGeneratorResponse {
@@ -147,13 +151,13 @@ export interface AiQuizGeneratorResponse {
   questions: AiGeneratedQuizQuestionResponse[]
   status: AiResultStatus
   /** Why there is no quiz (a fixed server message), when status is not SUCCESS. */
-  message?: string | null
+  message: string | null
 }
 
 export interface PublicPlatformSettingsResponse {
-  emailDeliveryAvailable?: boolean
+  emailDeliveryAvailable: boolean
   /** The largest screenshot the support form takes. */
-  supportScreenshotMaxBytes?: number
+  supportScreenshotMaxBytes: number
   aiDisclaimerText: string
   /**
    * The providers (openai, anthropic, deepseek, openai-compatible) that the AI text and photo features which work now
@@ -161,9 +165,9 @@ export interface PublicPlatformSettingsResponse {
    */
   aiProviders: string[]
   /** Xiaomei's text replies and summaries, independent of other AI features and live calls. */
-  textConversationAvailable?: boolean
+  textConversationAvailable: boolean
   /** SparkBot writes the text of a learning plan, for which the goal is sent to a provider. */
-  learningPlanAvailable?: boolean
+  learningPlanAvailable: boolean
   /** The provider handwriting photos go to while the handwriting check works now; null while it does not. */
   handwritingProvider: string | null
   /** Whether pronunciation checks (the speech service) work now. */

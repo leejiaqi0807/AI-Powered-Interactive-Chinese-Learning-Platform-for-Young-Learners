@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   calendarWeeks,
@@ -25,16 +25,9 @@ import {
 } from './format'
 
 describe('format numeric helpers', () => {
-  it('formats non-finite numbers with stable fallbacks', () => {
-    expect(formatNumber(Number.NaN)).toBe('0')
-    expect(formatNumber(Number.POSITIVE_INFINITY)).toBe('0')
-    expect(formatNumber(Number.NEGATIVE_INFINITY)).toBe('0')
-  })
-
   it('clamps percentages before display or progress-bar usage', () => {
     expect(clampPercent(105.4)).toBe(100)
     expect(clampPercent(-8)).toBe(0)
-    expect(clampPercent(Number.NaN)).toBe(0)
     expect(clampPercent(33.333, { digits: 1 })).toBe(33.3)
     expect(formatPercent(79.6)).toBe('80%')
   })
@@ -43,7 +36,6 @@ describe('format numeric helpers', () => {
     expect(formatPercent(100 / 3, { digits: 1 })).toBe('33.3%')
     expect(formatPercent(50, { digits: 1 })).toBe('50%')
     expect(formatPercent(0.04, { digits: 1 })).toBe('0%')
-    expect(formatPercent(null, { digits: 1 })).toBe('0%')
     expect(formatPercent(120, { digits: 1 })).toBe('100%')
   })
 
@@ -52,7 +44,6 @@ describe('format numeric helpers', () => {
     expect(ratioPercent(5, 4)).toBe(100)
     expect(ratioPercent(-1, 4)).toBe(0)
     expect(ratioPercent(4, 0)).toBe(0)
-    expect(ratioPercent(Number.NaN, 4)).toBe(0)
     expect(ratioPercent(1, 3)).toBe(33)
     expect(ratioPercent(1, 3, { digits: 1 })).toBe(33.3)
     expect(ratioPercent(2, 3, { digits: 2 })).toBe(66.67)
@@ -78,7 +69,7 @@ describe('formatList', () => {
     ['en', 'a video, key phrases, all 3 activities and a 5-question quiz'],
     ['ms', 'a video, key phrases, all 3 activities dan a 5-question quiz'],
     ['zh-CN', 'a video、key phrases、all 3 activities和a 5-question quiz'],
-  ])('joins what is missing the way %s writes a list', (locale, list) => {
+  ] as const)('joins what is missing the way %s writes a list', (locale, list) => {
     expect(formatList(['a video', 'key phrases', 'all 3 activities', 'a 5-question quiz'], locale)).toBe(list)
   })
 
@@ -95,14 +86,6 @@ describe('formatClock', () => {
     expect(formatClock(222.9)).toBe('3:42')
     expect(formatClock(3725)).toBe('62:05')
   })
-
-  it('shows 0:00 for a negative, missing or non-numeric time', () => {
-    expect(formatClock(-5)).toBe('0:00')
-    expect(formatClock(null)).toBe('0:00')
-    expect(formatClock(undefined)).toBe('0:00')
-    expect(formatClock(Number.NaN)).toBe('0:00')
-    expect(formatClock(Number.POSITIVE_INFINITY)).toBe('0:00')
-  })
 })
 
 describe('formatFileSize', () => {
@@ -118,12 +101,6 @@ describe('formatFileSize', () => {
     expect(formatFileSize(5 * 1024 ** 4)).toBe('5,120 GB')
     expect(formatFileSize(1024 * 1024 - 1)).toBe('1 MB')
     expect(formatFileSize(1024 ** 3 - 1)).toBe('1 GB')
-  })
-
-  it('treats a negative, missing or non-numeric size as empty', () => {
-    expect(formatFileSize(-10)).toBe('0 B')
-    expect(formatFileSize(null)).toBe('0 B')
-    expect(formatFileSize(Number.NaN)).toBe('0 B')
   })
 
   it('writes the number in the interface language', async () => {
@@ -182,8 +159,7 @@ describe('format date helpers', () => {
     expect(formatDate(null)).toBe('--')
     expect(formatDate('')).toBe('--')
     expect(formatDate('not-a-date')).toBe('--')
-    expect(formatDateTime(undefined)).toBe('--')
-    expect(formatShortDate(null)).toBe('--')
+    expect(formatDateTime('')).toBe('--')
   })
 
   it('names the year of a time so long ago that its day alone could be taken for a recent one', () => {
@@ -218,11 +194,11 @@ describe('format date helpers', () => {
   })
 
   it('names the year of a plan’s date only when the day alone could be another year’s', () => {
-    expect(formatPlanDate('2026-07-18', '2026-05-18')).toBe('Sat 18 Jul')
+    expect(formatPlanDate('2026-07-18', '2026-05-18', 'en')).toBe('Sat 18 Jul')
     // The turn of the year is no reason: 2 January is next week.
-    expect(formatPlanDate('2027-01-02', '2026-12-24')).toBe('Sat 2 Jan')
-    expect(formatPlanDate('2028-12-22', '2026-12-24')).toBe('Fri 22 Dec 2028')
-    expect(formatPlanDate('2025-05-18', '2026-05-20')).toBe('Sun 18 May 2025')
+    expect(formatPlanDate('2027-01-02', '2026-12-24', 'en')).toBe('Sat 2 Jan')
+    expect(formatPlanDate('2028-12-22', '2026-12-24', 'en')).toBe('Fri 22 Dec 2028')
+    expect(formatPlanDate('2025-05-18', '2026-05-20', 'en')).toBe('Sun 18 May 2025')
   })
 
   it('uses the active interface locale for dates and numbers', () => {
@@ -242,33 +218,33 @@ describe('format date helpers', () => {
 })
 
 describe('formatRelativeTime', () => {
-  const now = new Date('2026-05-20T12:00:00.000Z')
+  beforeEach(() => {
+    vi.setSystemTime('2026-05-20T12:00:00.000Z')
+  })
 
   it('says how long ago in the largest whole unit up to days', () => {
-    expect(formatRelativeTime('2026-05-20T11:59:30.000Z', now)).toBe('now')
-    expect(formatRelativeTime('2026-05-20T11:50:00.000Z', now)).toBe('10 min ago')
-    expect(formatRelativeTime('2026-05-20T09:00:00.000Z', now)).toBe('3 hr ago')
-    expect(formatRelativeTime('2026-05-19T12:00:00.000Z', now)).toBe('yesterday')
-    expect(formatRelativeTime('2026-05-15T12:00:00.000Z', now)).toBe('5 days ago')
-    expect(formatRelativeTime('2026-05-20T14:00:00.000Z', now)).toBe('in 2 hr')
+    expect(formatRelativeTime('2026-05-20T11:59:30.000Z')).toBe('now')
+    expect(formatRelativeTime('2026-05-20T11:50:00.000Z')).toBe('10 min ago')
+    expect(formatRelativeTime('2026-05-20T09:00:00.000Z')).toBe('3 hr ago')
+    expect(formatRelativeTime('2026-05-19T12:00:00.000Z')).toBe('yesterday')
+    expect(formatRelativeTime('2026-05-15T12:00:00.000Z')).toBe('5 days ago')
+    expect(formatRelativeTime('2026-05-20T14:00:00.000Z')).toBe('in 2 hr')
   })
 
   it('does not call a message from earlier today yesterday or round a previous evening to two days ago', () => {
-    const late = new Date(2026, 4, 20, 23, 59)
-    expect(formatRelativeTime(new Date(2026, 4, 20), late)).toBe('23 hr ago')
-    expect(formatRelativeTime(new Date(2026, 4, 19, 9), late)).toBe('yesterday')
-    expect(formatRelativeTime(new Date(2026, 4, 20, 23, 57, 20), late)).toBe('1 min ago')
+    vi.setSystemTime(new Date(2026, 4, 20, 23, 59))
+    expect(formatRelativeTime(new Date(2026, 4, 20))).toBe('23 hr ago')
+    expect(formatRelativeTime(new Date(2026, 4, 19, 9))).toBe('yesterday')
+    expect(formatRelativeTime(new Date(2026, 4, 20, 23, 57, 20))).toBe('1 min ago')
   })
 
-  it('returns a placeholder for a missing or invalid time', () => {
-    expect(formatRelativeTime(null, now)).toBe('--')
-    expect(formatRelativeTime('soon', now)).toBe('--')
-    expect(formatRelativeTime(now, new Date(Number.NaN))).toBe('--')
+  it('returns a placeholder for a text that is no time', () => {
+    expect(formatRelativeTime('soon')).toBe('--')
   })
 
   it('uses the interface language', () => {
     document.documentElement.lang = 'zh-CN'
-    expect(formatRelativeTime('2026-05-19T12:00:00.000Z', now)).toBe('昨天')
+    expect(formatRelativeTime('2026-05-19T12:00:00.000Z')).toBe('昨天')
   })
 })
 

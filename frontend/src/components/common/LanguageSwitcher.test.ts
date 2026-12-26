@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { accountOpsApi } from '@/api/ops'
 import { useAuthStore } from '@/stores/auth'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed } from '@/test/helpers'
+import { accountOf, buttonNamed } from '@/test/helpers'
 import { storageKeys } from '@/utils/storage'
 
 import LanguageSwitcher from './LanguageSwitcher.vue'
@@ -17,19 +17,12 @@ vi.mock('@/api/ops', () => ({ accountOpsApi: { updateProfile: mocks.updateProfil
 describe('LanguageSwitcher', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
-    mocks.updateProfile.mockReset()
   })
 
   it('switches the interface and, for a signed-in account, keeps the choice on the account', async () => {
     const auth = useAuthStore()
-    auth.currentUser = {
-      id: 7,
-      email: 'aina@example.com',
-      fullName: 'Aina',
-      roles: ['STUDENT'],
-      preferredLanguage: 'en',
-    }
-    mocks.updateProfile.mockResolvedValue({ ...auth.currentUser, preferredLanguage: 'zh-CN' })
+    auth.currentUser = accountOf('Aina', { preferredLanguage: 'en' })
+    mocks.updateProfile.mockResolvedValue(accountOf('Aina', { preferredLanguage: 'zh-CN' }))
     const wrapper = mount(LanguageSwitcher)
 
     await buttonNamed(wrapper, '中文').trigger('click')

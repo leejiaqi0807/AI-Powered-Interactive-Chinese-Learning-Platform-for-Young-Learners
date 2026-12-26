@@ -9,6 +9,7 @@ import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.noStore;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -44,8 +45,8 @@ import com.example.aichinese.entity.RefreshToken;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.repository.PasswordResetTokenRepository;
 import com.example.aichinese.repository.RefreshTokenRepository;
-import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryRequested;
+import com.example.aichinese.service.account.RefreshTokenService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.WithEmailDelivery;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -180,8 +181,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(SET_COOKIE_HEADER, containsString(cookiePath)))
                 .andReturn();
-        mockMvc.perform(post(context + LOGOUT_PATH).contextPath(context)
-                        .header("Authorization", "Bearer " + accessToken(refresh)))
+        mockMvc.perform(api.authPost(context + LOGOUT_PATH, accessToken(refresh)).contextPath(context))
                 .andExpect(status().isOk())
                 .andExpect(header().string(SET_COOKIE_HEADER, containsString(cookiePath)))
                 .andExpect(header().string(SET_COOKIE_HEADER, containsString("Max-Age=0")));
@@ -635,9 +635,8 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         assertThat(firstConsume).isEqualTo(1);
         assertThat(replayConsume).isZero();
         PasswordResetToken consumedToken = passwordResetTokenRepository.findById(tokenId).orElseThrow();
-        assertThat(consumedToken.getUsedAt()).isEqualTo(consumedToken.getUpdatedAt());
-        assertThat(Math.abs(ChronoUnit.MICROS.between(consumeAt, consumedToken.getUsedAt())))
-                .isLessThanOrEqualTo(1L);
+        assertThat(consumedToken.getUsedAt()).isEqualTo(consumedToken.getUpdatedAt())
+                .isCloseTo(consumeAt, within(1, ChronoUnit.MICROS));
     }
 
     @Test
@@ -757,9 +756,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("register-lockout");
         String clientIp = lockOutDevice(email);
 
-        mockMvc.perform(api.jsonPost("/api/v1/auth/register/student", null, Map.of("fullName", "Late Learner",
-                        "email", email, "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD))
-                        .with(fromRemoteAddress(clientIp)))
+        mockMvc.perform(api.studentRegistrationRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isOk());
 
         mockMvc.perform(api.loginRequest(email, USER_PASSWORD).with(fromRemoteAddress(clientIp)))

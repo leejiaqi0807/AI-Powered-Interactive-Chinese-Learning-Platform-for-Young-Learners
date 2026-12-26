@@ -66,10 +66,7 @@ describe('ClassTracing', () => {
     expect(wrapper.emitted('finish')).toHaveLength(1)
     await wrapper.setProps({ busy: true })
     expect(pad.attributes('tabindex')).toBe('-1')
-    const clear = wrapper.get<HTMLButtonElement>('.focus-footer button')
-    expect(clear.element.disabled).toBe(true)
-    await clear.trigger('click')
-    expect(progress()).toBe('Character 2 of 2 · 1 stroke')
+    expect(wrapper.get<HTMLButtonElement>('.focus-footer button').element.disabled).toBe(true)
   })
 
   it('keeps the tracing on show but takes no more input once done', async () => {

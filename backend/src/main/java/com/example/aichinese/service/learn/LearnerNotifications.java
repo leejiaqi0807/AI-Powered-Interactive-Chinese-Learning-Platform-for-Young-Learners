@@ -10,8 +10,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -33,6 +31,7 @@ import com.example.aichinese.service.NotificationService;
 import com.example.aichinese.util.ExceptionLogUtils;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The learners' in-app notifications (S3.09): a rank reached, a new unit on the path, a new Practice set, an updated
@@ -41,11 +40,10 @@ import lombok.RequiredArgsConstructor;
  * ({@link NotificationService#safeCreateNotification}); the texts are stored in English and translated by the
  * notifications catalogue (serverMessageRows/notifications.ts).
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class LearnerNotifications {
-
-    private static final Logger log = LoggerFactory.getLogger(LearnerNotifications.class);
 
     /** "New in Practice" goes to the learners who earned XP in this many days, today included. */
     private static final int ACTIVE_DAYS = 30;
@@ -71,7 +69,6 @@ public class LearnerNotifications {
     private final StudentProfileRepository studentProfileRepository;
     private final LearnClock clock;
 
-    /** "You reached Rank 3": the learner's XP passed the threshold of {@code rank}. Opens Progress. */
     public static Notification rankReachedDraft(int rank) {
         return NotificationService.draft(NotificationType.RANK_REACHED,
                 "You reached Rank " + rank,
@@ -248,7 +245,7 @@ public class LearnerNotifications {
 
     /** The rank titles of Progress and the sidebar ("Rank 3 · Regular"); the champion title starts at Rank 5. */
     private static String rankTitle(int rank) {
-        return switch (Math.max(1, rank)) {
+        return switch (rank) {
             case 1 -> "Starter";
             case 2 -> "Explorer";
             case 3 -> "Regular";

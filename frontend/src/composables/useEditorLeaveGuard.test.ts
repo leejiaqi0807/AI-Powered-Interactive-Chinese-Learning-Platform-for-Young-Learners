@@ -62,7 +62,7 @@ describe('useEditorLeaveGuard', () => {
     expect(canUnload()).toBe(false)
 
     await router.push('/home')
-    expect(result.leavingTo.value).toBe('/home')
+    expect(result.leaveDialog.value.open).toBe(true)
   })
 
   it('does not replace a newer local confirmation while an earlier navigation waits', async () => {
@@ -72,7 +72,6 @@ describe('useEditorLeaveGuard', () => {
     result.askToLeave(closeDrawer)
     save.resolve(true)
     await settled
-    expect(result.leavingTo.value).toBe(closeDrawer)
     await result.leaveDialog.value.onConfirm()
     expect(closeDrawer).toHaveBeenCalledOnce()
     expect(router.currentRoute.value.path).toBe('/editor')

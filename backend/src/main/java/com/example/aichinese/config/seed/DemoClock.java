@@ -39,7 +39,7 @@ public class DemoClock {
 
     /** The demo's reference instant as a stored server-local timestamp. */
     public LocalDateTime now() {
-        return platformStart.withZoneSameInstant(serverZone).toLocalDateTime();
+        return stored(platformStart);
     }
 
     /** Today on the platform clock (LearnClock's today). */
@@ -54,7 +54,7 @@ public class DemoClock {
 
     /** {@code time} on the platform day {@code platformDay}, as stored: server-local. */
     public LocalDateTime at(LocalDate platformDay, LocalTime time) {
-        return platformDay.atTime(time).atZone(platformStart.getZone()).withZoneSameInstant(serverZone).toLocalDateTime();
+        return stored(platformDay.atTime(time).atZone(platformStart.getZone()));
     }
 
     /**
@@ -63,13 +63,13 @@ public class DemoClock {
      * spring-forward gaps in the platform zone never push a candidate past {@link #platformStart}.
      */
     public LocalDateTime daysAgo(int days, int hour, int minute) {
-        LocalDate day = platformStart.toLocalDate().minusDays(days);
+        LocalDate day = today().minusDays(days);
         LocalTime wallTime = LocalTime.of(hour, minute);
         ZonedDateTime candidate = day.atTime(wallTime).atZone(platformStart.getZone());
         if (candidate.isAfter(platformStart)) {
             candidate = day.minusDays(1).atTime(wallTime).atZone(platformStart.getZone());
         }
-        return candidate.withZoneSameInstant(serverZone).toLocalDateTime();
+        return stored(candidate);
     }
 
     /**
@@ -78,12 +78,17 @@ public class DemoClock {
      * or today's midnight if five minutes ago was still yesterday.
      */
     public LocalDateTime onDayAgo(int days, int hour) {
-        LocalDate day = platformStart.toLocalDate().minusDays(days);
+        LocalDate day = today().minusDays(days);
         ZonedDateTime candidate = day.atTime(hour, 0).atZone(platformStart.getZone());
         if (candidate.isAfter(platformStart)) {
             ZonedDateTime recently = platformStart.minusMinutes(5);
             candidate = recently.toLocalDate().equals(day) ? recently : day.atStartOfDay(platformStart.getZone());
         }
-        return candidate.withZoneSameInstant(serverZone).toLocalDateTime();
+        return stored(candidate);
+    }
+
+    /** The tables keep server-local times without a zone. */
+    private LocalDateTime stored(ZonedDateTime moment) {
+        return moment.withZoneSameInstant(serverZone).toLocalDateTime();
     }
 }

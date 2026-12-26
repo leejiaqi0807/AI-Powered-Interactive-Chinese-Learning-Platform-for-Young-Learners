@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { aiHelperApi } from '@/api/ai'
 import { setAccessToken } from '@/api/http'
+import { receiveDataChange } from '@/composables/dataChanges'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
-import { receiveProgressChange } from '@/composables/useProgressRefresh'
 import type { ToastEvent } from '@/composables/useToast'
 import { deferred, withSetup } from '@/test/helpers'
 import type { XiaomeiMemoryNote, XiaomeiSummary } from '@/types/ai'
@@ -26,6 +26,7 @@ const NOTE_2: XiaomeiMemoryNote = { id: 2, text: 'Studies engineering', planReas
 function makeSummary(overrides: Partial<XiaomeiSummary> = {}): XiaomeiSummary {
   return {
     status: 'SUCCESS',
+    message: null,
     goodbye: { chinese: '再见！', pinyin: 'Zàijiàn!', translation: 'Bye!' },
     feedback: 'Good effort!',
     newExpressions: [],
@@ -38,7 +39,6 @@ function makeSummary(overrides: Partial<XiaomeiSummary> = {}): XiaomeiSummary {
 describe('useXiaomeiSummaryMemory', () => {
   beforeEach(() => {
     setAccessToken('student-session')
-    Object.values(api).forEach((fn) => fn.mockReset())
     api.xiaomeiMemory.mockResolvedValue([NOTE_1, NOTE_2])
   })
 
@@ -205,7 +205,7 @@ describe('useXiaomeiSummaryMemory', () => {
     const { state } = createMemory()
     await state.openNotes()
     const write = state.forgetNote(NOTE_1)
-    receiveProgressChange('study')
+    receiveDataChange('study')
     await flushPromises()
     expect(api.xiaomeiMemory).toHaveBeenCalledOnce()
     pending.reject({ response: { status: 400 } })
@@ -222,7 +222,7 @@ describe('useXiaomeiSummaryMemory', () => {
     api.xiaomeiMemory.mockReturnValue(notes.promise)
     const { state } = createMemory()
     const loading = state.loadSummary()
-    receiveProgressChange('memory')
+    receiveDataChange('memory')
     await flushPromises()
     pending.resolve(makeSummary())
     await loading
@@ -283,7 +283,7 @@ describe('useXiaomeiSummaryMemory', () => {
     expect(api.xiaomeiMemory).toHaveBeenCalledOnce()
   })
 
-  it('does not restore a forgotten note from an in-flight summary or lose retried facts when Forget returns stale', async () => {
+  it('does not restore a forgotten note from a summary that was on its way', async () => {
     api.xiaomeiSummary.mockRejectedValueOnce(new Error('offline'))
     api.xiaomeiMemory.mockResolvedValueOnce([NOTE_2]).mockResolvedValueOnce([])
     api.forgetXiaomeiNote.mockResolvedValueOnce([])
@@ -298,8 +298,9 @@ describe('useXiaomeiSummaryMemory', () => {
     await retryPromise
     await flushPromises()
     expect(state.memory.value).toEqual([])
+  })
 
-    // And if a Forget already in flight returns an older list after a retried summary brought in NOTE_1, keep NOTE_1.
+  it('keeps the facts of a retried summary when an earlier Forget answers later with an older list', async () => {
     const forgotten = deferred<XiaomeiMemoryNote[]>()
     const backgroundRefresh = deferred<XiaomeiMemoryNote[]>()
     api.xiaomeiSummary
@@ -307,7 +308,7 @@ describe('useXiaomeiSummaryMemory', () => {
       .mockResolvedValueOnce(makeSummary({ memory: [NOTE_2, NOTE_1] }))
     api.xiaomeiMemory.mockResolvedValueOnce([NOTE_2]).mockReturnValueOnce(backgroundRefresh.promise)
     api.forgetXiaomeiNote.mockReturnValueOnce(forgotten.promise)
-    state.reset()
+    const { state } = createMemory()
     await state.loadSummary()
     await flushPromises()
     const forgetPromise = state.forgetNote(NOTE_2)

@@ -4,7 +4,7 @@
       <!-- The chart stretches to its card (preserveAspectRatio="none"); non-scaling strokes keep line widths even and
            the points round (each point is a zero-length round-capped segment, not a circle that would stretch). -->
       <!-- The baseline (zero) as a hairline, and a wash under the line, as the values are amounts. -->
-      <polygon v-if="points.length > 1" class="mini-chart-area" :points="areaPoints" fill="currentColor" />
+      <polygon class="mini-chart-area" :points="areaPoints" fill="currentColor" />
       <line
         x1="0"
         :y1="Y_MIN"
@@ -16,7 +16,6 @@
         vector-effect="non-scaling-stroke"
       />
       <polyline
-        v-if="points.length > 1"
         :points="polylinePoints"
         fill="none"
         stroke="currentColor"
@@ -75,12 +74,11 @@ const Y_MIN = 152
 const viewBox = `0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`
 
 const points = computed(() => {
-  if (!props.values.length) return []
   const max = Math.max(...props.values.map((item) => item.value), 1)
-  const count = props.values.length
+  const last = props.values.length - 1
 
   return props.values.map((item, index) => {
-    const ratio = count === 1 ? 0.5 : index / (count - 1)
+    const ratio = index / last
     const y = Y_MIN - (item.value / max) * (Y_MIN - Y_MAX)
     return {
       ...item,

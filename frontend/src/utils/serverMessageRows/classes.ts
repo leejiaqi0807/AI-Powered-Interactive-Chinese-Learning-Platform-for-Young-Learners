@@ -1,17 +1,10 @@
+import { SERVER_MESSAGE } from './matched'
 import type { MessageRow } from './types'
-
-export const JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE = 'Join this class to open its lessons.'
-export const LESSON_NOT_FOUND_MESSAGE = 'Lesson was not found.'
-export const LESSON_UNAVAILABLE_MESSAGE = 'This lesson is no longer available. Your progress is kept.'
-export const CLASS_ARCHIVED_MESSAGE = 'This class is archived. You can still open its lessons and your results.'
-export const ACTIVITY_CHANGED_MESSAGE = 'This activity changed. Reload it to start again.'
-export const QUIZ_ATTEMPT_GONE_MESSAGE = 'Quiz attempt was not found.'
-export const QUIZ_QUESTIONS_LOCKED_MESSAGE = 'Quiz questions cannot be changed after learners have submitted attempts.'
 
 /** Backend messages of the classes module, translated like the rows in utils/serverMessages.ts. */
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
   [
-    ACTIVITY_CHANGED_MESSAGE,
+    'This activity changed. Reload it to start again.',
     'Aktiviti ini telah berubah. Muat semula untuk bermula semula.',
     '活动内容已更新，请重新加载后再开始。',
   ],
@@ -33,7 +26,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ],
   ['Class was not found.', 'Kelas tidak ditemui.', '找不到该课堂。'],
   ['Unit was not found.', 'Unit tidak ditemui.', '找不到该单元。'],
-  [LESSON_NOT_FOUND_MESSAGE, 'Pelajaran tidak ditemui.', '找不到该课时。'],
+  [SERVER_MESSAGE.LESSON_NOT_FOUND, 'Pelajaran tidak ditemui.', '找不到该课时。'],
   ['Activity was not found.', 'Aktiviti tidak ditemui.', '找不到该活动。'],
   ['Title is required.', 'Tajuk diperlukan.', '请填写标题。'],
   ['A class has 2 units.', 'Sebuah kelas mempunyai 2 unit.', '一个课堂有 2 个单元。'],
@@ -111,7 +104,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ],
   [
     'Check the AI-drafted quiz questions before you publish: keep or edit each one.',
-    'Semak soalan kuiz yang dirangka oleh AI sebelum menerbitkan: simpan atau sunting setiap satu.',
+    'Semak soalan kuiz yang dirangka oleh AI sebelum menerbitkan: kekalkan atau sunting setiap satu.',
     '发布前请检查 AI 起草的测验题：逐题保留或修改。',
   ],
   [
@@ -178,7 +171,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
 
   // Lesson quizzes
   ['Quiz was not found.', 'Kuiz tidak ditemui.', '找不到该测验。'],
-  [QUIZ_ATTEMPT_GONE_MESSAGE, 'Cubaan kuiz tidak ditemui.', '找不到该测验作答记录。'],
+  [SERVER_MESSAGE.QUIZ_ATTEMPT_GONE, 'Cubaan kuiz tidak ditemui.', '找不到该测验作答记录。'],
   ['Requested quiz was not found.', 'Kuiz yang diminta tidak ditemui.', '找不到请求的测验。'],
   ['Requested quiz question was not found.', 'Soalan kuiz yang diminta tidak ditemui.', '找不到请求的测验题目。'],
   ['Quiz title is required.', 'Tajuk kuiz diperlukan.', '请填写测验标题。'],
@@ -190,13 +183,13 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '听音选择题需要提供音频链接。',
   ],
   [
-    'A word and image question needs an image link.',
-    'Soalan perkataan dan gambar memerlukan pautan imej.',
-    '词图配对题需要提供图片链接。',
+    'A word-and-picture question needs a picture link.',
+    'Soalan perkataan dan gambar memerlukan pautan gambar.',
+    '“词语与图片”题需要提供图片链接。',
   ],
   [
     'A true-or-false question needs exactly 2 answer options.',
-    'Soalan benar atau salah memerlukan tepat 2 pilihan jawapan.',
+    'Soalan betul atau salah memerlukan tepat 2 pilihan jawapan.',
     '判断题必须正好有 2 个答案选项。',
   ],
   [
@@ -222,7 +215,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ['Answer is required.', 'Jawapan diperlukan.', '请填写答案。'],
   [
     'Choose one of the listed options for every multiple-choice question.',
-    'Pilih salah satu pilihan yang disenaraikan untuk setiap soalan pelbagai pilihan.',
+    'Pilih salah satu pilihan yang disenaraikan untuk setiap soalan aneka pilihan.',
     '每道单项选择题都请从所列选项中选择一个。',
   ],
   ['This question has no hint.', 'Soalan ini tiada petunjuk.', '这道题没有提示。'],
@@ -240,7 +233,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '课时测验正好有 5 道题。请先删除一道再添加。',
   ],
   [
-    QUIZ_QUESTIONS_LOCKED_MESSAGE,
+    SERVER_MESSAGE.QUIZ_QUESTIONS_LOCKED,
     'Soalan kuiz tidak boleh diubah selepas pelajar menghantar cubaan.',
     '学习者提交作答后，测验题目不能再修改。',
   ],
@@ -265,15 +258,15 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ],
   ['Answer every question before you submit.', 'Jawab setiap soalan sebelum menghantar.', '提交前请回答所有题目。'],
   ['Question does not belong to this quiz.', 'Soalan ini bukan daripada kuiz ini.', '该题目不属于这个测验。'],
-  // The media link of a question: the backend builds the message with the word "Audio" or "Image".
+  // The media link of a question: the backend builds the message with the word "Audio" or "Picture".
   [
     'Audio link must be a full http:// or https:// web address without a user name or password.',
     'Pautan audio mestilah alamat web penuh yang bermula dengan http:// atau https://, tanpa nama pengguna atau kata laluan.',
     '音频链接必须是以 http:// 或 https:// 开头的完整网址，且不能包含用户名或密码。',
   ],
   [
-    'Image link must be a full http:// or https:// web address without a user name or password.',
-    'Pautan imej mestilah alamat web penuh yang bermula dengan http:// atau https://, tanpa nama pengguna atau kata laluan.',
+    'Picture link must be a full http:// or https:// web address without a user name or password.',
+    'Pautan gambar mestilah alamat web penuh yang bermula dengan http:// atau https://, tanpa nama pengguna atau kata laluan.',
     '图片链接必须是以 http:// 或 https:// 开头的完整网址，且不能包含用户名或密码。',
   ],
 
@@ -289,17 +282,17 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
     '你已重新加入这个课堂，本次操作未影响新的报名记录。',
   ],
   [
-    JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE,
+    SERVER_MESSAGE.JOIN_CLASS_TO_OPEN_LESSONS,
     'Sertai kelas ini untuk membuka pelajarannya.',
     '加入这个课堂后才能打开其课时。',
   ],
   [
-    LESSON_UNAVAILABLE_MESSAGE,
+    SERVER_MESSAGE.LESSON_UNAVAILABLE,
     'Pelajaran ini tidak lagi tersedia. Kemajuan anda disimpan.',
     '这节课时已不可用，你的进度会保留。',
   ],
   [
-    CLASS_ARCHIVED_MESSAGE,
+    SERVER_MESSAGE.CLASS_ARCHIVED,
     'Kelas ini telah diarkibkan. Anda masih boleh membuka pelajarannya dan keputusan anda.',
     '该课堂已归档。你仍可以打开其课时并查看自己的成绩。',
   ],

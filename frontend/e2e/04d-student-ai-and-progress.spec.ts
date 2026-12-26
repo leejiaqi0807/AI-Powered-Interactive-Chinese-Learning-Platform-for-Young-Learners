@@ -344,7 +344,6 @@ test.describe('Notifications, AI Helper, and Progress', () => {
   }) => {
     const spoken = await useLocalSpeech(page)
     await useSyntheticRecording(page)
-    page.setDefaultTimeout(9000)
     await vary<AiHelperStatus>(page, 'ai/status', {
       features: { ...AI_OFF, HANDWRITING_CHECK: true, PRONUNCIATION_CHECK: true },
     })
@@ -381,7 +380,9 @@ test.describe('Notifications, AI Helper, and Progress', () => {
         checkedAt: '2026-11-18T09:00:00',
         score: 84,
         headline: 'One small adjustment',
+        feedback: null,
         tips: [],
+        pronunciation: null,
         ...(isRecording
           ? {
               pronunciation: {
@@ -402,8 +403,9 @@ test.describe('Notifications, AI Helper, and Progress', () => {
               status: 'FAILED',
               message:
                 'We could not read the handwriting clearly. Retake the photo in good light with the whole character in frame.',
+              check: null,
             }
-          : { status: 'SUCCESS', check }
+          : { status: 'SUCCESS', message: null, check }
       await route.fulfill({ json: { success: true, data } })
     })
 
@@ -553,8 +555,6 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await expect(steps).toContainText(new RegExp(`Class ·\\s*${MY_CLASS}`))
     await expect(steps).toContainText('Learn · Unit 2 · Characters and first words · 汉字')
     await expect(steps).toContainText('Your goal · Travel to Shanghai')
-    await expect(steps).not.toContainText(/live session/i)
-    await expect(steps).not.toContainText(/teacher/i)
     const thisWeek = page.getByRole('region', { name: 'This week', exact: true })
     await expect(thisWeek.getByRole('list', { name: 'This week’s to-dos' }).getByRole('listitem')).not.toHaveCount(0)
   })

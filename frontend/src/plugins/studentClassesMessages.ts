@@ -98,7 +98,6 @@ export const studentClassesMessages = {
       topic: 'Topic',
       message: 'Message',
       messageRequired: 'Tell us what went wrong.',
-      messageTooLong: 'Message is too long. Shorten it by a few lines and try again.',
       videoProblem: 'The video “{video}” in the {lesson} lesson doesn’t load.',
       attached: 'The lesson, page and your browser are attached to the message.',
       subject: 'Lesson video won’t play',
@@ -108,8 +107,7 @@ export const studentClassesMessages = {
       send: 'Send message',
       sent: 'Message sent. Track it in Support.',
       sendError: 'The support request was declined. Your message is still here.',
-      sendUnconfirmed:
-        'We couldn’t confirm your report was received. Your message is still here. Try sending it again.',
+      sendUnconfirmed: 'We couldn’t confirm your message was received. It is still here. Try sending it again.',
     },
   },
   ms: {
@@ -209,7 +207,6 @@ export const studentClassesMessages = {
       topic: 'Topik',
       message: 'Mesej',
       messageRequired: 'Beritahu kami apa yang tidak kena.',
-      messageTooLong: 'Mesej terlalu panjang. Pendekkan beberapa baris dan cuba lagi.',
       videoProblem: 'Video “{video}” dalam pelajaran {lesson} tidak dapat dimuatkan.',
       attached: 'Nama pelajaran, halaman dan pelayar anda dilampirkan pada mesej ini.',
       subject: 'Video pelajaran tidak dapat dimainkan',
@@ -220,7 +217,7 @@ export const studentClassesMessages = {
       sent: 'Mesej dihantar. Semak status dalam Sokongan.',
       sendError: 'Permintaan sokongan ditolak. Mesej anda masih di sini.',
       sendUnconfirmed:
-        'Kami belum dapat mengesahkan sama ada laporan anda diterima. Mesej anda masih di sini. Cuba hantar semula.',
+        'Kami belum dapat mengesahkan sama ada mesej anda diterima. Mesej itu masih di sini. Cuba hantar semula.',
     },
   },
   'zh-CN': {
@@ -319,7 +316,6 @@ export const studentClassesMessages = {
       topic: '主题',
       message: '内容',
       messageRequired: '请告诉我们遇到了什么问题。',
-      messageTooLong: '内容太长，请删减几行后再试。',
       videoProblem: '“{lesson}”课时里的视频“{video}”加载不出来。',
       attached: '课时名称、当前页面和你使用的浏览器会附在消息里。',
       subject: '课时视频无法播放',
@@ -329,7 +325,7 @@ export const studentClassesMessages = {
       send: '发送消息',
       sent: '消息已发送，可在“支持”中查看进度。',
       sendError: '支持请求被拒绝。你写的内容仍在这里。',
-      sendUnconfirmed: '暂时无法确认支持团队是否已收到报告。你写的内容仍在这里，可以重试。',
+      sendUnconfirmed: '暂时无法确认支持团队是否已收到消息。你写的内容仍在这里，可以重试。',
     },
   },
 } as const

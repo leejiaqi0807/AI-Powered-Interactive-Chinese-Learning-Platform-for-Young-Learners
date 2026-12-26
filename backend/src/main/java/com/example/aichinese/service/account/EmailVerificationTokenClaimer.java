@@ -14,14 +14,13 @@ import com.example.aichinese.repository.OneTimeUserTokenRepository;
 import com.example.aichinese.service.SecureTokens;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 
 /**
  * Shared single-use token claim flow for e-mail verification links (sign-up confirmation and e-mail change):
- * look up by SHA-256 hash, write-lock the owning account first, refresh the token row to observe concurrent
- * retirement/deletion, validate availability and expiry, and atomically consume the token.
+ * look up by SHA-256 hash, write-lock the owning account first, refresh the token row to observe a concurrent
+ * retirement, validate availability and expiry, and atomically consume the token.
  */
 @Component
 @RequiredArgsConstructor
@@ -46,7 +45,7 @@ class EmailVerificationTokenClaimer {
             String rawToken,
             BiPredicate<User, T> isStillValid,
             String expiredMessage) {
-        T token = repository.findByTokenHash(SecureTokens.sha256Hex(rawToken.strip()))
+        T token = repository.findByTokenHash(SecureTokens.sha256Hex(rawToken))
                 .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, INVALID_LINK));
         User user = token.getUser();
         // All security writes lock the account before claiming or retiring its tokens.
@@ -54,11 +53,8 @@ class EmailVerificationTokenClaimer {
         if (!AccountGuards.isAvailable(user)) {
             throw new ResponseStatusException(BAD_REQUEST, INVALID_LINK);
         }
-        try {
-            entityManager.refresh(token);
-        } catch (EntityNotFoundException deleted) {
-            throw new ResponseStatusException(BAD_REQUEST, INVALID_LINK, deleted);
-        }
+        // Tokens are only deleted together with their account, so the row of an available account is still there.
+        entityManager.refresh(token);
         LocalDateTime now = LocalDateTime.now();
         if (token.getUsedAt() != null || !isStillValid.test(user, token)) {
             throw new ResponseStatusException(BAD_REQUEST, INVALID_LINK);

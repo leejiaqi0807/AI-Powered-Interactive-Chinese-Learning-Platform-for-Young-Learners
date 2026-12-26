@@ -54,14 +54,9 @@ public class PracticeSetDirectory {
 
         /** Composes the platform Practice library scope ({@code lesson_id is null} for shared class-activity tables) with extra predicates. */
         String where(String... extra) {
-            List<String> clauses = new ArrayList<>(extra.length + 1);
+            List<String> clauses = new ArrayList<>(List.of(extra));
             if (LessonActivity.class.isAssignableFrom(entity)) {
-                clauses.add("a.lesson_id is null");
-            }
-            for (String clause : extra) {
-                if (clause != null && !clause.isEmpty()) {
-                    clauses.add(clause);
-                }
+                clauses.addFirst("a.lesson_id is null");
             }
             return clauses.isEmpty() ? "" : " where " + String.join(" and ", clauses);
         }
@@ -78,12 +73,11 @@ public class PracticeSetDirectory {
                     childCount("matching_game_items", "matching_game_id")),
             PracticeType.TYPING, new Source(TypingExercise.class, "typing_exercises", "json_length(a.word_payload, '$.words')"));
 
+    private static final String STATUS_FILTER = "(:status is null or a.content_status = :status)";
+    private static final String TITLE_FILTER = "(:keyword is null or locate(:keyword, lower(a.title)) > 0)";
+
     private static String childCount(String table, String parent) {
         return "(select count(*) from " + table + " i where i." + parent + " = a.id)";
-    }
-
-    Optional<PracticeActivityContent> find(PracticeType type, Long id) {
-        return find(type, id, false);
     }
 
     /** Grading and publication notices share the parent row the editor locks before changing the set. */
@@ -97,20 +91,16 @@ public class PracticeSetDirectory {
     }
 
     PracticeActivityContent require(PracticeType type, Long id) {
-        return find(type, id).orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Practice set not found."));
+        return find(type, id, false).orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Practice set not found."));
     }
 
     /** Platform sets for the demo fixtures, oldest first. */
     public List<PracticeActivityContent> sets(PracticeType type, ContentStatus status) {
         Source source = SOURCES.get(type);
-        var query = entityManager.unwrap(Session.class).createNativeQuery(
-                "select a.*" + source.from() + source.where(status == null ? null : "a.content_status = :status")
-                        + " order by a.id", source.entity)
-                .addSynchronizedEntityClass(source.entity);
-        if (status != null) {
-            query.setParameter("status", status.name());
-        }
-        return List.copyOf(query.list());
+        return List.copyOf(entityManager.unwrap(Session.class)
+                .createNativeQuery("select a.*" + source.from() + source.where(STATUS_FILTER) + " order by a.id", source.entity)
+                .addSynchronizedEntityClass(source.entity)
+                .setParameter("status", status == null ? null : status.name(), String.class).list());
     }
 
     /**
@@ -181,50 +171,29 @@ public class PracticeSetDirectory {
 
     public PageResponse<AdminPracticeSetRowResponse> adminSets(
             String keyword, PracticeType practiceType, ContentStatus status, int page, int size) {
-        String normalizedKeyword = TextUtils.lowerCaseOrNull(keyword);
-        boolean filterStatus = status != null;
-        boolean filterKeyword = normalizedKeyword != null;
+        List<PracticeType> types = practiceType == null ? List.of(PracticeType.values()) : List.of(practiceType);
+        String library = " from (" + types.stream().map(PracticeSetDirectory::adminRows).collect(Collectors.joining(" union all "))
+                + ") library";
         var request = PaginationUtils.pageRequest(page, size);
         var parameters = new MapSqlParameterSource()
+                .addValue("keyword", TextUtils.lowerCaseOrNull(keyword))
+                .addValue("status", status == null ? null : status.name())
                 .addValue("limit", request.getPageSize())
                 .addValue("offset", request.getOffset());
-        if (filterStatus) {
-            parameters.addValue("status", status.name());
+        long total = jdbc.sql("select count(*)" + library).paramSource(parameters).query(Long.class).single();
+        List<AdminPracticeSetRowResponse> rows = List.of();
+        if (request.getOffset() < total) {
+            rows = jdbc.sql("select library.*" + library
+                            + " order by updated_at desc, id desc, type_order limit :limit offset :offset")
+                    .paramSource(parameters).query(AdminPracticeSetRowResponse.class).list();
         }
-        if (filterKeyword) {
-            parameters.addValue("keyword", normalizedKeyword);
-        }
-        List<PracticeType> types = practiceType == null ? List.of(PracticeType.values()) : List.of(practiceType);
-        String countUnion = types.stream()
-                .map(type -> adminCountRows(type, filterStatus, filterKeyword))
-                .collect(Collectors.joining(" union all "));
-        long total = jdbc.sql("select coalesce(sum(cnt), 0) from (" + countUnion + ") library")
-                .paramSource(parameters).query(Long.class).single();
-        if (request.getOffset() >= total) {
-            return new PageResponse<>(List.of(), request.getPageNumber(), request.getPageSize(), total);
-        }
-        String rowsUnion = types.stream()
-                .map(type -> adminRows(type, filterStatus, filterKeyword))
-                .collect(Collectors.joining(" union all "));
-        List<AdminPracticeSetRowResponse> rows = jdbc.sql("select library.* from (" + rowsUnion + ") library"
-                        + " order by updated_at desc, id desc, type_order limit :limit offset :offset")
-                .paramSource(parameters).query(AdminPracticeSetRowResponse.class).list();
         return new PageResponse<>(rows, request.getPageNumber(), request.getPageSize(), total);
     }
 
-    private static String adminRows(PracticeType type, boolean filterStatus, boolean filterKeyword) {
+    private static String adminRows(PracticeType type) {
         Source source = SOURCES.get(type);
         return "select a.id, '" + type.name() + "' as type, a.title, a.hsk_level, a.content_status as status,"
-                + " a.updated_at, " + type.ordinal() + " as type_order" + adminFilterFrom(source, filterStatus, filterKeyword);
-    }
-
-    private static String adminCountRows(PracticeType type, boolean filterStatus, boolean filterKeyword) {
-        return "select count(*) as cnt" + adminFilterFrom(SOURCES.get(type), filterStatus, filterKeyword);
-    }
-
-    private static String adminFilterFrom(Source source, boolean filterStatus, boolean filterKeyword) {
-        return source.from() + source.where(
-                filterStatus ? "a.content_status = :status" : null,
-                filterKeyword ? "locate(:keyword, lower(a.title)) > 0" : null);
+                + " a.updated_at, " + type.ordinal() + " as type_order" + source.from()
+                + source.where(STATUS_FILTER, TITLE_FILTER);
     }
 }

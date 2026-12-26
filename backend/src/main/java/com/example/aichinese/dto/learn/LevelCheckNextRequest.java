@@ -56,12 +56,8 @@ public record LevelCheckNextRequest(
             @Positive(message = "Answer option id must be positive.")
             Long optionId,
 
-            // Left out of the receipt of every other answer, as before the field existed.
+            // Left out when false, so that a retry still matches a receipt (OperationReceipts) saved before this field existed.
             @JsonInclude(JsonInclude.Include.NON_DEFAULT)
             boolean audioFailed) {
-
-        public Answer(Long questionId, Long optionId) {
-            this(questionId, optionId, false);
-        }
     }
 }

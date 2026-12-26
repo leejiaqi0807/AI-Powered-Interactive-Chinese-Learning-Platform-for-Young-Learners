@@ -129,7 +129,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
                 quizzes.saveAnswer(learner, attemptId, new QuizSubmissionAnswerRequest(questionId, null, "late edit"), null);
             }
             return null;
-        }), 409);
+        }), 409, "This quiz attempt has already been submitted.");
         assertThat(quizzes.result(learner, attemptId).questions())
                 .anyMatch(question -> question.questionId().equals(questionId)
                         && question.correct() && "hǎo".equals(question.yourAnswer()));
@@ -244,8 +244,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
 
     private void editThirdQuestion(String adminToken, long lessonId, String prompt) throws Exception {
         String lesson = "/api/v1/admin/lessons/" + lessonId;
-        long thirdQuestion = api.data(mockMvc.perform(api.authGet(lesson, adminToken)).andReturn())
-                .required("quiz").path("questions").get(2).path("id").asLong();
+        long thirdQuestion = api.read(lesson, adminToken).requiredAt("/quiz/questions/2/id").asLong();
         Map<String, Object> changed = new HashMap<>(LearningApiTestClient.quizQuestions().get(2));
         changed.put("questionText", prompt);
         mockMvc.perform(api.jsonPut(lesson + "/questions/" + thirdQuestion, adminToken, changed))

@@ -34,9 +34,8 @@ public final class MySqlSchema implements AutoCloseable {
         if (!SAFE_SCHEMA_NAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Unsafe MySQL schema name: " + name);
         }
-        String identifier = quotedName(name);
-        onServer("DROP DATABASE IF EXISTS " + identifier,
-                "CREATE DATABASE " + identifier + " CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
+        onServer("DROP DATABASE IF EXISTS `" + name + "`",
+                "CREATE DATABASE `" + name + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci");
         return new MySqlSchema(name);
     }
 
@@ -57,12 +56,8 @@ public final class MySqlSchema implements AutoCloseable {
         try {
             dataSource.destroy();
         } finally {
-            onServer("DROP DATABASE IF EXISTS " + quotedName(name));
+            onServer("DROP DATABASE IF EXISTS `" + name + "`");
         }
-    }
-
-    private static String quotedName(String name) {
-        return "`" + name.replace("`", "``") + "`";
     }
 
     private static void onServer(String... statements) {
@@ -79,8 +74,7 @@ public final class MySqlSchema implements AutoCloseable {
 
     private static SingleConnectionDataSource connect(String schema) {
         String url = "jdbc:mysql://" + config("DB_HOST", "localhost") + ":" + config("DB_PORT", "3307") + "/" + schema
-                + "?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone="
-                + config("DB_CONNECTION_TIME_ZONE", "%2B08:00")
+                + "?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08:00"
                 + "&forceConnectionTimeZoneToSession=true&useUnicode=true&characterEncoding=utf8";
         String username = config("DB_USERNAME", "");
         if (username.isBlank()) {
