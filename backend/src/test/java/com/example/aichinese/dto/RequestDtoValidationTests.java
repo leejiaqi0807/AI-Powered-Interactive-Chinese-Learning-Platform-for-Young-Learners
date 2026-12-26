@@ -27,10 +27,12 @@ import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiTurnRequest;
 import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
+import com.example.aichinese.dto.auth.ChangePasswordRequest;
 import com.example.aichinese.dto.auth.EmailChangeRequest;
 import com.example.aichinese.dto.auth.ForgotPasswordRequest;
 import com.example.aichinese.dto.auth.LoginRequest;
 import com.example.aichinese.dto.auth.RegisterStudentRequest;
+import com.example.aichinese.dto.auth.ResetPasswordRequest;
 import com.example.aichinese.dto.auth.UpdateProfileRequest;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.QuizOptionRequest;
@@ -113,13 +115,29 @@ class RequestDtoValidationTests {
         assertViolationPathStartsWith(new NotificationIdsRequest(List.of(-5L)), "ids");
     }
 
+    @Test
+    void newPasswordsCountUnicodeCodePointsButExistingCredentialsRemainUsable() {
+        String email = "a@example.com";
+        for (String value : List.of("😀💧🐏🍍", "abc123𠮷")) {
+            assertViolationPathsContain(new RegisterStudentRequest("Name", email, value, value, "en", true), "password");
+            assertViolationPathsContain(new AcceptAdminInviteRequest("token", "Name", value, value, "en"), "password");
+            assertViolationPathsContain(new ResetPasswordRequest("token", value, value), "password");
+            assertViolationPathsContain(new ChangePasswordRequest("old", value, value), "newPassword");
+            assertThat(VALIDATOR.validate(new LoginRequest(email, value, true))).isEmpty();
+            String valid = "abcd123𠮷";
+            assertThat(VALIDATOR.validate(new ChangePasswordRequest(value, valid, valid))).isEmpty();
+        }
+        String symbols = "😀".repeat(8);
+        assertThat(VALIDATOR.validate(new RegisterStudentRequest("Name", email, symbols, symbols, "en", true))).isEmpty();
+    }
+
     /** BCrypt caps passwords at 72 UTF-8 bytes: 25 CJK characters (75 bytes) must fail even though length < 72. */
     @Test
     void maxUtf8BytesRejectsMultiBytePasswordsExceeding72Bytes() {
         String multiByteOverLimit = "汉".repeat(25);
         assertThat(multiByteOverLimit).hasSize(25);
         var request = new RegisterStudentRequest(
-                "Amira", "amira@example.com", multiByteOverLimit, multiByteOverLimit, "en");
+                "Amira", "amira@example.com", multiByteOverLimit, multiByteOverLimit, "en", true);
 
         assertViolationPathsContain(request, "password", "confirmPassword");
     }
@@ -129,22 +147,22 @@ class RequestDtoValidationTests {
         // Pasted with a name, invisible characters are left out instead of refused: the form could not show what is wrong.
         String pasted = "\u202AMei\u200B Ling\uFEFF\u202C";
         assertThat(new UpdateProfileRequest(pasted, null).displayName()).isEqualTo("Mei Ling");
-        assertThat(new RegisterStudentRequest(pasted, "mei@example.com", "long-enough", "long-enough", null).fullName())
+        assertThat(new RegisterStudentRequest(pasted, "mei@example.com", "long-enough", "long-enough", null, true).fullName())
                 .isEqualTo("Mei Ling");
         assertThat(new AcceptAdminInviteRequest("token", pasted, "long-enough", "long-enough", null).fullName())
                 .isEqualTo("Mei Ling");
         assertThat(new UpdateProfileRequest("Aisyah\tRahman", null).displayName()).isEqualTo("Aisyah Rahman");
         for (String name : List.of("A\u2028B", "A\u2029B", "A\uDC00B")) {
-            assertViolationPathsContain(new RegisterStudentRequest(name, "a@example.com", "Strong1!", "Strong1!", "en"),
+            assertViolationPathsContain(new RegisterStudentRequest(name, "a@example.com", "Strong1!", "Strong1!", "en", true),
                     "fullName");
         }
-        assertThat(VALIDATOR.validate(new RegisterStudentRequest("乐😀", "a@example.com", "Strong1!", "Strong1!", "en")))
+        assertThat(VALIDATOR.validate(new RegisterStudentRequest("乐😀", "a@example.com", "Strong1!", "Strong1!", "en", true)))
                 .isEmpty();
     }
 
     @Test
     void namesSayWhyTheyAreRefused() {
-        assertThat(messages(new RegisterStudentRequest("   ", "a@b.com", "Strong1!", "Strong1!", "en"), "fullName"))
+        assertThat(messages(new RegisterStudentRequest("   ", "a@b.com", "Strong1!", "Strong1!", "en", true), "fullName"))
                 .containsExactly("Full name is required");
         assertThat(messages(new AcceptAdminInviteRequest("tok", "", "Strong1!", "Strong1!", "en"), "fullName"))
                 .containsExactly("Full name is required");
@@ -392,7 +410,7 @@ class RequestDtoValidationTests {
                 "alice\u0085@example.com",
                 "alice\u00A0bob@example.com");
         for (String bad : unsafeEmails) {
-            assertViolationPathsContain(new RegisterStudentRequest("Alice", bad, "Strong1!", "Strong1!", "en"), "email");
+            assertViolationPathsContain(new RegisterStudentRequest("Alice", bad, "Strong1!", "Strong1!", "en", true), "email");
             assertViolationPathsContain(new EmailChangeRequest(bad, "Strong1!"), "newEmail");
             assertViolationPathsContain(new ForgotPasswordRequest(bad), "email");
             assertViolationPathsContain(new LoginRequest(bad, "Strong1!", true), "email");

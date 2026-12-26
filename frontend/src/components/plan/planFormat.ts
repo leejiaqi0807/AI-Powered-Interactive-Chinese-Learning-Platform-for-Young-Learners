@@ -52,6 +52,12 @@ export function remainingLearnSteps(plan: LearningPlan): PlanStep[] {
   )
 }
 
+/** Use the server's milestone boundary, which may fall before the rest of the path. */
+export function remainingMilestoneSteps(plan: LearningPlan): PlanStep[] {
+  const positions = plan.milestone?.stepPositions
+  return positions ? remainingLearnSteps(plan).filter((step) => positions.includes(step.position)) : []
+}
+
 /** SparkBot's goal title or the learner's own reason, else the reason they picked ("Travel"). */
 export function goalTitle(t: Translate, title: string | null, reason: PlanReason): string {
   return title ?? t(`plan.reason.${reason}`)

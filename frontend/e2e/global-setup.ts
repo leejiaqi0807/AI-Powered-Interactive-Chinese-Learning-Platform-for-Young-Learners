@@ -24,6 +24,9 @@ export default async function waitForDemoData(): Promise<void> {
       )
       .toBeGreaterThan(0)
 
+    // The local library installs all seven courses in one transaction and has no demo tickets.
+    if (process.env.E2E_LOCAL_LIBRARY === '1') return
+
     // DemoOpsSeeder runs last and saves everything in one transaction: once its support requests are there, so is
     // the rest of the demo data.
     const headers = await apiAuthHeaders(api, E2E_ACCOUNTS.admin)

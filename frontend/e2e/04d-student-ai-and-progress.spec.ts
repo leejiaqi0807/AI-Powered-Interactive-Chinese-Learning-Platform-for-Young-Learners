@@ -1,11 +1,12 @@
 import type { AiChatTurn, AiHelperStatus, PracticeCheck, PracticeCheckResult } from '../src/types/ai'
 import type { NotificationResponse } from '../src/types/api'
 import type { HintSettings, ProgressSkill, SkillProgress } from '../src/types/learn'
-import { useLocalSpeech, useSyntheticRecording } from './localSpeech'
+import { expireRecording, useLocalSpeech, useSyntheticRecording } from './localSpeech'
 import { AMIRA, MY_CLASS, rankName, sidebarStatus, signInAmira } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
+  observeAudit,
   bestEffortApi,
   expect,
   numberIn,
@@ -73,6 +74,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await signInAmira(page, '/student/notifications')
     // Separate browsers do not receive each other's storage events.
     const second = await browser.newPage({ baseURL: new URL(page.url()).origin })
+    await observeAudit(second.context())
     let changedId: number | undefined
     try {
       await signInAmira(second, '/student/notifications')
@@ -341,6 +343,7 @@ test.describe('Notifications, AI Helper, and Progress', () => {
 
   test('pronunciation and handwriting handle successful and unreadable practice checks in the browser', async ({
     page,
+    expectedConsoleErrors,
   }) => {
     const spoken = await useLocalSpeech(page)
     await useSyntheticRecording(page)
@@ -423,8 +426,15 @@ test.describe('Notifications, AI Helper, and Progress', () => {
     await recording.getByRole('button').first().click()
     await expect(recording.getByRole('button').first()).toContainText('Pause')
     await recording.getByRole('button').first().click()
+    await recording.getByRole('button').first().click()
+    const preview = recording.locator('audio')
+    await expect.poll(() => preview.evaluate((clip) => clip.ended)).toBe(true)
+    await expect(recording.getByRole('button').first()).not.toContainText('Pause')
+    await expireRecording(preview, expectedConsoleErrors)
+    await expect(panel).toContainText('This recording could not be played.')
     await recording.getByRole('button').last().click()
     await expect(recording).toHaveCount(0)
+    await expect(panel).not.toContainText('This recording could not be played.')
     await expect(panel.getByRole('button', { name: 'Check pronunciation' })).toBeDisabled()
     await input.setInputFiles({ name: 'voice.webm', mimeType: 'audio/webm', buffer: Buffer.from('audio fixture') })
     await panel.getByRole('button', { name: 'Check pronunciation' }).click()

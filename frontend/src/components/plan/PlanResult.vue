@@ -102,7 +102,7 @@ import type { LearningPlan } from '@/types/plan'
 import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } from '@/utils/format'
 
 import PlanDailyGoal from './PlanDailyGoal.vue'
-import { goalTitle, paceDaily, remainingLearnSteps, ruleOutcomes } from './planFormat'
+import { goalTitle, paceDaily, remainingLearnSteps, remainingMilestoneSteps, ruleOutcomes } from './planFormat'
 import { FOCUS_ICONS, LADDER, LEVEL_CODE_KEYS, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
 import PlanReportLink from './PlanReportLink.vue'
 
@@ -157,9 +157,7 @@ const milestoneRules = computed(() => {
   const { milestone } = props.plan
   if (!milestone) return ''
   const date = formatWeekdayDate(milestone.date, locale.value)
-  const titles = activeLearnSteps.value
-    .filter((step) => milestone.stepPositions.includes(step.position))
-    .map((step) => step.title)
+  const titles = remainingMilestoneSteps(props.plan).map((step) => step.title)
   if (!titles.length) return t('plan.result.milestoneRulesDate', { date })
   return t('plan.result.milestoneRules', { date, steps: formatList(titles, locale.value) })
 })

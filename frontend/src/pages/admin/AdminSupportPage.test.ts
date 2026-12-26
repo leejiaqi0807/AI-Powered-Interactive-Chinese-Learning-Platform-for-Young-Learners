@@ -179,6 +179,32 @@ describe('AdminSupportPage', () => {
     expect(wrapper.text()).not.toContain('All caught up')
   })
 
+  it('removes the previous recipient on an empty search and keeps the reply only on its own request', async () => {
+    supportApi.queue.mockImplementation(async (status: SupportStatus, _page, _size, term) =>
+      term
+        ? { ...queueOf(status, []), counts: { OPEN: 0, ANSWERED: 0, SOLVED: 0 } }
+        : queueOf(status, [summary(), visitor]),
+    )
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    const search = wrapper.get('[data-testid="admin-support-search"]')
+    await replyInput(wrapper).setValue('Only for the first learner.')
+    await search.setValue('unrelated@example.test')
+    await wrapper.get('[role="search"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('No request matches')
+    expect(wrapper.find('[data-testid="admin-support-detail"]').exists()).toBe(false)
+    expect(router.currentRoute.value.query).toEqual({ q: 'unrelated@example.test' })
+
+    await search.setValue('')
+    await wrapper.get('[role="search"]').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ request: '41' })
+    expect(replyInput(wrapper).element.value).toBe('Only for the first learner.')
+    await wrapper.findAll('[data-testid="admin-support-item"]')[1]!.trigger('click')
+    await flushPromises()
+    expect(replyInput(wrapper).element.value).toBe('')
+  })
+
   it('says that a search matches in another tab once the request it found has moved there', async () => {
     supportApi.queue.mockImplementation(async (status: SupportStatus) => ({
       ...queueOf(status, status === 'ANSWERED' ? [summary({ status: 'ANSWERED' })] : []),

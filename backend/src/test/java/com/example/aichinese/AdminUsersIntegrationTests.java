@@ -697,7 +697,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         Callable<?> competingClaim;
         if (competingFlow.equals("register")) {
             competingClaim = () -> authService.registerStudent(new RegisterStudentRequest(
-                    "Competing Student", email, USER_PASSWORD, USER_PASSWORD, null), CLIENT_IP);
+                    "Competing Student", email, USER_PASSWORD, USER_PASSWORD, null, true), CLIENT_IP);
         } else {
             String changeToken = changeLinkOfAnotherAccountTo(email);
             competingClaim = () -> accountEmailService.confirm(changeToken, CLIENT_IP);

@@ -2,8 +2,10 @@ import { expect, type APIRequestContext, type Locator, type Page } from '@playwr
 
 import type { PageResponse } from '../src/types/api'
 import type { ClassCard, QuizSession, StudentClass, StudentLesson } from '../src/types/classes'
+import type { LearningPlan } from '../src/types/plan'
 import type { LessonPlay } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
+import { fixtureSql } from './localDatabase'
 import { API_BASE_URL, requireFixture, resultOf, signIn } from './support'
 
 /** Skip the questions on screen, of a lesson, a review or a level check, until `end` takes their place. */
@@ -120,4 +122,66 @@ export async function passRankUp(page: Page, xpBefore: number, earned: number): 
   await expect(rankUp).toBeVisible()
   await rankUp.getByRole('button', { name: 'Keep going' }).click()
   await expect(rankUp).toBeHidden()
+}
+
+/** Only the unfinished units assigned to this milestone should appear on the live plan. */
+export async function checkMilestone(page: Page) {
+  const loaded = page.waitForResponse(
+    (r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith('/students/plan'),
+  )
+  await page.reload()
+  const plan = await resultOf<LearningPlan>(loaded)
+  const boundary = requireFixture(plan.milestone, 'active milestone')
+  const due = plan.steps.filter(
+    (step) =>
+      boundary.stepPositions.includes(step.position) &&
+      step.kind === 'LEARN_UNIT' &&
+      step.status !== 'DONE' &&
+      step.status !== 'UNAVAILABLE',
+  )
+  const panel = page.getByTestId('plan-milestone')
+  const date = new Date(boundary.date + 'T00:00:00Z')
+  const month = date.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })
+  await expect(panel.getByRole('heading')).toContainText(`${date.getUTCDate()} ${month.slice(0, 3)}`)
+  expect(due.length).toBeGreaterThan(0)
+  await expect(panel.getByRole('listitem')).toHaveText(due.map((step) => step.title))
+  if (boundary.text) await expect(panel).toContainText(boundary.text)
+  else await expect(panel.locator('.plan-ai-note')).toHaveCount(0)
+  return panel
+}
+
+export const publishedUnits = () =>
+  fixtureSql("SELECT position FROM learn_units WHERE publish_status='PUBLISHED' ORDER BY position")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(Number)
+
+export async function changeUnits(page: Page, rows: number[], publish: boolean) {
+  for (const n of rows) {
+    await page.getByTestId('open-unit-' + n).click()
+    const unit = page.getByTestId('unit-detail')
+    await unit.getByTestId(publish ? 'unit-publish' : 'unit-unpublish').click()
+    await page.getByTestId('confirm-dialog-confirm').click()
+    await expect(unit.getByTestId(publish ? 'unit-unpublish' : 'unit-publish')).toBeVisible()
+    await unit.locator('.overlay-footer').getByRole('button', { name: 'Close' }).click()
+    await expect(page.getByTestId('unit-row-' + n)).toContainText(publish ? 'Published' : 'Draft')
+  }
+}
+
+export async function travelRoadmap(page: Page) {
+  const next = page.getByTestId('setup-primary')
+  await next.click()
+  await page.locator('[data-value="TRAVEL"]').click()
+  await next.click()
+  await next.click()
+  await page.getByTestId('date-none').click()
+  await next.click()
+  await page.locator('[data-value="NEW"]').click()
+  await next.click()
+  await next.click()
+  await expect(page.getByTestId('plan-result')).toBeVisible()
+  await next.click()
+  await expect(page.getByTestId('plan-path')).toBeVisible()
+  return next
 }

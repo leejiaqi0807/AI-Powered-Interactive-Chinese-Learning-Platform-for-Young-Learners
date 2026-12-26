@@ -419,6 +419,10 @@ describe('AdminAiReportsPage', () => {
     await wrapper.get('nav.pagination button[aria-label="Next"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ page: '2' })
+    // The first row is initially a preview. Explicit selection must pin it just like a later row.
+    await wrapper.get(`[data-testid="admin-ai-report-${RESOLVED_REPORT.id}"]`).trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ page: '2', report: String(RESOLVED_REPORT.id) })
     await wrapper.get('[data-testid="admin-ai-report-9"]').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query).toEqual({ page: '2', report: '9' })

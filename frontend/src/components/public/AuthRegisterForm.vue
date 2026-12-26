@@ -312,6 +312,7 @@ async function registerAndSignIn(email: string, focusAtSubmit: Element | null): 
     password: form.password,
     confirmPassword: form.confirmPassword,
     preferredLanguage: appLocale.value,
+    consent: form.consent,
   }
   try {
     await authApi.registerStudent(account)

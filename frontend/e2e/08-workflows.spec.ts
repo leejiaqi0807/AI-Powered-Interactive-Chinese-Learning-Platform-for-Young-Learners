@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 
-import type { ClassTopic } from '../src/types/api'
+import type { ClassTopic, PageResponse } from '../src/types/api'
+import type { ClassCard } from '../src/types/classes'
 import { E2E_ACCOUNTS } from './accounts'
 import { skipUntil } from './studentSupport'
 import {
@@ -86,6 +87,15 @@ test('a published flashcard set reaches Revision through its notification and su
   await expect(set).toContainText('Published')
   await set.click()
   await page.getByTestId('set-archive').click()
+  const archivedTitle = set.locator('span[role="button"]')
+  for (const key of ['Space', 'Enter']) {
+    await archivedTitle.press(key)
+    await expect(page.getByRole('dialog')).toContainText(title)
+    await expect(page.getByTestId('set-edit')).toHaveCount(0)
+    await page.locator('.overlay:not([inert])').click({ position: { x: 10, y: 10 } })
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(set).toContainText('Archived')
+  }
   await set.getByTestId('library-restore').click()
   await expect(set).toContainText('Draft')
   await set.click()
@@ -215,11 +225,49 @@ test('reassessment survives a lost receipt after cancelling leave and reopens fr
   await expect(page.getByTestId('plan-tasks')).toBeVisible()
 })
 
-test('every public topic has a name and an id of its own', async ({ request }) => {
-  const topics = await resultOf<ClassTopic[]>(request.get(API_BASE_URL + '/public/categories'))
+test('every public topic filters to the right published classes and survives their return links', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  const topicsResponse = page.waitForResponse('**/api/v1/public/categories')
+  const classesResponse = page.waitForResponse('**/api/v1/public/classes?*')
+  await page.goto('/classes')
+  const topics = await resultOf<ClassTopic[]>(topicsResponse)
+  const { items, totalPages } = await resultOf<PageResponse<ClassCard>>(classesResponse)
+  expect(totalPages).toBe(1)
   expect(topics.length).toBeGreaterThan(0)
   expect(new Set(topics.map((row) => row.id)).size).toBe(topics.length)
   expect(topics.every((row) => row.id > 0 && row.name.trim())).toBe(true)
+  const filters = page.getByRole('group', { name: 'Filter classes by theme' })
+  const list = page.locator('.class-catalogue-grid')
+  for (const { name } of topics) {
+    const cards = items.filter((card) => card.topicName === name)
+    const button = filters.getByRole('button', { name: name + ' · ' + cards.length, exact: true })
+    if (!cards.length) {
+      await expect(button).toHaveCount(0)
+      continue
+    }
+    await button.click()
+    await expect(list.getByRole('link')).toHaveCount(cards.length)
+    for (const { id, title } of cards) {
+      await expect(button).toHaveAttribute('aria-pressed', 'true')
+      await list.getByRole('link', { name: title, exact: true }).click()
+      await expect(page).toHaveURL((url) => url.pathname === '/classes/' + id && url.searchParams.get('theme') === name)
+      await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
+      await page.getByRole('main').getByRole('link', { name: 'Classes', exact: true }).click()
+      await expect(button).toHaveAttribute('aria-pressed', 'true')
+    }
+  }
+  // Ordering metadata is optional. A failed load must not hide the classes or drop the current filter.
+  const selected = new URL(page.url()).searchParams.get('theme')
+  expect(selected).toBeTruthy()
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route('**/api/v1/public/categories', (route) => route.abort('connectionreset'), { times: 1 })
+  await page.reload()
+  await expect(list.getByRole('link')).toHaveCount(items.filter((card) => card.topicName === selected).length)
+  await page.getByTestId('catalogue-see-all').click()
+  await expect(page).toHaveURL('/classes')
+  await expect(list.getByRole('link')).toHaveCount(items.length)
 })
 
 test('admin exports contain the selected records', async ({ page }) => {
@@ -255,4 +303,35 @@ test('admin exports contain the selected records', async ({ page }) => {
   const audit = await csv()
   expect(audit[0]).toBe('Time,Action,Category,Actor,Actor email,Target,Target email,Reason,Description')
   expect(audit.length).toBeGreaterThan(1)
+})
+
+test('an audit link outside the current results can recover its detail without losing the filter', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/audit-log')
+  const row = page.getByTestId('admin-audit-row').first()
+  await row.getByRole('button').click()
+  const drawer = page.getByTestId('admin-audit-drawer')
+  const description = drawer.locator('.admin-audit-what')
+  await expect(description).not.toBeEmpty()
+  const original = await description.innerText()
+  const address = new URL(page.url())
+  const entry = address.searchParams.get('entry')
+  expect(entry).toMatch(/^\d+$/)
+  address.searchParams.set('q', 'UnrelatedAuditSearch')
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route('**/admin/audit-logs/' + entry, (route) => route.abort('connectionreset'), { times: 1 })
+  await page.goto(address.href)
+  await expect(row).toHaveCount(0)
+  await drawer.getByRole('alert').getByRole('button').click()
+  await expect(description).toHaveText(original)
+  await page.reload()
+  await expect(description).toHaveText(original)
+  await drawer.getByRole('button', { name: 'Close' }).click()
+  await expect(drawer).toHaveCount(0)
+  await expect(page).toHaveURL('/admin/audit-log?q=UnrelatedAuditSearch')
+  await page.getByTestId('admin-audit-clear').click()
+  await expect(row).toBeVisible()
+  await expect(page).toHaveURL('/admin/audit-log')
 })

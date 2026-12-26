@@ -86,7 +86,13 @@ test('Typing keeps unfinished pinyin through navigation cancellation and accepts
       await cancelSwitch(page)
       await expect(input).toHaveValue(pinyin)
     }
-    await page.getByTestId('candidates').getByRole('button', { name: word, exact: true }).click()
+    const option = page.getByTestId('candidates').getByRole('button', { name: word, exact: true })
+    if (word === '你好') {
+      const key = await option.locator('.practice-candidate-key').innerText()
+      await input.press(key)
+      await expect(option).toHaveAttribute('aria-pressed', 'true')
+      await expect(input).toHaveValue(pinyin)
+    } else await option.click()
     await checkCorrect(page)
   }
   await expect(page.getByTestId('set-done')).toContainText('6 of 6 words correct')

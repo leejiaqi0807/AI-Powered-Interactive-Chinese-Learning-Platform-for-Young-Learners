@@ -200,7 +200,7 @@ class DtoToStringRedactionTests {
     @Test
     void authAndCredentialDtosRedactSecretsTokensAndEmails() {
         var login = new LoginRequest("jane@example.com", "SuperSecret123!", true);
-        var register = new RegisterStudentRequest("Jane Doe", "jane@example.com", "SuperSecret123!", "SuperSecret123!", "en");
+        var register = new RegisterStudentRequest("Jane Doe", "jane@example.com", "SuperSecret123!", "SuperSecret123!", "en", true);
         var changePassword = new ChangePasswordRequest("OldSecret123!", "NewSecret456!", "NewSecret456!");
         var reset = new ResetPasswordRequest("raw-reset-token-999", "NewSecret456!", "NewSecret456!");
         var emailChange = new EmailChangeRequest("newjane@example.com", "OldSecret123!");

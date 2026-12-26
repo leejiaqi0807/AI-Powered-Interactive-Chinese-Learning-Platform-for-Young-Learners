@@ -26,6 +26,7 @@ export const authApi = {
     password: string
     confirmPassword: string
     preferredLanguage?: AppLanguage
+    consent: boolean
   }) {
     return apiPost<LinkTokenResponse>('/auth/register/student', payload)
   },

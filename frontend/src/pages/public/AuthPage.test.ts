@@ -833,6 +833,7 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
       password: PASSWORD,
       confirmPassword: PASSWORD,
       preferredLanguage: 'ms',
+      consent: true,
     })
     // The automatic sign-in after sign-up keeps nothing after the browser closes (Keep me signed in defaults to off).
     expect(auth.login).toHaveBeenCalledWith('mei@example.com', PASSWORD, false)

@@ -71,6 +71,7 @@ describe('shared REST API wrappers', () => {
             email: 'student@example.com',
             password: PASSWORD,
             confirmPassword: PASSWORD,
+            consent: true,
           }),
         'POST /auth/register/student',
       ],

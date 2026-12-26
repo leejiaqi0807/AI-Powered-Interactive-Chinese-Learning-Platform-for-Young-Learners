@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process'
 
-export const E2E_DATABASE = 'ai_chinese_learning_e2e'
+export const E2E_DATABASE =
+  process.env.E2E_LOCAL_LIBRARY === '1' ? 'ai_chinese_learning_e2e_library' : 'ai_chinese_learning_e2e'
 
-/** Only the local, disposable schema rebuilt by the Playwright demo server. */
+/** Only the two local, disposable schemas reserved for Playwright. */
 export function fixtureSql(sql: string): string {
   const { DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD } = process.env
   if (!['localhost', '127.0.0.1'].includes(DB_HOST ?? 'localhost') || !DB_USERNAME || !DB_PASSWORD) {

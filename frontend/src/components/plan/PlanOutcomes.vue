@@ -1,4 +1,21 @@
 <template>
+  <section
+    v-if="plan.milestone && due.length"
+    class="plan-rail-block"
+    :aria-labelledby="milestoneId"
+    data-testid="plan-milestone"
+  >
+    <component :is="headingTag" :id="milestoneId" class="card-title">
+      {{ t('plan.side.unitsDue', { date: formatPlanDate(plan.milestone.date, plan.today, locale) }) }}
+    </component>
+    <ul class="plan-icon-list">
+      <li v-for="step in due" :key="step.position"><IconGlyph name="learn" :size="16" />{{ step.title }}</li>
+    </ul>
+    <div v-if="plan.milestone.text" class="plan-ai-note">
+      <IconGlyph name="magic" :size="14" />
+      <p>{{ t('plan.side.milestoneAdvice', { text: plan.milestone.text }) }}</p>
+    </div>
+  </section>
   <section v-if="items.length" class="plan-rail-block" :aria-labelledby="headingId" data-testid="plan-outcomes">
     <component :is="headingTag" :id="headingId" class="card-title">{{ heading }}</component>
     <ul class="plan-icon-list">
@@ -14,9 +31,9 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan } from '@/types/plan'
-import { formatWeekdayDate } from '@/utils/format'
+import { formatPlanDate, formatWeekdayDate } from '@/utils/format'
 
-import { ruleOutcomes } from './planFormat'
+import { remainingMilestoneSteps, ruleOutcomes } from './planFormat'
 import { LEVEL_CODE_KEYS } from './planLabels'
 
 /**
@@ -27,6 +44,8 @@ const props = withDefaults(defineProps<{ plan: LearningPlan; headingTag?: 'h2' |
 
 const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const headingId = `${useId()}-title`
+const milestoneId = `${useId()}-milestone`
+const due = computed(() => remainingMilestoneSteps(props.plan))
 
 const fromRules = computed(() => (props.plan.outcomes.length ? null : ruleOutcomes(t, props.plan)))
 const heading = computed(() => {
@@ -37,5 +56,8 @@ const heading = computed(() => {
   return t('plan.side.byTheEnd')
 })
 
-const items = computed(() => fromRules.value?.items ?? props.plan.outcomes)
+// The fallback study list also names the units. Only show those names once.
+const items = computed(() =>
+  fromRules.value?.study && due.value.length ? [] : (fromRules.value?.items ?? props.plan.outcomes),
+)
 </script>

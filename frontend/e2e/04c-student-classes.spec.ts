@@ -282,7 +282,35 @@ test.describe('Classes', () => {
     await expect(page.getByRole('progressbar', { name: 'Lesson quiz' })).toHaveAttribute('aria-valuenow', '0')
     // Each question is answered before the next one.
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled()
-    await page.getByRole('radio').first().click()
+    const choices = page.getByRole('radio')
+    // A chosen option is displayed before its save returns. Navigation must wait for that acknowledgement.
+    const release = Promise.withResolvers<void>()
+    await page.route(
+      /\/quiz-attempts\/\d+\/answers$/,
+      async (route) => {
+        const response = await route.fetch()
+        await release.promise
+        await route.fulfill({ response })
+      },
+      { times: 1 },
+    )
+    try {
+      await choices.first().press('ArrowUp')
+      await expect(choices.last()).toBeFocused()
+      await expect(choices.last()).toBeChecked()
+      await expect(choices.last()).toBeDisabled()
+      await expect(page.getByTestId('quiz-next')).toBeDisabled()
+      await page.keyboard.press('ArrowRight')
+      await expect(choices.last()).toBeFocused()
+      await expect(choices.last()).toBeChecked()
+    } finally {
+      release.resolve()
+    }
+    await expect(choices.last()).toBeEnabled()
+    await choices.last().press('ArrowRight')
+    await expect(choices.first()).toBeFocused()
+    await expect(choices.first()).toBeChecked()
+    await expect(choices.first()).toBeEnabled()
     await page.getByRole('button', { name: 'Leave the quiz' }).click()
     const dialog = page.getByRole('alertdialog', { name: 'Leave the quiz?' })
     await expect(dialog.getByRole('button', { name: 'Keep going' })).toBeFocused()

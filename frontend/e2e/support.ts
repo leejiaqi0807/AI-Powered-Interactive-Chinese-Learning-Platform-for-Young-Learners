@@ -3,6 +3,7 @@ import {
   expect,
   type APIRequestContext,
   type APIResponse,
+  type BrowserContext,
   type Locator,
   type Page,
   type Response,
@@ -29,53 +30,7 @@ export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
     await use(browserName === 'chromium' ? [failedWith(401)] : [])
   },
   context: async ({ context, expectedConsoleErrors }, use) => {
-    if (process.env.E2E_CONTROL_AUDIT === '1') {
-      // Only source locations and event types from this test context. No form values, hrefs or query strings.
-      const controls = new Set<string>()
-      context.on('console', (message) => {
-        if (message.type() !== 'debug') return
-        const line = message.text()
-        if (/^CONTROL_AUDIT [\w/.-]+\.vue:\d+:\d+ \w+$/.test(line) && !controls.has(line)) {
-          controls.add(line)
-          process.stdout.write(line + '\n')
-        }
-      })
-      await context.addInitScript({
-        content: `
-        if (location.origin === 'http://127.0.0.1:${E2E_FRONTEND_PORT}') {
-          const seen = new Set()
-          function record(element, type) {
-            const key = element.getAttribute('data-audit-at') + ' ' + type
-            if (seen.has(key)) return
-            seen.add(key)
-            console.debug('CONTROL_AUDIT ' + key)
-          }
-          for (const type of ['click','input','change','submit','dragstart','drop','pointerdown']) {
-            document.addEventListener(type, event => {
-              const target = event.target.closest?.('[data-audit-at]')
-              if (target && (type === 'submit' || target.tagName !== 'FORM') &&
-                  (type !== 'pointerdown' || target.tagName === 'CANVAS')) record(target,type)
-            }, true)
-          }
-          new MutationObserver(mutations => {
-            for (const mutation of mutations) for (const node of mutation.addedNodes) {
-              if (node.nodeType !== 1) continue
-              if (node.hasAttribute('data-audit-at')) record(node, 'mounted')
-              for (const element of node.querySelectorAll('[data-audit-at]')) record(element,'mounted')
-            }
-          }).observe(document, { childList:true, subtree:true })
-        }`,
-      })
-    }
-    // Optional coverage evidence. Omitting the query keeps one-time links out of the log.
-    if (process.env.E2E_AUDIT === '1') {
-      context.on('page', (page) => {
-        page.on('framenavigated', (frame) => {
-          if (frame !== page.mainFrame() || !frame.url().startsWith('http://127.0.0.1:')) return
-          process.stdout.write('UI_AUDIT ' + new URL(frame.url()).pathname + '\n')
-        })
-      })
-    }
+    await observeAudit(context)
     const failures: string[] = []
     context.on('weberror', (event) => {
       const error = event.error()
@@ -90,6 +45,111 @@ export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
     expect(failures, 'Unexpected browser runtime or console errors').toEqual([])
   },
 })
+
+/** Works for the default Playwright context and for separate signed-in devices. */
+export async function observeAudit(context: BrowserContext) {
+  if (process.env.E2E_CONTROL_AUDIT === '1') {
+    // Only source locations and event types from this test context. No form values, hrefs or query strings.
+    const controls = new Set<string>()
+    context.on('console', (message) => {
+      if (message.type() !== 'debug') return
+      const line = message.text()
+      if (
+        /^((?:CONTROL|EVENT|BRANCH)_AUDIT [\w/.-]+\.vue:\d+:\d+ [\w.]+|VIEW_AUDIT [\w/.-]+\.vue)$/.test(line) &&
+        !controls.has(line)
+      ) {
+        controls.add(line)
+        process.stdout.write(line + '\n')
+      }
+    })
+    await context.addInitScript({
+      content: `
+        if (location.origin === 'http://127.0.0.1:${E2E_FRONTEND_PORT}') {
+          const seen = new Set()
+          window.__auditBranch = (at, outcome) => {
+            const key = at + ' ' + Number(outcome)
+            if (seen.has(key)) return
+            seen.add(key)
+            console.debug('BRANCH_AUDIT ' + key)
+          }
+          window.__auditView = file => {
+            if (seen.has(file)) return
+            seen.add(file)
+            console.debug('VIEW_AUDIT ' + file)
+          }
+          function record(element, type) {
+            const key = element.getAttribute('data-audit-at') + ' ' + type
+            if (seen.has(key)) return
+            seen.add(key)
+            console.debug('CONTROL_AUDIT ' + key)
+          }
+          for (const type of ['click','input','change','submit','dragstart','drop','pointerdown']) {
+            document.addEventListener(type, event => {
+              const target = event.target.closest?.('[data-audit-at]')
+              if (target && !target.classList.contains('overlay') && (type === 'submit' || target.tagName !== 'FORM') &&
+                  (type !== 'pointerdown' || target.tagName === 'CANVAS')) record(target,type)
+              if (type === 'change' && target?.tagName === 'SELECT') record(target, 'option.' + target.selectedIndex)
+            }, true)
+          }
+          document.addEventListener('mousedown', event => {
+            if (event.target.matches?.('.overlay[data-audit-at]')) record(event.target, 'mousedown')
+          }, true)
+          document.addEventListener('keydown', event => {
+            if (event.target.matches?.('[role="button"][data-audit-at]') &&
+                (event.key === 'Enter' || event.key === ' ')) record(event.target, 'keyboard')
+          }, true)
+          const observed = new WeakSet()
+          function observe(element) {
+            if (element.hasAttribute('data-audit-at')) record(element, 'mounted')
+            if (!element.hasAttribute('data-audit-watch') || observed.has(element)) return
+            observed.add(element)
+            const [location, ...names] = element.getAttribute('data-audit-watch').split(' ')
+            for (const name of names) {
+              element.addEventListener(name.split('.')[0], event => {
+                if (name === 'keydown.esc' && event.key !== 'Escape') return
+                const key = location + ' ' + name
+                if (seen.has(key)) return
+                seen.add(key)
+                console.debug('EVENT_AUDIT ' + key)
+              }, { passive: true })
+            }
+          }
+          new MutationObserver(mutations => {
+            for (const mutation of mutations) for (const node of mutation.addedNodes) {
+              if (node.nodeType !== 1) continue
+              observe(node)
+              for (const element of node.querySelectorAll('[data-audit-at],[data-audit-watch]')) observe(element)
+            }
+          }).observe(document, { childList:true, subtree:true })
+        }`,
+    })
+  }
+  // Only browser requests, separate from API setup and teardown. Never log form data, headers or query strings.
+  if (process.env.E2E_AUDIT === '1') {
+    const origin = 'http://127.0.0.1:' + E2E_FRONTEND_PORT
+    function logRequest(method: string, url: string, status: number | 'failed', source: string) {
+      const { origin: host, pathname } = new URL(url)
+      if (host === origin && pathname.startsWith('/api/v1/')) {
+        process.stdout.write(`API_AUDIT ${method} ${pathname} ${status} ${source}\n`)
+      }
+    }
+    context.on('response', (response) => {
+      // Only the presence of the server correlation header is useful here. Never log its value.
+      const headers = response.headers()
+      const source = headers['x-audit-varied'] ? 'varied' : headers['x-request-id'] ? 'server' : 'unattributed'
+      logRequest(response.request().method(), response.url(), response.status(), source)
+    })
+    context.on('requestfailed', (request) => logRequest(request.method(), request.url(), 'failed', 'network'))
+    function observePage(page: Page) {
+      page.on('framenavigated', (frame) => {
+        if (frame !== page.mainFrame() || !frame.url().startsWith('http://127.0.0.1:')) return
+        process.stdout.write('UI_AUDIT ' + new URL(frame.url()).pathname + '\n')
+      })
+    }
+    for (const page of context.pages()) observePage(page)
+    context.on('page', observePage)
+  }
+}
 
 /** The backend API, for set-up, clean-up and checks that need no page: called directly, not through the Vite proxy. */
 export const API_BASE_URL = `http://127.0.0.1:${E2E_BACKEND_PORT}/api/v1`
@@ -195,7 +255,8 @@ export async function vary<T extends object>(
       const result = await apiResponse<T>(response)
       expect(result.data).toBeTruthy()
       const changed = typeof values === 'function' ? values(result.data) : values
-      await route.fulfill({ response, json: { ...result, data: { ...result.data, ...changed } } })
+      const headers = process.env.E2E_AUDIT === '1' ? { ...response.headers(), 'x-audit-varied': '1' } : undefined
+      await route.fulfill({ response, headers, json: { ...result, data: { ...result.data, ...changed } } })
     },
     options,
   )

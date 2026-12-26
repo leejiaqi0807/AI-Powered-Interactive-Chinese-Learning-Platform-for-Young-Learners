@@ -22,7 +22,8 @@ export function passwordEncodingIssue(password: string): EncodingIssue | undefin
 }
 
 export function meetsPasswordMinimum(password: string): boolean {
-  return password.length >= MIN_PASSWORD_LENGTH && !isBlankPassword(password)
+  // Match the server's CodePointLength. A supplementary character occupies two UTF-16 units.
+  return Array.from(password).length >= MIN_PASSWORD_LENGTH && !isBlankPassword(password)
 }
 
 export interface PasswordChangeForm {
