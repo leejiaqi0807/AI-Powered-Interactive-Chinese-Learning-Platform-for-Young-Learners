@@ -100,7 +100,7 @@ export const accountMessages = {
     adminDeleteNote: 'Admin accounts are deactivated by another admin in Users. At least one admin must stay active.',
     deleteDialogSubtitle: 'This can’t be undone.',
     deleteCopy:
-      'Your name, email, notifications, support requests and personal goal text are removed. You are signed out on all devices. Your learning records are kept without your name.',
+      'Your name, email, notifications, support requests, personal goal text, SparkBot chats, pronunciation and handwriting checks, and what Xiaomei remembers are removed. You are signed out on all devices. Your learning records are kept without your name.',
     typeToConfirm: 'Type {email} to confirm',
     deleteForever: 'Delete my account',
     deleting: 'Deleting…',
@@ -212,7 +212,7 @@ export const accountMessages = {
       'Akaun pentadbir dinyahaktifkan oleh pentadbir lain dalam Pengguna. Sekurang-kurangnya seorang pentadbir mesti kekal aktif.',
     deleteDialogSubtitle: 'Tindakan ini tidak boleh dibatalkan.',
     deleteCopy:
-      'Nama, e-mel, pemberitahuan, permintaan sokongan dan teks matlamat peribadi anda dipadam. Anda dilog keluar daripada semua peranti. Rekod pembelajaran anda disimpan tanpa nama anda.',
+      'Nama, e-mel, pemberitahuan, permintaan sokongan, teks matlamat peribadi, sembang SparkBot, semakan sebutan dan tulisan tangan anda, serta perkara yang Xiaomei ingat, dipadam. Anda dilog keluar daripada semua peranti. Rekod pembelajaran anda disimpan tanpa nama anda.',
     typeToConfirm: 'Taip {email} untuk mengesahkan',
     deleteForever: 'Padam akaun saya',
     deleting: 'Memadam…',
@@ -318,7 +318,7 @@ export const accountMessages = {
     adminDeleteNote: '管理员账号需由其他管理员在“用户”中停用。至少要保留一名有效的管理员。',
     deleteDialogSubtitle: '此操作无法撤销。',
     deleteCopy:
-      '你的姓名、邮箱、通知、支持请求和个人目标文字将被删除。你会在所有设备上退出登录。学习记录会保留，但不再关联你的姓名。',
+      '你的姓名、邮箱、通知、支持请求、个人目标文字、SparkBot 对话、发音和书写检查，以及小美记住的内容都会被删除。你会在所有设备上退出登录。学习记录会保留，但不再关联你的姓名。',
     typeToConfirm: '输入 {email} 以确认',
     deleteForever: '删除我的账号',
     deleting: '正在删除…',

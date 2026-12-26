@@ -23,7 +23,8 @@ import com.example.aichinese.util.TextUtils;
  * last rung of its ladder. Each kind of item has a ladder from a light nudge to a strong one:
  * <ul>
  *   <li>a choice: rule out one wrong answer, then a clue (the explanation with the answer left out, or the first
- *   sound or letter of the answer), then only two answers left;</li>
+ *   sound or letter of the answer), then only two answers left. A clue that fits every open answer is left out, so
+ *   a question with two answers can have no hint at all;</li>
  *   <li>listening: the first sound to listen for, then rule out one wrong answer, then two left;</li>
  *   <li>a sentence of tiles: the first word, the words that do not belong (or the second word), then all but the
  *   last word in order;</li>
@@ -129,22 +130,26 @@ final class HintBuilder {
         List<String> wrong = options.stream().map(ChoiceOptionDto::text)
                 .filter(text -> !item.isCorrect(text)).distinct().toList();
         Step ruleOut = null;
+        // The wrong answers still open at the clue. A listening clue comes before anything is ruled out.
+        List<String> open = wrong;
         if (wrong.size() >= 2) {
             // The last wrong answer: the same one every time, so a second look gives the same first step.
             String out = wrong.getLast();
             ruleOut = new Step(Kind.RULE_OUT, List.of(out), pinyinList(LearnAnswers.pinyinOf(options, out)), null, null,
                     List.of(out));
+            if (!listening) {
+                open = wrong.subList(0, wrong.size() - 1);
+            }
         }
         Step clue = clue(item, answer, listening);
-        // "Starts with m" helps nobody choose between mā, mǎ and mà. A listening clue comes before anything is ruled out.
-        if (ruleOut != null && clue != null && fitsEveryAnswer(
-                item, clue, answer, listening ? wrong : wrong.subList(0, wrong.size() - 1))) {
+        // "Starts with m" helps nobody choose between mā, mǎ and mà.
+        if (clue != null && fitsEveryAnswer(item, clue, answer, open)) {
             clue = null;
         }
         List<Step> rungs = new ArrayList<>(listening ? Arrays.asList(clue, ruleOut) : Arrays.asList(ruleOut, clue));
         rungs.removeIf(Objects::isNull);
         if (rungs.isEmpty()) {
-            Step fallback = fallbackClue(answer, listening);
+            Step fallback = fallbackClue(item, answer, wrong, listening);
             if (fallback != null) {
                 rungs.add(fallback);
             }
@@ -178,10 +183,21 @@ final class HintBuilder {
         };
     }
 
-    /** Fallback rung for a valid 2-option Hanzi question that has neither pinyin nor a maskable explanation. */
-    private static Step fallbackClue(ChoiceOptionDto answer, boolean listening) {
+    /**
+     * Two answers without a sound that tells them apart: the explanation of a recording, the first letter if only the
+     * answer begins with it, or to listen again slowly. Null when none of them helps, and no hint is counted.
+     */
+    private static Step fallbackClue(
+            GradableItem item, ChoiceOptionDto answer, List<String> wrong, boolean listening) {
+        String masked = listening ? maskedExplanation(item, answer) : null;
+        if (masked != null) {
+            return textStep(Kind.CLUE, masked, null);
+        }
         Step initial = firstLetter(answer.text());
-        return initial == null && listening ? wordStep(Kind.LISTEN_SLOW, List.of()) : initial;
+        if (initial != null && !fitsEveryAnswer(item, initial, answer, wrong)) {
+            return initial;
+        }
+        return listening ? wordStep(Kind.LISTEN_SLOW, List.of()) : null;
     }
 
     /** The middle step of a choice: the explanation without the answer, else the answer's first sound or letter. */

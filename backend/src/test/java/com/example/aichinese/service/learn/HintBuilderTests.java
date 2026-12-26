@@ -240,6 +240,37 @@ class HintBuilderTests {
         assertThat(singleLadder).extracting(HintDto.Step::kind).containsExactly(Kind.LISTEN_SLOW);
     }
 
+    /** Of two answers none can be ruled out, so a letter that both begin with would be a hint that says nothing. */
+    @Test
+    void aLetterThatBothOfTwoAnswersShareIsNoHint() {
+        GradableItem alike = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null, "喝", "hē", null,
+                null, options("to drink", "to look"), List.of(), "to drink", null);
+        assertThat(HintBuilder.ladder(alike)).isEmpty();
+
+        GradableItem apart = new GradableItem(AnswerKind.CHOICE, LearnQuestionType.MEANING, null, "喝", "hē", null,
+                null, options("to drink", "rice"), List.of(), "to drink", null);
+        assertThat(HintBuilder.ladder(apart)).singleElement().satisfies(step -> {
+            assertThat(step.kind()).isEqualTo(Kind.FIRST_LETTER);
+            assertThat(step.words()).containsExactly("T");
+        });
+    }
+
+    @Test
+    void aRecordingWithTwoAnswersThatStartAlikeIsExplainedOrHeardAgain() {
+        List<ChoiceOptionDto> options = List.of(
+                new ChoiceOptionDto("一杯茶", "yì bēi chá"), new ChoiceOptionDto("一碗米饭", "yì wǎn mǐfàn"));
+        GradableItem plain = new GradableItem(AnswerKind.CHOICE, null, "Which phrase did you hear?", null, null, null,
+                "一杯茶", options, List.of(), "一杯茶", null);
+        assertThat(HintBuilder.ladder(plain)).extracting(HintDto.Step::kind).containsExactly(Kind.LISTEN_SLOW);
+
+        GradableItem explained = new GradableItem(AnswerKind.CHOICE, null, "Which phrase did you hear?", null, null,
+                null, "一杯茶", options, List.of(), "一杯茶", "一杯茶 (yì bēi chá) is something to drink.");
+        assertThat(HintBuilder.ladder(explained)).singleElement().satisfies(step -> {
+            assertThat(step.kind()).isEqualTo(Kind.CLUE);
+            assertThat(step.text()).isEqualTo("___ (___) is something to drink.");
+        });
+    }
+
     @Test
     void aSentenceGivesItsFirstWordThenTheWordsThatDoNotBelongThenAllButTheLast() {
         GradableItem item = new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD, null, "我去图书馆看看",

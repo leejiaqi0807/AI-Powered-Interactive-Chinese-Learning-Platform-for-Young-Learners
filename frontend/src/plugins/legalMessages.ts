@@ -50,7 +50,7 @@ export const legalMessages = {
         ' Avoid including personal information in text, recordings or images. Only you and the support team can open screenshots you attach to your requests.',
       retentionTitle: 'Retention',
       retentionCopy:
-        'Data is kept for the prototype’s evaluation period and then deleted. You can review saved SparkBot questions and answers under Past answers. Clearing all chats leaves copies attached to submitted reports. When you delete your account, your name, email, support requests (with their screenshots) and notifications are removed straight away, and your learning records stay only without your name.',
+        'Data is kept for the prototype’s evaluation period and then deleted. You can review saved SparkBot questions and answers under Past answers. Clearing all chats leaves copies attached to submitted reports. When you delete your account, your name, email, notifications, support requests (with their screenshots), personal goal text, SparkBot chats, pronunciation and handwriting checks, and what Xiaomei remembers are removed straight away. Your learning records and the AI answers you reported stay only without your name.',
       rightsTitle: 'Your rights',
       rightsCopy:
         'You can see and correct your details on the Account page, change your email by confirming the new address, and delete your account there at any time. Admin accounts are deactivated by another admin.',
@@ -112,7 +112,7 @@ export const legalMessages = {
         ' Elakkan memasukkan maklumat peribadi dalam teks, rakaman atau imej. Hanya anda dan pasukan sokongan boleh membuka tangkapan skrin yang anda lampirkan pada permintaan anda.',
       retentionTitle: 'Penyimpanan',
       retentionCopy:
-        'Data disimpan sepanjang tempoh penilaian prototaip dan kemudian dipadam. Anda boleh menyemak soalan dan jawapan SparkBot dalam Jawapan lalu. Salinan yang dilampirkan pada laporan yang telah dihantar kekal selepas semua sembang dipadam. Apabila anda memadam akaun, nama, e-mel, permintaan sokongan (bersama tangkapan skrinnya) dan pemberitahuan anda dibuang serta-merta, dan rekod pembelajaran anda hanya kekal tanpa nama anda.',
+        'Data disimpan sepanjang tempoh penilaian prototaip dan kemudian dipadam. Anda boleh menyemak soalan dan jawapan SparkBot dalam Jawapan lalu. Salinan yang dilampirkan pada laporan yang telah dihantar kekal selepas semua sembang dipadam. Apabila anda memadam akaun, nama, e-mel, pemberitahuan, permintaan sokongan (bersama tangkapan skrinnya), teks matlamat peribadi, sembang SparkBot, semakan sebutan dan tulisan tangan anda, serta perkara yang Xiaomei ingat, dibuang serta-merta. Rekod pembelajaran anda dan jawapan AI yang anda laporkan hanya kekal tanpa nama anda.',
       rightsTitle: 'Hak anda',
       rightsCopy:
         'Anda boleh melihat dan membetulkan butiran anda di halaman Akaun, menukar e-mel dengan mengesahkan alamat baharu, dan memadam akaun anda di sana pada bila-bila masa. Akaun pentadbir dinyahaktifkan oleh pentadbir lain.',
@@ -173,7 +173,7 @@ export const legalMessages = {
         '请避免在文字、录音或图片中提供个人信息。只有你和支持团队可以查看你在支持请求中上传的截图。',
       retentionTitle: '保存期限',
       retentionCopy:
-        '数据会在原型评估期间保存，之后删除。你可以在“历史回答”中回看 SparkBot 问答。清空所有对话后，已提交举报中的问答副本仍会保留。当你删除账号时，你的姓名、邮箱、支持请求（连同其中的截图）和通知会立即删除，学习记录只会以不含姓名的形式保留。',
+        '数据会在原型评估期间保存，之后删除。你可以在“历史回答”中回看 SparkBot 问答。清空所有对话后，已提交举报中的问答副本仍会保留。当你删除账号时，你的姓名、邮箱、通知、支持请求（连同其中的截图）、个人目标文字、SparkBot 对话、发音和书写检查，以及小美记住的内容都会立即删除。学习记录和你举报过的 AI 回答只会以不含姓名的形式保留。',
       rightsTitle: '你的权利',
       rightsCopy:
         '你可以在“账号”页面查看并更正个人信息，通过确认新地址来更改邮箱，并随时在那里删除账号。管理员账号由其他管理员停用。',
