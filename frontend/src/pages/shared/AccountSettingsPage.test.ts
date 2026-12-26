@@ -564,9 +564,7 @@ describe('AccountSettingsPage', () => {
     await wrapper.find('[data-testid="account-delete"]').trigger('click')
     const dialog = wrapper.get('[data-testid="account-delete-dialog"]')
     expect(dialog.text()).toContain('This can’t be undone.')
-    expect(dialog.text()).toContain(
-      'Your name, email, notifications, support requests and personal goal text are removed.',
-    )
+    expect(dialog.text()).toContain('SparkBot chats, pronunciation and handwriting checks, and what Xiaomei remembers')
     expect(dialog.text()).toContain('Your learning records are kept without your name.')
     const confirm = wrapper.find('[data-testid="account-delete-confirm"]')
     await wrapper.find('#account-delete-confirm').setValue('amira@example.com')
