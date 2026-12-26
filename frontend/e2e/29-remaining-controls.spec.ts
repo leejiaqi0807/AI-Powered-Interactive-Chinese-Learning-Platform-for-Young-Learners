@@ -8,6 +8,7 @@ import type { LessonResult } from '../src/types/learn'
 import type { LearnerConversation, SupportQueueResponse, SupportRequestCreated } from '../src/types/ops'
 import type { HomeView, LearningPlan } from '../src/types/plan'
 import { E2E_ACCOUNTS } from './accounts'
+import { recoverAudio } from './localSpeech'
 import { AMIRA, classNamed, joinFirstLesson, signInAmira, skipUntil, submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
@@ -308,11 +309,15 @@ test('a wrong answer’s recording is asked for in the results, and its loss is 
     questions: reviewed.map((question) => ({ ...question, correct: false })),
   }))
 
-  // The recording is on another site: here it only has to be asked for, and its loss has to be told.
+  // Stay on the result screen while the media source recovers.
   await page.route(/translate_tts/, (route) => route.abort('failed'))
   await page.goto(`/student/quiz/${quiz.id}/attempts/${attemptId}`)
   await page.getByRole('button', { name: 'Play audio' }).click()
   await expect(page.locator('.quiz-review-item').getByRole('alert')).toBeVisible()
+  const ended = await recoverAudio(page, /translate_tts/)
+  await page.getByRole('button', { name: 'Play audio' }).click()
+  await expect.poll(ended).toBe(true)
+  await expect(page.locator('.quiz-review-item').getByRole('alert')).toHaveCount(0)
 })
 
 test('a chosen screenshot can be taken back, and a new confirmation link is asked for where the old one failed', async ({

@@ -394,14 +394,15 @@ pauseDuringNavigation(selectFromPage)
 
 /** Each report has its own draft. Validation errors only apply to the active editor. */
 function select(id: number | null, { writeQuery = true, keepError = false, userInitiated = false } = {}): void {
-  if (id === selectedId.value) {
-    if (userInitiated) focusDetail()
+  // Selecting the automatic first row must also keep its id when the queue order changes on reload.
+  if (id !== selectedId.value) {
+    selectedId.value = id
+    decisionReceipt.value = null
+    resetNoteError()
+    if (!keepError) decisionFailure.value = null
+  } else if (!userInitiated) {
     return
   }
-  selectedId.value = id
-  decisionReceipt.value = null
-  resetNoteError()
-  if (!keepError) decisionFailure.value = null
   if (
     writeQuery &&
     (userInitiated || route.query.report !== undefined) &&

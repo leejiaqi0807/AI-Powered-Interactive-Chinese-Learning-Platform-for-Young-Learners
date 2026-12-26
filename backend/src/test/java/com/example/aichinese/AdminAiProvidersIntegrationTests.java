@@ -126,8 +126,9 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.features[0].updatedAt").isString())
                 .andReturn();
         assertThat(saved.getResponse().getContentAsString()).doesNotContain(KEY);
-        assertThat(mockMvc.perform(api.authGet(PROVIDERS, admin)).andReturn().getResponse().getContentAsString())
-                .doesNotContain(KEY);
+        MvcResult restored = mockMvc.perform(api.authGet(PROVIDERS, admin)).andExpect(status().isOk()).andReturn();
+        assertThat(restored.getResponse().getContentAsString()).doesNotContain(KEY);
+        assertThat(api.data(restored)).isEqualTo(api.data(saved));
         String stored = jdbc.queryForObject(
                 "select secret_ciphertext from ai_feature_configs where feature = 'CHAT_TUTOR'", String.class);
         assertThat(stored).startsWith("v1:").doesNotContain(KEY);
@@ -156,9 +157,11 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 .containsEntry("model_name", "test-model");
 
         // Its last four characters would give most of a short key away.
-        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, customOpenAi("sk-1234")))
+        MvcResult edited = mockMvc.perform(save(admin, "CHAT_TUTOR", 1, customOpenAi("sk-1234")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.features[0].apiKeyHint").value("…"));
+                .andExpect(jsonPath("$.data.features[0].apiKeyHint").value("…"))
+                .andReturn();
+        assertThat(api.read(PROVIDERS, admin)).isEqualTo(api.data(edited));
     }
 
     @Test

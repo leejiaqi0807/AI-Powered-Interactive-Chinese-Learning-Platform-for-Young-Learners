@@ -5,10 +5,13 @@ import static com.example.aichinese.dto.DtoNormalization.stripName;
 import static com.example.aichinese.util.TextUtils.normalizeEmail;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 
+import org.hibernate.validator.constraints.CodePointLength;
+
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.dto.RequiredEmail;
 import com.example.aichinese.util.LanguageCodes;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -20,14 +23,16 @@ public record RegisterStudentRequest(
         String fullName,
         @RequiredEmail String email,
         @NotBlank(message = "Password is required")
-        @Size(min = 8, message = "Password must be at least 8 characters")
+        @CodePointLength(min = 8, message = "Password must be at least 8 characters")
         @MaxUtf8Bytes
         String password,
         @NotBlank(message = "Confirm password is required")
         @MaxUtf8Bytes
         String confirmPassword,
         @Pattern(regexp = LanguageCodes.SUPPORTED_PATTERN, message = "Preferred language must be one of en, ms, or zh-CN")
-        String preferredLanguage) {
+        String preferredLanguage,
+        @AssertTrue(message = "Confirm you are 18 or older and accept the terms and privacy notice.")
+        boolean consent) {
 
     public RegisterStudentRequest {
         fullName = stripName(fullName);

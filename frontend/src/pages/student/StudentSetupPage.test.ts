@@ -1047,6 +1047,25 @@ describe('StudentSetupPage', () => {
     expect(router.currentRoute.value.name).toBe('student-home')
   })
 
+  it.each([
+    ['2026-07-18', 'Your goal date is today.'],
+    ['2026-07-19', 'Your goal date has passed.'],
+  ])('explains why the saved goal date needs replacing after a reload on %s', async (today, message) => {
+    api.plan.mockResolvedValueOnce(learningPlan({ today }))
+    api.options.mockResolvedValue({ ...planOptions(), today })
+    const { wrapper } = await mountPage()
+    await buttonNamed(wrapper, 'Edit my goal').trigger('click')
+    await flushPromises()
+    const dialog = () => wrapper.get('[data-testid="edit-goal-dialog"]')
+    expect(dialog().text()).toContain(message)
+    expect(dialog().get('[data-testid="save-rebuild"]').attributes('disabled')).toBeDefined()
+    await dialog().get('[data-testid="date-none"]').trigger('click')
+    await flushPromises()
+    expect(dialog().get('[data-testid="date-none"]').attributes('aria-pressed')).toBe('true')
+    expect(dialog().text()).not.toContain(message)
+    expect(dialog().get('[data-testid="save-rebuild"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('keeps the edited goal when the reopened draft was discarded elsewhere, and follows later choices', async () => {
     api.plan.mockResolvedValueOnce(learningPlan())
     const { wrapper } = await mountPage()

@@ -106,6 +106,7 @@ public final class LearningApiTestClient {
     public MockHttpServletRequestBuilder studentRegistrationRequest(String email, String password) throws Exception {
         return jsonPost("/api/v1/auth/register/student", null, Map.of(
                 "fullName", "Student " + email,
+                "consent", true,
                 "email", email,
                 "password", password,
                 "confirmPassword", password,

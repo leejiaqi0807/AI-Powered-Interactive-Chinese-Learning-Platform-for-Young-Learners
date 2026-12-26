@@ -115,11 +115,28 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void missingOrDeclinedConsentDoesNotCreateAnAccountOrSendMail() throws Exception {
+        String email = uniqueEmail("consent");
+        Map<String, Object> registration = new java.util.HashMap<>(Map.of(
+                "fullName", "New Learner", "email", email,
+                "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD));
+        for (boolean includeField : List.of(false, true)) {
+            if (includeField) registration.put("consent", false);
+            mockMvc.perform(api.jsonPost("/api/v1/auth/register/student", null, registration))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.success").value(false));
+            assertThat(userRepository.findByEmail(email)).isEmpty();
+            assertThat(events.stream(EmailDeliveryRequested.class)).isEmpty();
+        }
+    }
+
+    @Test
     void shouldRegisterStudentSuccessfully() throws Exception {
         String email = uniqueEmail("student");
 
         MvcResult result = mockMvc.perform(api.jsonPost("/api/v1/auth/register/student", null, Map.of(
                         "fullName", "Student One",
+                        "consent", true,
                         "email", email,
                         "password", USER_PASSWORD,
                         "confirmPassword", USER_PASSWORD,

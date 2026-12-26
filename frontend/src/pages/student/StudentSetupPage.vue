@@ -213,12 +213,12 @@
       <AppOverlay :open="editing" :title="t('plan.setup.editTitle')" test-id="edit-goal-dialog" @close="cancelEdit">
         <template v-if="editDraft">
           <p
-            v-if="deadlinePassed(draft.deadline, setupOptions.today) && !deadlineReady(editDraft)"
+            v-if="deadlinePassed(originalDeadline, setupOptions.today) && !deadlineReady(editDraft)"
             class="callout is-compact"
             role="status"
           >
             <IconGlyph name="calendar" :size="16" /><span>{{
-              t(draft.deadline === setupOptions.today ? 'plan.page.deadlineToday' : 'plan.page.deadlinePassed')
+              t(originalDeadline === setupOptions.today ? 'plan.page.deadlineToday' : 'plan.page.deadlinePassed')
             }}</span>
           </p>
           <GoalForm v-model="editDraft" :options="setupOptions" :sections="['goals', 'deadline']" compact />
@@ -456,6 +456,10 @@ const shownPlan = computed(
 )
 const closeRequested = ref(false)
 // Back can leave a saved draft on the server. Protect local edits without discarding that draft.
+// A restored draft leaves an expired date unselected. Keep the saved date for the message and rebuild check.
+const originalDeadline = computed(() =>
+  draft.value.deadline === undefined ? plan.value?.goal.deadline : draft.value.deadline,
+)
 const editedGoal = computed(() => editDraft.value !== null && !sameGoal(editDraft.value, draft.value))
 const unsaved = computed(() => {
   if (finished.value) return false
@@ -795,7 +799,7 @@ async function buildAgain(): Promise<void> {
   await refreshOptions()
   pendingAction.value = null
   if (isStale()) return
-  if (deadlinePassed(draft.value.deadline, setupOptions.value?.today)) {
+  if (deadlinePassed(originalDeadline.value, setupOptions.value?.today)) {
     setupError.value = null
     openGoalEditor(draft.value, { refresh: false })
     return

@@ -134,38 +134,48 @@ test('an incomplete class stays private until four full lessons are published an
 })
 
 test('an admin can apply the same saved text setting while the server switch prevents external calls', async ({
+  page,
   request,
 }) => {
   const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const url = API_BASE_URL + '/admin/ai/providers'
   const settings = await resultOf<AdminAiProviders>(request.get(url, { headers }))
   expect(settings.masterSwitchOn).toBe(false)
-  const chatFeature = (providers: AdminAiProviders) =>
-    requireFixture(
-      providers.features.find((row) => row.feature === 'CHAT_TUTOR'),
-      'chat tutor settings',
-    )
-  const source = chatFeature(settings)
-  const changed = await resultOf<AdminAiProviders>(
-    request.put(url + '/' + source.feature, {
-      headers,
-      params: { expectedRevision: source.revision },
-      data: { source: 'CUSTOM', provider: 'deepseek', modelName: 'deepseek-chat', apiKey: 'local-test-only' },
-    }),
-  )
-  const targets: Record<string, number> = {}
-  for (const row of changed.features) {
-    if (row.feature !== source.feature && ['TEXT', 'IMAGE'].includes(row.kind)) targets[row.feature] = row.revision
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/providers')
+  const chat = page.getByTestId('ai-provider-CHAT_TUTOR')
+  await chat.getByTestId('ai-provider-source-CUSTOM').check()
+  await chat.getByLabel(/^Provider/).selectOption('deepseek')
+  await chat.getByLabel(/^Model/).fill('deepseek-chat')
+  await chat.getByLabel(/^API key/).fill('local-test-only')
+  await expect(chat.getByTestId('ai-provider-apply-all')).toBeDisabled()
+  await chat.getByTestId('ai-provider-save').click()
+  await expect(chat.getByTestId('ai-provider-key-hint')).toContainText('…only')
+  async function apply() {
+    await chat.getByTestId('ai-provider-apply-all').click()
+    const response = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/ai/providers/apply-to-all'))
+    await page.getByTestId('confirm-dialog-confirm').click()
+    const updated = await resultOf<AdminAiProviders>(response)
+    await expect(page.getByTestId('confirm-dialog')).toHaveCount(0)
+    return updated
   }
-  const result = await resultOf<AdminAiProviders>(
-    request.post(url + '/apply-to-all', {
-      headers,
-      params: { from: source.feature, expectedRevision: chatFeature(changed).revision },
-      data: targets,
-    }),
-  )
+  const result = await apply()
+  await expect(page.getByTestId('toast')).toContainText('Settings copied')
   const applied = result.features.filter((row) => row.kind === 'TEXT' && row.source === 'CUSTOM')
   expect(applied.length).toBeGreaterThan(1)
   expect(JSON.stringify(result)).not.toContain('local-test-only')
   expect(result.masterSwitchOn).toBe(false)
+  await page.reload()
+  for (const row of settings.features) {
+    const card = page.getByTestId('ai-provider-' + row.feature)
+    if (row.kind === 'TEXT' && row.source !== 'OFF') {
+      await expect(card.getByTestId('ai-provider-source-CUSTOM')).toBeChecked()
+      await expect(card.getByLabel(/^Model/)).toHaveValue('deepseek-chat')
+      await expect(card.getByLabel(/^API key/)).toHaveValue('')
+      await expect(card.getByTestId('ai-provider-key-hint')).toContainText('…only')
+    } else await expect(card.getByTestId('ai-provider-source-' + row.source)).toBeChecked()
+  }
+  expect((await apply()).features.map((item) => item.revision)).toEqual(result.features.map((item) => item.revision))
+  await expect(page.getByTestId('toast')).toContainText('Nothing was copied')
+  const persisted = await resultOf<AdminAiProviders>(request.get(url, { headers }))
+  expect(persisted).toEqual(result)
 })

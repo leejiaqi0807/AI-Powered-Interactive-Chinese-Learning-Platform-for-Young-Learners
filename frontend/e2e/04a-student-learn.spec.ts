@@ -1,7 +1,7 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
 import type { LearnPath } from '../src/types/learn'
-import { useSyntheticRecording } from './localSpeech'
+import { expireRecording, useSyntheticRecording } from './localSpeech'
 import { AMIRA, GOAL_BONUS_XP, passRankUp, sidebarStatus, signInAmira } from './studentSupport'
 import {
   CONFLICT,
@@ -50,13 +50,23 @@ async function chooseAnswer(page: Page, instruction: string, option: string): Pr
   await checkRight(page)
 }
 
-/** Answers a sentence-building question by clicking its word tiles in order. */
+/** These listening tiles support clicks and keys. Free dragging belongs to the Drag & Drop practice set. */
 async function buildSentence(page: Page, tiles: string[]): Promise<void> {
   const question = page.getByRole('region', { name: 'Click what you hear' })
+  const bank = question.getByRole('group', { name: 'Word tiles' })
+  const answer = question.getByRole('group', { name: 'Your sentence' })
+  const first = tiles[0]!
+  const firstTile = bank.getByRole('button', { name: first, exact: true })
+  await expect(firstTile).toHaveJSProperty('draggable', false)
+  await firstTile.press('Space')
+  await expect(answer.getByRole('button')).toHaveText([first])
+  await answer.getByRole('button').press('Enter')
+  await expect(answer.getByRole('button')).toHaveCount(0)
+  await expect(firstTile).toBeEnabled()
   for (const tile of tiles) {
-    await question.getByRole('group', { name: 'Word tiles' }).getByRole('button', { name: tile, exact: true }).click()
+    await bank.getByRole('button', { name: tile, exact: true }).click()
   }
-  await expect(question.getByRole('group', { name: 'Your sentence' }).getByRole('button')).toHaveText(tiles)
+  await expect(answer.getByRole('button')).toHaveText(tiles)
   await checkRight(page)
 }
 
@@ -246,7 +256,7 @@ test.describe('Home and Learn', () => {
       .toBe(true)
   })
 
-  test('Amira finishes her next lesson, and her XP and today’s goal go up', async ({ page }) => {
+  test('Amira finishes her next lesson, and her XP and today’s goal go up', async ({ page, expectedConsoleErrors }) => {
     await useSyntheticRecording(page)
     await signInAmira(page)
     const statusBadge = sidebarStatus(page)
@@ -283,6 +293,18 @@ test.describe('Home and Learn', () => {
     await expect(play).toHaveAttribute('aria-pressed', 'true')
     await play.click()
     await expect(play).toHaveAttribute('aria-pressed', 'false')
+    const preview = say.locator('audio')
+    await play.click()
+    await expect.poll(() => preview.evaluate((clip) => clip.ended)).toBe(true)
+    await expect(play).toHaveAttribute('aria-pressed', 'false')
+    await expireRecording(preview, expectedConsoleErrors)
+    await expect(say).toContainText('Audio didn’t load')
+    await page.getByTestId('say-record').click()
+    await expect(say.locator('.learn-say-note')).toContainText(/0:0[1-9]/)
+    await page.getByTestId('say-stop').click()
+    await play.click()
+    await expect.poll(() => preview.evaluate((clip) => clip.ended)).toBe(true)
+    await expect(say).not.toContainText('Audio didn’t load')
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
 
     const lessonXp = 10

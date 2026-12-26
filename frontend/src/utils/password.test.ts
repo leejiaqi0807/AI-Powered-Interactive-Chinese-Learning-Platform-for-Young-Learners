@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { isBlankPassword, meetsPasswordMinimum, passwordEncodingIssue, validatePasswordChange } from './password'
 
 describe('password length and byte limits', () => {
+  it('counts supplementary characters once without changing the text entered', () => {
+    expect(meetsPasswordMinimum('😀💧🐏🍍')).toBe(false)
+    expect(meetsPasswordMinimum('abc123𠮷')).toBe(false)
+    expect(meetsPasswordMinimum('abcd123𠮷')).toBe(true)
+    expect(meetsPasswordMinimum('😀'.repeat(8))).toBe(true)
+  })
+
   it('accepts passwords within both the character and UTF-8 byte limits', () => {
     for (const password of ['secure123', 'a'.repeat(72), '  pass word  ']) {
       expect(meetsPasswordMinimum(password)).toBe(true)

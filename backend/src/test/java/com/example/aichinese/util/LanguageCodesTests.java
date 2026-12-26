@@ -53,6 +53,6 @@ class LanguageCodesTests {
     }
 
     private static RegisterStudentRequest request(String language) {
-        return new RegisterStudentRequest("Nur Aina", "aina@example.com", "Password123!", "Password123!", language);
+        return new RegisterStudentRequest("Nur Aina", "aina@example.com", "Password123!", "Password123!", language, true);
     }
 }

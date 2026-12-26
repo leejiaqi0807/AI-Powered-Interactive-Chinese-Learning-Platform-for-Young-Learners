@@ -1026,6 +1026,10 @@ describe('StudentPlanPage', () => {
     expect(withDeadline.wrapper.text()).toContain(
       'Travel to Shanghai · first milestone by Mon 15 Jun 2026 · week 2 of 10',
     )
+    const due = withDeadline.wrapper.get('[data-testid="plan-milestone"]')
+    expect(due.get('h2').text()).toContain('Units to finish by Mon 15 Jun')
+    expect(due.findAll('li').map((item) => item.text())).toEqual(['Say hello'])
+    expect(due.text()).toContain('First conversations')
     withDeadline.wrapper.unmount()
 
     api.plan.mockResolvedValue(learningPlan({ goal: { ...learningPlan().goal, deadline: null }, milestone }))
@@ -1033,5 +1037,29 @@ describe('StudentPlanPage', () => {
     expect(withoutDeadline.wrapper.text()).toContain(
       'Travel to Shanghai · first milestone by Mon 15 Jun 2026 · week 2 of 10',
     )
+    expect(withoutDeadline.wrapper.get('[data-testid="plan-milestone"]').text()).toContain('First conversations')
+  })
+
+  it('keeps only pending published Learn units in a rules-based milestone, with no duplicate study list', async () => {
+    const [first, joined, next] = learningPlan().steps
+    api.plan.mockResolvedValue(
+      learningPlan({
+        aiAssisted: false,
+        outcomes: [],
+        milestone: { date: '2026-06-15', text: null, stepPositions: [1, 2, 3, 4] },
+        steps: [
+          { ...first!, status: 'DONE', goals: [], nextLesson: null },
+          joined!,
+          { ...next!, goals: [] },
+          { ...next!, position: 4, status: 'UNAVAILABLE', title: 'An old unit' },
+          { ...next!, position: 5, title: 'A later unit' },
+        ],
+      }),
+    )
+    const { wrapper } = await mountPage()
+    const block = wrapper.get('[data-testid="plan-milestone"]')
+    expect(block.findAll('li').map((li) => li.text())).toEqual(['Food and drink'])
+    expect(block.find('.plan-ai-note').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="plan-outcomes"]').exists()).toBe(false)
   })
 })

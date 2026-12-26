@@ -5,6 +5,8 @@ import static com.example.aichinese.dto.DtoNormalization.strip;
 import static com.example.aichinese.dto.DtoNormalization.stripName;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 
+import org.hibernate.validator.constraints.CodePointLength;
+
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.util.LanguageCodes;
 
@@ -25,7 +27,7 @@ public record AcceptAdminInviteRequest(
         @Size(max = 120, message = "Full name must be at most 120 characters")
         String fullName,
         @NotBlank(message = "Password is required")
-        @Size(min = 8, message = "Password must be at least 8 characters")
+        @CodePointLength(min = 8, message = "Password must be at least 8 characters")
         @MaxUtf8Bytes
         String password,
         @NotBlank(message = "Confirm password is required")

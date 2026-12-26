@@ -485,7 +485,9 @@ const followSearch = watch(queue.data, (found) => {
   }
   lookingFor = null
   const matches = found.requests.items
-  if (matches[0] && !matches.some((request) => request.id === selectedId.value)) void select(matches[0].id)
+  // A new lookup with no recipient must not leave the previous request open for a reply.
+  // Drafts stay keyed by request. A refresh or a direct link is not a new search.
+  if (!matches.some((request) => request.id === selectedId.value)) void select(matches[0]?.id ?? null)
 })
 pauseDuringNavigation(followSearch)
 

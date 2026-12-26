@@ -421,6 +421,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     void deletionRemovesAccountIdentifiersFromRetainedReportText(String name) throws Exception {
         String email = uniqueEmail("report-erasure");
         mockMvc.perform(api.jsonPost("/api/v1/auth/register/student", null, Map.of(
+                        "consent", true,
                         "fullName", name, "email", email, "password", USER_PASSWORD, "confirmPassword", USER_PASSWORD)))
                 .andExpect(status().isOk());
         String token = api.login(email, USER_PASSWORD);

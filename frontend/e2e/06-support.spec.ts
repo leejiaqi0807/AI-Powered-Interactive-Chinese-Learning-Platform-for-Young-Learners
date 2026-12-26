@@ -1,6 +1,6 @@
 import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, signInAmira } from './studentSupport'
-import { expect, expectLeaveStep, registerStudent, sidebar, signIn, signOut, test } from './support'
+import { CONNECTION_RESET, expect, expectLeaveStep, registerStudent, sidebar, signIn, signOut, test } from './support'
 
 test('a visitor can keep an unfinished support message or discard it to sign in', async ({ page }) => {
   await page.goto('/help#contact')
@@ -19,7 +19,10 @@ test('a visitor can keep an unfinished support message or discard it to sign in'
   await expect(page).toHaveURL(/\/auth$/)
 })
 
-test('a learner and support exchange messages in the same ticket with email turned off', async ({ page }) => {
+test('a learner and support exchange messages in the same ticket with email turned off', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
   const subject = 'Help with a typing exercise'
   await signInAmira(page, '/student/support')
   await page.locator('#ticket-topic').selectOption('LEARNING')
@@ -90,11 +93,18 @@ test('a learner and support exchange messages in the same ticket with email turn
   await page.reload()
   await expect(page.locator('.support-messages li')).toHaveCount(3)
   await expect(page.getByTestId('ticket-close')).toHaveCount(0)
-  const preview = page.waitForEvent('popup')
   await expect(page.getByTestId('ticket-screenshot')).toHaveCount(2)
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route('**/users/me/support/*/attachments/*', (route) => route.abort('connectionreset'), { times: 1 })
+  await page.getByTestId('ticket-screenshot').last().click()
+  const failure = page.locator('.support-messages [role=alert]')
+  await expect(failure).toBeVisible()
+  await expect(page.locator('.support-messages li').last()).toContainText(await failure.innerText())
+  const preview = page.waitForEvent('popup')
   await page.getByTestId('ticket-screenshot').last().click()
   const screenshot = await preview
   await expect(screenshot.locator('img')).toBeVisible()
+  await expect(failure).toBeHidden()
   await screenshot.close()
   expect(await page.locator('html').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
 })

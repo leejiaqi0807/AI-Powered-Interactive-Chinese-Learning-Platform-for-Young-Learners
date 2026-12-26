@@ -1,82 +1,32 @@
-import { once } from 'node:events'
-import { createServer } from 'node:net'
-import { createInterface } from 'node:readline'
 import { setTimeout as wait } from 'node:timers/promises'
 
 import type { Page } from '@playwright/test'
 
 import type { AdminInvite, AdminInviteStatus } from '../src/types/ops'
-import { E2E_ACCOUNTS, E2E_FRONTEND_PORT, E2E_SMTP_PORT, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
+import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
+import { fixtureSql } from './localDatabase'
+import { inbox, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
 import {
   API_BASE_URL,
   apiAuthHeaders,
+  observeAudit,
   CONNECTION_RESET,
   expect,
   failedWith,
+  loseNextReply,
+  newStudent,
   registerStudent,
   requireFixture,
   resultOf,
   signIn,
   signOut,
   submitSignIn,
+  submitRegistration,
   test,
 } from './support'
 
-// A receiving mailbox for the application's SimpleMailMessage transport. No forwarding or disk storage.
-const inbox: { to: string; body: string }[] = []
-const mailbox = createServer((socket) => {
-  let to = ''
-  let message: string[] | null = null
-  socket.write('220 localhost ready\r\n')
-  createInterface({ input: socket, crlfDelay: Infinity }).on('line', (line) => {
-    if (message) {
-      if (line !== '.') {
-        message.push(line.replace(/^\.\./, '.'))
-        return
-      }
-      const raw = message.join('\n')
-      const body = raw.slice(raw.indexOf('\n\n') + 2)
-      inbox.push({
-        to,
-        body: /Content-Transfer-Encoding: base64/i.test(raw) ? Buffer.from(body, 'base64').toString() : body,
-      })
-      message = null
-    } else if (line.startsWith('RCPT TO:')) {
-      to = line.match(/<(.+)>/)?.[1] ?? ''
-    } else if (line === 'DATA') {
-      message = []
-      socket.write('354 send message\r\n')
-      return
-    } else if (line === 'QUIT') {
-      socket.end('221 bye\r\n')
-      return
-    }
-    socket.write('250 OK\r\n')
-  })
-})
-
-async function startMailbox() {
-  mailbox.listen(E2E_SMTP_PORT, '127.0.0.1')
-  await once(mailbox, 'listening')
-}
-
 test.beforeAll(startMailbox)
 test.afterAll(() => mailbox.close())
-
-async function nextMail(to: string) {
-  const nextIndex = () => inbox.findIndex((mail) => mail.to === to)
-  await expect.poll(nextIndex).toBeGreaterThanOrEqual(0)
-  const [mail] = inbox.splice(nextIndex(), 1)
-  return requireFixture(mail, 'local email').body
-}
-
-async function nextLink(to: string, path: string) {
-  const body = await nextMail(to)
-  const prefix = 'http://127.0.0.1:' + E2E_FRONTEND_PORT + '/' + path + '?'
-  const link = body.split(/\s+/).find((word) => word.startsWith(prefix))
-  if (!link) throw new Error('Missing local ' + path + ' link')
-  return link
-}
 
 async function requestEmailChange(page: Page, replacement: string): Promise<void> {
   await page.getByTestId('account-change-email').click()
@@ -90,7 +40,7 @@ test('signup confirmation, email replacement, password reset and account deletio
   context,
   expectedConsoleErrors,
 }) => {
-  test.setTimeout(140_000)
+  test.setTimeout(190_000)
   const { name, email } = await registerStudent(page, 'Mail Learner', 'mail')
   const initial = await nextLink(email, 'confirm-email')
   await page.getByRole('button', { name: 'Set up later' }).click()
@@ -131,9 +81,19 @@ test('signup confirmation, email replacement, password reset and account deletio
     return nextLink(replacement, 'confirm-email')
   }
   const cancelled = await changeEmail()
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route(/\/users\/me\/email-change\?/, (route) => route.abort('connectionreset'), { times: 1 })
+  await page.getByTestId('account-email-cancel').click()
+  await expect(page.getByTestId('account-email-pending-error')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('account-email-pending')).toContainText(replacement)
   await page.getByTestId('account-email-cancel').click()
   await expect(page.getByTestId('account-email-pending')).toBeHidden()
   const superseded = await changeEmail()
+  await page.route(/\/users\/me\/email-change\/resend\?/, (route) => route.abort('connectionreset'), { times: 1 })
+  await page.getByTestId('account-email-resend').click()
+  await expect(page.getByTestId('account-email-pending-error')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('account-email-pending')).toContainText(replacement)
+  expect(inbox.some((item) => item.to === replacement)).toBe(false)
   await page.getByTestId('account-email-resend').click()
   const current = await nextLink(replacement, 'confirm-email')
   for (const stale of [cancelled, superseded]) {
@@ -271,6 +231,10 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
   await expect(field).toBeHidden()
   await page.getByTestId('admin-users-invite').click()
   await expect(field).toHaveValue('')
+  await field.fill('invitation@')
+  await field.press('Tab')
+  await expect(page.locator('#admin-users-invite-error')).toBeVisible()
+  await expect(page.getByTestId('admin-users-send-invite')).toBeDisabled()
   await field.fill(email)
   await page.getByTestId('admin-users-send-invite').click()
   const original = await nextLink(email, 'reset-password')
@@ -283,6 +247,12 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
     'pending admin invitation',
   )
   const status = () => resultOf<AdminInviteStatus>(request.get(path + '/' + id, { headers }))
+  expect((await status()).state).toBe('PENDING')
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route(/\/admin\/admin-invites\/\d+\?/, (route) => route.abort('connectionreset'), { times: 1 })
+  await invite.getByTestId('admin-users-cancel-invite').click()
+  await expect(page.getByTestId('admin-users-invite-error')).toBeVisible({ timeout: 30_000 })
+  await expect(invite).toBeVisible()
   expect((await status()).state).toBe('PENDING')
   await invite.getByTestId('admin-users-cancel-invite').click()
   await expect(invite).toHaveCount(0)
@@ -305,7 +275,13 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
   await expect(page.getByTestId('link-invalid')).toContainText('Open the link in your invitation email again')
   await expect(page.getByRole('link', { name: 'Request a new link' })).toHaveCount(0)
   await page.goto(current)
+  await page.locator('#invite-full-name').fill('   ')
+  await page.locator('#invite-full-name').press('Tab')
+  await expect(page.locator('#invite-name-error')).toBeVisible()
   await page.locator('#invite-full-name').fill('Invited Reviewer')
+  await page.locator('#reset-password').fill('abc123𠮷')
+  await page.locator('#reset-confirm').fill('abc123𠮷')
+  await expect(page.locator('form button[type=submit]')).toBeDisabled()
   await page.locator('#reset-password').fill(NEW_STUDENT_PASSWORD)
   await page.locator('#reset-confirm').fill(NEW_STUDENT_PASSWORD)
   await page.locator('form button[type=submit]').click()
@@ -317,6 +293,51 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
   await expect(page.locator('#account-email')).toHaveValue(email)
   await page.goto(current)
   await expect(page.getByTestId('link-invalid')).toBeVisible()
+})
+
+test('a lapsed invitation can be renewed and a cancellation with a missing receipt is reconciled once', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  const email = 'lapsed.' + Date.now() + '@example.test'
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/users')
+  await page.getByTestId('admin-users-invite').click()
+  await page.getByTestId('admin-users-invite-email').fill(email)
+  await page.getByTestId('admin-users-send-invite').click()
+  const original = await nextLink(email, 'reset-password')
+  const row = page.locator('.admin-users-invite').filter({ hasText: email })
+  const cancel = row.getByTestId('admin-users-cancel-invite')
+  await expect(cancel).toBeEnabled()
+  // Advance only this local fixture to expiry. The browser and the server use their real clocks.
+  fixtureSql(`UPDATE admin_invites SET expires_at=NOW()-INTERVAL 1 MINUTE WHERE email='${email}'`)
+  await page.reload()
+  await expect(row).toContainText('expired')
+  await expect(cancel).toHaveCount(0)
+  await row.getByTestId('admin-users-resend-invite').click()
+  const replacement = await nextLink(email, 'reset-password')
+  expect(replacement).not.toBe(original)
+  await expect(cancel).toBeEnabled()
+  const endpoint = /\/admin\/admin-invites\/\d+$/
+  const checked = page.waitForResponse((r) => endpoint.test(r.url()) && r.request().method() === 'GET')
+  expectedConsoleErrors.push(CONNECTION_RESET, failedWith(400))
+  await loseNextReply(page, /\/admin\/admin-invites\/\d+\?expectedSentAt=/)
+  await cancel.click()
+  expect((await resultOf<AdminInviteStatus>(checked)).state).toBe('CANCELLED')
+  await expect(row).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(cancel).toBeEnabled()
+  await page.reload()
+  await expect(cancel).toBeEnabled()
+  await cancel.click()
+  await expect(row).toHaveCount(0)
+  await signOut(page, E2E_ACCOUNTS.admin)
+  for (const link of [original, replacement]) {
+    await page.goto(link)
+    await expect(page.getByTestId('link-invalid')).toBeVisible()
+    await expect(page.locator('#invite-full-name')).toHaveCount(0)
+  }
+  expect(fixtureSql(`SELECT COUNT(*) FROM users WHERE email='${email}'`).trim()).toBe('0')
+  expect(inbox.some((item) => item.to === email)).toBe(false)
 })
 
 test('a lost reset confirmation and a spent link allow a replacement request or sign-in with the new password', async ({
@@ -360,6 +381,161 @@ test('a lost reset confirmation and a spent link allow a replacement request or 
   await submitSignIn(page, { email, password })
   await expect(page).toHaveURL('/student/setup')
   expect(writes).toBe(1)
+})
+
+test('an interrupted reset before delivery keeps the link usable until a retry really changes the password', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  const learner = await registerStudent(page, 'Reset Interrupted', 'reset-before')
+  const { email } = learner
+  if (!/^e2e\.reset-before\.\d+@example\.test$/.test(email)) throw new Error('Invalid local reset fixture')
+  const openLinks = () =>
+    Number(
+      fixtureSql(`SELECT COUNT(*) FROM password_reset_tokens t JOIN users u ON t.user_id=u.id
+      WHERE u.email='${email}' AND t.used_at IS NULL`),
+    )
+  await page.goto(await nextLink(email, 'confirm-email'))
+  await expect(page.getByTestId('confirm-email-done')).toContainText(email)
+  await page.goto('/student/account')
+  await signOut(page, learner)
+  await page.goto('/forgot-password')
+  const forgot = page.locator('#forgot-email')
+  for (const invalid of ['   ', 'missing@', 'x y@example.test']) {
+    await forgot.fill(invalid)
+    await forgot.press('Tab')
+    await expect(page.locator('#forgot-email-error')).toBeVisible()
+    await expect(page.getByTestId('forgot-submit')).toBeDisabled()
+    expect(openLinks()).toBe(0)
+  }
+  await forgot.fill(email)
+  await page.getByTestId('forgot-submit').click()
+  const reset = await nextLink(email, 'reset-password')
+  await page.goto(reset)
+  const password = 'Reset-Retry-2026!'
+  await page.locator('#reset-password').fill(password)
+  await page.locator('#reset-confirm').fill(password)
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.route('**/api/v1/auth/reset-password', (route) => route.abort('connectionreset'), { times: 1 })
+  const save = page.locator('form button[type=submit]')
+  await save.click()
+  await expect(page.getByTestId('link-recheck')).toBeVisible()
+  expect(openLinks()).toBe(1)
+  await page.route('**/api/v1/auth/reset-password/check', (route) => route.abort('connectionreset'), { times: 1 })
+  await page.getByTestId('link-recheck').click()
+  await expect(page.locator('.auth-form .field-error[role="alert"]')).toBeVisible({ timeout: 30_000 })
+  expect(openLinks()).toBe(1)
+  await page.getByTestId('link-recheck').click()
+  await expect(page.getByTestId('link-email')).toContainText(email)
+  await expect(save).toBeEnabled()
+  // Simulate a definite form rejection. No token has been consumed and the next real submission must succeed.
+  expectedConsoleErrors.push(failedWith(422))
+  await page.route(
+    '**/api/v1/auth/reset-password',
+    (route) => route.fulfill({ status: 422, json: { message: 'Check your password and try again.' } }),
+    { times: 1 },
+  )
+  await save.click()
+  await expect(page.locator('#reset-submit-error')).toBeVisible()
+  expect(openLinks()).toBe(1)
+  await save.click()
+  await expect(page).toHaveURL(/\/auth\?reset=done/)
+  expect(openLinks()).toBe(0)
+  await submitSignIn(page, { email, password })
+  await expect(page).toHaveURL('/student/setup')
+})
+
+test('deleting a verified learner removes both visitor and learner support history and its screenshot', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  const learner = newStudent('Erasure Learner', 'erasure')
+  const { email } = learner
+  if (!/^e2e\.erasure\.\d+@example\.test$/.test(email)) throw new Error('Invalid local deletion fixture')
+  await page.goto('/help#contact')
+  await page.locator('#help-email').fill(email)
+  await page.locator('#help-message').fill('Help opening a learner account.')
+  await page.getByTestId('help-send').click()
+  await expect(page.getByTestId('help-sent')).toBeVisible()
+  await page.goto('/auth?tab=register')
+  await submitRegistration(page, learner)
+  await expect(page).toHaveURL('/student/setup')
+  await page.goto(await nextLink(email, 'confirm-email'))
+  await expect(page.getByTestId('confirm-email-done')).toContainText(email)
+  await page.goto('/student/support')
+  const subject = 'Erasure example about my lesson'
+  await page.locator('#ticket-subject').fill(subject)
+  await page.locator('#ticket-body').fill('My lesson stops here.')
+  await page.locator('#ticket-file').setInputFiles({
+    name: 'lesson-help.png',
+    mimeType: 'image/png',
+    buffer: await page.locator('#ticket-body').screenshot(),
+  })
+  await page.getByTestId('ticket-send').click()
+  await expect(page.getByTestId('ticket-title')).toContainText(subject)
+  const userId = Number(fixtureSql(`SELECT id FROM users WHERE email='${email}' AND email_verified_at IS NOT NULL`))
+  expect(userId).toBeGreaterThan(0)
+  const history = () =>
+    fixtureSql(`SELECT
+      (SELECT COUNT(*) FROM support_requests WHERE requester_email='${email}'),
+      (SELECT COUNT(*) FROM uploaded_files WHERE owner_user_id=${userId}),
+      (SELECT COUNT(*) FROM users WHERE id=${userId} AND deleted_at IS NOT NULL AND NOT active)`).trim()
+  expect(history()).toBe('2\t1\t0')
+  await signOut(page, learner)
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
+  const search = page.getByTestId('admin-support-search')
+  await search.fill(email)
+  await search.press('Enter')
+  const rows = page.getByTestId('admin-support-item')
+  await expect(rows).toHaveCount(2)
+  await rows.filter({ hasText: subject }).click()
+  await expect(page.getByTestId('admin-support-detail')).toContainText('lesson-help.png')
+  await signOut(page, E2E_ACCOUNTS.admin)
+  await signIn(page, learner, '/student/account')
+  await page.getByTestId('account-delete').click()
+  await page.locator('#account-delete-confirm').fill(email)
+  // A definite refusal must leave the account and both tickets intact, without a false success.
+  expectedConsoleErrors.push(failedWith(422))
+  await page.route(
+    '**/users/me/delete',
+    (route) => route.fulfill({ status: 422, json: { message: 'Check your email address.' } }),
+    { times: 1 },
+  )
+  await page.getByTestId('account-delete-confirm').click()
+  await expect(page.getByTestId('account-delete-dialog').getByRole('alert')).toBeVisible()
+  expect(history()).toBe('2\t1\t0')
+  await page.getByTestId('account-delete-confirm').click()
+  await expect(page.getByText('Your account was deleted.', { exact: true })).toBeVisible()
+  expect(history()).toBe('0\t0\t1')
+  expect(
+    Number(
+      fixtureSql(`SELECT COUNT(*) FROM audit_logs
+    WHERE actor_email='${email}' OR target_label LIKE '%${subject}%' OR description LIKE '%${email}%'`),
+    ),
+  ).toBe(0)
+  await page.goto('/auth')
+  await submitSignIn(page, learner)
+  await expect(page.getByRole('alert')).toContainText('The email or password is incorrect.')
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
+  await expect(rows.first()).toBeVisible()
+  const reply = page.getByTestId('admin-support-reply')
+  await reply.fill('Only for this request.')
+  const opened = new URL(page.url()).searchParams.get('request')
+  expect(opened).toMatch(/^\d+$/)
+  await search.fill(email)
+  await search.press('Enter')
+  await expect(page.getByRole('main')).toContainText('No request matches')
+  await expect(rows).toHaveCount(0)
+  await expect(page.getByTestId('admin-support-detail')).toHaveCount(0)
+  expect(new URL(page.url()).searchParams.has('request')).toBe(false)
+  await search.clear()
+  await search.press('Enter')
+  await expect(reply).toHaveValue('Only for this request.')
+  expect(new URL(page.url()).searchParams.get('request')).toBe(opened)
+  await reply.clear()
+  await page.reload()
+  await expect(reply).toHaveValue('')
+  await expect(page.getByRole('main')).not.toContainText(subject)
 })
 
 test('a visitor receives the staff reply for the request submitted from Help', async ({ page }) => {
@@ -464,6 +640,7 @@ test('an email change confirmed on another device does not leave the old address
   await requestEmailChange(page, replacement)
   const link = await nextLink(replacement, 'confirm-email')
   const other = await browser.newPage()
+  await observeAudit(other.context())
   try {
     await other.goto(link)
     await expect(other.getByTestId('confirm-email-done')).toContainText(replacement)
