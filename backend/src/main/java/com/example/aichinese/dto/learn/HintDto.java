@@ -83,10 +83,6 @@ public final class HintDto {
 
             @Positive Integer expectedWrongCount) {
 
-        public QuestionRequest(Long questionId, LocalDateTime runStartedAt, String runSignature) {
-            this(questionId, runStartedAt, runSignature, null);
-        }
-
         public QuestionRequest {
             runSignature = trimToNull(runSignature);
         }
@@ -99,20 +95,23 @@ public final class HintDto {
         }
     }
 
+    /** What a hint says. The interface has a sentence for each kind (PracticeHint.vue). */
+    public enum Kind {
+        RULE_OUT, CLUE, FIRST_SOUND, FIRST_LETTER, LISTEN_SLOW, TWO_LEFT, FIRST_TILE, LEAVE_OUT, ORDER_START,
+        INITIALS, TYPE_THIS, PAIR, STROKE_ORDER
+    }
+
     /**
      * A hint. The interface writes the sentence for {@code kind} in the student's language from the fields;
      * {@code ruledOut} are answers to grey out.
      *
-     * @param kind {@code RULE_OUT}, {@code CLUE}, {@code FIRST_SOUND}, {@code LISTEN_SLOW}, {@code FIRST_LETTER},
-     *             {@code TWO_LEFT}, {@code FIRST_TILE}, {@code LEAVE_OUT}, {@code ORDER_START}, {@code INITIALS},
-     *             {@code TYPE_THIS}, {@code PAIR} or {@code STROKE_ORDER}
      * @param words the answers or tiles the sentence names, in order
      * @param text a clue in words (an explanation with the answer left out) or a sound ("x", "xiexie")
      * @param count a number the sentence names (syllables)
      */
     @Schema(name = "HintStep")
     public record Step(
-            String kind,
+            Kind kind,
             List<String> words,
             List<String> pinyin,
             String text,

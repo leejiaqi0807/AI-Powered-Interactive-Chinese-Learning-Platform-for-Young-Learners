@@ -1,5 +1,9 @@
 <template>
-  <DataNotice :error="invites.error.value" :error-title="t('adminUsers.invitesLoadFailed')" @retry="retryInvites" />
+  <DataNotice
+    :error="invites.error.value"
+    :error-title="t('adminUsers.invitesLoadFailed')"
+    @retry="invites.clearAndReload"
+  />
   <div
     v-if="!invites.error.value && listed.length"
     ref="stripRef"
@@ -69,6 +73,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
+import type { ToastEvent } from '@/composables/useToast'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import type { AdminInvite } from '@/types/ops'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
@@ -82,7 +87,7 @@ type ListedInvite = AdminInvite & { expired: boolean }
 const props = defineProps<{ mailPaused: boolean }>()
 
 const emit = defineEmits<{
-  toast: [message: string, action?: { readonly label: string; readonly run: () => void }]
+  toast: ToastEvent
   hideToast: []
   /**
    * The invitee turned out to have an account (the invite was accepted, or the address is already registered), so the
@@ -119,10 +124,6 @@ const busy = ref<{ id: number; action: InviteAction } | null>(null)
 const { failure: actionFailure, error: actionError } = useRequestFailure()
 const stripRef = ref<HTMLElement | null>(null)
 const errorRef = ref<HTMLElement | null>(null)
-
-function retryInvites(): void {
-  void invites.clearAndReload()
-}
 
 /**
  * Refresh the list after a new invitation or a conflict in the invite dialog, and once an admin is deactivated, which

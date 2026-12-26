@@ -38,8 +38,8 @@ public record GradableItem(
         String explanation) {
 
     public GradableItem {
-        options = options == null ? List.of() : List.copyOf(options);
-        tiles = tiles == null ? List.of() : List.copyOf(tiles);
+        options = List.copyOf(options);
+        tiles = List.copyOf(tiles);
     }
 
     /** An item whose options (or tiles, for a sentence) are stored as one JSON column, as {@link #choicesJson} writes. */
@@ -77,8 +77,8 @@ public record GradableItem(
                 showPinyin ? pinyin : null,
                 showMeaning ? meaning : null,
                 showAudio ? audioText : null,
-                answerKind == AnswerKind.CHOICE ? options : List.of(),
-                answerKind == AnswerKind.BUILD ? tiles : List.of());
+                options,
+                tiles);
     }
 
     /**

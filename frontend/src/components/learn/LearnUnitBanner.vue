@@ -4,7 +4,7 @@
       <IconGlyph :name="tileIcon" :size="22" />
     </span>
     <div class="learn-banner-copy">
-      <p class="learn-banner-overline">{{ overline }}</p>
+      <p class="learn-overline learn-banner-overline">{{ overline }}</p>
       <component :is="here ? 'p' : 'h3'" :id="titleId" class="learn-banner-title">
         {{ unit.title }} · <span class="hanzi" lang="zh-CN">{{ unit.titleZh }}</span>
       </component>
@@ -50,7 +50,7 @@ interface Props {
   showGuidebook?: boolean
 }
 
-const props = withDefaults(defineProps<Props>(), { titleId: undefined, showGuidebook: true })
+const props = withDefaults(defineProps<Props>(), { showGuidebook: true })
 
 const emit = defineEmits<{
   guidebook: [unit: PathUnit]

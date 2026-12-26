@@ -11,7 +11,6 @@ public enum AuditCategory {
     SUPPORT("SUPPORT_"),
     SYSTEM;
 
-    private static final AuditCategory[] CATEGORIES = values();
     private final String[] actionPrefixes;
 
     AuditCategory(String... actionPrefixes) {
@@ -19,10 +18,7 @@ public enum AuditCategory {
     }
 
     public static AuditCategory of(String action) {
-        if (action == null) {
-            return SYSTEM;
-        }
-        for (AuditCategory category : CATEGORIES) {
+        for (AuditCategory category : values()) {
             for (String prefix : category.actionPrefixes) {
                 if (action.startsWith(prefix)) {
                     return category;

@@ -10,25 +10,28 @@ import { stopSpeaking } from '@/utils/speech'
 // every navigation). A no-op keeps test output clean; a test can still vi.spyOn(window, 'scrollTo') to assert a scroll.
 window.scrollTo = () => undefined
 Element.prototype.scrollIntoView = () => undefined
+// Without a box no element counts as visible, and an open dialog would find none of its controls to focus.
+const box = new DOMRect(0, 0, 100, 20)
+Element.prototype.getClientRects = () => Object.assign([box], { item: (index: number) => (index === 0 ? box : null) })
+// Nothing changes its size here, the fonts are ready, and no media query matches until a test stubs one that does.
+// Only reduced motion is asked for, because jsdom cannot animate.
+window.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+window.matchMedia = (media) =>
+  Object.assign(new EventTarget(), {
+    media,
+    matches: media.includes('reduced-motion'),
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+  })
+Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() } })
 
 // Every mounted component gets the app's i18n plugin (as in main.ts).
 config.global.plugins = [i18n]
-// Optional inventory of SFCs actually mounted by each suite, including nested components.
-if (import.meta.env.VITE_AUDIT_COMPONENTS === '1') {
-  const mounted = new Set<string>()
-  config.global.mixins = [
-    {
-      mounted() {
-        const file = (this.$.type as { __file?: string }).__file?.replaceAll('\\', '/').split('/src/').pop()
-        if (file?.endsWith('.vue') && !mounted.has(file)) {
-          mounted.add(file)
-          // eslint-disable-next-line no-console -- Requested test inventory, separate from application warnings.
-          console.info('COMPONENT_AUDIT ' + file)
-        }
-      },
-    },
-  ]
-}
 enableAutoUnmount(afterEach)
 afterEach(() => {
   vi.useRealTimers()

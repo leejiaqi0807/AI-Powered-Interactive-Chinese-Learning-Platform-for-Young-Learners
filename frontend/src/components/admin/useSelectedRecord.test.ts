@@ -4,15 +4,20 @@ import { describe, expect, it, vi } from 'vitest'
 import { deferred, withSetup } from '@/test/helpers'
 import { testRouter } from '@/test/routes'
 
-import { useSelectedRecord } from './useSelectedRecord'
+import { focusRecordPanel, useSelectedRecord } from './useSelectedRecord'
+
+interface ListState {
+  listQuery?: () => Record<string, string>
+  firstId?: () => number | undefined
+}
 
 async function mountAt(
   path: string,
   load: (id: number) => Promise<string>,
-  listQuery: () => Record<string, string> = () => ({}),
+  { listQuery = () => ({}), firstId = () => undefined }: ListState = {},
 ) {
   const router = await testRouter(path)
-  const { result: selection } = withSetup(() => useSelectedRecord('user', load, listQuery, () => undefined), [router])
+  const { result: selection } = withSetup(() => useSelectedRecord('user', load, listQuery, firstId), [router])
   await flushPromises()
   return { router, selection }
 }
@@ -57,7 +62,7 @@ describe('useSelectedRecord', () => {
   it('writes the list’s own address state with every selection', async () => {
     // A search typed on the page whose own navigation into the address has not finished yet.
     const listQuery = () => ({ q: 'new' })
-    const { router, selection } = await mountAt('/admin/users?q=old&tab=2', async (id) => `user ${id}`, listQuery)
+    const { router, selection } = await mountAt('/admin/users?q=old&tab=2', async (id) => `user ${id}`, { listQuery })
 
     await selection.select(9)
     expect(router.currentRoute.value.query).toEqual({ q: 'new', tab: '2', user: '9' })
@@ -90,22 +95,25 @@ describe('useSelectedRecord', () => {
   })
 
   it('auto-selects the first id when no record is named in the address yet', async () => {
-    const load = vi.fn(async (id: number) => `user ${id}`)
-    const router = await testRouter('/admin/users')
-    const { result: selection } = withSetup(
-      () =>
-        useSelectedRecord(
-          'user',
-          load,
-          () => ({}),
-          () => 42,
-        ),
-      [router],
-    )
-    await flushPromises()
+    const { router, selection } = await mountAt('/admin/users', async (id) => `user ${id}`, { firstId: () => 42 })
 
     expect(router.currentRoute.value.query).toEqual({ user: '42' })
     expect(selection.selectedId.value).toBe(42)
     expect(selection.detail.data.value).toBe('user 42')
+  })
+})
+
+describe('focusRecordPanel', () => {
+  it.each([
+    ['above the window', -1, false],
+    ['on screen', 0, true],
+    ['below the window', window.innerHeight, false],
+  ])('leaves the page where it is only when the record is on screen (%s)', (_, top, preventScroll) => {
+    const panel = document.createElement('section')
+    vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top))
+    const focus = vi.spyOn(panel, 'focus')
+
+    focusRecordPanel(panel)
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll })
   })
 })

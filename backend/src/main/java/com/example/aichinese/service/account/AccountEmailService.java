@@ -22,13 +22,10 @@ import com.example.aichinese.repository.PasswordResetTokenRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
-import com.example.aichinese.service.AuthService;
-import com.example.aichinese.service.RefreshTokenService;
+import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.TransactionalEmailDispatcher;
-import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 
@@ -61,9 +58,8 @@ public class AccountEmailService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public EmailChangeResponse requestChange(
-            SecurityUserDetails currentUser, String rawNewEmail, String currentPassword, String clientIp) {
+            SecurityUserDetails currentUser, String newEmail, String currentPassword, String clientIp) {
         emailProperties.requireLinkDelivery();
-        String newEmail = TextUtils.normalizeEmail(rawNewEmail);
         // Apply per-IP and per-recipient rate limits before BCrypt(12) and row locking.
         requestLimiter.checkEmailChangeAllowed(newEmail, clientIp);
         User user = authService.requireCurrentPassword(currentUser, currentPassword, clientIp);
@@ -150,10 +146,9 @@ public class AccountEmailService {
                 tokenRepository,
                 rawToken,
                 "This confirmation link has expired. Ask for a new one in Account.");
-        EmailChangeToken token = claimed.token();
         User user = claimed.user();
         LocalDateTime now = claimed.claimedAt();
-        String newEmail = TextUtils.normalizeEmail(token.getNewEmail());
+        String newEmail = claimed.token().getNewEmail();
         // Any open admin invite for the newly claimed address is cancelled before writing users.email
         // (global lock order: existing users -> admin_invites -> users.idx_users_email).
         boolean inviteCancelled = adminInviteRepository.cancelOpenForEmail(newEmail, now) > 0;

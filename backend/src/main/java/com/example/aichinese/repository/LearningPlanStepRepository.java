@@ -45,7 +45,7 @@ public interface LearningPlanStepRepository extends JpaRepository<LearningPlanSt
             delete from LearningPlanStep step
             where step.plan.id in (select p.id from LearningPlan p where p.student.id = :studentId and p.confirmed = false)
             """)
-    int deleteDraftSteps(@Param("studentId") Long studentId);
+    void deleteDraftSteps(@Param("studentId") Long studentId);
 
     /** Account deletion: SparkBot's "Why" on each step, written from the same goal. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
@@ -53,5 +53,5 @@ public interface LearningPlanStepRepository extends JpaRepository<LearningPlanSt
             update LearningPlanStep step set step.reason = null
             where step.plan.id in (select p.id from LearningPlan p where p.student.user.id = :userId)
             """)
-    int clearStepReasons(@Param("userId") Long userId);
+    void clearStepReasons(@Param("userId") Long userId);
 }

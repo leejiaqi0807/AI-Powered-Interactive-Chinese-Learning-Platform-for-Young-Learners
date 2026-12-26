@@ -48,7 +48,7 @@ class LevelCheckTrajectoryTests {
             LevelCheckQuestion next = LevelCheckService.pick(BANK, grades, start).orElseThrow();
             assertThat(seen.add(next.getSkill())).isTrue();
             boolean correct = (mask & (1 << grades.size())) != 0;
-            grades.add(new Grade(new Answer(next.getId(), correct ? 1L : null),
+            grades.add(new Grade(new Answer(next.getId(), correct ? 1L : null, false),
                     next.getSkill(), next.getMandarinLevel(), correct));
         }
         var result = LevelCheckService.placement(grades, start);

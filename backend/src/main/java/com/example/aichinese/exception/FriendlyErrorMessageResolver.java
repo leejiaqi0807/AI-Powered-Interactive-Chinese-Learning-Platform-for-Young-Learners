@@ -38,19 +38,18 @@ public final class FriendlyErrorMessageResolver {
 
     /**
      * Specific, user-actionable messages that must reach the user verbatim for any 4xx status (5xx responses always
-     * return the generic server error): account state, the learner's own hints-off setting, the pause after wrong
-     * passwords, the daily AI quota and the two limits of "Send the link again" (a one-minute interval and a rolling
-     * one-day cap).
+     * return the generic server error): a refused sign-in, account state, the learner's own hints-off setting, the
+     * pause after wrong passwords, the daily AI quota and the two limits of "Send the link again" (a one-minute
+     * interval and a rolling one-day cap).
      */
     private static final List<String> EXPLICIT_PASSTHROUGH_HINTS = List.of(
+            "invalid email or password",
             "account is currently unavailable",
             "hints are off in your settings",
             "too many wrong passwords",
             "daily ai request limit reached",
             "we just sent a link. please wait a minute before asking for another one",
             "you have reached the confirmation link limit");
-
-    private static final String BAD_CREDENTIALS_HINT = "invalid email or password";
 
     private FriendlyErrorMessageResolver() {
     }
@@ -63,22 +62,21 @@ public final class FriendlyErrorMessageResolver {
 
         String message = TextUtils.collapseWhitespaceToNull(rawMessage);
         return switch (status) {
-            case 401 -> isExplicitPassthrough(message, true) ? passthrough(message) : SESSION_EXPIRED;
-            case 403 -> isExplicitPassthrough(message, false) ? passthrough(message) : PERMISSION_DENIED;
-            case 429 -> isExplicitPassthrough(message, false) ? passthrough(message) : TOO_MANY_REQUESTS;
+            case 401 -> isExplicitPassthrough(message) ? passthrough(message) : SESSION_EXPIRED;
+            case 403 -> isExplicitPassthrough(message) ? passthrough(message) : PERMISSION_DENIED;
+            case 429 -> isExplicitPassthrough(message) ? passthrough(message) : TOO_MANY_REQUESTS;
             case 404 -> message != null ? passthrough(message) : NOT_FOUND;
             // Other 4xx messages (validation, uploads, conflicts) are written for users and shown as they are.
             default -> message != null ? passthrough(message) : OPERATION_FAILED;
         };
     }
 
-    private static boolean isExplicitPassthrough(String message, boolean allowBadCredentials) {
+    private static boolean isExplicitPassthrough(String message) {
         if (message == null) {
             return false;
         }
         String normalized = message.toLowerCase(Locale.ROOT);
-        return (allowBadCredentials && normalized.contains(BAD_CREDENTIALS_HINT))
-                || EXPLICIT_PASSTHROUGH_HINTS.stream().anyMatch(normalized::contains);
+        return EXPLICIT_PASSTHROUGH_HINTS.stream().anyMatch(normalized::contains);
     }
 
     private static String passthrough(String collapsedMessage) {

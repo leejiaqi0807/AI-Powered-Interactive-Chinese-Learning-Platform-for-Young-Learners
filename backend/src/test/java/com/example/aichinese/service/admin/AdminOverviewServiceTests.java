@@ -51,11 +51,10 @@ class AdminOverviewServiceTests {
                 ? clock.startOf(today.plusDays(1)).minusHours(2)
                 : clock.startOf(today).plusHours(2);
         assertThat(signedUp.toLocalDate()).isNotEqualTo(today);
-        LocalDateTime bucket = signedUp.withMinute((signedUp.getMinute() / 15) * 15).withSecond(0).withNano(0);
         UserRepository.QuarterHourCount row = new UserRepository.QuarterHourCount() {
             @Override
             public LocalDateTime getBucket() {
-                return bucket;
+                return signedUp;
             }
 
             @Override

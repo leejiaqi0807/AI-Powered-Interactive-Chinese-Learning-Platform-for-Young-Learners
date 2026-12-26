@@ -22,17 +22,15 @@ public interface LessonProgressRepository extends JpaRepository<LessonProgress, 
      * keep read access), whether or not they have worked in them yet.
      */
     String READABLE_LESSON = """
-            select l from Lesson l
-            join ClassEnrolment e on e.coursePackage = l.module.coursePackage and e.student.user.id = :userId
+            select l from Lesson l join l.module unit join unit.coursePackage c
+            join ClassEnrolment e on e.coursePackage = c and e.student.user.id = :userId
             left join LessonProgress p on p.lesson = l and p.student = e.student
-            where l.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
-              and l.revisionOf is null
-              and l.module.coursePackage.contentStatus in (PUBLISHED, ARCHIVED)
+            where l.contentStatus = PUBLISHED and l.revisionOf is null and c.contentStatus in (PUBLISHED, ARCHIVED)
             """;
 
     /** The lesson worked in last comes first, then the lessons of the class joined last, in class order. */
     @Query(READABLE_LESSON
-            + " order by p.updatedAt desc nulls last, e.joinedAt desc, e.id desc, l.module.sortOrder, l.unitPosition, l.id")
+            + " order by p.updatedAt desc nulls last, e.joinedAt desc, e.id desc, unit.sortOrder, l.unitPosition, l.id")
     List<Lesson> findReadableLessons(@Param("userId") Long userId, Pageable pageable);
 
     @Query(READABLE_LESSON + " and l.id = :lessonId")

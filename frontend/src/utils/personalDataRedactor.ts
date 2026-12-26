@@ -25,7 +25,8 @@ const EMAIL_PATTERN = new RegExp(
   `(?:${QUOTED_MAILBOX}|${MAILBOX})[@＠]` + `(?:${ADDRESS_LITERAL}|${DOTTED_DOMAIN}|${LOCAL_DOMAIN})`,
   'gu',
 )
-// Match Unicode decimal digits (\p{Nd}) to mirror Java's Pattern.UNICODE_CHARACTER_CLASS \d (including full-width IME digits).
+// Match Unicode decimal digits (\p{Nd}) to mirror Java's Pattern.UNICODE_CHARACTER_CLASS \d (including full-width IME
+// digits).
 const DIGIT = '\\p{Nd}'
 // Keep number groups on the same line, including spaces around a pasted dash.
 const SEP = /(?:[\p{Zs}\t]*\p{Pd}[\p{Zs}\t]*|[\p{Zs}\t]+|[.．])/u.source

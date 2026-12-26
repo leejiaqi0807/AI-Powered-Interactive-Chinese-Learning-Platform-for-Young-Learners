@@ -41,7 +41,6 @@
 .admin-table-wrap {
   margin-inline: calc(-1 * var(--space-3));
   padding-inline: var(--space-3);
-  max-width: none;
 }
 
 .admin-table th:first-child,

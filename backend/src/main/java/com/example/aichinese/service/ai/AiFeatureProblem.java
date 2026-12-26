@@ -28,7 +28,7 @@ public enum AiFeatureProblem {
     MISSING_CREDENTIALS("The saved pronunciation or live video settings are incomplete.");
 
     /** The technical reason written to the admin AI usage log; never shown to learners. */
-    public final String logMessage;
+    final String logMessage;
 
     AiFeatureProblem(String logMessage) {
         this.logMessage = logMessage;

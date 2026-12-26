@@ -6,13 +6,13 @@ import {
   javaStringLiterals,
   messageText,
   type ExtractedMessage,
-  type MessageParts,
   type NotificationText,
+  type TextParts,
 } from '@/test/backendMessageScanner'
 import { apiStatusError } from '@/test/helpers'
 
 import { resolveApiError } from './apiError'
-import { localizeNotificationMessage, placeholderNames } from './notificationMessages'
+import { localizeNotificationMessage, PLACEHOLDER } from './notificationMessages'
 import { LEARN_MESSAGES } from './serverMessageRows/learn'
 import { NOTIFICATION_MESSAGES } from './serverMessageRows/notifications'
 import {
@@ -189,12 +189,12 @@ describe('request messages and catalogue consistency (FRLANG02)', () => {
     expect(resolveApiError(apiStatusError(404, 'Practice check was not found.'))).toBe('找不到这次练习的评分记录。')
   })
 
-  it('translates the link rule that the backend builds with the word Audio or Image', () => {
+  it('translates the link rule that the backend builds with the word Audio or Picture', () => {
     expect(translations(`Audio ${LINK_RULE}`)).toEqual({
       ms: 'Pautan audio mestilah alamat web penuh yang bermula dengan http:// atau https://, tanpa nama pengguna atau kata laluan.',
       'zh-CN': '音频链接必须是以 http:// 或 https:// 开头的完整网址，且不能包含用户名或密码。',
     })
-    expect(localizeServerMessage(`  IMAGE   ${LINK_RULE} `, 'zh-CN')).toBe(
+    expect(localizeServerMessage(`  PICTURE   ${LINK_RULE} `, 'zh-CN')).toBe(
       '图片链接必须是以 http:// 或 https:// 开头的完整网址，且不能包含用户名或密码。',
     )
     // A word outside the fixed list is not guessed: the whole message stays in English.
@@ -207,7 +207,7 @@ describe('request messages and catalogue consistency (FRLANG02)', () => {
       expect(zh.trim(), en).not.toBe('')
       expect(ms, en).not.toBe(en)
       expect(zh, en).not.toBe(en)
-      expect(placeholderNames(en), `${en} belongs in notificationMessages`).toEqual([])
+      expect(en, `${en} belongs in notificationMessages`).not.toMatch(PLACEHOLDER)
     }
     const keys = MESSAGE_ROWS.map(([en]) => messageKey(en))
     expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([])
@@ -219,15 +219,14 @@ const PACKAGE_ROOT = 'com/example/aichinese/'
 
 /**
  * FriendlyErrorMessageResolver.resolve, read for one message: true when the user sees the message as sent. Any 5xx
- * answer is always replaced by the generic unavailable message; a 401 (apart from bad credentials), 403 or 429 answer
- * is replaced by a generic message unless the message carries one of the listed pass-through hints.
+ * answer is always replaced by the generic unavailable message; a 401, 403 or 429 answer is replaced by a generic
+ * message unless the message carries one of the listed pass-through hints.
  */
-function shownAsSent(status: number, message: string, passthroughHints: string[], badCredentialsHint: string): boolean {
+function shownAsSent(status: number, message: string, passthroughHints: string[]): boolean {
   if (status >= 500) return false
   const normalized = message.toLowerCase()
   if (passthroughHints.some((hint) => normalized.includes(hint))) return true
-  if (status === 401) return normalized.includes(badCredentialsHint)
-  return status !== 403 && status !== 429
+  return status !== 401 && status !== 403 && status !== 429
 }
 
 const isTemplate = (message: ExtractedMessage) => message.parts.some((p) => 'hole' in p)
@@ -237,20 +236,17 @@ function isUntranslated(message: string): boolean {
   return translated.ms === message || translated['zh-CN'] === message
 }
 
-// Only the backend contract checks below read the sibling backend repo. Keep Node globals out of the browser TS config.
+// Only the contract checks below read the backend's sources. Keep Node globals out of the browser TS config.
 const fs = await vi.importActual<{
-  existsSync(directory: URL): boolean
   realpathSync(directory: URL): string
   readdirSync(directory: string, options: { recursive: true; encoding: 'utf8' }): string[]
   readFileSync(file: string, encoding: 'utf8'): string
 }>('node:fs')
 // A direct new URL(..., import.meta.url) is rewritten by Vite as a browser asset.
 const testFileUrl = import.meta.url
-const backendJavaUrl = new URL('../../../backend/src/main/java/', testFileUrl)
-const hasBackendSources = fs.existsSync(backendJavaUrl)
 
 function readBackendFiles(): Array<{ path: string; source: string }> {
-  const javaRoot = fs.realpathSync(backendJavaUrl)
+  const javaRoot = fs.realpathSync(new URL('../../../backend/src/main/java/', testFileUrl))
   return fs
     .readdirSync(javaRoot, { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.java'))
@@ -260,7 +256,6 @@ function readBackendFiles(): Array<{ path: string; source: string }> {
 let scanned: {
   extractor: BackendMessageExtractor
   passthroughHints: string[]
-  badCredentialsHint: string
   extracted: ExtractedMessage[]
   shown: ExtractedMessage[]
 } | null = null
@@ -270,23 +265,20 @@ function scanBackend() {
   if (scanned) return scanned
   const extractor = new BackendMessageExtractor(readBackendFiles())
   const passthroughHints = extractor.stringList(RESOLVER, 'EXPLICIT_PASSTHROUGH_HINTS')
-  const badCredentialsHint = extractor.stringConstant(RESOLVER, 'BAD_CREDENTIALS_HINT') ?? ''
 
   const extracted = extractor.extract()
   const shown = extracted.filter((message) => {
     // An unrecognized expression has no text to translate. The source coverage assertion below rejects it.
     if (message.parts.length === 1 && message.parts[0] && 'hole' in message.parts[0]) return false
-    return shownAsSent(message.status, messageText(message.parts), passthroughHints, badCredentialsHint)
+    return shownAsSent(message.status, messageText(message.parts), passthroughHints)
   })
-  scanned = { extractor, passthroughHints, badCredentialsHint, extracted, shown }
+  scanned = { extractor, passthroughHints, extracted, shown }
   return scanned
 }
 
-describe.runIf(hasBackendSources)('every backend message a user can see is translated (FRLANG02)', () => {
-  it('reads the resolver pass-through and bad-credentials hints from backend sources', () => {
-    const result = scanBackend()
-    expect(result.passthroughHints.length, `${RESOLVER} pass-through hints`).toBeGreaterThan(0)
-    expect(result.badCredentialsHint).toBe('invalid email or password')
+describe('every backend message a user can see is translated (FRLANG02)', () => {
+  it('reads the resolver pass-through hints from backend sources', () => {
+    expect(scanBackend().passthroughHints, `${RESOLVER} pass-through hints`).toContain('invalid email or password')
   })
 
   it('keeps aiSafetyMessages.en.disclaimer aligned with PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT', () => {
@@ -303,7 +295,7 @@ describe.runIf(hasBackendSources)('every backend message a user can see is trans
     expect(untranslated).toEqual([])
   })
 
-  it('translates every message the backend builds from parts', () => {
+  it('finds no message built from parts but the link rule, whose translation is tested above', () => {
     const templates = scanBackend().shown.filter((m) => isTemplate(m) && !m.example)
     const built = [...new Set(templates.map((m) => messageText(m.parts)))]
     expect(built.sort()).toEqual([
@@ -373,10 +365,10 @@ function holeValues(hole: string): string[] {
   return [SAMPLE_VALUE]
 }
 
-function textSamples(parts: MessageParts): string[] {
+function textSamples(parts: TextParts): string[] {
   return parts.reduce<string[]>(
     (partial, part) => {
-      const options = 'lit' in part ? [part.lit] : holeValues('hole' in part ? part.hole : '')
+      const options = 'lit' in part ? [part.lit] : holeValues(part.hole)
       return partial.flatMap((prefix) => options.map((option) => prefix + option))
     },
     [''],
@@ -389,22 +381,22 @@ function notificationSamples(): Set<string> {
 }
 
 function rowSample(en: string): string {
-  return en.replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, SAMPLE_VALUE)
+  return en.replace(PLACEHOLDER, SAMPLE_VALUE)
 }
 
-const hasWords = (parts: MessageParts) => parts.some((p) => 'lit' in p && /[A-Za-z]/.test(p.lit))
+const hasWords = (parts: TextParts) => parts.some((p) => 'lit' in p && /[A-Za-z]/.test(p.lit))
 
-describe.runIf(hasBackendSources)('every notification title and message is translated (FRLANG02)', () => {
+describe('every notification title and message is translated (FRLANG02)', () => {
   it('finds the notifications of every place that writes them', () => {
     const { texts } = scanNotifications()
     expect(texts.filter((text) => text.field === 'title').length).toBeGreaterThan(5)
     expect(texts.filter((text) => text.field === 'message').length).toBeGreaterThan(8)
     expect([...new Set(texts.map((text) => text.file))].sort()).toEqual(
       [
-        'service/AiResponseReportService.java',
         'service/admin/AdminUserService.java',
+        'service/ai/AiResponseReportService.java',
         'service/learn/LearnerNotifications.java',
-        'service/support/SupportService.java',
+        'service/support/SupportNotices.java',
       ].map((path) => PACKAGE_ROOT + path),
     )
   })

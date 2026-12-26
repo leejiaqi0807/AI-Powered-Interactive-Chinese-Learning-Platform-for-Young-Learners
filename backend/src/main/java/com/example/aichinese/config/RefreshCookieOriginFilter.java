@@ -4,8 +4,6 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.Set;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.lang.NonNull;
@@ -20,6 +18,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Browser-origin guard for the cookie-authenticated refresh endpoint.
@@ -35,9 +34,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * <p>Registered inside {@link SecurityConfig} after {@code HeaderWriterFilter} and before {@code CorsFilter},
  * so 403 refusals carry full browser security headers and the API's JSON error body.</p>
  */
+@Slf4j
 public class RefreshCookieOriginFilter extends OncePerRequestFilter {
-
-    private static final Logger log = LoggerFactory.getLogger(RefreshCookieOriginFilter.class);
 
     /** The refresh endpoint, which is also the path of the refresh cookie. */
     public static final String REFRESH_PATH = "/api/v1/auth/refresh";

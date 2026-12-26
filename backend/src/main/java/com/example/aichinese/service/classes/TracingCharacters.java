@@ -12,7 +12,7 @@ import com.example.aichinese.util.TextUtils;
 /**
  * The characters of a class tracing activity ("Trace 你 and 好"). They are stored on one tracing exercise: the
  * characters in {@code target_character}, and the pinyin and meaning of each character joined with {@code |} in
- * {@code pinyin} and {@code meaning}, so a practice-library exercise with a single character reads the same way.
+ * {@code pinyin} and {@code meaning}. A Practice set keeps one pinyin and meaning for the whole row (PracticeCatalog).
  */
 public final class TracingCharacters {
 

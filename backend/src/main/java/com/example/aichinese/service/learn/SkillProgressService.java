@@ -86,13 +86,17 @@ public class SkillProgressService {
                 weakest = row;
             }
         }
-        if (!anyCompleted) {
-            // Start on the learner's own path if available, even for placements above Unit 1.
-            boolean hasLessons = completed.values().stream().anyMatch(counts -> counts.lessons() > 0);
-            PracticeType first = hasLessons || weakest == null ? null : completed.get(weakest.skill()).nextPractice();
-            return new SkillProgressResponse(rows, null, first);
+        if (weakest == null) {
+            // Nothing is published yet.
+            return new SkillProgressResponse(rows, null, null);
         }
-        return new SkillProgressResponse(rows, weakest.skill(), completed.get(weakest.skill()).nextPractice());
+        PracticeType nextPractice = completed.get(weakest.skill()).nextPractice();
+        if (anyCompleted) {
+            return new SkillProgressResponse(rows, weakest.skill(), nextPractice);
+        }
+        // Start on the learner's own path if available, even for placements above Unit 1.
+        boolean hasLessons = completed.values().stream().anyMatch(counts -> counts.lessons() > 0);
+        return new SkillProgressResponse(rows, null, hasLessons ? null : nextPractice);
     }
 
     private static String practiceItems(PracticeType type, Skill skill) {

@@ -38,7 +38,13 @@ import { useResponsibleAiGuidance } from '@/composables/useResponsibleAiGuidance
  * in place and scrolled in the drawer, so a signed-in learner never lands on the public site. The ×, Escape or the
  * scrim close it.
  */
-const props = withDefaults(defineProps<{ liveVideo?: boolean }>(), { liveVideo: undefined })
+const props = withDefaults(
+  defineProps<{
+    /** As in AiNotice: undefined, not false, when it is left out. */
+    liveVideo?: boolean
+  }>(),
+  { liveVideo: undefined },
+)
 const emit = defineEmits<{ close: [] }>()
 
 const baseId = useId()
@@ -58,7 +64,6 @@ const { title, sections } = useResponsibleAiGuidance(() => props.liveVideo)
 }
 
 .ai-guidance-title {
-  margin: 0;
   color: var(--text-primary);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-strong);
@@ -76,8 +81,6 @@ const { title, sections } = useResponsibleAiGuidance(() => props.liveVideo)
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  margin: 0;
-  font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
 }
 

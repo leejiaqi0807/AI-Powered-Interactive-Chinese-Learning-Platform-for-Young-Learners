@@ -1,14 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-import { byTestId, pressEscape, visibleElementRects } from '@/test/helpers'
-import { itemAt } from '@/test/itemAt'
+import { byTestId, pressEscape } from '@/test/helpers'
 
 import ConfirmDialog from './ConfirmDialog.vue'
-
-beforeEach(() => {
-  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(visibleElementRects())
-})
 
 describe('ConfirmDialog', () => {
   it('starts on Cancel and names the action on the confirm button', async () => {
@@ -23,11 +18,10 @@ describe('ConfirmDialog', () => {
     })
     await flushPromises()
 
-    const buttons = Array.from(byTestId('confirm-dialog').querySelectorAll<HTMLButtonElement>('.overlay-footer button'))
-    const cancel = itemAt(buttons, 0)
-    const confirm = itemAt(buttons, 1)
-    expect(cancel.textContent?.trim()).toBe('Cancel')
-    expect(confirm.textContent?.trim()).toBe('Archive')
+    const cancel = byTestId('confirm-dialog-cancel')
+    const confirm = byTestId('confirm-dialog-confirm')
+    expect(cancel.textContent.trim()).toBe('Cancel')
+    expect(confirm.textContent.trim()).toBe('Archive')
     expect(confirm.classList).toContain('btn-danger')
     expect(document.activeElement).toBe(cancel)
     expect(byTestId('confirm-dialog').getAttribute('role')).toBe('alertdialog')
@@ -63,9 +57,9 @@ describe('ConfirmDialog', () => {
     const keepGoing = byTestId('confirm-dialog-cancel')
     expect(left).toBe(keepGoing)
     expect(right).toBe(leave)
-    expect(keepGoing.textContent?.trim()).toBe('Keep going')
+    expect(keepGoing.textContent.trim()).toBe('Keep going')
     expect(keepGoing.classList).toContain('btn-secondary')
-    expect(leave.textContent?.trim()).toBe('Leave')
+    expect(leave.textContent.trim()).toBe('Leave')
     expect(leave.classList).toContain('btn-primary')
     // Enter on the focused button stays; only the button the title names leaves.
     expect(document.activeElement).toBe(keepGoing)

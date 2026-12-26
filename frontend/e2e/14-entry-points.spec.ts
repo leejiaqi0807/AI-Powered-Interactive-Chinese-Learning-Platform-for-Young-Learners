@@ -1,8 +1,9 @@
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
 import {
   CONFLICT,
   CONNECTION_RESET,
   expect,
+  newStudent,
   registerStudent,
   resultOf,
   signIn,
@@ -15,15 +16,14 @@ test('joining from the public catalogue preserves the chosen class and the regis
   page,
   context,
 }) => {
-  const name = 'Catalogue Learner'
-  const email = 'catalogue.learner@example.test'
+  const learner = newStudent('Catalogue Learner', 'catalogue')
   await page.goto('/classes/1')
   // While the class loads, the page has another heading.
   await expect(page.getByTestId('pub-class-register')).toBeVisible()
   const title = await page.locator('h1').innerText()
   await page.getByTestId('pub-class-register').click()
-  await page.getByLabel(/^Full name/).fill(name)
-  await page.getByLabel(/^Email address/).fill(email)
+  await page.getByLabel(/^Full name/).fill(learner.name)
+  await page.getByLabel(/^Email address/).fill(learner.email)
   for (const path of ['/terms', '/privacy']) {
     const next = context.waitForEvent('page')
     await page.locator('a[target="_blank"][href="' + path + '"]').click()
@@ -33,11 +33,11 @@ test('joining from the public catalogue preserves the chosen class and the regis
     await expect(tab).toHaveURL('/help#contact')
     await expect(tab.locator('#contact')).toBeInViewport()
     await tab.close()
-    await expect(page.getByLabel(/^Full name/)).toHaveValue(name)
-    await expect(page.getByLabel(/^Email address/)).toHaveValue(email)
+    await expect(page.getByLabel(/^Full name/)).toHaveValue(learner.name)
+    await expect(page.getByLabel(/^Email address/)).toHaveValue(learner.email)
   }
-  await page.getByLabel(/^Password/).fill(NEW_STUDENT_PASSWORD)
-  await page.getByLabel(/^Confirm password/).fill(NEW_STUDENT_PASSWORD)
+  await page.getByLabel(/^Password/).fill(learner.password)
+  await page.getByLabel(/^Confirm password/).fill(learner.password)
   await page.getByTestId('register-consent').check()
   await page.getByTestId('register-submit').click()
   await expect(page).toHaveURL('/student/classes/1')
@@ -62,7 +62,7 @@ test('joining from the public catalogue preserves the chosen class and the regis
   await expect(page.getByText('Card 1 of 5')).toBeVisible()
   await page.getByRole('button', { name: 'Leave the activity' }).click()
   await expect(page.getByTestId('lesson-next')).toBeVisible()
-  await signOut(page, { name, email, password: NEW_STUDENT_PASSWORD })
+  await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, '/classes/1')
   await page.locator('.pub-class-actions a').click()
   await expect(page).toHaveURL('/admin/content/classes/1')
@@ -75,7 +75,6 @@ test('a lost join response from a locked lesson recovers the membership without 
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET, CONFLICT)
   await registerStudent(page, 'Direct Lesson Learner', 'locked-lesson')
-  await expect(page).toHaveURL('/student/setup')
   const lesson = '/student/classes/1/lessons/1'
   await page.goto(lesson)
   await page.getByTestId('system-class').click()

@@ -3,31 +3,86 @@ import { describe, expect, it } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
 import { learningPlan } from '@/test/planFixtures'
+import type { LearningPlan } from '@/types/plan'
 
 import PlanReportLink from './PlanReportLink.vue'
 
-describe('PlanReportLink', () => {
-  it('names the plan it reports, stays reported across class picks and locale switches, and starts over once rebuilt', async () => {
-    const plan = learningPlan()
-    const wrapper = mount(PlanReportLink, {
-      props: { plan },
-      global: {
-        stubs: {
-          IconGlyph: true,
-          AiReportDialog: {
-            name: 'AiReportDialog',
-            props: ['payload'],
-            template: '<button data-testid="fake-send" @click="$emit(\'sent\')" />',
-          },
+async function openReport(plan: LearningPlan) {
+  const wrapper = mount(PlanReportLink, {
+    props: { plan },
+    global: {
+      stubs: {
+        IconGlyph: true,
+        AiReportDialog: {
+          name: 'AiReportDialog',
+          props: ['payload'],
+          template: '<button data-testid="fake-send" @click="$emit(\'sent\')" />',
         },
       },
-    })
+    },
+  })
+  await wrapper.get('[data-testid="plan-report"]').trigger('click')
+  return { wrapper, payload: wrapper.getComponent({ name: 'AiReportDialog' }).props('payload') }
+}
 
-    await wrapper.get('[data-testid="plan-report"]').trigger('click')
-    expect(wrapper.getComponent({ name: 'AiReportDialog' }).props('payload')).toMatchObject({
+describe('PlanReportLink', () => {
+  it('attaches the learner’s goal and every text SparkBot wrote, a line each', async () => {
+    const plan = learningPlan()
+    const { payload } = await openReport(plan)
+    expect(payload).toEqual({
       featureKey: 'LEARNING_PLAN',
       learningPlanId: plan.id,
+      promptSnapshot: [
+        'Main reason: Travel',
+        'What you want to do: Order food, Ask for directions, Have short chats',
+        'I am going to Shanghai with friends.',
+        'Target date: 2026-07-18',
+        'Time I can give each day: 1–2 hours',
+        'Focus (up to 2, or none for a balanced plan): Listening, Speaking',
+      ].join('\n'),
+      aiResponseSnapshot: [
+        'Travel to Shanghai',
+        'You want enough Mandarin for your trip: order food and ask for directions.',
+        'Listening',
+        'Food words',
+        'Say hello: You know the greetings already, so finish numbers and polite phrases.',
+        'Mandarin for Campus Life: You already have this class.',
+        'Travel Mandarin: Practice for short chats on a trip.',
+        'Order food and drinks',
+        'Ask for directions',
+      ].join('\n'),
     })
+  })
+
+  it('leaves out what the learner did not choose and what SparkBot did not write', async () => {
+    const plan = learningPlan()
+    const { payload } = await openReport({
+      ...plan,
+      goal: {
+        ...plan.goal,
+        reason: 'OTHER',
+        reasonText: ' My grandmother ',
+        title: null,
+        summary: ' ',
+        goals: [],
+        ownWords: null,
+        deadline: null,
+        focus: [],
+        workOn: [],
+      },
+      steps: plan.steps.map((step) => ({ ...step, reason: null })),
+      outcomes: [],
+    })
+    expect(payload).toMatchObject({
+      promptSnapshot:
+        'Main reason: Something else\nMy grandmother\nTarget date: No date\nTime I can give each day: 1–2 hours',
+      aiResponseSnapshot: 'Something else',
+    })
+  })
+
+  it('stays reported across class picks and locale switches, and starts over once rebuilt', async () => {
+    const plan = learningPlan()
+    const { wrapper } = await openReport(plan)
     await wrapper.get('[data-testid="fake-send"]').trigger('click')
     expect(wrapper.find('[data-testid="plan-reported"]').exists()).toBe(true)
 

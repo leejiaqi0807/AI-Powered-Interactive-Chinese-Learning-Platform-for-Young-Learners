@@ -46,8 +46,6 @@ function entry(overrides: Partial<AuditEntry> = {}): AuditEntry {
 
 describe('AdminAuditLogPage', () => {
   beforeEach(() => {
-    Object.values(overview).forEach((fn) => fn.mockReset())
-    getUser.mockReset()
     overview.auditLog.mockResolvedValue(
       pageOf(
         [
@@ -285,7 +283,6 @@ describe('AdminAuditLogPage', () => {
     expect(overview.auditLog).toHaveBeenLastCalledWith({ page: 0, size: 10 })
     expect(router.currentRoute.value.query).toEqual({})
     expect(document.activeElement).toBe(wrapper.get('[data-testid="admin-audit-search"]').element)
-    wrapper.unmount()
   })
 
   it.each([
@@ -420,7 +417,7 @@ describe('AdminAuditLogPage', () => {
 
     await wrapper.get('[data-testid="admin-audit-from"]').setValue('0999-01-01')
     await flushPromises()
-    expect(wrapper.get('#admin-audit-range-error').text()).toBeTruthy()
+    expect(wrapper.get('#admin-audit-range-error').text()).toBe('Date filter is out of the supported range.')
     expect(overview.auditLog).not.toHaveBeenCalled()
 
     await wrapper.get('[data-testid="admin-audit-from"]').setValue('')
@@ -509,6 +506,7 @@ describe('AdminAuditLogPage', () => {
     })
     overview.auditEntry.mockResolvedValue(recorded)
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?entry=78')
+    // Found anew each time: the Teleport stub builds the drawer again whenever it renders.
     const drawer = { get: (selector: string) => wrapper.get(`[data-testid="admin-audit-drawer"] ${selector}`) }
     expect(drawer.get('.admin-audit-what').text()).toBe(`Nur Admin: ${recorded.description}`)
     // The stored feature key is named as on the Providers page.
@@ -526,7 +524,7 @@ describe('AdminAuditLogPage', () => {
 
     // The row is opened before the filter's own navigation has finished.
     await wrapper.get('[data-testid="admin-audit-action"]').setValue('ADMIN_USER_DEACTIVATE')
-    await wrapper.findAll('[data-testid="admin-audit-row"]')[0]!.trigger('click')
+    await wrapper.get('[data-testid="admin-audit-row"]').trigger('click')
     await flushPromises()
 
     expect(router.currentRoute.value.query).toEqual({ action: 'ADMIN_USER_DEACTIVATE', entry: '5' })
@@ -628,7 +626,7 @@ describe('AdminAuditLogPage', () => {
     const { wrapper } = await mountAtRoute(AdminAuditLogPage, '/admin/audit-log?entry=77')
     await wrapper.get('[data-testid="admin-audit-drawer"] .overlay-header button').trigger('click')
     await flushPromises()
-    await wrapper.findAll('[data-testid="admin-audit-row"]')[0]!.trigger('click')
+    await wrapper.get('[data-testid="admin-audit-row"]').trigger('click')
     await flushPromises()
     linked.reject(new Error('Closed entry failed'))
     await flushPromises()

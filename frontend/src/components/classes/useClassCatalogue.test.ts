@@ -2,7 +2,8 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { publicClassesApi } from '@/api/classes'
-import { deferred, pageOf, withSetup } from '@/test/helpers'
+import { classCard, deferred, pageOf, withSetup } from '@/test/helpers'
+import type { PageResponse } from '@/types/api'
 import type { CatalogueQuery, ClassCard } from '@/types/classes'
 
 import { useClassCatalogue } from './useClassCatalogue'
@@ -10,14 +11,7 @@ import { useClassCatalogue } from './useClassCatalogue'
 vi.mock('@/api/classes', () => ({ publicClassesApi: { topics: vi.fn() } }))
 
 function card(id: number, topicName = 'Daily life'): ClassCard {
-  return {
-    id,
-    title: `Class ${id}`,
-    description: null,
-    topicName,
-    bestAfterUnit: null,
-    lessonCount: 1,
-  }
+  return classCard(id, `Class ${id}`, topicName)
 }
 
 beforeEach(() => {
@@ -53,8 +47,8 @@ describe('useClassCatalogue', () => {
   it('uses one request for an empty or small catalogue', async () => {
     const loader = vi
       .fn<typeof publicClassesApi.search>()
-      .mockResolvedValueOnce(pageOf([], 0, 0, 100))
-      .mockResolvedValueOnce(pageOf([card(1)], 0, 1, 100))
+      .mockResolvedValueOnce(pageOf([]))
+      .mockResolvedValueOnce(pageOf([card(1)]))
     const { result } = withSetup(() => useClassCatalogue(loader))
     await flushPromises()
     expect(loader).toHaveBeenCalledTimes(1)
@@ -66,7 +60,7 @@ describe('useClassCatalogue', () => {
   })
 
   it('limits requests and stops fetching pages once the catalogue closes', async () => {
-    const nextPage = deferred<ReturnType<typeof pageOf<ClassCard>>>()
+    const nextPage = deferred<PageResponse<ClassCard>>()
     const loader = vi.fn(async ({ page }: CatalogueQuery) =>
       page ? nextPage.promise : pageOf([card(1)], 0, 1200, 100),
     )
@@ -80,7 +74,7 @@ describe('useClassCatalogue', () => {
   })
 
   it('keeps server order across batches even when later requests finish first', async () => {
-    const delayed = deferred<ReturnType<typeof pageOf<ClassCard>>>()
+    const delayed = deferred<PageResponse<ClassCard>>()
     const loader = vi.fn(async ({ page }: CatalogueQuery) =>
       page === 1 ? delayed.promise : pageOf([card(page + 1)], page, 600, 100),
     )
@@ -94,7 +88,7 @@ describe('useClassCatalogue', () => {
 
   it('keeps filtering available while a shared topic request is pending across a catalogue retry', async () => {
     const order = deferred<{ id: number; name: string }[]>()
-    vi.mocked(publicClassesApi.topics).mockClear().mockReturnValueOnce(order.promise)
+    vi.mocked(publicClassesApi.topics).mockReturnValueOnce(order.promise)
     const loader = vi
       .fn<typeof publicClassesApi.search>()
       .mockRejectedValueOnce(new Error())

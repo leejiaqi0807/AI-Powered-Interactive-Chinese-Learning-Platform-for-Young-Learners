@@ -17,7 +17,6 @@ export const practiceAnswerMessages = {
     itWas: 'It was',
     topOfRevisionList: 'It goes to the top of your Revision list.',
     onRevisionList: 'It’s on your Revision list.',
-    audioNotCounted: 'The audio didn’t play, so it isn’t counted.',
     onceMore: 'Once more, to make sure',
 
     hintsLeftInSet: '1 hint left in this set | {count} hints left in this set',
@@ -64,7 +63,6 @@ export const practiceAnswerMessages = {
     itWas: 'Jawapannya',
     topOfRevisionList: 'Ia diletakkan di atas senarai ulang kaji anda.',
     onRevisionList: 'Ia ada dalam senarai ulang kaji anda.',
-    audioNotCounted: 'Audio tidak dimainkan, jadi ia tidak dikira.',
     onceMore: 'Sekali lagi, untuk memastikan',
 
     hintsLeftInSet: '{count} petunjuk lagi dalam set ini',
@@ -111,7 +109,6 @@ export const practiceAnswerMessages = {
     itWas: '正确答案是',
     topOfRevisionList: '它会排在复习列表最前面。',
     onRevisionList: '它已加入复习列表。',
-    audioNotCounted: '音频没有播放，所以这题不计入。',
     onceMore: '再来一次，确认一下',
 
     hintsLeftInSet: '这组还剩 {count} 次提示',

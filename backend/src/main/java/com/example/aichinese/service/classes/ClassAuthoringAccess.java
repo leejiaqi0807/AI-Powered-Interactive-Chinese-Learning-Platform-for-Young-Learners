@@ -35,7 +35,7 @@ import lombok.RequiredArgsConstructor;
 public class ClassAuthoringAccess {
 
     public static final String TARGET_CLASS = "CoursePackage";
-    static final String CLASS_ARCHIVED = "Restore the class before you edit it.";
+    private static final String CLASS_ARCHIVED = "Restore the class before you edit it.";
     private static final String UNIT_NOT_FOUND = "Unit was not found.";
 
     private final CoursePackageRepository coursePackageRepository;
@@ -53,12 +53,15 @@ public class ClassAuthoringAccess {
     }
 
     static void requireUnchanged(BaseEntity entity, Instant expectedUpdatedAt) {
-        if (expectedUpdatedAt != null && !entity.matchesUpdateTime(expectedUpdatedAt)) {
+        if (!entity.isUnchangedSince(expectedUpdatedAt)) {
             throw new ResponseStatusException(CONFLICT, "This content has changed. Reload the page to review the latest version.");
         }
     }
 
-    /** Child edits also invalidate an older Publish, Discard or Delete confirmation. Return the flushed timestamps. */
+    /**
+     * Child edits also invalidate an older Publish, Discard or Delete confirmation. Flushed here, so the answer returns
+     * the stored timestamps.
+     */
     void recordLessonChange(CoursePackage coursePackage, Lesson lesson) {
         lesson.touch();
         coursePackage.touch();

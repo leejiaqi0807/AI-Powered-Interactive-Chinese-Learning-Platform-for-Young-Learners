@@ -92,7 +92,7 @@ export function shownAiNotice(serverText: string | null | undefined, translate: 
 
 type AiSafetyKey = `aiSafety.${keyof typeof aiSafetyMessages.en}`
 
-const AI_REPORT_REASON_KEYS = {
+export const AI_REPORT_REASON_KEYS = {
   INCORRECT_CONTENT: 'aiSafety.reasonIncorrect',
   UNCLEAR_EXPLANATION: 'aiSafety.reasonUnclear',
   INAPPROPRIATE_CONTENT: 'aiSafety.reasonInappropriate',
@@ -100,10 +100,6 @@ const AI_REPORT_REASON_KEYS = {
   DOES_NOT_MATCH_INPUT: 'aiSafety.reasonMismatch',
   OTHER: 'aiSafety.reasonOther',
 } as const satisfies Record<AiResponseReportReason, AiSafetyKey>
-
-export function reportReasonKey(reason: AiResponseReportReason) {
-  return AI_REPORT_REASON_KEYS[reason] ?? AI_REPORT_REASON_KEYS.OTHER
-}
 
 export const AI_REPORT_STATUS_KEYS = {
   PENDING_REVIEW: 'aiSafety.reportOpen',

@@ -123,26 +123,21 @@ public final class ConcurrentTransactions {
         }, action);
     }
 
-    /** Observe every matching return on this thread. Install the proxy interceptor only once, before competing calls. */
+    /**
+     * Observe every matching return on this thread, one hook per bean at a time. Install the proxy interceptor only
+     * once, before competing calls.
+     */
     public static void withAfterMethod(Object bean, String method, Consumer<Object[]> hook, Runnable action) {
         var callbacks = getOrInstallInterceptor((Advised) bean).callbacks;
-        var previous = callbacks.get();
         callbacks.set(invocation -> {
             if (method.equals(invocation.getMethod().getName())) {
                 hook.accept(invocation.getArguments());
-            }
-            if (previous != null) {
-                previous.accept(invocation);
             }
         });
         try {
             action.run();
         } finally {
-            if (previous == null) {
-                callbacks.remove();
-            } else {
-                callbacks.set(previous);
-            }
+            callbacks.remove();
         }
     }
 

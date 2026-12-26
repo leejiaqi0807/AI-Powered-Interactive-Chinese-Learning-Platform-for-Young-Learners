@@ -11,7 +11,7 @@
     />
 
     <ResourcePanel
-      v-if="!reportsResource.data.value && (reportsResource.loading.value || reportsResource.error.value)"
+      v-if="!reportsResource.data.value"
       heading-tag="h2"
       spacious
       :resource="reportsResource"
@@ -46,11 +46,11 @@
                 @click="select(report.id, { userInitiated: true })"
               >
                 <span class="admin-select-row">
-                  <strong class="admin-select-title">{{ t(reportReasonKey(report.reasonCategory)) }}</strong>
+                  <strong class="admin-select-title">{{ t(AI_REPORT_REASON_KEYS[report.reasonCategory]) }}</strong>
                   <StatusPill :label="t(AI_REPORT_STATUS_KEYS[report.status])" :tone="adminReportTone(report.status)" />
                 </span>
                 <span class="admin-meta"
-                  >{{ aiFeatureLabel(report.featureKey, t) }} · {{ accountName(t, report.studentName) }}</span
+                  >{{ aiFeatureLabel(t, report.featureKey) }} · {{ accountName(t, report.studentName) }}</span
                 >
                 <span class="admin-meta">{{ formatDateTime(report.createdAt) }}</span>
               </button>
@@ -86,7 +86,7 @@
           <header class="admin-detail-head">
             <div class="admin-detail-heading">
               <h2 :id="`${baseId}-detail`" class="admin-detail-title">
-                {{ t(reportReasonKey(selected.reasonCategory)) }}
+                {{ t(AI_REPORT_REASON_KEYS[selected.reasonCategory]) }}
               </h2>
               <p class="admin-meta">
                 #{{ selected.id }} · {{ t('adminAi.reportedAt', { time: formatDateTime(selected.createdAt) }) }}
@@ -106,7 +106,7 @@
             <dd v-if="selected.studentDeleted">{{ t('common.deletedAccount') }}</dd>
             <dd v-else>{{ selected.studentName }} · {{ selected.studentEmail }}</dd>
             <dt>{{ t('adminAi.feature') }}</dt>
-            <dd>{{ aiFeatureLabel(selected.featureKey, t) }}</dd>
+            <dd>{{ aiFeatureLabel(t, selected.featureKey) }}</dd>
           </dl>
 
           <section class="admin-ai-exchange" :aria-label="t('adminAi.exchangeLabel')">
@@ -219,6 +219,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { adminAiApi } from '@/api/ai'
 import { adminReportTone, aiFeatureLabel } from '@/components/admin/adminDisplay'
 import AdminAiTabs from '@/components/admin/AdminAiTabs.vue'
+import { focusRecordPanel } from '@/components/admin/useSelectedRecord'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
@@ -227,16 +228,16 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
-import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { usePageFilters, useRecordById, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { adminAiMessages } from '@/plugins/adminAiMessages'
-import { AI_REPORT_STATUS_KEYS, reportReasonKey } from '@/plugins/aiSafetyMessages'
+import { AI_REPORT_REASON_KEYS, AI_REPORT_STATUS_KEYS } from '@/plugins/aiSafetyMessages'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import type { AdminAiResponseReportResponse } from '@/types/ai'
 import type { AiFeatureKey } from '@/types/api'
@@ -282,7 +283,6 @@ const { toast, showToast } = useToast()
 const page = ref(pageFromQuery(route.query.page))
 const reportsResource = useResource(() => adminAiApi.reports({ page: page.value, size: PAGE_SIZE }))
 const { items, displayedPage, totalPages, goToPage } = useServerPage(reportsResource, page, {
-  stepBackFromEmpty: true,
   onPageChange: () => syncQuery({ query: { ...route.query, page: pageQuery(page.value) } }),
 })
 // The queue has no filter. Its page follows the address: "Reports" in the menu opens the first one again.
@@ -425,13 +425,7 @@ function select(id: number | null, { writeQuery = true, keepError = false, userI
 }
 
 function focusDetail(): void {
-  void nextTick(() => {
-    const panel = detailPanel.value
-    if (!panel) return
-    const { top } = panel.getBoundingClientRect()
-    if (top < 0 || top >= window.innerHeight) panel.scrollIntoView?.({ block: 'start' })
-    panel.focus({ preventScroll: true })
-  })
+  void nextTick(() => focusRecordPanel(detailPanel.value))
 }
 
 function goToReportPage(next: number): void {
@@ -506,8 +500,8 @@ async function decide(decision: Decision): Promise<void> {
   const report = selected.value
   if (report?.status !== 'PENDING_REVIEW' || deciding.has(report.id)) return
   const { session, isStale } = captureSession()
-  const hadFocus = Boolean(detailPanel.value?.contains(document.activeElement))
-  const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const active = document.activeElement
+  const trigger = active instanceof HTMLElement && detailPanel.value?.contains(active) ? active : null
   decisionFailure.value = null
   if (!validateNote()) {
     noteField.value?.focus()
@@ -532,10 +526,10 @@ async function decide(decision: Decision): Promise<void> {
     if (!isStale() && wasOffPage && !result.report && offPageId.value === report.id) await detail.reload()
   } finally {
     deciding.delete(report.id)
-    if (hadFocus && !isStale() && selectedId.value !== null && !isDecidingSelected.value) {
+    if (trigger) {
       const sameReport = selectedId.value === report.id
       void restoreFocusIfDropped(
-        () => (sameReport && trigger?.isConnected && !trigger.hasAttribute('disabled') ? trigger : detailPanel.value),
+        () => [sameReport ? trigger : null, detailPanel.value],
         () => !isStale() && selectedId.value !== null && !isDecidingSelected.value,
       )
     }

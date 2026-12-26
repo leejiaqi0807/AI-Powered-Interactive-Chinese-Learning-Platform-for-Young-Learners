@@ -34,7 +34,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     /** Omits {@code clearAutomatically} because callers keep mutating the managed {@code User} afterward. */
     @Modifying(flushAutomatically = true)
     @Query(REVOKE_ACTIVE_FOR_USER)
-    int revokeActiveTokensForUser(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+    void revokeActiveTokensForUser(@Param("userId") Long userId, @Param("now") LocalDateTime now);
 
     /**
      * The user's tokens of one sign-in's rotation chain: that browser signs out, or the whole sign-in is revoked.
@@ -78,6 +78,6 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
 
     /** Omits {@code clearAutomatically} because account deletion continues mutating the managed {@code User}. */
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM RefreshToken t WHERE t.user.id = :userId")
-    int deleteByUserId(@Param("userId") Long userId);
+    @Query("delete from RefreshToken t where t.user.id = :userId")
+    void deleteByUserId(@Param("userId") Long userId);
 }

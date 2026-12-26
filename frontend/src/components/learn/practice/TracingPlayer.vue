@@ -5,11 +5,7 @@
         <p class="practice-trace-tiles" lang="zh-CN">
           <span v-for="(glyph, position) in glyphs" :key="position" class="hanzi-tile">{{ glyph }}</span>
         </p>
-        <p class="practice-trace-word">
-          <span v-if="item.pinyin">{{ item.pinyin }}</span>
-          <template v-if="item.pinyin && item.meaning"> · </template>
-          <span v-if="item.meaning">{{ item.meaning }}</span>
-        </p>
+        <p class="practice-trace-word">{{ caption }}</p>
         <p class="practice-counter" aria-live="polite" data-testid="stroke-count">
           {{
             byCharacter
@@ -110,6 +106,8 @@ const run = usePracticeRun(props.set, t)
 const item = props.set.items[0]!
 const glyphs = tracingGlyphs(item.hanzi!)
 const characters = glyphs.join('')
+/** "xué · to learn": under the characters, and again on the done card. */
+const caption = [item.pinyin, item.meaning].filter(Boolean).join(' · ')
 const required = props.set.strokeCount!
 const strokes = shallowRef<StrokePoint[][]>([])
 defineExpose(run.navigation(() => strokes.value.length > 0))
@@ -176,8 +174,6 @@ const showModel = computed(() => props.set.stage !== 'INDEPENDENT' || hint.used.
 async function finish(): Promise<void> {
   if (!ready.value || run.locked.value) return
   const result = await run.complete([], strokes.value.length)
-  if (!result) return
-  const recap = [item.pinyin, item.meaning].filter(Boolean).join(' · ')
-  emit('finished', { result, recap })
+  if (result) emit('finished', { result, recap: caption })
 }
 </script>

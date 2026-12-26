@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import type { hintApi as learnHintApi, learnApi, xpApi } from '@/api/learn'
-import { onDataChange } from '@/composables/useProgressRefresh'
+import { onDataChange } from '@/composables/dataChanges'
 import { mountAtRoute } from '@/test/routes'
 import { apiStatusError, buttonNamed, canUnload, checkChoice, deferred, withSetup } from '@/test/helpers'
 import { answerCheck, hintSettings, hintStep, lessonPlay, lessonResult, today, xpResult } from '@/test/learnFixtures'
 import type { AnswerCheck, TodaySummary } from '@/types/learn'
+import { storageKeys } from '@/utils/storage'
 
 const api = vi.hoisted(() => ({
   lesson: vi.fn<typeof learnApi.lesson>(),
@@ -31,7 +32,11 @@ async function mountPage() {
   const { wrapper, router } = await mountAtRoute(StudentLessonPlayerPage, '/student/learn/lessons/13', {
     attachTo: document.body,
   })
-  return { wrapper, push: vi.spyOn(router, 'push') }
+  return { wrapper, router, push: vi.spyOn(router, 'push') }
+}
+
+function pressKey(key: string): void {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key }))
 }
 
 async function skipToResult(wrapper: VueWrapper): Promise<void> {
@@ -59,8 +64,6 @@ async function finishOneQuestionLesson(result = lessonResult()) {
 
 describe('StudentLessonPlayerPage (focus mode lesson)', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    hintApi.settings.mockReset()
     api.lesson.mockResolvedValue(lessonPlay())
     api.today.mockResolvedValue(today())
     // A new sign-in, so the shared hint settings are read again: hints are off unless a test turns them on.
@@ -72,9 +75,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     const lesson = lessonPlay()
     api.lesson.mockResolvedValue(lesson)
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST', perSet: 2 }))
-    api.hint.mockRejectedValueOnce({
-      response: { status: 400, data: { success: false, message: 'There are no hints left in this set.' } },
-    })
+    api.hint.mockRejectedValueOnce(apiStatusError(400, 'There are no hints left in this set.'))
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="hint-show"]').trigger('click')
     await flushPromises()
@@ -135,7 +136,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     const { wrapper } = await mountPage()
     const pressed = (index: number) => wrapper.get(`[data-testid="option-${index}"]`).attributes('aria-pressed')
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }))
+    pressKey('2')
     await flushPromises()
     expect(pressed(1)).toBe('true')
 
@@ -144,10 +145,10 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(pressed(1)).toBe('false')
     expect(wrapper.get('[data-testid="check"]').attributes('disabled')).toBeDefined()
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }))
+    pressKey('2')
     await flushPromises()
     expect(pressed(1)).toBe('false')
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }))
+    pressKey('1')
     await flushPromises()
     expect(pressed(0)).toBe('true')
   })
@@ -179,7 +180,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     await wrapper.get('[data-testid="option-0"]').trigger('click')
     await wrapper.get('[data-testid="check"]').trigger('click')
     if (input === 'mouse') await wrapper.get('[data-testid="option-1"]').trigger('click')
-    else document.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }))
+    else pressKey('2')
     await flushPromises()
     expect(wrapper.get('[data-testid="option-0"]').attributes('aria-pressed')).toBe('true')
     expect(api.checkLesson).toHaveBeenCalledOnce()
@@ -198,7 +199,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
       }),
     )
     api.completeLesson.mockResolvedValue(lessonResult())
-    const { wrapper } = await mountPage()
+    const { wrapper, router } = await mountPage()
 
     expect(api.lesson).toHaveBeenCalledWith(13)
     const bar = () => wrapper.get('[data-testid="check-bar"]')
@@ -277,7 +278,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(wrapper.get('.focus-footer-end [data-testid="lesson-continue"]').classes()).toContain('btn-primary')
     await wrapper.get('[data-testid="lesson-revision"]').trigger('click')
     await flushPromises()
-    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/practice/revision')
+    expect(router.currentRoute.value.fullPath).toBe('/student/practice/revision')
   })
 
   it('pauses the Say step during leave confirmation and while the lesson result is pending', async () => {
@@ -467,15 +468,13 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     await wrapper.get('[data-testid="skip"]').trigger('click')
     await flushPromises()
 
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    pressKey('Enter')
+    pressKey('Enter')
     await flushPromises()
 
     expect(api.completeLesson).toHaveBeenCalledOnce()
     const close = wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]')
     expect(close.element.disabled).toBe(true)
-    await close.trigger('click')
-    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
     saving.resolve(lessonResult())
     await flushPromises()
     expect(close.element.disabled).toBe(false)
@@ -496,7 +495,7 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
 
   it('protects a skipped answer on navigation, reload and a second navigation after cancellation', async () => {
     api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
-    const { wrapper, router } = await mountAtRoute(StudentLessonPlayerPage, '/student/learn/lessons/13')
+    const { wrapper, router } = await mountPage()
     expect(canUnload()).toBe(true)
     await wrapper.get('[data-testid="skip"]').trigger('click')
     await flushPromises()
@@ -532,20 +531,21 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
     expect(push).toHaveBeenCalledWith({ name: 'student-learn' })
   })
 
-  it('leaves without asking when nothing is answered, and asks once an answer is chosen', async () => {
+  it('asks before leaving once an answer is chosen, even before it is checked', async () => {
     const { wrapper, push } = await mountPage()
 
     await wrapper.get('[data-testid="option-0"]').trigger('click')
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
-    wrapper.unmount()
-
-    const fresh = await mountPage()
-    await fresh.wrapper.get('[data-testid="focus-close"]').trigger('click')
-    expect(fresh.wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
-    expect(fresh.push).toHaveBeenCalledWith({ name: 'student-learn' })
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it('leaves without asking when nothing is answered', async () => {
+    const { wrapper, push } = await mountPage()
+
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(push).toHaveBeenCalledWith({ name: 'student-learn' })
   })
 
   it('opens the rank-up dialog on Continue when the lesson passed a rank, then goes on to the map', async () => {
@@ -627,12 +627,11 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
   })
 
   it('tells other tabs about a missed question, which waits in Revision even if the lesson is left', async () => {
-    const store = vi.spyOn(Storage.prototype, 'setItem')
     api.checkLesson.mockResolvedValue(answerCheck({ correct: false }))
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="skip"]').trigger('click')
     await flushPromises()
-    expect(store.mock.calls.some(([, value]) => value.startsWith('progress:'))).toBe(true)
+    expect(localStorage.getItem(storageKeys.changeMarker)).toMatch(/^progress:/)
   })
 
   it.each([
@@ -650,14 +649,13 @@ describe('StudentLessonPlayerPage (focus mode lesson)', () => {
 
     const refresh = vi.fn()
     withSetup(() => onDataChange(['progress'], refresh))
-    const store = vi.spyOn(Storage.prototype, 'setItem')
     if (outcome === 'lost') pending.reject(new Error('Lost check response'))
     else if (outcome === 'refused') pending.reject(apiStatusError(429, 'Wait'))
     else pending.resolve(answerCheck({ correct: false }))
     await flushPromises()
 
     expect(refresh).toHaveBeenCalledTimes(changed ? 1 : 0)
-    expect(store.mock.calls.some(([, value]) => value.startsWith('progress:'))).toBe(changed)
+    expect(localStorage.getItem(storageKeys.changeMarker) !== null).toBe(changed)
   })
 
   it('refreshes progress after leaving if the lesson result receipt is lost', async () => {

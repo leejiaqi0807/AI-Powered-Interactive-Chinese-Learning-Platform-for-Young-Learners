@@ -29,14 +29,13 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
     @NonNull
     Optional<AiResponseReport> findById(@NonNull Long id);
 
-    @Query(value = """
+    @Query("""
             select new com.example.aichinese.dto.admin.AdminDashboardResponse$AiReportItem(
                     report.id, report.reasonCategory, report.studentUser.displayName, report.createdAt)
-            from AiResponseReport report where report.status = :status
+            from AiResponseReport report where report.status = PENDING_REVIEW
             order by report.createdAt desc, report.id desc
-            """, countQuery = "select count(report) from AiResponseReport report where report.status = :status")
-    Page<AdminDashboardResponse.AiReportItem> findDashboardItems(@Param("status") AiResponseReportStatus status,
-            Pageable pageable);
+            """)
+    Page<AdminDashboardResponse.AiReportItem> findDashboardItems(Pageable pageable);
 
     Optional<AiResponseReport> findByIdAndStudentUserId(Long id, Long studentUserId);
 
@@ -61,13 +60,10 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
 
     /** Every report, open ones first, newest first within each group. */
     @EntityGraph(attributePaths = { "studentUser", "reviewerUser" })
-    @Query(value = """
+    @Query("""
             select report from AiResponseReport report
-            order by case when report.status = com.example.aichinese.entity.enums.AiResponseReportStatus.PENDING_REVIEW
-                          then 0 else 1 end,
-                     report.createdAt desc, report.id desc
-            """,
-            countQuery = "select count(report) from AiResponseReport report")
+            order by case when report.status = PENDING_REVIEW then 0 else 1 end, report.createdAt desc, report.id desc
+            """)
     Page<AiResponseReport> findAllOpenFirst(Pageable pageable);
 
     @Query("select report.id from AiResponseReport report where report.studentUser.id = :studentUserId")
@@ -78,8 +74,7 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
      * and hold up their own account writes (a token refresh, an AI request) until the review ends.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select report from AiResponseReport report where report.id = :id")
-    Optional<AiResponseReport> findLockedById(@Param("id") Long id);
+    Optional<AiResponseReport> findLockedById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("select report.status from AiResponseReport report where report.id = :id")
@@ -88,7 +83,7 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
     /** Account deletion: plan reports carry the learner's own goal words and SparkBot's personal plan copy. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from AiResponseReport report where report.studentUser.id = :studentUserId and report.featureKey = :featureKey")
-    int deleteByStudentUserIdAndFeatureKey(
+    void deleteByStudentUserIdAndFeatureKey(
             @Param("studentUserId") Long studentUserId,
             @Param("featureKey") AiFeatureKey featureKey);
 
@@ -104,6 +99,6 @@ public interface AiResponseReportRepository extends JpaRepository<AiResponseRepo
                 reviewer_note = regexp_replace(reviewer_note, :identifiers, '…', 1, 0, 'i')
             where student_user_id = :studentUserId
             """, nativeQuery = true)
-    int clearPersonalTextByStudentUserId(@Param("studentUserId") Long studentUserId,
+    void clearPersonalTextByStudentUserId(@Param("studentUserId") Long studentUserId,
             @Param("identifiers") String identifiers);
 }

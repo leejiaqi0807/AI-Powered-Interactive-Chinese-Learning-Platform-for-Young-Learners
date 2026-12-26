@@ -4,6 +4,7 @@ import type {
   AdminPracticeSetDetail,
   AdminUnitRow,
   AnswerCheck,
+  AnswerInsights,
   HintSettings,
   HintStep,
   LearnPath,
@@ -49,6 +50,7 @@ export function today(overrides: Partial<TodaySummary> = {}): TodaySummary {
       { date: '2026-05-18', goalReached: false },
     ],
     mistakesWaiting: 6,
+    dailyReview: null,
     ...overrides,
   }
 }
@@ -97,6 +99,7 @@ export function learnPath(): LearnPath {
         level: 1,
         hskLevel: 1,
         locked: false,
+        optionalReview: false,
         units: [
           unit(1, 1, 'Greetings', {
             state: 'ACTIVE',
@@ -123,12 +126,14 @@ export function learnPath(): LearnPath {
           xpReward: 50,
           passPercent: 70,
           state: 'LOCKED',
+          unlockAfterUnit: null,
         },
       },
       {
         level: 2,
         hskLevel: 2,
         locked: true,
+        optionalReview: false,
         units: [unit(3, 3, 'Travel', { lessonCount: 4 })],
         checkpoint: null,
       },
@@ -196,7 +201,21 @@ export function lessonResult(overrides: Partial<LessonResult> = {}): LessonResul
     passPercent: null,
     accuracy: 50,
     nextLesson: { title: 'Fruit', unlockedNow: true },
+    dailyReview: null,
     xp: xpResult({ newBadges: ['UNIT_CHAMPION'] }),
+    ...overrides,
+  }
+}
+
+/** How the answers of the last weeks went (Progress): none given yet. */
+export function answerInsights(overrides: Partial<AnswerInsights> = {}): AnswerInsights {
+  return {
+    sureAndRight: 0,
+    luckyGuesses: 0,
+    sureButWrong: 0,
+    wrongGuesses: 0,
+    hintsUsed: 0,
+    mostHintsIn: null,
     ...overrides,
   }
 }

@@ -139,15 +139,13 @@
   background: var(--surface-subtle);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .ai-talk-floor > .ai-talk-face {
-    animation: ai-talk-content-in var(--duration-base) var(--ease-out);
-  }
+.ai-talk-floor > .ai-talk-face {
+  animation: ai-talk-content-in var(--duration-base) var(--ease-out);
+}
 
-  .ai-talk-live-controls,
-  .ai-talk-reply {
-    animation: ai-talk-controls-in var(--duration-fast) var(--ease-out);
-  }
+.ai-talk-live-controls,
+.ai-talk-reply {
+  animation: ai-talk-controls-in var(--duration-fast) var(--ease-out);
 }
 
 @keyframes ai-talk-controls-in {
@@ -386,7 +384,6 @@
   height: 8px;
   border-radius: var(--radius-pill);
   background: var(--color-primary-500);
-  transform-origin: center;
   animation: ai-wave 0.9s var(--ease-standard) infinite alternate;
 }
 
@@ -476,11 +473,6 @@
 
 .ai-talk-type .input {
   padding-inline: var(--space-4);
-}
-
-/* The hint is in the interface language, not Chinese. */
-.ai-talk-type .input::placeholder {
-  font-family: var(--font-body);
 }
 
 .ai-talk-mic {
@@ -581,7 +573,6 @@
   font-size: var(--font-size-xs);
   line-height: var(--line-height-snug);
   text-align: start;
-  white-space: normal;
 }
 
 .ai-talk-scenarios .filter-chip[aria-pressed='true'] {

@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { aiHelperApi as aiApi } from '@/api/ai'
-import { acceptReport } from '@/test/helpers'
+import { acceptReport, byTestId } from '@/test/helpers'
 
 const aiHelperApi = vi.hoisted(() => ({ report: vi.fn<typeof aiApi.report>() }))
 
@@ -10,12 +10,12 @@ vi.mock('@/api/ai', () => ({ aiHelperApi }))
 
 import HintPanel from './HintPanel.vue'
 
-function mountPracticeHint(props: { text: string; visible?: boolean }) {
+function mountPracticeHint(text: string) {
   return mount(HintPanel, {
     attachTo: document.body,
     props: {
       variant: 'practice',
-      ...props,
+      text,
       offered: false,
       loading: false,
       error: null,
@@ -23,6 +23,7 @@ function mountPracticeHint(props: { text: string; visible?: boolean }) {
       reportContext: 'LISTENING #12 / 0',
       hintKey: 'step-1',
       reported: false,
+      ownToast: true,
     },
     global: { stubs: { IconGlyph: true } },
   })
@@ -30,7 +31,6 @@ function mountPracticeHint(props: { text: string; visible?: boolean }) {
 
 describe('HintPanel', () => {
   beforeEach(() => {
-    aiHelperApi.report.mockReset()
     aiHelperApi.report.mockImplementation(acceptReport)
   })
 
@@ -39,15 +39,15 @@ describe('HintPanel', () => {
     onTestFinished(() => window.history.replaceState(null, '', originalUrl))
     window.history.replaceState(null, '', '/student/practice/listening?set=12&from=invitation')
 
-    const wrapper = mountPracticeHint({ text: 'The answer starts with the sound “m…”.' })
+    const wrapper = mountPracticeHint('The answer starts with the sound “m…”.')
     await wrapper.get('[data-testid="hint-report"]').trigger('click')
     await flushPromises()
 
-    const dialog = document.body.querySelector('[data-testid="hint-report-dialog"]')!
+    const dialog = byTestId('hint-report-dialog')
     expect(dialog.querySelector('h2')!.textContent).toBe('Report this hint')
     expect(dialog.textContent).toContain('The question and this hint are attached to the report.')
     const select = dialog.querySelector<HTMLSelectElement>('select')!
-    expect([...select.options].map((option) => option.textContent?.trim())).toEqual([
+    expect([...select.options].map((option) => option.textContent.trim())).toEqual([
       'Hint seems wrong',
       'Hint is unclear',
       'Unsafe or inappropriate',
@@ -59,9 +59,7 @@ describe('HintPanel', () => {
     const note = dialog.querySelector<HTMLTextAreaElement>('textarea')!
     note.value = '  The word starts with “b”.  '
     note.dispatchEvent(new Event('input'))
-    dialog
-      .querySelector<HTMLFormElement>('[data-testid="hint-report-form"]')!
-      .dispatchEvent(new Event('submit', { cancelable: true }))
+    byTestId('hint-report-form').dispatchEvent(new Event('submit', { cancelable: true }))
     await flushPromises()
 
     expect(aiHelperApi.report).toHaveBeenCalledExactlyOnceWith(
@@ -78,20 +76,21 @@ describe('HintPanel', () => {
   })
 
   it('keeps a persistent polite status region and closes the report dialog when hidden', async () => {
-    const wrapper = mountPracticeHint({ text: 'Try tone 3.', visible: true })
+    const wrapper = mountPracticeHint('Try tone 3.')
+    const dialog = () => document.body.querySelector('[data-testid="hint-report-dialog"]')
 
     expect(wrapper.get('[role="status"]').text()).toBe('Try tone 3.')
     await wrapper.get('[data-testid="hint-report"]').trigger('click')
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="hint-report-dialog"]')).not.toBeNull()
+    expect(dialog()).not.toBeNull()
 
     await wrapper.setProps({ visible: false })
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="hint-report-dialog"]')).toBeNull()
+    expect(dialog()).toBeNull()
     expect(wrapper.get('[role="status"]').text()).toBe('')
 
     await wrapper.setProps({ visible: true })
     await flushPromises()
-    expect(document.body.querySelector('[data-testid="hint-report-dialog"]')).toBeNull()
+    expect(dialog()).toBeNull()
   })
 })

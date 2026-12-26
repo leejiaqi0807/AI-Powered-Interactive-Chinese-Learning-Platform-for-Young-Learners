@@ -105,8 +105,8 @@ import { unitDrawerMeta } from './unitLessons'
 const props = defineProps<{ unitId: number }>()
 const emit = defineEmits<{
   close: []
+  /** The unit changed here, or elsewhere meanwhile: the page's list is out of date. */
   changed: []
-  stale: []
 }>()
 
 const { t } = useLocalMessages({ adminLearning: adminLearningPathBundle })
@@ -181,7 +181,7 @@ async function changeStatus(publish: boolean): Promise<void> {
     actionFailure.value = { reason, fallback: () => t('adminLearning.saveFailed') }
     if (apiErrorStatus(reason) === 409) {
       void detail.clearAndReload()
-      emit('stale')
+      emit('changed')
     }
   } finally {
     if (!isUnmounted()) {

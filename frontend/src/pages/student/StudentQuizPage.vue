@@ -83,7 +83,7 @@
       :busy="leaving"
       :title="t('classPlayer.quiz.leaveTitle')"
       :message="leaveMessage"
-      :confirm-label="t(leaveUnconfirmed ? 'classPlayer.quiz.leaveAnyway' : 'classPlayer.quiz.leave')"
+      :confirm-label="t(leaveUnconfirmed ? 'classPlayer.quiz.leaveAnyway' : 'classPlayer.quiz.discard')"
       tone="danger"
       :cancel-label="t('classPlayer.quiz.keepGoing')"
       @confirm="leave"
@@ -113,9 +113,9 @@ import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusTopBar from '@/components/layout/FocusTopBar.vue'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { usePageActive, usePageNavigation, usePageRedirect } from '@/composables/usePageNavigation'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure, type RequestFailure } from '@/composables/useResource'
 import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
@@ -175,6 +175,17 @@ let lessonRequest = 0
 const account = getAuthSessionVersion()
 
 const ownsView = (version: number): boolean => version === viewVersion && account === getAuthSessionVersion()
+const refreshStudy = (version: number): void => notifyDataChanged('study', account, { current: ownsView(version) })
+
+/** Another view opens: what the last one was doing, or had open, is over, and its late answers no longer count. */
+function startView(): number {
+  reloading.value = false
+  submitting.value = false
+  leaving.value = false
+  leaveOpen.value = false
+  actionFailure.value = null
+  return ++viewVersion
+}
 
 const lessonRoute = computed(() => {
   const quiz = attempt.value?.quiz ?? closedQuiz.value
@@ -226,16 +237,11 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
     lessonFailure.value = null
   }
   if (opening.value?.id === id && opening.value.result === readResult) return
-  const version = ++viewVersion
-  reloading.value = false
+  const version = startView()
   reloadFailed.value = false
-  submitting.value = false
   attemptProgress.value = 0
-  leaveOpen.value = false
-  leaving.value = false
   discardedTarget.value = null
   closedQuiz.value = null
-  actionFailure.value = null
   if (id === null) {
     opening.value = null
     return
@@ -244,13 +250,12 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
   try {
     const next = readResult ? await studentClassesApi.quizResult(id) : await studentClassesApi.startQuiz(id)
     verifyQuizAttempt(next, readResult ? { attemptId: id } : { quizId: id })
-    if (!readResult) notifyDataChanged('study', account, { current: ownsView(version) })
+    if (!readResult) refreshStudy(version)
     if (!ownsView(version)) return
     showAttempt(next)
     if (kind === 'retake') focusQuestion(version)
   } catch (reason) {
-    if (!readResult && isWriteOutcomeUnknown(reason))
-      notifyDataChanged('study', account, { current: ownsView(version) })
+    if (!readResult && isWriteOutcomeUnknown(reason)) refreshStudy(version)
     if (!ownsView(version)) return
     actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
     // Read again, the lesson offers neither another attempt nor its activities.
@@ -320,13 +325,8 @@ function showRevision(next: QuizSession): void {
 }
 
 function closeAttempt(): void {
+  startView()
   closedQuiz.value = attempt.value?.quiz ?? null
-  viewVersion += 1
-  reloading.value = false
-  submitting.value = false
-  leaving.value = false
-  leaveOpen.value = false
-  actionFailure.value = null
   attempt.value = null
 }
 
@@ -349,10 +349,8 @@ function retake(): void {
 
 function onSubmitted(next: QuizResult): void {
   if (activeSession.value?.attemptId !== next.attemptId || account !== getAuthSessionVersion()) return
-  viewVersion += 1
+  startView()
   attempt.value = next
-  submitting.value = false
-  actionFailure.value = null
   justSubmitted.value = true
   // Another tab may have finished an activity since the quiz was opened: "Continue" leads to one still to do.
   if (next.activitiesLeft > 0) void readLesson(next.quiz.lessonId, true)
@@ -395,11 +393,11 @@ async function leave(): Promise<void> {
     actionFailure.value = null
     try {
       await studentClassesApi.discardAttempt(current.attemptId, attemptVersion.value)
-      notifyDataChanged('study', account, { current: ownsView(version) })
+      refreshStudy(version)
     } catch (reason) {
-      if (isWriteOutcomeUnknown(reason)) notifyDataChanged('study', account, { current: ownsView(version) })
+      if (isWriteOutcomeUnknown(reason)) refreshStudy(version)
       if (ownsView(version) && !closeIfOver(reason)) {
-        actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.leaveError') }
+        actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.discardError') }
         leaving.value = false
         leaveOpen.value = false
       }
@@ -431,24 +429,15 @@ watch([requestedId, requestedKind], openRequestedAttempt, { immediate: true })
 
 // A saved score names its quiz and attempt. A retake opens at the quiz address without the old attempt.
 usePageRedirect(() => {
-  const score = result.value
-  if (score && (score.quiz.id !== quizId.value || score.attemptId !== requestedAttempt.value)) {
-    return {
-      name: 'student-quiz',
-      params: { quizId: score.quiz.id },
-      query: { ...route.query, attempt: score.attemptId },
-      hash: route.hash,
-    }
+  const shown = result.value ?? activeSession.value
+  const attemptId = result.value?.attemptId ?? null
+  if (!shown || (shown.quiz.id === quizId.value && attemptId === requestedAttempt.value)) return null
+  return {
+    name: 'student-quiz',
+    params: { quizId: shown.quiz.id },
+    query: { ...route.query, attempt: attemptId ?? undefined },
+    hash: route.hash,
   }
-  if (activeSession.value && (activeSession.value.quiz.id !== quizId.value || route.query.attempt !== undefined)) {
-    return {
-      name: 'student-quiz',
-      params: { quizId: activeSession.value.quiz.id },
-      query: { ...route.query, attempt: undefined },
-      hash: route.hash,
-    }
-  }
-  return null
 }, pageActive)
 
 onBeforeUnmount(() => {

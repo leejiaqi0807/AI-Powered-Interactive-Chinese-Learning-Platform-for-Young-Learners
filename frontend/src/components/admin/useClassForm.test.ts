@@ -18,7 +18,6 @@ import { useClassForm } from './useClassForm'
 
 describe('useClassForm', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
     api.topics.mockResolvedValue([{ id: 1, name: 'Daily life' }])
     api.path.mockResolvedValue(
       adminPath([adminUnit(1, 'Pinyin and tones'), adminUnit(3, 'First sentences', { hskLevel: 2, status: 'DRAFT' })]),
@@ -54,7 +53,7 @@ describe('useClassForm', () => {
     ])
   })
 
-  it('still offers the unit numbers when the Learn path cannot be loaded', async () => {
+  it('still offers the unit numbers when the Learn path cannot be loaded, and asks for it alone the next time', async () => {
     api.path.mockRejectedValue(new Error('offline'))
     const { result } = withSetup(() => useClassForm(() => 'Title required'))
 

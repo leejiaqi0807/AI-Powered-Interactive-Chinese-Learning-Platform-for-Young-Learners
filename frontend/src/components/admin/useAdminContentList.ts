@@ -2,6 +2,7 @@ import { computed, ref, shallowRef, useTemplateRef } from 'vue'
 import { useRoute } from 'vue-router'
 
 import { reloadContentCounts, useContentTabCount, type ListedContentKey } from '@/components/admin/adminContentCounts'
+import type AdminSearchField from '@/components/admin/AdminSearchField.vue'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
@@ -30,7 +31,7 @@ interface AdminContentListOptions<TType extends string, TItem, TStatus extends s
 /**
  * URL-synced (`q`, `type`, `status`, `page`) list state shared by admin Content tabs (`AdminClassesPage`,
  * `AdminLearningPathPage`, `AdminPracticeLibraryPage`) so Back navigation, reloads, tab counts, and filter resets stay
- * consistent. The page marks its search box with `ref="searchField"`.
+ * consistent. The page marks its `AdminSearchField` with `ref="searchField"`.
  */
 export function useAdminContentList<TType extends string, TItem, TStatus extends string = ContentStatus>(
   options: AdminContentListOptions<TType, TItem, TStatus>,
@@ -38,15 +39,18 @@ export function useAdminContentList<TType extends string, TItem, TStatus extends
   const route = useRoute()
   const syncQuery = useQuerySync()
 
-  const {
-    searchTerm,
-    keyword,
-    restore: restoreSearch,
-    clear: clearSearch,
-  } = useDebouncedSearch(firstQueryText(route.query.q))
-  const type = shallowRef<TType | ''>(queryOption(route.query.type, options.types) ?? '')
-  const status = shallowRef<TStatus | ''>(queryOption(route.query.status, options.statuses) ?? '')
+  const { searchTerm, keyword, restore: restoreSearch, clear: clearSearch } = useDebouncedSearch('')
+  const type = shallowRef<TType | ''>('')
+  const status = shallowRef<TStatus | ''>('')
   const page = ref(pageFromQuery(route.query.page))
+
+  /** Takes the filters from the address: when the page opens, and when the address changes under it. */
+  function readFilters(): void {
+    restoreSearch(firstQueryText(route.query.q))
+    type.value = queryOption(route.query.type, options.types) ?? ''
+    status.value = queryOption(route.query.status, options.statuses) ?? ''
+  }
+  readFilters()
 
   const resource = useResource(() =>
     options.load({
@@ -71,18 +75,13 @@ export function useAdminContentList<TType extends string, TItem, TStatus extends
   }
 
   const { items, displayedPage, totalItems, totalPages, goToPage } = useServerPage(resource, page, {
-    stepBackFromEmpty: true,
     onPageChange: writeAddress,
   })
 
   usePageFilters([keyword, type, status], page, resource, {
     keys: ['q', 'type', 'status'],
     onEdit: writeAddress,
-    restore() {
-      restoreSearch(firstQueryText(route.query.q))
-      type.value = queryOption(route.query.type, options.types) ?? ''
-      status.value = queryOption(route.query.status, options.statuses) ?? ''
-    },
+    restore: readFilters,
   })
 
   const filtered = computed(() => Boolean(keyword.value || type.value || status.value))
@@ -99,7 +98,7 @@ export function useAdminContentList<TType extends string, TItem, TStatus extends
     return resource.reload()
   }
 
-  const searchField = useTemplateRef<HTMLInputElement>('searchField')
+  const searchField = useTemplateRef<InstanceType<typeof AdminSearchField>>('searchField')
   /** The button goes with the empty state it stands in, so the focus goes back to the search field. */
   function clearFilters(): void {
     clearSearch()

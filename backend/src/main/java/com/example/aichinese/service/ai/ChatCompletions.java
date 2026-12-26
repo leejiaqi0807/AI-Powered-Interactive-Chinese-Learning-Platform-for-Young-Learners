@@ -13,7 +13,7 @@ import org.springframework.http.HttpHeaders;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * The Chat Completions client ({@code POST /chat/completions}) of the alternative providers ({@code deepseek},
+ * The Chat Completions protocol ({@code POST /chat/completions}) of the alternative providers ({@code deepseek},
  * {@code openai-compatible}): text only, the instructions sent as the first, {@code system} message.
  */
 final class ChatCompletions extends AiProtocol {
@@ -38,15 +38,9 @@ final class ChatCompletions extends AiProtocol {
     private static List<Map<String, Object>> buildMessages(AiProviderPrompt prompt) {
         List<Map<String, Object>> messages = new ArrayList<>(prompt.messageHistory().size() + 2);
         messages.add(message("system", prompt.systemInstruction()));
-        for (AiProviderPrompt.AiMessage message : prompt.messageHistory()) {
-            messages.add(message(message.role(), message.content()));
-        }
+        prompt.messageHistory().forEach(turn -> messages.add(message(turn)));
         messages.add(message("user", prompt.userPrompt()));
         return messages;
-    }
-
-    private static Map<String, Object> message(String role, String content) {
-        return Map.of("role", role, "content", content);
     }
 
     @Override

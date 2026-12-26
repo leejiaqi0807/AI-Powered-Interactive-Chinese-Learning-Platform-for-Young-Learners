@@ -47,9 +47,8 @@ public class ClassProgressService {
         if (quiz == null || !quiz.submitted()) {
             return new QuizHistory(0, null, null);
         }
-        return quizAttemptRepository.bestSubmittedScore(student.getId(), quiz.quizId())
-                .map(best -> new QuizHistory(best.getSubmittedCount(), best.getAttemptId(), best.getPercentScore()))
-                .orElseGet(() -> new QuizHistory(0, null, null));
+        var best = quizAttemptRepository.bestSubmittedScore(student.getId(), quiz.quizId()).orElseThrow();
+        return new QuizHistory(best.getSubmittedCount(), best.getAttemptId(), best.getPercentScore());
     }
 
     /** Live activities and the lesson quiz. A video can start a lesson but never counts as a step. */

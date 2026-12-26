@@ -2,7 +2,7 @@ import { computed, readonly, ref, watch } from 'vue'
 
 import { getAccessToken, getAuthSessionVersion } from '@/api/http'
 import { hintApi } from '@/api/learn'
-import { notifyOtherTabs, studyVersion } from '@/composables/useProgressRefresh'
+import { notifyOtherTabs, studyVersion } from '@/composables/dataChanges'
 import type { HintMode, HintSettings } from '@/types/learn'
 import { isWriteOutcomeUnknown } from '@/utils/apiError'
 

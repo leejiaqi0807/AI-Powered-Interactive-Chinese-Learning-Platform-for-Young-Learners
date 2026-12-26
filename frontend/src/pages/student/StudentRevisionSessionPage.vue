@@ -154,15 +154,10 @@
     </CheckBar>
 
     <ConfirmDialog
-      :open="leaveDialog.open"
-      :busy="leaveDialog.busy"
-      :error="leaveDialog.error"
-      :title="leaveDialog.title"
+      v-bind="leaveDialog"
       :message="t(resultUnconfirmed ? 'learn.resultUnconfirmed' : 'learn.leaveReviewMessage')"
       :confirm-label="t('learn.leave')"
       :cancel-label="t('learn.keepGoing')"
-      @confirm="leaveDialog.onConfirm"
-      @cancel="leaveDialog.onCancel"
     />
     <RankUpDialog
       v-if="rankingUp && result?.xp.rankUp"
@@ -175,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { revisionApi } from '@/api/learn'
@@ -202,7 +197,7 @@ import { revisionSessionInfo, revisionSource } from '@/config/practiceActivities
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { learnBundle } from '@/plugins/learnMessages'
 import type { RevisionAnswer, QuestionAnswer } from '@/types/learn'
-import { focusStayedOrDropped } from '@/utils/focus'
+import { focusStayedOrDropped, useStepHeading } from '@/utils/focus'
 import { stepProgress } from '@/utils/format'
 import { parseRecordId } from '@/utils/recordId'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
@@ -239,7 +234,6 @@ watch([source, single, revisionItemId], () => {
   if (route.name === 'student-practice-review') reloadBatch()
 })
 const reloadButton = ref<HTMLButtonElement | null>(null)
-const doneHeading = ref<HTMLElement | null>(null)
 
 const questions = computed(() => review.data.value?.questions ?? [])
 // An outdated item can be omitted mid-run. Keep each answer paired with its original version.
@@ -313,7 +307,7 @@ function recoverReview(): void {
 }
 const progress = computed(() => {
   if (result.value) return 100
-  if (review.loading.value || review.error.value || !questions.value.length) return null
+  if (!questions.value.length) return null
   return stepProgress(index.value, questions.value.length, check.value !== null)
 })
 
@@ -329,14 +323,11 @@ const nextReview = computed(() => {
   if (!done?.left) return null
   const sameSource = single.value ? { name: 'student-practice-review', query: listQuery.value } : null
   if (!source.value) return { label: t('learn.reviewMore'), to: sameSource }
-  if (done.learnLeft == null || done.practiceLeft == null) return null
-  const sameGroup = source.value === 'LEARN' ? done.learnLeft : done.practiceLeft
-  const next = sameGroup > 0 ? source.value : source.value === 'LEARN' ? 'PRACTICE' : 'LEARN'
+  const left = { LEARN: done.learnLeft, PRACTICE: done.practiceLeft }
+  const other = source.value === 'LEARN' ? 'PRACTICE' : 'LEARN'
+  const next = left[source.value] > 0 ? source.value : other
   return {
-    label:
-      next === 'LEARN'
-        ? t('learn.reviewLearn', { count: done.learnLeft })
-        : t('learn.reviewPractice', { count: done.practiceLeft }),
+    label: t(next === 'LEARN' ? 'learn.reviewLearn' : 'learn.reviewPractice', { count: left[next] }),
     to: next === source.value ? sameSource : { name: 'student-practice-review', query: { source: next } },
   }
 })
@@ -363,11 +354,12 @@ const contextLine = computed(() => {
   const context = review.data.value?.context[index.value]
   if (!context) return ''
   if (context.stillLearning) return t('learn.markedStillLearning')
-  const source = t(context.fromLearn ? 'learn.fromLearn' : 'learn.fromPractice', { title: context.sourceTitle })
+  const origin = t(context.fromLearn ? 'learn.fromLearn' : 'learn.fromPractice', { title: context.sourceTitle })
   // The server sends the last answer as the lesson and the Revision tab show it (Chinese tiles closed up).
-  return context.yourAnswer
-    ? `${source} · ${t('learn.youAnsweredLastTime', { answer: context.yourAnswer })}`
-    : `${source} · ${t('learn.youSkippedLastTime')}`
+  const lastTime = context.yourAnswer
+    ? t('learn.youAnsweredLastTime', { answer: context.yourAnswer })
+    : t('learn.youSkippedLastTime')
+  return `${origin} · ${lastTime}`
 })
 
 /** "8-day streak · 30 / 30 XP today". */
@@ -383,13 +375,7 @@ const doneAnnouncement = computed(() => {
   return `${doneTitle.value} ${doneLine.value}`.trim()
 })
 
-watch(
-  result,
-  (nextResult) => {
-    if (nextResult && focusStayedOrDropped(null)) doneHeading.value?.focus()
-  },
-  { flush: 'post' },
-)
+useStepHeading(useTemplateRef('doneHeading'), result)
 
 // A review that passed a rank says so a moment after its result appears.
 const { rankingUp, dismiss: dismissRankUp } = useRankUpLater(() => result.value?.xp ?? null)

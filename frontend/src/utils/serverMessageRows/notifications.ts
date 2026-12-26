@@ -17,14 +17,14 @@ const PRACTICE_TYPE_ROWS: readonly MessageRow[] = PRACTICE_TYPES.map((type) => [
 ])
 
 /**
- * Titles and messages of in-app notifications the backend writes (SupportService, AiResponseReportService,
- * LearnerNotifications, LearnerReminderJobs, AdminUserService, DemoOpsSeeder).
+ * Titles and messages of in-app notifications the backend writes (SupportNotices, AiResponseReportService,
+ * LearnerNotifications, AdminUserService).
  *
  * Placeholders in braces are kept unchanged from the backend text in each language; rank titles and Practice activity
  * names are derived directly from `xpLevelMessages` and `practiceTypeMessages`.
  */
 export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
-  // Help & support (SupportService)
+  // Help & support (SupportNotices)
   ['Support replied', 'Sokongan telah membalas', '支持团队已回复'],
   [
     'Read the reply to request #{number} in Support.',
@@ -105,7 +105,7 @@ export const NOTIFICATION_MESSAGES: readonly MessageRow[] = [
     '你的举报已核查，未予采纳。请在“AI 助手 › 问 SparkBot › 我的举报”中查看管理员的备注。',
   ],
 
-  // Learners (LearnerNotifications, LearnerReminderJobs)
+  // Learners (LearnerNotifications)
   ['You reached Rank {rank}', 'Anda mencapai Pangkat {rank}', '你升到了第 {rank} 段位'],
   ...RANK_ROWS,
   ['New in Learn', 'Baharu dalam Belajar', '学习有新内容'],

@@ -22,13 +22,13 @@ import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.repository.QuizOptionRepository;
 import com.example.aichinese.repository.QuizQuestionRepository;
 import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.OrderedRows;
+import com.example.aichinese.util.EnumLookups;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -44,7 +44,6 @@ class LessonQuizEditor {
     /** A draft can have fewer questions. Publishing requires all five. */
     static final int QUESTION_COUNT = 5;
 
-    private static final String QUESTION_NOT_FOUND = "Requested quiz question was not found.";
     private static final String QUIZ_FULL = "A lesson quiz has exactly 5 questions. Delete one to add another.";
     private static final String QUESTIONS_LOCKED = "Quiz questions cannot be changed after learners have submitted attempts.";
 
@@ -74,37 +73,38 @@ class LessonQuizEditor {
         quizRepository.save(quiz);
     }
 
-    Quiz requireCanAddQuestion(Lesson lesson, Long quizId) {
-        Quiz quiz = requireQuiz(lesson, quizId);
-        requireOpenQuestionSlots(quiz);
-        return quiz;
+    void requireCanAddQuestion(Lesson version, Long quizId) {
+        requireOpenQuestionSlots(requireQuiz(version, quizId));
     }
 
-    /** Published question ids map by position only while an existing working copy's questions are still unchanged. */
-    QuizQuestion requireCanEditQuestion(Lesson lesson, Lesson current, Long questionId) {
+    /** The question in the version being edited. The editor may still name it by its id in the published lesson. */
+    QuizQuestion requireCanEditQuestion(Lesson lesson, Lesson version, Long questionId) {
         QuizQuestion question = quizQuestionRepository.findById(questionId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND));
-        Quiz quiz = question.getQuiz();
-        if (quiz.getLesson().getId().equals(current.getId())) {
-            requireQuestionsEditable(quiz);
+                .filter(found -> isIn(version, found) || isIn(lesson, found))
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Requested quiz question was not found."));
+        requireQuestionsEditable(question.getQuiz());
+        return mapQuestion(version, question);
+    }
+
+    /**
+     * The question itself, or its copy when {@code version} is the working copy of its lesson. Position identifies the
+     * same question only while both versions match, including their answer options.
+     */
+    QuizQuestion mapQuestion(Lesson version, QuizQuestion question) {
+        if (isIn(version, question)) {
             return question;
         }
-        if (current.getRevisionOf() == null || !quiz.getLesson().getId().equals(lesson.getId())) {
-            throw new ResponseStatusException(NOT_FOUND, QUESTION_NOT_FOUND);
-        }
-        requireQuestionsEditable(quiz);
-        return mapQuestion(current, question);
-    }
-
-    /** Position identifies the same question only while both versions match, including their answer options. */
-    QuizQuestion mapQuestion(Lesson working, QuizQuestion publishedQuestion) {
-        Quiz copy = requireQuiz(working, publishedQuestion.getQuiz().getId());
+        Quiz copy = requireQuiz(version, question.getQuiz().getId());
         var versions = diff.questionVersions(copy);
-        int index = versions.published().indexOf(publishedQuestion);
+        int index = versions.published().indexOf(question);
         if (index < 0 || versions.changed()) {
             throw new ResponseStatusException(CONFLICT, "This quiz has changed. Reload the lesson before editing its questions.");
         }
         return versions.revised().get(index);
+    }
+
+    private static boolean isIn(Lesson version, QuizQuestion question) {
+        return version.equals(question.getQuiz().getLesson());
     }
 
     boolean isUnchanged(QuizQuestion existing, LessonRevisionDiff.QuestionContent validated) {
@@ -148,11 +148,11 @@ class LessonQuizEditor {
 
     private int requireOpenQuestionSlots(Quiz quiz) {
         requireQuestionsEditable(quiz);
-        long count = quizQuestionRepository.countByQuizId(quiz.getId());
-        if (count >= QUESTION_COUNT) {
+        int open = QUESTION_COUNT - content.questionCount(quiz.getId());
+        if (open <= 0) {
             throw new ResponseStatusException(BAD_REQUEST, QUIZ_FULL);
         }
-        return QUESTION_COUNT - (int) count;
+        return open;
     }
 
     /** A quiz of the working copy, or the copy of a published one the editor addressed before. */
@@ -178,7 +178,7 @@ class LessonQuizEditor {
                 ? requireMediaLink(request.audioUrl(), "A listen-and-choose question needs an audio link.", "Audio")
                 : null;
         String imageUrl = type.needsImage()
-                ? requireMediaLink(request.imageUrl(), "A word and image question needs an image link.", "Image")
+                ? requireMediaLink(request.imageUrl(), "A word-and-picture question needs a picture link.", "Picture")
                 : null;
         List<LessonRevisionDiff.OptionContent> options = new ArrayList<>();
         String correctAnswerText;

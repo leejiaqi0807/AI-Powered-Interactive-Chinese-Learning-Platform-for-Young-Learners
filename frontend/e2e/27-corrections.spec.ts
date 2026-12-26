@@ -3,7 +3,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import type { MyClasses } from '../src/types/classes'
 import type { LearnPath, LessonPlay, LevelCheckLevel } from '../src/types/learn'
 import type { PlanGoal } from '../src/types/plan'
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
 import { skipLessonQuestions } from './studentSupport'
 import {
   API_BASE_URL,
@@ -27,7 +27,7 @@ async function startPlan(
   label: string,
   { goal, level }: { goal: PlanGoal; level: LevelCheckLevel },
 ) {
-  const email = await registerStudent(page, name, label)
+  const learner = await registerStudent(page, name, label)
   const next = page.getByTestId('setup-primary')
   await next.click()
   await page.locator('[data-value="EVERYDAY"]').click()
@@ -44,7 +44,7 @@ async function startPlan(
   await next.click()
   await next.click()
   await expect(page).toHaveURL('/student/home')
-  return { name, email, password: NEW_STUDENT_PASSWORD }
+  return learner
 }
 
 /** Finishes a unit's lessons with every question skipped: a lesson is done whatever its score. */
@@ -181,6 +181,9 @@ test('a learner with every lesson done is offered practice and classes, not a ne
   await expect(notice).toContainText('You have finished every lesson on your path.')
   await expect(page.getByTestId('update-goal')).toBeHidden()
   await expect(page.getByTestId('update-goal-drawer')).toBeHidden()
+  await notice.getByRole('link', { name: 'Open Practice' }).click()
+  await expect(page).toHaveURL(/\/student\/practice\//)
+  await page.goBack()
   await notice.getByRole('link', { name: 'Find classes' }).click()
   await expect(page).toHaveURL('/student/classes/find')
 })

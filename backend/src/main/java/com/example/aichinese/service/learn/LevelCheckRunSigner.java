@@ -83,8 +83,11 @@ class LevelCheckRunSigner {
     }
 
     private static void appendText(StringBuilder content, String value) {
-        if (value == null) content.append("|-");
-        else content.append('|').append(value.length()).append(':').append(value);
+        if (value == null) {
+            content.append("|-");
+        } else {
+            content.append('|').append(value.length()).append(':').append(value);
+        }
     }
 
     String sign(
@@ -167,15 +170,15 @@ class LevelCheckRunSigner {
         String[] entries = encoded.split(",", -1);
         List<Grade> result = new ArrayList<>(entries.length);
         for (String entry : entries) {
-            String[] pair = entry.split(":", -1);
-            if (pair.length != 5 || !("0".equals(pair[4]) || "1".equals(pair[4]))) {
+            String[] fields = entry.split(":", -1);
+            if (fields.length != 5 || !("0".equals(fields[4]) || "1".equals(fields[4]))) {
                 throw new IllegalArgumentException("Malformed answer entry");
             }
-            Long questionId = Long.valueOf(pair[0]);
-            boolean audioFailed = UNHEARD.equals(pair[1]);
-            Long optionId = audioFailed || "-".equals(pair[1]) ? null : Long.valueOf(pair[1]);
-            result.add(new Grade(new Answer(questionId, optionId, audioFailed), LevelCheckSkill.valueOf(pair[2]),
-                    LevelCheckLevel.valueOf(pair[3]), "1".equals(pair[4])));
+            Long questionId = Long.valueOf(fields[0]);
+            boolean audioFailed = UNHEARD.equals(fields[1]);
+            Long optionId = audioFailed || "-".equals(fields[1]) ? null : Long.valueOf(fields[1]);
+            result.add(new Grade(new Answer(questionId, optionId, audioFailed), LevelCheckSkill.valueOf(fields[2]),
+                    LevelCheckLevel.valueOf(fields[3]), "1".equals(fields[4])));
         }
         return List.copyOf(result);
     }

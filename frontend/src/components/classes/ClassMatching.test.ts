@@ -46,7 +46,13 @@ function useMode(mode: HintMode): Promise<void> {
   return reloadHintSettings()
 }
 
-function mountMatching(hintsAllowed = true, meanings = ['dad', 'mum'], attachTo?: HTMLElement) {
+interface MatchingOptions {
+  hintsAllowed?: boolean
+  meanings?: string[]
+  attachTo?: HTMLElement
+}
+
+function mountMatching({ hintsAllowed = true, meanings = ['dad', 'mum'], attachTo }: MatchingOptions = {}) {
   return mount(ClassMatching, {
     attachTo,
     props: {
@@ -70,9 +76,6 @@ async function pair(wrapper: ReturnType<typeof mountMatching>, wordId: number, m
 
 describe('ClassMatching', () => {
   beforeEach(async () => {
-    api.checkMatching.mockReset()
-    api.matchingHint.mockReset()
-    aiHelperApi.report.mockReset()
     setAccessToken(null)
     await useMode('OFF')
   })
@@ -102,7 +105,7 @@ describe('ClassMatching', () => {
     expect(wrapper.text()).toContain('2 of 2 pairs are wrong')
     expect(wrapper.text()).toContain('Click a marked pair to fix it.')
     expect(wrapper.emitted('outcome')).toBeUndefined()
-    expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
+    expect(localStorage.getItem(storageKeys.changeMarker)).toBeNull()
 
     // Try again takes the wrong pairs apart. The same button then reads Reset, off with nothing paired: the focus stays.
     const footerStart = buttonNamed(wrapper, 'Try again')
@@ -128,13 +131,13 @@ describe('ClassMatching', () => {
     expect(api.checkMatching).toHaveBeenCalledTimes(2)
     expect(api.checkMatching.mock.calls[1]?.[3]).not.toBe(api.checkMatching.mock.calls[0]?.[3])
     expect(wrapper.emitted('outcome')?.[0]).toEqual([outcome])
-    expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
+    expect(localStorage.getItem(storageKeys.changeMarker)).toMatch(/^study:/)
     expect(wrapper.get('[data-testid="match-word-1"]').classes()).toContain('is-right')
   })
 
   it('undoes a marked pair when it is tapped, and checks again only once no marked pair is left', async () => {
     const wrapper = mountMatching()
-    api.checkMatching.mockResolvedValueOnce(BOTH_WRONG)
+    api.checkMatching.mockResolvedValue(BOTH_WRONG)
     await pair(wrapper, 1, 'dad')
     await pair(wrapper, 2, 'mum')
     await flushPromises()
@@ -149,11 +152,15 @@ describe('ClassMatching', () => {
     await pair(wrapper, 1, 'dad')
     await flushPromises()
     expect(api.checkMatching).toHaveBeenCalledTimes(1)
+
+    await wrapper.get('[data-testid="match-word-2"]').trigger('click')
+    await pair(wrapper, 2, 'mum')
+    expect(api.checkMatching).toHaveBeenCalledTimes(2)
   })
 
   it('moves focus back to the unpaired word and clears an unconfirmed board on Reset', async () => {
     api.checkMatching.mockRejectedValueOnce(new Error('offline'))
-    const wrapper = mountMatching(false, ['dad', 'mum'], document.body)
+    const wrapper = mountMatching({ attachTo: document.body })
     await pair(wrapper, 1, 'mum')
     await pair(wrapper, 2, 'dad')
     await flushPromises()
@@ -187,14 +194,14 @@ describe('ClassMatching', () => {
   })
 
   it('names the columns after questions and answers when the answers are in Chinese', () => {
-    const wrapper = mountMatching(true, ['你好', '再见'])
+    const wrapper = mountMatching({ meanings: ['你好', '再见'] })
 
     expect(wrapper.text()).toContain('Question')
     expect(wrapper.text()).toContain('Click a question, then its answer.')
   })
 
   it('keeps "Chinese" and "Meaning" when only one meaning names a Chinese word', () => {
-    const wrapper = mountMatching(true, ['you (polite form of 你)', 'goodbye'])
+    const wrapper = mountMatching({ meanings: ['you (polite form of 你)', 'goodbye'] })
 
     expect(wrapper.text()).toContain('Meaning')
     expect(wrapper.text()).not.toContain('Click a question, then its answer.')
@@ -259,10 +266,10 @@ describe('ClassMatching', () => {
 
   it('offers no hint when the lesson does not allow hints or the learner turned them off', async () => {
     await useMode('ON_REQUEST')
-    expect(mountMatching(false).find('[data-testid="class-hint-offer"]').exists()).toBe(false)
+    expect(mountMatching({ hintsAllowed: false }).find('[data-testid="class-hint-offer"]').exists()).toBe(false)
 
     await useMode('OFF')
-    expect(mountMatching(true).find('[data-testid="class-hint-offer"]').exists()).toBe(false)
+    expect(mountMatching().find('[data-testid="class-hint-offer"]').exists()).toBe(false)
   })
 
   it('keeps the hint tied to the selected word when requests finish out of order', async () => {
@@ -304,20 +311,14 @@ describe('ClassMatching', () => {
     expect(api.matchingHint).toHaveBeenLastCalledWith(5, 2, 'board')
   })
 
-  it('says when a check fails, and clears it when the next check starts; a failed hint says so in place', async () => {
-    await useMode('ON_REQUEST')
+  it('says when a check fails, and clears it when the next check starts', async () => {
     api.checkMatching.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(BOTH_WRONG)
-    api.matchingHint.mockRejectedValueOnce(new Error('offline'))
     const wrapper = mountMatching()
-
-    await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('The hint could not be loaded. Try again.')
 
     await pair(wrapper, 1, 'dad')
     await pair(wrapper, 2, 'mum')
     await flushPromises()
-    expect(wrapper.emitted('error')).toEqual([[null], ['Your answers could not be checked.']])
+    expect(wrapper.emitted('error')).toEqual([['Your answers could not be checked.']])
 
     // A check that did not reach the server offers to send the same pairs again; a successful check with wrong pairs
     // emits no outcome, but still clears the old failure.
@@ -329,7 +330,7 @@ describe('ClassMatching', () => {
     expect(wrapper.find('[data-testid="matching-check-again"]').exists()).toBe(false)
   })
 
-  it('drops a failed hint’s message once a pair is made, as the offer then waits again', async () => {
+  it('says in place that a hint failed, and drops that once a pair is made, as the offer then waits again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     await useMode('AUTOMATIC')
     api.matchingHint.mockRejectedValueOnce(new Error('offline'))
@@ -338,6 +339,7 @@ describe('ClassMatching', () => {
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('The hint could not be loaded. Try again.')
+    expect(wrapper.emitted('error')).toBeUndefined()
 
     await pair(wrapper, 1, 'dad')
     expect(wrapper.find('[data-testid="class-hint-offer"]').exists()).toBe(false)
@@ -356,14 +358,12 @@ describe('ClassMatching', () => {
       if (response === 'confirmed') pending.resolve({ done: true, pairs: [], lessonCompletedNow: true })
       else pending.reject(new Error('Response lost'))
       await flushPromises()
-      expect(localStorage.getItem(storageKeys.progressMarker)).toMatch(/^study:/)
-      expect(wrapper.emitted('outcome')).toBeUndefined()
+      expect(localStorage.getItem(storageKeys.changeMarker)).toMatch(/^study:/)
     },
   )
 
   it('does not request a hint for a board from another session', async () => {
     await useMode('ON_REQUEST')
-    api.matchingHint.mockResolvedValue({ wordId: 1, meaning: 'mum' })
     const wrapper = mountMatching()
     setAccessToken('other-session')
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
@@ -380,7 +380,7 @@ describe('ClassMatching', () => {
     setAccessToken(null)
     checked.resolve({ done: true, pairs: [], lessonCompletedNow: true })
     await flushPromises()
-    expect(localStorage.getItem(storageKeys.progressMarker)).toBeNull()
+    expect(localStorage.getItem(storageKeys.changeMarker)).toBeNull()
     expect(wrapper.emitted('outcome')).toBeUndefined()
     expect(wrapper.emitted('busy')?.at(-1)).toEqual([false])
   })

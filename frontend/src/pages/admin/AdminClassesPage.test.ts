@@ -7,8 +7,10 @@ import { setAccessToken } from '@/api/http'
 import type { adminLearningApi } from '@/api/learn'
 import * as contentCounts from '@/components/admin/adminContentCounts'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred, pageOf } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred, pageOf } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { adminPath, adminUnit } from '@/test/learnFixtures'
+import { adminClassPage } from '@/test/lessonEditorFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { PageResponse } from '@/types/api'
 import type { AdminClassPage, AdminContentRow } from '@/types/adminClasses'
@@ -26,59 +28,48 @@ vi.mock('@/api/learn', () => ({ adminLearningApi: { path: api.path } }))
 
 import AdminClassesPage from './AdminClassesPage.vue'
 
-const ROWS: AdminContentRow[] = [
-  {
-    type: 'CLASS',
-    id: 5,
-    title: 'Mandarin for Campus Life',
-    classId: 5,
-    classTitle: null,
-    status: 'PUBLISHED',
-    updatedAt: '2026-05-18T10:00:00',
-    hasUnpublishedChanges: false,
-  },
-  {
-    type: 'LESSON',
-    id: 31,
-    title: 'Lantern Festival',
-    classId: 6,
-    classTitle: 'Chinese Culture and Festivals',
-    status: 'DRAFT',
-    updatedAt: '2026-05-17T09:00:00',
-    hasUnpublishedChanges: false,
-  },
-]
-
-function created(id: number, title: string): AdminClassPage {
-  return {
-    id,
-    title,
-    description: null,
-    category: null,
-    bestAfterUnit: null,
-    status: 'DRAFT',
-    lessonCount: 0,
-    learnersJoined: 0,
-    units: [],
-    canPublish: false,
-    detailsRevision: 'class-revision',
-    updatedAt: 'class-version',
-  }
+const CLASS_ROW: AdminContentRow = {
+  type: 'CLASS',
+  id: 5,
+  title: 'Mandarin for Campus Life',
+  classId: 5,
+  classTitle: null,
+  status: 'PUBLISHED',
+  updatedAt: '2026-05-18T10:00:00',
+  hasUnpublishedChanges: false,
+}
+const LESSON_ROW: AdminContentRow = {
+  type: 'LESSON',
+  id: 31,
+  title: 'Lantern Festival',
+  classId: 6,
+  classTitle: 'Chinese Culture and Festivals',
+  status: 'DRAFT',
+  updatedAt: '2026-05-17T09:00:00',
+  hasUnpublishedChanges: false,
 }
 
-function mountPage(path = '/admin/content', options = {}) {
-  return mountAtRoute(AdminClassesPage, path, options)
+function mountPage(path = '/admin/content') {
+  return mountAtRoute(AdminClassesPage, path)
 }
 
 type Page = Awaited<ReturnType<typeof mountPage>>['wrapper']
 
 const dialog = (wrapper: Page) => wrapper.get('[data-testid="new-class-dialog"]')
 
+/** Fills the dialog of a new class with a title only and sends it. */
+async function submitClass(path?: string) {
+  const page = await mountPage(path)
+  await page.wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
+  await dialog(page.wrapper).get('[data-testid="class-title"]').setValue('Campus')
+  await dialog(page.wrapper).get('form').trigger('submit')
+  return page
+}
+
 describe('AdminClassesPage', () => {
   beforeEach(() => {
     vi.spyOn(contentCounts, 'reloadContentCounts').mockResolvedValue()
-    Object.values(api).forEach((fn) => fn.mockReset())
-    api.list.mockResolvedValue(pageOf(ROWS, 0, 81))
+    api.list.mockResolvedValue(pageOf([CLASS_ROW, LESSON_ROW], 0, 81))
     api.topics.mockResolvedValue([
       { id: 1, name: 'Daily life' },
       { id: 2, name: 'Study or exchange' },
@@ -91,7 +82,9 @@ describe('AdminClassesPage', () => {
 
     expect(api.list).toHaveBeenCalledWith({ keyword: undefined, type: undefined, status: undefined, page: 0, size: 10 })
     const rows = wrapper.findAll('[data-testid="admin-classes-row"]')
-    expect(rows[0]!.findAll('td').map((cell) => cell.text())).toEqual([
+    const classRow = itemAt(rows, 0)
+    const lessonRow = itemAt(rows, 1)
+    expect(classRow.findAll('td').map((cell) => cell.text())).toEqual([
       'Mandarin for Campus Life',
       'Class',
       '—',
@@ -99,23 +92,24 @@ describe('AdminClassesPage', () => {
       '18 May',
       'Open',
     ])
-    expect(rows[1]!.text()).toContain('Chinese Culture and Festivals')
-    expect(rows[1]!.text()).toContain('Draft')
+    expect(lessonRow.text()).toContain('Chinese Culture and Festivals')
+    expect(lessonRow.text()).toContain('Draft')
     // A class opens its class page; a lesson its editor, drafts included.
-    expect(rows[0]!.get('a').attributes('href')).toBe('/admin/content/classes/5')
-    expect(rows[1]!.get('a').attributes('href')).toBe('/admin/content/classes/6/lessons/31')
-    expect(rows[1]!.get('a').attributes('aria-label')).toBe('Open Lantern Festival')
+    expect(classRow.get('a').attributes('href')).toBe('/admin/content/classes/5')
+    expect(lessonRow.get('a').attributes('href')).toBe('/admin/content/classes/6/lessons/31')
+    expect(lessonRow.get('a').attributes('aria-label')).toBe('Open Lantern Festival')
 
-    await rows[1]!.trigger('click')
+    await lessonRow.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/admin/content/classes/6/lessons/31')
   })
 
   it('says which live lesson has edits that learners do not see yet', async () => {
-    const live: AdminContentRow = { ...ROWS[1]!, id: 32, status: 'PUBLISHED', hasUnpublishedChanges: true }
-    api.list.mockResolvedValue(pageOf([live, ...ROWS]))
+    const live: AdminContentRow = { ...LESSON_ROW, id: 32, status: 'PUBLISHED', hasUnpublishedChanges: true }
+    api.list.mockResolvedValue(pageOf([live, CLASS_ROW, LESSON_ROW]))
     const { wrapper } = await mountPage()
-    const status = wrapper.findAll('[data-testid="admin-classes-row"]').map((row) => row.findAll('td')[3]!.text())
+    const rows = wrapper.findAll('[data-testid="admin-classes-row"]')
+    const status = rows.map((row) => itemAt(row.findAll('td'), 3).text())
     expect(status).toEqual([expect.stringMatching(/^Published\s*Unpublished changes$/), 'Published', 'Draft'])
   })
 
@@ -136,19 +130,15 @@ describe('AdminClassesPage', () => {
       router.beforeResolve((to) => (to.name === 'admin-class' ? editorReady.promise : true))
 
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      try {
-        await wrapper.get('input[type="search"]').setValue('Campus')
-        await wrapper.get('[data-testid="admin-classes-row"] a').trigger('click')
-        await flushPromises()
-        await vi.runOnlyPendingTimersAsync()
-        editorReady.resolve(opens)
-        await flushPromises()
-        await vi.advanceTimersByTimeAsync(300)
-        await flushPromises()
-        expect(router.currentRoute.value.fullPath).toBe(opens ? '/admin/content/classes/5' : '/admin/content?q=Campus')
-      } finally {
-        editorReady.resolve(opens)
-      }
+      await wrapper.get('input[type="search"]').setValue('Campus')
+      await wrapper.get('[data-testid="admin-classes-row"] a').trigger('click')
+      await flushPromises()
+      await vi.runOnlyPendingTimersAsync()
+      editorReady.resolve(opens)
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe(opens ? '/admin/content/classes/5' : '/admin/content?q=Campus')
     },
   )
 
@@ -169,7 +159,7 @@ describe('AdminClassesPage', () => {
     expect(api.list).toHaveBeenCalledOnce()
   })
 
-  it('filters by every status, archived classes included', async () => {
+  it('offers every status as a filter, Archived included', async () => {
     const { wrapper } = await mountPage()
 
     const options = wrapper.get('[data-testid="admin-classes-status"]').findAll('option')
@@ -249,8 +239,10 @@ describe('AdminClassesPage', () => {
   })
 
   it('says when a search finds nothing and offers Clear search (A3.02)', async () => {
-    api.list.mockResolvedValueOnce(pageOf([], 0, 0))
-    const { wrapper, router } = await mountPage('/admin/content?q=Calligraphy', { attachTo: document.body })
+    api.list.mockResolvedValueOnce(pageOf([]))
+    const { wrapper, router } = await mountAtRoute(AdminClassesPage, '/admin/content?q=Calligraphy', {
+      attachTo: document.body,
+    })
 
     expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ keyword: 'Calligraphy' }))
     expect(wrapper.text()).toContain('No classes or lessons match “Calligraphy”')
@@ -266,11 +258,10 @@ describe('AdminClassesPage', () => {
     expect(wrapper.findAll('[data-testid="admin-classes-row"]')).toHaveLength(2)
     // The button went with the empty state.
     expect(document.activeElement).toBe(wrapper.get('#admin-classes-search').element)
-    wrapper.unmount()
   })
 
   it('offers Clear filters when the type or status leaves nothing', async () => {
-    api.list.mockResolvedValue(pageOf([], 0, 0))
+    api.list.mockResolvedValue(pageOf([]))
     const { wrapper } = await mountPage('/admin/content?status=ARCHIVED')
 
     expect(wrapper.text()).toContain('No classes or lessons match')
@@ -278,7 +269,7 @@ describe('AdminClassesPage', () => {
   })
 
   it('starts the platform’s first class from the empty list', async () => {
-    api.list.mockResolvedValue(pageOf([], 0, 0))
+    api.list.mockResolvedValue(pageOf([]))
     const { wrapper } = await mountPage()
 
     const empty = wrapper.get('.state-panel')
@@ -291,29 +282,23 @@ describe('AdminClassesPage', () => {
   })
 
   it('creates a draft class from New class and opens it (A3.03)', async () => {
-    api.create.mockResolvedValue(created(9, 'Hawker Food Mandarin'))
+    api.create.mockResolvedValue(adminClassPage({ id: 9 }))
     const { wrapper, router } = await mountPage()
 
     await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
     await flushPromises()
     expect(dialog(wrapper).text()).toContain('It starts as a draft.')
     // The dialog renders again on every change, so each field is looked up when it is used.
-    const select = (index: number) => dialog(wrapper).findAll('select')[index]!
-    expect(
-      select(0)
-        .findAll('option')
-        .map((option) => option.text()),
-    ).toEqual(['Not set', 'Daily life', 'Study or exchange'])
-    const bestAfterOptions = select(1)
-      .findAll('option')
-      .map((option) => option.text())
-    expect(bestAfterOptions).toContain('Unit 3 · First sentences')
-    expect(bestAfterOptions).toContain('Unit 4')
+    const select = (field: 'theme' | 'best-after') => dialog(wrapper).get(`select[id$="-${field}"]`)
+    const themes = select('theme').findAll('option')
+    expect(themes.map((option) => option.text())).toEqual(['Not set', 'Daily life', 'Study or exchange'])
+    const units = select('best-after').findAll('option')
+    expect(units.map((option) => option.text())).toEqual(expect.arrayContaining(['Unit 3 · First sentences', 'Unit 4']))
 
     await dialog(wrapper).get('[data-testid="class-title"]').setValue('  Hawker Food Mandarin ')
     await dialog(wrapper).get('textarea').setValue('Order at hawker stalls.')
-    await select(0).setValue(1)
-    await select(1).setValue(3)
+    await select('theme').setValue(1)
+    await select('best-after').setValue(3)
     await dialog(wrapper).get('form').trigger('submit')
     await flushPromises()
 
@@ -345,27 +330,13 @@ describe('AdminClassesPage', () => {
   })
 
   it('keeps the dialog open with the reason when the class cannot be created', async () => {
-    api.create.mockRejectedValue({
-      response: { status: 400, data: { message: 'Selected learning category does not exist.' } },
-    })
-    const { wrapper, router } = await mountPage()
-
-    await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
-    await dialog(wrapper).get('[data-testid="class-title"]').setValue('Hawker Food Mandarin')
-    await dialog(wrapper).get('form').trigger('submit')
+    api.create.mockRejectedValue(apiStatusError(400, 'Selected learning category does not exist.'))
+    const { wrapper, router } = await submitClass()
     await flushPromises()
 
     expect(dialog(wrapper).get('[role="alert"]').text()).toBe('Selected learning category does not exist.')
     expect(router.currentRoute.value.path).toBe('/admin/content')
   })
-
-  async function submitClass(path?: string) {
-    const page = await mountPage(path)
-    await page.wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
-    await dialog(page.wrapper).get('[data-testid="class-title"]').setValue('Campus')
-    await dialog(page.wrapper).get('form').trigger('submit')
-    return page
-  }
 
   it.each(['success', 'failure'])('ignores a late creation %s after switching accounts', async (outcome) => {
     const pending = deferred<AdminClassPage>()
@@ -374,7 +345,7 @@ describe('AdminClassesPage', () => {
     expect(api.create).toHaveBeenCalledOnce()
     setAccessToken('new-session')
     onTestFinished(() => setAccessToken(null))
-    if (outcome === 'success') pending.resolve(created(12, 'Campus'))
+    if (outcome === 'success') pending.resolve(adminClassPage({ title: 'Campus' }))
     else pending.reject(new Error('offline'))
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/admin/content')
@@ -393,7 +364,7 @@ describe('AdminClassesPage', () => {
         throw new Error('could not load editor')
       })
       router.onError(() => undefined)
-      pending.resolve(created(12, 'Campus'))
+      pending.resolve(adminClassPage({ id: 12, title: 'Campus' }))
       await flushPromises()
       expect(wrapper.find('[data-testid="new-class-dialog"]').exists()).toBe(false)
       expect(wrapper.get('.data-notice').text()).toContain('“Campus” created.')
@@ -470,36 +441,28 @@ describe('AdminClassesPage', () => {
   })
 
   it.each([
-    ['saved', false, 1],
-    ['lost', false, 1],
-    ['refused', false, 0],
-    ['saved', true, 0],
-    ['lost', true, 0],
+    ['saved', false, true],
+    ['lost', false, true],
+    ['refused', false, false],
+    ['saved', true, false],
+    ['lost', true, false],
   ] as const)(
-    'updates shared totals after leaving during creation (%s, switched account: %s)',
-    async (outcome, switchSession, expectedReloads) => {
-      const reloadSpy = vi.mocked(contentCounts.reloadContentCounts)
+    'counts the classes again after leaving during creation (%s, switched account: %s): %s',
+    async (outcome, switchSession, countsAgain) => {
       const pending = deferred<AdminClassPage>()
       api.create.mockReturnValueOnce(pending.promise)
-      const { wrapper } = await mountPage()
-      reloadSpy.mockClear()
-
-      await wrapper.get('[data-testid="admin-classes-new"]').trigger('click')
-      await dialog(wrapper).get('[data-testid="class-title"]').setValue('In-flight class')
-      await dialog(wrapper).get('form').trigger('submit')
+      const { wrapper } = await submitClass()
       wrapper.unmount()
+      const reloadSpy = vi.mocked(contentCounts.reloadContentCounts).mockClear()
       if (switchSession) {
         setAccessToken('another-admin-session')
         onTestFinished(() => setAccessToken(null))
       }
-      if (outcome === 'saved') pending.resolve(created(12, 'In-flight class'))
+      if (outcome === 'saved') pending.resolve(adminClassPage())
       else pending.reject(outcome === 'lost' ? new Error('Offline') : { response: { status: 422 } })
       await flushPromises()
 
-      expect(reloadSpy).toHaveBeenCalledTimes(expectedReloads)
-      if (expectedReloads > 0) {
-        expect(reloadSpy).toHaveBeenCalledWith({ only: 'classes' })
-      }
+      expect(reloadSpy.mock.calls).toEqual(countsAgain ? [[{ only: 'classes' }]] : [])
     },
   )
 })

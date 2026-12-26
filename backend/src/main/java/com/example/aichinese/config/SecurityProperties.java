@@ -20,7 +20,7 @@ public record SecurityProperties(
     private static final long MAX_TTL_MILLIS = 3650L * 24 * 60 * 60 * 1000;
 
     public SecurityProperties {
-        secret = normalizeSecret(secret);
+        secret = requireText(secret, "JWT secret must not be blank.");
         validateLifetime("JWT", expiration);
         validateLifetime("Refresh token", refreshTokenExpiration);
         refreshTokenCookieName = requireCookieName(refreshTokenCookieName);
@@ -47,18 +47,8 @@ public record SecurityProperties(
         }
     }
 
-    private static String normalizeSecret(String value) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("JWT secret must not be blank.");
-        }
-        return value.strip();
-    }
-
     private static String requireCookieName(String value) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Refresh token cookie name must not be blank.");
-        }
-        String normalized = value.strip();
+        String normalized = requireText(value, "Refresh token cookie name must not be blank.");
         if (!COOKIE_NAME.matcher(normalized).matches()) {
             throw new IllegalArgumentException("Refresh token cookie name contains an invalid character.");
         }
@@ -66,14 +56,19 @@ public record SecurityProperties(
     }
 
     private static String normalizeSameSite(String value) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Refresh token SameSite policy must not be blank.");
-        }
-        return switch (value.strip().toLowerCase(Locale.ROOT)) {
+        String normalized = requireText(value, "Refresh token SameSite policy must not be blank.");
+        return switch (normalized.toLowerCase(Locale.ROOT)) {
             case "strict" -> "Strict";
             case "lax" -> "Lax";
             case "none" -> "None";
             default -> throw new IllegalArgumentException("Refresh token SameSite policy must be Strict, Lax, or None.");
         };
+    }
+
+    private static String requireText(String value, String message) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(message);
+        }
+        return value.strip();
     }
 }

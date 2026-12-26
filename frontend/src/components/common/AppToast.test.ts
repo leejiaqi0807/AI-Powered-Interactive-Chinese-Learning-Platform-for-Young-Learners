@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
-import { nextTick, ref } from 'vue'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { ref } from 'vue'
 
 import { setAccessToken } from '@/api/http'
 import { useOverlayFocus } from '@/composables/useOverlayFocus'
@@ -9,18 +9,7 @@ import { byTestId, withSetup } from '@/test/helpers'
 
 import AppToast from './AppToast.vue'
 
-function makeAction(): ToastAction & {
-  run: ReturnType<typeof vi.fn<() => void>>
-  hold: ReturnType<typeof vi.fn<() => void>>
-  release: ReturnType<typeof vi.fn<() => void>>
-} {
-  return {
-    label: 'Undo',
-    run: vi.fn(),
-    hold: vi.fn(),
-    release: vi.fn(),
-  }
-}
+const makeAction = () => ({ label: 'Undo', run: vi.fn(), hold: vi.fn(), release: vi.fn() })
 
 function mountToast(message: string, action: ToastAction | null) {
   const wrapper = mount(AppToast, {
@@ -115,11 +104,9 @@ describe('AppToast', () => {
 
     // Replace with a non-action toast (pointer-events becomes none, so mouseleave never fires).
     await wrapper.setProps({ message: 'Plain notice.', action: null })
-    await nextTick()
 
     // Later action toast must NOT inherit the stale hovered state.
     await wrapper.setProps({ message: 'Second action.', action: second })
-    await nextTick()
     expect(second.hold).not.toHaveBeenCalled()
 
     // Clicking the action button invokes run().
@@ -133,7 +120,6 @@ describe('AppToast', () => {
     const matchesSpy = vi.spyOn(toast, 'matches').mockReturnValue(true)
 
     await wrapper.setProps({ message: 'Archived.', action })
-    await nextTick()
     expect(action.hold).toHaveBeenCalledTimes(1)
 
     matchesSpy.mockReturnValue(false)
@@ -154,7 +140,6 @@ describe('AppToast', () => {
     const nextAction = makeAction()
     matchesSpy.mockReturnValue(true)
     await wrapper.setProps({ message: 'Updated behind modal.', action: nextAction })
-    await nextTick()
     expect(nextAction.hold).not.toHaveBeenCalled()
   })
 })
@@ -182,16 +167,13 @@ describe('useToast', () => {
     const action = makeAction()
     result.showToast('Published', action)
     setAccessToken('another-session')
-    try {
-      result.toastAction.value!.run()
-      expect(action.run).not.toHaveBeenCalled()
-      expect(result.toast.value).toBeNull()
-    } finally {
-      setAccessToken(null)
-    }
+    onTestFinished(() => setAccessToken(null))
+    result.toastAction.value!.run()
+    expect(action.run).not.toHaveBeenCalled()
+    expect(result.toast.value).toBeNull()
   })
 
-  it('leaves a keyboard the time to reach the action', () => {
+  it('closes after 4 seconds, and after 10 with an action, so that a keyboard has the time to reach it', () => {
     vi.useFakeTimers()
     const { result } = withSetup(useToast)
     result.showToast('Deleted', makeAction())
@@ -200,7 +182,9 @@ describe('useToast', () => {
     vi.advanceTimersByTime(1)
     expect(result.toast.value).toBeNull()
     result.showToast('Saved')
-    vi.advanceTimersByTime(4000)
+    vi.advanceTimersByTime(3_999)
+    expect(result.toast.value).toBe('Saved')
+    vi.advanceTimersByTime(1)
     expect(result.toast.value).toBeNull()
   })
 

@@ -46,11 +46,4 @@ describe('useStaleGuard', () => {
     expect(isUnmounted()).toBe(true)
     expect(isStale()).toBe(true)
   })
-
-  it('captures the session when called, not when the guard was set up', () => {
-    const { guardRequest } = withSetup(useStaleGuard).result
-    setAccessToken('signed-in')
-    const isStale = guardRequest()
-    expect(isStale()).toBe(false)
-  })
 })

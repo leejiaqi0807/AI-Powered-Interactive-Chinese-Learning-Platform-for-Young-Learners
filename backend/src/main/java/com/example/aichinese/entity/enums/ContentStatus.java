@@ -12,9 +12,8 @@ package com.example.aichinese.entity.enums;
  *   <li>Lessons: {@code DRAFT -> PUBLISHED}, {@code DRAFT/PUBLISHED -> ARCHIVED -> restore (prior status; restoring a
  *       previously published lesson is subject to the published class limit of at most 6 published lessons)};
  *       a published lesson keeps its live content while an admin edits a working copy (a DRAFT lesson revision).</li>
- *   <li>Practice sets: {@code DRAFT <-> PUBLISHED} (supports unpublish), {@code PUBLISHED -> ARCHIVED -> restore (DRAFT)}
- *       or {@code unarchive} (Undo back to status before archive); a just-restored {@code DRAFT} may also be re-archived
- *       as the Undo of Restore.</li>
+ *   <li>Practice sets: {@code DRAFT <-> PUBLISHED} (supports unpublish), {@code DRAFT/PUBLISHED -> ARCHIVED -> restore
+ *       (DRAFT)} or {@code unarchive} (the Undo of Archive, back to the status before it).</li>
  * </ul>
  */
 public enum ContentStatus {

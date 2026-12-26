@@ -1,7 +1,5 @@
 package com.example.aichinese.service;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -21,14 +19,16 @@ import com.example.aichinese.util.RequestIdHolder;
 import com.example.aichinese.util.SensitiveDataRedactor;
 import com.example.aichinese.util.TextUtils;
 
+import lombok.extern.slf4j.Slf4j;
+
 /**
  * Writes audit log entries; entries are never deleted, and the only edit they get is losing a deleted account's
  * e-mail and name (AccountDeletionService), so the admin audit log keeps what happened.
  */
+@Slf4j
 @Service
 public class AuditLogService {
 
-    private static final Logger log = LoggerFactory.getLogger(AuditLogService.class);
     public static final String TARGET_USER = "User";
     public static final String ACTION_INVITE_CANCELLED = "ADMIN_INVITE_CANCELLED";
     public static final String ACTION_EMAIL_CONFIRMED = "EMAIL_CONFIRMED";
@@ -81,8 +81,7 @@ public class AuditLogService {
     /** An entry with the target's name and, for an admin decision, the reason the admin gave. */
     @Transactional
     public AuditLog record(User actor, String actionType, AuditTarget target, String reason, String description) {
-        return auditLogRepository.save(newAuditLog(
-                actor, actor == null ? null : actor.getEmail(), actionType, target, reason, description));
+        return auditLogRepository.save(newAuditLog(actor, actor.getEmail(), actionType, target, reason, description));
     }
 
     /**
@@ -168,8 +167,7 @@ public class AuditLogService {
 
     /** The best-effort audit of a target with a name. */
     public void safeRecord(User actor, String actionType, AuditTarget target, String description) {
-        AuditLog auditLog = newAuditLog(actor, actor == null ? null : actor.getEmail(), actionType, target, null,
-                description);
+        AuditLog auditLog = newAuditLog(actor, actor.getEmail(), actionType, target, null, description);
         AfterCommit.runDatabaseWork(() -> saveInNewTransaction(auditLog));
     }
 

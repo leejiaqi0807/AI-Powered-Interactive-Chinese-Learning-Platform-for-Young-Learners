@@ -50,7 +50,7 @@
         </button>
       </div>
       <div class="account-password-actions">
-        <label class="choice">
+        <label class="choice is-centered">
           <input v-model="showPasswords" type="checkbox" />
           <span>{{ t('account.showPasswords') }}</span>
         </label>
@@ -77,9 +77,9 @@ import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { reloadHintSettings } from '@/composables/useHintSettings'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { accountMessages } from '@/plugins/accountMessages'
 import { useAuthStore } from '@/stores/auth'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
@@ -104,7 +104,7 @@ const emit = defineEmits<{ changed: []; signIn: [] }>()
 const { t } = useLocalMessages({ account: accountMessages })
 const auth = useAuthStore()
 
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, captureSession } = useStaleGuard()
 
 const emptyPassword: PasswordChangeForm = { currentPassword: '', newPassword: '', confirmPassword: '' }
 const password = reactive({ ...emptyPassword })
@@ -168,11 +168,11 @@ async function changePassword(): Promise<void> {
   }
 
   changingPassword.value = true
-  const version = getAuthSessionVersion()
+  const { session, isStale } = captureSession()
   try {
     const response = await accountOpsApi.changePassword({ ...password })
     // A learner can already be on another page that uses the old session's cached hint rules.
-    if (version !== getAuthSessionVersion() || !auth.replaceAccessToken(response.token, version)) return
+    if (session !== getAuthSessionVersion() || !auth.replaceAccessToken(response.token, session)) return
     if (auth.roles.includes('STUDENT')) void reloadHintSettings()
     if (isUnmounted()) {
       // Account cannot handle the changed event, but the server still retired the old link.
@@ -183,7 +183,7 @@ async function changePassword(): Promise<void> {
     showPasswords.value = false
     emit('changed')
   } catch (reason) {
-    if (isUnmounted() || version !== getAuthSessionVersion()) return
+    if (isStale()) return
     if (hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)) {
       passwordErrors.value.currentPassword = 'account.currentPasswordWrong'
     } else {

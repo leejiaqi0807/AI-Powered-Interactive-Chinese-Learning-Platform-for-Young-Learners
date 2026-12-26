@@ -1,6 +1,8 @@
 package com.example.aichinese.config;
 
+import static com.example.aichinese.support.ConfigFixtures.environment;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 
@@ -13,6 +15,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.MutablePropertySources;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.mock.env.MockEnvironment;
 
 /**
  * Pins that Swagger UI and the OpenAPI JSON are switched off under the prod and production
@@ -33,6 +36,31 @@ class ApiDocsProfileTests {
     void apiDocsStayEnabledOutsideProduction() {
         assertThat(apiDocsSettings()).isEqualTo(ENABLED);
         assertThat(apiDocsSettings("demo")).isEqualTo(ENABLED);
+    }
+
+    @Test
+    void productionRefusesToStartWithEitherSwitchedOn() {
+        MockEnvironment local = environment()
+                .withProperty("springdoc.api-docs.enabled", "true")
+                .withProperty("springdoc.swagger-ui.enabled", "true");
+        new OpenApiConfig(local);
+
+        new OpenApiConfig(prodSpringdoc("false", "false"));
+
+        for (String nonExactFalse : List.of("true", "0", "no", "off", " false ")) {
+            assertThatThrownBy(() -> new OpenApiConfig(prodSpringdoc(nonExactFalse, "false")))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("springdoc.api-docs.enabled");
+            assertThatThrownBy(() -> new OpenApiConfig(prodSpringdoc("false", nonExactFalse)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("springdoc.swagger-ui.enabled");
+        }
+    }
+
+    private static MockEnvironment prodSpringdoc(String apiDocsEnabled, String swaggerUiEnabled) {
+        return environment("prod")
+                .withProperty("springdoc.api-docs.enabled", apiDocsEnabled)
+                .withProperty("springdoc.swagger-ui.enabled", swaggerUiEnabled);
     }
 
     /** Loads only the application configuration files for the given profiles, isolated from host env/sysprops. */

@@ -26,7 +26,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 
 /**
- * The one top bar of focus-mode learning tasks (lesson player, Revision, setup, class activities, lesson
+ * The one top bar of focus-mode learning tasks (lesson player, Revision, setup, level check, class activities, lesson
  * quiz): close, a progress bar and a short label. The page decides what close does (usually a "Leave?" dialog).
  */
 interface Props {
@@ -38,11 +38,11 @@ interface Props {
   closeText?: string
   closeDisabled?: boolean
   /** 0–100, or null for no bar. */
-  progress?: number | null
+  progress: number | null
   progressLabel?: string
 }
 
-withDefaults(defineProps<Props>(), { closeText: '', progress: null, progressLabel: '' })
+defineProps<Props>()
 
 const emit = defineEmits<{
   close: []

@@ -14,13 +14,11 @@ function fakeRecorder(supported = true) {
     supported,
     status,
     elapsedSeconds: ref(0),
-    recording: ref(null),
     previewUrl: ref<string | null>(null),
     isRecording: computed(() => status.value === 'recording'),
     isBusy: computed(() => status.value === 'recording' || status.value === 'requesting'),
     start: vi.fn(),
     stop: vi.fn(),
-    reset: vi.fn(),
   }
 }
 
@@ -31,16 +29,17 @@ vi.mock('@/composables/useAudioRecorder', async (original) => ({
 
 import SayStep from './SayStep.vue'
 
-function setPermission(state: PermissionState | null): void {
+/** What the browser says about the microphone: a state, one it still looks up, or null where it cannot be asked. */
+function setPermission(state: PermissionState | Promise<PermissionState> | null): void {
   Object.defineProperty(navigator, 'permissions', {
     configurable: true,
-    value: state === null ? undefined : { query: vi.fn(() => Promise.resolve({ state })) },
+    value: state === null ? undefined : { query: async () => ({ state: await state }) },
   })
 }
 
 function mountStep(attachTo?: HTMLElement) {
   return mount(SayStep, {
-    ...(attachTo ? { attachTo } : {}),
+    attachTo,
     props: { hanzi: '爸爸', pinyin: 'bàba', meaning: 'dad' },
     global: { stubs: { teleport: true } },
   })
@@ -142,13 +141,13 @@ describe('SayStep (say a phrase from the lesson)', () => {
   )
 
   it('drops a pending permission query when the lesson is submitted, even if saving fails', async () => {
-    const permission = deferred<{ state: PermissionState }>()
-    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: () => permission.promise } })
+    const permission = deferred<PermissionState>()
+    setPermission(permission.promise)
     const wrapper = mountStep()
     await wrapper.get('[data-testid="say-record"]').trigger('click')
     await wrapper.setProps({ paused: true })
     await wrapper.setProps({ paused: false })
-    permission.resolve({ state: 'granted' })
+    permission.resolve('granted')
     await flushPromises()
     expect(recorder.current!.start).not.toHaveBeenCalled()
     await wrapper.get('[data-testid="say-record"]').trigger('click')
@@ -167,7 +166,7 @@ describe('SayStep (say a phrase from the lesson)', () => {
     expect(wrapper.get('.learn-say-note').text()).toBe(
       'Recorded · 0:03. Not graded. Play it back and compare it with the model audio.',
     )
-    const audio = wrapper.get('audio').element as HTMLAudioElement
+    const audio = wrapper.get('audio').element
     const play = vi
       .spyOn(audio, 'play')
       .mockRejectedValueOnce(new DOMException('Unsupported', 'NotSupportedError'))
@@ -185,8 +184,8 @@ describe('SayStep (say a phrase from the lesson)', () => {
   })
 
   it('stops a preview started during the permission check before opening the microphone', async () => {
-    const permission = deferred<{ state: PermissionState }>()
-    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: () => permission.promise } })
+    const permission = deferred<PermissionState>()
+    setPermission(permission.promise)
     const wrapper = mountStep()
     recorder.current!.previewUrl.value = 'blob:first'
     await flushPromises()
@@ -197,7 +196,7 @@ describe('SayStep (say a phrase from the lesson)', () => {
     const pause = vi.spyOn(audio, 'pause').mockClear()
     await wrapper.get('[data-testid="say-play"]').trigger('click')
     await wrapper.get('audio').trigger('play')
-    permission.resolve({ state: 'granted' })
+    permission.resolve('granted')
     await flushPromises()
     expect(pause).toHaveBeenCalledBefore(recorder.current!.start)
     play.reject(new Error('stopped'))
@@ -248,9 +247,7 @@ describe('SayStep (say a phrase from the lesson)', () => {
     for (const phase of ['requesting', 'recording'] as const) {
       recorder.current!.status.value = phase
       await flushPromises()
-      const model = wrapper.find('.learn-listen-play')
-      if (model.exists()) await model.trigger('click')
-      expect(speech.speak).toHaveBeenCalledOnce()
+      expect(wrapper.find('.learn-listen-play').exists()).toBe(false)
     }
 
     recorder.current!.status.value = 'recorded'
@@ -269,7 +266,7 @@ describe('SayStep (say a phrase from the lesson)', () => {
     )
   })
 
-  it('hands focus across the Record and Stop swap and surfaces native audio element errors', async () => {
+  it('hands focus across the Record and Stop swap', async () => {
     const wrapper = mountStep(document.body)
 
     wrapper.get<HTMLButtonElement>('[data-testid="say-record"]').element.focus()
@@ -281,7 +278,12 @@ describe('SayStep (say a phrase from the lesson)', () => {
     recorder.current!.previewUrl.value = 'blob:recording'
     await flushPromises()
     expect(document.activeElement).toBe(wrapper.get('[data-testid="say-play"]').element)
+  })
 
+  it('says so when the recording to play back cannot be loaded', async () => {
+    const wrapper = mountStep()
+    recorder.current!.previewUrl.value = 'blob:recording'
+    await flushPromises()
     await wrapper.get('audio').trigger('error')
     expect(wrapper.get('[role="alert"]').text()).toBe('Audio didn’t load')
   })

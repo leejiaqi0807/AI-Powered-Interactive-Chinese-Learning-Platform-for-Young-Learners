@@ -51,8 +51,16 @@ public class StudentLearningAccessService {
      * any stale L1-cached instance.
      */
     public StudentProfile requireLockedStudent(SecurityUserDetails currentUser) {
+        return requireLockedStudent(currentUser, null);
+    }
+
+    /**
+     * The same for a submission with an operation receipt. The account comes first, as in every other submission: the
+     * receipt points to its row, and two requests that lock the two rows in opposite orders can deadlock.
+     */
+    public StudentProfile requireLockedStudent(SecurityUserDetails currentUser, UUID operationId) {
         requireReadWriteTransaction("requireLockedStudent");
-        return refreshWithLock(requireStudent(currentUser));
+        return refreshWithLock(requireStudentForSubmission(currentUser, operationId));
     }
 
     /** Reattaches a known profile and reads its latest committed fields before awarding XP or serving hints. */

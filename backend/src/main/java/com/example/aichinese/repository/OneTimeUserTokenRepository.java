@@ -39,12 +39,12 @@ public interface OneTimeUserTokenRepository<T extends OneTimeUserToken> extends 
      */
     @Modifying(flushAutomatically = true)
     @Query(MARK_USED + "where t.user.id = :userId and t.usedAt is null")
-    int retireOpenTokensForUser(@Param("userId") Long userId, @Param("now") LocalDateTime now);
+    void retireOpenTokensForUser(@Param("userId") Long userId, @Param("now") LocalDateTime now);
 
     /** Whether a link of the user still works. */
     boolean existsByUserIdAndUsedAtIsNullAndExpiresAtAfter(Long userId, LocalDateTime now);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from #{#entityName} t where t.user.id = :userId")
-    int deleteByUserId(@Param("userId") Long userId);
+    void deleteByUserId(@Param("userId") Long userId);
 }

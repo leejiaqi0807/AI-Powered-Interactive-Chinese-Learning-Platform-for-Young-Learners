@@ -11,8 +11,8 @@ import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
 /**
- * A loopback HTTP server that stands in for an AI provider in the provider-client tests. Each exchange is handled
- * on its own thread, so a slow handler never blocks the client's timeout; closing the server stops it.
+ * A loopback HTTP server that stands in for an AI provider. Each exchange is handled on its own thread, so a slow
+ * handler never blocks the client's timeout; closing the server stops it.
  */
 public final class StubHttpServer implements AutoCloseable {
 

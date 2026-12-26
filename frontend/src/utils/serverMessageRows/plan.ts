@@ -1,26 +1,15 @@
+import { SERVER_MESSAGE } from './matched'
 import type { MessageRow } from './types'
-
-/** Canonical backend refusal when building a plan with an incomplete level check. */
-export const FINISH_LEVEL_CHECK_FIRST_MESSAGE = 'Finish the level check first.'
-export const PLAN_IN_PROGRESS_MESSAGE = 'This plan update is in progress. Please try again shortly.'
-
-export const PLAN_CHANGED_MESSAGE =
-  'Your learning plan changed while this request was running. Reload it and try again.'
-
-/** Canonical backend refusal when updating or confirming without an existing learning plan. */
-export const BUILD_PLAN_FIRST_MESSAGE = 'Build your learning plan first.'
-
-/** Canonical backend refusal when confirming a draft whose goal date has already passed. */
-export const GOAL_DATE_PASSED_MESSAGE = "This plan's goal date has passed. Build it again."
-
-/** Canonical backend refusal when resending confirmation for an already confirmed learner address. */
-export const EMAIL_ALREADY_CONFIRMED_MESSAGE = 'Your email address is already confirmed.'
 
 /** Backend messages of the learning plan module, translated like the rows in utils/serverMessages.ts. */
 export const PLAN_MESSAGES: readonly MessageRow[] = [
   // Building and changing the plan (LearningPlanService, LevelCheckService)
-  [FINISH_LEVEL_CHECK_FIRST_MESSAGE, 'Selesaikan semakan tahap dahulu.', '请先完成水平测试。'],
-  [PLAN_IN_PROGRESS_MESSAGE, 'Pelan ini sedang dikemas kini. Cuba lagi sebentar lagi.', '计划正在更新，请稍后重试。'],
+  [SERVER_MESSAGE.FINISH_LEVEL_CHECK_FIRST, 'Selesaikan semakan tahap dahulu.', '请先完成水平测试。'],
+  [
+    SERVER_MESSAGE.PLAN_IN_PROGRESS,
+    'Pelan ini sedang dikemas kini. Cuba lagi sebentar lagi.',
+    '计划正在更新，请稍后重试。',
+  ],
   [
     'Identify the plan before retrying a level check.',
     'Nyatakan pelan sebelum mencuba semula semakan tahap.',
@@ -36,7 +25,7 @@ export const PLAN_MESSAGES: readonly MessageRow[] = [
     'Pilih tarikh pada masa hadapan, dalam tempoh 2 tahun.',
     '请选择未来 2 年内的日期。',
   ],
-  [BUILD_PLAN_FIRST_MESSAGE, 'Bina pelan pembelajaran anda dahulu.', '请先生成你的学习计划。'],
+  [SERVER_MESSAGE.BUILD_PLAN_FIRST, 'Bina pelan pembelajaran anda dahulu.', '请先生成你的学习计划。'],
   [
     'You have finished every lesson on your path. Set a new goal when more lessons are published.',
     'Anda telah menamatkan semua pelajaran dalam laluan anda. Tetapkan matlamat baharu apabila lebih banyak pelajaran diterbitkan.',
@@ -49,18 +38,18 @@ export const PLAN_MESSAGES: readonly MessageRow[] = [
     '这个计划是一天多以前生成的。请重新生成。',
   ],
   [
-    GOAL_DATE_PASSED_MESSAGE,
+    SERVER_MESSAGE.GOAL_DATE_PASSED,
     'Tarikh sasaran pelan ini telah berlalu. Bina semula pelan.',
     '这个计划的目标日期已过。请重新生成。',
   ],
   [
-    PLAN_CHANGED_MESSAGE,
+    SERVER_MESSAGE.PLAN_CHANGED,
     'Pelan pembelajaran anda berubah semasa permintaan ini diproses. Muat semula pelan dan cuba lagi.',
     '处理此请求期间，你的学习计划已更新。请重新加载计划后再试。',
   ],
 
   // E-mail confirmation of a new account (EmailConfirmationService)
-  [EMAIL_ALREADY_CONFIRMED_MESSAGE, 'Alamat e-mel anda sudah disahkan.', '你的邮箱地址已经确认过了。'],
+  [SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED, 'Alamat e-mel anda sudah disahkan.', '你的邮箱地址已经确认过了。'],
   ['This confirmation link has expired.', 'Pautan pengesahan ini telah tamat tempoh.', '这个确认链接已过期。'],
   // "Send the link again": the two limits (FriendlyErrorMessageResolver lets both through).
   [

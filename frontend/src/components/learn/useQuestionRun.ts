@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
 
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { AnswerCheck, HintStep, QuestionAnswer, QuestionView } from '@/types/learn'
@@ -8,7 +8,6 @@ import { isWriteOutcomeUnknown } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { useAnswerKeys } from '@/utils/questionShortcut'
 
-import { isListeningQuestion } from './listeningQuestion'
 import { useStuckHint } from './practice/useStuckHint'
 
 interface QuestionRunOptions<TResult> {
@@ -16,8 +15,8 @@ interface QuestionRunOptions<TResult> {
   grade: (answer: QuestionAnswer) => Promise<AnswerCheck>
   /** Lessons record misses immediately. Revision only writes when the whole review finishes. */
   recordsMistakesOnCheck: boolean
-  /** Sends every answer once the run is over; null skips committing a result (e.g. missing lesson id). */
-  saveResult: (answers: readonly QuestionAnswer[], operationId: string) => Promise<TResult | null>
+  /** Sends every answer once the run is over. */
+  saveResult: (answers: readonly QuestionAnswer[], operationId: string) => Promise<TResult>
   /** The page's, with the `learn` bundle (for the failure messages). */
   t: (key: string) => string
   onChecked?: (question: QuestionView, verdict: AnswerCheck) => void
@@ -64,7 +63,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   const hint = useStuckHint({
     itemKey: computed(() => (question.value ? `${index.value}:${question.value.id}` : null)),
     open: computed(() => question.value !== null && !check.value && !busy.value && (options.hintsAllowed?.() ?? true)),
-    load: () => options.loadHint(question.value?.id ?? 0, index.value),
+    load: () => options.loadHint(question.value!.id, index.value),
   })
   watch(answer, hint.poke)
 
@@ -82,7 +81,6 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     try {
       if (action === 'result') {
         const saved = await completion.send(batch, (key) => options.saveResult(batch, key))
-        if (saved === null) return
         refreshProgress()
         if (!isCurrent()) return
         unconfirmed.value = null
@@ -119,7 +117,7 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
   function submit(given: string | null): void {
     const current = question.value
     if (!current || check.value) return
-    const unheard = given === null && audioFailed.value && isListeningQuestion(current)
+    const unheard = given === null && audioFailed.value
     void send({ questionId: current.id, answer: given, ...(unheard && { audioFailed: true }) })
   }
 
@@ -144,9 +142,8 @@ export function useQuestionRun<TResult>(options: QuestionRunOptions<TResult>) {
     check.value = null
   }
 
-  /** A changed review item has no verdict. Omit it without dropping already checked answers. */
+  /** Goes on without the answer of a review item that changed meanwhile. The answers checked before it stay. */
   function omitUnavailable(): void {
-    if (busy.value || check.value || result.value || isLast.value || !question.value) return
     showQuestion(index.value + 1)
   }
 

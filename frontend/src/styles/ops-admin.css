@@ -93,7 +93,6 @@
 
 .admin-detail-title {
   font-size: var(--type-h2-size);
-  line-height: var(--line-height-snug);
 }
 
 /* A person: avatar beside their name and details, vertically centred. */
@@ -118,7 +117,6 @@
 }
 
 .admin-row-chevron {
-  flex: 0 0 auto;
   color: var(--text-secondary);
 }
 
@@ -163,7 +161,6 @@
   margin: 0;
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
   white-space: pre-line;
 }
 
@@ -260,7 +257,6 @@
 
 .admin-home-skeleton-rows {
   display: grid;
-  align-content: start;
   gap: var(--space-3);
   padding-top: var(--space-3);
 }
@@ -506,10 +502,8 @@
   animation: content-in var(--duration-base) var(--ease-out);
 }
 
-.admin-table.admin-ai-log tbody tr.admin-ai-log-detail td,
-.admin-table.admin-ai-log tbody tr.admin-ai-log-detail:is(:hover, :focus-within) td {
+.admin-table.admin-ai-log tbody tr.admin-ai-log-detail td {
   padding-top: var(--space-2);
-  padding-bottom: var(--space-3);
   background: var(--surface-sunken);
   box-shadow:
     calc(-1 * var(--space-3)) 0 0 var(--surface-sunken),
@@ -645,7 +639,6 @@
 .admin-ai-provider-test-detail {
   display: block;
   color: var(--text-secondary);
-  overflow-wrap: anywhere;
 }
 
 /* Support: the conversation with the requester */
@@ -666,7 +659,6 @@
 
 .admin-support-attachment {
   justify-self: start;
-  max-width: 100%;
 }
 
 .admin-support-attachment > span {
@@ -725,10 +717,6 @@
 
 .admin-insights-axis li:last-child {
   transform: translateX(-100%);
-}
-
-.admin-insights-axis li:only-child {
-  transform: translateX(-50%);
 }
 
 .admin-insights-axis li.is-quiet {
@@ -805,13 +793,6 @@
   margin: 0;
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
-}
-
-/* The label is a person's name, which can be longer than the drawer is wide. */
-.btn.admin-audit-open {
-  padding-block: var(--space-2);
-  overflow-wrap: anywhere;
-  white-space: normal;
 }
 
 @media (max-width: 75rem) {

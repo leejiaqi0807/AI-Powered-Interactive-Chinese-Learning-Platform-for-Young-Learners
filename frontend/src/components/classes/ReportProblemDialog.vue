@@ -71,9 +71,9 @@ import { computed, ref, useId, watch } from 'vue'
 import { supportApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
@@ -118,12 +118,9 @@ const diagnostics = [
 // Blank line (\n\n) before diagnostics; CreateSupportRequest normalises CRLF/CR to LF before @Size(max = 4000).
 const descriptionLimit = MAX_MESSAGE - diagnostics.length - 2
 const message = ref(t('studentClasses.report.videoProblem', { video: props.videoTitle, lesson: props.lessonTitle }))
-const { error: messageError, validate: checkMessage } = useFieldCheck(message, (value) => {
-  const trimmed = value.trim()
-  if (!trimmed) return t('studentClasses.report.messageRequired')
-  if (trimmed.length > descriptionLimit) return t('studentClasses.report.messageTooLong')
-  return null
-})
+const { error: messageError, validate: checkMessage } = useFieldCheck(message, (value) =>
+  value.trim() ? null : t('studentClasses.report.messageRequired'),
+)
 const messageField = ref<HTMLTextAreaElement | null>(null)
 const submission = retryableSubmission()
 const sending = ref(false)

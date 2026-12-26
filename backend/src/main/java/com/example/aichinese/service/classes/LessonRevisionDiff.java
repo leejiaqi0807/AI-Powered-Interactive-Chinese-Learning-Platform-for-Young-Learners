@@ -7,9 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.BiPredicate;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
@@ -25,7 +23,6 @@ import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.repository.QuizAttemptRepository;
 import com.example.aichinese.repository.QuizOptionRepository;
-import com.example.aichinese.service.classes.ClassContentSupport.ActivityKey;
 
 import lombok.RequiredArgsConstructor;
 
@@ -49,12 +46,8 @@ class LessonRevisionDiff {
 
     /** Published lesson ids whose working copy differs from the live lesson. */
     Set<Long> changedLessonIds(Collection<Lesson> revisions) {
-        if (revisions.isEmpty()) {
-            return Set.of();
-        }
         Set<Long> changed = new HashSet<>();
         List<Lesson> remaining = new ArrayList<>(revisions);
-        remaining.removeIf(revision -> revision.getRevisionOf() == null);
         removeChanged(remaining, changed, LessonRevisionDiff::detailsChanged);
 
         // The batch readers skip empty id lists. Each stage only fetches lessons still equal so far.
@@ -141,17 +134,6 @@ class LessonRevisionDiff {
                 && !TracingCharacters.read(published).equals(TracingCharacters.read(revised));
     }
 
-    static Map<ActivityKey, LessonActivity> indexActivities(List<LessonActivity> activities) {
-        return activities.stream().collect(Collectors.toMap(ActivityKey::of, Function.identity()));
-    }
-
-    /** The published activity a copy came from; null for an activity new in the working copy. */
-    static LessonActivity sourceOf(LessonActivity copy, Map<ActivityKey, LessonActivity> sources) {
-        return copy.getRevisionSourceId() == null
-                ? null
-                : sources.get(new ActivityKey(ClassContentSupport.typeOf(copy), copy.getRevisionSourceId()));
-    }
-
     private static List<Long> lessonAndRevisionIds(List<Lesson> revisions) {
         List<Long> ids = new ArrayList<>(revisions.size() * 2);
         for (Lesson revision : revisions) {
@@ -174,17 +156,11 @@ class LessonRevisionDiff {
 
     /** Compare metadata before fetching the child rows. Activity ids are only unique within their own table. */
     private void compareActivities(List<Lesson> remaining, Set<Long> changed) {
+        // Both versions are read at once, so the published activity behind each copy is loaded too.
         var activities = content.activitiesByLesson(lessonAndRevisionIds(remaining));
-        removeChanged(remaining, changed, (live, copy) -> {
-            var sources = indexActivities(activities.getOrDefault(live.getId(), List.of()));
-            for (LessonActivity activity : activities.getOrDefault(copy.getId(), List.of())) {
-                LessonActivity source = sourceOf(activity, sources);
-                if (source == null || activityMetaOrTracingChanged(source, activity)) {
-                    return true;
-                }
-            }
-            return false;
-        });
+        removeChanged(remaining, changed, (live, copy) -> activities.getOrDefault(copy.getId(), List.of()).stream()
+                .anyMatch(activity -> activity.getRevisionSource() == null
+                        || activityMetaOrTracingChanged(activity.getRevisionSource(), activity)));
 
         Set<Long> flashcards = new HashSet<>();
         Set<Long> games = new HashSet<>();
@@ -232,9 +208,6 @@ class LessonRevisionDiff {
         }
         Set<Long> locked = quizAttemptRepository.findSubmittedQuizIds(copies.stream().map(Quiz::getRevisionSourceId).toList());
         List<Quiz> unlocked = copies.stream().filter(quiz -> !locked.contains(quiz.getRevisionSourceId())).toList();
-        if (unlocked.isEmpty()) {
-            return;
-        }
         var questions = content.questionsByQuiz(unlocked.stream()
                 .flatMap(quiz -> Stream.of(quiz.getRevisionSourceId(), quiz.getId())).toList());
         var options = quizOptionRepository.findForQuestions(questions.values().stream().flatMap(List::stream).toList());

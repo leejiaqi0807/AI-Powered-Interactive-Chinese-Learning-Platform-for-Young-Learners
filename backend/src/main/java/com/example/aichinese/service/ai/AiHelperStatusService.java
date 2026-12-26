@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 public class AiHelperStatusService {
 
     /** The features the student's AI Helper tabs offer, in the order of {@link AiHelperStatusResponse#features()}. */
-    static final List<AiFeature> STUDENT_FEATURES = List.of(
+    private static final List<AiFeature> STUDENT_FEATURES = List.of(
             AiFeature.CHAT_TUTOR, AiFeature.XIAOMEI_CONVERSATION, AiFeature.QUIZ_GENERATOR, AiFeature.STORY_GENERATOR,
             AiFeature.HANDWRITING_CHECK, AiFeature.PRONUNCIATION_CHECK);
 

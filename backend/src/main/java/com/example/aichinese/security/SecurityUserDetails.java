@@ -9,7 +9,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
-import com.example.aichinese.service.account.AccountGuards;
 
 import lombok.Getter;
 
@@ -20,7 +19,6 @@ public final class SecurityUserDetails implements UserDetails {
 
     private final Long userId;
     private final String username;
-    private final boolean enabled;
     private final long sessionVersion;
     private final List<GrantedAuthority> authorities;
     private final boolean persistentSession;
@@ -30,7 +28,6 @@ public final class SecurityUserDetails implements UserDetails {
     public SecurityUserDetails(User user, boolean persistentSession, String sessionId) {
         this.userId = user.getId();
         this.username = user.getEmail();
-        this.enabled = AccountGuards.isAvailable(user);
         this.sessionVersion = user.getSessionVersion();
         this.authorities = user.orderedRoleNames()
                 .<GrantedAuthority>map(roleName -> new SimpleGrantedAuthority(roleName.authority()))
@@ -50,23 +47,7 @@ public final class SecurityUserDetails implements UserDetails {
     }
 
     @Override
-    public boolean equals(Object other) {
-        if (this == other) {
-            return true;
-        }
-        if (!(other instanceof SecurityUserDetails that)) {
-            return false;
-        }
-        return userId != null && userId.equals(that.userId);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hashCode(userId);
-    }
-
-    @Override
     public String toString() {
-        return "SecurityUserDetails[id=" + userId + ", active=" + enabled + "]";
+        return "SecurityUserDetails[id=" + userId + "]";
     }
 }

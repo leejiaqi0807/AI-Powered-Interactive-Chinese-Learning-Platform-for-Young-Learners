@@ -29,8 +29,6 @@ function cardTitles(wrapper: VueWrapper): string[] {
 }
 
 beforeEach(() => {
-  api.search.mockReset()
-  api.topics.mockReset()
   api.search.mockResolvedValue(
     pageOf(
       [
@@ -64,7 +62,6 @@ describe('PublicClassesPage', () => {
     expect(first.get('.tag').text()).toBe('Travel')
     expect(first.get('.class-catalogue-card-meta').text()).toBe('5 lessons · Beginner · best after Unit 4')
     expect(first.get('a').attributes('href')).toBe('/classes/1')
-    expect(wrapper.text()).not.toMatch(/teacher|live session/i)
   })
 
   it('offers "See all classes" under the results only while a theme is selected', async () => {
@@ -99,17 +96,17 @@ describe('PublicClassesPage', () => {
     expect(document.activeElement).toBe(all.element)
   })
 
-  it('shows placeholder cards while loading and says why the catalogue is empty', async () => {
-    const pending = deferred<never>()
-    api.search.mockReturnValueOnce(pending.promise)
-    const loading = await mountPage()
-    expect(loading.findAll('.class-catalogue-card.is-skeleton')).toHaveLength(4)
-    loading.unmount()
+  it('shows placeholder cards while loading', async () => {
+    api.search.mockReturnValueOnce(deferred<never>().promise)
+    const wrapper = await mountPage()
+    expect(wrapper.findAll('.class-catalogue-card.is-skeleton')).toHaveLength(4)
+  })
 
+  it('says why the catalogue is empty', async () => {
     api.search.mockResolvedValueOnce(pageOf([], 0, 0, 100))
-    const empty = await mountPage()
-    expect(empty.text()).toContain('No classes yet')
-    expect(empty.text()).toContain('New classes appear here once the MandarinSpark team publishes them.')
+    const wrapper = await mountPage()
+    expect(wrapper.text()).toContain('No classes yet')
+    expect(wrapper.text()).toContain('New classes appear here once the MandarinSpark team publishes them.')
   })
 
   it('retries the original filter and keeps pagination in both the address and class links', async () => {

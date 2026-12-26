@@ -50,25 +50,17 @@ function updateModalLayers(): void {
   }
 }
 
-function isHiddenByStyle(node: HTMLElement): boolean {
-  if (node.closest('[hidden]')) return true
-  if (getComputedStyle(node).visibility === 'hidden') return true
-  for (let current: HTMLElement | null = node; current; current = current.parentElement) {
-    if (getComputedStyle(current).display === 'none') return true
-  }
-  return false
+/** Without a layout box, the element or one around it has display: none. */
+function isVisible(node: HTMLElement): boolean {
+  return (
+    !node.closest('[hidden]') && node.getClientRects().length > 0 && getComputedStyle(node).visibility === 'visible'
+  )
 }
 
 function focusables(container: HTMLElement | null): HTMLElement[] {
   if (!container) return []
-  // A missing layout box already covers display:none on any ancestor.
   const nodes = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (node) =>
-      node.tabIndex >= 0 &&
-      !node.matches(':disabled') &&
-      !node.closest('[inert], [hidden]') &&
-      node.getClientRects().length > 0 &&
-      getComputedStyle(node).visibility === 'visible',
+    (node) => node.tabIndex >= 0 && !node.matches(':disabled') && !node.closest('[inert]') && isVisible(node),
   )
   // Only the selected radio in each named group is a Tab stop. Names are scoped to the owning form.
   const selected = new Map<HTMLFormElement | null, Set<string>>()
@@ -157,7 +149,7 @@ export function useOverlayFocus(config: OverlayFocusOptions): void {
         returnTarget !== null &&
         returnTarget.isConnected &&
         !returnTarget.closest('[inert], :disabled') &&
-        !isHiddenByStyle(returnTarget) &&
+        isVisible(returnTarget) &&
         returnTarget !== document.body
       const target =
         canReturn && (!parent || parent.contains(returnTarget))

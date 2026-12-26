@@ -7,8 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -25,6 +23,7 @@ import com.example.aichinese.service.navigation.NavCountService.AdminQueueCounts
 import com.example.aichinese.util.ExceptionLogUtils;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The admins' daily summary e-mail (Account › Email notifications › Daily summary, the {@code reviewQueues}
@@ -34,11 +33,10 @@ import lombok.RequiredArgsConstructor;
  * waits, no e-mail goes out that day. The day of the last run is kept in system_settings and moved on with a
  * conditional update, so a restart or a second server never sends the day's e-mail twice.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReviewQueueDigestService {
-
-    private static final Logger log = LoggerFactory.getLogger(ReviewQueueDigestService.class);
 
     /** The system_settings row with the platform day (ISO date) of the last run; empty before the first one. */
     public static final String LAST_RUN_DAY_KEY = "review_queue_digest_last_day";

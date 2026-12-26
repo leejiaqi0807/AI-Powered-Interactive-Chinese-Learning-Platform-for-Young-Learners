@@ -11,7 +11,7 @@ public enum NotificationType {
     /** Work waiting for the admins (an AI report to review). */
     ADMIN_TASK,
 
-    /** A new support request for the admins' Support queue. */
+    /** A support request: new or followed up (to the admins), or answered, closed or reopened (to its learner). */
     SUPPORT_REQUEST,
 
     /** A learner's XP passed a rank threshold ("You reached Rank 3"). */
@@ -27,5 +27,5 @@ public enum NotificationType {
     DAILY_GOAL_REMINDER,
 
     /** The weekly reminder of a learner with mistakes waiting. */
-    MISTAKES_TO_REVIEW;
+    MISTAKES_TO_REVIEW
 }

@@ -1,8 +1,7 @@
 import type { Page } from '@playwright/test'
+
 import { E2E_ACCOUNTS } from './accounts'
 import { CONFLICT, CONNECTION_RESET, expect, requireFixture, signIn, test } from './support'
-
-test.use({ actionTimeout: 9000 })
 
 test('concurrent AI edits reject stale settings and hint rules, with independent audit refresh recovery', async ({
   page,

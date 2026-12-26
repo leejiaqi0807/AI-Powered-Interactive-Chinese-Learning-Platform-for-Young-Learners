@@ -67,9 +67,9 @@ import { planApi } from '@/api/plan'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
+import { onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 
 import { goalTitle, levelSpan, planExpired, planWhenLine } from './planFormat'
@@ -121,10 +121,6 @@ const statusLine = computed(() => {
   grid-column: 1 / -1;
 }
 
-.plan-strip .type-caption {
-  margin: 0;
-}
-
 .plan-strip-goal,
 .plan-strip-level {
   display: grid;
@@ -143,7 +139,6 @@ const statusLine = computed(() => {
   font-size: var(--type-h2-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .plan-strip-value {
@@ -176,8 +171,7 @@ const statusLine = computed(() => {
     grid-row: 2;
   }
 
-  .plan-strip-goal,
-  .plan-strip-build {
+  .plan-strip-goal {
     grid-column: 2 / 4;
   }
 }
@@ -188,8 +182,7 @@ const statusLine = computed(() => {
     gap: var(--space-4);
   }
 
-  .plan-strip-goal,
-  .plan-strip-build {
+  .plan-strip-goal {
     grid-column: 2;
   }
 

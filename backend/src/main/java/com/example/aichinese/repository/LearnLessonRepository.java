@@ -75,14 +75,11 @@ public interface LearnLessonRepository extends JpaRepository<LearnLesson, Long> 
 
     List<LearnLesson> findByUnitIdOrderByPositionAsc(Long unitId);
 
-    /**
-     * The overview only needs counts, not every lesson and its unit loaded as entities: per unit, its stops without a
-     * level checkpoint ({@code total}) and how many of those are bonus chests ({@code bonus}).
-     */
+    /** Per unit, its lessons and its bonus chests, without loading them. A level checkpoint counts as neither. */
     @Query("""
             select l.unit.id as id,
-                   count(l) as total,
-                   count(l.id) filter (where l.lessonKind = BONUS) as bonus
+                   count(l.id) filter (where l.lessonKind <> BONUS) as lessons,
+                   count(l.id) filter (where l.lessonKind = BONUS) as bonuses
             from LearnLesson l
             where l.lessonKind <> CHECKPOINT
             group by l.unit.id
@@ -94,8 +91,8 @@ public interface LearnLessonRepository extends JpaRepository<LearnLesson, Long> 
 
         Long getId();
 
-        long getTotal();
+        int getLessons();
 
-        long getBonus();
+        int getBonuses();
     }
 }

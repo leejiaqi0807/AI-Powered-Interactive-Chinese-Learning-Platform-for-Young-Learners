@@ -9,8 +9,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -21,26 +19,26 @@ import com.example.aichinese.dto.ai.AiChatResponse;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiService;
 import com.example.aichinese.util.RequestIdHolder;
 
 import jakarta.annotation.PreDestroy;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Streams a prepared Ask SparkBot chat turn as UTF-8 Server-Sent Events on a dedicated virtual thread, preserving
  * request-ID logging context, arming cancellation callbacks before work starts, and keeping internal errors generic.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AiChatStreamRunner {
 
-    private static final Logger log = LoggerFactory.getLogger(AiChatStreamRunner.class);
-
     /**
-     * How long the stream stays open. Longer than the provider deadline can be ({@code AiProperties
-     * .MAX_TIMEOUT_SECONDS}) plus the database work around it, so a turn is always answered before the stream closes.
+     * How long the stream stays open: longer than the longest provider deadline
+     * ({@code AiProperties.MAX_TIMEOUT_SECONDS}) and the database work around it, so a turn is always answered before
+     * the stream closes.
      */
     public static final long CHAT_STREAM_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(45);
     /** The generic error event of a stream that failed unexpectedly (the page translates it). */
@@ -167,9 +165,6 @@ public class AiChatStreamRunner {
     }
 
     private static boolean sendChunkedText(SseEmitter emitter, String text) throws IOException {
-        if (text == null || text.isEmpty()) {
-            return true;
-        }
         int remaining = text.codePointCount(0, text.length());
         for (int start = 0; remaining > 0;) {
             if (Thread.currentThread().isInterrupted()) {

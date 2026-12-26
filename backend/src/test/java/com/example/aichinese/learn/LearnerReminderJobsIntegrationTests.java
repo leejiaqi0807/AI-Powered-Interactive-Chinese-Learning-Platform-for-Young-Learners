@@ -74,6 +74,9 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
     @Autowired
     private NotificationService notifications;
 
+    @Autowired
+    private XpService xp;
+
     @BeforeEach
     @AfterEach
     void forgetTheLastRuns() {
@@ -83,14 +86,9 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void aPendingReminderUsesTheCurrentGoalAndSkipsLearnersWhoReachedIt(@Autowired XpService xp) throws Exception {
-        String reached = uniqueEmail("reminder-reached");
-        String raised = uniqueEmail("reminder-raised");
-        for (String email : List.of(reached, raised)) {
-            String token = api.registerStudent(email);
-            api.startTravelPlan(token);
-            reviewCards(token);
-        }
+    void aPendingReminderUsesTheCurrentGoalAndSkipsLearnersWhoReachedIt() throws Exception {
+        String reached = learnerHalfwayToTheGoal("reminder-reached");
+        String raised = learnerHalfwayToTheGoal("reminder-raised");
         Clock evening = at(clock.today(), LocalTime.of(19, 30));
         withPausedOperation(
                 pause -> withAfterMethod(studentProfileRepository, "findDailyGoalCandidates", pause,
@@ -105,11 +103,8 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void reachingTheGoalDuringDeliveryWithdrawsTheJustCommittedReminder(@Autowired XpService xp) throws Exception {
-        String email = uniqueEmail("reminder-in-flight");
-        String token = api.registerStudent(email);
-        api.startTravelPlan(token);
-        reviewCards(token);
+    void reachingTheGoalDuringDeliveryWithdrawsTheJustCommittedReminder() throws Exception {
+        String email = learnerHalfwayToTheGoal("reminder-in-flight");
         var learner = principalFor(email);
         Clock evening = at(clock.today(), LocalTime.of(19, 30));
         withRowLock(jdbc, "student_profiles",
@@ -121,12 +116,9 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void aDelayedWithdrawalCannotRemoveTheReminderForARaisedGoal(@Autowired XpService xp,
-            @Autowired PlatformTransactionManager transactions) throws Exception {
-        String email = uniqueEmail("reminder-renewed");
-        String token = api.registerStudent(email);
-        api.startTravelPlan(token);
-        reviewCards(token);
+    void aDelayedWithdrawalCannotRemoveTheReminderForARaisedGoal(@Autowired PlatformTransactionManager transactions)
+            throws Exception {
+        String email = learnerHalfwayToTheGoal("reminder-renewed");
         var learner = principalFor(email);
         var write = readCommitted(transactions);
         write.executeWithoutResult(status -> persistReminder(learner.getUserId()));
@@ -158,7 +150,7 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
             answerWrong(token, set, item);
         }
         var answers = jdbc.query("select id, answer from learning_mistakes where student_id = ?",
-                (row, index) -> new QuestionAnswerRequest(row.getLong("id"), row.getString("answer")),
+                (row, index) -> new QuestionAnswerRequest(row.getLong("id"), row.getString("answer"), null, false),
                 studentProfile(email).getId());
         assertThat(answers).hasSize(5);
         Clock monday = at(clock.today().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), LocalTime.NOON);
@@ -226,23 +218,9 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
 
     @Test
     void theEveningReminderTellsALearnerWithAPlanHowMuchXpIsLeftOnceADay() throws Exception {
-        String email = uniqueEmail("reminder-plan");
-        String token = api.registerStudent(email);
-        api.startTravelPlan(token);
+        String email = learnerHalfwayToTheGoal("reminder-plan");
         String withoutPlan = uniqueEmail("reminder-no-plan");
-        String otherToken = api.registerStudent(withoutPlan);
-        // 10 XP each today, of the default 20 XP goal.
-        reviewCards(token);
-        reviewCards(otherToken);
-
-        String raisedEmail = uniqueEmail("reminder-raised");
-        String raised = api.registerStudent(raisedEmail);
-        api.startTravelPlan(raised);
-        reviewCards(raised);
-        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", raised, Map.of("dailyGoalXp", 10)))
-                .andExpect(status().isOk());
-        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", raised, Map.of("dailyGoalXp", 30)))
-                .andExpect(status().isOk());
+        reviewCards(api.registerStudent(withoutPlan));
 
         LocalDate today = clock.today();
         assertThat(jobs.remindDailyGoalIfDue(at(today, LocalTime.of(15, 0)))).isZero();
@@ -254,32 +232,36 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
             assertThat(reminder.getTargetPath()).isEqualTo("/student/home");
         });
         assertThat(of(withoutPlan, NotificationType.DAILY_GOAL_REMINDER)).isEmpty();
-        assertThat(of(raisedEmail, NotificationType.DAILY_GOAL_REMINDER)).singleElement()
-                .satisfies(reminder -> assertThat(reminder.getMessage()).isEqualTo("You're 15 XP away from your daily goal."));
         // Once a day, whatever the restarts.
         assertThat(jobs.remindDailyGoalIfDue(at(today, LocalTime.of(21, 0)))).isZero();
         assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).hasSize(1);
 
-        // The next evening's reminder takes the place of an unread one, and reaching the goal takes it away.
+        // The next evening's reminder takes the place of an unread one.
         jdbc.update("update points_transactions set created_at = created_at - interval 1 day where student_id = ?",
-                studentProfile(raisedEmail).getId());
-        forgetTheLastRuns();
-        assertThat(jobs.remindDailyGoalIfDue(at(today, LocalTime.of(19, 30)))).isPositive();
-        assertThat(of(raisedEmail, NotificationType.DAILY_GOAL_REMINDER)).singleElement()
-                .satisfies(reminder -> assertThat(reminder.getMessage()).isEqualTo("You're 30 XP away from your daily goal."));
-        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)))
-                .andExpect(status().isOk());
-        assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).isEmpty();
-
-        // The day's bonus is paid now. A goal raised after it is reminded of, and reaching that one takes it away too.
-        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 20)))
-                .andExpect(status().isOk());
+                studentProfile(email).getId());
         forgetTheLastRuns();
         assertThat(jobs.remindDailyGoalIfDue(at(today, LocalTime.of(19, 30)))).isPositive();
         assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).singleElement()
+                .satisfies(reminder -> assertThat(reminder.getMessage()).isEqualTo("You're 20 XP away from your daily goal."));
+    }
+
+    @Test
+    void reachingTheGoalTakesTheReminderAwayAlsoAfterTheDaysBonusWasPaid() throws Exception {
+        String email = learnerHalfwayToTheGoal("reminder-withdrawn");
+        var learner = principalFor(email);
+        Clock evening = at(clock.today(), LocalTime.of(19, 30));
+        assertThat(jobs.remindDailyGoalIfDue(evening)).isPositive();
+        assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).hasSize(1);
+        xp.changeDailyGoal(learner, 10);
+        assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).isEmpty();
+
+        // The day's bonus is paid now. A goal raised after it is reminded of, and reaching that one takes it away too.
+        xp.changeDailyGoal(learner, 20);
+        forgetTheLastRuns();
+        assertThat(jobs.remindDailyGoalIfDue(evening)).isPositive();
+        assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).singleElement()
                 .satisfies(reminder -> assertThat(reminder.getMessage()).isEqualTo("You're 5 XP away from your daily goal."));
-        mockMvc.perform(api.jsonPut("/api/v1/students/daily-goal", token, Map.of("dailyGoalXp", 10)))
-                .andExpect(status().isOk());
+        xp.changeDailyGoal(learner, 10);
         assertThat(of(email, NotificationType.DAILY_GOAL_REMINDER)).isEmpty();
     }
 
@@ -337,8 +319,8 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
     void retryAndTwoWorkersCommitEachReminderOnceAfterAnInterruptedPage() throws Exception {
         String firstEmail = uniqueEmail("reminder-first");
         String secondEmail = uniqueEmail("reminder-second");
-        api.registerStudent(firstEmail);
-        api.registerStudent(secondEmail);
+        api.registerStudentAccount(firstEmail);
+        api.registerStudentAccount(secondEmail);
         long first = user(firstEmail).getId();
         long second = user(secondEmail).getId();
         String key = "test_reminder_resume_" + first;
@@ -389,6 +371,16 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
                 () -> Map.of(recipient, LearnerNotifications.dailyGoalReminderDraft(10)));
     }
 
+    /** Registers a learner with a plan who has 10 XP today, of the default goal of 20 XP. Returns the e-mail address. */
+    private String learnerHalfwayToTheGoal(String label) throws Exception {
+        String email = uniqueEmail(label);
+        String token = api.registerStudent(email);
+        api.startTravelPlan(token);
+        reviewCards(token);
+        return email;
+    }
+
+    /** Earns the 10 XP of a flashcard set. */
     private void reviewCards(String token) throws Exception {
         PracticeActivityContent cards = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
         mockMvc.perform(api.jsonPost("/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete", token,

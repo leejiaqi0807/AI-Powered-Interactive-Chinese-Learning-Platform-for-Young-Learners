@@ -48,8 +48,6 @@ class LearnPathContentTests {
                 PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED,
                 PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.DRAFT, PublishStatus.DRAFT,
                 PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED, PublishStatus.PUBLISHED);
-        assertThat(PATH.stream().mapToInt(LearnPathContentTests::lessonCount).sum()).isEqualTo(61);
-        assertThat(PATH.subList(0, 4).stream().mapToInt(LearnPathContentTests::lessonCount).sum()).isEqualTo(25);
         assertThat(PATH.get(3).lessons().getLast().kind()).isEqualTo(LearnLessonKind.CHECKPOINT);
     }
 

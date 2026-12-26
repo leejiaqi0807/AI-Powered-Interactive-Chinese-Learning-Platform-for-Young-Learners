@@ -6,7 +6,7 @@ import static com.example.aichinese.util.TextUtils.trimToNull;
 
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiResponseReportReason;
-import com.example.aichinese.entity.enums.EnumLookups;
+import com.example.aichinese.util.EnumLookups;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;

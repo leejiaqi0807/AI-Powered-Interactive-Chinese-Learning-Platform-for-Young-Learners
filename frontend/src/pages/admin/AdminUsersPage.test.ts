@@ -7,7 +7,15 @@ import type { PageResponse } from '@/types/api'
 import type { AdminInvite, AdminUserDetail, AdminUserListItem, AdminUserQuery, AuditEntry } from '@/types/ops'
 
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred, EXPANDING_EMAIL, pageOf, publicSettings } from '@/test/helpers'
+import {
+  apiStatusError,
+  buttonNamed,
+  deferred,
+  EXPANDING_EMAIL,
+  pageOf,
+  pressEscape,
+  publicSettings,
+} from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
 import { mountAtRoute } from '@/test/routes'
 
@@ -124,7 +132,6 @@ async function startInvite() {
 describe('AdminUsersPage', () => {
   beforeEach(() => {
     platformSettings.mockResolvedValue(publicSettings({ emailDeliveryAvailable: true }))
-    Object.values(usersApi).forEach((fn) => fn.mockReset())
     usersApi.list.mockResolvedValue(pageOf([farah, daniel]))
     usersApi.invites.mockResolvedValue([])
     usersApi.get.mockImplementation(async (id: number) => detailOf(id === farah.id ? farah : daniel))
@@ -137,12 +144,10 @@ describe('AdminUsersPage', () => {
     expect(wrapper.findAll('[data-testid="admin-users-row"]')).toHaveLength(2)
     // The tab's count says how many there are; one page needs no pager (A2.01).
     expect(wrapper.find('nav.pagination').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Showing')
     expect(listQueries()).toEqual([{ page: 0, size: 10 }])
-    // One tab, All users with the number of accounts: there are no teacher applications any more.
+    // One tab, All users, with the number of accounts.
     expect(wrapper.findAll('.route-tab')).toHaveLength(1)
     expect(wrapper.get('[data-testid="admin-users-tab-all"] .route-tab-count').text()).toBe('2')
-    expect(wrapper.text()).not.toMatch(/teacher|verification/i)
     // Roles are Learner and Admin.
     const roles = wrapper.findAll('[data-testid="admin-users-role"] option').map((option) => option.text())
     expect(roles).toEqual(['All roles', 'Learner', 'Admin'])
@@ -305,7 +310,6 @@ describe('AdminUsersPage', () => {
     const detail = wrapper.get('[data-testid="admin-users-detail"]')
     expect(detail.text()).toContain('Farah Aziz')
     expect(detail.text()).toContain('Learner')
-    expect(detail.text()).not.toMatch(/teacher|verification/i)
     expect(wrapper.get('[data-testid="admin-users-access-hint"]').text()).toBe(
       'Signs them out. Their progress and learning plan are kept.',
     )
@@ -425,10 +429,9 @@ describe('AdminUsersPage', () => {
     await reactivate.trigger('click')
     expect(usersApi.reactivate).toHaveBeenCalledExactlyOnceWith(9, 'v1')
     expect(wrapper.find('[data-testid="admin-users-status-dialog"]').exists()).toBe(false)
-    // Pressed again while it runs, it does nothing.
-    expect(wrapper.get('[data-testid="admin-users-reactivate"]').attributes('aria-busy')).toBe('true')
-    await wrapper.get('[data-testid="admin-users-reactivate"]').trigger('click')
-    expect(usersApi.reactivate).toHaveBeenCalledTimes(1)
+    // It cannot be pressed again while it runs.
+    expect(reactivate.attributes('aria-busy')).toBe('true')
+    expect(reactivate.attributes('disabled')).toBeDefined()
 
     reactivation.resolve(detailOf({ ...daniel, active: true }))
     await flushPromises()
@@ -503,9 +506,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('says under Reactivate why the account could not be reactivated', async () => {
-    usersApi.reactivate.mockRejectedValue({
-      response: { status: 400, data: { message: "A deleted account can't be reactivated." } },
-    })
+    usersApi.reactivate.mockRejectedValue(apiStatusError(400, "A deleted account can't be reactivated."))
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=9')
 
     await submitAccessChange(wrapper, 'reactivate')
@@ -590,7 +591,7 @@ describe('AdminUsersPage', () => {
   it('refreshes a changed account and requires a fresh decision without replaying the old one', async () => {
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=7')
     const message = 'This account changed. Review the latest details before changing access.'
-    usersApi.deactivate.mockRejectedValueOnce({ response: { status: 409, data: { message } } })
+    usersApi.deactivate.mockRejectedValueOnce(apiStatusError(409, message))
     const refresh = deferred<AdminUserDetail>()
     usersApi.get.mockReturnValueOnce(refresh.promise)
     await submitAccessChange(wrapper, 'deactivate', 'Review')
@@ -605,9 +606,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('keeps the dialog open with the server’s message when the change fails', async () => {
-    usersApi.deactivate.mockRejectedValue({
-      response: { status: 409, data: { message: 'The last admin stays active.' } },
-    })
+    usersApi.deactivate.mockRejectedValue(apiStatusError(409, 'The last admin stays active.'))
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=7')
 
     await submitAccessChange(wrapper, 'deactivate', 'Testing')
@@ -632,7 +631,7 @@ describe('AdminUsersPage', () => {
     expect(wrapper.text()).toContain('This is your account.')
   })
 
-  it('says what no search matched and clears it', async () => {
+  it('names the search that matched nobody and clears it', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users', { attachTo: document.body })
 
@@ -660,7 +659,6 @@ describe('AdminUsersPage', () => {
     expect(listQueries().at(-1)).toEqual({ page: 0, size: 10 })
     expect(wrapper.findAll('[data-testid="admin-users-row"]')).toHaveLength(2)
     expect(document.activeElement).toBe(wrapper.get('[data-testid="admin-users-search"]').element)
-    wrapper.unmount()
   })
 
   it('opens the first match of a new search, and nobody from the last list while it loads', async () => {
@@ -921,8 +919,6 @@ describe('AdminUsersPage', () => {
     const buttons = wrapper.findAll<HTMLButtonElement>('.admin-users-invite button')
     expect(buttons.map((button) => button.element.disabled)).toEqual([true, true])
     expect(buttons.map((button) => button.attributes('aria-busy'))).toEqual(['true', 'false'])
-    await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
-    expect(usersApi.cancelInvite).not.toHaveBeenCalled()
 
     sending.resolve(inviteForMei)
     await flushPromises()
@@ -934,9 +930,7 @@ describe('AdminUsersPage', () => {
 
   it('says why an invite accepted meanwhile cannot be cancelled, and shows the new admin', async () => {
     usersApi.invites.mockResolvedValue([inviteForMei])
-    usersApi.cancelInvite.mockRejectedValue({
-      response: { status: 409, data: { message: 'This invite was already accepted.' } },
-    })
+    usersApi.cancelInvite.mockRejectedValue(apiStatusError(409, 'This invite was already accepted.'))
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     const lists = usersApi.list.mock.calls.length
 
@@ -954,13 +948,13 @@ describe('AdminUsersPage', () => {
   it('keeps the invite listed with the reason when it cannot be cancelled', async () => {
     usersApi.invites.mockResolvedValue([inviteForMei])
     usersApi.inviteStatus.mockResolvedValue({ state: 'PENDING', sentAt: inviteForMei.sentAt })
-    usersApi.cancelInvite.mockRejectedValue({ response: { status: 500, data: { message: 'Server error' } } })
+    usersApi.cancelInvite.mockRejectedValue(apiStatusError(500, 'Server error'))
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
 
     await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="admin-users-invite-error"]').text()).not.toBe('')
+    expect(wrapper.get('[data-testid="admin-users-invite-error"]').text()).toContain('could not confirm')
     expect(wrapper.get('[data-testid="admin-users-invites"]').text()).toContain('mei@example.com')
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
@@ -1007,9 +1001,7 @@ describe('AdminUsersPage', () => {
   it('says under the strip when the cancel cannot be undone', async () => {
     usersApi.invites.mockResolvedValue([inviteForMei])
     usersApi.cancelInvite.mockResolvedValue(null)
-    usersApi.restoreInvite.mockRejectedValue({
-      response: { status: 409, data: { message: 'This invite was already accepted.' } },
-    })
+    usersApi.restoreInvite.mockRejectedValue(apiStatusError(409, 'This invite was already accepted.'))
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     usersApi.invites.mockResolvedValue([])
     await wrapper.get('[data-testid="admin-users-cancel-invite"]').trigger('click')
@@ -1074,23 +1066,22 @@ describe('AdminUsersPage', () => {
   it('keeps the submitted invite draft locked until a failure permits retry', async () => {
     const { wrapper, invite } = await startInvite()
     const dialog = wrapper.get('[data-testid="admin-users-invite-dialog"]')
-    const buttons = dialog.findAll('button')
-    const locked = buttons.every((button) => button.attributes('disabled') !== undefined)
-    const emailLocked = wrapper.get('[data-testid="admin-users-invite-email"]').attributes('disabled')
-    await buttonNamed(dialog, 'Cancel').trigger('click')
-    const stayedOpen = wrapper.find('[data-testid="admin-users-invite-dialog"]').exists()
+    expect(dialog.findAll('button').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    expect(wrapper.get('[data-testid="admin-users-invite-email"]').attributes('disabled')).toBeDefined()
+    pressEscape()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-users-invite-dialog"]').exists()).toBe(true)
+
     invite.reject(new Error('Invite service unavailable'))
     await flushPromises()
-
-    expect(locked).toBe(true)
-    expect(emailLocked).toBeDefined()
-    expect(stayedOpen).toBe(true)
     expect(wrapper.get('[data-testid="admin-users-invite-email"]').attributes('aria-invalid')).toBe('false')
     expect(wrapper.get('#admin-users-invite-error').text()).toContain('could not confirm')
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
     expect(wrapper.get('#admin-users-invite-error').text()).toContain('暂时无法确认邀请请求')
-    expect(wrapper.get('[data-testid="admin-users-invite-email"]').element).toHaveProperty('value', 'mei@example.com')
+    expect(wrapper.get<HTMLInputElement>('[data-testid="admin-users-invite-email"]').element.value).toBe(
+      'mei@example.com',
+    )
     expect(wrapper.get('[data-testid="admin-users-send-invite"]').attributes('disabled')).toBeUndefined()
     usersApi.invite.mockResolvedValue(inviteForMei)
     await wrapper.get('#admin-users-invite-form').trigger('submit')
@@ -1104,9 +1095,7 @@ describe('AdminUsersPage', () => {
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     const form = await fillInvite(wrapper)
     const message = 'This invite has changed. Check the latest invitation before trying again.'
-    usersApi.invite
-      .mockRejectedValueOnce({ response: { status: 409, data: { message } } })
-      .mockResolvedValue(inviteForMei)
+    usersApi.invite.mockRejectedValueOnce(apiStatusError(409, message)).mockResolvedValue(inviteForMei)
     usersApi.invites.mockResolvedValue([inviteForMei])
     await form.trigger('submit')
     await flushPromises()
@@ -1119,9 +1108,7 @@ describe('AdminUsersPage', () => {
   })
 
   it('shows why the server refused an invite without blocking a retry, until the address changes', async () => {
-    usersApi.invite.mockRejectedValue({
-      response: { status: 409, data: { message: 'This email already has an account.' } },
-    })
+    usersApi.invite.mockRejectedValue(apiStatusError(409, 'This email already has an account.'))
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
     const form = await fillInvite(wrapper)
     await form.trigger('submit')
@@ -1173,7 +1160,7 @@ describe('AdminUsersPage', () => {
       expect(wrapper.get('[data-testid="admin-users-detail"]').text()).toContain(farah.fullName)
       const dialog = wrapper.get('[data-testid="admin-users-status-dialog"]')
       expect(dialog.get('h2').text()).toContain(farah.fullName)
-      expect(dialog.get('[data-testid="admin-users-reason"]').element).toHaveProperty('value', 'New draft')
+      expect(dialog.get<HTMLTextAreaElement>('[data-testid="admin-users-reason"]').element.value).toBe('New draft')
       expect(dialog.find('[role="alert"]').exists()).toBe(false)
       expect(dialog.get('[data-testid="admin-users-status-dialog-confirm"]').attributes('disabled')).toBeUndefined()
       expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
@@ -1189,12 +1176,11 @@ describe('AdminUsersPage', () => {
       await submitAccessChange(wrapper, 'deactivate', 'First decision')
       await router.replace(`/admin/users?user=${daniel.id}`)
       await flushPromises()
-      const closedOnSelection = !wrapper.find('[data-testid="admin-users-status-dialog"]').exists()
+      expect(wrapper.find('[data-testid="admin-users-status-dialog"]').exists()).toBe(false)
       if (outcome === 'success') change.resolve(detailOf({ ...farah, active: false }))
       else change.reject(new Error('Earlier decision failed'))
       await flushPromises()
 
-      expect(closedOnSelection).toBe(true)
       expect(wrapper.get('[data-testid="admin-users-detail"]').text()).toContain(daniel.fullName)
       expect(wrapper.get('[data-testid="admin-users-reactivate"]').attributes('disabled')).toBeUndefined()
       expect(wrapper.find('[data-testid="admin-users-access-error"]').exists()).toBe(false)

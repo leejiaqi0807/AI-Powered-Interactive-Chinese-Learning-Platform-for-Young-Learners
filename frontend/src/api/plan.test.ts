@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
+import { installAxiosCapture, restoreAxiosAdapterAfterEach, sentRequests } from '@/test/axiosCapture'
 import type { GoalInput } from '@/types/plan'
 
 import { planApi } from './plan'
@@ -30,12 +30,12 @@ describe('learning plan API wrappers', () => {
     await planApi.pickClass(null, { basePlanId: 17, draftOnly: false })
     await planApi.skip()
 
-    expect(calls).toMatchObject([
-      { method: 'GET', url: '/students/home', params: undefined, data: undefined },
-      { method: 'GET', url: '/students/plan/options', params: undefined, data: undefined },
-      { method: 'GET', url: '/students/plan', params: undefined, data: undefined },
-      { method: 'GET', url: '/students/plan/overview', params: undefined, data: undefined },
-      { method: 'POST', url: '/students/plan/confirm', params: undefined, data: undefined },
+    expect(sentRequests(calls)).toEqual([
+      { method: 'GET', url: '/students/home' },
+      { method: 'GET', url: '/students/plan/options' },
+      { method: 'GET', url: '/students/plan' },
+      { method: 'GET', url: '/students/plan/overview' },
+      { method: 'POST', url: '/students/plan/confirm' },
       {
         method: 'PUT',
         url: '/students/plan/class-pick',
@@ -48,7 +48,7 @@ describe('learning plan API wrappers', () => {
         params: { basePlanId: 17 },
         data: { classId: null, draftOnly: false },
       },
-      { method: 'POST', url: '/students/plan/skip', params: { discardDraft: false }, data: undefined },
+      { method: 'POST', url: '/students/plan/skip', params: { discardDraft: false } },
     ])
   })
 

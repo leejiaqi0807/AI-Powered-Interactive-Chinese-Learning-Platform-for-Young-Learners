@@ -18,9 +18,7 @@ export const responsibleAiMessages = {
     voiceCopy:
       'Pronunciation and handwriting checks give you a practice score and feedback. XP and rank come from your learning progress.',
     dataTitle: 'What is sent to the AI provider',
-    // The data section names every provider the server reports (useResponsibleAiGuidance): what is sent (photos only
-    // while the handwriting check works), the target (several: dataTargetByFeature, "… or …", and dataPhotoTarget for
-    // the handwriting photos), then what each provider does with it.
+    // The providers the server reports decide which of these are shown: see aiDisclosureParagraphs.
     dataWhat:
       'The request uses the text or handwriting photo you submit, plus relevant context such as earlier messages in the same chat.',
     dataWhatText:
@@ -51,10 +49,10 @@ export const responsibleAiMessages = {
       'SparkBot dan Xiaomei (rakan bertutur dalam Pembantu AI) menulis balasan mereka dengan model AI. Balasan boleh kedengaran yakin tetapi masih salah, paling kerap tentang nada, nama dan butiran budaya. Semak jawapan penting dengan pelajaran anda, dan jika jawapan kelihatan salah, gunakan Laporkan supaya pentadbir dapat menyemaknya.',
     boundsTitle: 'Bagaimana jawapan dihadkan',
     boundsCopy:
-      'Jawapan kekal pada tahap pemula (sekitar HSK 1–2), ringkas, berkaitan pembelajaran Mandarin dan dilabel sebagai AI. Permintaan tentang perkara lain ditolak dengan sopan. Anda boleh meminta penerangan dalam bahasa Inggeris, Bahasa Melayu atau Bahasa Cina Ringkas, dan terdapat had harian permintaan AI.',
+      'Jawapan kekal pada tahap pemula (sekitar HSK 1–2), ringkas, berkaitan pembelajaran Mandarin dan dilabel sebagai AI. Permintaan tentang perkara lain ditolak dengan sopan. Anda boleh meminta penerangan dalam bahasa Inggeris, Bahasa Melayu atau bahasa Cina Ringkas, dan terdapat had harian permintaan AI.',
     voiceTitle: 'Suara, pertuturan dan tulisan tangan',
     voiceCopy:
-      'Semakan sebutan dan tulisan tangan memberi anda skor latihan dan maklum balas. XP dan pangkat datang daripada kemajuan pembelajaran anda.',
+      'Semakan sebutan dan tulisan tangan memberi anda markah latihan dan maklum balas. XP dan pangkat datang daripada kemajuan pembelajaran anda.',
     dataTitle: 'Apa yang dihantar kepada penyedia AI',
     dataWhat:
       'Permintaan menggunakan teks atau foto tulisan tangan yang anda hantar, serta maklumat berkaitan seperti mesej terdahulu dalam sembang yang sama.',
@@ -74,7 +72,7 @@ export const responsibleAiMessages = {
       'Panggilan langsung dengan Xiaomei berlangsung terus antara pelayar anda dengan Tavus, jadi senarai ini tidak menyaringnya. Anda boleh menamatkan panggilan pada bila-bila masa.',
     reportTitle: 'Laporkan jawapan',
     reportCopy:
-      'Gunakan Laporkan pada mana-mana balasan, kuiz, cerita atau skor AI: pilih sebab dan tambah nota jika mahu. Pentadbir membaca setiap laporan dan membalas dalam Pembantu AI › Tanya SparkBot › Laporan saya.',
+      'Gunakan Laporkan pada mana-mana balasan, kuiz, cerita atau markah AI: pilih sebab dan tambah nota jika mahu. Pentadbir membaca setiap laporan dan membalas dalam Pembantu AI › Tanya SparkBot › Laporan saya.',
     disclaimerLabel: 'Dipaparkan dalam Pembantu AI:',
   },
   'zh-CN': {
@@ -88,22 +86,22 @@ export const responsibleAiMessages = {
     boundsCopy:
       '回答保持初学者水平（约 HSK 1–2），简短、与中文学习相关，并标注为 AI 生成。与学习无关的请求会被礼貌地拒绝。你可以要求用英语、马来语或简体中文解释，AI 请求每天有使用上限。',
     voiceTitle: '语音、口语和书写',
-    voiceCopy: '发音和书写都会提供练习评分和反馈。你的 XP 和段位根据学习进度计算。',
-    dataTitle: '哪些内容会发送给 AI 提供方',
+    voiceCopy: '发音和书写评测会给出练习分数和反馈。你的 XP 和段位根据学习进度计算。',
+    dataTitle: '哪些内容会发送给 AI 服务提供方',
     dataWhat: '请求会使用你提交的文字或手写照片，以及相关信息，例如同一对话中较早的消息。',
     dataWhatText: '请求会使用你提交的文字及相关信息，例如同一对话中较早的消息。',
     dataTarget: '请求由我们的服务器发送到 {target}。',
     dataTargetByFeature: '请求由我们的服务器发送到 {target}，具体取决于所用的功能。',
     dataPhotoTarget: '手写照片只会发送到 {target}。',
     dataMinimise: aiDisclosureMessages['zh-CN'].piiFilter + '请避免在你发送的内容中提供个人信息。',
-    dataUnknown: '当 AI 助手连接到 AI 提供方时，服务器会将你提交的文字或手写照片发送给该提供方。',
+    dataUnknown: '当 AI 助手连接到 AI 服务提供方时，服务器会将你提交的文字或手写照片发送给该服务提供方。',
     safetyTitle: '安全检查',
     safetyCopy:
       '安全检查默认开启，除非管理员将其关闭。你的 AI 请求和 AI 回答都会对照不安全词语列表进行筛查：未通过的请求不会发送，未通过的回答不会显示。',
     safetyLiveCalls: '与小美的实时通话由你的浏览器直接连接 Tavus，不经过这份词语列表的筛查。你可以随时结束通话。',
     reportTitle: '举报回答',
     reportCopy:
-      '任何 AI 回复、测验、故事或评分都可以使用“举报”：选择原因，并可添加备注。管理员会阅读每条举报，并在“AI 助手 › 问 SparkBot › 我的举报”中回复。',
+      '任何 AI 回复、测验、故事或分数都可以使用“举报”：选择原因，并可添加备注。管理员会阅读每条举报，并在“AI 助手 › 问 SparkBot › 我的举报”中回复。',
     disclaimerLabel: 'AI 助手中会显示：',
   },
 } as const

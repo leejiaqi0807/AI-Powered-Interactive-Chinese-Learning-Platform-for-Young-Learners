@@ -5,7 +5,7 @@ import type { aiHelperApi as aiApi } from '@/api/ai'
 import { setAccessToken } from '@/api/http'
 import type { hintApi as learnHintApi, practiceApi } from '@/api/learn'
 import { stubSpeech } from '@/test/fakeSpeech'
-import { acceptReport, buttonNamed, deferred, mountPlayer } from '@/test/helpers'
+import { acceptReport, apiStatusError, buttonElsewhere, buttonNamed, deferred, mountPlayer } from '@/test/helpers'
 import { answerCheck, flashcardSet, hintSettings, hintStep, practiceItem, practiceResult } from '@/test/learnFixtures'
 import type { AnswerCheck, HintStep, PracticeItemAnswer, PracticeSet } from '@/types/learn'
 
@@ -13,8 +13,6 @@ const sentencesSet: PracticeSet = {
   ...flashcardSet(),
   id: 11,
   type: 'DRAG_DROP',
-  done: false,
-  xpReward: 15,
   items: [practiceItem('1', { meaning: 'I go to the library.', tiles: ['图书馆', '我', '去'] })],
 }
 
@@ -39,8 +37,6 @@ const menuSet: PracticeSet = {
   ...flashcardSet(),
   id: 14,
   type: 'LISTENING',
-  done: false,
-  xpReward: 15,
   items: ['1', '2'].map((key) =>
     practiceItem(key, {
       prompt: `Question ${key}`,
@@ -83,9 +79,6 @@ import AnswerPlayer from './AnswerPlayer.vue'
 
 describe('AnswerPlayer', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    Object.values(hintApi).forEach((fn) => fn.mockReset())
-    aiHelperApi.report.mockReset()
     // A new sign-in: the shared hint settings are loaded again.
     setAccessToken(null)
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'OFF' }))
@@ -247,26 +240,23 @@ describe('AnswerPlayer', () => {
       expect(bar.text()).toContain('It goes to the top of your Revision list.')
       expect(bar.text()).toContain('Chá is tea.')
       expect(bar.text()).not.toContain('XP')
+      expect(wrapper.find('[data-testid="skip"]').exists()).toBe(false)
     })
 
     it('leaves focus on the control the learner moved to while an answer was graded', async () => {
       const checked = deferred<AnswerCheck>()
       api.check.mockReturnValue(checked.promise)
       const wrapper = await mountPlayer(AnswerPlayer, menuSet)
-      const elsewhere = document.body.appendChild(document.createElement('button'))
-      try {
-        await wrapper.get('[data-testid="option-1"]').trigger('click')
-        const submit = wrapper.get<HTMLButtonElement>('[data-testid="answer-sure"]')
-        submit.element.focus()
-        await submit.trigger('click')
-        elsewhere.focus()
-        checked.resolve(answerCheck())
-        await flushPromises()
-        expect(wrapper.find('[data-testid="continue"]').exists()).toBe(true)
-        expect(document.activeElement).toBe(elsewhere)
-      } finally {
-        elsewhere.remove()
-      }
+      const elsewhere = buttonElsewhere()
+      await wrapper.get('[data-testid="option-1"]').trigger('click')
+      const submit = wrapper.get<HTMLButtonElement>('[data-testid="answer-sure"]')
+      submit.element.focus()
+      await submit.trigger('click')
+      elsewhere.focus()
+      checked.resolve(answerCheck())
+      await flushPromises()
+      expect(wrapper.find('[data-testid="continue"]').exists()).toBe(true)
+      expect(document.activeElement).toBe(elsewhere)
     })
 
     it('brings a right guess back once more at the end of the run, grading only its first answer', async () => {
@@ -282,6 +272,7 @@ describe('AnswerPlayer', () => {
       )
       const wrapper = await mountPlayer(AnswerPlayer, menuSet)
       expect(wrapper.text()).toContain('Question 1 of 2')
+      expect(wrapper.find('[data-testid="once-more"]').exists()).toBe(false)
 
       await wrapper.get('[data-testid="option-1"]').trigger('click')
       await wrapper.get('[data-testid="answer-guess"]').trigger('click')
@@ -326,7 +317,6 @@ describe('AnswerPlayer', () => {
       ['the same answer', 0, false],
     ] as const)('remembers an unconfirmed check that was followed by %s', async (_case, option, unsure) => {
       api.check.mockRejectedValueOnce({ request: {} }).mockResolvedValue(answerCheck())
-      api.complete.mockResolvedValue(practiceResult({ type: 'LISTENING' }))
       const wrapper = await mountPlayer(AnswerPlayer, { ...menuSet, items: menuSet.items.slice(0, 1) })
       await wrapper.get('[data-testid="option-0"]').trigger('click')
       await wrapper.get('[data-testid="answer-sure"]').trigger('click')
@@ -360,7 +350,6 @@ describe('AnswerPlayer', () => {
       api.check
         .mockResolvedValueOnce(answerCheck({ correct: false, correctAnswer: 'Menu' }))
         .mockResolvedValueOnce(answerCheck({ correct: false, correctAnswer: 'Menu' }))
-      api.complete.mockResolvedValue(practiceResult({ type: 'LISTENING', correctCount: 0, allCorrect: false }))
       const wrapper = await mountPlayer(AnswerPlayer, menuSet)
 
       await wrapper.get('[data-testid="option-0"]').trigger('click')
@@ -421,7 +410,6 @@ describe('AnswerPlayer', () => {
         api.check.mockResolvedValue(
           answerCheck({ correct: false, correctAnswer: '一杯茶', pinyin: 'yì bēi chá', meaning: 'a cup of tea' }),
         )
-        api.complete.mockResolvedValue(practiceResult({ type: 'LISTENING', correctCount: 0, allCorrect: false }))
         const wrapper = await mountPlayer(AnswerPlayer, listeningSet)
 
         expect(wrapper.get('[data-testid="audio-failed"] [role="alert"]').text()).toBe('Audio didn’t load')
@@ -649,6 +637,21 @@ describe('AnswerPlayer', () => {
       expect(wrapper.get('[data-testid="answer-sure"]').attributes('disabled')).toBeDefined()
     })
 
+    it('waits again before offering a hint while the learner is typing', async () => {
+      hintApi.settings.mockResolvedValue(hintSettings({ mode: 'AUTOMATIC', delaySeconds: 15 }))
+      api.candidates.mockResolvedValue([])
+      const wrapper = await mountPlayer(AnswerPlayer, typingSet)
+      const offered = () => wrapper.find('[data-testid="hint-offer"]').exists()
+      vi.advanceTimersByTime(14_000)
+      await wrapper.get('[data-testid="typing-input"]').setValue('xie')
+      vi.advanceTimersByTime(14_000)
+      await flushPromises()
+      expect(offered()).toBe(false)
+      vi.advanceTimersByTime(1_000)
+      await flushPromises()
+      expect(offered()).toBe(true)
+    })
+
     it('ignores a late lookup during a skip and resumes the spelling if the skip fails', async () => {
       const words = deferred<string[]>()
       const skip = deferred<AnswerCheck>()
@@ -727,7 +730,7 @@ describe('AnswerPlayer', () => {
       expect(wrapper.get('[data-testid="candidate-0"]').text()).toContain('你好')
     })
 
-    it('retries a failed candidate lookup without changing the spelling and leaves composing keys to the input', async () => {
+    it('retries a failed candidate lookup without changing the spelling', async () => {
       api.candidates.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(['写', '谢'])
       const wrapper = await mountPlayer(AnswerPlayer, typingSet)
       await enterSpelling(wrapper, 'xie')
@@ -735,6 +738,13 @@ describe('AnswerPlayer', () => {
       await buttonNamed(wrapper, 'Try again').trigger('click')
       await flushPromises()
       expect(api.candidates).toHaveBeenLastCalledWith(15, '0', 'xie', 'set-v1')
+      expect(wrapper.find('[data-testid="candidates"]').exists()).toBe(true)
+    })
+
+    it('leaves composing, shifted and held number keys to the input', async () => {
+      api.candidates.mockResolvedValue(['写', '谢'])
+      const wrapper = await mountPlayer(AnswerPlayer, typingSet)
+      await enterSpelling(wrapper, 'xie')
       const input = wrapper.get('[data-testid="typing-input"]')
       await input.trigger('keydown', { key: '2', isComposing: true })
       await input.trigger('keydown', { key: '2', shiftKey: true })
@@ -792,7 +802,6 @@ describe('AnswerPlayer', () => {
           effectiveConfidence: null,
         }),
       )
-      api.complete.mockResolvedValue(practiceResult({ type: 'TYPING', correctCount: 0, allCorrect: false }))
       const wrapper = await mountPlayer(AnswerPlayer, typingSet)
 
       await wrapper.get('[data-testid="skip"]').trigger('click')
@@ -899,9 +908,7 @@ describe('AnswerPlayer', () => {
 
     it('says why the server refused a hint and offers none more for that question', async () => {
       hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST', perSet: 2 }))
-      api.hint.mockRejectedValueOnce({
-        response: { status: 400, data: { success: false, message: 'There are no hints left in this set.' } },
-      })
+      api.hint.mockRejectedValueOnce(apiStatusError(400, 'There are no hints left in this set.'))
       const wrapper = await mountPlayer(AnswerPlayer, menuSet)
       await wrapper.get('[data-testid="hint-show"]').trigger('click')
       await flushPromises()
@@ -973,8 +980,7 @@ describe('AnswerPlayer', () => {
       late.resolve(hintStep())
       await flushPromises()
       expect(wrapper.find('[data-testid="hint-card"]').exists()).toBe(false)
-      const offer = wrapper.find('[data-testid="hint-show"]')
-      if (offer.exists()) await offer.trigger('click')
+      await wrapper.get('[data-testid="hint-show"]').trigger('click')
       expect(api.hint).toHaveBeenCalledOnce()
     })
 

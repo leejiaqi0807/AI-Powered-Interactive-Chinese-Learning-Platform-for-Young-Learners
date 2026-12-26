@@ -2,8 +2,8 @@
  * Localised versions of the backend error and notice messages a user can see (FRLANG02).
  *
  * The backend answers in English (FriendlyErrorMessageResolver + service messages). When the interface language is
- * Malay or Simplified Chinese, a known message is replaced by its translation via an O(1) lookup table built lazily on
- * the first non-English call; an unknown message is returned unchanged so the backend text remains the fallback.
+ * Malay or Simplified Chinese, a known message is replaced by its translation via an O(1) lookup table built on the
+ * first lookup; an unknown message is returned unchanged so the backend text remains the fallback.
  *
  * In-app notifications live separately in `notificationMessages.ts` / `serverMessageRows/notifications.ts` so Vite
  * code-splits notification templates and the regex template matcher out of the main bundle into `NotificationsPage.vue`.
@@ -12,88 +12,20 @@
  * sources to verify every visible backend error message is translated and no stale row remains.
  */
 import type { AppLanguage } from '@/types/api'
-import { documentLanguage, normalizeAppLanguage } from '@/utils/locale'
+import { documentLanguage } from '@/utils/locale'
 import { truncateText } from '@/utils/truncateText'
 
-import { AI_MESSAGES, CHECK_IN_PROGRESS_MESSAGE, MEMORY_NOTE_GONE_MESSAGE } from './serverMessageRows/ai'
-import {
-  ACTIVITY_CHANGED_MESSAGE,
-  QUIZ_ATTEMPT_GONE_MESSAGE,
-  QUIZ_QUESTIONS_LOCKED_MESSAGE,
-  CLASSES_MESSAGES,
-  JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE,
-  LESSON_NOT_FOUND_MESSAGE,
-  LESSON_UNAVAILABLE_MESSAGE,
-  CLASS_ARCHIVED_MESSAGE,
-} from './serverMessageRows/classes'
-import {
-  LEARN_MESSAGES,
-  LESSON_INCOMPLETE_MESSAGE,
-  LESSON_LOCKED_MESSAGE,
-  LESSON_OFF_PATH_MESSAGE,
-  QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE,
-  RESTART_LEVEL_CHECK_MESSAGE,
-} from './serverMessageRows/learn'
-import {
-  ACCOUNT_CHANGED_MESSAGE,
-  INVALID_INVITE_MESSAGE,
-  INVITE_ALREADY_ACCEPTED_MESSAGE,
-  NO_PENDING_EMAIL_CHANGE_MESSAGE,
-  OPS_MESSAGES,
-  REPLY_NOT_FOUND_MESSAGE,
-} from './serverMessageRows/ops'
-import {
-  BUILD_PLAN_FIRST_MESSAGE,
-  EMAIL_ALREADY_CONFIRMED_MESSAGE,
-  FINISH_LEVEL_CHECK_FIRST_MESSAGE,
-  GOAL_DATE_PASSED_MESSAGE,
-  PLAN_CHANGED_MESSAGE,
-  PLAN_IN_PROGRESS_MESSAGE,
-  PLAN_MESSAGES,
-} from './serverMessageRows/plan'
+import { AI_MESSAGES } from './serverMessageRows/ai'
+import { CLASSES_MESSAGES } from './serverMessageRows/classes'
+import { LEARN_MESSAGES } from './serverMessageRows/learn'
+import { SERVER_MESSAGE } from './serverMessageRows/matched'
+import { OPS_MESSAGES } from './serverMessageRows/ops'
+import { PLAN_MESSAGES } from './serverMessageRows/plan'
 import type { MessageRow } from './serverMessageRows/types'
 
-type TranslatedLocale = Exclude<AppLanguage, 'en'>
+export { SERVER_MESSAGE }
 
-/**
- * Canonical English backend refusal messages matched by UI control flow via `hasServerMessage(...)`.
- * Every value here is embedded in `MESSAGE_ROWS`, so `serverMessages.test.ts` guards them against backend drift.
- */
-export const SERVER_MESSAGE = {
-  ACCOUNT_UNAVAILABLE: 'This account is currently unavailable. Please contact the platform administrator.',
-  EMAIL_ALREADY_REGISTERED: 'Email is already registered.',
-  WRONG_CURRENT_PASSWORD: 'Current password is incorrect.',
-  TOO_MANY_PASSWORDS: 'Too many wrong passwords. Please try again later.',
-  RESET_EXPIRED: 'Reset token has expired. Please request a new one.',
-  RESET_USED: 'Reset token has already been used.',
-  RESET_INVALID: 'Reset token is invalid or has already been used.',
-  INVITE_INVALID: INVALID_INVITE_MESSAGE,
-  NO_PENDING_EMAIL_CHANGE: NO_PENDING_EMAIL_CHANGE_MESSAGE,
-  INVITE_ACCEPTED: INVITE_ALREADY_ACCEPTED_MESSAGE,
-  ACCOUNT_CHANGED: ACCOUNT_CHANGED_MESSAGE,
-  REPLY_NOT_FOUND: REPLY_NOT_FOUND_MESSAGE,
-  EMAIL_ALREADY_CONFIRMED: EMAIL_ALREADY_CONFIRMED_MESSAGE,
-  BUILD_PLAN_FIRST: BUILD_PLAN_FIRST_MESSAGE,
-  PLAN_CHANGED: PLAN_CHANGED_MESSAGE,
-  PLAN_IN_PROGRESS: PLAN_IN_PROGRESS_MESSAGE,
-  CHECK_IN_PROGRESS: CHECK_IN_PROGRESS_MESSAGE,
-  MEMORY_NOTE_GONE: MEMORY_NOTE_GONE_MESSAGE,
-  FINISH_LEVEL_CHECK_FIRST: FINISH_LEVEL_CHECK_FIRST_MESSAGE,
-  GOAL_DATE_PASSED: GOAL_DATE_PASSED_MESSAGE,
-  JOIN_CLASS_TO_OPEN_LESSONS: JOIN_CLASS_TO_OPEN_LESSONS_MESSAGE,
-  LESSON_NOT_FOUND: LESSON_NOT_FOUND_MESSAGE,
-  LESSON_UNAVAILABLE: LESSON_UNAVAILABLE_MESSAGE,
-  CLASS_ARCHIVED: CLASS_ARCHIVED_MESSAGE,
-  ACTIVITY_CHANGED: ACTIVITY_CHANGED_MESSAGE,
-  QUIZ_ATTEMPT_GONE: QUIZ_ATTEMPT_GONE_MESSAGE,
-  QUIZ_QUESTIONS_LOCKED: QUIZ_QUESTIONS_LOCKED_MESSAGE,
-  LESSON_INCOMPLETE: LESSON_INCOMPLETE_MESSAGE,
-  LESSON_LOCKED: LESSON_LOCKED_MESSAGE,
-  LESSON_OFF_PATH: LESSON_OFF_PATH_MESSAGE,
-  QUESTION_NOT_IN_LEVEL_CHECK: QUESTION_NOT_IN_LEVEL_CHECK_MESSAGE,
-  RESTART_LEVEL_CHECK: RESTART_LEVEL_CHECK_MESSAGE,
-  VALIDATION_FAILED: 'The information you entered is incomplete or invalid. Please check it and try again.',
-} as const
+type TranslatedLocale = Exclude<AppLanguage, 'en'>
 
 /** The generic answers of FriendlyErrorMessageResolver and the sign-in, password and AI limit messages a user meets most. */
 const GENERAL_MESSAGES: readonly MessageRow[] = [
@@ -309,9 +241,8 @@ export function isKnownServerMessage(message: string): boolean {
 }
 
 /** Shows a known backend request/error message in the interface language; unknown text is returned unchanged. */
-export function localizeServerMessage(message: string, locale: string = documentLanguage()): string {
-  const language = normalizeAppLanguage(locale) ?? 'en'
-  return language === 'en' ? message : (translationsOf(message)?.[language] ?? message)
+export function localizeServerMessage(message: string, locale: AppLanguage = documentLanguage()): string {
+  return locale === 'en' ? message : (translationsOf(message)?.[locale] ?? message)
 }
 
 const MAX_USER_MESSAGE_LENGTH = 280

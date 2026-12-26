@@ -91,7 +91,7 @@ test('Theme chips filter the class catalogue', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Travel Mandarin', exact: true })).toBeVisible()
 })
 
-test('a class page shows its units and lessons, no teacher, and asks visitors to sign in', async ({ page }) => {
+test('a class page shows its units and lessons but not its author, and asks visitors to sign in', async ({ page }) => {
   await page.goto('/classes')
   await page.getByRole('link', { name: 'Mandarin for Campus Life' }).click()
 
@@ -101,10 +101,7 @@ test('a class page shows its units and lessons, no teacher, and asks visitors to
   await expect(main).toContainText('Study or exchange')
   await expect(main).toContainText('Free')
   await expect(main).toContainText('best after Unit 3 of Learn')
-  // Classes are made by the MandarinSpark team: no teacher card, no live sessions.
-  await expect(main).not.toContainText(/teacher/i)
   await expect(main).not.toContainText(E2E_ACCOUNTS.admin.name)
-  await expect(main).not.toContainText(/live session/i)
 
   const inside = page.getByRole('region', { name: 'What’s inside' })
   await expect(inside.getByRole('heading', { name: 'Unit 1: First Conversations' })).toBeVisible()

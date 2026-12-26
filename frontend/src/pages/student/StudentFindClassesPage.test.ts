@@ -2,9 +2,10 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { publicClassesApi, studentClassesApi } from '@/api/classes'
-import { receiveProgressChange } from '@/composables/useProgressRefresh'
+import { receiveDataChange } from '@/composables/dataChanges'
 import { classCard, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
+import type { PageResponse } from '@/types/api'
 import type { ClassCard } from '@/types/classes'
 
 const api = vi.hoisted(() => ({
@@ -32,14 +33,13 @@ async function mountPage() {
 
 describe('StudentFindClassesPage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    api.catalogue.mockResolvedValue(pageOf([], 0, 0, 100))
+    api.catalogue.mockResolvedValue(pageOf([]))
     api.topics.mockResolvedValue([])
     api.catalogueMembership.mockResolvedValue({ joinedCount: 0, plannedClassIds: [] })
   })
 
   it('lists the classes on the shared card, with theme chips and the plan’s classes tagged', async () => {
-    api.catalogue.mockResolvedValue(pageOf(catalogue, 0, 3, 100))
+    api.catalogue.mockResolvedValue(pageOf(catalogue))
     api.topics.mockResolvedValue([
       { id: 1, name: 'Travel' },
       { id: 2, name: 'Daily life' },
@@ -100,6 +100,7 @@ describe('StudentFindClassesPage', () => {
     await flushPromises()
     expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/classes')
   })
+
   it('says there are no classes yet when the catalogue is empty and nothing was joined', async () => {
     const wrapper = await mountPage()
 
@@ -122,7 +123,7 @@ describe('StudentFindClassesPage', () => {
   })
 
   it('keeps the catalogue available if personal badges cannot load', async () => {
-    api.catalogue.mockResolvedValue(pageOf(catalogue, 0, 3, 100))
+    api.catalogue.mockResolvedValue(pageOf(catalogue))
     api.catalogueMembership.mockRejectedValue(new Error('temporarily unavailable'))
     const wrapper = await mountPage()
     expect(wrapper.findAll('.class-catalogue-card')).toHaveLength(3)
@@ -142,10 +143,10 @@ describe('StudentFindClassesPage', () => {
     await wrapper.findAll('.filter-chip').at(-1)!.trigger('click')
     await flushPromises()
     api.catalogue.mockRejectedValueOnce(new Error('offline'))
-    receiveProgressChange('study')
+    receiveDataChange('study')
     await flushPromises()
     expect(wrapper.findAll('.class-catalogue-card')).toHaveLength(2)
-    const updated = deferred<ReturnType<typeof pageOf<ClassCard>>>()
+    const updated = deferred<PageResponse<ClassCard>>()
     api.catalogue.mockReturnValueOnce(updated.promise)
     await wrapper.get('[role="alert"] button').trigger('click')
     expect(wrapper.findAll('.class-catalogue-card')).toHaveLength(2)

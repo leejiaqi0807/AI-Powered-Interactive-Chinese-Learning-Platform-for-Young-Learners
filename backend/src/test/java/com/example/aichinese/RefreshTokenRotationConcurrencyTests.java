@@ -14,21 +14,21 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.example.aichinese.repository.RefreshTokenRepository;
-import com.example.aichinese.service.RefreshTokenService;
+import com.example.aichinese.service.account.RefreshTokenService;
 import com.example.aichinese.support.ApiIntegrationTest;
 
-/**
- * Two learners' refresh tokens rotated at the same moment. A rotation locks the learner's account row and token row;
- * every learner has the same STUDENT role, so a rotation that locked its account's role rows too would hold up every
- * other learner's rotation (and every sign-up's role insert) until it ends. Here the first rotation pauses right after
- * saving its replacement token (while still holding its account and token write locks) as the second learner's rotation
- * runs: the second must finish meanwhile.
- */
+/** Refresh tokens rotated at the same moment: by two learners, and by two tabs of one browser. */
 class RefreshTokenRotationConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
     private RefreshTokenRepository refreshTokenRepository;
 
+    /**
+     * A rotation locks the learner's account row and token row; every learner has the same STUDENT role, so a rotation
+     * that locked its account's role rows too would hold up every other learner's rotation (and every sign-up's role
+     * insert) until it ends. Here the first rotation pauses right after saving its replacement token (while still holding
+     * its account and token write locks) as the second learner's rotation runs: the second must finish meanwhile.
+     */
     @Test
     void twoLearnersRotateTheirRefreshTokensAtOnce() throws Exception {
         String firstEmail = registeredLearner();
@@ -53,26 +53,21 @@ class RefreshTokenRotationConcurrencyTests extends ApiIntegrationTest {
         String email = registeredLearner();
         String rawToken = refreshTokenService.issue(user(email), false).rawToken();
         AtomicReference<RefreshTokenService.RefreshSession> winner = new AtomicReference<>();
-        AtomicReference<RefreshTokenService.RefreshSession> second = new AtomicReference<>();
 
-        withRowLock(jdbc, "users",
+        var second = withRowLock(jdbc, "users",
                 pause -> withAfterMethod(refreshTokenRepository, "save", pause,
                         () -> winner.set(refreshTokenService.rotate(rawToken))),
-                () -> {
-                    second.set(refreshTokenService.rotate(rawToken));
-                    return null;
-                });
+                () -> refreshTokenService.rotate(rawToken));
 
-        assertThat(winner.get()).isNotNull();
-        assertThat(second.get().refreshToken().sessionId()).isEqualTo(winner.get().refreshToken().sessionId());
+        assertThat(second.refreshToken().sessionId()).isEqualTo(winner.get().refreshToken().sessionId());
         // Whichever cookie the browser kept, the next refresh works.
-        for (var session : List.of(winner.get(), second.get())) {
+        for (var session : List.of(winner.get(), second)) {
             assertThat(refreshTokenService.rotate(session.refreshToken().rawToken()).user().getEmail()).isEqualTo(email);
         }
         // Signing out ends every token of the sign-in, and none of the replaced ones reopens it.
         refreshTokenService.endSession(user(email), winner.get().refreshToken().sessionId());
         assertHttpError(() -> refreshTokenService.rotate(rawToken), 401);
-        assertHttpError(() -> refreshTokenService.rotate(second.get().refreshToken().rawToken()), 401);
+        assertHttpError(() -> refreshTokenService.rotate(second.refreshToken().rawToken()), 401);
     }
 
     private String registeredLearner() throws Exception {

@@ -6,7 +6,7 @@ import static org.springframework.http.HttpStatus.FORBIDDEN;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -69,10 +69,7 @@ public class HintPolicyService {
 
     /** Default setting row seeded at startup so concurrent admin updates always lock an existing row cleanly. */
     public static SystemSetting defaultSetting() {
-        SystemSetting setting = new SystemSetting();
-        setting.setSettingKey(POLICY_KEY);
-        setting.setSettingValue(encode(DEFAULT_LEVELS));
-        return setting;
+        return SystemSetting.of(POLICY_KEY, encode(DEFAULT_LEVELS));
     }
 
     // Admin
@@ -89,16 +86,11 @@ public class HintPolicyService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintPolicyDto.Response update(SecurityUserDetails currentUser, HintPolicyDto.UpdateRequest request,
             String expectedRevision) {
-        Map<String, HintPolicyDto.Level> byTier = new LinkedHashMap<>();
-        for (HintPolicyDto.Level level : request.levels()) {
-            if (!TIERS.contains(level.tier()) || byTier.put(level.tier(), level) != null) {
-                throw new ResponseStatusException(BAD_REQUEST, "Add one rule for each level: HSK 1, HSK 2 and HSK 3.");
-            }
-        }
-        if (byTier.size() != TIERS.size()) {
+        List<HintPolicyDto.Level> ordered = request.levels().stream()
+                .sorted(Comparator.comparing(HintPolicyDto.Level::tier)).toList();
+        if (!ordered.stream().map(HintPolicyDto.Level::tier).toList().equals(TIERS)) {
             throw new ResponseStatusException(BAD_REQUEST, "Add one rule for each level: HSK 1, HSK 2 and HSK 3.");
         }
-        List<HintPolicyDto.Level> ordered = TIERS.stream().map(byTier::get).toList();
         List<SystemSetting> locked = settingRepository.findLockedBySettingKeyInOrderBySettingKeyAsc(List.of(POLICY_KEY));
         SystemSetting setting = locked.isEmpty() ? defaultSetting() : locked.getFirst();
         HintPolicyDto.Response current = response(decode(setting.getSettingValue()));
@@ -212,6 +204,7 @@ public class HintPolicyService {
         if (given == null) {
             throw noFurtherHint();
         }
+        // Opening the same hint again before the next answer records nothing new.
         if (usage.lastHintForItem() == null || (lastAnswer != null && !usage.lastHintForItem().isAfter(lastAnswer))) {
             record(locked, itemRef, runId, lastAnswer);
         }
@@ -226,14 +219,11 @@ public class HintPolicyService {
         return new ResponseStatusException(BAD_REQUEST, "There is no further hint for this item.");
     }
 
-    /**
-     * Records the hint given for the item once per run (or once since {@code dedupeAfter} when retrying an answered
-     * item in the same run): re-opening the same hint does not insert duplicate rows.
-     */
-    private void record(StudentProfile student, String itemRef, String runId, LocalDateTime dedupeAfter) {
+    /** The hint counts for the item's next answer, so its time comes after the last one even on the same clock tick. */
+    private void record(StudentProfile student, String itemRef, String runId, LocalDateTime lastAnswer) {
         LocalDateTime now = clock.serverNow();
-        if (dedupeAfter != null && !now.isAfter(dedupeAfter)) {
-            now = dedupeAfter.plus(1, ChronoUnit.MICROS);
+        if (lastAnswer != null && !now.isAfter(lastAnswer)) {
+            now = lastAnswer.plus(1, ChronoUnit.MICROS);
         }
         ServedHint served = new ServedHint();
         served.setStudent(student);

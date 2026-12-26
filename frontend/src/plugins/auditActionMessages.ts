@@ -3,8 +3,9 @@ import type { AuditCategory } from '@/types/ops'
 import { aiProviderFeatureLabels } from './aiProviderFeatureLabels'
 
 /**
- * Names of audit log actions and categories, and of the AI features some entries are about (the admin audit log and the Users page's recent entries). Mount under the
- * `auditActions` namespace; utils/auditActions.ts returns the full keys.
+ * Names of audit log actions and categories, and of the AI features some entries are about (the admin audit log and
+ * the Users page's recent entries). Mount under the `auditActions` namespace; utils/auditActions.ts returns the full
+ * keys.
  */
 export const auditActionMessages = {
   en: {

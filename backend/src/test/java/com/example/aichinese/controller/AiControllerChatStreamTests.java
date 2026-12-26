@@ -22,7 +22,6 @@ import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
@@ -33,12 +32,12 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.exception.GlobalExceptionHandler;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiPracticeCheckService;
-import com.example.aichinese.service.AiResponseReportService;
-import com.example.aichinese.service.AiService;
-import com.example.aichinese.service.XiaomeiService;
 import com.example.aichinese.service.ai.AiChatStreamRunner;
 import com.example.aichinese.service.ai.AiHelperStatusService;
+import com.example.aichinese.service.ai.AiPracticeCheckService;
+import com.example.aichinese.service.ai.AiResponseReportService;
+import com.example.aichinese.service.ai.AiService;
+import com.example.aichinese.service.ai.XiaomeiService;
 import com.example.aichinese.support.LearningApiTestClient;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -71,7 +70,6 @@ class AiControllerChatStreamTests {
 
     @Test
     void dailyQuotaMessageIsSentAsTheStreamError() throws Exception {
-        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenThrow(new ResponseStatusException(
                 HttpStatus.TOO_MANY_REQUESTS, "Daily AI request limit reached."));
 
@@ -82,7 +80,6 @@ class AiControllerChatStreamTests {
 
     @Test
     void minuteQuotaUsesTheGenericRateLimitMessage() throws Exception {
-        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenThrow(new ResponseStatusException(
                 HttpStatus.TOO_MANY_REQUESTS, "AI request limit reached. Please wait a minute before trying again."));
 
@@ -96,10 +93,9 @@ class AiControllerChatStreamTests {
         when(aiService.prepareChat(any(), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "AI chat session was not found."));
 
-        mockMvc.perform(MockMvcRequestBuilders.post(LearningApiTestClient.AI_CHAT_STREAM_PATH)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON)
-                        .content("{\"message\":\"Hello\",\"languagePreference\":\"en\",\"sessionId\":999}"))
+        mockMvc.perform(api.jsonPost(LearningApiTestClient.AI_CHAT_STREAM_PATH, null,
+                                Map.of("message", "Hello", "sessionId", 999))
+                        .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON))
                 .andExpect(MockMvcResultMatchers.status().isNotFound())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.message").value("AI chat session was not found."));
     }
@@ -116,7 +112,6 @@ class AiControllerChatStreamTests {
 
     @Test
     void successfulReplyStreamsDeltasBeforeCompleteWhileUnavailableSkipsDeltas() throws Exception {
-        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenReturn(
                 new AiChatResponse(7L, 42L, "你好 (nǐ hǎo) means hello.", AiRequestStatus.SUCCESS));
 
@@ -134,7 +129,6 @@ class AiControllerChatStreamTests {
     /** Only a failed write tells the server that the learner chose Stop, so a waiting stream keeps writing comments. */
     @Test
     void aWaitingStreamWritesCommentsBeforeTheAnswer() throws Exception {
-        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenAnswer(invocation -> {
             TimeUnit.MILLISECONDS.sleep(1_300);
             return new AiChatResponse(7L, 42L, "你好 means hello.", AiRequestStatus.SUCCESS);
@@ -148,7 +142,6 @@ class AiControllerChatStreamTests {
         // Place supplementary characters directly across UTF-16 multiples of STREAM_CHUNK_SIZE (24):
         // "🎉" occupies UTF-16 indices 23..24 and "𠀀" occupies indices 47..48.
         String reply = "a".repeat(23) + "🎉" + "b".repeat(22) + "𠀀𠀁𠀂";
-        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenReturn(
                 new AiChatResponse(9L, 44L, reply, AiRequestStatus.SUCCESS));
 
@@ -174,7 +167,6 @@ class AiControllerChatStreamTests {
     void exceedingPerUserConcurrentStreamLimitReturns429Synchronously() throws Exception {
         User learner = new User();
         learner.setId(77L);
-        learner.setEmail("stream-cap@example.com");
         SecurityUserDetails principal = new SecurityUserDetails(learner, true, "session-1");
         AiService.PreparedChat prepared = new AiService.PreparedChat(learner, "en", "Hello", null, List.of());
         CountDownLatch started = new CountDownLatch(3);
@@ -214,10 +206,9 @@ class AiControllerChatStreamTests {
             return new AiChatResponse(1L, 2L, "Done", AiRequestStatus.SUCCESS);
         });
         try {
-            var stream = mockMvc.perform(MockMvcRequestBuilders.post(LearningApiTestClient.AI_CHAT_STREAM_PATH)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .accept(MediaType.TEXT_EVENT_STREAM)
-                            .content("{\"message\":\"Hello\"}"))
+            var stream = mockMvc.perform(api.jsonPost(LearningApiTestClient.AI_CHAT_STREAM_PATH, null,
+                                    Map.of("message", "Hello"))
+                            .accept(MediaType.TEXT_EVENT_STREAM))
                     .andExpect(MockMvcResultMatchers.request().asyncStarted())
                     .andReturn();
             for (long id = 1; id < 32; id++) {
@@ -237,7 +228,6 @@ class AiControllerChatStreamTests {
 
     @Test
     void otherFailuresStayGeneric() throws Exception {
-        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         when(aiService.completeChat(any(), any())).thenThrow(new IllegalStateException("database detail"));
 
         assertThat(streamBody())
@@ -246,7 +236,9 @@ class AiControllerChatStreamTests {
                 .doesNotContain("database detail");
     }
 
+    /** The whole event stream of a question that passed the checks before it. */
     private String streamBody() throws Exception {
+        when(aiService.prepareChat(any(), any())).thenReturn(PREPARED);
         return api.chatStream(null, Map.of("message", "Hello", "languagePreference", "en"));
     }
 }

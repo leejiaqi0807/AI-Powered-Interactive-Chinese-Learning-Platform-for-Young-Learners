@@ -26,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
@@ -36,8 +37,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Small MockMvc client shared by the integration tests: accounts, classes with published lessons and quizzes (made
- * through the admin's class authoring), joining and taking quizzes, the Ask SparkBot stream and JSON helpers. Requires
- * the test context properties DEFAULT_ADMIN_EMAIL / DEFAULT_ADMIN_PASSWORD below.
+ * through the admin's class authoring), joining and taking quizzes, the Ask SparkBot stream, support requests and JSON
+ * helpers. Requires the test context properties DEFAULT_ADMIN_EMAIL / DEFAULT_ADMIN_PASSWORD below.
  */
 public final class LearningApiTestClient {
 
@@ -47,6 +48,8 @@ public final class LearningApiTestClient {
     /** The largest page the list endpoints return, whatever size is requested. */
     public static final int MAX_PAGE_SIZE = 100;
     public static final String PLAN = "/api/v1/students/plan";
+    public static final Map<String, Object> TRAVEL_GOAL = Map.of("reason", "TRAVEL", "goals", List.of("ORDER_FOOD"),
+            "pace", "HOURS_1_TO_2", "focus", List.of());
     public static final Map<String, Object> SKIPPED_CHECK = Map.of("selfLevel", "NEW_TO_MANDARIN", "skipped", true);
     public static final String AI_CHAT_STREAM_PATH = "/api/v1/ai/chat/stream";
     private static final String CHAT_COMPLETE_EVENT = "event:complete\ndata:";
@@ -114,8 +117,7 @@ public final class LearningApiTestClient {
     }
 
     public JsonNode startTravelPlan(String token) throws Exception {
-        return startPlan(token, Map.of("reason", "TRAVEL", "goals", List.of("ORDER_FOOD"),
-                "pace", "HOURS_1_TO_2", "focus", List.of()), SKIPPED_CHECK);
+        return startPlan(token, TRAVEL_GOAL, SKIPPED_CHECK);
     }
 
     /** Build the plan, then confirm it through the same endpoints as the learner. */
@@ -370,12 +372,9 @@ public final class LearningApiTestClient {
                 .andExpect(status().isOk());
     }
 
-    /** Starts (or resumes) the learner's attempt at the quiz; the learner joins its class first. */
+    /** Starts (or resumes) the learner's attempt at a quiz of {@link #publishedClass}; the learner joins its class first. */
     public JsonNode startQuiz(String studentToken, Long quizId) throws Exception {
-        Long classId = classOfQuiz.get(quizId);
-        if (classId != null) {
-            join(studentToken, classId);
-        }
+        join(studentToken, classOfQuiz.get(quizId));
         return data(mockMvc.perform(authPost("/api/v1/students/classes/quizzes/" + quizId + "/attempts", studentToken))
                 .andExpect(status().isOk())
                 .andReturn());
@@ -455,6 +454,31 @@ public final class LearningApiTestClient {
                 .andReturn());
     }
 
+    // Support
+
+    /** Sends a learner's support request, without a screenshot, and returns its public reference number. */
+    public int sendSupportRequest(String studentToken, String topic, String subject, String message) throws Exception {
+        MockMultipartHttpServletRequestBuilder form = authMultipart("/api/v1/users/me/support", studentToken);
+        form.param("topic", topic).param("subject", subject).param("message", message);
+        return sentRequestNumber(form);
+    }
+
+    /** Sends a visitor's request through the public Help page and returns its public reference number. */
+    public int sendVisitorRequest(Map<String, ?> form) throws Exception {
+        return sentRequestNumber(jsonPost("/api/v1/public/support", null, form).with(fromNewClient()));
+    }
+
+    private int sentRequestNumber(RequestBuilder request) throws Exception {
+        return data(mockMvc.perform(request).andExpect(status().isOk()).andReturn()).required("number").asInt();
+    }
+
+    /** A learner's follow-up in Support: a form, like a new request, so a screenshot can come with it. */
+    public MockMultipartHttpServletRequestBuilder supportFollowUp(String path, String token, String body) {
+        MockMultipartHttpServletRequestBuilder builder = authMultipart(path, token);
+        builder.param("body", body);
+        return builder;
+    }
+
     // HTTP helpers
 
     public MockHttpServletRequestBuilder authGet(String path, String token) {
@@ -478,17 +502,13 @@ public final class LearningApiTestClient {
         return delete(path).header(HttpHeaders.AUTHORIZATION, bearer(token));
     }
 
-    /** A multipart upload of the signed-in user; files and form fields are added by the caller. */
+    /**
+     * A multipart upload of the signed-in user; files and form fields are added by the caller. MockMvc hands the parts
+     * over beside the body, so an empty one stands in for the length that a browser declares for its upload.
+     */
     public MockMultipartHttpServletRequestBuilder authMultipart(String path, String token) {
         MockMultipartHttpServletRequestBuilder builder = multipart(path);
-        builder.header(HttpHeaders.AUTHORIZATION, bearer(token));
-        return builder;
-    }
-
-    /** A learner's follow-up in Support: a form, like a new request, so a screenshot can come with it. */
-    public MockMultipartHttpServletRequestBuilder supportFollowUp(String path, String token, String body) {
-        MockMultipartHttpServletRequestBuilder builder = authMultipart(path, token);
-        builder.param("body", body);
+        builder.header(HttpHeaders.AUTHORIZATION, bearer(token)).content(new byte[0]);
         return builder;
     }
 
@@ -532,6 +552,11 @@ public final class LearningApiTestClient {
 
     public Long id(MvcResult result) throws Exception {
         return data(result).required("id").asLong();
+    }
+
+    /** What {@code path} shows the signed-in user: the data of a successful GET. */
+    public JsonNode read(String path, String token) throws Exception {
+        return data(mockMvc.perform(authGet(path, token)).andExpect(status().isOk()).andReturn());
     }
 
     private static String bearer(String token) {

@@ -58,5 +58,5 @@ public interface SupportMessageRepository extends JpaRepository<SupportMessage, 
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from SupportMessage m where m.request.id in :requestIds")
-    int deleteByRequestIdIn(@Param("requestIds") Collection<Long> requestIds);
+    void deleteByRequestIdIn(@Param("requestIds") Collection<Long> requestIds);
 }

@@ -63,15 +63,10 @@ public final class AiInputSanitizer {
      *         {@code null}, blank-only or empty after sanitising.
      */
     public static String sanitize(String input, int maxLength) {
-        if (input == null) {
-            return null;
-        }
         if (maxLength < 1) {
             throw new IllegalArgumentException("maxLength must be positive.");
         }
-        String text = sanitizeUnbounded(input);
-        return text == null || text.length() <= maxLength
-                ? text : TextUtils.trimToNull(TextUtils.safeTruncate(text, maxLength));
+        return TextUtils.trimToNull(TextUtils.safeTruncate(sanitizeUnbounded(input), maxLength));
     }
 
     /**

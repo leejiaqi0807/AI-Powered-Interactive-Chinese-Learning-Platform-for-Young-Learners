@@ -6,6 +6,18 @@ import type { LessonPlay } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { API_BASE_URL, requireFixture, resultOf, signIn } from './support'
 
+/** Skip the questions on screen, of a lesson, a review or a level check, until `end` takes their place. */
+export async function skipUntil(page: Page, end: Locator): Promise<void> {
+  const skip = page.getByTestId('skip')
+  for (let skipped = 0; ; skipped++) {
+    await expect(skip.or(end)).toBeVisible()
+    if (await end.isVisible()) return
+    expect(skipped, 'questions skipped').toBeLessThan(20)
+    await skip.click()
+    await page.getByTestId('continue').click()
+  }
+}
+
 /** Finish a lesson by skipping every question. A lesson counts as done regardless of the score. */
 export async function skipLessonQuestions(request: APIRequestContext, headers: Record<string, string>, id: number) {
   const lesson = `${API_BASE_URL}/students/learn/lessons/${id}`
@@ -71,9 +83,9 @@ export async function submitClassQuiz(
 }
 
 /**
- * Shared helpers for the demo learner Amira Hassan's E2E suites (`04a`–`04d`), which run sequentially against one
- * seeded backend: Unit 1 of Learn, 279 XP (Rank 3), 20 / 30 XP today, 7-day streak, 6 mistakes, plan "Travel to
- * Shanghai", and "Mandarin for Campus Life".
+ * The demo learner Amira Hassan. The suite finds her in Unit 1 of Learn with 279 XP (Rank 3), 20 / 30 XP today, a 7-day
+ * streak, 6 mistakes, the plan "Travel to Shanghai" and the class "Mandarin for Campus Life". What a spec changes stays
+ * for the ones after it.
  */
 export const AMIRA = E2E_ACCOUNTS.student
 export const MY_CLASS = 'Mandarin for Campus Life'

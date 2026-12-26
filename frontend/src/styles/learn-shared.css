@@ -134,25 +134,7 @@
 
 .learn-rank-medal {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 88px;
-  height: 88px;
-  border-radius: var(--radius-round);
-  background:
-    var(--pattern-grid-night) 0 0 / var(--pattern-grid-size),
-    var(--surface-brand);
-  box-shadow:
-    0 0 0 6px var(--color-primary-100),
-    var(--shadow-sm);
-  color: var(--text-on-primary);
   animation: learn-pop var(--duration-slow) var(--ease-spring) both;
-}
-
-.learn-rank-medal-number {
-  font-size: var(--font-size-5xl);
-  font-weight: var(--font-weight-heading);
-  line-height: 1;
 }
 
 .learn-rank-medal-spark {
@@ -259,7 +241,7 @@
   color: inherit;
 }
 
-/* Sentence building: the answer on a ruled line, a second rule, then the bank of tiles. */
+/* Sentence building: the answer on a ruled line, then the bank of tiles. */
 .learn-build {
   display: grid;
   gap: var(--space-6);
@@ -452,6 +434,7 @@
 
 .learn-overline,
 .learn-done-stats dt {
+  margin: 0;
   color: var(--text-secondary);
   font-size: var(--type-overline-size);
   font-weight: var(--font-weight-heading);

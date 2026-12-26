@@ -31,6 +31,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.example.aichinese.dto.ai.AiChatRequest;
 import com.example.aichinese.dto.ai.AiChatResponse;
+import com.example.aichinese.dto.ai.AiReportSnapshot;
 import com.example.aichinese.entity.AiChatMessage;
 import com.example.aichinese.entity.AiChatSession;
 import com.example.aichinese.entity.User;
@@ -38,11 +39,11 @@ import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.repository.AiChatMessageRepository;
 import com.example.aichinese.repository.AiChatSessionRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiService;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.ai.AiExecutionResult;
 import com.example.aichinese.service.ai.AiGateway;
+import com.example.aichinese.service.ai.AiService;
 import com.example.aichinese.service.classes.LessonEditorService;
 import com.example.aichinese.support.ApiIntegrationTest;
 
@@ -157,8 +158,9 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
             }).when(messageWrites).save(any(AiChatMessage.class));
             firstAnswerId.set(completeTurn(new AiChatRequest("first question", "en", session.getId())).chatMessageId());
         }, () -> completeTurn(new AiChatRequest("second question", "en", session.getId())));
-        assertQuestionBefore(firstAnswerId.get(), "first question");
-        assertQuestionBefore(secondAnswer.chatMessageId(), "second question");
+        assertThat(savedTurn(firstAnswerId.get())).isEqualTo(new AiReportSnapshot("first question", "first answer"));
+        assertThat(savedTurn(secondAnswer.chatMessageId()))
+                .isEqualTo(new AiReportSnapshot("second question", "second answer"));
         assertThat(messages.findBySessionIdOrderByIdDesc(session.getId(), Pageable.unpaged())).hasSize(4);
     }
 
@@ -222,8 +224,8 @@ class AiChatPersistenceTests extends ApiIntegrationTest {
         return sessions.save(session);
     }
 
-    private void assertQuestionBefore(Long answerId, String expectedQuestion) {
-        // This is also how an AI report finds the prompt associated with the selected answer.
-        assertThat(messages.findReportTurn(student.getId(), answerId).orElseThrow().prompt()).isEqualTo(expectedQuestion);
+    /** The answer with the question before it, as an AI report finds them. */
+    private AiReportSnapshot savedTurn(Long answerId) {
+        return messages.findReportTurn(student.getId(), answerId).orElseThrow();
     }
 }

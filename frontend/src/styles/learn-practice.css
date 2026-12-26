@@ -33,7 +33,6 @@
 
 .practice-done-title {
   font-size: var(--type-question-size);
-  line-height: var(--line-height-snug);
 }
 
 /* A loading, error or empty state stands in the middle of the stage. */
@@ -153,9 +152,6 @@
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .practice-set-row:hover {
@@ -223,7 +219,7 @@
   min-height: 472px;
 }
 
-/* Stage footer: [Reset / Skip / Previous] left, [Show meaning / Still learning · Got it / Guessing · Sure / Check /
+/* Stage footer: [Reset / Skip / Previous] left, [Show meaning / Still learning · Got it / Guessing · Sure / Next /
    Done] right. */
 .practice-footer {
   display: flex;
@@ -319,10 +315,6 @@
   gap: var(--space-3);
   min-width: 0;
   animation: rise-in var(--duration-base) var(--ease-out);
-}
-
-.practice-typing-label {
-  line-height: var(--line-height-normal);
 }
 
 .practice-typing-meaning {
@@ -523,14 +515,6 @@
   transform: perspective(900px) rotateY(70deg);
 }
 
-/* Tags over an item: "Once more, to make sure" when a right guess comes back. */
-.practice-combo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 /* The question inside a stage: a section-size title, with answers in a 2 x 2 grid. */
 .practice-stage .learn-question {
   gap: var(--space-4);
@@ -563,7 +547,6 @@
 
 .practice-stage .learn-option-pinyin {
   font-size: var(--type-caption-size);
-  line-height: var(--line-height-normal);
 }
 
 /* Drag & Drop: the instruction small, the sentence to say in the question size, tiles on a rule over the bank. */
@@ -580,7 +563,6 @@
 
 .practice-stage .learn-question-meaning {
   font-size: var(--type-question-size);
-  line-height: var(--line-height-snug);
 }
 
 .practice-stage .learn-build {
@@ -703,14 +685,8 @@
 }
 
 .practice-trace-canvas {
-  display: block;
   width: 100%;
   height: 100%;
-  cursor: crosshair;
-}
-
-.practice-trace-canvas:focus-visible {
-  outline: none;
 }
 
 /* Matching: words on the left, meanings on the right; pairs carry a number, so they read across and without colour. */
@@ -781,10 +757,6 @@
   background: var(--color-primary-500);
   box-shadow: none;
   color: var(--text-on-primary);
-}
-
-.practice-match-tile.is-paired:where(:hover:not(:disabled)) {
-  background: var(--color-primary-600);
 }
 
 .practice-match-tile.is-selected {

@@ -11,10 +11,10 @@ import com.example.aichinese.dto.auth.AcceptAdminInviteRequest;
 import com.example.aichinese.dto.auth.LinkTokenResponse;
 import com.example.aichinese.security.ClientIpResolver;
 import com.example.aichinese.security.PublicAuthRequestLimiter;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.account.AccountEmailService;
-import com.example.aichinese.service.admin.AdminInviteService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.account.EmailConfirmationService;
+import com.example.aichinese.service.admin.AdminInviteService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;

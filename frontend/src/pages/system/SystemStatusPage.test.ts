@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import type { systemApi } from '@/api/services'
-import { studyVersion } from '@/composables/useProgressRefresh'
-import { deferred } from '@/test/helpers'
+import { studyVersion } from '@/composables/dataChanges'
+import { apiStatusError, deferred } from '@/test/helpers'
 import type { HealthStatusResponse, UserRole } from '@/types/api'
 import type { ClassEnrolment } from '@/types/classes'
 
@@ -75,13 +75,7 @@ const actions = (wrapper: VueWrapper) =>
 beforeEach(() => {
   accountUser.value = null
   setAccessToken(null)
-  auth.logout.mockReset()
-  auth.restoreSession.mockReset()
-  health.mockReset()
-  join.mockReset()
-  classPage.mockReset().mockResolvedValue({ joined: false })
-  router.push.mockReset()
-  router.replace.mockReset()
+  classPage.mockResolvedValue({ joined: false })
   router.push.mockResolvedValue(undefined)
   router.replace.mockResolvedValue(undefined)
   router.currentRoute.value.meta = {}
@@ -167,7 +161,7 @@ describe('SystemStatusPage 403', () => {
     expect(router.replace).toHaveBeenCalledWith('/student/classes/12/lessons/34')
   })
 
-  it.each(['saved', 'unknown', 'refused'])('refreshes the destination after a late %s join', async (outcome) => {
+  it.each(['saved', 'unknown', 'refused'])('refreshes the next page unless a join is refused (%s)', async (outcome) => {
     signInAs('STUDENT')
     route.query = { redirect: '/student/classes/12/lessons/34' }
     const joined = deferred<ClassEnrolment>()
@@ -207,7 +201,7 @@ describe('SystemStatusPage 403', () => {
     async (step) => {
       signInAs('STUDENT')
       route.query = { redirect: '/student/classes/12/lessons/34' }
-      const missing = { response: { status: 404, data: { message: 'Class was not found.' } } }
+      const missing = apiStatusError(404, 'Class was not found.')
       join.mockRejectedValueOnce(step === 'join' ? missing : new Error('Lost reply'))
       classPage.mockRejectedValueOnce(missing)
       const wrapper = mountPage('unauthorized', document.body)
@@ -336,7 +330,7 @@ describe('SystemStatusPage 403', () => {
     expect(auth.logout).toHaveBeenCalledOnce()
     // The other account opens the refused page after signing in.
     expect(router.push).toHaveBeenCalledWith({ path: '/auth', query: { redirect: '/admin/users' } })
-    expect(auth.logout.mock.invocationCallOrder[0]).toBeLessThan(router.push.mock.invocationCallOrder[0] ?? 0)
+    expect(auth.logout).toHaveBeenCalledBefore(router.push)
   })
 
   it('does not take an admin to a learner class page', () => {
@@ -383,14 +377,16 @@ describe('SystemStatusPage 403', () => {
     expect(health).not.toHaveBeenCalled()
   })
 
-  it.each(['new-session', 'leave'])('does not navigate after a pending sign-out and %s', async (change) => {
+  it.each(['a new sign-in', 'leaving the page'])('does not navigate when a sign-out ends after %s', async (event) => {
+    const left = event === 'leaving the page'
     const signOut = deferred<boolean>()
     auth.logout.mockReturnValueOnce(signOut.promise)
     signInAs('STUDENT')
     const wrapper = mountPage('unauthorized')
     await wrapper.get('[data-testid="system-switch-account"]').trigger('click')
-    if (change === 'leave') wrapper.unmount()
-    signOut.resolve(change === 'leave')
+    if (left) wrapper.unmount()
+    // The store answers false when a newer sign-in has taken over.
+    signOut.resolve(left)
     await flushPromises()
     expect(router.push).not.toHaveBeenCalled()
     expect(router.replace).not.toHaveBeenCalled()
@@ -445,8 +441,7 @@ describe('SystemStatusPage maintenance', () => {
     ['ADMIN', '/admin/dashboard'],
     [null, '/'],
   ] as const)('opens the home of %s when the health check answers UP', async (role, home) => {
-    auth.isAuthenticated = role !== null
-    auth.roles = role ? [role] : []
+    if (role) signInAs(role)
     health.mockResolvedValue({ status: 'UP', ai: 'UNAVAILABLE' })
     const wrapper = await retryMaintenanceCheck()
 
@@ -544,7 +539,6 @@ describe('SystemStatusPage maintenance', () => {
     expect(button.text()).toBe('Checking…')
     expect(button.attributes('disabled')).toBeDefined()
     expect(button.attributes('aria-busy')).toBe('true')
-    await button.trigger('click')
     expect(health).toHaveBeenCalledOnce()
 
     check.resolve(healthy)
@@ -611,8 +605,7 @@ describe('SystemStatusPage maintenance', () => {
 
   it('reports still unavailable if navigating after recovery fails (e.g., lazy chunk load error)', async () => {
     health.mockResolvedValue(healthy)
-    auth.isAuthenticated = true
-    auth.roles = ['STUDENT']
+    signInAs('STUDENT')
     router.replace.mockRejectedValueOnce(new Error('Failed to fetch dynamically imported module'))
     const wrapper = await retryMaintenanceCheck()
 

@@ -9,7 +9,6 @@
 }
 
 .class-row-chevron {
-  flex: none;
   color: var(--text-secondary);
 }
 
@@ -19,7 +18,6 @@
 .student-class-unit .card-title,
 .student-class-next .card-title {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 /* A class in a catalogue, the same on the public pages and in Find classes: cover, theme, title, what it is about, meta.
@@ -248,10 +246,6 @@
   line-height: var(--line-height-normal);
 }
 
-.student-classes-next > span {
-  overflow-wrap: anywhere;
-}
-
 .student-classes-next > .icon-glyph {
   color: var(--text-brand);
 }
@@ -358,8 +352,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
   border-radius: var(--radius-sm);
   background: var(--surface-sunken);
   color: var(--text-secondary);
@@ -464,8 +458,8 @@ a.student-lesson-activity,
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-round);
   font-size: var(--type-caption-size);
@@ -520,7 +514,7 @@ a.student-lesson-activity,
   font-size: var(--font-size-sm);
 }
 
-/* A lesson's video: closed, a row with what opens it; open, the player under its own bar. */
+/* A lesson's video: closed, a row with what opens it; open, the player with its own bar under it. */
 .lesson-video {
   display: grid;
   gap: var(--space-3);
@@ -786,7 +780,7 @@ a.student-lesson-activity,
   line-height: var(--line-height-snug);
 }
 
-/* The activity players (flashcards, tracing, matching), and a quiz's review. */
+/* The activity players (flashcards, tracing, matching). */
 .class-player {
   display: grid;
   gap: var(--space-6);
@@ -834,7 +828,6 @@ a.student-lesson-activity,
     var(--card-lift, var(--shadow-md));
   color: var(--text-primary);
   text-align: center;
-  transition: box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .class-flashcard:hover {
@@ -854,11 +847,9 @@ a.student-lesson-activity,
   --card-lift: var(--shadow-xs);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .class-flashcard > :is(.class-flashcard-word, .class-flashcard-meaning),
-  .class-tracing-model > :is(.class-tracing-glyph, .class-tracing-meaning) {
-    animation: class-card-reveal var(--duration-base) var(--ease-out);
-  }
+.class-flashcard > :is(.class-flashcard-word, .class-flashcard-meaning),
+.class-tracing-model > :is(.class-tracing-glyph, .class-tracing-meaning) {
+  animation: class-card-reveal var(--duration-base) var(--ease-out);
 }
 
 @keyframes class-card-reveal {
@@ -956,15 +947,9 @@ a.student-lesson-activity,
 }
 
 .class-tracing-canvas {
-  display: block;
   width: 280px;
   max-width: 100%;
   aspect-ratio: 1;
-  cursor: crosshair;
-}
-
-.class-tracing-canvas:focus-visible {
-  outline: none;
 }
 
 /* Matching: two columns of equal-height tiles using the shared primary/success/danger visual states. */
@@ -1004,9 +989,6 @@ a.student-lesson-activity,
   box-shadow: inset 0 0 0 1px var(--border-default);
   color: var(--text-primary);
   text-align: left;
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .class-matching-item:where(:hover:not(:disabled)) {
@@ -1037,7 +1019,6 @@ a.student-lesson-activity,
 .class-matching-chinese {
   font-size: var(--font-size-xl);
   line-height: var(--line-height-snug);
-  overflow-wrap: anywhere;
 }
 
 .class-matching-pair {
@@ -1080,7 +1061,6 @@ a.student-lesson-activity,
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 /* A quiz's review: under the result in focus mode and on an earlier attempt's page. */
@@ -1131,7 +1111,7 @@ a.student-lesson-activity,
 
 .quiz-review-ask {
   justify-self: start;
-  min-height: 24px;
+  min-height: var(--space-6);
   font-size: var(--font-size-sm);
 }
 
@@ -1143,7 +1123,6 @@ a.student-lesson-activity,
   gap: var(--space-3) var(--space-8);
 }
 
-.quiz-attempt-summary > .type-caption,
 .quiz-attempt-figures {
   margin: 0;
 }

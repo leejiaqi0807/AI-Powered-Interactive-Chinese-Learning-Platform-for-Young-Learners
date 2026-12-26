@@ -2,14 +2,12 @@
   <div class="practice-player" :data-testid="`${set.type.toLowerCase()}-player`">
     <p class="practice-counter" aria-live="polite" data-testid="practice-counter">{{ counterLabel }}</p>
 
-    <div v-if="isAgain" class="practice-combo">
-      <span class="tag is-outline" data-testid="once-more">
-        <IconGlyph name="retry" :size="12" />{{ t('answer.onceMore') }}
-      </span>
-    </div>
+    <span v-if="isAgain" class="tag is-outline" data-testid="once-more">
+      <IconGlyph name="retry" :size="12" />{{ t('answer.onceMore') }}
+    </span>
 
     <TypingStage
-      v-if="isTyping && item"
+      v-if="isTyping"
       ref="typingStage"
       v-model="answer"
       v-model:typed="typed"
@@ -19,7 +17,6 @@
       :meaning="item.meaning"
       :locked="locked"
       :check="check"
-      @poke="hint.poke"
     />
 
     <QuestionStage
@@ -38,7 +35,7 @@
       :hint="hint"
       :type="set.type"
       :options="question?.options.map((option) => option.text)"
-      :report-context="hintReportContext(set, item ?? undefined)"
+      :report-context="hintReportContext(set, item)"
     />
 
     <PracticeVerdict
@@ -151,16 +148,16 @@ const emit = defineEmits<{ finished: [completion: PracticeCompletion] }>()
 const { t } = useLocalMessages({ practice: practiceMessages, answer: practiceAnswerMessages })
 const baseId = useId()
 // Each signed run mounts a fresh player.
-const isListening = props.set.type === 'LISTENING'
 const isSentence = props.set.type === 'DRAG_DROP'
 const isTyping = props.set.type === 'TYPING'
 const run = usePracticeRun(props.set, t)
 const queue = shallowReactive([...props.set.items])
 const firstRetry = queue.length
 const position = ref(0)
-const item = computed(() => queue[position.value] ?? null)
+// A set has at least one item, and the last position finishes the run.
+const item = computed(() => queue[position.value]!)
 const isLast = computed(() => position.value >= queue.length - 1)
-const isAgain = computed(() => item.value !== null && position.value >= firstRetry)
+const isAgain = computed(() => position.value >= firstRetry)
 
 const answers: PracticeItemAnswer[] = []
 const tally = { answered: 0, revisionItems: 0, unsure: false }
@@ -176,14 +173,14 @@ const comesBack = computed(
   () => check.value?.correct === true && check.value.effectiveConfidence === 'GUESS' && !isAgain.value,
 )
 const hint = useStuckHint({
-  itemKey: computed(() => (item.value ? position.value + ':' + item.value.key : null)),
-  budgetKey: computed(() => item.value?.key ?? null),
-  open: computed(() => !locked.value && item.value !== null),
-  load: () => practiceApi.hint(props.set.type, props.set.id, item.value?.key ?? '', props.set),
+  itemKey: computed(() => `${position.value}:${item.value.key}`),
+  budgetKey: computed(() => item.value.key),
+  open: computed(() => !locked.value),
+  load: () => practiceApi.hint(props.set.type, props.set.id, item.value.key, props.set),
 })
 const answerDisabled = computed(() => answer.value === null || run.busy.value || hint.loading.value)
 
-watch(answer, hint.poke)
+watch([answer, typed], hint.poke)
 
 const counterLabel = computed(() => {
   const values = { current: position.value + 1, total: queue.length }
@@ -192,10 +189,9 @@ const counterLabel = computed(() => {
 })
 
 const question = computed<QuestionView | null>(() => {
-  const current = item.value
-  if (!current || isTyping) return null
+  if (isTyping) return null
   return {
-    ...current,
+    ...item.value,
     id: position.value,
     answerKind: isSentence ? 'BUILD' : 'CHOICE',
     type: isSentence ? 'TRANSLATE_BUILD' : null,
@@ -204,15 +200,13 @@ const question = computed<QuestionView | null>(() => {
 
 useAnswerKeys({ question, answer, check, ruledOut: hint.ruledOut, blocked: () => run.locked.value, next })
 
-const hasAnswer = computed(() => answer.value !== null || (isTyping && typed.value !== ''))
+const hasAnswer = computed(() => answer.value !== null || typed.value !== '')
 defineExpose(run.navigation(() => position.value > 0 || check.value !== null || hasAnswer.value))
 
 function clearAnswer(): void {
   answer.value = null
-  if (isTyping) {
-    typed.value = ''
-    typingStage.value?.focusInput()
-  }
+  typed.value = ''
+  typingStage.value?.focusInput()
 }
 
 function resetAnswer(): void {
@@ -222,9 +216,9 @@ function resetAnswer(): void {
 }
 
 async function submit(value: string | null, confidence: AnswerConfidence | null): Promise<void> {
+  if (locked.value) return
   const current = item.value
-  if (!current || locked.value) return
-  const skipAudio = value === null && isListening && audioFailed.value
+  const skipAudio = value === null && audioFailed.value
   const sent = { itemKey: current.key, answer: value, confidence, ...(skipAudio && { audioFailed: true }) }
   const focusAtSubmit = document.activeElement
   submittingConfidence.value = confidence

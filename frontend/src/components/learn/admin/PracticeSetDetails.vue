@@ -22,7 +22,7 @@
       @retry="emit('retry')"
     />
     <template v-else-if="set">
-      <StatusPill :label="t(setStatusKey(set.status))" :tone="contentStatusTone(set.status)" />
+      <StatusPill :label="t(STATUS_KEYS[set.status])" :tone="contentStatusTone(set.status)" />
 
       <section class="admin-section" :aria-labelledby="`${baseId}-preview`">
         <h3 :id="`${baseId}-preview`" class="admin-section-title">{{ t('adminLearning.preview') }}</h3>
@@ -76,9 +76,9 @@
         "
         type="button"
         :disabled="busy"
-        :aria-busy="(action !== 'edit' && busy) || undefined"
+        :aria-busy="(busy && action === pressed) || undefined"
         :data-testid="`set-${action}`"
-        @click="action === 'edit' ? emit('edit') : emit('action', action)"
+        @click="action === 'edit' ? emit('edit') : run(action)"
       >
         <IconGlyph v-if="action === 'edit'" name="edit" :size="16" />
         <IconGlyph v-else-if="action === 'archive' || action === 'restore'" name="archive" :size="16" />
@@ -89,7 +89,7 @@
 </template>
 
 <script setup lang="ts">
-import { useId } from 'vue'
+import { ref, useId } from 'vue'
 
 import { contentStatusTone } from '@/components/admin/adminDisplay'
 import AppOverlay from '@/components/common/AppOverlay.vue'
@@ -100,7 +100,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
 import type { AdminPracticeSetDetail, PracticeHistoryAction, PracticeSetAction, PracticeType } from '@/types/learn'
 import { formatDateTime, formatNumber } from '@/utils/format'
-import { setStatusKey } from '@/utils/learnLabels'
+import { STATUS_KEYS } from '@/utils/learnLabels'
 
 /**
  * A Practice set's details (A4.10, A4.17): its level and size, who played it once it was published, its history (what
@@ -128,6 +128,14 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ adminLearning: adminPracticeLibraryBundle })
 const baseId = useId()
 
+/** The action pressed last: only its button shows that it is on its way. */
+const pressed = ref<PracticeSetAction | null>(null)
+
+function run(action: PracticeSetAction): void {
+  pressed.value = action
+  emit('action', action)
+}
+
 // In each status the primary action comes last.
 const ACTIONS = {
   PUBLISHED: ['archive', 'unpublish', 'edit'],
@@ -148,7 +156,7 @@ const HISTORY_KEYS: Readonly<Record<PracticeHistoryAction, string>> = {
 const ITEM_LABEL_KEYS: Readonly<Record<PracticeType, string>> = {
   FLASHCARDS: 'adminLearning.itemsCards',
   LISTENING: 'adminLearning.itemsQuestions',
-  TRACING: 'adminLearning.itemsStrokes',
+  TRACING: 'adminLearning.strokes',
   DRAG_DROP: 'adminLearning.itemsSentences',
   MATCHING: 'adminLearning.itemsPairs',
   TYPING: 'adminLearning.itemsWords',

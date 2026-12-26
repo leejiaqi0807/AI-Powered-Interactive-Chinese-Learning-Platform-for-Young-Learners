@@ -92,7 +92,7 @@
   --surface-scrim: var(--color-ink-a38);
   /* The sticky header: the page shows through, softened. */
   --surface-glass: rgba(255, 255, 255, 0.86);
-  /* Brand moments (the unit you are on, the auth panel, the public hero's call to action): one per screen at most.
+  /* Brand moments (the unit you are on, the auth panel, Home's offer to build a plan): one per screen at most.
      Night = deep violet behind white text. */
   --surface-brand: linear-gradient(
     135deg,
@@ -151,8 +151,8 @@
   --font-size-4xl: 2rem; /* 32px */
   --font-size-5xl: 2.5rem; /* 40px */
   --font-size-6xl: 3.5rem; /* 56px */
-  --font-size-7xl: 4rem; /* 64px, hanzi tiles only */
-  --font-size-8xl: 5.5rem; /* 88px, hanzi tiles only */
+  --font-size-7xl: 4rem; /* 64px, Chinese only */
+  --font-size-8xl: 5.5rem; /* 88px, Chinese only */
   /* Weights by role: body 400 · quiet emphasis 500 · labels, buttons and row titles 600 · headings 700. */
   --font-weight-regular: 400;
   --font-weight-medium: 500;
@@ -167,9 +167,8 @@
   --letter-spacing-heading: -0.012em;
   --letter-spacing-wide: 0.07em;
 
-  /* Typography: semantic roles. Display 56 (public home hero) · H1 public 40 · H1 focus 32 (setup, Home hero) · H1 app 28
-     (nested pages) · question 24 · section 18 · card title 16 · body 14 · label 13 · caption 12 · overline 11. */
-  --type-display-size: var(--font-size-6xl);
+  /* Typography: semantic roles. H1 public 40 · H1 focus 32 (setup, Home hero) · H1 app 28 (nested pages) · question 24 ·
+     section 18 · card title 16 · body 14 · label 13 · caption 12 · overline 11. */
   --type-h1-public-size: var(--font-size-5xl);
   --type-h1-focus-size: var(--font-size-4xl);
   --type-h1-size: var(--font-size-3xl);
@@ -239,7 +238,8 @@
   --radius-round: 50%;
 
   /* Elevation: soft and indigo-tinted. xs = a sheet resting on the page (every card); sm = a card you can pick up, on
-     hover; md = floating menus and the hero's preview; overlay = dialogs and drawers. */
+     hover; md = what lies over the page (a flashcard, a level's card, the lesson editor's bar, the hero's preview);
+     overlay = dialogs and drawers. */
   --shadow-xs: 0 1px 2px rgba(20, 26, 54, 0.05);
   --shadow-sm: 0 1px 2px rgba(20, 26, 54, 0.04), 0 6px 16px rgba(20, 26, 54, 0.06);
   --shadow-md: 0 2px 6px rgba(20, 26, 54, 0.05), 0 14px 32px rgba(20, 26, 54, 0.1);

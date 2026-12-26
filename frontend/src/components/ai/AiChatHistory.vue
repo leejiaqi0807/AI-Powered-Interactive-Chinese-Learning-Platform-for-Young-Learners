@@ -4,11 +4,11 @@
     size="lg"
     :title="t('aiHelper.history')"
     :subtitle="t('aiHelper.historyHint')"
-    :loading="pending"
+    :loading="loading"
     test-id="chat-history"
     @close="emit('close')"
   >
-    <StatePanel v-if="pending" tone="loading" :title="t('common.loadingTitle')" />
+    <StatePanel v-if="loading" tone="loading" :title="t('common.loadingTitle')" />
     <StatePanel v-else-if="error" tone="error" :title="t('aiHelper.historyError')" :message="error" @retry="reload" />
     <StatePanel v-else-if="!items.length" tone="empty" icon="history" :title="t('aiHelper.historyEmpty')" />
     <template v-else>
@@ -89,15 +89,14 @@ const emit = defineEmits<{ close: []; report: [id: number]; cleared: [] }>()
 const { t } = useLocalMessages({ aiHelper: aiAskBundle })
 const page = ref(0)
 const history = useResource(() => aiHelperApi.chatHistory(page.value))
-const { pending, error, reload } = history
-const { items, displayedPage, totalPages, goToPage } = useServerPage(history, page, { stepBackFromEmpty: true })
+const { loading, error, reload } = history
+const { items, displayedPage, totalPages, goToPage } = useServerPage(history, page)
 const { guardRequest } = useStaleGuard()
 const confirmingId = ref<number | null>(null)
 const clearing = ref(false)
 const { failure, error: clearError } = useRequestFailure()
 
 function confirmClear(): void {
-  if (pending.value || displayedPage.value !== 0) return
   failure.value = null
   confirmingId.value = items.value[0]?.chatMessageId ?? null
 }

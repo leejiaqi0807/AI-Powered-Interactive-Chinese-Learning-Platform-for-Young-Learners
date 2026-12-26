@@ -1,11 +1,11 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { aiHelperApi as aiApi } from '@/api/ai'
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import type { hintApi as learnHintApi } from '@/api/learn'
-import { onDataChange } from '@/composables/useProgressRefresh'
+import { onDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
 import { acceptReport, apiStatusError, buttonNamed, canUnload, deferred, withSetup } from '@/test/helpers'
 import { itemAt } from '@/test/itemAt'
@@ -229,10 +229,7 @@ function useMode(mode: HintMode): void {
 
 describe('StudentQuizPage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    queueClassNoticeOnPlainClick.mockReset()
-    aiHelperApi.report.mockReset()
-    aiHelperApi.status.mockReset().mockReturnValue(deferred<never>().promise)
+    aiHelperApi.status.mockReturnValue(deferred<never>().promise)
     setAccessToken(null)
     useMode('OFF')
     api.startQuiz.mockResolvedValue(session)
@@ -745,6 +742,32 @@ describe('StudentQuizPage', () => {
     await flushPromises()
     expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith(40, { questionId: 1, answerText: '你好' }, 'v1')
     expect(api.submitQuiz).toHaveBeenCalledExactlyOnceWith(40, [{ questionId: 1, answerText: '你好' }])
+  })
+
+  it('keeps the saved choice of the next question when Enter leaves a typed one', async () => {
+    const typed = itemAt(typedSession().questions, 0)
+    api.startQuiz.mockResolvedValue({
+      ...session,
+      questions: [typed, listeningQuestion],
+      answers: [{ questionId: 2, optionId: 201, answerText: null }],
+    })
+    // Chromium blurs a focused field while removing it; jsdom only drops the focus.
+    const removeChild = Node.prototype.removeChild
+    const removal = vi.spyOn(Node.prototype, 'removeChild').mockImplementation(function (this: Node, child) {
+      if (child.contains(document.activeElement)) document.activeElement?.dispatchEvent(new FocusEvent('blur'))
+      return removeChild.call(this, child)
+    })
+    onTestFinished(() => removal.mockRestore())
+    const { wrapper } = await mountQuiz('/student/quiz/9', { attachTo: document.body })
+    const box = wrapper.get<HTMLInputElement>('#answer-1')
+    box.element.focus()
+    await box.setValue('你好')
+    await box.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="quiz-position"]').text()).toBe('Question 2 of 2')
+    expect(wrapper.get('[data-testid="quiz-option-201"]').attributes('aria-checked')).toBe('true')
+    expect(api.saveAnswer).toHaveBeenCalledExactlyOnceWith(40, { questionId: 1, answerText: '你好' }, 'v1')
+    expect(api.clearAnswer).not.toHaveBeenCalled()
   })
 
   it('picks an answer with its number key and goes on with Enter', async () => {
@@ -1347,7 +1370,7 @@ describe('StudentQuizPage', () => {
     expect(wrapper.text()).not.toContain('The audio could not be played.')
   })
 
-  it('names the picture of a word-and-image question for screen readers', async () => {
+  it('names the picture of a word-and-picture question for screen readers', async () => {
     api.startQuiz.mockResolvedValue({
       ...session,
       questions: [{ ...choiceQuestion, type: 'MATCH_WORD_IMAGE', imageUrl: '/files/apple.png' }],
@@ -1424,11 +1447,11 @@ describe('StudentQuizPage', () => {
   })
 
   it.each([
-    { questionId: 2, optionId: 101, updatedAt: 'wrong-question' },
-    { questionId: 1, optionId: 102, updatedAt: 'wrong-option' },
-    { questionId: 1, optionId: 101, updatedAt: '  ' },
-  ])('keeps the previous version after an unconfirmed choice ($updatedAt)', async (receipt) => {
-    api.saveAnswer.mockResolvedValueOnce({ ...receipt, answerText: null })
+    ['another question', { questionId: 2 }],
+    ['another option', { optionId: 102 }],
+    ['no version', { updatedAt: '  ' }],
+  ])('keeps the previous version when the receipt of a choice names %s', async (_, wrong) => {
+    api.saveAnswer.mockResolvedValueOnce({ questionId: 1, optionId: 101, answerText: null, updatedAt: 'v2', ...wrong })
     const { wrapper } = await mountQuiz()
     const choice = wrapper.get('[data-testid="quiz-option-101"]')
     await choice.trigger('click')
@@ -1669,7 +1692,6 @@ describe('StudentQuizPage', () => {
     api.startQuiz.mockResolvedValue(answeredSession())
     const activities = lesson().activities
     api.lesson.mockResolvedValueOnce(lesson({ activities: activities.map((item) => ({ ...item, done: false })) }))
-    api.submitQuiz.mockResolvedValue(result)
     const { wrapper } = await mountQuiz()
     const details = deferred<StudentLesson>()
     api.lesson.mockReturnValueOnce(details.promise)
@@ -1686,7 +1708,6 @@ describe('StudentQuizPage', () => {
 
   it('offers to load the lesson again when neither read of it reached the result', async () => {
     api.startQuiz.mockResolvedValue(answeredSession())
-    api.submitQuiz.mockResolvedValue(result)
     api.lesson.mockReturnValueOnce(deferred<StudentLesson>().promise).mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = await mountQuiz()
     await wrapper.get('[data-testid="quiz-submit"]').trigger('click')

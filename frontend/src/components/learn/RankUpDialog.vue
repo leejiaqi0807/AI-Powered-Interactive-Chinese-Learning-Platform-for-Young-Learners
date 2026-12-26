@@ -1,8 +1,8 @@
 <template>
   <AppOverlay :title="title" :described-by-id="messageId" test-id="rank-up" @close="emit('close')">
     <div class="learn-rank-up">
-      <span class="learn-rank-medal" aria-hidden="true">
-        <span class="learn-rank-medal-number">{{ rankUp.rank }}</span>
+      <span class="rank-medal learn-rank-medal" aria-hidden="true">
+        <span>{{ rankUp.rank }}</span>
         <IconGlyph class="learn-rank-medal-spark" name="star" :size="18" />
       </span>
       <p :id="messageId" class="overlay-message">{{ message }}</p>

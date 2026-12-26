@@ -52,7 +52,7 @@ export const helpMessages = {
     // `{'@'}` is a literal @ (a bare @ starts a linked message in vue-i18n).
     emailInvalid: "Enter a full email address, like name{'@'}example.com.",
     messageRequired: 'Describe what happened so we can help.',
-    sendFailed: 'We couldn’t confirm your message was received. {reason} What you wrote is still here.',
+    sendUnconfirmed: 'We couldn’t confirm your message was received. {reason} What you wrote is still here.',
     sendRefused: 'Your message was not sent. {reason} What you wrote is still here.',
     checkConnection: 'Check your connection and try again.',
     sendFailedRetry: 'Try again in a moment.',
@@ -99,7 +99,7 @@ export const helpMessages = {
     sparkBotAnswer:
       'SparkBot menerangkan perkataan, menyemak ayat, menghasilkan kuiz ringkas dan cerita, serta memberikan maklum balas tentang tulisan tangan. Untuk sebutan, Pembantu AI menggunakan Tencent Cloud untuk menilai rakaman anda.',
     aiWrongQuestion: 'Bolehkah AI tersilap?',
-    aiWrongAnswer: 'Ya. Gunakan Laporkan pada jawapan atau skor; pentadbir menyemaknya dan memaklumkan keputusannya.',
+    aiWrongAnswer: 'Ya. Gunakan Laporkan pada jawapan atau markah; pentadbir menyemaknya dan memaklumkan keputusannya.',
     aiDataQuestion: 'Apakah yang dihantar kepada AI?',
     aiDataAnswer:
       'SparkBot menerima soalan atau foto tulisan tangan yang anda hantar bersama maklumat berkaitan seperti mesej terdahulu dalam sembang yang sama.',
@@ -118,7 +118,7 @@ export const helpMessages = {
     emailRequired: 'Masukkan alamat e-mel anda.',
     emailInvalid: "Masukkan alamat e-mel penuh, seperti nama{'@'}example.com.",
     messageRequired: 'Terangkan apa yang berlaku supaya kami dapat membantu.',
-    sendFailed: 'Kami belum dapat mengesahkan penerimaan mesej anda. {reason} Apa yang anda tulis masih ada.',
+    sendUnconfirmed: 'Kami belum dapat mengesahkan penerimaan mesej anda. {reason} Apa yang anda tulis masih ada.',
     sendRefused: 'Mesej anda tidak dihantar. {reason} Apa yang anda tulis masih ada.',
     checkConnection: 'Semak sambungan anda dan cuba lagi.',
     sendFailedRetry: 'Cuba lagi sebentar lagi.',
@@ -162,7 +162,7 @@ export const helpMessages = {
     sparkBotAnswer:
       'SparkBot 可以解释词语、检查句子、生成小测验和故事，还能提供书写反馈。AI 助手的发音评测由腾讯云根据你的录音完成。',
     aiWrongQuestion: 'AI 会出错吗？',
-    aiWrongAnswer: '会。请在回答或评分上使用“举报”，管理员会审核并告诉你处理结果。',
+    aiWrongAnswer: '会。请在回答或分数上使用“举报”，管理员会审核并告诉你处理结果。',
     aiDataQuestion: '哪些内容会发送给 AI？',
     aiDataAnswer: 'SparkBot 会收到你提交的问题或手写照片，以及同一对话中较早的消息等相关信息。',
     aiDataText: 'SparkBot 会收到你提交的问题，以及同一对话中较早的消息等相关信息。',
@@ -179,7 +179,7 @@ export const helpMessages = {
     emailRequired: '请输入你的邮箱地址。',
     emailInvalid: "请输入完整的邮箱地址，例如 name{'@'}example.com。",
     messageRequired: '请描述发生了什么，方便我们帮助你。',
-    sendFailed: '暂时无法确认留言是否已收到。{reason}你写的内容都还在。',
+    sendUnconfirmed: '暂时无法确认留言是否已收到。{reason}你写的内容都还在。',
     sendRefused: '留言未发送。{reason}你写的内容都还在。',
     checkConnection: '请检查网络连接后重试。',
     sendFailedRetry: '请稍后再试。',

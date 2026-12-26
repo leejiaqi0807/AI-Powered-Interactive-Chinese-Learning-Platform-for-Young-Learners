@@ -29,7 +29,7 @@ interface UseQuizAttemptOptions {
   session: QuizSession
   /** True while navigation, submission, or leaving locks answer edits. */
   locked: ComputedRef<boolean>
-  /** True while discarding the attempt on leave; prevents in-flight saves from racing with discard. */
+  /** True while the page discards the attempt or reads it again: no save may start or report meanwhile. */
   leaving: ComputedRef<boolean>
   ownsAttempt: () => boolean
   onPoke: () => void
@@ -142,7 +142,6 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   }
 
   async function persistTyped(questionId: number, value: string): Promise<TypedSaveResult> {
-    if (!canPersist()) return { ok: false, failure: null }
     try {
       if (value) await saveAnswer({ questionId, answerText: value })
       else acknowledge(await studentClassesApi.clearAnswer(session.attemptId, questionId, version))
@@ -180,7 +179,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     try {
       return await entry.promise
     } finally {
-      if (pendingTyped.get(questionId) === entry) pendingTyped.delete(questionId)
+      pendingTyped.delete(questionId)
     }
   }
 

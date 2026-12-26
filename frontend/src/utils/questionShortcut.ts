@@ -23,9 +23,8 @@ export function questionShortcut(event: KeyboardEvent): number | 'enter' | null 
   if (event.repeat || !isPlainKey(event)) return null
   const { key } = event
   if (key !== 'Enter' && !/^[1-9]$/.test(key)) return null
+  if (document.querySelector('[aria-modal="true"], dialog[open]')) return null
   const target = event.target instanceof Element ? event.target : null
-  const doc = target?.ownerDocument ?? (typeof document !== 'undefined' ? document : null)
-  if (doc?.querySelector('[aria-modal="true"], dialog[open]')) return null
   if (
     target?.closest(
       'input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog, [role="dialog"], [role="alertdialog"], [role="listbox"], [role="combobox"], [role="menu"]',

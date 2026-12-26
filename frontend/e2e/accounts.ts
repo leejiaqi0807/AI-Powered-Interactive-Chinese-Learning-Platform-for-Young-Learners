@@ -15,5 +15,5 @@ export interface E2eAccount {
   readonly name: string
 }
 
-/** Password of the learners that E2E specs (02-auth-and-access, 05-student-setup) register through the sign-up form. */
+/** Password of every learner that a spec registers through the sign-up form (`newStudent` in support.ts). */
 export const NEW_STUDENT_PASSWORD = 'E2e-New-Student-2026'

@@ -1,16 +1,14 @@
 import type { Locator } from '@playwright/test'
 
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
-import { expect, registerStudent, requiredAttribute, signIn, signOut, submitSignIn, test } from './support'
+import { E2E_ACCOUNTS } from './accounts'
+import { expect, failedWith, registerStudent, requiredAttribute, signIn, signOut, submitSignIn, test } from './support'
 
 test('an administrator can follow a learner request through Users and Audit log, then reactivate the correct account', async ({
   page,
   expectedConsoleErrors,
 }) => {
-  const name = 'Support Visitor'
-  const email = await registerStudent(page, name, 'followup')
-  const learner = { name, email, password: NEW_STUDENT_PASSWORD }
-  await expect(page).toHaveURL('/student/setup')
+  const learner = await registerStudent(page, 'Support Visitor', 'followup')
+  const { name, email } = learner
   await page.goto('/student/support')
   const subject = 'I need help with my study plan'
   await page.locator('#ticket-subject').fill(subject)
@@ -52,7 +50,7 @@ test('an administrator can follow a learner request through Users and Audit log,
   expect(new URL(page.url()).searchParams.get('user')).toBe(userId)
   await signOut(page, E2E_ACCOUNTS.admin)
   await page.goto('/auth')
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 403\b/)
+  expectedConsoleErrors.push(failedWith(403))
   await submitSignIn(page, learner)
   await page.getByTestId('auth-deactivated-contact').click()
   await expect(page).toHaveURL('/help#contact')

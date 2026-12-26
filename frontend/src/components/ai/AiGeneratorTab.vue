@@ -97,12 +97,7 @@
         </div>
       </div>
       <div v-if="generation" v-show="!making" class="ai-panel-body">
-        <AiStoryResult
-          v-if="generation.story"
-          ref="storyResultRef"
-          :story="generation.story"
-          :topic="generation.topic"
-        />
+        <AiStoryResult v-if="generation.story" ref="storyResultRef" :story="generation.story" />
         <AiChoiceQuestions v-else :questions="generation.questions" :paused="making" hints />
       </div>
       <template v-if="!making && !generation">
@@ -141,7 +136,6 @@ import { useStaleGuard } from '@/composables/useStaleGuard'
 import { aiGeneratorBundle } from '@/plugins/aiGeneratorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiStoryGeneratorResponse, ChoiceQuestion } from '@/types/ai'
-import { storyVocabularyRows } from '@/utils/aiPracticeQuiz'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { aiInputText } from '@/utils/personalDataRedactor'
 import { serverMessageOr } from '@/utils/serverMessages'
@@ -151,7 +145,7 @@ import AiNotice from './AiNotice.vue'
 import AiReportDialog from './AiReportDialog.vue'
 import AiResultLabel from './AiResultLabel.vue'
 import AiStoryResult from './AiStoryResult.vue'
-import { notifyAiUsed, revealResult, type AiBlockedReason, type AiReportTarget } from './aiHelper'
+import { notifyAiUsed, revealResult, storyWords, type AiBlockedReason, type AiReportTarget } from './aiHelper'
 import '@/styles/ai-generator.css'
 
 /** A topic generates a quiz or a story for self-practice. Answers are checked in the browser. */
@@ -232,7 +226,7 @@ async function make(): Promise<void> {
       ? await aiHelperApi.quiz({ ...request, numberOfQuestions: count.value })
       : await aiHelperApi.story(request)
     if (isStale()) return
-    if (result.status !== 'SUCCESS' || !('questions' in result ? result.questions.length : result.lines.length)) {
+    if (result.status !== 'SUCCESS') {
       const { status, message } = result
       const key = status === 'UNAVAILABLE' ? 'aiHelper.sparkbotUnavailableShort' : errorKey.value
       failure.value = { reason: null, fallback: () => serverMessageOr(message, t(key)) }
@@ -276,12 +270,9 @@ function report(): void {
   if (!generation.value) return
   const { topic: resultTopic, title, story: storyResult, questions } = generation.value
   const titleLine = [title, storyResult?.titleTranslation].filter(Boolean).join(' · ')
-  const storyLines =
-    storyResult?.lines.map((line) => [line.chinese, line.pinyin, line.translation].filter(Boolean).join(' | ')) ?? []
+  const storyLines = storyResult?.lines.map((line) => `${line.chinese} | ${line.pinyin} | ${line.translation}`) ?? []
   const vocabularyLines = storyResult
-    ? storyVocabularyRows(storyResult, appLocale.value).map((word) =>
-        [word.chineseWord, word.pinyin, word.meaning].filter(Boolean).join(' — '),
-      )
+    ? storyWords(storyResult, appLocale.value).map((word) => `${word.chinese} — ${word.pinyin} — ${word.meaning}`)
     : []
   const questionLines = questions.map(({ question, options, answer, note }, index) => {
     const base = `${index + 1}. ${question} [${options.join(' / ')}] → ${answer}`

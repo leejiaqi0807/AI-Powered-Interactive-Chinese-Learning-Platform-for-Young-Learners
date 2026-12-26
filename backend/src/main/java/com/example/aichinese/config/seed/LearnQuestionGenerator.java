@@ -149,7 +149,6 @@ final class LearnQuestionGenerator {
     private static List<Question> review(UnitSpec unit, LessonSpec review, List<UnitSpec> path) {
         Pool taught = Pool.from(unit.regularLessons());
         List<Word> words = taught.words();
-        List<Sentence> unitSentences = taught.sentences();
         List<Question> questions = new ArrayList<>();
         boolean isSoundReview = !words.isEmpty()
                 && words.stream().allMatch(Word::isSoundDrill)
@@ -158,7 +157,7 @@ final class LearnQuestionGenerator {
             Generator g = new Generator(Pool.EMPTY, Pool.EMPTY, unit.number());
             List<Word> picks = new ArrayList<>(review.words());
             picks.addAll(spread(words, REVIEW_QUESTIONS - picks.size()));
-            for (int index = 0; index < Math.min(REVIEW_QUESTIONS, picks.size()); index++) {
+            for (int index = 0; index < REVIEW_QUESTIONS; index++) {
                 questions.add(index % 2 == 0 ? g.pinyin(picks.get(index)) : g.listenSound(picks.get(index)));
             }
             return questions;
@@ -167,9 +166,7 @@ final class LearnQuestionGenerator {
         review.words().stream().limit(REVIEW_QUESTIONS).forEach(word -> questions.add(g.pinyin(word)));
         int remaining = REVIEW_QUESTIONS - questions.size();
         List<Sentence> reviewSentences = new ArrayList<>(review.sentences());
-        if (reviewSentences.size() < 3 && !unitSentences.isEmpty()) {
-            reviewSentences.addAll(spread(unitSentences, 3 - reviewSentences.size()));
-        }
+        reviewSentences.addAll(spread(taught.sentences(), 3 - reviewSentences.size()));
         if (reviewSentences.isEmpty()) {
             throw new IllegalStateException("Non-pronunciation review requires at least one sentence: " + unit.title());
         }

@@ -15,13 +15,13 @@ const SAVE_URL_LIFETIME_MS = 1000
 const MAX_KEPT_EXTENSION_LENGTH = 16
 const WINDOWS_RESERVED_DEVICE_NAMES = /^(?:con|prn|aux|nul|(?:com|lpt)[1-9¹²³]) *(?:\.|$)/i
 
-/** PDFs, PNGs and JPEGs can open in a preview tab. */
+/** The pictures the support form takes can open in a preview tab. */
 export function canPreviewFile(blob: Blob): boolean {
-  return ['application/pdf', 'image/png', 'image/jpeg'].includes(fileMediaType(blob))
+  return ['image/png', 'image/jpeg'].includes(fileMediaType(blob))
 }
 
 /**
- * Opens an authorised file (a support screenshot) in a new tab when the browser can show it (PDF, PNG, JPG) and saves
+ * Opens an authorised file (a support screenshot) in a new tab when the browser can show it (PNG, JPG) and saves
  * it otherwise. The tab is opened before the download starts, inside the click, so pop-up blockers allow it.
  */
 export async function openFileDownload(

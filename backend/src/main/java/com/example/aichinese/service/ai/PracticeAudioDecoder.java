@@ -7,8 +7,6 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.example.aichinese.config.AiProperties;
@@ -16,13 +14,14 @@ import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.service.ai.TencentPronunciationClient.Failure;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** Decodes a validated upload to the raw 16 kHz, 16-bit, mono PCM expected by Tencent. Uses only pipes. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 class PracticeAudioDecoder {
 
-    private static final Logger log = LoggerFactory.getLogger(PracticeAudioDecoder.class);
     private static final int SAMPLE_RATE_HZ = 16_000;
     static final int BYTES_PER_SECOND = SAMPLE_RATE_HZ * Short.BYTES;
     private static final int MAX_SECONDS = 300;
@@ -109,8 +108,7 @@ class PracticeAudioDecoder {
             if (cause instanceof Error error) {
                 throw error;
             }
-            log.warn("FFmpeg audio decoding stream failed ({}).",
-                    cause == null ? "Unknown" : cause.getClass().getSimpleName());
+            log.warn("FFmpeg audio decoding stream failed ({}).", cause.getClass().getSimpleName());
             throw new DecodeException(Failure.UNREADABLE_AUDIO);
         } catch (TimeoutException exception) {
             log.warn("FFmpeg audio decoder timed out after {} seconds.", TIMEOUT_SECONDS);

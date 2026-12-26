@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { aiHelperApi } from '@/api/ai'
 import { i18n } from '@/plugins/i18n'
@@ -26,6 +26,7 @@ import AiGeneratorTab from './AiGeneratorTab.vue'
 const QUIZ: AiQuizGeneratorResponse = {
   title: 'Food words',
   status: 'SUCCESS',
+  message: null,
   questions: [
     {
       questionText: 'What does 米饭 mean?',
@@ -33,6 +34,8 @@ const QUIZ: AiQuizGeneratorResponse = {
       options: ['rice', 'noodles', 'tea'],
       correctAnswer: 'rice',
       explanation: '米饭 (mǐfàn) is cooked rice.',
+      pinyin: null,
+      translation: null,
     },
     {
       questionText: 'Which word means tea?',
@@ -40,26 +43,36 @@ const QUIZ: AiQuizGeneratorResponse = {
       options: ['水', '茶', '汤'],
       correctAnswer: '茶',
       explanation: '茶 (chá) is tea.',
+      pinyin: null,
+      translation: null,
     },
   ],
 }
+
+const noQuiz = (status: 'FAILED' | 'UNAVAILABLE'): AiQuizGeneratorResponse => ({
+  title: null,
+  status,
+  message: null,
+  questions: [],
+})
 
 const STORY: AiStoryGeneratorResponse = {
   title: '下雨天',
   titleTranslation: 'A rainy day',
   status: 'SUCCESS',
+  message: null,
   lines: [{ chinese: '今天下雨。', pinyin: 'Jīntiān xià yǔ.', translation: 'It is raining today.' }],
   vocabularyList: [{ chineseWord: '下雨', pinyin: 'xià yǔ', englishMeaning: 'to rain', bahasaMelayuMeaning: 'hujan' }],
   comprehensionQuestions: [
-    { question: 'What is the weather like?', options: ['Sunny', 'Rainy'], answer: 'Rainy' },
-    { question: 'When is it?', options: ['Today', 'Tomorrow'], answer: 'Today' },
+    { question: 'What is the weather like?', options: ['Sunny', 'Rainy', 'Windy'], answer: 'Rainy' },
+    { question: 'When is it?', options: ['Today', 'Tomorrow', 'Sunday'], answer: 'Today' },
   ],
 }
 
-function mountGenerator(kind: 'quiz' | 'story', blocked: 'limit' | 'unavailable' | null = null) {
+function mountGenerator(kind: 'quiz' | 'story') {
   return mount(AiGeneratorTab, {
     attachTo: document.body,
-    props: { kind, blocked, aiNotice: 'AI can make mistakes.' },
+    props: { kind, blocked: null, aiNotice: 'AI can make mistakes.' },
     global: { stubs: { IconGlyph: true, teleport: true } },
   })
 }
@@ -68,11 +81,6 @@ async function submitTopic(wrapper: ReturnType<typeof mountGenerator>, topic: st
   await wrapper.get('.ai-maker-form input').setValue(topic)
   await wrapper.get('.ai-maker-form').trigger('submit')
 }
-
-beforeEach(() => {
-  document.body.innerHTML = ''
-  Object.values(api).forEach((fn) => fn.mockReset())
-})
 
 describe('Quick quiz', () => {
   it('ignores pasted controls without sending an empty topic', async () => {
@@ -91,9 +99,8 @@ describe('Quick quiz', () => {
     api.quiz.mockResolvedValue(QUIZ)
     const wrapper = mountGenerator('quiz')
 
-    await wrapper.get('.ai-maker-form input').setValue('Food')
     await wrapper.get('.ai-maker-form select').setValue('2')
-    await wrapper.get('.ai-maker-form').trigger('submit')
+    await submitTopic(wrapper, 'Food')
     await flushPromises()
 
     expect(api.quiz).toHaveBeenCalledWith({ topic: 'Food', numberOfQuestions: 2, languagePreference: 'en' })
@@ -202,7 +209,7 @@ describe('Quick quiz', () => {
   })
 
   it('reports the quiz on screen under its own topic when a later one could not be made', async () => {
-    api.quiz.mockResolvedValueOnce(QUIZ).mockResolvedValueOnce({ title: '', status: 'FAILED', questions: [] })
+    api.quiz.mockResolvedValueOnce(QUIZ).mockResolvedValueOnce(noQuiz('FAILED'))
     api.report.mockImplementation(acceptReport)
     const wrapper = mountGenerator('quiz')
     await submitTopic(wrapper, 'Food')
@@ -218,18 +225,18 @@ describe('Quick quiz', () => {
   })
 
   it('says SparkBot is unavailable instead of showing a made-up quiz', async () => {
-    api.quiz.mockResolvedValue({ title: '', status: 'UNAVAILABLE', questions: [] })
+    api.quiz.mockResolvedValue(noQuiz('UNAVAILABLE'))
     const wrapper = mountGenerator('quiz')
 
     await submitTopic(wrapper, 'Food')
     await flushPromises()
 
     expect(wrapper.find('[data-testid="ai-quiz-result"]').exists()).toBe(false)
-    expect(wrapper.find('.callout.is-danger').exists()).toBe(true)
+    expect(wrapper.get('.callout.is-danger').text()).toBe('SparkBot isn’t available right now. Please try again later.')
   })
 
   it.each([true, false])('translates an existing error without regenerating (server reply=%s)', async (reply) => {
-    if (reply) api.quiz.mockResolvedValue({ title: null, status: 'UNAVAILABLE', questions: [] })
+    if (reply) api.quiz.mockResolvedValue(noQuiz('UNAVAILABLE'))
     else api.quiz.mockRejectedValue(new Error('offline'))
     const wrapper = mountGenerator('quiz')
     await submitTopic(wrapper, 'Food')
@@ -254,8 +261,10 @@ describe('Quick quiz', () => {
     expect(wrapper.get('.callout.is-danger').text()).toBe(blockedMsg)
   })
 
-  it('cannot make a quiz while AI requests are blocked and keeps the AI notice visible', () => {
-    const wrapper = mountGenerator('quiz', 'unavailable')
+  it('cannot make a quiz while AI requests are blocked and keeps the AI notice visible', async () => {
+    const wrapper = mountGenerator('quiz')
+    await wrapper.get('.ai-maker-form input').setValue('Food')
+    await wrapper.setProps({ blocked: 'unavailable' })
 
     expect(wrapper.text()).toContain('AI can make mistakes.')
     expect(wrapper.get<HTMLInputElement>('.ai-maker-form input').element.disabled).toBe(true)
@@ -285,7 +294,7 @@ describe('Story generator', () => {
     api.story.mockResolvedValue(STORY)
     const wrapper = mountGenerator('story')
     const toggles = () => wrapper.findAll<HTMLInputElement>('.ai-story-show input[type="checkbox"]')
-    const shownLines = () => wrapper.findAll('.ai-story-lines .ai-line-pinyin').map((line) => line.text())
+    const shownLines = () => wrapper.findAll('.ai-story-lines .type-caption').map((line) => line.text())
 
     await submitTopic(wrapper, 'A rainy day')
     await flushPromises()
@@ -318,7 +327,7 @@ describe('Story generator', () => {
     ])
   })
 
-  it('reports a generated story through the report dialog and marks it reported', async () => {
+  it('reports the story with its lines, words and questions, and marks it reported', async () => {
     api.story.mockResolvedValue(STORY)
     api.report.mockImplementation(acceptReport)
     const wrapper = mountGenerator('story')
@@ -333,6 +342,13 @@ describe('Story generator', () => {
       expect.objectContaining({
         featureKey: 'STORY_GENERATOR',
         promptSnapshot: 'A rainy day',
+        aiResponseSnapshot: [
+          '下雨天 · A rainy day',
+          '今天下雨。 | Jīntiān xià yǔ. | It is raining today.',
+          '下雨 — xià yǔ — to rain',
+          '1. What is the weather like? [Sunny / Rainy / Windy] → Rainy',
+          '2. When is it? [Today / Tomorrow / Sunday] → Today',
+        ].join('\n'),
       }),
       expect.any(String),
     )

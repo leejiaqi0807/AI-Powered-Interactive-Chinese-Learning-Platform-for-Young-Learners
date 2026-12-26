@@ -1,9 +1,9 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { adminAiApi } from '@/api/ai'
 import { i18n } from '@/plugins/i18n'
-import { buttonNamed, deferred, pageOf } from '@/test/helpers'
+import { apiStatusError, buttonNamed, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { saveBlobDownload } from '@/utils/download'
 import type { AdminAiUsageLogResponse, AdminAiUsageSummary } from '@/types/ai'
@@ -71,13 +71,17 @@ async function mountPage(options = {}) {
   return wrapper
 }
 
+/** One of the filters above the log, by the end of its id. */
+function filter(wrapper: VueWrapper, name: 'feature' | 'result' | 'role') {
+  return wrapper.get(`select[id$="-${name}"]`)
+}
+
 function cellsOf(row: { findAll: (selector: string) => { text: () => string }[] }): string[] {
   return row.findAll('td').map((cell) => cell.text())
 }
 
 describe('AdminAiUsagePage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
     api.usageSummary.mockResolvedValue(SUMMARY)
     api.usageLogs.mockResolvedValue(pageOf(ROWS, 0, 25))
   })
@@ -125,11 +129,8 @@ describe('AdminAiUsagePage', () => {
       expect.stringMatching(/^Quiz drafts\s*76 · 5\.9%$/),
       expect.stringMatching(/^Learning plans\s*42 · 3\.3%$/),
     ])
-    const features = wrapper
-      .findAll('select')[0]!
-      .findAll('option')
-      .map((option) => option.text())
-    expect(features).toEqual([
+    const features = filter(wrapper, 'feature').findAll('option')
+    expect(features.map((option) => option.text())).toEqual([
       'All features',
       'Ask SparkBot',
       'Talk with Xiaomei',
@@ -162,27 +163,26 @@ describe('AdminAiUsagePage', () => {
     expect(wrapper.text()).toContain('For prompts and replies, the usage log records only their length.')
   })
 
-  it('offers the roles of today’s platform and sends the one chosen, from the first page', async () => {
+  it('offers both roles and sends the one chosen, from the first page', async () => {
     api.usageLogs.mockImplementation(async (_filters: unknown, page: number) => pageOf(ROWS, page, 25))
     const wrapper = await mountPage()
     await wrapper.get('nav.pagination button[aria-label="Next"]').trigger('click')
     await flushPromises()
     expect(api.usageLogs).toHaveBeenLastCalledWith(NO_FILTERS, 1, 10)
 
-    const role = wrapper.findAll('select')[2]!
+    const role = filter(wrapper, 'role')
     expect(role.findAll('option').map((option) => option.text())).toEqual(['All roles', 'Learner', 'Admin'])
     await role.setValue('ADMIN')
     await flushPromises()
 
     expect(api.usageLogs).toHaveBeenLastCalledWith({ ...NO_FILTERS, userRole: 'ADMIN' }, 0, 10)
-    expect(wrapper.text()).not.toMatch(/teacher/i)
   })
 
   it('sends the feature and result filters', async () => {
     const wrapper = await mountPage()
 
-    await wrapper.findAll('select')[0]!.setValue('LEARNING_PLAN')
-    await wrapper.findAll('select')[1]!.setValue('FAILED')
+    await filter(wrapper, 'feature').setValue('LEARNING_PLAN')
+    await filter(wrapper, 'result').setValue('FAILED')
     await flushPromises()
 
     expect(api.usageLogs).toHaveBeenLastCalledWith(
@@ -197,7 +197,7 @@ describe('AdminAiUsagePage', () => {
     expect(wrapper.get('nav.pagination .pagination-info').text()).toBe('Page 1 of 3')
 
     api.usageLogs.mockResolvedValue(pageOf(ROWS))
-    await wrapper.findAll('select')[1]!.setValue('SUCCESS')
+    await filter(wrapper, 'result').setValue('SUCCESS')
     await flushPromises()
     expect(wrapper.find('nav.pagination').exists()).toBe(false)
   })
@@ -210,21 +210,20 @@ describe('AdminAiUsagePage', () => {
     expect(wrapper.text()).toContain('AI requests appear here once learners or admins use AI features.')
     expect(wrapper.find('[data-testid="admin-ai-usage-clear"]').exists()).toBe(false)
 
-    await wrapper.findAll('select')[1]!.setValue('FAILED')
+    await filter(wrapper, 'result').setValue('FAILED')
     await flushPromises()
     expect(wrapper.text()).toContain('No AI request matches these filters.')
     await wrapper.get('[data-testid="admin-ai-usage-clear"]').trigger('click')
     await flushPromises()
     expect(api.usageLogs).toHaveBeenLastCalledWith(NO_FILTERS, 0, 10)
-    expect(document.activeElement).toBe(wrapper.findAll('select')[0]!.element)
-    wrapper.unmount()
+    expect(document.activeElement).toBe(filter(wrapper, 'feature').element)
   })
 
   it('replaces old rows with a retry when loading a new filter fails', async () => {
     const wrapper = await mountPage()
     api.usageLogs.mockRejectedValueOnce({ response: { status: 503 } })
 
-    await wrapper.findAll('select')[2]!.setValue('ADMIN')
+    await filter(wrapper, 'role').setValue('ADMIN')
     await flushPromises()
 
     expect(wrapper.find('.admin-ai-log').exists()).toBe(false)
@@ -246,7 +245,7 @@ describe('AdminAiUsagePage', () => {
     expect(wrapper.get('#' + button.attributes('aria-describedby')).text()).toContain(
       'only the latest 10,000 matching records',
     )
-    await wrapper.findAll('select')[1]!.setValue('SUCCESS')
+    await filter(wrapper, 'result').setValue('SUCCESS')
     await flushPromises()
     expect(button.attributes('aria-describedby')).toBeUndefined()
     expect(wrapper.text()).not.toContain('only the latest')
@@ -256,7 +255,7 @@ describe('AdminAiUsagePage', () => {
     const file = { blob: new Blob(['id\r\n']), fileName: 'ai-usage-log.csv' }
     api.exportUsageLogs.mockResolvedValue(file)
     const wrapper = await mountPage()
-    await wrapper.findAll('select')[2]!.setValue('STUDENT')
+    await filter(wrapper, 'role').setValue('STUDENT')
     await flushPromises()
 
     const exportButton = buttonNamed(wrapper, 'Export CSV')
@@ -267,7 +266,7 @@ describe('AdminAiUsagePage', () => {
     expect(download.saveBlobDownload).toHaveBeenCalledWith(file, 'ai-usage-log.csv')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('CSV downloaded. The export is recorded in the audit log.')
 
-    api.exportUsageLogs.mockRejectedValue({ response: { status: 500, data: { message: 'Export failed' } } })
+    api.exportUsageLogs.mockRejectedValue(apiStatusError(500, 'Export failed'))
     await exportButton.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Export failed')
@@ -291,14 +290,14 @@ describe('AdminAiUsagePage', () => {
     const wrapper = await mountPage()
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
-    const roles = wrapper
-      .findAll('select')[2]!
-      .findAll('option')
-      .map((option) => option.text())
-    expect(roles).toEqual(['全部角色', '学习者', '管理员'])
+    const roles = () =>
+      filter(wrapper, 'role')
+        .findAll('option')
+        .map((option) => option.text())
+    expect(roles()).toEqual(['全部角色', '学习者', '管理员'])
     expect(cellsOf(wrapper.findAll('.admin-ai-log tbody tr')[2]!).slice(2, 4)).toEqual(['学习者', '故事'])
     i18n.global.locale.value = 'ms'
     await flushPromises()
-    expect(wrapper.findAll('select')[2]!.findAll('option')[1]!.text()).toBe('Pelajar')
+    expect(roles()).toEqual(['Semua peranan', 'Pelajar', 'Pentadbir'])
   })
 })

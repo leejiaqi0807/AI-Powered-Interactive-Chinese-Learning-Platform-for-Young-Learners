@@ -30,7 +30,7 @@ final class HintRules implements AutoCloseable {
         this.mockMvc = mockMvc;
         this.api = api;
         this.admin = admin;
-        this.before = read();
+        this.before = api.read(PATH, admin);
     }
 
     static HintRules saved(MockMvc mockMvc, LearningApiTestClient api) throws Exception {
@@ -80,12 +80,8 @@ final class HintRules implements AutoCloseable {
         return changed;
     }
 
-    private JsonNode read() throws Exception {
-        return api.data(mockMvc.perform(api.authGet(PATH, admin)).andExpect(status().isOk()).andReturn());
-    }
-
     private void update(JsonNode levels) throws Exception {
-        String revision = read().required("revision").asText();
+        String revision = api.read(PATH, admin).required("revision").asText();
         mockMvc.perform(api.jsonPut(PATH, admin, Map.of("levels", levels)).param("expectedRevision", revision))
                 .andExpect(status().isOk());
     }

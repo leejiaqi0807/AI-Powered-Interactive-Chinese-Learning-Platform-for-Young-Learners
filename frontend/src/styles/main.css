@@ -1,4 +1,5 @@
-/* MandarinSpark global stylesheet: design tokens and global foundation (base, shell, shared primitives); page sections live in per-feature stylesheets. */
+/* MandarinSpark global stylesheet: design tokens and global foundation (base, shell, shared primitives); page sections
+   live in per-feature stylesheets. */
 @import './tokens.css';
 
 /* Base */
@@ -269,7 +270,7 @@ input:is([type='checkbox'], [type='radio']):not(.switch, .sr-only):checked:disab
   font-family: var(--font-hanzi);
 }
 
-/* A character shown as something to learn (tiles, flashcards, the word of the day): the Song serif. */
+/* Chinese shown as something to learn (a question's word, flashcards, sentence tiles): the Song serif. */
 .hanzi {
   font-family: var(--font-hanzi);
   font-weight: var(--font-weight-strong);
@@ -422,9 +423,6 @@ input:is([type='checkbox'], [type='radio']):not(.switch, .sr-only):checked:disab
   color: var(--color-ink-700);
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-medium);
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
 }
 
 .sidebar-link:hover,
@@ -519,8 +517,8 @@ a.sidebar-status:hover {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
   border-radius: var(--radius-md);
   background: var(--surface-brand);
   box-shadow: var(--shadow-button-primary);
@@ -614,9 +612,6 @@ a.sidebar-status:hover {
   height: var(--topbar-control-size);
   border-radius: var(--radius-round);
   color: var(--color-ink-700);
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
 }
 
 .topbar-notification-badge {
@@ -873,9 +868,6 @@ a.sidebar-status:hover {
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
-  transition:
-    color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
 }
 
 /* The label keeps the width of its semibold, so choosing a tab does not nudge the ones after it. */
@@ -988,6 +980,26 @@ a.sidebar-status:hover {
   line-height: 1;
 }
 
+/* The learner's rank as a medal, on the brand's night surface (Progress and the rank-up dialog). */
+.rank-medal {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 88px;
+  height: 88px;
+  border-radius: var(--radius-round);
+  background:
+    var(--pattern-grid-night) 0 0 / var(--pattern-grid-size),
+    var(--surface-brand);
+  box-shadow:
+    0 0 0 6px var(--color-primary-100),
+    var(--shadow-sm);
+  color: var(--text-on-primary);
+  font-size: var(--font-size-5xl);
+  font-weight: var(--font-weight-heading);
+  line-height: 1;
+}
+
 /* Book and spark beside the two-colour wordmark. */
 .brand {
   display: flex;
@@ -1000,7 +1012,6 @@ a.sidebar-status:hover {
 }
 
 .brand-mark {
-  display: block;
   flex: none;
 }
 
@@ -1060,10 +1071,6 @@ a.sidebar-status:hover {
   background: transparent;
   color: var(--text-secondary);
   font-weight: var(--font-weight-strong);
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .segmented-option {
@@ -1088,7 +1095,7 @@ a.sidebar-status:hover {
 }
 
 .pill-switch button[aria-pressed='true'],
-.segmented-option:is([aria-pressed='true'], [aria-selected='true']) {
+.segmented-option[aria-pressed='true'] {
   color: var(--text-primary);
   background: var(--surface-card);
   box-shadow:
@@ -1101,8 +1108,8 @@ a.sidebar-status:hover {
   cursor: not-allowed;
 }
 
-/* Filter chips: one list's filters. M 32 high, 13 semibold, "Label · N"; S 26 high, 12, for suggestions and small stage
-   controls. Selected is filled with ink: clear in greyscale, and it leaves violet to the page's main action. */
+/* Filter chips: one list's filters. M 32 high, 13 semibold, "Label · N"; S 26 high, 12, for suggestions and the daily goal
+   of a plan. Selected is filled with ink: clear in greyscale, and it leaves violet to the page's main action. */
 .filter-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1125,10 +1132,6 @@ a.sidebar-status:hover {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-strong);
   overflow-wrap: anywhere;
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
 }
 
 .filter-chip:hover:not(:disabled, [aria-pressed='true'], .is-removable) {
@@ -1152,6 +1155,9 @@ a.sidebar-status:hover {
 /* Keep the light label on the selected chip's dark background while a save is pending. */
 .filter-chip:where(:disabled) {
   color: var(--text-disabled);
+}
+
+.filter-chip:disabled {
   cursor: not-allowed;
 }
 
@@ -1201,7 +1207,7 @@ a.sidebar-status:hover {
 
 /* The two cards of the shell and the options of a tray darken a little less: they are white or sit on grey. */
 :is(.topbar-user, a.sidebar-status):active,
-:is(.pill-switch button, .segmented-option):active:not(:disabled, [aria-pressed='true'], [aria-selected='true']) {
+:is(.pill-switch button, .segmented-option):active:not(:disabled, [aria-pressed='true']) {
   background: var(--color-ink-a06);
 }
 
@@ -1316,7 +1322,6 @@ a.sidebar-status:hover {
 
 /* A filled action that is not ready yet steps back to a flat grey key; it takes its colour once it can be pressed. */
 .btn-primary:is(:disabled, [aria-disabled='true']),
-.btn-accent:is(:disabled, [aria-disabled='true']),
 .btn-danger:is(:disabled, [aria-disabled='true']) {
   color: var(--color-ink-600);
   background: var(--color-ink-200);
@@ -1326,11 +1331,6 @@ a.sidebar-status:hover {
 .btn-primary[aria-busy='true']:is(:disabled, [aria-disabled='true']) {
   color: var(--text-on-primary);
   background: var(--color-primary-600);
-}
-
-.btn-accent[aria-busy='true']:is(:disabled, [aria-disabled='true']) {
-  color: var(--text-on-accent);
-  background: var(--color-accent-500);
 }
 
 /* Secondary: a white key with a hairline. It lifts on hover and stays neutral, so it never competes with the primary. */
@@ -1401,7 +1401,7 @@ a.sidebar-status:hover {
   color: var(--color-danger-text);
 }
 
-/* An inline text link inside copy ("Responsible AI"). Padding stays 0 so the text lines up with neighbouring copy.
+/* An inline text link inside copy ("Retry" in an error). Padding stays 0 so the text lines up with neighbouring copy.
    Actions in rows and on cards are .btn-secondary.btn-sm, not links. */
 .btn-link {
   min-height: var(--control-height-sm);
@@ -1435,7 +1435,8 @@ a.sidebar-status:hover {
   visibility: visible;
 }
 
-:is(.field-hint, .field-error) .btn-link {
+:is(.field-hint, .field-error) .btn-link,
+:is(.callout, .callout-actions) > .btn-link {
   min-height: var(--space-6);
   font-size: inherit;
 }
@@ -1497,7 +1498,7 @@ a.sidebar-status:hover {
   width: 100%;
 }
 
-/* A button that names a lesson, a set or an activity: a long title takes more lines instead of running out of it. */
+/* A button that names a lesson, a set, an activity or a person: a long name takes more lines instead of running out. */
 .btn-wrap {
   padding-block: var(--space-2);
   white-space: normal;
@@ -1568,9 +1569,8 @@ a.sidebar-status:hover {
   min-width: 0;
 }
 
-/* A checkbox inside a field (.choice) keeps its regular weight. A label can name an e-mail address, which has no spaces
-   to break at. */
-.field > label:not(.choice),
+/* A label can name an e-mail address, which has no spaces to break at. */
+.field > label,
 .field-label {
   color: var(--text-primary);
   font-size: var(--type-label-size);
@@ -1651,7 +1651,7 @@ a.sidebar-status:hover {
 }
 
 /* An example in the interface's language, in a field for Chinese. */
-.input.cjk-text::placeholder {
+:is(.input, .textarea).cjk-text::placeholder {
   font-family: var(--font-body);
 }
 
@@ -1847,11 +1847,16 @@ a.sidebar-status:hover {
 }
 
 .choice input:is([type='checkbox'], [type='radio']) {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin: var(--space-0-5) 0 0;
-  cursor: pointer;
+  margin-top: var(--space-0-5);
+}
+
+/* One short line beside other controls: the box is centred on it. */
+.choice.is-centered {
+  align-items: center;
+}
+
+.choice.is-centered > input:is([type='checkbox'], [type='radio']) {
+  margin-top: 0;
 }
 
 .switch {
@@ -2059,9 +2064,6 @@ a.sidebar-status:hover {
   box-shadow: inset 0 0 0 1px var(--border-default);
   color: var(--text-primary);
   text-align: left;
-  transition:
-    background var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .select-card:hover {
@@ -2375,13 +2377,10 @@ a:is(:hover, :focus-visible) .row-list-title {
   grid-template-columns: auto minmax(0, 1fr);
 }
 
+/* A callout with an action always has an icon too. */
 .callout:has(> :is(.btn, .callout-actions)) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
-
-.callout:has(> .icon-glyph):has(> :is(.btn, .callout-actions)) {
   grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
 }
 
 .callout-actions {
@@ -2393,11 +2392,6 @@ a:is(:hover, :focus-visible) .row-list-title {
 
 .callout > .icon-glyph {
   color: var(--text-secondary);
-}
-
-:is(.callout, .callout-actions) > .btn-link {
-  min-height: var(--space-6);
-  font-size: inherit;
 }
 
 /* Stack multi-part callout copy (heading + detail), while keeping inline prose with links flowing naturally. */
@@ -2516,7 +2510,6 @@ a:is(:hover, :focus-visible) .row-list-title {
   text-decoration: underline;
   text-underline-offset: 3px;
   white-space: nowrap;
-  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .toast-action:hover {
@@ -2524,8 +2517,7 @@ a:is(:hover, :focus-visible) .row-list-title {
 }
 
 .toast-action:focus-visible {
-  outline: var(--border-width-focus) solid var(--color-white);
-  outline-offset: var(--focus-ring-offset);
+  outline-color: var(--color-white);
 }
 
 .toast-enter-active,
@@ -2551,19 +2543,16 @@ a:is(:hover, :focus-visible) .row-list-title {
   min-width: 0;
   min-height: 240px;
   padding: var(--space-8) var(--space-6);
-  border-radius: var(--radius-lg);
   text-align: center;
 }
 
 /* A quick answer flashes no spinner: the message fades in once the wait can be felt. The panel itself is there at once,
    as it can be the card that the next content comes back to. */
-@media (prefers-reduced-motion: no-preference) {
-  .state-panel.is-loading > * {
-    animation: state-in var(--duration-base) var(--ease-out) 160ms backwards;
-  }
+.state-panel.is-loading > * {
+  animation: fade-in var(--duration-base) var(--ease-out) 160ms backwards;
 }
 
-@keyframes state-in {
+@keyframes fade-in {
   from {
     opacity: 0;
   }
@@ -2704,7 +2693,6 @@ a:is(:hover, :focus-visible) .row-list-title {
 /* Data table */
 .data-table-wrap {
   position: relative;
-  max-width: 100%;
   overflow-x: auto;
   background:
     linear-gradient(to right, var(--surface-card) 30%, transparent) left center / 40px 100% no-repeat local,
@@ -2904,7 +2892,7 @@ a:is(:hover, :focus-visible) .row-list-title {
   padding: clamp(var(--space-4), 4vh, var(--space-10)) var(--page-gutter);
   background: var(--surface-scrim);
   backdrop-filter: blur(3px);
-  animation: overlay-scrim-in var(--duration-base) var(--ease-out);
+  animation: fade-in var(--duration-base) var(--ease-out);
 }
 
 /* The fading copy of a closed overlay (useOverlayExit): nothing in it starts its entrance again. */
@@ -2991,7 +2979,7 @@ a:is(:hover, :focus-visible) .row-list-title {
   border-top: 1px solid var(--border-subtle);
 }
 
-/* A destructive extra action sits far left of a dialog footer. */
+/* An extra action or a status line sits at the far left of a dialog footer. */
 .overlay-footer > .is-far-left {
   margin-right: auto;
 }
@@ -3006,12 +2994,6 @@ a:is(:hover, :focus-visible) .row-list-title {
   color: var(--color-success-text);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
-}
-
-@keyframes overlay-scrim-in {
-  from {
-    opacity: 0;
-  }
 }
 
 @keyframes overlay-in {
@@ -3152,10 +3134,6 @@ a:is(:hover, :focus-visible) .row-list-title {
   }
 
   .callout:has(> :is(.btn, .callout-actions)) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .callout:has(> .icon-glyph):has(> :is(.btn, .callout-actions)) {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
@@ -3303,7 +3281,6 @@ a:is(:hover, :focus-visible) .row-list-title {
   }
 
   :is(.pill-switch button, .segmented-option, .filter-chip)[aria-pressed='true'],
-  .segmented-option[aria-selected='true'],
   .filter-chip.is-removable {
     border: 1px solid Highlight;
   }

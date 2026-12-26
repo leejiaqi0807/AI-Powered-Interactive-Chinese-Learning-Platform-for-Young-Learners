@@ -17,7 +17,6 @@ import com.example.aichinese.dto.admin.AdminUserDetailResponse;
 import com.example.aichinese.dto.admin.AdminUserListItemResponse;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.NotificationType;
 import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.AuditLogRepository;
@@ -25,11 +24,12 @@ import com.example.aichinese.repository.EmailChangeTokenRepository;
 import com.example.aichinese.repository.PasswordResetTokenRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
+import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.NotificationService;
-import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.account.CurrentAccount;
+import com.example.aichinese.service.account.RefreshTokenService;
+import com.example.aichinese.util.EnumLookups;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
@@ -103,8 +103,8 @@ public class AdminUserService {
     }
 
     /**
-     * Lets the account sign in again. It runs at once and needs no reason, since it is easy to take back: {@code reason}
-     * is null then, and the audit entry has none.
+     * Lets the account sign in again. It runs at once and needs no reason, since it is easy to take back; a
+     * {@code reason} that is given is audited.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminUserDetailResponse reactivate(
@@ -136,7 +136,7 @@ public class AdminUserService {
     }
 
     private static void requireUnchanged(User target, Instant expectedUpdatedAt) {
-        if (expectedUpdatedAt != null && !target.matchesUpdateTime(expectedUpdatedAt)) {
+        if (!target.isUnchangedSince(expectedUpdatedAt)) {
             throw new ResponseStatusException(CONFLICT,
                     "This account changed. Review the latest details before changing access.");
         }

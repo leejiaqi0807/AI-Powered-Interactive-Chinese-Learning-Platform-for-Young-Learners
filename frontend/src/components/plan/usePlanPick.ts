@@ -7,7 +7,7 @@ import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 
 import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useRequestFailure } from '@/composables/useResource'
 import type { LearningPlan, PlanStep } from '@/types/plan'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'

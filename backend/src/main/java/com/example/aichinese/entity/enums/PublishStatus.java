@@ -5,5 +5,5 @@ public enum PublishStatus {
 
     DRAFT,
 
-    PUBLISHED;
+    PUBLISHED
 }

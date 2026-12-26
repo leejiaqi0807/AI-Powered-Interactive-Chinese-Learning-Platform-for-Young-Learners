@@ -7,8 +7,8 @@ package com.example.aichinese.dto.learn;
 public record MistakeReviewCompleteResponse(
         int cleared,
         long left,
-        Long learnLeft,
-        Long practiceLeft,
+        long learnLeft,
+        long practiceLeft,
         int changed,
         XpResultResponse xp) {
 }

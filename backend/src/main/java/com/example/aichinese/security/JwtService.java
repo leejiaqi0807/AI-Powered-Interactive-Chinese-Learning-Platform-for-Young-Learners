@@ -93,11 +93,10 @@ public class JwtService {
                 || version == null || persistent == null || expiration == null) {
             return null;
         }
-        // Older tokens without uid still have to match a live session belonging to this account.
         User user = users.findSessionAccount(email, sessionId, LocalDateTime.now()).orElse(null);
         if (user == null || !AccountGuards.isAvailable(user) || !expiration.after(new Date())
                 || version != user.getSessionVersion() || !TextUtils.sameEmail(email, user.getEmail())
-                || (userId != null && !userId.equals(user.getId().toString()))) {
+                || !user.getId().toString().equals(userId)) {
             return null;
         }
         return new SecurityUserDetails(user, persistent, sessionId);

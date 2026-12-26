@@ -15,15 +15,12 @@ export function useRankUpLater(xp: () => XpResult | null) {
 
   function dismiss(): void {
     clearTimeout(timer)
-    timer = undefined
     rankingUp.value = false
   }
 
   watch(xp, (current, _, onCleanup) => {
-    dismiss()
     if (!current?.rankUp) return
     timer = setTimeout(() => {
-      timer = undefined
       rankingUp.value = true
     }, RANK_UP_DELAY_MS)
     onCleanup(dismiss)

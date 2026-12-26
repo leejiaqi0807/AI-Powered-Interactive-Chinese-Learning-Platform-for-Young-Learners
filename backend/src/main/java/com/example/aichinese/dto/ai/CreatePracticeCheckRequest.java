@@ -4,8 +4,8 @@ import static com.example.aichinese.dto.DtoNormalization.redactLength;
 import static com.example.aichinese.dto.DtoNormalization.strip;
 import static com.example.aichinese.util.TextUtils.trimToNull;
 
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.PracticeCheckType;
+import com.example.aichinese.util.EnumLookups;
 import com.example.aichinese.util.LanguageCodes;
 
 import jakarta.validation.constraints.NotBlank;

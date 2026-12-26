@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
 
-import { refreshPlatformDay } from '@/composables/useProgressRefresh'
+import { refreshPlatformDay } from '@/composables/dataChanges'
 import type { RewardSummaryResponse } from '@/types/api'
 
 /** A server-supplied interval handles time-zone differences, clock skew and days of 23 or 25 hours. */
@@ -25,7 +25,7 @@ export function usePlatformDay(summary: Readonly<Ref<RewardSummaryResponse | nul
   }
 
   watch(summary, (value) => {
-    if (!value?.platformDay || !value.nextDayInMillis) return
+    if (!value) return
     const changed = lastDay && lastDay !== value.platformDay
     lastDay = value.platformDay
     deadline = Date.now() + value.nextDayInMillis

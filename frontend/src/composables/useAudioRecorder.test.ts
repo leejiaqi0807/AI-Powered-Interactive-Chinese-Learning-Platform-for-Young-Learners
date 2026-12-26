@@ -4,7 +4,7 @@ import { effectScope, watch } from 'vue'
 import { FakeMediaRecorder } from '@/test/fakeMediaRecorder'
 import { deferred } from '@/test/helpers'
 
-import { MAX_RECORDING_SECONDS, recordingFileName, useAudioRecorder } from './useAudioRecorder'
+import { MAX_RECORDING_SECONDS, useAudioRecorder } from './useAudioRecorder'
 
 function fakeStream() {
   const track = { stop: vi.fn() }
@@ -53,6 +53,7 @@ describe('useAudioRecorder', () => {
   )
 
   it('records, stops every track and exposes a WEBM file with a preview URL', async () => {
+    vi.setSystemTime(new Date(2026, 4, 18, 3, 5))
     const { recorder, track, getUserMedia } = setup()
     expect(recorder.supported).toBe(true)
 
@@ -68,7 +69,7 @@ describe('useAudioRecorder', () => {
     expect(recorder.status.value).toBe('recorded')
     expect(track.stop).toHaveBeenCalled()
     expect(recorder.recording.value?.type).toBe('audio/webm')
-    expect(recorder.recording.value?.name).toMatch(/^pronunciation-\d{8}-\d{4}\.webm$/)
+    expect(recorder.recording.value?.name).toBe('pronunciation-20260518-0305.webm')
     expect(recorder.previewUrl.value).toBe('blob:recording-1')
     expect(urlApi.createObjectURL).toHaveBeenCalledWith(recorder.recording.value)
   })
@@ -260,11 +261,5 @@ describe('useAudioRecorder', () => {
     expect(track.stop).toHaveBeenCalled()
     expect(FakeMediaRecorder.instances).toHaveLength(0)
     expect(recorder.status.value).toBe('idle')
-  })
-})
-
-describe('recordingFileName', () => {
-  it('stamps the recording with the local date and time', () => {
-    expect(recordingFileName(new Date(2026, 4, 18, 3, 5))).toBe('pronunciation-20260518-0305.webm')
   })
 })

@@ -2,9 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { useLocalSpeech } from './localSpeech'
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, loseNextReply, numberIn, requiredAttribute, resultOf, test } from './support'
-
-test.use({ actionTimeout: 9000 })
+import { CONNECTION_RESET, deliverTwice, expect, numberIn, requiredAttribute, test } from './support'
 
 const lesson = '/student/classes/1/lessons/1'
 async function abortOnce(page: Page, path: string) {
@@ -93,13 +91,7 @@ test('a lost matching result retries the same operation and permits a fresh boar
   expectedConsoleErrors.push(CONNECTION_RESET)
   await signInAmira(page, lesson)
   await page.locator('a[href*="/activities/matching/"]').first().click()
-  const url = '**/api/v1/students/classes/activities/matching/*/check?*'
-  let id: string | null = null
-  let saved: unknown
-  await loseNextReply(page, url, (data, request) => {
-    id = new URL(request.url()).searchParams.get('operationId')
-    saved = data
-  })
+  const checks = await deliverTwice(page, '**/classes/activities/matching/*/check?*operationId=*')
   for (const [question, answer] of [
     ['你叫什么名字？', '我叫 Amira。'],
     ['你是老师吗？', '不是，我是学生。'],
@@ -109,15 +101,10 @@ test('a lost matching result retries the same operation and permits a fresh boar
     await page.locator('.class-matching-chinese').filter({ hasText: question }).click()
     await page.locator('.class-matching-meaning').filter({ hasText: answer }).click()
   }
-  const retry = page.getByTestId('matching-check-again')
-  await expect(retry).toBeVisible()
-  expect(id).toBeTruthy()
-  const result = page.waitForResponse(url)
-  await retry.click()
-  const replay = await result
-  expect(new URL(replay.url()).searchParams.get('operationId')).toBe(id)
-  expect(await resultOf(replay)).toEqual(saved)
+  await page.getByTestId('matching-check-again').click()
   await expect(page.getByTestId('activity-done')).toBeVisible()
+  expect(checks).toHaveLength(2)
+  expect(checks[1]).toEqual(checks[0])
   await page.getByRole('button', { name: 'Practise again' }).click()
   await expect(page.locator('.class-matching-chinese')).toHaveCount(4)
   await expect(page.getByTestId('activity-done')).toHaveCount(0)
@@ -166,7 +153,9 @@ test('the Learn review entry retries the selected lesson without losing its plac
   await expect(page.getByTestId('question-stage')).toBeVisible()
 })
 
-test('empty practice search clears without losing the selected flashcard, spoken word or rating', async ({ page }) => {
+test('clearing an empty practice search keeps the selected flashcard, which still speaks and turns over', async ({
+  page,
+}) => {
   const speech = await useLocalSpeech(page)
   await signInAmira(page, '/student/practice/flashcards')
   const sets = page.getByRole('navigation', { name: 'Practice sets' })

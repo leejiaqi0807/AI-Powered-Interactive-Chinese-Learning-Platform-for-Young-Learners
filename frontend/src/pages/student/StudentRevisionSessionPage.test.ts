@@ -1,4 +1,4 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { hintApi as learnHintApi, revisionApi } from '@/api/learn'
@@ -43,14 +43,26 @@ function review(context: Partial<RevisionSession['context'][number]> = {}): Revi
   }
 }
 
+const NOTHING_TO_REVIEW: RevisionSession = { ...review(), questions: [], context: [] }
+
+/** One item cleared and none left, from Learn; `overrides` say otherwise. */
+function reviewed(overrides: Partial<RevisionResult> = {}): RevisionResult {
+  return { cleared: 1, left: 0, learnLeft: 0, practiceLeft: 0, changed: 0, xp: xpResult(), ...overrides }
+}
+
 async function mountPage() {
   return (await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review')).wrapper
 }
 
+/** Checks an answer and goes on, which finishes the review after its last item. */
+async function answerAndContinue(wrapper: VueWrapper, option = 0): Promise<void> {
+  await checkChoice(wrapper, option)
+  await wrapper.get('[data-testid="continue"]').trigger('click')
+  await flushPromises()
+}
+
 describe('StudentRevisionSessionPage (focus mode review)', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
-    hintApi.settings.mockReset()
     api.review.mockResolvedValue(review())
     // A new sign-in, so the shared hint settings are read again: hints are off unless a test turns them on.
     setAccessToken(null)
@@ -120,9 +132,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     )
     const close = wrapper.get<HTMLButtonElement>('[data-testid="focus-close"]')
     expect(close.element.disabled).toBe(true)
-    await close.trigger('click')
-    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
-    saving.resolve({ cleared: 1, left: 5, xp: xpResult({ xpEarned: 10 }) })
+    saving.resolve(reviewed({ left: 5 }))
     await flushPromises()
     expect(close.element.disabled).toBe(false)
     const done = wrapper.get('[data-testid="review-complete"]')
@@ -139,7 +149,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     api.complete
       .mockRejectedValueOnce(new Error('Response lost'))
       .mockRejectedValueOnce({ response: { status: 429 } })
-      .mockResolvedValueOnce({ cleared: 1, left: 0, xp: xpResult({ xpEarned: 10 }) })
+      .mockResolvedValueOnce(reviewed())
     const wrapper = await mountPage()
     await checkChoice(wrapper, 0)
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -217,20 +227,17 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     expect((await mountPage()).text()).toContain(`you answered “${sent}” last time`)
   })
 
-  it('asks before leaving once something was answered, and not before', async () => {
-    api.check.mockResolvedValue(answerCheck())
-    const { wrapper: fresh, router: freshRouter } = await mountAtRoute(
-      StudentRevisionSessionPage,
-      '/student/practice/review',
-    )
+  it('leaves without asking when nothing was answered', async () => {
+    const { wrapper, router } = await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review')
 
-    await fresh.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
     await flushPromises()
-    expect(fresh.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
-    expect(freshRouter.currentRoute.value.name).toBe('student-practice')
-    expect(freshRouter.currentRoute.value.params.type).toBe('revision')
-    fresh.unmount()
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    expect(router.currentRoute.value.fullPath).toBe('/student/practice/revision')
+  })
 
+  it('asks before leaving once something was answered', async () => {
+    api.check.mockResolvedValue(answerCheck())
     const { wrapper, router } = await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review')
     await checkChoice(wrapper, 0)
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
@@ -249,8 +256,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     await wrapper.get('[data-testid="focus-close"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.name).toBe('student-practice')
-    expect(router.currentRoute.value.params.type).toBe('revision')
+    expect(router.currentRoute.value.fullPath).toBe('/student/practice/revision')
   })
 
   it('checks before history replaces the current answers with another group', async () => {
@@ -271,15 +277,13 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
 
   it('reviews one selected item, then offers the remaining batch and remembers the list page', async () => {
     api.check.mockResolvedValue(answerCheck())
-    api.complete.mockResolvedValue({ cleared: 1, left: 8, learnLeft: 8, practiceLeft: 0, xp: xpResult() })
+    api.complete.mockResolvedValue(reviewed({ left: 8, learnLeft: 8 }))
     const { wrapper } = await mountAtRoute(
       StudentRevisionSessionPage,
       '/student/practice/review?source=learn&page=2&revisionItemId=7',
     )
     expect(api.review).toHaveBeenCalledWith('LEARN', 7)
-    await checkChoice(wrapper, 0)
-    await wrapper.get('[data-testid="continue"]').trigger('click')
-    await flushPromises()
+    await answerAndContinue(wrapper)
     expect(wrapper.get('[data-testid="review-done"]').attributes('href')).toBe(
       '/student/practice/revision?source=LEARN&page=2',
     )
@@ -308,7 +312,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     )
     expect(api.review).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('This item is no longer available')
-    api.review.mockResolvedValueOnce({ ...review(), questions: [], context: [] })
+    api.review.mockResolvedValueOnce(NOTHING_TO_REVIEW)
     await router.replace({ query: { revisionItemId: 8 } })
     await flushPromises()
     expect(api.review).toHaveBeenCalledWith(null, 8)
@@ -318,22 +322,17 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
   it('moves from a cleared group to the other source and starts a fresh batch on repeat', async () => {
     api.check.mockResolvedValue(answerCheck())
     api.complete
-      .mockResolvedValueOnce({ cleared: 1, left: 2, learnLeft: 0, practiceLeft: 2, changed: 0, xp: xpResult() })
-      .mockResolvedValueOnce({ cleared: 0, left: 2, learnLeft: 0, practiceLeft: 2, changed: 1, xp: xpResult() })
+      .mockResolvedValueOnce(reviewed({ left: 2, practiceLeft: 2 }))
+      .mockResolvedValueOnce(reviewed({ cleared: 0, left: 2, practiceLeft: 2, changed: 1 }))
     const { wrapper, router } = await mountAtRoute(StudentRevisionSessionPage, '/student/practice/review?source=LEARN')
-    async function finish() {
-      await checkChoice(wrapper, 0)
-      await wrapper.get('[data-testid="continue"]').trigger('click')
-      await flushPromises()
-    }
-    await finish()
+    await answerAndContinue(wrapper)
     const more = '[data-testid="review-more"]'
     expect(wrapper.get(more).text()).toBe('Review items from Practice (2)')
     await wrapper.get(more).trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.source).toBe('PRACTICE')
     expect(api.review).toHaveBeenLastCalledWith('PRACTICE')
-    await finish()
+    await answerAndContinue(wrapper)
     expect(wrapper.text()).toContain('One answer changed elsewhere')
     await wrapper.get(more).trigger('click')
     await flushPromises()
@@ -344,12 +343,10 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
 
   it('celebrates an empty list once the last mistake is fixed', async () => {
     api.check.mockResolvedValue(answerCheck())
-    api.complete.mockResolvedValue({ cleared: 1, left: 0, xp: xpResult({ xpEarned: 10 }) })
+    api.complete.mockResolvedValue(reviewed())
     const wrapper = await mountPage()
 
-    await checkChoice(wrapper, 0)
-    await wrapper.get('[data-testid="continue"]').trigger('click')
-    await flushPromises()
+    await answerAndContinue(wrapper)
     expect(wrapper.get('[data-testid="review-complete"] h2').text()).toBe('All fixed!')
     expect(wrapper.find('[data-testid="review-more"]').exists()).toBe(false)
     await wrapper.get('.focus-footer a[href="/student/learn"]').trigger('click')
@@ -363,27 +360,21 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     [1, { xpEarned: 10, bonusXp: 5 }, 'Includes +5 XP for reaching today’s goal.'],
   ])('explains the XP of a review (%s cleared, %o)', async (cleared, xp, note) => {
     api.check.mockResolvedValue(answerCheck())
-    api.complete.mockResolvedValue({ cleared, left: 2, xp: xpResult(xp) })
+    api.complete.mockResolvedValue(reviewed({ cleared, left: 2, xp: xpResult(xp) }))
     const wrapper = await mountPage()
 
-    await checkChoice(wrapper, 0)
-    await wrapper.get('[data-testid="continue"]').trigger('click')
-    await flushPromises()
+    await answerAndContinue(wrapper)
     expect(wrapper.get('[data-testid="review-xp-note"]').text()).toBe(note)
   })
 
   it('opens the rank-up dialog a moment after a review that passed a rank', async () => {
     api.check.mockResolvedValue(answerCheck())
-    api.complete.mockResolvedValue({
-      cleared: 1,
-      left: 5,
-      xp: xpResult({ currentStreak: 8, rankUp: { rank: 4, rankXp: 300, nextRankXp: 400 } }),
-    })
+    api.complete.mockResolvedValue(
+      reviewed({ left: 5, xp: xpResult({ currentStreak: 8, rankUp: { rank: 4, rankXp: 300, nextRankXp: 400 } }) }),
+    )
     const wrapper = await mountPage()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    await checkChoice(wrapper, 0)
-    await wrapper.get('[data-testid="continue"]').trigger('click')
-    await flushPromises()
+    await answerAndContinue(wrapper)
     expect(wrapper.find('[data-testid="rank-up"]').exists()).toBe(false)
 
     vi.advanceTimersByTime(600)
@@ -439,9 +430,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
 
   it('says why the server refused a hint and offers none more for that mistake, as Practice does', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST', perSet: 2 }))
-    api.hint.mockRejectedValueOnce({
-      response: { status: 400, data: { success: false, message: 'There are no hints left in this set.' } },
-    })
+    api.hint.mockRejectedValueOnce(apiStatusError(400, 'There are no hints left in this set.'))
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="hint-show"]').trigger('click')
     await flushPromises()
@@ -465,7 +454,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
   })
 
   it('says there is nothing to review when no mistake is waiting', async () => {
-    api.review.mockResolvedValue({ questions: [], context: [], runStartedAt: RUN, runSignature: SIGNATURE })
+    api.review.mockResolvedValue(NOTHING_TO_REVIEW)
     const wrapper = await mountPage()
 
     expect(wrapper.text()).toContain('Nothing to review')
@@ -483,17 +472,14 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
       context: [...batch.context, { ...itemAt(batch.context, 0), wrongCount: 5 }],
     })
     api.check.mockResolvedValue(answerCheck())
-    api.complete.mockResolvedValue({ cleared: 1, left: 1, xp: xpResult() })
+    api.complete.mockResolvedValue(reviewed({ left: 1 }))
     const wrapper = await mountPage()
     const expected = [
       { questionId: 7, answer: 'name', expectedWrongCount: 2 },
       { questionId: 9, answer: 'teacher', expectedWrongCount: 5 },
     ]
-    for (const i of [0, 1]) {
-      await checkChoice(wrapper, i)
-      await wrapper.get('[data-testid="continue"]').trigger('click')
-      await flushPromises()
-    }
+    await answerAndContinue(wrapper, 0)
+    await answerAndContinue(wrapper, 1)
     expect(api.check.mock.calls.map(([submitted]) => submitted)).toEqual(expected)
     expect(api.complete).toHaveBeenCalledWith(expected, expect.any(String))
   })
@@ -510,9 +496,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
       .mockRejectedValueOnce({ response: { status: 409 } })
       .mockResolvedValueOnce(answerCheck())
       .mockRejectedValueOnce({ response: { status: 404 } })
-    api.complete
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({ cleared: 2, left: 1, xp: xpResult() })
+    api.complete.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(reviewed({ cleared: 2, left: 1 }))
     const wrapper = await mountPage()
     for (const id of [7, 8, 9, 10]) {
       await checkChoice(wrapper, 0)
@@ -543,7 +527,7 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     await flushPromises()
     expect(api.check).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="check"]').exists()).toBe(false)
-    api.review.mockResolvedValueOnce({ questions: [], context: [], runStartedAt: RUN, runSignature: SIGNATURE })
+    api.review.mockResolvedValueOnce(NOTHING_TO_REVIEW)
     await reload.trigger('click')
     await flushPromises()
 

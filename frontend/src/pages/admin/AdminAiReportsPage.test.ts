@@ -1,10 +1,10 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { adminAiApi } from '@/api/ai'
-import { onDataChange, progressVersion, receiveProgressChange } from '@/composables/useProgressRefresh'
+import { onDataChange, progressVersion, receiveDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
-import { deferred, pageOf, withSetup } from '@/test/helpers'
+import { apiStatusError, canUnload, deferred, pageOf, withSetup } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminAiResponseReportResponse } from '@/types/ai'
 import type { PageResponse } from '@/types/api'
@@ -36,6 +36,8 @@ const OPEN_REPORT: AdminAiResponseReportResponse = {
   createdAt: '2026-10-26T12:00:00Z',
 }
 
+const BENS_REPORT: AdminAiResponseReportResponse = { ...OPEN_REPORT, id: 8, studentName: 'Ben' }
+
 const RESOLVED_REPORT: AdminAiResponseReportResponse = {
   ...OPEN_REPORT,
   id: 5,
@@ -62,24 +64,28 @@ async function mountPage(path = '/admin/ai') {
 }
 
 /** Dismiss, then Resolve. */
-function decisionButtons(wrapper: Awaited<ReturnType<typeof mountPage>>) {
+function decisionButtons(wrapper: VueWrapper) {
   return wrapper.findAll('.admin-ai-decision button')
+}
+
+async function resolveWith(wrapper: VueWrapper, note: string) {
+  await wrapper.get('textarea').setValue(note)
+  await decisionButtons(wrapper)[1]!.trigger('click')
+  await flushPromises()
 }
 
 async function switchWhileResolvingReport() {
   const decision = deferred<AdminAiResponseReportResponse>()
   api.reviewReport.mockReturnValue(decision.promise)
-  api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
+  api.reports.mockResolvedValue(pageOf([OPEN_REPORT, BENS_REPORT]))
   const wrapper = await mountPage()
-  await wrapper.get('textarea').setValue('Note for Amira.')
-  await decisionButtons(wrapper)[1]!.trigger('click')
+  await resolveWith(wrapper, 'Note for Amira.')
   await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
   return { wrapper, decision }
 }
 
 describe('AdminAiReportsPage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
     api.reports.mockResolvedValue(pageOf([OPEN_REPORT, RESOLVED_REPORT]))
     api.report.mockResolvedValue(RESOLVED_REPORT)
   })
@@ -166,13 +172,13 @@ describe('AdminAiReportsPage', () => {
   })
 
   it('restores each report draft after switching, and protects even a background draft on reload', async () => {
-    api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
+    api.reports.mockResolvedValue(pageOf([OPEN_REPORT, BENS_REPORT]))
     const wrapper = await mountPage()
     const input = () => wrapper.get<HTMLTextAreaElement>('textarea')
     await input().setValue('Note for Amira.')
     await wrapper.get('[data-testid="admin-ai-report-8"]').trigger('click')
     expect(input().element.value).toBe('')
-    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    expect(canUnload()).toBe(false)
     await input().setValue('Note for Ben.')
     await wrapper.get('[data-testid="admin-ai-report-7"]').trigger('click')
     expect(input().element.value).toBe('Note for Amira.')
@@ -181,7 +187,7 @@ describe('AdminAiReportsPage', () => {
   })
 
   it('does not carry a note error over to another report', async () => {
-    api.reports.mockResolvedValue(pageOf([OPEN_REPORT, { ...OPEN_REPORT, id: 8, studentName: 'Ben' }]))
+    api.reports.mockResolvedValue(pageOf([OPEN_REPORT, BENS_REPORT]))
     const wrapper = await mountPage()
     await decisionButtons(wrapper)[1]!.trigger('click')
     expect(wrapper.find('[data-testid="admin-ai-report-detail"] .field-error').exists()).toBe(true)
@@ -215,9 +221,7 @@ describe('AdminAiReportsPage', () => {
     i18n.global.locale.value = 'en'
     await flushPromises()
 
-    await detail.get('textarea').setValue('Corrected.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await flushPromises()
+    await resolveWith(wrapper, 'Corrected.')
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved.')
   })
 
@@ -226,9 +230,7 @@ describe('AdminAiReportsPage', () => {
     api.reviewReport.mockResolvedValue({ ...OPEN_REPORT, status: 'RESOLVED' })
     const wrapper = await mountPage()
 
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('  You are right, it is xièxie.  ')
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await flushPromises()
+    await resolveWith(wrapper, '  You are right, it is xièxie.  ')
 
     expect(api.reviewReport).toHaveBeenCalledWith(7, 'RESOLVED', 'You are right, it is xièxie.')
     expect(api.reports).toHaveBeenCalledTimes(2)
@@ -245,8 +247,7 @@ describe('AdminAiReportsPage', () => {
     // The queue read after it is not waited for.
     api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT])).mockReturnValue(new Promise(() => {}))
     const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai')
-    await wrapper.get('textarea').setValue('Corrected.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWith(wrapper, 'Corrected.')
     void router.push('/admin/users')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/admin/ai')
@@ -269,9 +270,7 @@ describe('AdminAiReportsPage', () => {
       api.reviewReport.mockRejectedValueOnce(failure)
       api.report.mockResolvedValueOnce({ ...OPEN_REPORT, status: 'RESOLVED', reviewerNote })
       const wrapper = await mountPage()
-      await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue(reviewerNote)
-      await decisionButtons(wrapper)[1]!.trigger('click')
-      await flushPromises()
+      await resolveWith(wrapper, reviewerNote)
 
       expect(api.reviewReport).toHaveBeenCalledTimes(1)
       expect(api.report).toHaveBeenCalledWith(OPEN_REPORT.id)
@@ -286,9 +285,7 @@ describe('AdminAiReportsPage', () => {
     api.reviewReport.mockResolvedValue(saved)
     const wrapper = await mountPage()
     api.reports.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(pageOf([saved, RESOLVED_REPORT]))
-    await wrapper.get('textarea').setValue(saved.reviewerNote!)
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await flushPromises()
+    await resolveWith(wrapper, saved.reviewerNote!)
     expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain(saved.reviewerNote)
     expect(wrapper.get('[data-testid="admin-ai-report-7"]').text()).toContain('Resolved')
     await wrapper.get('[data-testid="admin-ai-report-5"]').trigger('click')
@@ -310,9 +307,7 @@ describe('AdminAiReportsPage', () => {
     api.report.mockResolvedValueOnce(saved)
     api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT])).mockResolvedValueOnce(pageOf([saved]))
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('My explanation.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await flushPromises()
+    await resolveWith(wrapper, 'My explanation.')
 
     expect(api.reviewReport).toHaveBeenCalledTimes(1)
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('We couldn’t confirm your decision.')
@@ -321,6 +316,16 @@ describe('AdminAiReportsPage', () => {
     await flushPromises()
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('暂时无法确认处理结果。')
     expect(api.reviewReport).toHaveBeenCalledTimes(1)
+  })
+
+  it('decides with its buttons only: submitting the note form does nothing', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('textarea').setValue('My decision')
+    const submit = new Event('submit', { bubbles: true, cancelable: true })
+    wrapper.get('[data-testid="admin-ai-report-detail"] form').element.dispatchEvent(submit)
+
+    expect(submit.defaultPrevented).toBe(true)
+    expect(api.reviewReport).not.toHaveBeenCalled()
   })
 
   it('uses a confirmed off-page result once when another reviewer saved a different decision', async () => {
@@ -332,13 +337,7 @@ describe('AdminAiReportsPage', () => {
     })
     api.reviewReport.mockRejectedValue({ request: {} })
     const wrapper = await mountPage('/admin/ai?report=7')
-    await wrapper.get('textarea').setValue('My decision')
-    const submit = new Event('submit', { bubbles: true, cancelable: true })
-    wrapper.get('[data-testid="admin-ai-report-detail"] form').element.dispatchEvent(submit)
-    expect(submit.defaultPrevented).toBe(true)
-    expect(api.reviewReport).not.toHaveBeenCalled()
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await flushPromises()
+    await resolveWith(wrapper, 'My decision')
     expect(api.report.mock.calls).toEqual([[7], [7]])
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('We couldn’t confirm your decision.')
     expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain('Closed by another reviewer.')
@@ -350,8 +349,7 @@ describe('AdminAiReportsPage', () => {
     const review = deferred<AdminAiResponseReportResponse>()
     api.reviewReport.mockReturnValue(review.promise)
     const wrapper = await mountPage()
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('Checked, thank you.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWith(wrapper, 'Checked, thank you.')
 
     wrapper.unmount()
     const refresh = vi.fn()
@@ -364,9 +362,7 @@ describe('AdminAiReportsPage', () => {
 
   it('shows the report as the server has it when another admin closed it first', async () => {
     const before = progressVersion.value
-    api.reviewReport.mockRejectedValue({
-      response: { status: 400, data: { message: 'This AI report is already closed.' } },
-    })
+    api.reviewReport.mockRejectedValue(apiStatusError(400, 'This AI report is already closed.'))
     const closedByOther = {
       ...OPEN_REPORT,
       status: 'DISMISSED' as const,
@@ -377,10 +373,7 @@ describe('AdminAiReportsPage', () => {
       .mockResolvedValueOnce(pageOf([OPEN_REPORT, RESOLVED_REPORT]))
       .mockResolvedValueOnce(pageOf([closedByOther, RESOLVED_REPORT]))
     const wrapper = await mountPage()
-
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('It is xièxie.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await flushPromises()
+    await resolveWith(wrapper, 'It is xièxie.')
 
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('This AI report is already closed.')
     expect(api.reports).toHaveBeenCalledTimes(2)
@@ -391,16 +384,12 @@ describe('AdminAiReportsPage', () => {
   })
 
   it('forgets the note on a report that was deleted meanwhile, so leaving asks nothing', async () => {
-    api.reviewReport.mockRejectedValue({
-      response: { status: 404, data: { message: 'AI response report was not found.' } },
-    })
+    api.reviewReport.mockRejectedValue(apiStatusError(404, 'AI response report was not found.'))
     api.reports
       .mockResolvedValueOnce(pageOf([OPEN_REPORT, RESOLVED_REPORT]))
       .mockResolvedValueOnce(pageOf([RESOLVED_REPORT]))
     const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai')
-    await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('It is xièxie.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await flushPromises()
+    await resolveWith(wrapper, 'It is xièxie.')
 
     expect(wrapper.get('.data-notice[role="alert"]').text()).toContain('AI response report was not found.')
     await router.push('/admin/dashboard')
@@ -408,13 +397,11 @@ describe('AdminAiReportsPage', () => {
   })
 
   it('does not carry a note over to the report that opens on another page', async () => {
-    api.reports
-      .mockResolvedValueOnce(pageOf([OPEN_REPORT], 0, 11))
-      .mockResolvedValueOnce(pageOf([{ ...OPEN_REPORT, id: 8, studentName: 'Ben' }], 1, 11))
+    api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT], 0, 11)).mockResolvedValueOnce(pageOf([BENS_REPORT], 1, 11))
     const wrapper = await mountPage()
 
     await wrapper.get('[data-testid="admin-ai-report-detail"] textarea').setValue('Written for Amira.')
-    await wrapper.findAll('.pagination button').at(-1)!.trigger('click')
+    await wrapper.get('nav.pagination button[aria-label="Next"]').trigger('click')
     await flushPromises()
 
     expect(api.reports).toHaveBeenLastCalledWith({ page: 1, size: 10 })
@@ -455,8 +442,7 @@ describe('AdminAiReportsPage', () => {
     api.reports.mockResolvedValueOnce(pageOf([OPEN_REPORT], 0, 11)).mockReturnValue(next.promise)
     api.reviewReport.mockReturnValue(decision.promise)
     const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai?report=7')
-    await wrapper.get('textarea').setValue('Checked.')
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWith(wrapper, 'Checked.')
     await wrapper.get('nav.pagination button[aria-label="Next"]').trigger('click')
     decision.resolve({ ...OPEN_REPORT, status: 'RESOLVED', reviewerNote: 'Checked.' })
     await flushPromises()
@@ -517,7 +503,7 @@ describe('AdminAiReportsPage', () => {
     api.report.mockResolvedValueOnce(OPEN_REPORT).mockResolvedValueOnce({ ...RESOLVED_REPORT, id: OPEN_REPORT.id })
     const wrapper = await mountPage('/admin/ai?report=7')
     await wrapper.get('textarea').setValue('My unsent note')
-    receiveProgressChange('progress:reviewed')
+    receiveDataChange('progress:reviewed')
     await flushPromises()
 
     expect(api.report.mock.calls).toEqual([[7], [7]])
@@ -533,7 +519,7 @@ describe('AdminAiReportsPage', () => {
       .mockResolvedValueOnce(OPEN_REPORT)
     const wrapper = await mountPage('/admin/ai?report=7')
     await wrapper.get('textarea').setValue('My note')
-    receiveProgressChange('progress:changed')
+    receiveDataChange('progress:changed')
     await flushPromises()
     await wrapper.get('.data-notice button').trigger('click')
     await flushPromises()
@@ -546,13 +532,11 @@ describe('AdminAiReportsPage', () => {
     'discards a deleted report after a 404 on %s even if the queue is offline',
     async (source) => {
       const wrapper = await mountPage()
-      await wrapper.get('textarea').setValue('A reply to the removed report.')
       const removed = { response: { status: 404 } }
       api.reviewReport.mockRejectedValue(source === 'decision' ? removed : { request: {} })
       api.report.mockRejectedValue(removed)
       api.reports.mockRejectedValue(new Error('offline'))
-      await decisionButtons(wrapper)[1]!.trigger('click')
-      await flushPromises()
+      await resolveWith(wrapper, 'A reply to the removed report.')
       expect(wrapper.find('[data-testid="admin-ai-report-7"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain(RESOLVED_REPORT.reviewerNote)
       expect(wrapper.find('.admin-ai-decision').exists()).toBe(false)
@@ -565,7 +549,7 @@ describe('AdminAiReportsPage', () => {
     api.report.mockResolvedValueOnce(OPEN_REPORT).mockRejectedValueOnce({ response: { status: 404 } })
     const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai?report=7')
     await wrapper.get('textarea').setValue('A reply to a removed report.')
-    receiveProgressChange('progress:removed')
+    receiveDataChange('progress:removed')
     await flushPromises()
     expect(wrapper.text()).not.toContain(OPEN_REPORT.studentEmail)
     expect(wrapper.find('[data-testid="admin-ai-report-detail"]').exists()).toBe(false)
@@ -580,10 +564,9 @@ describe('AdminAiReportsPage', () => {
     const response = deferred<AdminAiResponseReportResponse>()
     api.reviewReport.mockReturnValue(response.promise)
     const wrapper = await mountPage('/admin/ai?report=7')
-    await wrapper.get('textarea').setValue(ANONYMISED_REPORT.reviewerNote!)
-    await decisionButtons(wrapper)[1]!.trigger('click')
+    await resolveWith(wrapper, ANONYMISED_REPORT.reviewerNote!)
     api.reports.mockResolvedValueOnce(pageOf([ANONYMISED_REPORT])).mockRejectedValue(new Error('offline'))
-    receiveProgressChange('progress:removed')
+    receiveDataChange('progress:removed')
     await flushPromises()
     expect(wrapper.text()).toContain('Removed with the account')
 
@@ -600,9 +583,7 @@ describe('AdminAiReportsPage', () => {
     api.reviewReport.mockResolvedValue(saved)
     const { wrapper, router } = await mountAtRoute(AdminAiReportsPage, '/admin/ai?report=7')
     api.reports.mockResolvedValue(pageOf([ANONYMISED_REPORT]))
-    await wrapper.get('textarea').setValue(saved.reviewerNote!)
-    await decisionButtons(wrapper)[1]!.trigger('click')
-    await flushPromises()
+    await resolveWith(wrapper, saved.reviewerNote!)
 
     const detail = wrapper.get('[data-testid="admin-ai-report-detail"]').text()
     expect(detail).toContain('Removed with the account')
@@ -614,7 +595,7 @@ describe('AdminAiReportsPage', () => {
     // Once the report leaves the queue, the pre-deletion receipt must stay forgotten.
     api.reports.mockResolvedValue(pageOf([RESOLVED_REPORT]))
     api.report.mockResolvedValue(ANONYMISED_REPORT)
-    if (next === 'tab refresh') receiveProgressChange('progress:reordered')
+    if (next === 'tab refresh') receiveDataChange('progress:reordered')
     else await router.push('/admin/ai?page=2&report=7')
     await flushPromises()
     const linked = wrapper.get('[data-testid="admin-ai-report-detail"]').text()
@@ -637,7 +618,7 @@ describe('AdminAiReportsPage', () => {
       await wrapper.get('textarea').setValue('Unsent note for Ben.')
 
       if (outcome === 'success') decision.resolve({ ...OPEN_REPORT, status: 'RESOLVED' })
-      else decision.reject({ response: { status: 400, data: { message: 'The earlier decision failed' } } })
+      else decision.reject(apiStatusError(400, 'The earlier decision failed'))
       await flushPromises()
 
       expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Unsent note for Ben.')

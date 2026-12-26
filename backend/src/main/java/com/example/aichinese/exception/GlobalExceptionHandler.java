@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.Ordered;
@@ -34,8 +32,6 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -53,14 +49,12 @@ import com.example.aichinese.util.RequestIdHolder;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.ConstraintViolationException;
-import jakarta.validation.Path;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @RestControllerAdvice
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class GlobalExceptionHandler {
-
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private static final int MAX_FIELD_KEY_LENGTH = 80;
     private static final Pattern UNSAFE_FIELD_KEY_CHARACTERS = Pattern.compile("[^\\p{L}\\p{Nd}_.\\[\\]-]");
@@ -69,11 +63,11 @@ public class GlobalExceptionHandler {
 
     /** Never build or expose per-field details for public authentication requests. */
     @ExceptionHandler({MethodArgumentNotValidException.class, HandlerMethodValidationException.class,
-            ConstraintViolationException.class, FieldValidationException.class})
-    public ResponseEntity<ApiResponse<Void>> handleValidation(Exception exception) {
+            FieldValidationException.class})
+    public ResponseEntity<ApiResponse<Void>> handleValidation(Exception exception, HttpServletRequest request) {
         log.warn("Validation rejected request with HTTP 400 [requestId={}]: {}",
                 RequestIdHolder.currentOrDash(), exception.getClass().getSimpleName());
-        Map<String, List<String>> errors = shouldExposeFieldErrors() ? fieldErrors(exception) : Map.of();
+        Map<String, List<String>> errors = shouldExposeFieldErrors(request) ? fieldErrors(exception) : Map.of();
         return jsonError(HttpStatus.BAD_REQUEST)
                 .body(failure(FriendlyErrorMessageResolver.VALIDATION_FAILED, errors));
     }
@@ -99,11 +93,9 @@ public class GlobalExceptionHandler {
             HttpRequestMethodNotSupportedException.class,
             HttpMediaTypeNotAcceptableException.class})
     public ResponseEntity<ApiResponse<Void>> handleUnsupportedRequest(ErrorResponse exception) {
-        String summary = exception instanceof Throwable throwable
-                ? ExceptionLogUtils.safeSummary(throwable)
-                : exception.getClass().getSimpleName();
         log.warn("Unsupported request rejected with HTTP {} [requestId={}]: {}",
-                exception.getStatusCode().value(), RequestIdHolder.currentOrDash(), summary);
+                exception.getStatusCode().value(), RequestIdHolder.currentOrDash(),
+                ExceptionLogUtils.safeSummary((Throwable) exception));
         return jsonError(exception.getStatusCode())
                 .headers(exception.getHeaders())
                 .body(failure(FriendlyErrorMessageResolver.INVALID_REQUEST));
@@ -235,8 +227,6 @@ public class GlobalExceptionHandler {
         switch (exception) {
             case FieldValidationException service -> service.fieldErrors().forEach((field, messages) ->
                     messages.forEach(message -> addFieldError(errors, field, message)));
-            case ConstraintViolationException constraints -> constraints.getConstraintViolations().forEach(violation ->
-                    addFieldError(errors, lastPathSegment(violation.getPropertyPath()), violation.getMessage()));
             case MethodArgumentNotValidException body -> body.getFieldErrors().forEach(error ->
                     addConstraint(errors, error, null));
             case HandlerMethodValidationException method -> method.getParameterValidationResults().forEach(result ->
@@ -280,19 +270,8 @@ public class GlobalExceptionHandler {
         return safe.isEmpty() ? null : safe;
     }
 
-    private static String lastPathSegment(Path path) {
-        String last = null;
-        for (Path.Node node : path) {
-            if (node.getName() != null && !node.getName().isBlank()) {
-                last = node.getName();
-            }
-        }
-        return last;
-    }
-
-    private static boolean shouldExposeFieldErrors() {
-        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
-                && !SecurityConfig.PUBLIC_POST_ENDPOINTS.contains(
-                        UrlPathHelper.defaultInstance.getPathWithinApplication(attributes.getRequest()));
+    private static boolean shouldExposeFieldErrors(HttpServletRequest request) {
+        return !SecurityConfig.PUBLIC_POST_ENDPOINTS.contains(
+                UrlPathHelper.defaultInstance.getPathWithinApplication(request));
     }
 }

@@ -41,11 +41,9 @@ describe('splitCjkRuns', () => {
   })
 
   it('preserves line breaks inside runs', () => {
-    const runs = splitCjkRuns('谢谢\nxièxie')
-    expect(runs).toEqual([
+    expect(splitCjkRuns('谢谢\nxièxie')).toEqual([
       { text: '谢谢', cjk: true },
       { text: '\nxièxie', cjk: false },
     ])
-    expect(runs.map((run) => run.text).join('')).toBe('谢谢\nxièxie')
   })
 })

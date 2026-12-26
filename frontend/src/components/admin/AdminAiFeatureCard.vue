@@ -212,8 +212,8 @@ import { adminAiApi } from '@/api/ai'
 import DataNotice from '@/components/common/DataNotice.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import StatusPill, { type PillTone } from '@/components/common/StatusPill.vue'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminAiMessages, adminAiProviderLabel } from '@/plugins/adminAiMessages'
@@ -404,7 +404,7 @@ const sourceHint = computed(() =>
     : 'adminAi.providers.sourceDefaultHint',
 )
 
-const providerLabel = (provider: string) => adminAiProviderLabel(provider, t)
+const providerLabel = (provider: string) => adminAiProviderLabel(t, provider)
 
 /** A card that switches to Anthropic starts with the server default's effort; a saved Anthropic effort stays. */
 function onProviderChange(): void {
@@ -415,14 +415,16 @@ function onProviderChange(): void {
 }
 
 const statusView = computed<{ label: string; tone: PillTone }>(() => {
-  const { status, source } = props.config
-  if (status.available) {
+  const {
+    status: { problem },
+    source,
+  } = props.config
+  if (!problem) {
     return {
       label: t(source === 'CUSTOM' ? 'adminAi.providers.statusCustom' : 'adminAi.providers.statusDefault'),
       tone: 'success',
     }
   }
-  const problem = status.problem ?? 'NOT_CONFIGURED'
   const label = t(`adminAi.providers.problem.${problem}`)
   if (problem === 'OFF') return { label, tone: 'outline' }
   return { label, tone: problem === 'MASTER_SWITCH_OFF' || problem === 'NOT_CONFIGURED' ? 'warning' : 'danger' }
@@ -461,7 +463,7 @@ function differsFrom(config: AdminAiFeatureConfig): boolean {
   })
 }
 const dirty = computed(() => differsFrom(props.config))
-watch(dirty, (value) => emit('dirty', props.config.feature, value), { immediate: true })
+watch(dirty, (value) => emit('dirty', props.config.feature, value))
 
 function isAllowedBaseUrl(value: string): boolean {
   // URL repairs missing slashes and escapes spaces, but the server expects an absolute URI.
@@ -473,7 +475,7 @@ function isAllowedBaseUrl(value: string): boolean {
     return false
   }
   if (url.username || url.password || url.port === '0') return false
-  return url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))
+  return url.protocol === 'https:' || LOOPBACK_HOSTS.has(url.hostname)
 }
 
 /** What is wrong with each field of a custom feature now; a field shows its issue once it was left or sent. */
@@ -715,7 +717,7 @@ async function save(): Promise<void> {
     return
   }
   void restoreFocusIfDropped(
-    () => (saveButton.value && !saveButton.value.disabled ? saveButton.value : firstControl()),
+    () => [saveButton.value, firstControl()],
     () => !isStale(),
   )
 }
@@ -723,19 +725,11 @@ async function save(): Promise<void> {
 const testLine = computed(() => {
   if (testing.value) return t('adminAi.providers.testRunning')
   if (testError.value) return testError.value
-  const outcome = testOutcome.value
-  if (!outcome) return ''
-  // The server's fixed sentence ("The provider answered. …"), or ours when it sent none.
-  const message = cleanServerMessage(outcome.message)
-  if (message) return localizeServerMessage(message, appLocale.value)
-  return t(outcome.ok ? 'adminAi.providers.testOk' : 'adminAi.providers.testFailed')
+  // One of the server's fixed sentences ("The provider answered. …").
+  return testOutcome.value ? localizeServerMessage(testOutcome.value.message, appLocale.value) : ''
 })
 /** The provider's technical summary of a failed test ("Provider answered with HTTP 401."), shown as sent. */
-const testDetail = computed(() => {
-  const outcome = testOutcome.value
-  if (testing.value || !outcome || outcome.ok) return null
-  return cleanServerMessage(outcome.detail)
-})
+const testDetail = computed(() => cleanServerMessage(testOutcome.value?.detail))
 
 async function runTest(): Promise<void> {
   if (testing.value || locked.value) return
@@ -756,7 +750,7 @@ async function runTest(): Promise<void> {
   }
   // The button was disabled while testing, which drops the focus in browsers.
   void restoreFocusIfDropped(
-    () => (testButton.value && !testButton.value.disabled ? testButton.value : firstControl()),
+    () => [testButton.value, firstControl()],
     () => !isStale(),
   )
 }

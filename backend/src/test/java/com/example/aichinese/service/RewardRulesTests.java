@@ -59,7 +59,6 @@ class RewardRulesTests {
         assertThat(RewardRules.isDailyGoalOption(20)).isTrue();
         assertThat(RewardRules.isDailyGoalOption(30)).isTrue();
         assertThat(RewardRules.isDailyGoalOption(25)).isFalse();
-        assertThat(RewardRules.isDailyGoalOption(null)).isFalse();
     }
 
     @Test

@@ -24,5 +24,5 @@ import type { StuckHint } from './practice/useStuckHint'
 
 defineProps<{ question: QuestionView; hint: StuckHint; reportContext: string }>()
 const emit = defineEmits<{ reported: [] }>()
-const { t } = useI18n({ useScope: 'global' })
+const { t } = useI18n()
 </script>

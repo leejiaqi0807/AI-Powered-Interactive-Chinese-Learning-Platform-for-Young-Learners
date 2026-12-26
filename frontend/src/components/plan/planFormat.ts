@@ -1,5 +1,6 @@
 /** Study time, levels and titles of the learning plan, written in the interface language. */
 import type { Translate } from '@/plugins/i18n'
+import type { AppLanguage } from '@/types/api'
 import type { MandarinLevel, PracticeType } from '@/types/learn'
 import type { LearningPlan, PlanPace, PlanPaceBand, PlanReason, PlanStatus, PlanStep } from '@/types/plan'
 import { formatList, formatWeekdayLongDate } from '@/utils/format'
@@ -8,19 +9,18 @@ import { LEVEL_CODE_KEYS, PACES } from './planLabels'
 
 /** Keep a single day in its original units and retain half-hours when adding several days. */
 function studyTime(t: Translate, days: number, pace: PlanPaceBand): string {
-  if (days === 1 && PACES[pace.key]) return paceInSentence(t, pace.key)
+  if (days === 1) return paceInSentence(t, pace.key)
   const hours = (minutes: number) => (days * minutes) / 60
   const least = hours(pace.minMinutesPerDay)
   if (pace.maxMinutesPerDay === null) return t('plan.hours.atLeast', { hours: least })
   const most = hours(pace.maxMinutesPerDay)
   if (least === 0) return t('plan.hours.under', { hours: most }, most)
-  if (least === most) return t('plan.hours.exact', { hours: least }, least)
   return t('plan.hours.range', { least, most })
 }
 
 export function paceInSentence(t: Translate, key: PlanPace): string {
   const pace = PACES[key]
-  return pace ? t(pace.inline ?? pace.label) : ''
+  return t(pace.inline ?? pace.label)
 }
 
 /**
@@ -40,13 +40,9 @@ export function studyFormula(t: Translate, days: number, pace: PlanPaceBand, sen
   })
 }
 
-/**
- * "1–2 hours a day"; empty for a time band this version does not know (a plan the server has not migrated yet), so
- * the page still shows the rest of the plan.
- */
+/** "1–2 hours a day" */
 export function paceDaily(t: Translate, pace: PlanPaceBand): string {
-  const band = PACES[pace.key]
-  return band ? t('plan.pace.daily', { pace: t(band.label) }) : ''
+  return t('plan.pace.daily', { pace: t(PACES[pace.key].label) })
 }
 
 /** A saved plan may include units completed or withdrawn since it was built. */
@@ -82,20 +78,20 @@ export function ruleOutcomes(t: Translate, plan: LearningPlan): { study: boolean
 export function planExpired(
   { status, pathFinished }: { readonly status: PlanStatus; readonly pathFinished: boolean },
   deadline: string | null,
-  today: string | null,
+  today: string,
 ): boolean {
   const learnDone = pathFinished || status === 'COMPLETE' || status === 'CLASSES_LEFT'
-  return !learnDone && deadline !== null && today !== null && deadline < today
+  return !learnDone && deadline !== null && deadline < today
 }
 
 /** "by Sat 18 Jul 2026 · week 2 of 10", the first milestone's date, an ended date, or the week alone without a date. */
 export function planWhenLine(
   t: Translate,
-  locale: string,
+  locale: AppLanguage,
   plan: {
     ended: boolean
     deadline: string | null
-    milestoneDate?: string | null
+    milestoneDate: string | null
     week: number
     totalWeeks: number
   },
@@ -125,7 +121,7 @@ export function levelSpan(t: Translate, placed: MandarinLevel, target: MandarinL
 }
 
 /** A group of Learn units: contiguous runs become ranges ("Units 2–4"), gaps stay distinct ("Unit 1 and Unit 3"). */
-export function unitsWord(t: Translate, units: readonly number[], locale: string): string {
+export function unitsWord(t: Translate, units: readonly number[], locale: AppLanguage): string {
   const runs: [number, number][] = []
   for (const unit of units) {
     const last = runs[runs.length - 1]

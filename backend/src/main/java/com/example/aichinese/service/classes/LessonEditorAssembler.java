@@ -13,10 +13,8 @@ import com.example.aichinese.config.UploadProperties;
 import com.example.aichinese.dto.classes.AdminClassResponses;
 import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.entity.CoursePackage;
-import com.example.aichinese.entity.Flashcard;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
-import com.example.aichinese.entity.MatchingGame;
 import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizOption;
 import com.example.aichinese.entity.QuizQuestion;
@@ -41,9 +39,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class LessonEditorAssembler {
 
-    // Publish blockers of the checklist that have their own message.
+    /** The checklist has no flag for unchecked AI drafts, so publishing looks for this entry. */
     private static final String MISSING_AI_DRAFTS = "AI_DRAFTS";
-    private static final String MISSING_PINYIN = "PINYIN";
 
     private final ClassContentSupport content;
     private final LessonRevisionDiff diff;
@@ -132,18 +129,11 @@ class LessonEditorAssembler {
     }
 
     private AdminClassResponses.Activity activityView(LessonActivity activity) {
-        return switch (activity) {
-            case TracingExercise tracing -> new AdminClassResponses.Activity(
-                    ClassActivityType.TRACING, tracing.getId(), tracing.getTitle(),
-                    ClassActivityType.TRACING.lessonPosition(), TracingCharacters.read(tracing), List.of(), List.of());
-            case MatchingGame game -> new AdminClassResponses.Activity(
-                    ClassActivityType.MATCHING, game.getId(), game.getTitle(),
-                    ClassActivityType.MATCHING.lessonPosition(), List.of(), content.matchPairs(game.getId()), List.of());
-            case Flashcard flashcards -> new AdminClassResponses.Activity(
-                    ClassActivityType.FLASHCARDS, flashcards.getId(), flashcards.getTitle(),
-                    ClassActivityType.FLASHCARDS.lessonPosition(), List.of(), List.of(), content.cardViews(flashcards.getId()));
-            default -> throw new IllegalStateException("Unknown lesson activity " + activity);
-        };
+        ClassActivityType type = ClassContentSupport.typeOf(activity);
+        return new AdminClassResponses.Activity(type, activity.getId(), activity.getTitle(), type.lessonPosition(),
+                activity instanceof TracingExercise tracing ? TracingCharacters.read(tracing) : List.of(),
+                type == ClassActivityType.MATCHING ? content.matchPairs(activity.getId()) : List.of(),
+                type == ClassActivityType.FLASHCARDS ? content.cardViews(activity.getId()) : List.of());
     }
 
     private AdminClassResponses.Quiz quizView(Quiz quiz) {
@@ -200,8 +190,6 @@ class LessonEditorAssembler {
             boolean keyPhrasesAdded = !keyPhrases.isEmpty();
             boolean activitiesComplete = activities.stream()
                     .filter(activity -> activityHasMaterial(activity, keyPhrasesAdded))
-                    .map(AdminClassResponses.Activity::type)
-                    .distinct()
                     .count() == ClassActivityType.values().length;
             boolean quizReady = quiz != null && (quiz.questionsLocked()
                     || (quiz.questions().size() == LessonQuizEditor.QUESTION_COUNT
@@ -230,7 +218,7 @@ class LessonEditorAssembler {
                 missing.add(MISSING_AI_DRAFTS);
             }
             if (!pinyinComplete) {
-                missing.add(MISSING_PINYIN);
+                missing.add("PINYIN");
             }
             return new AdminClassResponses.Checklist(
                     videoAdded,

@@ -1,6 +1,5 @@
 package com.example.aichinese.service;
 
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.LocalDateTime;
@@ -18,8 +17,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -34,7 +31,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.PageResponse;
-import com.example.aichinese.dto.communication.NotificationIdsRequest;
 import com.example.aichinese.dto.communication.NotificationPageResponse;
 import com.example.aichinese.dto.communication.NotificationResponse;
 import com.example.aichinese.dto.communication.NotificationUnreadCountResponse;
@@ -51,14 +47,16 @@ import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.PaginationUtils;
 
+import lombok.extern.slf4j.Slf4j;
+
 /**
  * In-app notifications (FRNOTIF01-02): writing them, the notifications page, the unread count, and marking them read
  * (one, all) or unread again (the Undo of "Mark all as read").
  */
+@Slf4j
 @Service
 public class NotificationService {
 
-    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     /** Maximum ids per internal update or deletion batch. */
     private static final int STATUS_BATCH_SIZE = 1000;
     /** Recipients locked and persisted per REQUIRES_NEW transaction during bulk learner delivery. */
@@ -128,20 +126,11 @@ public class NotificationService {
                 if (recipientIds == null || recipientIds.isEmpty()) {
                     return;
                 }
-                List<Long> advancingIds = recipientIds.stream()
-                        .filter(id -> id != null && id > cursor)
-                        .distinct()
-                        .sorted()
-                        .toList();
-                if (advancingIds.isEmpty()) {
-                    return;
-                }
-                PaginationUtils.forEachBatch(advancingIds, DELIVERY_BATCH_SIZE,
-                        chunk -> deliverBatch(chunk, buildBatch, logContext));
+                deliverBatch(recipientIds, buildBatch, logContext);
                 if (recipientIds.size() < DELIVERY_BATCH_SIZE) {
                     return;
                 }
-                afterId = advancingIds.getLast();
+                afterId = recipientIds.getLast();
             }
         });
     }
@@ -419,15 +408,10 @@ public class NotificationService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<Long> markUnread(SecurityUserDetails currentUser, Collection<Long> ids) {
-        if (ids.size() > NotificationIdsRequest.MAX_IDS) {
-            throw new ResponseStatusException(BAD_REQUEST, NotificationIdsRequest.TOO_MANY_IDS);
-        }
         if (ids.isEmpty()) {
             return List.of();
         }
-        Long userId = currentUser.getUserId();
-        List<Long> candidates = notificationRepository.findIdsByUserIdAndStatusIn(
-                userId, NotificationStatus.READ, ids);
+        List<Long> candidates = notificationRepository.findReadIds(currentUser.getUserId(), ids);
         if (candidates.isEmpty()) {
             return List.of();
         }

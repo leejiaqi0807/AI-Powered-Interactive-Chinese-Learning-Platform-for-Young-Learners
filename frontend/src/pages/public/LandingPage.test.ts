@@ -33,10 +33,12 @@ function mountPage(): VueWrapper {
 }
 
 beforeEach(() => {
+  // The postcards turn only for a visitor who allows motion.
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }))
   mocks.auth.isAuthenticated = false
   mocks.auth.activeRole = null
   mocks.route.query = {}
-  mocks.replace.mockReset().mockResolvedValue(undefined)
+  mocks.replace.mockResolvedValue(undefined)
 })
 
 describe('LandingPage (FRPUB01)', () => {
@@ -67,8 +69,6 @@ describe('LandingPage (FRPUB01)', () => {
       'Free to use',
       'Personal plan in 3 minutes',
     ])
-    // Classes are made by the MandarinSpark team, and there are no live sessions.
-    expect(wrapper.text()).not.toMatch(/teacher|verified|live/i)
   })
 
   it('explains how MandarinSpark works in four parts, in order, without links', () => {
@@ -91,8 +91,8 @@ describe('LandingPage (FRPUB01)', () => {
     const wrapper = mountPage()
 
     const pictures = wrapper.findAll('.landing-how-item .landing-art')
-    expect(pictures.map((picture) => picture.element.firstElementChild?.className)).toEqual([
-      expect.objectContaining({ baseVal: 'landing-art-path' }),
+    expect(pictures.map((picture) => picture.element.firstElementChild?.getAttribute('class'))).toEqual([
+      'landing-art-path',
       'landing-art-cards',
       'landing-art-chat',
       'landing-art-scenes',

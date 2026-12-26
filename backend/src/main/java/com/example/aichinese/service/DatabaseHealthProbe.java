@@ -16,8 +16,6 @@ import java.util.function.LongSupplier;
 
 import javax.sql.DataSource;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +23,7 @@ import com.example.aichinese.service.ai.AiAvailabilityService;
 import com.example.aichinese.util.ExceptionLogUtils;
 
 import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Database liveness probe with short-TTL result coalescing, bounded connection acquisition time, and deduplicated
@@ -32,10 +31,10 @@ import jakarta.annotation.PreDestroy;
  * an outage. The same probe also reads whether an AI text feature is available (its settings live in the database), so
  * that read shares the cache, the coalescing and the time limit; any failure there only makes AI unavailable.
  */
+@Slf4j
 @Component
 public class DatabaseHealthProbe implements AutoCloseable {
 
-    private static final Logger log = LoggerFactory.getLogger(DatabaseHealthProbe.class);
     private static final int DATABASE_CHECK_TIMEOUT_SECONDS = 2;
     private static final long PROBE_WAIT_TIMEOUT_MILLIS = 3_000L;
     private static final long CACHE_TTL_NANOS = Duration.ofSeconds(3).toNanos();

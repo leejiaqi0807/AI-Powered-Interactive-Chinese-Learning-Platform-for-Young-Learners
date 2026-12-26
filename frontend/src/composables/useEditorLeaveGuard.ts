@@ -112,8 +112,8 @@ export function useEditorLeaveGuard(
     onConfirm: leaveWithoutSaving,
   }))
 
-  /** Where the question in the dialog leads. */
-  const leavingTo = computed(() => prompt.value?.target ?? null)
+  /** The question is asked because the service went away, not because the user left. */
+  const outage = computed(() => prompt.value?.outage === true)
 
-  return { leaveDialog, leavingTo, leaveTo, trackSave, askToLeave }
+  return { leaveDialog, outage, leaveTo, trackSave, askToLeave }
 }

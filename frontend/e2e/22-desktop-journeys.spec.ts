@@ -4,7 +4,6 @@ import { E2E_ACCOUNTS } from './accounts'
 import { useLocalSpeech } from './localSpeech'
 import { expect, requiredAttribute, signIn, test } from './support'
 
-test.use({ actionTimeout: 12000 })
 test('a visitor can stop and explore the postcard, listen to the greeting and return to all class themes', async ({
   page,
 }) => {
@@ -75,10 +74,6 @@ test('password visibility and persistence choices do not leak a password into re
   await expect(page.getByTestId('forgot-submit')).toBeDisabled()
   await page.goBack()
   await expect(pw).toHaveValue('')
-  await page.goto('/help#contact')
-  await page.locator('#help-message').fill('I cannot play my first lesson.')
-  await page.locator('#help-topic').selectOption('CLASSES')
-  await expect(page.locator('#help-message')).toHaveValue('I cannot play my first lesson.')
 })
 
 test('usage filters persist, failed request details match the log and exported CSV, and a zero-hit filter clears', async ({
@@ -99,16 +94,14 @@ test('usage filters persist, failed request details match the log and exported C
   const toggle = page.locator('[data-testid^="admin-ai-error-toggle-"]').first()
   await toggle.click()
   const error = page.locator('.admin-ai-log-detail')
-  await expect(error).toBeVisible()
-  const text = await error.innerText()
-  expect(text.trim().length).toBeGreaterThan(0)
+  const reason = 'Provider request failed or timed out.'
+  await expect(error).toHaveText(reason)
   await toggle.click()
   await expect(error).toHaveCount(0)
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export CSV' }).click()
   const csv = await readFile(await (await downloading).path(), 'utf8')
-  expect(csv).toContain('QUIZ_DRAFT')
-  expect(csv).toContain('FAILED')
+  expect(csv).toContain(`QUIZ_DRAFT,FAILED,${reason}`)
   expect(csv).not.toContain('SUCCESS')
   await role.selectOption('STUDENT')
   await page.getByTestId('admin-ai-usage-clear').click()

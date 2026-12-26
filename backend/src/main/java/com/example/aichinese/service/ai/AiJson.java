@@ -33,7 +33,7 @@ public final class AiJson {
             .build()).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {
     };
-    private static final int MAX_OPTION_ITEMS = 8;
+    private static final int MAX_STRING_ITEMS = 8;
 
     private AiJson() {
     }
@@ -44,9 +44,6 @@ public final class AiJson {
 
     /** The reply's JSON object; empty when the reply is not valid JSON (or an empty object). */
     public static Map<String, Object> parse(String text) {
-        if (text == null || text.isBlank()) {
-            return Map.of();
-        }
         try {
             Map<String, Object> value = MAPPER.readValue(text, MAP_TYPE);
             return value == null ? Map.of() : value;
@@ -114,7 +111,7 @@ public final class AiJson {
 
     /** The objects of a list field mapped with {@code mapper}, at most {@code maxItems}; null results are dropped. */
     public static <T> List<T> objects(Map<?, ?> map, String key, int maxItems, Function<Map<?, ?>, T> mapper) {
-        if (maxItems <= 0 || !(get(map, key) instanceof List<?> list)) {
+        if (!(get(map, key) instanceof List<?> list)) {
             return List.of();
         }
         return list.stream()
@@ -126,7 +123,7 @@ public final class AiJson {
                 .toList();
     }
 
-    /** The non-blank short strings of a list field (answer options, tips), at most eight. */
+    /** The non-blank short strings of a list field (answer options, facts to remember, a plan's outcomes), at most eight. */
     public static List<String> strings(Map<?, ?> map, String key) {
         if (!(get(map, key) instanceof List<?> list)) {
             return List.of();
@@ -134,7 +131,7 @@ public final class AiJson {
         return list.stream()
                 .map(item -> item instanceof String value ? AiInputSanitizer.sanitizeShort(value) : null)
                 .filter(Objects::nonNull)
-                .limit(MAX_OPTION_ITEMS)
+                .limit(MAX_STRING_ITEMS)
                 .toList();
     }
 }

@@ -2,7 +2,6 @@ package com.example.aichinese.service.classes;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
-import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +23,6 @@ import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.LessonKeyPhrase;
-import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.UploadedFile;
@@ -107,9 +105,7 @@ public class LessonEditorService {
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId, expectedUpdatedAt);
         Lesson lesson = locked.lesson();
         requireLessonEditable(lesson);
-        Lesson version = lesson.getContentStatus() == ContentStatus.PUBLISHED
-                ? content.revisionOf(lesson).orElse(lesson) : lesson;
-        return new EditTarget(lesson, locked.coursePackage(), version);
+        return new EditTarget(lesson, locked.coursePackage(), content.revisionOf(lesson).orElse(lesson));
     }
 
     /** Called after validation, while the enclosing class is still locked. */
@@ -243,10 +239,8 @@ public class LessonEditorService {
     @Transactional(readOnly = true)
     public StoredFileDownload streamVideo(Long lessonId, Long videoId) {
         Lesson lesson = access.requireLesson(lessonId);
-        return content.video(content.revisionOf(lesson).orElse(lesson).getId())
-                .filter(video -> video.getId().equals(videoId) && video.getUploadedFile() != null)
-                .map(video -> fileStorageService.loadRecordedVideo(video.getUploadedFile()))
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Recorded video was not found."));
+        Lesson shown = content.revisionOf(lesson).orElse(lesson);
+        return fileStorageService.loadRecordedVideo(content.requireRecording(shown.getId(), videoId));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -298,10 +292,7 @@ public class LessonEditorService {
             return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        LessonActivity toUpdate = editable.needsWorkingCopy()
-                ? activityEditor.requireActivity(target.version(), pathType, activityId)
-                : existing;
-        activityEditor.update(toUpdate, validated);
+        activityEditor.update(activityEditor.requireActivity(target.version(), pathType, activityId), validated);
         return saved(target);
     }
 
@@ -328,12 +319,11 @@ public class LessonEditorService {
     public AdminClassResponses.LessonEditor updateQuiz(
             Long lessonId, Instant expectedUpdatedAt, Long quizId, ClassRequests.QuizSettings request) {
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
-        Quiz existing = quizEditor.requireQuiz(editable.version(), quizId);
-        if (existing.isHintsAllowed() == request.hintsAllowed()) {
+        if (quizEditor.requireQuiz(editable.version(), quizId).isHintsAllowed() == request.hintsAllowed()) {
             return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        writableQuiz(target, existing).setHintsAllowed(request.hintsAllowed());
+        quizEditor.requireQuiz(target.version(), quizId).setHintsAllowed(request.hintsAllowed());
         return saved(target);
     }
 
@@ -346,10 +336,10 @@ public class LessonEditorService {
             SecurityUserDetails currentUser, UUID operationId, Long lessonId, Instant expectedUpdatedAt, Long quizId, QuizQuestionRequest request) {
         return createPart(currentUser, operationId, List.of("lesson.question.add", lessonId, quizId, request), () -> {
             EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
-            Quiz existing = quizEditor.requireCanAddQuestion(editable.version(), quizId);
+            quizEditor.requireCanAddQuestion(editable.version(), quizId);
             LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
             EditTarget target = prepareWrite(editable);
-            quizEditor.addQuestion(writableQuiz(target, existing), request, validated);
+            quizEditor.addQuestion(quizEditor.requireQuiz(target.version(), quizId), request, validated);
             return saved(target);
         });
     }
@@ -358,15 +348,6 @@ public class LessonEditorService {
             SecurityUserDetails currentUser, UUID operationId, List<?> intent, Supplier<AdminClassResponses.LessonEditor> write) {
         return receipts.runWithReference(operationId, currentUser.getUserId(), intent, Long.class, write,
                 AdminClassResponses.LessonEditor::lessonId, this::editor);
-    }
-
-    private Quiz writableQuiz(EditTarget target, Quiz quiz) {
-        return target.version().equals(quiz.getLesson()) ? quiz : quizEditor.requireQuiz(target.version(), quiz.getId());
-    }
-
-    private QuizQuestion writableQuestion(EditTarget target, QuizQuestion question) {
-        return target.version().equals(question.getQuiz().getLesson())
-                ? question : quizEditor.mapQuestion(target.version(), question);
     }
 
     /** Saves the question; an edit checks an AI draft question too. */
@@ -380,7 +361,7 @@ public class LessonEditorService {
             return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        quizEditor.updateQuestion(writableQuestion(target, existing), validated);
+        quizEditor.updateQuestion(quizEditor.mapQuestion(target.version(), existing), validated);
         return saved(target);
     }
 
@@ -393,7 +374,7 @@ public class LessonEditorService {
             return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        writableQuestion(target, existing).setAiDraft(false);
+        quizEditor.mapQuestion(target.version(), existing).setAiDraft(false);
         return saved(target);
     }
 
@@ -402,7 +383,7 @@ public class LessonEditorService {
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         EditTarget target = prepareWrite(editable);
-        quizEditor.deleteQuestion(writableQuestion(target, existing));
+        quizEditor.deleteQuestion(quizEditor.mapQuestion(target.version(), existing));
         return saved(target);
     }
 
@@ -532,22 +513,22 @@ public class LessonEditorService {
     }
 
     /**
-     * Marks the working copy as changed and answers with the editor. A working copy left with nothing to publish (only a
-     * move to another unit, which applies at once, or an edit undone) is dropped, unless question corrections wait in it.
+     * Marks the working copy as changed and answers with the editor. A working copy left with nothing to publish (its
+     * edits were undone) is dropped, unless question corrections wait in it.
      */
     private AdminClassResponses.LessonEditor saved(EditTarget target) {
-        Lesson working = target.version();
-        boolean isRevision = working.getRevisionOf() != null;
-        boolean changed = isRevision && revisionDiff.hasChanges(working);
-        if (isRevision && !changed && !revisionDiff.correctionsWaiting(working)) {
-            revisions.deleteLessonTree(working);
-            access.recordLessonChange(target.coursePackage(), target.lesson());
-            return assembler.view(target.coursePackage(), target.lesson(), target.lesson(), false);
-        }
-        if (isRevision) {
-            working.touch();
+        Lesson shown = target.version();
+        boolean changed = false;
+        if (shown.getRevisionOf() != null) {
+            changed = revisionDiff.hasChanges(shown);
+            if (changed || revisionDiff.correctionsWaiting(shown)) {
+                shown.touch();
+            } else {
+                revisions.deleteLessonTree(shown);
+                shown = target.lesson();
+            }
         }
         access.recordLessonChange(target.coursePackage(), target.lesson());
-        return assembler.view(target.coursePackage(), target.lesson(), working, changed);
+        return assembler.view(target.coursePackage(), target.lesson(), shown, changed);
     }
 }

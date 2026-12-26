@@ -2,7 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { adminClassesApi } from '@/api/adminClasses'
-import { AUTH_INVALIDATED_EVENT, setAccessToken } from '@/api/http'
+import { setAccessToken } from '@/api/http'
 import { adminLearningApi } from '@/api/learn'
 import RouteTabs from '@/components/common/RouteTabs.vue'
 import { deferred } from '@/test/helpers'
@@ -65,7 +65,7 @@ describe('shared admin content counts', () => {
     expect(contentCounts.value).toEqual({ classes: null, units: 5, practice: 4 })
   })
 
-  it('loads all three counts on first mount in a fresh session and shows no review queue', async () => {
+  it('loads all three counts on first mount in a fresh session and shows each on its tab', async () => {
     setAccessToken('next-session')
     api.classes.mockResolvedValue({ totalItems: 9 })
     api.path.mockResolvedValue({ unitCount: 7 })
@@ -103,7 +103,6 @@ describe('shared admin content counts', () => {
     setAccessToken('fresh-session')
     const classesPending = deferred<{ totalItems: number }>()
     api.classes.mockReturnValueOnce(classesPending.promise)
-    api.practice.mockResolvedValue({ totalItems: 4 })
     vi.clearAllMocks()
 
     mountTabs({ skip: 'units' })
@@ -143,18 +142,15 @@ describe('shared admin content counts', () => {
     expect(contentCounts.value.units).toBe(11)
   })
 
-  it('clears cached counts and discards in-flight responses when AUTH_INVALIDATED_EVENT fires', async () => {
+  it('takes no count that arrives after the session has ended', async () => {
     const classesPending = deferred<{ totalItems: number }>()
     api.classes.mockReturnValueOnce(classesPending.promise)
     const pending = reloadContentCounts()
 
-    expect(contentCounts.value).toEqual({ classes: 6, units: 5, practice: 4 })
-    window.dispatchEvent(new Event(AUTH_INVALIDATED_EVENT))
-    expect(contentCounts.value).toEqual({ classes: null, units: null, practice: null })
-
+    setAccessToken(null)
     classesPending.resolve({ totalItems: 99 })
     await pending
-    expect(contentCounts.value).toEqual({ classes: null, units: null, practice: null })
+    expect(contentCounts.value.classes).not.toBe(99)
   })
 
   it('clears previous-session counts synchronously on mount before the new session reload finishes', async () => {

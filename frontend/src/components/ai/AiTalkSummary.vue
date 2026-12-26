@@ -3,7 +3,9 @@
     <header class="ai-summary-head">
       <div class="ai-summary-heading">
         <p class="page-eyebrow">{{ t('aiHelper.summaryEyebrow', { scenario: scenarioLabel, minutes }) }}</p>
-        <h2 :id="`${baseId}-title`" class="ai-summary-title">{{ t('aiHelper.summaryTitle') }}</h2>
+        <h2 :id="`${baseId}-title`" ref="heading" class="ai-summary-title" tabindex="-1">
+          {{ t('aiHelper.summaryTitle') }}
+        </h2>
       </div>
       <button class="btn btn-primary" type="button" @click="emit('talkAgain')">{{ t('aiHelper.talkAgain') }}</button>
     </header>
@@ -14,8 +16,8 @@
           <span class="ai-summary-face"><XiaomeiAvatar state="idle" /></span>
           <div v-if="summary?.goodbye" class="ai-summary-goodbye">
             <p class="ai-summary-goodbye-line" lang="zh-CN">{{ summary.goodbye.chinese }}</p>
-            <p v-if="summary.goodbye.pinyin" class="ai-line-pinyin" lang="zh-Latn">{{ summary.goodbye.pinyin }}</p>
-            <p v-if="summary.goodbye.translation" class="ai-line-pinyin">{{ summary.goodbye.translation }}</p>
+            <p class="type-caption" lang="zh-Latn">{{ summary.goodbye.pinyin }}</p>
+            <p class="type-caption">{{ summary.goodbye.translation }}</p>
           </div>
           <p v-else-if="loading" class="ai-thinking" role="status">
             <span class="spinner is-sm" aria-hidden="true" />{{ t('aiHelper.summaryLoading') }}
@@ -26,7 +28,7 @@
         <div v-if="error" class="callout is-danger" role="alert">
           <IconGlyph name="alert" :size="18" />
           <span>{{ error }}</span>
-          <button class="btn btn-secondary btn-sm" type="button" :disabled="loading" @click="emit('retry')">
+          <button class="btn btn-secondary btn-sm" type="button" @click="emit('retry')">
             {{ t('common.retry') }}
           </button>
         </div>
@@ -42,8 +44,8 @@
           <ul class="ai-expressions">
             <li v-for="(line, index) in summary.newExpressions" :key="`${index}-${line.chinese}`">
               <p class="ai-expression-zh" lang="zh-CN">{{ line.chinese }}</p>
-              <p v-if="line.pinyin" class="ai-line-pinyin" lang="zh-Latn">{{ line.pinyin }}</p>
-              <p v-if="line.translation" class="ai-line-pinyin">{{ line.translation }}</p>
+              <p class="type-caption" lang="zh-Latn">{{ line.pinyin }}</p>
+              <p class="type-caption">{{ line.translation }}</p>
               <button
                 v-if="canListen"
                 class="btn btn-ghost btn-sm ai-expression-listen"
@@ -83,14 +85,14 @@
           <ul class="ai-words">
             <li v-for="(word, index) in summary.wordsUsed" :key="`${index}-${word.chinese}`">
               <span class="ai-word-zh" lang="zh-CN">{{ word.chinese }}</span>
-              <small v-if="word.translation">{{ word.translation }}</small>
+              <small>{{ word.translation }}</small>
             </li>
           </ul>
         </section>
         <!-- What she keeps for the next chats: shown once known, kept on screen after the last note is forgotten, and
           said to be nothing when the chat could only be ended for it. -->
         <section
-          v-if="memory && (memory.length || forgotOne || (error && !loading))"
+          v-if="memory && (memory.length || forgotOne || error)"
           class="ai-summary-section"
           :aria-labelledby="`${baseId}-memory`"
           data-testid="ai-summary-memory"
@@ -134,13 +136,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, useId } from 'vue'
+import { computed, onMounted, ref, useId, useTemplateRef } from 'vue'
 
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMandarinReadAloud } from '@/composables/useMandarinSpeech'
 import { aiTalkBundle } from '@/plugins/aiTalkMessages'
 import type { XiaomeiMemoryNote, XiaomeiSummary } from '@/types/ai'
+import { useStepHeading } from '@/utils/focus'
 
 import AiMemoryNotes from './AiMemoryNotes.vue'
 import AiNotice from './AiNotice.vue'
@@ -182,6 +185,7 @@ const rootEl = ref<HTMLElement | null>(null)
 const forgotOne = ref(false)
 
 onMounted(() => revealResult(rootEl.value))
+useStepHeading(useTemplateRef('heading'))
 
 function forget(note: XiaomeiMemoryNote): void {
   forgotOne.value = true

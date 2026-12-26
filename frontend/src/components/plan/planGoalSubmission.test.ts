@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { planApi } from '@/api/plan'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { learningPlan } from '@/test/planFixtures'
 import type { BuildPlanPayload } from '@/types/plan'
 
@@ -11,14 +11,9 @@ vi.mock('@/api/plan', () => ({ planApi: { build } }))
 import { draftFromPlan } from './goalDraft'
 import { planBuildSubmission } from './planGoalSubmission'
 
-const refused = (message: string) => ({ response: { status: 409, data: { message } } })
 const levelCheck: BuildPlanPayload['levelCheck'] = { selfLevel: 'NEW_TO_MANDARIN', skipped: true, answers: [] }
 
 describe('planBuildSubmission', () => {
-  beforeEach(() => {
-    build.mockReset()
-  })
-
   it('keeps the submitted choice order when an editor reorders equivalent goals in place', async () => {
     const submit = planBuildSubmission()
     const draft = draftFromPlan(learningPlan())
@@ -46,7 +41,9 @@ describe('planBuildSubmission', () => {
     const changed = { ...goal, reasonText: 'A different goal', reason: 'OTHER' as const }
     const earlier = submit(goal, 'en', levelCheck)
     await expect(submit(changed, 'en', levelCheck)).rejects.toThrow('Lost response')
-    first.reject(refused('Your learning plan changed while this request was running. Reload it and try again.'))
+    first.reject(
+      apiStatusError(409, 'Your learning plan changed while this request was running. Reload it and try again.'),
+    )
     await expect(earlier).rejects.toBeDefined()
     await submit(changed, 'ms', levelCheck)
     expect(build.mock.calls[1]![0].operationId).not.toBe(build.mock.calls[0]![0].operationId)
@@ -57,7 +54,7 @@ describe('planBuildSubmission', () => {
     ['Your learning plan changed while this request was running. Reload it and try again.', false],
     ['This plan update is in progress. Please try again shortly.', true],
   ])('retries after "%s" with the same operation: %s', async (message, sameOperation) => {
-    build.mockRejectedValueOnce(refused(message)).mockResolvedValueOnce(learningPlan({ id: 3 }))
+    build.mockRejectedValueOnce(apiStatusError(409, message)).mockResolvedValueOnce(learningPlan({ id: 3 }))
     const submit = planBuildSubmission()
     const goal = draftFromPlan(learningPlan())
     await expect(submit(goal, 'en', levelCheck)).rejects.toBeDefined()

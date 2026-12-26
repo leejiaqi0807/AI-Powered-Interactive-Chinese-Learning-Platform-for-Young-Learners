@@ -32,8 +32,6 @@ const NEW_LEVEL = {
 
 describe('PlanResult', () => {
   beforeEach(() => {
-    xp.dailyGoal.mockReset()
-    xp.setDailyGoal.mockReset()
     xp.dailyGoal.mockResolvedValue({ dailyGoalXp: 20 })
   })
 
@@ -73,7 +71,9 @@ describe('PlanResult', () => {
     expect(week.get('.plan-result-week-meta').text()).toBe('Learn lessons, plus your class from week 1')
 
     // A class the plan only suggests is not the learner's.
-    const steps = learningPlan().steps.map((step) => ({ ...step, joined: false }))
+    const steps = learningPlan().steps.map((step) =>
+      step.kind === 'CLASS' ? { ...step, status: 'OPTIONAL' as const, joined: false } : step,
+    )
     const suggested = mountResult({ ...learningPlan(), steps })
     expect(suggested.get('.plan-result-week-rows .plan-result-week-meta').text()).toBe('Learn lessons')
   })
@@ -133,22 +133,26 @@ describe('PlanResult', () => {
     expect(wrapper.find('.plan-result-ai').exists()).toBe(false)
   })
 
-  it('shows the ambitious-goal milestone reason when weeks fit the deadline, keeps AI report when milestone text is null, and caps known skills at three', () => {
-    const plan = learningPlan()
-    const wrapper = mountResult({
-      ...plan,
-      aiAssisted: true,
-      weeks: { current: 1, total: 10, content: 8 },
-      milestone: { date: '2026-07-18', text: null, stepPositions: [1] },
-      level: {
-        ...plan.level,
-        knownSkills: ['VOCABULARY', 'LISTENING', 'CHARACTERS', 'SENTENCES'],
-      },
-    })
+  it('calls the timeline ambitious when the weeks fit before the date, and keeps the report without a milestone text', () => {
+    const wrapper = mountResult(
+      learningPlan({
+        weeks: { current: 1, total: 10, content: 8 },
+        milestone: { date: '2026-07-18', text: null, stepPositions: [1] },
+      }),
+    )
 
     expect(wrapper.get('[data-testid="plan-result-milestone"]').text()).toContain('ambitious')
     expect(wrapper.get('.plan-result-ai').text()).toContain('AI-assisted plan. AI can make mistakes. Is this right?')
     expect(wrapper.find('[data-testid="plan-report"]').exists()).toBe(true)
+  })
+
+  it('lists three topics with correct answers at most', () => {
+    const plan = learningPlan()
+    const wrapper = mountResult({
+      ...plan,
+      level: { ...plan.level, knownSkills: ['VOCABULARY', 'LISTENING', 'CHARACTERS', 'SENTENCES'] },
+    })
+
     expect(wrapper.findAll('[data-testid="plan-result-known"] li')).toHaveLength(3)
   })
 

@@ -10,6 +10,7 @@
 import { computed } from 'vue'
 
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { learnSharedMessages } from '@/plugins/learnSharedMessages'
 import { practiceAnswerMessages } from '@/plugins/practiceAnswerMessages'
 import type { AnswerCheck } from '@/types/learn'
 import { hasHan } from '@/utils/cjkText'
@@ -31,7 +32,7 @@ const props = defineProps<{
   comesBack?: boolean
 }>()
 
-const { t } = useLocalMessages({ answer: practiceAnswerMessages })
+const { t } = useLocalMessages({ answer: practiceAnswerMessages, learn: learnSharedMessages })
 
 const title = computed(() => {
   const confidence = props.check.effectiveConfidence
@@ -48,7 +49,7 @@ const note = computed(() => {
   if (props.check.correct) {
     if (props.comesBack) parts.push(t('answer.comesBack'))
   } else if (props.audioFailed) {
-    parts.push(t('answer.audioNotCounted'))
+    parts.push(t('learn.audioNotCounted'))
   } else {
     parts.push(props.check.effectiveConfidence === 'SURE' ? t('answer.topOfRevisionList') : t('answer.onRevisionList'))
   }

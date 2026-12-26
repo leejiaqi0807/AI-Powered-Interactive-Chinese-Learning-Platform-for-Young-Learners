@@ -7,9 +7,10 @@ import type { PracticeResult, PracticeType } from '@/types/learn'
 import type { RunTally } from './practiceTypes'
 import SetDoneCard from './SetDoneCard.vue'
 
-function mountCard(result: PracticeResult, tally: RunTally | null, xpReward = 15) {
+/** The card after a run of a set that is worth 15 XP. */
+function mountCard(result: PracticeResult, tally: RunTally | null) {
   return mount(SetDoneCard, {
-    props: { result, set: flashcardSet({ xpReward }), recap: '', tally, available: true },
+    props: { result, set: flashcardSet({ xpReward: 15 }), tally, available: true },
     global: { stubs: { RouterLink: RouterLinkStub } },
   })
 }
@@ -133,7 +134,7 @@ describe('SetDoneCard (a finished set)', () => {
       allCorrect: false,
       xp: xpResult({ xpEarned: 10 }),
     })
-    expect(lines(mountCard(withMistake, null, 10))).toEqual([
+    expect(lines(mountCard(withMistake, null))).toEqual([
       '6 of 6 cards',
       'Set reviewed',
       '5 got it · 1 added to Revision',
@@ -141,6 +142,6 @@ describe('SetDoneCard (a finished set)', () => {
     ])
 
     const allKnown = practiceResult({ correctCount: 6, itemCount: 6, allCorrect: true, xp: xpResult({ xpEarned: 10 }) })
-    expect(lines(mountCard(allKnown, null, 10))).toEqual(['6 of 6 cards', 'Set reviewed', '6 got it', '+10 XP'])
+    expect(lines(mountCard(allKnown, null))).toEqual(['6 of 6 cards', 'Set reviewed', '6 got it', '+10 XP'])
   })
 })

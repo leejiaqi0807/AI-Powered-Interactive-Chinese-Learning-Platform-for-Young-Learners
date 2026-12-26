@@ -16,7 +16,7 @@ import org.springframework.lang.NonNull;
 import com.example.aichinese.dto.admin.AdminDashboardResponse;
 import com.example.aichinese.dto.classes.ClassResponses;
 import com.example.aichinese.entity.CoursePackage;
-import com.example.aichinese.repository.projection.StatusCountProjection;
+import com.example.aichinese.entity.enums.ContentStatus;
 
 import jakarta.persistence.LockModeType;
 
@@ -27,9 +27,7 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
              join Lesson lesson on lesson.module = unit
             """;
     String PUBLISHED_ONLY = """
-             where p.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
-               and lesson.contentStatus = com.example.aichinese.entity.enums.ContentStatus.PUBLISHED
-               and lesson.revisionOf is null
+             where p.contentStatus = PUBLISHED and lesson.contentStatus = PUBLISHED and lesson.revisionOf is null
             """;
     String CATALOGUE_BASE = " from CoursePackage p " + JOIN_LESSONS + PUBLISHED_ONLY;
     String WITH_TOPICS = " from CoursePackage p left join p.category topic " + JOIN_LESSONS;
@@ -67,8 +65,7 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
      * takes this lock first, so two admins' writes on one class run one after the other.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select p from CoursePackage p where p.id = :id")
-    Optional<CoursePackage> findLockedById(@Param("id") Long id);
+    Optional<CoursePackage> findLockedById(Long id);
 
     /** Joining and leaving may overlap for different learners, but must see a pending archive before deciding. */
     @Lock(LockModeType.PESSIMISTIC_READ)
@@ -96,6 +93,11 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
             """)
     Optional<CoursePackage> lockForAttempt(@Param("attemptId") Long attemptId, @Param("studentId") Long studentId);
 
+    interface StatusCount {
+        ContentStatus getStatus();
+        long getCount();
+    }
+
     /** Group each table before combining their counts. Working copies are not separate lessons. */
     @Query("""
             select p.contentStatus as status, count(p) as count from CoursePackage p group by p.contentStatus
@@ -103,7 +105,7 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
             select l.contentStatus as status, count(l) as count from Lesson l
             where l.revisionOf is null group by l.contentStatus
             """)
-    List<StatusCountProjection> classAndLessonCounts();
+    List<StatusCount> classAndLessonCounts();
 
     /** Published classes with a published lesson. When a learner is supplied, omit classes they already joined. */
     @Query(value = CLASS_CARDS + EXCLUDE_ENROLLED + GROUP_BY_CLASS + " order by p.createdAt desc, p.id desc",
@@ -148,14 +150,13 @@ public interface CoursePackageRepository extends JpaRepository<CoursePackage, Lo
     boolean existsInCatalogue(@Param("classId") Long classId);
 
     /** Page the class ids first so the dashboard only aggregates lessons of the two drafts it shows. */
-    @Query("select p.id from CoursePackage p where p.contentStatus = com.example.aichinese.entity.enums.ContentStatus.DRAFT"
-            + " order by p.createdAt desc, p.id desc")
+    @Query("select p.id from CoursePackage p where p.contentStatus = DRAFT order by p.createdAt desc, p.id desc")
     Page<Long> findNewestDraftIds(Pageable pageable);
 
     @Query("""
             select new com.example.aichinese.dto.admin.AdminDashboardResponse$ClassDraft(
                 p.id, p.title,
-                cast(count(lesson.id) filter (where lesson.contentStatus <> com.example.aichinese.entity.enums.ContentStatus.ARCHIVED) as integer),
+                cast(count(lesson.id) filter (where lesson.contentStatus <> ARCHIVED) as integer),
                 greatest(p.updatedAt, coalesce(max(lesson.updatedAt), p.updatedAt)))
             from CoursePackage p
             left join LearningModule unit on unit.coursePackage = p

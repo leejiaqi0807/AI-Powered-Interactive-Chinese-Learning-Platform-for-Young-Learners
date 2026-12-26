@@ -2,6 +2,7 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,7 +51,7 @@ class RewardBadgeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.totalPoints").value(0))
                 .andExpect(jsonPath("$.data.currentStreak").value(0))
                 .andExpect(jsonPath("$.data.platformDay").isString())
-                .andExpect(jsonPath("$.data.nextDayInMillis").value(org.hamcrest.Matchers.greaterThan(0)));
+                .andExpect(jsonPath("$.data.nextDayInMillis").value(greaterThan(0)));
         assertThat(earnedBadges(studentToken)).containsExactly(RewardBadge.QUIZ_STAR.name());
         assertThat(dailyStreakRepository.findByStudentId(studentProfile(email).getId())).isEmpty();
         assertThat(badgeRepository.count()).isEqualTo(catalogueSize);
@@ -72,9 +73,7 @@ class RewardBadgeIntegrationTests extends ApiIntegrationTest {
 
     /** The keys of the badges the student's Progress page shows as earned. */
     private List<String> earnedBadges(String studentToken) throws Exception {
-        JsonNode progress = api.data(mockMvc.perform(api.authGet("/api/v1/students/progress/overview", studentToken))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode progress = api.read("/api/v1/students/progress/overview", studentToken);
         return progress.path("badges").valueStream()
                 .filter(badge -> badge.path("earned").asBoolean())
                 .map(badge -> badge.path("key").asText())

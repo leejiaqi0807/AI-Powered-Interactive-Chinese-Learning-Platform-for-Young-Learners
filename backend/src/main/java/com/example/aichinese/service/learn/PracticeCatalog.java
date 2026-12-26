@@ -1,7 +1,6 @@
 package com.example.aichinese.service.learn;
 
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_STROKES_PER_CHARACTER;
-import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TOTAL_STROKES;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TRACING_CHARACTERS;
 import static com.example.aichinese.util.TextUtils.collapseWhitespaceToNull;
 import static com.example.aichinese.util.TextUtils.normalizeAnswerText;
@@ -16,7 +15,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.springframework.stereotype.Component;
@@ -82,10 +84,13 @@ public class PracticeCatalog {
         }
     }
 
-    /** Build shuffled options and answer keys only when the caller actually grades or hints this item. */
+    /**
+     * An item with the question it asks: in the set itself, or for a flashcard in Revision. The shuffled options and the
+     * answer key are built only when the caller needs them. Characters to trace ask no question.
+     */
     public record Item(String key, PracticeItemDto data, Supplier<GradableItem> question) {
         public GradableItem gradable() {
-            return question == null ? null : question.get(); // Flashcards and tracing are self-assessed.
+            return question == null ? null : question.get();
         }
     }
 
@@ -111,9 +116,8 @@ public class PracticeCatalog {
      * How Revision presents a flashcard once the learner marked it "Still learning": what the word means,
      * among up to 3 other meanings of its set (in a stable mixed order), with its Chinese read aloud.
      */
-    public static GradableItem flashcardQuestion(SetContent content, Item card) {
-        return meaningQuestion(card.data(), flashcardDistractors(card.data(), content.items().stream().map(Item::data).toList()),
-                card.key().hashCode(), card.data().hanzi());
+    static GradableItem flashcardQuestion(String key, PracticeItemDto card, List<PracticeItemDto> cards) {
+        return meaningQuestion(card, flashcardDistractors(card, cards), key.hashCode(), card.hanzi());
     }
 
     // Revision shows only the word and its pinyin. An example on the back cannot disambiguate two senses
@@ -231,7 +235,7 @@ public class PracticeCatalog {
     }
 
     private static String textOf(JsonNode node, String field) {
-        return node.hasNonNull(field) ? trimToNull(node.get(field).asText()) : null;
+        return trimToNull(node.path(field).asText(null));
     }
 
     /**
@@ -248,8 +252,7 @@ public class PracticeCatalog {
                 answers.add(LearnAnswers.normalize(option.text()));
             }
             int count = item.options().size();
-            Integer correct = item.correctIndex();
-            if (count < 2 || answers.contains("") || correct == null || correct < 0 || correct >= count) {
+            if (count < 2 || answers.contains("") || !ChildRows.hasRightOption(item)) {
                 throw new ResponseStatusException(BAD_REQUEST,
                         "Every question needs at least 2 answers with the right one ticked.");
             }
@@ -272,15 +275,10 @@ public class PracticeCatalog {
     }
 
     private static void validateFlashcards(PracticeSetRequest request) {
-        Set<String> meanings = new HashSet<>();
-        for (PracticeItemDto card : request.items()) {
-            String meaning = LearnAnswers.normalize(card.meaning());
-            if (LearnAnswers.normalize(card.hanzi()).isEmpty() || meaning.isEmpty()) {
-                throw new ResponseStatusException(BAD_REQUEST, "Every card needs Chinese and a meaning.");
-            }
-            meanings.add(meaning);
+        if (!request.items().stream().allMatch(PracticeCatalog::hasChineseAndMeaning)) {
+            throw new ResponseStatusException(BAD_REQUEST, "Every card needs Chinese and a meaning.");
         }
-        if (meanings.size() < 2) {
+        if (differentTexts(request.items(), PracticeItemDto::meaning) < 2) {
             throw new ResponseStatusException(BAD_REQUEST, "Add at least 2 cards with different meanings.");
         }
         if (request.items().stream().anyMatch(card -> flashcardDistractors(card, request.items()).findAny().isEmpty())) {
@@ -290,8 +288,14 @@ public class PracticeCatalog {
     }
 
     private List<Item> readFlashcards(Flashcard entity) {
-        return flashcardItems.findByFlashcardIdOrderBySortOrderAscIdAsc(entity.getId()).stream()
-                .map(card -> new Item(String.valueOf(card.getId()), cardData(card), null))
+        List<FlashcardItem> rows = flashcardItems.findByFlashcardIdOrderBySortOrderAscIdAsc(entity.getId());
+        List<PracticeItemDto> cards = rows.stream().map(PracticeCatalog::cardData).toList();
+        return rows.stream()
+                .map(row -> {
+                    String key = String.valueOf(row.getId());
+                    PracticeItemDto card = cardData(row);
+                    return new Item(key, card, () -> flashcardQuestion(key, card, cards));
+                })
                 .toList();
     }
 
@@ -350,30 +354,37 @@ public class PracticeCatalog {
     // and never recycle a removed position for a different question.
     private static List<String> itemKeys(List<Item> existing, List<PracticeItemDto> items) {
         if (existing == null) {
-            return java.util.stream.IntStream.range(0, items.size()).mapToObj(String::valueOf).toList();
+            return IntStream.range(0, items.size()).mapToObj(String::valueOf).toList();
         }
         return ChildRows.alignPractice(new ArrayList<>(existing), items, Item::data).stream()
                 .map(match -> match == null ? UUID.randomUUID().toString() : match.key()).toList();
     }
 
-    private void writeListening(ListeningExercise entity, PracticeSetRequest request) {
-        List<String> keys = itemKeys(entity.getId() == null ? null : readListening(entity), request.items());
+    /** The items of a listening or typing set as its JSON column, each with its key. */
+    private static String payload(String list, List<Item> existing, List<PracticeItemDto> items,
+            BiConsumer<ObjectNode, PracticeItemDto> writer) {
+        List<String> keys = itemKeys(existing, items);
         ObjectNode root = JsonNodeFactory.instance.objectNode();
-        ArrayNode questions = root.putArray("questions");
-        for (int index = 0; index < request.items().size(); index++) {
-            PracticeItemDto data = request.items().get(index);
-            List<ChoiceOptionDto> options = data.options();
-            ObjectNode question = questions.addObject();
-            question.put("key", keys.get(index));
+        ArrayNode nodes = root.putArray(list);
+        for (int index = 0; index < items.size(); index++) {
+            ObjectNode node = nodes.addObject();
+            node.put("key", keys.get(index));
+            writer.accept(node, items.get(index));
+        }
+        return root.toString();
+    }
+
+    private void writeListening(ListeningExercise entity, PracticeSetRequest request) {
+        List<Item> existing = entity.getId() == null ? null : readListening(entity);
+        entity.setQuestionPayload(payload("questions", existing, request.items(), (question, data) -> {
             question.put("question", data.prompt());
             question.put("audioText", data.audioText());
-            question.set("options", LearnAnswers.optionsNode(options));
-            question.put("answer", options.get(data.correctIndex()).text());
+            question.set("options", LearnAnswers.optionsNode(data.options()));
+            question.put("answer", data.options().get(data.correctIndex()).text());
             if (data.explanation() != null) {
                 question.put("explanation", data.explanation());
             }
-        }
-        entity.setQuestionPayload(root.toString());
+        }));
         save(PracticeType.LISTENING, entity, request);
     }
 
@@ -391,9 +402,6 @@ public class PracticeCatalog {
         if (request.strokeCount() == null || request.strokeCount() <= 0) {
             throw new ResponseStatusException(BAD_REQUEST, "Enter how many strokes the characters have.");
         }
-        if (request.strokeCount() > MAX_TOTAL_STROKES) {
-            throw new ResponseStatusException(BAD_REQUEST, "Total strokes must be between 1 and 600.");
-        }
         if (characters == 1 && request.strokeCount() > MAX_STROKES_PER_CHARACTER) {
             throw new ResponseStatusException(BAD_REQUEST, "Strokes must be between 1 and 60.");
         }
@@ -403,11 +411,11 @@ public class PracticeCatalog {
         }
         List<Integer> perCharacter = request.characterStrokes();
         if (!perCharacter.isEmpty()) {
-            if (perCharacter.stream().anyMatch(strokes -> strokes != null && strokes > MAX_STROKES_PER_CHARACTER)) {
+            if (perCharacter.stream().anyMatch(strokes -> strokes > MAX_STROKES_PER_CHARACTER)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Strokes must be between 1 and 60.");
             }
             if (perCharacter.size() != characters
-                    || perCharacter.stream().anyMatch(strokes -> strokes == null || strokes <= 0)
+                    || perCharacter.stream().anyMatch(strokes -> strokes <= 0)
                     || perCharacter.stream().mapToInt(Integer::intValue).sum() != request.strokeCount()) {
                 throw new ResponseStatusException(BAD_REQUEST,
                         "Give the strokes of each character, adding up to the total.");
@@ -450,6 +458,11 @@ public class PracticeCatalog {
         return !LearnAnswers.normalize(item.hanzi()).isEmpty() && !LearnAnswers.normalize(item.meaning()).isEmpty();
     }
 
+    /** How many different words or meanings the items have, compared as answers are. */
+    private static long differentTexts(List<PracticeItemDto> items, Function<PracticeItemDto, String> text) {
+        return items.stream().map(text).map(LearnAnswers::normalize).distinct().count();
+    }
+
     private List<Item> readDragDrop(DragDropActivity entity) {
         return dragDropItems.findInDisplayOrder(entity.getId()).stream()
                 .map(sentence -> new Item(String.valueOf(sentence.getId()), sentenceData(sentence), () -> sentenceQuestion(sentence)))
@@ -489,21 +502,13 @@ public class PracticeCatalog {
         if (pairs.size() < 2) {
             throw new ResponseStatusException(BAD_REQUEST, "Add at least 2 pairs.");
         }
-        Set<String> words = new HashSet<>();
-        Set<String> meanings = new HashSet<>();
-        for (PracticeItemDto pair : pairs) {
-            String word = LearnAnswers.normalize(pair.hanzi());
-            String meaning = LearnAnswers.normalize(pair.meaning());
-            if (word.isEmpty() || meaning.isEmpty()) {
-                throw new ResponseStatusException(BAD_REQUEST, "Every pair needs Chinese and a meaning.");
-            }
-            words.add(word);
-            meanings.add(meaning);
+        if (!pairs.stream().allMatch(PracticeCatalog::hasChineseAndMeaning)) {
+            throw new ResponseStatusException(BAD_REQUEST, "Every pair needs Chinese and a meaning.");
         }
-        if (words.size() != pairs.size()) {
+        if (differentTexts(pairs, PracticeItemDto::hanzi) != pairs.size()) {
             throw new ResponseStatusException(BAD_REQUEST, "Each pair needs different Chinese.");
         }
-        if (meanings.size() != pairs.size()) {
+        if (differentTexts(pairs, PracticeItemDto::meaning) != pairs.size()) {
             throw new ResponseStatusException(BAD_REQUEST, "Each pair needs a different meaning.");
         }
     }
@@ -584,19 +589,13 @@ public class PracticeCatalog {
     }
 
     private void writeTyping(TypingExercise entity, PracticeSetRequest request) {
-        List<String> keys = itemKeys(entity.getId() == null ? null : readTyping(entity), request.items());
-        ObjectNode root = JsonNodeFactory.instance.objectNode();
-        ArrayNode words = root.putArray("words");
-        for (int index = 0; index < request.items().size(); index++) {
-            PracticeItemDto data = request.items().get(index);
-            ObjectNode word = words.addObject();
-            word.put("key", keys.get(index));
+        List<Item> existing = entity.getId() == null ? null : readTyping(entity);
+        entity.setWordPayload(payload("words", existing, request.items(), (word, data) -> {
             word.put("meaning", data.meaning());
             word.put("hanzi", data.hanzi());
             word.put("pinyin", data.pinyin());
             word.put("decoys", data.distractors());
-        }
-        entity.setWordPayload(root.toString());
+        }));
         save(PracticeType.TYPING, entity, request);
     }
 

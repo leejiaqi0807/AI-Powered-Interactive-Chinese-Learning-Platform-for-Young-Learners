@@ -40,7 +40,7 @@ public class AuditLog extends BaseEntity {
     @Column(name = "target_label", updatable = false, length = 255)
     private String targetLabel;
 
-    /** The reason an admin gave for the decision, when one was required. */
+    /** The reason an admin gave for the decision; null when none was given. */
     @Column(name = "reason", updatable = false, length = 1000)
     private String reason;
 

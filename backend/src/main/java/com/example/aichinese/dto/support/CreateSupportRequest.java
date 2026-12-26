@@ -27,10 +27,6 @@ public record CreateSupportRequest(
         String message,
         UUID operationId) {
 
-    public CreateSupportRequest(SupportTopic topic, String subject, String message) {
-        this(topic, subject, message, null);
-    }
-
     public CreateSupportRequest {
         subject = TextUtils.collapseWhitespaceToNull(AiInputSanitizer.sanitizeUnbounded(subject));
         message = sanitizeMultiline(message);

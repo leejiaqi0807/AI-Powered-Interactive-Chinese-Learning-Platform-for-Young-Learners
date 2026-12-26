@@ -49,23 +49,17 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
     List<LevelCheckQuestion> findCandidatesAndIssued(
             @Param("answeredIds") Set<Long> answeredIds, @Param("issuedId") Long issuedId);
 
-    String ADMIN_QUESTION_FILTERS = """
-            from LevelCheckQuestion q
+    /** Admin list: Beginner 1 before Beginner 2, easy then medium then hard (not alphabetical), then oldest first. */
+    @Query("""
+            select q from LevelCheckQuestion q
             where (:status is null or q.publishStatus = :status)
               and (:keyword is null or locate(:keyword, lower(q.prompt)) > 0
                    or locate(:keyword, lower(q.hanzi)) > 0
                    or locate(:keyword, lower(q.audioText)) > 0)
-            """;
-
-    /** Admin list: Beginner 1 before Beginner 2, easy then medium then hard (not alphabetical), then oldest first. */
-    @Query(value = "select q " + ADMIN_QUESTION_FILTERS + """
             order by q.mandarinLevel asc,
-                     case when q.difficulty = com.example.aichinese.entity.enums.LevelCheckDifficulty.EASY then 0
-                          when q.difficulty = com.example.aichinese.entity.enums.LevelCheckDifficulty.MEDIUM then 1
-                          else 2 end,
+                     case when q.difficulty = EASY then 0 when q.difficulty = MEDIUM then 1 else 2 end,
                      q.id asc
-            """,
-            countQuery = "select count(q) " + ADMIN_QUESTION_FILTERS)
+            """)
     Page<LevelCheckQuestion> findAdminQuestions(
             @Param("keyword") String keyword, @Param("status") PublishStatus status, Pageable pageable);
 

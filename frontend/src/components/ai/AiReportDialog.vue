@@ -68,48 +68,50 @@ import { useI18n } from 'vue-i18n'
 import { aiHelperApi } from '@/api/ai'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
+import { notifyDataChanged } from '@/composables/dataChanges'
 import { useRequestFailure } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
-import { reportReasonKey } from '@/plugins/aiSafetyMessages'
+import { AI_REPORT_REASON_KEYS } from '@/plugins/aiSafetyMessages'
 import type { AiReportAttachment } from '@/types/ai'
 import type { AiResponseReportReason } from '@/types/api'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
-/**
- * "Report this answer": the learner picks a reason and may add a note; what was reported is attached for the admin.
- * `defaultReason` preselects the reason a screen expects most (it leads the list when the feature's list lacks it).
- */
+/** "Report this answer": the learner picks a reason and may add a note; what was reported is attached for the admin. */
 const props = defineProps<{
   payload: AiReportAttachment
   title: string
   attached: string
   subtitle?: string
-  defaultReason?: AiResponseReportReason
 }>()
 const emit = defineEmits<{ close: []; sent: [] }>()
 
 const { t } = useI18n()
-/** A score has its own reason. The dialog opens anew for each target. */
-const featureReasons: readonly [AiResponseReportReason, ...AiResponseReportReason[]] =
-  props.payload.featureKey === 'PRACTICE_CHECK'
-    ? ['SCORE_SEEMS_WRONG', 'INCORRECT_CONTENT', 'INAPPROPRIATE_CONTENT', 'OTHER']
-    : ['INCORRECT_CONTENT', 'UNCLEAR_EXPLANATION', 'INAPPROPRIATE_CONTENT', 'OTHER']
-const reasons: readonly AiResponseReportReason[] =
-  props.defaultReason && !featureReasons.includes(props.defaultReason)
-    ? [props.defaultReason, ...featureReasons]
-    : featureReasons
+/** The reasons to choose from for each kind of answer. The likeliest comes first: it is chosen already. */
+function reasonsFor(
+  feature: AiReportAttachment['featureKey'],
+): readonly [AiResponseReportReason, ...AiResponseReportReason[]] {
+  switch (feature) {
+    case 'PRACTICE_CHECK':
+      return ['SCORE_SEEMS_WRONG', 'INCORRECT_CONTENT', 'INAPPROPRIATE_CONTENT', 'OTHER']
+    case 'LEARNING_PLAN':
+      return ['DOES_NOT_MATCH_INPUT', 'INCORRECT_CONTENT', 'UNCLEAR_EXPLANATION', 'INAPPROPRIATE_CONTENT', 'OTHER']
+    default:
+      return ['INCORRECT_CONTENT', 'UNCLEAR_EXPLANATION', 'INAPPROPRIATE_CONTENT', 'OTHER']
+  }
+}
 
+/** The dialog opens anew for each target. */
+const reasons = reasonsFor(props.payload.featureKey)
 const baseId = useId()
 const isHint = props.payload.featureKey === 'HINT'
 const testIdPrefix = isHint ? 'hint-report' : 'ai-report'
-const reason = ref<AiResponseReportReason>(props.defaultReason ?? featureReasons[0])
+const reason = ref<AiResponseReportReason>(reasons[0])
 
 function reasonLabel(option: AiResponseReportReason): string {
   if (isHint && option === 'INCORRECT_CONTENT') return t('aiSafety.hintReasonWrong')
   if (isHint && option === 'UNCLEAR_EXPLANATION') return t('aiSafety.hintReasonUnclear')
-  return t(reportReasonKey(option))
+  return t(AI_REPORT_REASON_KEYS[option])
 }
 
 const note = ref('')

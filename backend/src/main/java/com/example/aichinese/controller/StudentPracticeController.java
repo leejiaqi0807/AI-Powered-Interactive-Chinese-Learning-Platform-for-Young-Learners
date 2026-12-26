@@ -19,7 +19,6 @@ import jakarta.validation.Valid;
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.learn.AnswerCheckResponse;
 import com.example.aichinese.dto.learn.HintDto;
-import com.example.aichinese.dto.learn.MatchingCheckDto;
 import com.example.aichinese.dto.learn.PracticeCompleteRequest;
 import com.example.aichinese.dto.learn.PracticeCompleteResponse;
 import com.example.aichinese.dto.learn.PracticeItemAnswerRequest;
@@ -70,21 +69,6 @@ public class StudentPracticeController {
             @Valid @RequestBody PracticeItemAnswerRequest answer) {
         return ApiResponse.success("Answer checked.",
                 practiceService.check(currentUser, LearnParams.practiceType(type), setId, answer, operationId, expectedRevision));
-    }
-
-    @PostMapping("/{setId}/check-pairs")
-    public ApiResponse<MatchingCheckDto.Response> checkPairs(
-            @AuthenticationPrincipal SecurityUserDetails currentUser,
-            @PathVariable String type,
-            @PathVariable Long setId,
-            @RequestParam(required = false) UUID operationId,
-            @RequestParam(required = false) String expectedRevision,
-            @Valid @RequestBody MatchingCheckDto.Request request) {
-        if (LearnParams.practiceType(type) != PracticeType.MATCHING) {
-            throw new ResponseStatusException(NOT_FOUND, "Only matching sets have pairs to check.");
-        }
-        return ApiResponse.success("Pairs checked.",
-                practiceService.checkPairs(currentUser, setId, request, operationId, expectedRevision));
     }
 
     @PostMapping("/{setId}/hint")

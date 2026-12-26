@@ -22,7 +22,6 @@ import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonResponses;
 import com.example.aichinese.dto.classes.QuizSubmissionAnswerRequest;
-import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizAttempt;
@@ -112,7 +111,7 @@ public class ClassQuizService {
                     created.setStudent(student);
                     return attemptRepository.save(created);
                 });
-        return session(found, quiz, attempt, questions);
+        return session(found, attempt, questions);
     }
 
     /**
@@ -131,8 +130,8 @@ public class ClassQuizService {
             return new LessonResponses.AnswerChange(savedAnswer(answer), attempt.getUpdatedAt());
         }
         requireCurrent(attempt, expectedUpdatedAt);
-        List<QuizOption> options = request.optionId() == null || !question.getQuestionType().isOptionBased() ? List.of()
-                : optionRepository.findInDisplayOrder(List.of(question.getId()));
+        List<QuizOption> options = question.getQuestionType().isOptionBased()
+                ? optionRepository.findInDisplayOrder(List.of(question.getId())) : List.of();
         QuizOption selected = QuizScoring.validate(question, options, request);
         if (answer == null) {
             answer = new QuizAttemptAnswer();
@@ -160,7 +159,7 @@ public class ClassQuizService {
     }
 
     private static void requireCurrent(QuizAttempt attempt, Instant expectedUpdatedAt) {
-        if (expectedUpdatedAt != null && !attempt.matchesUpdateTime(expectedUpdatedAt)) {
+        if (!attempt.isUnchangedSince(expectedUpdatedAt)) {
             throw new ResponseStatusException(CONFLICT, ATTEMPT_CHANGED);
         }
     }
@@ -222,8 +221,7 @@ public class ClassQuizService {
             return submittedResult(attempt);
         }
         StudentLesson found = requireLiveQuiz(attempt);
-        Quiz quiz = attempt.getQuiz();
-        return session(found, quiz, attempt, content.questions(quiz.getId()));
+        return session(found, attempt, content.questions(attempt.getQuiz().getId()));
     }
 
     /** A submitted attempt with its review, for the result screen and an earlier attempt's page. */
@@ -333,17 +331,17 @@ public class ClassQuizService {
 
     // Views
 
-    private static LessonResponses.QuizIntro intro(CoursePackage coursePackage, Lesson lesson, Quiz quiz) {
+    private static LessonResponses.QuizIntro intro(StudentLesson found, Quiz quiz) {
         return new LessonResponses.QuizIntro(
                 quiz.getId(),
-                coursePackage.getId(),
-                coursePackage.getTitle(),
-                lesson.getId(),
-                lesson.getTitle());
+                found.coursePackage().getId(),
+                found.coursePackage().getTitle(),
+                found.lesson().getId(),
+                found.lesson().getTitle());
     }
 
-    private LessonResponses.QuizSession session(
-            StudentLesson found, Quiz quiz, QuizAttempt attempt, List<QuizQuestion> questions) {
+    private LessonResponses.QuizSession session(StudentLesson found, QuizAttempt attempt, List<QuizQuestion> questions) {
+        Quiz quiz = attempt.getQuiz();
         Map<Long, List<QuizOption>> options = optionRepository.findForQuestions(questions);
         List<LessonResponses.SavedAnswer> answers = answerRepository
                 .findByQuizAttemptIdOrderByCreatedAtAscIdAsc(attempt.getId()).stream().map(ClassQuizService::savedAnswer).toList();
@@ -355,7 +353,7 @@ public class ClassQuizService {
         return new LessonResponses.QuizSession(
                 attempt.getId(),
                 attempt.getUpdatedAt(),
-                intro(found.coursePackage(), found.lesson(), quiz),
+                intro(found, quiz),
                 questions.stream().map(question -> new LessonResponses.QuizQuestion(
                         question.getId(),
                         question.getQuestionType().name(),
@@ -417,7 +415,7 @@ public class ClassQuizService {
         }
         return new LessonResponses.QuizResult(
                 attempt.getId(),
-                intro(found.coursePackage(), found.lesson(), quiz),
+                intro(found, quiz),
                 attempt.getCompletedAt(),
                 percent,
                 bestPercent,

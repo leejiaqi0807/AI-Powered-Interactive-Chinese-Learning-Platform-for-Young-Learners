@@ -1,10 +1,16 @@
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { onTestFinished } from 'vitest'
 import { defineComponent, type Component, type Plugin } from 'vue'
 
 import type { ToastEvent } from '@/composables/useToast'
 import { aiSafetyMessages } from '@/plugins/aiSafetyMessages'
 import type { AiHelperStatus, AiReportPayload, StudentAiResponseReportResponse } from '@/types/ai'
-import type { PageResponse, PublicPlatformSettingsResponse } from '@/types/api'
+import type {
+  CurrentUserResponse,
+  NotificationResponse,
+  PageResponse,
+  PublicPlatformSettingsResponse,
+} from '@/types/api'
 import type { ClassCard } from '@/types/classes'
 import type { PracticeSet } from '@/types/learn'
 
@@ -13,17 +19,18 @@ import { itemAt } from './itemAt'
 /** Exactly 150 characters in the field. Lowercasing İ adds a combining dot to the submitted address. */
 export const EXPANDING_EMAIL = 'İ@' + 'a'.repeat(60) + '.' + 'b'.repeat(60) + '.' + 'c'.repeat(22) + '.com'
 
-/** A visible control's client rects for focus tests; jsdom has no layout engine. */
-export function visibleElementRects(): DOMRectList {
-  const rect = new DOMRect(0, 0, 100, 20)
-  return Object.assign([rect], { item: (index: number) => (index === 0 ? rect : null) })
-}
-
 /** Looks up a teleported or attached element in `document.body` by `data-testid`. */
 export function byTestId(id: string): HTMLElement {
   const element = document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
   if (!element) throw new Error(`no [data-testid="${id}"]`)
   return element
+}
+
+/** A button outside the component under test, for a learner who moves the focus away. It is gone after the test. */
+export function buttonElsewhere(): HTMLButtonElement {
+  const button = document.body.appendChild(document.createElement('button'))
+  onTestFinished(() => button.remove())
+  return button
 }
 
 /** Dispatches a bubbling Escape keydown event on `document`. */
@@ -51,12 +58,30 @@ export function pageOf<T>(items: T[], page = 0, totalItems = items.length, size 
   return { items, page, totalItems, totalPages: Math.ceil(totalItems / size) }
 }
 
+/** A signed-in account: a new learner unless `overrides` gives it other roles. */
+export function accountOf(fullName: string, overrides: Partial<CurrentUserResponse> = {}): CurrentUserResponse {
+  const roles = overrides.roles ?? ['STUDENT']
+  return {
+    id: 1,
+    fullName,
+    email: 'learner@example.com',
+    preferredLanguage: null,
+    roles,
+    studentProfile: roles.includes('STUDENT') ? { totalPoints: 0 } : null,
+    ...overrides,
+  }
+}
+
 /** Start with all AI services off. Each test enables the features it needs independently. */
 export function publicSettings(
   overrides: Partial<PublicPlatformSettingsResponse> = {},
 ): PublicPlatformSettingsResponse {
   return {
     aiDisclaimerText: aiSafetyMessages.en.disclaimer,
+    emailDeliveryAvailable: false,
+    supportScreenshotMaxBytes: 10 * 1024 * 1024,
+    textConversationAvailable: false,
+    learningPlanAvailable: false,
     aiProviders: [],
     handwritingProvider: null,
     pronunciationAvailable: false,
@@ -92,11 +117,29 @@ export function aiStatus({
   }
 }
 
+/** A student's own report of an AI answer; no admin has read it yet. */
+export function studentReport(
+  overrides: Partial<StudentAiResponseReportResponse> = {},
+): StudentAiResponseReportResponse {
+  return {
+    id: 1,
+    featureKey: 'CHAT_TUTOR',
+    reasonCategory: 'UNCLEAR_EXPLANATION',
+    promptSnapshot: null,
+    aiResponseSnapshot: null,
+    status: 'PENDING_REVIEW',
+    createdAt: '2026-05-25T09:00:00Z',
+    reviewedAt: null,
+    reviewerNote: null,
+    ...overrides,
+  }
+}
+
 export async function acceptReport({
   featureKey,
   reasonCategory,
 }: AiReportPayload): Promise<StudentAiResponseReportResponse> {
-  return { id: 1, featureKey, reasonCategory, status: 'PENDING_REVIEW', createdAt: '2026-05-25T09:00:00Z' }
+  return studentReport({ featureKey, reasonCategory })
 }
 
 export function classCard(
@@ -105,10 +148,24 @@ export function classCard(
   topicName: string,
   bestAfterUnit: number | null = null,
 ): ClassCard {
-  return { id, title, description: null, topicName, bestAfterUnit, lessonCount: 5 }
+  return { id, title, description: null, topicName, bestAfterUnit, lessonCount: 5, videoSeconds: null }
 }
 
-/** A server error inside an already-open chat stream has no separate HTTP status. */
+/** An unread notification of a learner. */
+export function notification(id: number, overrides: Partial<NotificationResponse> = {}): NotificationResponse {
+  return {
+    id,
+    title: `Daily goal reached ${id}`,
+    message: 'You earned 30 XP today.',
+    type: 'DAILY_GOAL_REMINDER',
+    status: 'UNREAD',
+    targetPath: '/student/progress',
+    createdAt: '2026-05-18T15:30:00',
+    ...overrides,
+  }
+}
+
+/** A request the server refused with `message`. An error inside an open chat stream has no status of its own. */
 export function apiStatusError(status: number | undefined, message: string) {
   return { response: { status, data: { message } } }
 }

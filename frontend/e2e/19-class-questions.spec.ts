@@ -28,7 +28,7 @@ const examples: Record<QuizQuestionType, { prompt: string; answer: string }> = {
   CHARACTER_MEANING: { prompt: 'Translate 茶.', answer: 'tea' },
 }
 
-test('the lesson editor saves all ten question formats, enforces five per quiz and restores a deletion in position', async ({
+test('all ten question formats are saved, five per quiz, with a deletion undone in position, and a learner answers each', async ({
   page,
   request,
 }) => {
@@ -46,7 +46,7 @@ test('the lesson editor saves all ten question formats, enforces five per quiz a
   const editor = page.getByRole('dialog')
   const save = page.getByTestId('question-save')
   const options = page.getByTestId('answer-row')
-  const custom = (index: number) => options.nth(index).getByRole('textbox').first()
+  const optionText = (index: number) => options.nth(index).getByRole('textbox').first()
   for (const [index, unit] of course.units.entries()) {
     const offset = index * questionsPerQuiz
     const types = QUIZ_QUESTION_TYPES.slice(offset, offset + questionsPerQuiz)
@@ -112,18 +112,18 @@ test('the lesson editor saves all ten question formats, enforces five per quiz a
           await expect(addAnswer).toBeFocused()
           await addAnswer.press('Enter')
           await expect(options).toHaveCount(6)
-          await expect(custom(5)).toBeFocused()
+          await expect(optionText(5)).toBeFocused()
           await options.last().getByRole('button').click()
           await expect(options).toHaveCount(5)
           await options.last().getByRole('button').click()
           await expect(options).toHaveCount(4)
-          await custom(0).fill('茶')
-          await custom(1).fill('茶')
+          await optionText(0).fill('茶')
+          await optionText(1).fill('茶')
           await expect(save).toBeDisabled()
           await expect(editor.getByRole('alert')).toBeVisible()
         }
-        await custom(0).fill('coffee')
-        await custom(1).fill(answer)
+        await optionText(0).fill('coffee')
+        await optionText(1).fill(answer)
         await options.nth(1).getByRole('radio').check()
         await options.first().getByRole('textbox').last().fill('Try again.')
         if (type === 'MATCH_WORD_IMAGE' || type === 'LISTEN_CHOOSE') {
@@ -164,7 +164,6 @@ test('the lesson editor saves all ten question formats, enforces five per quiz a
   }
   await signOut(page, E2E_ACCOUNTS.admin)
   await registerStudent(page, 'Question Learner', 'question-types')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/classes/3')
   await page.getByTestId('join-class').click()
   await expect(page).toHaveURL('/student/classes')

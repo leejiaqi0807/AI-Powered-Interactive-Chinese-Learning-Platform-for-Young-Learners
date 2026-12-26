@@ -41,7 +41,6 @@ import type { ChoiceQuestion } from '@/types/ai'
 
 const props = defineProps<{
   questions: readonly ChoiceQuestion[]
-  correctOptions: readonly (readonly number[])[]
   answers: readonly (number | null)[]
   ruledOut: Readonly<Partial<Record<number, number>>>
   checked: boolean
@@ -64,17 +63,15 @@ function requestHint(index: number, optionIndex: number): void {
   }
 }
 
-/** A hint rules out a distinct distractor and leaves at least one other plausible wrong choice. */
+/** The first question still to answer, -1 when there is none. Answers to later questions leave it, and its offer, alone. */
+const openIndex = computed(() => (props.checked ? -1 : props.answers.indexOf(null)))
+/** A wrong option of that question to rule out: with three options, another wrong one is left. */
 const target = computed(() => {
-  if (props.checked) return null
-  for (const [index, question] of props.questions.entries()) {
-    if (props.answers[index] !== null) continue
-    const correct = props.correctOptions[index]
-    if (!correct?.length || question.options.length - correct.length < 2) continue
-    const optionIndex = question.options.findIndex((_, at) => !correct.includes(at))
-    return { index, optionIndex, option: question.options[optionIndex]! }
-  }
-  return null
+  const index = openIndex.value
+  const question = props.questions[index]
+  if (!question) return null
+  const optionIndex = question.options.findIndex((option) => option !== question.answer)
+  return { index, optionIndex, option: question.options[optionIndex]! }
 })
 
 const active = ref(true)

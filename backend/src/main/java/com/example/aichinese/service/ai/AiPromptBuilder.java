@@ -100,7 +100,7 @@ public final class AiPromptBuilder {
 
     private static String buildSystemInstruction(
             AiFeatureKey featureKey, String language, boolean expectJson, boolean withImage) {
-        String languageInstruction = switch (language == null ? "" : language) {
+        String languageInstruction = switch (language) {
             case LanguageCodes.MALAY -> INSTRUCTION_MALAY;
             case LanguageCodes.CHINESE_SIMPLIFIED -> INSTRUCTION_CHINESE;
             default -> INSTRUCTION_ENGLISH;

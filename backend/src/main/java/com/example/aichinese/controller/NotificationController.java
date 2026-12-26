@@ -1,7 +1,5 @@
 package com.example.aichinese.controller;
 
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
-
 import java.util.List;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -12,17 +10,16 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.communication.NotificationIdsRequest;
 import com.example.aichinese.dto.communication.NotificationPageResponse;
 import com.example.aichinese.dto.communication.NotificationResponse;
 import com.example.aichinese.dto.communication.NotificationUnreadCountResponse;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.NotificationStatus;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.NotificationService;
+import com.example.aichinese.util.EnumLookups;
 
 import jakarta.validation.Valid;
 
@@ -42,9 +39,8 @@ public class NotificationController {
             @RequestParam(value = "status", required = false) String status,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
-        String key = EnumLookups.filterValue(status);
-        NotificationStatus statusFilter = key == null ? null : EnumLookups.tryFrom(NotificationStatus.class, key)
-                .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Status must be UNREAD, READ or ALL."));
+        NotificationStatus statusFilter =
+                EnumLookups.filter(NotificationStatus.class, status, "Status must be UNREAD, READ or ALL.");
         return ApiResponse.success(
                 "Notifications retrieved successfully.",
                 notificationService.getCurrentUserNotifications(currentUser, statusFilter, page, size));

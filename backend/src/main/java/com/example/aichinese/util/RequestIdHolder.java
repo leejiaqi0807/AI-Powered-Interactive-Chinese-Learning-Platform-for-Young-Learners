@@ -31,17 +31,9 @@ public final class RequestIdHolder {
         return id == null ? "-" : id;
     }
 
-    /**
-     * Binds the id, stripped, to this thread's logging MDC. {@link #unbind()} must follow in a
-     * {@code finally} block.
-     */
+    /** Binds the id to this thread's logging MDC. {@link #unbind()} must follow in a {@code finally} block. */
     public static void bind(String requestId) {
-        String normalized = TextUtils.trimToNull(requestId);
-        if (normalized == null) {
-            MDC.remove(MDC_KEY);
-        } else {
-            MDC.put(MDC_KEY, normalized);
-        }
+        MDC.put(MDC_KEY, requestId);
     }
 
     /** Removes the id bound by {@link #bind(String)} from this thread's logging MDC. */

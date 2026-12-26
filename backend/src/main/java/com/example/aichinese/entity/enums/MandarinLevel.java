@@ -1,5 +1,7 @@
 package com.example.aichinese.entity.enums;
 
+import java.util.Arrays;
+
 /** Placement bands. Pre-HSK and HSK 1 both use the first path level. */
 public enum MandarinLevel {
     NEW_TO_MANDARIN(0),
@@ -18,12 +20,8 @@ public enum MandarinLevel {
         return hsk;
     }
 
+    /** Path levels have the numbers of the HSK levels. Any level after the last band still counts as that band. */
     public static MandarinLevel forPathLevel(int level) {
-        return switch (level) {
-            case 1 -> BEGINNER_1;
-            case 2 -> BEGINNER_2;
-            case 3 -> ELEMENTARY;
-            default -> level > 3 ? INTERMEDIATE : NEW_TO_MANDARIN;
-        };
+        return Arrays.stream(values()).filter(band -> band.hsk == level).findFirst().orElse(INTERMEDIATE);
     }
 }

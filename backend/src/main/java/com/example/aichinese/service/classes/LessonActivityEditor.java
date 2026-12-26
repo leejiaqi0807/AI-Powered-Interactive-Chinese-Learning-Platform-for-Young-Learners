@@ -25,11 +25,11 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.repository.FlashcardItemRepository;
 import com.example.aichinese.repository.MatchingGameItemRepository;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.OrderedRows;
+import com.example.aichinese.util.EnumLookups;
 import com.example.aichinese.util.TextUtils;
 
 import jakarta.persistence.EntityManager;
@@ -66,7 +66,7 @@ class LessonActivityEditor {
         return content.activities(working.getId(), type).stream()
                 .filter(activity -> activityId.equals(activity.getId()) || activityId.equals(activity.getRevisionSourceId()))
                 .findFirst()
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Activity was not found."));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.ACTIVITY_NOT_FOUND));
     }
 
     record ValidatedActivity(

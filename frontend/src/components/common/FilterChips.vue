@@ -29,7 +29,7 @@ import { formatNumber } from '@/utils/format'
 /**
  * Filter chips for one list ("All · 3", "Needs support · 1"), each a toggle button with `aria-pressed`. Use this for
  * filters; `SegmentedControl` is only for switching a view mode. Give it a `label` unless a `<fieldset>` legend already
- * names the group. Size `md` is 32 high (filters, answer options), `sm` 26 high (suggestions, small stage controls).
+ * names the group. Size `md` is 32 high (filters, settings), `sm` 26 high (suggestions, a plan's daily goal).
  */
 
 /** What a parent reaches through a template ref: the root element and `focusSelected`. */
@@ -53,7 +53,7 @@ withDefaults(
     size?: 'md' | 'sm'
     disabled?: boolean
   }>(),
-  { label: undefined, size: 'md', disabled: false },
+  { size: 'md' },
 )
 
 const model = defineModel<T>({ required: true })

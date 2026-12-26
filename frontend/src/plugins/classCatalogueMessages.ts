@@ -48,7 +48,7 @@ export const classCatalogueMessages = {
     loadErrorTitle: 'Kelas tidak dapat dimuatkan',
     pagination: 'Halaman kelas',
     bestAfterInline: 'terbaik selepas Unit {unit}',
-    level: { starter: 'Asas', beginner: 'Pemula', elementary: 'Peringkat awal' },
+    level: { starter: 'Permulaan', beginner: 'Pemula', elementary: 'Asas' },
     studyTime: 'sekitar {minutes} minit',
     detail: {
       whatsInside: 'Kandungan kelas',

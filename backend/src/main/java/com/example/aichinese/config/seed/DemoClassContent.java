@@ -38,16 +38,6 @@ final class DemoClassContent {
             Situation situation,
             List<Question> quiz) {
 
-        LessonSpec {
-            if (video == null) {
-                if (!trace.isEmpty() || !quiz.isEmpty() || situation != null) {
-                    throw new IllegalArgumentException("Draft lesson must not define trace, quiz or situation: " + title);
-                }
-            } else if (trace.isEmpty() || (quiz.isEmpty() && situation == null)) {
-                throw new IllegalArgumentException("Complete lesson needs trace and quiz or situation: " + title);
-            }
-        }
-
         boolean isDraft() {
             return video == null;
         }
@@ -580,9 +570,6 @@ final class DemoClassContent {
      * meanings, the situation, what a sentence means and which phrase you hear.
      */
     static List<Question> quiz(LessonSpec spec) {
-        if (spec.isDraft()) {
-            throw new IllegalArgumentException("Draft lesson has no quiz: " + spec.title());
-        }
         if (!spec.quiz().isEmpty()) {
             return spec.quiz();
         }

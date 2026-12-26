@@ -17,7 +17,7 @@ export const publicNav = [
 ] as const
 
 /**
- * One flat sidebar per role, in display order (the prototype's information architecture): section roots only.
+ * One flat sidebar per role, in display order: section roots only.
  * Notifications and Account live in the topbar (bell and user chip).
  */
 export const roleNavigation = {

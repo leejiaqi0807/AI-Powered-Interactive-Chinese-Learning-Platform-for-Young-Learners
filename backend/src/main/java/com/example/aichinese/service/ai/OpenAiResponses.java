@@ -16,15 +16,12 @@ import org.springframework.http.HttpHeaders;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * Default AI provider client for the prototype. It calls the OpenAI Responses API
- * ({@code POST /v1/responses}) with the configured model (GPT-5.6 Luna by default),
- * as specified in the project proposal. Bounded-AI instructions are sent through the
- * {@code instructions} field, response storage for later retrieval is disabled ({@code store=false}),
- * and any provider error is converted into a controlled failure result.
+ * The default provider's protocol: the OpenAI Responses API ({@code POST /v1/responses}), which the project proposal
+ * names with GPT-5.6 Luna. The bounded instructions go in the {@code instructions} field, and response storage for
+ * later retrieval is disabled ({@code store=false}).
  */
 final class OpenAiResponses extends AiProtocol {
 
-    private static final String ROLE_USER = "user";
     /** Low detail keeps image token usage bounded; a single handwritten character does not need more. */
     private static final String IMAGE_DETAIL = "low";
 
@@ -55,19 +52,16 @@ final class OpenAiResponses extends AiProtocol {
         List<Map<String, Object>> input = new ArrayList<>(prompt.messageHistory().size() + 2);
         if (prompt.expectJson()) {
             // Responses JSON mode requires an explicit JSON instruction inside the input messages.
-            input.add(Map.of("role", "developer", "content", "Return a JSON object."));
+            input.add(message("developer", "Return a JSON object."));
         }
-        for (AiProviderPrompt.AiMessage message : prompt.messageHistory()) {
-            input.add(Map.of("role", message.role(), "content", message.content()));
-        }
+        prompt.messageHistory().forEach(turn -> input.add(message(turn)));
         if (prompt.image() != null) {
             // Multimodal turn: bounded text instruction plus the learner image as a data URL.
-            List<Map<String, Object>> content = List.of(
+            input.add(message("user", List.of(
                     Map.of("type", "input_text", "text", prompt.userPrompt()),
-                    Map.of("type", "input_image", "image_url", prompt.image().toDataUrl(), "detail", IMAGE_DETAIL));
-            input.add(Map.of("role", ROLE_USER, "content", content));
+                    Map.of("type", "input_image", "image_url", prompt.image().toDataUrl(), "detail", IMAGE_DETAIL))));
         } else {
-            input.add(Map.of("role", ROLE_USER, "content", prompt.userPrompt()));
+            input.add(message("user", prompt.userPrompt()));
         }
         return input;
     }

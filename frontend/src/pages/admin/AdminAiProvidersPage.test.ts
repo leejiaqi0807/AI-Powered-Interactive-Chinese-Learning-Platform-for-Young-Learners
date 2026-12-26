@@ -3,16 +3,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { adminAiApi } from '@/api/ai'
 import { setAccessToken } from '@/api/http'
-import { progressVersion } from '@/composables/useProgressRefresh'
+import { progressVersion } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
-import { deferred } from '@/test/helpers'
+import { apiStatusError, deferred } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import {
   AI_PROVIDER_FEATURES,
   type AdminAiFeatureConfig,
   type AdminAiProviders,
+  type AdminAiProviderTestResult,
   type AiFeatureKind,
   type AiProviderFeature,
+  type AiProviderProblem,
 } from '@/types/ai'
 import { formatDateTime } from '@/utils/format'
 
@@ -39,6 +41,10 @@ const KINDS: Record<AiProviderFeature, AiFeatureKind> = {
   LIVE_VIDEO: 'VIDEO',
 }
 
+/** The status of a feature that sends no requests, and why. */
+const unavailable = (problem: AiProviderProblem) =>
+  ({ available: false, provider: null, model: null, problem }) as const
+
 function feature(name: AiProviderFeature, overrides: Partial<AdminAiFeatureConfig> = {}): AdminAiFeatureConfig {
   const kind = KINDS[name]
   const text = kind === 'TEXT' || kind === 'IMAGE'
@@ -61,7 +67,7 @@ function feature(name: AiProviderFeature, overrides: Partial<AdminAiFeatureConfi
     deploymentId: null,
     status: text
       ? { available: true, provider: 'anthropic', model: 'claude-opus-5-5', problem: null }
-      : { available: false, provider: null, model: null, problem: 'NOT_CONFIGURED' },
+      : unavailable('NOT_CONFIGURED'),
     updatedAt: null,
     updatedBy: null,
     ...overrides,
@@ -83,9 +89,10 @@ function providers(
   }
 }
 
-const OFF_STATUS = { available: false, provider: null, model: null, problem: 'OFF' } as const
 /** A feature someone saved as Off at this revision. */
-const savedOff = (revision: number) => ({ source: 'OFF', revision, status: OFF_STATUS }) as const
+const savedOff = (revision: number) => ({ source: 'OFF', revision, status: unavailable('OFF') }) as const
+/** The live call as another admin saved it. */
+const SAVED_ELSEWHERE = providers({ LIVE_VIDEO: { source: 'CUSTOM', revision: 4, deploymentId: 'saved-elsewhere' } })
 
 /** CHAT_TUTOR saved as Custom with DeepSeek and a key. */
 const CUSTOM_CHAT = {
@@ -119,8 +126,22 @@ function inputLabelled(wrapper: VueWrapper, name: AiProviderFeature, label: stri
   return form.get<HTMLInputElement>(`[id="${target.attributes('for')}"]`)
 }
 
+/** Switches a card to Off and submits it. */
+async function saveAsOff(wrapper: VueWrapper, name: AiProviderFeature) {
+  await card(wrapper, name).get('[data-testid="ai-provider-source-OFF"]').setValue(true)
+  await card(wrapper, name).trigger('submit')
+  await flushPromises()
+}
+
+/** Types a deployment ID of our own for the live call and submits it. */
+async function submitDeployment(wrapper: VueWrapper) {
+  await chooseCustom(wrapper, 'LIVE_VIDEO')
+  await inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').setValue('my-deployment')
+  await card(wrapper, 'LIVE_VIDEO').trigger('submit')
+  await flushPromises()
+}
+
 beforeEach(() => {
-  Object.values(api).forEach((fn) => fn.mockReset())
   api.providers.mockResolvedValue(providers())
 })
 
@@ -172,11 +193,9 @@ describe('AdminAiProvidersPage', () => {
     api.providers.mockResolvedValue(
       providers(
         {
-          CHAT_TUTOR: { status: { available: false, provider: null, model: null, problem: 'MASTER_SWITCH_OFF' } },
-          QUIZ_DRAFT: { source: 'OFF', status: { available: false, provider: null, model: null, problem: 'OFF' } },
-          HANDWRITING_CHECK: {
-            status: { available: false, provider: null, model: null, problem: 'KEY_UNREADABLE' },
-          },
+          CHAT_TUTOR: { status: unavailable('MASTER_SWITCH_OFF') },
+          QUIZ_DRAFT: savedOff(1),
+          HANDWRITING_CHECK: { status: unavailable('KEY_UNREADABLE') },
         },
         false,
       ),
@@ -194,7 +213,7 @@ describe('AdminAiProvidersPage', () => {
     expect(card(wrapper, 'CHAT_TUTOR').get('h3').text()).toBe('问 SparkBot')
   })
 
-  it('names where requests go only for a feature that can answer or has its own saved provider', async () => {
+  it('names where requests go only for a feature that can send them', async () => {
     api.providers.mockResolvedValue(
       providers({
         // The server default is not set up: the backend still reports its fallback provider, which nothing reaches.
@@ -322,7 +341,6 @@ describe('AdminAiProvidersPage', () => {
     await baseUrl.setValue('http://localhost:11434/v1')
     expect(card(wrapper, 'CHAT_TUTOR').text()).not.toContain('Enter an https:// address')
     expect(card(wrapper, 'CHAT_TUTOR').text()).toContain('Enter the model name.')
-    wrapper.unmount()
   })
 
   it('keeps a typed key only while the provider and effective destination stay the same', async () => {
@@ -405,25 +423,19 @@ describe('AdminAiProvidersPage', () => {
     expect(form.text()).not.toContain('Masukkan alamat HTTPS bagi hos awam.')
     await form.get('[data-testid="ai-provider-source-DEFAULT"]').setValue(true)
     expect(form.find('[data-testid="ai-provider-error"]').exists()).toBe(false)
-    wrapper.unmount()
   })
 
   it('keeps the draft after a conflict until the admin loads the saved values', async () => {
-    api.saveProvider.mockRejectedValue({ response: { status: 409, data: { message: 'Changed.' } } })
+    api.saveProvider.mockRejectedValue({ response: { status: 409 } })
     const { wrapper } = await mountPage()
-    await card(wrapper, 'LIVE_VIDEO').get('[data-testid="ai-provider-source-CUSTOM"]').setValue(true)
-    await inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').setValue('my-deployment')
-    await card(wrapper, 'LIVE_VIDEO').trigger('submit')
-    await flushPromises()
+    await submitDeployment(wrapper)
 
     const form = card(wrapper, 'LIVE_VIDEO')
     expect(form.get('[role="alert"]').text()).toContain('The saved values have changed. Your draft is still here.')
     expect(inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').element.value).toBe('my-deployment')
     expect(form.get<HTMLButtonElement>('[data-testid="ai-provider-save"]').element.disabled).toBe(true)
 
-    api.providers.mockResolvedValue(
-      providers({ LIVE_VIDEO: { source: 'CUSTOM', revision: 4, deploymentId: 'saved-elsewhere' } }),
-    )
+    api.providers.mockResolvedValue(SAVED_ELSEWHERE)
     await form.get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').element.value).toBe('saved-elsewhere')
@@ -445,7 +457,7 @@ describe('AdminAiProvidersPage', () => {
     expect(secretId.attributes('aria-invalid')).toBeUndefined()
   })
 
-  it('saves the speech credentials of the pronunciation check, the secret only when typed', async () => {
+  it('saves the speech credentials of the pronunciation check once its AppId is right', async () => {
     api.saveProvider.mockResolvedValue(providers())
     const { wrapper } = await mountPage()
     await chooseCustom(wrapper, 'PRONUNCIATION_CHECK')
@@ -489,7 +501,7 @@ describe('AdminAiProvidersPage', () => {
   })
 
   it('tests the saved settings and announces the result in the page language', async () => {
-    const result = deferred<{ ok: boolean; message: string; detail: string | null }>()
+    const result = deferred<AdminAiProviderTestResult>()
     api.testProvider.mockReturnValue(result.promise)
     const { wrapper } = await mountPage()
     const line = card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-test-result"]')
@@ -543,7 +555,7 @@ describe('AdminAiProvidersPage', () => {
   })
 
   it('gives the focus back to Test connection once the test is done', async () => {
-    const result = deferred<{ ok: boolean; message: string; detail: string | null }>()
+    const result = deferred<AdminAiProviderTestResult>()
     api.testProvider.mockReturnValue(result.promise)
     const { wrapper } = await mountPage(document.body)
     const test = card(wrapper, 'CHAT_TUTOR').get<HTMLButtonElement>('[data-testid="ai-provider-test"]')
@@ -556,7 +568,6 @@ describe('AdminAiProvidersPage', () => {
     result.resolve({ ok: true, message: 'The provider answered. The connection works.', detail: null })
     await flushPromises()
     expect(document.activeElement).toBe(test.element)
-    wrapper.unmount()
   })
 
   it('copies a saved custom feature to all text features after a confirmation', async () => {
@@ -606,9 +617,12 @@ describe('AdminAiProvidersPage', () => {
   })
 
   it('says what learners get instead of a feature that is off, and that its key is kept', async () => {
-    const off = { source: 'OFF', status: { available: false, provider: null, model: null, problem: 'OFF' } } as const
     api.providers.mockResolvedValue(
-      providers({ CHAT_TUTOR: { ...CUSTOM_CHAT, ...off }, LEARNING_PLAN: off, LIVE_VIDEO: off }),
+      providers({
+        CHAT_TUTOR: { ...CUSTOM_CHAT, ...savedOff(3) },
+        LEARNING_PLAN: savedOff(1),
+        LIVE_VIDEO: savedOff(1),
+      }),
     )
     const { wrapper } = await mountPage()
     const hint = (name: AiProviderFeature) => card(wrapper, name).get('[data-testid="ai-provider-source-hint"]').text()
@@ -620,15 +634,12 @@ describe('AdminAiProvidersPage', () => {
 
   it('copies nothing when the source feature changed meantime, and shows the saved values again', async () => {
     api.providers.mockResolvedValueOnce(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
-    api.applyProviderToAll.mockRejectedValue({
-      response: {
-        status: 409,
-        data: {
-          message:
-            'These AI provider settings changed while you were editing. Reload the page to see the saved values.',
-        },
-      },
-    })
+    api.applyProviderToAll.mockRejectedValue(
+      apiStatusError(
+        409,
+        'These AI provider settings changed while you were editing. Reload the page to see the saved values.',
+      ),
+    )
     api.providers.mockResolvedValueOnce(
       providers({ CHAT_TUTOR: { ...CUSTOM_CHAT, revision: 3, provider: 'openai', modelName: 'gpt-test' } }),
     )
@@ -684,9 +695,9 @@ describe('AdminAiProvidersPage', () => {
 
   it('shows why copying failed in the dialog', async () => {
     api.providers.mockResolvedValue(providers({ CHAT_TUTOR: CUSTOM_CHAT }))
-    api.applyProviderToAll.mockRejectedValue({
-      response: { status: 400, data: { message: 'Save this feature with its own (Custom) settings first.' } },
-    })
+    api.applyProviderToAll.mockRejectedValue(
+      apiStatusError(400, 'Save this feature with its own (Custom) settings first.'),
+    )
     const { wrapper } = await mountPage()
     await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-apply-all"]').trigger('click')
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
@@ -733,7 +744,7 @@ describe('AdminAiProvidersPage', () => {
     )
   })
 
-  it('asks before leaving with an unsaved card, and leaves when nothing changed', async () => {
+  it('asks before leaving with an unsaved card, and leaves once that is confirmed', async () => {
     const { wrapper, router } = await mountPage()
     await chooseCustom(wrapper, 'STORY_GENERATOR')
 
@@ -778,20 +789,14 @@ describe('AdminAiProvidersPage', () => {
       const pending = deferred<AdminAiProviders>()
       api.saveProvider.mockReturnValueOnce(pending.promise)
       const { wrapper } = await mountPage()
-      const form = card(wrapper, 'CHAT_TUTOR')
-      await form.get('[data-testid="ai-provider-source-OFF"]').setValue(true)
-      await form.trigger('submit')
+      await saveAsOff(wrapper, 'CHAT_TUTOR')
       wrapper.unmount()
-      if (switched) setAccessToken('another-session')
-      try {
-        const before = progressVersion.value
-        if (outcome === 'saved') pending.resolve(providers({ CHAT_TUTOR: savedOff(1) }))
-        else pending.reject(outcome === 'unknown' ? new Error('Lost response') : { response: { status: 400 } })
-        await flushPromises()
-        expect(progressVersion.value).toBe(before + changes)
-      } finally {
-        if (switched) setAccessToken(null)
-      }
+      if (switched) setAccessToken(null)
+      const before = progressVersion.value
+      if (outcome === 'saved') pending.resolve(providers({ CHAT_TUTOR: savedOff(1) }))
+      else pending.reject(outcome === 'unknown' ? new Error('Lost response') : { response: { status: 400 } })
+      await flushPromises()
+      expect(progressVersion.value).toBe(before + changes)
     },
   )
 
@@ -800,11 +805,8 @@ describe('AdminAiProvidersPage', () => {
     const last = deferred<AdminAiProviders>()
     api.saveProvider.mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise)
     const { wrapper, router } = await mountPage()
-    for (const name of ['CHAT_TUTOR', 'STORY_GENERATOR'] as const) {
-      const form = card(wrapper, name)
-      await form.get('[data-testid="ai-provider-source-OFF"]').setValue(true)
-      await form.trigger('submit')
-    }
+    await saveAsOff(wrapper, 'CHAT_TUTOR')
+    await saveAsOff(wrapper, 'STORY_GENERATOR')
     last.resolve(providers({ STORY_GENERATOR: savedOff(1) }))
     await flushPromises()
     const leave = router.push('/admin/ai/settings')
@@ -854,12 +856,6 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     return { wrapper, story }
   }
 
-  async function saveChatAsOff(wrapper: VueWrapper) {
-    await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-source-OFF"]').setValue(true)
-    await card(wrapper, 'CHAT_TUTOR').trigger('submit')
-    await flushPromises()
-  }
-
   it('keeps an unsaved draft when another save brings a newer version of that feature, and says so', async () => {
     // Another admin saved Story meanwhile; saving Ask SparkBot here brings that version.
     api.saveProvider.mockResolvedValue(
@@ -867,7 +863,7 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     )
     const { wrapper, router } = await mountPage()
     await editStory(wrapper)
-    await saveChatAsOff(wrapper)
+    await saveAsOff(wrapper, 'CHAT_TUTOR')
 
     const story = card(wrapper, 'STORY_GENERATOR')
     expect(story.get<HTMLInputElement>('[data-testid="ai-provider-source-CUSTOM"]').element.checked).toBe(true)
@@ -892,7 +888,7 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValueOnce(providers({ CHAT_TUTOR: savedOff(1), STORY_GENERATOR: savedOff(4) }))
     const { wrapper, story } = await submitCustomStory()
-    await saveChatAsOff(wrapper)
+    await saveAsOff(wrapper, 'CHAT_TUTOR')
     pending.reject(new Error('Response lost'))
     await flushPromises()
     expect(story.find('[data-testid="ai-provider-load-saved"]').exists()).toBe(true)
@@ -904,16 +900,13 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
 
   it('keeps a draft that met a conflict when another card is saved', async () => {
     api.saveProvider
-      .mockRejectedValueOnce({ response: { status: 409, data: { message: 'Changed.' } } })
+      .mockRejectedValueOnce({ response: { status: 409 } })
       .mockResolvedValueOnce(providers({ CHAT_TUTOR: savedOff(1) }))
     const { wrapper } = await mountPage()
-    await chooseCustom(wrapper, 'LIVE_VIDEO')
-    await inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').setValue('my-deployment')
-    await card(wrapper, 'LIVE_VIDEO').trigger('submit')
-    await flushPromises()
+    await submitDeployment(wrapper)
     expect(card(wrapper, 'LIVE_VIDEO').find('.data-notice').exists()).toBe(true)
 
-    await saveChatAsOff(wrapper)
+    await saveAsOff(wrapper, 'CHAT_TUTOR')
     expect(inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').element.value).toBe('my-deployment')
     expect(card(wrapper, 'LIVE_VIDEO').get('.data-notice').text()).toContain('Your draft is still here.')
   })
@@ -942,19 +935,19 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     api.providers.mockRejectedValueOnce(new Error('offline'))
     await story.get('[data-testid="ai-provider-load-saved"]').trigger('click')
     await flushPromises()
-    await saveChatAsOff(wrapper)
+    await saveAsOff(wrapper, 'CHAT_TUTOR')
     expect(inputLabelled(wrapper, 'STORY_GENERATOR', 'Model').element.value).toBe('my-model')
     expect(story.get('.data-notice').text()).toContain('Your draft is still here.')
   })
 
   it('discards a connection test that finishes after the feature changed', async () => {
-    const result = deferred<{ ok: boolean; message: string; detail: null }>()
+    const result = deferred<AdminAiProviderTestResult>()
     api.testProvider.mockReturnValue(result.promise)
     api.saveProvider.mockResolvedValue(providers({ CHAT_TUTOR: savedOff(1) }))
     const { wrapper } = await mountPage()
     const chat = card(wrapper, 'CHAT_TUTOR')
     await chat.get('[data-testid="ai-provider-test"]').trigger('click')
-    await saveChatAsOff(wrapper)
+    await saveAsOff(wrapper, 'CHAT_TUTOR')
     result.resolve({ ok: true, message: 'The provider answered. The connection works.', detail: null })
     await flushPromises()
     expect(chat.get('[data-testid="ai-provider-test-result"]').text()).toBe('')
@@ -965,10 +958,8 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     const second = deferred<AdminAiProviders>()
     api.saveProvider.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
     const { wrapper } = await mountPage()
-    await card(wrapper, 'CHAT_TUTOR').get('[data-testid="ai-provider-source-OFF"]').setValue(true)
-    await card(wrapper, 'CHAT_TUTOR').trigger('submit')
-    await card(wrapper, 'STORY_GENERATOR').get('[data-testid="ai-provider-source-OFF"]').setValue(true)
-    await card(wrapper, 'STORY_GENERATOR').trigger('submit')
+    await saveAsOff(wrapper, 'CHAT_TUTOR')
+    await saveAsOff(wrapper, 'STORY_GENERATOR')
 
     // The server saved Ask SparkBot first; its answer, built before Story was saved, arrives last.
     second.resolve(providers({ CHAT_TUTOR: savedOff(1), STORY_GENERATOR: savedOff(1) }))
@@ -1008,12 +999,9 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
   })
 
   it('keeps every card and its draft while the page reloads after a failed reload', async () => {
-    api.saveProvider.mockRejectedValue({ response: { status: 409, data: { message: 'Changed.' } } })
-    const { wrapper } = await mountPage(document.body)
-    await chooseCustom(wrapper, 'LIVE_VIDEO')
-    await inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').setValue('my-deployment')
-    await card(wrapper, 'LIVE_VIDEO').trigger('submit')
-    await flushPromises()
+    api.saveProvider.mockRejectedValue({ response: { status: 409 } })
+    const { wrapper } = await mountPage()
+    await submitDeployment(wrapper)
     await editStory(wrapper)
 
     api.providers.mockRejectedValueOnce(new Error('down'))
@@ -1026,25 +1014,19 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     expect(wrapper.findAll('form')).toHaveLength(9)
     expect(inputLabelled(wrapper, 'STORY_GENERATOR', 'Model').element.value).toBe('my-model')
 
-    pending.resolve(providers({ LIVE_VIDEO: { source: 'CUSTOM', revision: 4, deploymentId: 'saved-elsewhere' } }))
+    pending.resolve(SAVED_ELSEWHERE)
     await flushPromises()
     // "Load saved values" replaced that card's draft; the other draft stays.
     expect(inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').element.value).toBe('saved-elsewhere')
     expect(inputLabelled(wrapper, 'STORY_GENERATOR', 'Model').element.value).toBe('my-model')
-    wrapper.unmount()
   })
 
   it('puts the focus back into the card after “Load saved values”', async () => {
-    api.saveProvider.mockRejectedValue({ response: { status: 409, data: { message: 'Changed.' } } })
+    api.saveProvider.mockRejectedValue({ response: { status: 409 } })
     const { wrapper } = await mountPage(document.body)
-    await chooseCustom(wrapper, 'LIVE_VIDEO')
-    await inputLabelled(wrapper, 'LIVE_VIDEO', 'Tavus deployment ID').setValue('my-deployment')
-    await card(wrapper, 'LIVE_VIDEO').trigger('submit')
-    await flushPromises()
+    await submitDeployment(wrapper)
 
-    api.providers.mockResolvedValue(
-      providers({ LIVE_VIDEO: { source: 'CUSTOM', revision: 4, deploymentId: 'saved-elsewhere' } }),
-    )
+    api.providers.mockResolvedValue(SAVED_ELSEWHERE)
     const loadSaved = card(wrapper, 'LIVE_VIDEO').get<HTMLButtonElement>('[data-testid="ai-provider-load-saved"]')
     loadSaved.element.focus()
     await loadSaved.trigger('click')
@@ -1054,7 +1036,6 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
     expect(document.activeElement).toBe(
       card(wrapper, 'LIVE_VIDEO').get('[data-testid="ai-provider-source-CUSTOM"]').element,
     )
-    wrapper.unmount()
   })
 
   it('keeps the key and the secret out of password managers', async () => {
@@ -1138,12 +1119,7 @@ describe('AdminAiProvidersPage drafts, saves from elsewhere and keys', () => {
       providers({
         CHAT_TUTOR: { ...CUSTOM_CHAT, secretUnreadable: true, status: unreadable },
         // Switched off, its status says nothing about the key.
-        QUIZ_GENERATOR: {
-          ...CUSTOM_CHAT,
-          source: 'OFF',
-          secretUnreadable: true,
-          status: { available: false, provider: null, model: null, problem: 'OFF' },
-        },
+        QUIZ_GENERATOR: { ...CUSTOM_CHAT, ...savedOff(3), secretUnreadable: true },
         PRONUNCIATION_CHECK: {
           source: 'CUSTOM',
           revision: 1,

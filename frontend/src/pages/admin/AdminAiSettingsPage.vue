@@ -25,13 +25,7 @@
       :error-title="t('adminAi.settingsError')"
     />
 
-    <form
-      v-else-if="settings"
-      class="panel admin-detail"
-      :aria-labelledby="`${baseId}-title`"
-      novalidate
-      @submit.prevent="save"
-    >
+    <form v-else class="panel admin-detail" :aria-labelledby="`${baseId}-title`" novalidate @submit.prevent="save">
       <h2 :id="`${baseId}-title`" class="card-title">{{ t('adminAi.settingsTitle') }}</h2>
 
       <div class="field">
@@ -89,6 +83,7 @@
         <section class="admin-section" :aria-labelledby="`${baseId}-limits-title`">
           <h3 :id="`${baseId}-limits-title`" class="page-eyebrow">{{ t('adminAi.limits') }}</h3>
           <div class="callout">
+            <IconGlyph name="info" :size="18" />
             <span>
               <strong class="row-list-title">
                 {{
@@ -280,7 +275,7 @@ async function saveSettings(revision: string): Promise<boolean> {
       saving.value = false
       if (hadFocus) {
         void restoreFocusIfDropped(
-          () => (saveButton.value && !saveButton.value.disabled ? saveButton.value : noticeField.value),
+          () => [saveButton.value, noticeField.value],
           () => !isStale(),
         )
       }

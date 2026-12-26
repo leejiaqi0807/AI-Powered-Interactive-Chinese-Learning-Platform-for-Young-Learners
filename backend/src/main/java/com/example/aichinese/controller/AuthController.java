@@ -21,7 +21,7 @@ import com.example.aichinese.dto.auth.ResetPasswordRequest;
 import com.example.aichinese.security.ClientIpResolver;
 import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AuthService;
+import com.example.aichinese.service.account.AuthService;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;

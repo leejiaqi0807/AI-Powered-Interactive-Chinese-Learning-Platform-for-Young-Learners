@@ -280,6 +280,7 @@ public class ClassAuthoringService {
                 List.of(lesson.getModule().getId())));
     }
 
+    /** Each bulk update flushes pending edits of the lessons first, so they cannot write the old positions back. */
     private void placeInOrder(List<Lesson> order) {
         for (int position = 1; position <= order.size(); position++) {
             Lesson lesson = order.get(position - 1);
@@ -311,7 +312,6 @@ public class ClassAuthoringService {
             revisions.releaseCorrections(waiting);
             lesson.touch();
         });
-        // Flush lesson edits before the bulk reorder so they cannot write the old positions back.
         order.add(order.indexOf(lesson) + 1, copy);
         placeInOrder(order);
         locked.coursePackage().touch();
@@ -370,37 +370,33 @@ public class ClassAuthoringService {
                 coursePackage.getContentStatus() == ContentStatus.DRAFT ? 0 : enrolments.countLearners(coursePackage.getId()),
                 unitViews,
                 ClassContentSupport.canPublish(coursePackage, lessons),
-                detailsRevision(coursePackage),
+                receipts.fingerprint(savedDetails(coursePackage)),
                 coursePackage.getUpdatedAt());
     }
 
-    private String detailsRevision(CoursePackage coursePackage) {
+    private static ClassRequests.ClassDetails savedDetails(CoursePackage coursePackage) {
         LearningCategory category = coursePackage.getCategory();
-        var fields = new ClassRequests.ClassDetails(coursePackage.getTitle(), coursePackage.getDescription(),
+        return new ClassRequests.ClassDetails(coursePackage.getTitle(), coursePackage.getDescription(),
                 category == null ? null : category.getId(), coursePackage.getBestAfterUnit());
-        return receipts.fingerprint(fields);
     }
 
     private boolean applyDetails(CoursePackage coursePackage, ClassRequests.ClassDetails request, String expectedRevision) {
-        String title = contentSafetyService.requireSafeText(request.title(), 200, "Class title is required.");
-        String description = contentSafetyService.optionalSafeText(request.description(), 2000);
-        LearningCategory nextCategory = category(request.categoryId());
-        Integer bestAfterUnit = request.bestAfterUnit();
-        Long currentCategoryId = coursePackage.getCategory() == null ? null : coursePackage.getCategory().getId();
-        boolean changed = !Objects.equals(coursePackage.getTitle(), title)
-                || !Objects.equals(coursePackage.getDescription(), description)
-                || !Objects.equals(currentCategoryId, request.categoryId())
-                || !Objects.equals(coursePackage.getBestAfterUnit(), bestAfterUnit);
-        if (!changed) {
+        var details = new ClassRequests.ClassDetails(
+                contentSafetyService.requireSafeText(request.title(), 200, "Class title is required."),
+                contentSafetyService.optionalSafeText(request.description(), 2000),
+                request.categoryId(), request.bestAfterUnit());
+        LearningCategory category = category(details.categoryId());
+        var saved = savedDetails(coursePackage);
+        if (details.equals(saved)) {
             return false;
         }
-        if (coursePackage.getId() != null && !detailsRevision(coursePackage).equals(expectedRevision)) {
+        if (coursePackage.getId() != null && !receipts.fingerprint(saved).equals(expectedRevision)) {
             throw new ResponseStatusException(CONFLICT, "Class details changed. Review the saved details before saving again.");
         }
-        coursePackage.setTitle(title);
-        coursePackage.setDescription(description);
-        coursePackage.setCategory(nextCategory);
-        coursePackage.setBestAfterUnit(bestAfterUnit);
+        coursePackage.setTitle(details.title());
+        coursePackage.setDescription(details.description());
+        coursePackage.setCategory(category);
+        coursePackage.setBestAfterUnit(details.bestAfterUnit());
         return true;
     }
 

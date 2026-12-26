@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import type { ActivityOutcome, ActivityPlay, ClassActivityType, MatchHint } from '../src/types/classes'
 import type { LearnPath } from '../src/types/learn'
 import type { LearnerConversation, SupportRequestCreated } from '../src/types/ops'
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
 import { classNamed, joinFirstLesson, skipLessonQuestions, submitClassQuiz } from './studentSupport'
 import {
   API_BASE_URL,
@@ -13,11 +13,15 @@ import {
   apiAuthHeaders,
   bestEffortApi,
   CONFLICT,
+  CONNECTION_RESET,
   expect,
+  failedWith,
+  newStudent,
   registerStudent,
   requireFixture,
   resultOf,
   signIn,
+  submitRegistration,
   submitSignIn,
   test,
   toast,
@@ -32,36 +36,29 @@ test('a visitor whose sign-in was paused creates the account and lands in the cl
   request,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 429\b/)
+  expectedConsoleErrors.push(failedWith(429))
   const classId = await classNamed(request, CLASS)
-  const email = `e2e.paused.${Date.now()}@example.test`
+  const visitor = newStudent('Paused Visitor', 'paused')
   await page.goto('/classes/' + classId)
   await page.getByRole('banner').getByRole('link', { name: 'Sign in' }).click()
   const paused = page.getByTestId('auth-locked')
   for (let attempt = 0; attempt < 5; attempt++) {
-    await submitSignIn(page, { email, password: 'Not-my-password-' + attempt })
+    await submitSignIn(page, { ...visitor, password: 'Not-my-password-' + attempt })
     await expect(page.getByTestId('auth-error')).toBeVisible()
     await expect(page.getByLabel(/^Password/)).toHaveValue('')
   }
-  await submitSignIn(page, { email, password: 'Not-my-password' })
+  await submitSignIn(page, { ...visitor, password: 'Not-my-password' })
   await expect(paused).toBeVisible()
 
   await page.getByRole('tab', { name: 'Create account' }).click()
-  await page.getByLabel(/^Full name/).fill('Paused Visitor')
-  await page.getByLabel(/^Email address/).fill(email)
-  await page.getByLabel(/^Password/).fill(NEW_STUDENT_PASSWORD)
-  await page.getByLabel(/^Confirm password/).fill(NEW_STUDENT_PASSWORD)
-  await page.getByRole('checkbox', { name: /^I am 18 or older/ }).check()
-  await page.getByRole('button', { name: 'Create account', exact: true }).click()
+  await submitRegistration(page, visitor)
   await expect(page).toHaveURL('/student/classes/' + classId)
   await expect(page.getByRole('button', { name: 'Join class' })).toBeVisible()
 })
 
 /** A new learner in the first lesson of a class, with what finishes its steps from elsewhere (another device). */
 async function openLesson(page: Page, request: APIRequestContext, name: string, label: string) {
-  const email = await registerStudent(page, name, label)
-  await expect(page).toHaveURL('/student/setup')
-  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+  const headers = await apiAuthHeaders(request, await registerStudent(page, name, label))
   const classes = API_BASE_URL + '/students/classes'
   const classId = await classNamed(request, CLASS)
   const { lesson, lessonId, quiz } = await joinFirstLesson(request, headers, classId)
@@ -167,9 +164,7 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
 }) => {
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const lastUnit = await adminUnitUrl(request, admin, 4)
-  const email = await registerStudent(page, 'Gate Keeper', 'level-gate')
-  await expect(page).toHaveURL('/student/setup')
-  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name: 'Gate Keeper' })
+  const headers = await apiAuthHeaders(request, await registerStudent(page, 'Gate Keeper', 'level-gate'))
 
   try {
     await resultOf(request.post(`${lastUnit}/unpublish`, { headers: admin }))
@@ -203,7 +198,7 @@ test('taking the last unit of a level off the path keeps the checkpoint before t
     await page.getByTestId('skip').click()
     await page.getByTestId('continue').click()
     await resultOf(request.post(`${lastUnit}/unpublish`, { headers: admin }))
-    expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 404\b/)
+    expectedConsoleErrors.push(failedWith(404))
     await page.getByTestId('skip').click()
     await expect(page.getByRole('alert').filter({ hasText: 'This lesson is not on the learning path.' })).toBeVisible()
     await page.getByTestId('lesson-closed-back').click()
@@ -221,10 +216,7 @@ test('a checkpoint that gains questions while it is taken starts again with all 
 }) => {
   const admin = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const lastUnit = await adminUnitUrl(request, admin, 4)
-  const name = 'New Questions'
-  const email = await registerStudent(page, name, 'new-questions')
-  await expect(page).toHaveURL('/student/setup')
-  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+  const headers = await apiAuthHeaders(request, await registerStudent(page, 'New Questions', 'new-questions'))
   await skipLessonsOfLevelOne(request, headers)
 
   let needsPublish = true
@@ -235,7 +227,7 @@ test('a checkpoint that gains questions while it is taken starts again with all 
     await expect(page.getByTestId('skip')).toBeVisible()
     await resultOf(request.post(`${lastUnit}/publish`, { headers: admin }))
     needsPublish = false
-    expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+    expectedConsoleErrors.push(failedWith(400))
     for (let question = 0; question < 8; question++) {
       await page.getByTestId('skip').click()
       await page.getByTestId('continue').click()
@@ -256,9 +248,7 @@ test('a checkpoint that gains questions while it is taken starts again with all 
 })
 
 test('support reads a follow-up in the conversation it has open', async ({ page, request }) => {
-  const email = await registerStudent(page, 'Follow Up', 'follow-up')
-  await expect(page).toHaveURL('/student/setup')
-  const learner = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name: 'Follow Up' })
+  const learner = await apiAuthHeaders(request, await registerStudent(page, 'Follow Up', 'follow-up'))
   const mine = API_BASE_URL + '/users/me/support'
   const { number } = await resultOf<SupportRequestCreated>(
     request.post(mine, {
@@ -294,7 +284,6 @@ test('support reads a follow-up in the conversation it has open', async ({ page,
 
 test('going Back in the middle of the plan setup asks before the answers are lost', async ({ page }) => {
   await registerStudent(page, 'Back Button', 'back-button')
-  await expect(page).toHaveURL('/student/setup')
   const dialog = page.getByTestId('confirm-dialog')
   await page.getByTestId('setup-secondary').click()
   await dialog.getByRole('button', { name: 'Set up later' }).click()
@@ -323,7 +312,7 @@ test('a quiz attempt discarded in another tab leads back to the lesson instead o
   request,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 404\b/)
+  expectedConsoleErrors.push(failedWith(404))
   const { quiz, lessonPath } = await openLesson(page, request, 'Two Quiz Tabs', 'two-quiz-tabs')
   await page.goto('/student/quiz/' + quiz.id)
   await expect(page.getByTestId('quiz-position')).toContainText('1')
@@ -345,7 +334,7 @@ test('a visitor returns to the class they were reading after an outage, and keep
   request,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 503\b/)
+  expectedConsoleErrors.push(failedWith(503))
   const classPath = '/classes/' + (await classNamed(request, CLASS))
   await page.goto('/classes')
   await expect(page.locator(`a[href="${classPath}"]`).first()).toBeVisible()
@@ -428,7 +417,6 @@ test('a page opened before signing up shows the new account without a reload', a
   await expect(header.getByRole('link', { name: 'Create account' })).toBeVisible()
   await page.bringToFront()
   await registerStudent(page, 'Two Tabs', 'two-tabs')
-  await expect(page).toHaveURL('/student/setup')
 
   await other.bringToFront()
   await header.getByRole('link', { name: 'Open my home' }).click()
@@ -439,7 +427,7 @@ test('a screenshot over the limit is named as such, also when the page could not
   page,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: net::ERR_FAILED/)
+  expectedConsoleErrors.push(CONNECTION_RESET)
   await signIn(page, E2E_ACCOUNTS.student)
   let reads = 0
   await page.route('**/api/v1/public/platform-settings', (route) => (++reads > 2 ? route.continue() : route.abort()))
@@ -460,7 +448,7 @@ test('a screenshot over the limit is named as such, also when the page could not
   await expect(page.getByLabel(/^Message/)).toHaveValue('It looks like this.')
 })
 
-test('a lesson withdrawn while its quiz and an activity are open leads out of both', async ({
+test('a lesson withdrawn while its quiz and an activity are open leads out of both, and its quiz stays closed', async ({
   page,
   request,
   expectedConsoleErrors,
@@ -489,6 +477,11 @@ test('a lesson withdrawn while its quiz and an activity are open leads out of bo
     await expect(activity.getByRole('button', { name: 'Try again' })).toHaveCount(0)
     await activity.locator('main').getByRole('link', { name: 'Open class', exact: true }).click()
     await expect(activity).toHaveURL(classPath)
+
+    // Opened by its own address, the quiz cannot say which class it was in.
+    await page.goto('/student/quiz/' + quiz.id)
+    await page.locator('.state-panel').getByRole('link', { name: 'Classes', exact: true }).click()
+    await expect(page).toHaveURL('/student/classes')
   } finally {
     await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) => request.post(editor + '/restore', { headers: auth }))
   }

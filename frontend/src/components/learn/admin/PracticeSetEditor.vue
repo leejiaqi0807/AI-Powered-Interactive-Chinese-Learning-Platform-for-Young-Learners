@@ -83,7 +83,7 @@
 
       <!-- Items of every other type -->
       <fieldset v-else-if="itemKeys" ref="itemsFieldset" class="field-set" :disabled="saving">
-        <legend>{{ t(itemKeys.count, { count: form.items.length }) }}</legend>
+        <legend>{{ t(itemKeys.label) }} · {{ form.items.length }}</legend>
         <p v-if="type === 'DRAG_DROP' || type === 'TYPING'" class="field-hint">
           {{ t(type === 'DRAG_DROP' ? 'adminLearning.extraTiles' : 'adminLearning.lookAlike') }}
         </p>
@@ -333,7 +333,7 @@ const latest = useResource(async () => {
 const { pending: inspecting, error: inspectFailed } = latest
 
 async function inspectSaved(): Promise<void> {
-  if (!props.existing || inspecting.value) return
+  if (inspecting.value) return
   const isStale = guardRequest()
   await latest.reload()
   if (!isStale() && latest.data.value) emit('inspect', latest.data.value)
@@ -405,12 +405,12 @@ const authorLine = computed(() => {
   return t('adminLearning.createdByPlayed', { author, count: formatNumber(set.playedBy) }, set.playedBy)
 })
 
-const ITEM_KEYS: Readonly<Record<Exclude<PracticeType, 'TRACING'>, { count: string; add: string }>> = {
-  FLASHCARDS: { count: 'adminLearning.cardsCount', add: 'adminLearning.addCard' },
-  LISTENING: { count: 'adminLearning.questionsCount', add: 'adminLearning.addQuestion' },
-  DRAG_DROP: { count: 'adminLearning.sentencesCount', add: 'adminLearning.addSentence' },
-  MATCHING: { count: 'adminLearning.pairsCount', add: 'adminLearning.addPair' },
-  TYPING: { count: 'adminLearning.wordsCount', add: 'adminLearning.addWord' },
+const ITEM_KEYS: Readonly<Record<Exclude<PracticeType, 'TRACING'>, { label: string; add: string }>> = {
+  FLASHCARDS: { label: 'adminLearning.itemsCards', add: 'adminLearning.addCard' },
+  LISTENING: { label: 'adminLearning.itemsQuestions', add: 'adminLearning.addQuestion' },
+  DRAG_DROP: { label: 'adminLearning.itemsSentences', add: 'adminLearning.addSentence' },
+  MATCHING: { label: 'adminLearning.itemsPairs', add: 'adminLearning.addPair' },
+  TYPING: { label: 'adminLearning.itemsWords', add: 'adminLearning.addWord' },
 }
 const itemKeys = computed(() => (type.value === 'TRACING' ? null : ITEM_KEYS[type.value]))
 
@@ -463,7 +463,7 @@ function changeType(event: Event): void {
   if (!(select instanceof HTMLSelectElement)) return
   const next = PRACTICE_TYPES.find((kind) => kind === select.value)
   select.value = type.value
-  if (!next || saving.value || next === type.value || props.existing) return
+  if (!next || next === type.value) return
   pendingType.value = next
   if (!hasEnteredContent()) applyType()
 }

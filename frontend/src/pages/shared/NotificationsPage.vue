@@ -163,12 +163,12 @@ import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import { notifyOtherTabs, onDataChange, refreshNotifications } from '@/composables/dataChanges'
 import { unreadNotificationsKey } from '@/composables/navigationCounts'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageActive, useQuerySync } from '@/composables/usePageNavigation'
-import { notifyOtherTabs, onDataChange, refreshNotifications } from '@/composables/useProgressRefresh'
 import { usePageFilters, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
 import { appLocale } from '@/plugins/i18n'
@@ -177,7 +177,7 @@ import type { NotificationResponse, NotificationStatus } from '@/types/api'
 import { apiErrorStatus } from '@/utils/apiError'
 import { normalizeAppRoute } from '@/utils/appRoute'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { formatDateTime } from '@/utils/format'
+import { daysBetween, formatDateTime, isoDay } from '@/utils/format'
 import { vHoldHeight } from '@/utils/holdHeight'
 import { defaultRouteForRole } from '@/utils/role'
 import { localizeNotificationMessage } from '@/utils/notificationMessages'
@@ -229,7 +229,7 @@ const route = useRoute()
 const router = useRouter()
 const syncQuery = useQuerySync()
 const pageActive = usePageActive()
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, captureSession, guardRequest } = useStaleGuard()
 const { toast, toastAction, showToast, hideToast } = useToast()
 
 const addressFilter = (): NotificationFilter => queryOption(route.query.status, FILTERS) ?? 'ALL'
@@ -281,11 +281,7 @@ function writeAddress(): void {
   if (!pageActive.value) return
   syncQuery({ query: { status: filter.value === 'ALL' ? undefined : filter.value, page: pageQuery(page.value) } })
 }
-// Reading the last item of a later Unread page leaves that page empty: it steps back a page.
-const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, {
-  stepBackFromEmpty: true,
-  onPageChange: writeAddress,
-})
+const { items, displayedPage, totalPages, goToPage } = useServerPage(resource, page, { onPageChange: writeAddress })
 usePageFilters([filter], page, resource, {
   keys: ['status'],
   onEdit: writeAddress,
@@ -322,15 +318,11 @@ onBeforeUnmount(() => window.clearTimeout(dayTimer))
  * browser's, like the times on the rows.
  */
 const days = computed(() => {
-  const today = new Date(localDate.value)
-  today.setHours(0, 0, 0, 0)
-  const yesterday = new Date(today)
-  yesterday.setDate(yesterday.getDate() - 1)
+  const today = isoDay(localDate.value)
   const byDay: Record<DayKey, typeof rows.value> = { today: [], yesterday: [], earlier: [] }
   for (const row of rows.value) {
-    const arrived = new Date(row.createdAt)
-    const key: DayKey = arrived >= today ? 'today' : arrived >= yesterday ? 'yesterday' : 'earlier'
-    byDay[key].push(row)
+    const age = daysBetween(isoDay(new Date(row.createdAt)), today)
+    byDay[age < 1 ? 'today' : age === 1 ? 'yesterday' : 'earlier'].push(row)
   }
   return DAY_KEYS.filter((key) => byDay[key].length).map((key) => ({
     key,
@@ -467,8 +459,8 @@ function showStatus(ids: readonly number[], status: NotificationStatus): void {
   }
 }
 
-function finishWrite(version: number): void {
-  if (version !== getAuthSessionVersion()) return
+function finishWrite(session: number): void {
+  if (session !== getAuthSessionVersion()) return
   notifyOtherTabs('notifications')
   // A different page or a reopened feed now owns the bell. Let it read its own rows and totals.
   if (isUnmounted()) refreshNotifications()
@@ -484,8 +476,8 @@ function refreshFeed(): Promise<void> {
  * Undo: the notifications are unread again, in place. Rows the list no longer shows (Unread read again after "Mark all
  * as read") come back with a fresh read of the list; a failed undo reads everything again to show the truth.
  */
-async function markUnread(ids: readonly number[], version: number): Promise<void> {
-  if (version !== getAuthSessionVersion()) return
+async function markUnread(ids: readonly number[]): Promise<void> {
+  const { session, isStale } = captureSession()
   pendingUndos.value += 1
   actionFailure.value = null
   let start = 0
@@ -494,7 +486,7 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
     for (; start < ids.length; start += UNREAD_BATCH_SIZE) {
       const batch = ids.slice(start, start + UNREAD_BATCH_SIZE)
       const restored = await notificationsApi.markUnread(batch)
-      if (version !== getAuthSessionVersion()) return
+      if (session !== getAuthSessionVersion()) return
       if (isUnmounted()) continue // Finish the remaining batches without patching the new page's count.
       // A partial result can mean another tab already restored a row. Read the authoritative totals once.
       refreshList ||=
@@ -506,9 +498,9 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
     }
     if (!isUnmounted()) await (refreshList ? refreshFeed() : reloadUnread())
   } catch (reason) {
-    if (version !== getAuthSessionVersion()) return
+    if (isStale()) return
     await refreshFeed()
-    if (version !== getAuthSessionVersion()) return
+    if (isStale()) return
     // Earlier batches were acknowledged. The refreshed page can confirm the remaining rows it actually contains.
     const confirmedUnread = new Set(
       resource.data.value?.items.filter((row) => row.status === 'UNREAD').map((row) => row.id),
@@ -518,22 +510,22 @@ async function markUnread(ids: readonly number[], version: number): Promise<void
     }
   } finally {
     pendingUndos.value -= 1
-    finishWrite(version)
+    finishWrite(session)
   }
 }
 
 async function markRead(item: NotificationResponse, quiet = false): Promise<boolean> {
   if (markReadBusy(item.id)) return false
-  const version = getAuthSessionVersion()
+  const { session, isStale } = captureSession()
   markingIds.add(item.id)
   actionFailure.value = null
   try {
     const { changed } = await notificationsApi.markAsRead(item.id)
-    if (version !== getAuthSessionVersion() || isUnmounted()) return false
+    if (isStale()) return false
     if (!changed) {
       // Another tab already read this item. Refresh the counts without offering to undo its change.
       await refreshFeed()
-      return version === getAuthSessionVersion()
+      return !isStale()
     }
     // A filter or page request started before the write may still return its old rows and totals.
     if (resource.pending.value || !items.value.some((row) => row.id === item.id && row.status === 'UNREAD')) {
@@ -545,14 +537,14 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     if (!quiet) {
       showToast(t('notifications.markedRead'), {
         label: t('common.undo'),
-        run: () => void markUnread([item.id], version),
+        run: () => void markUnread([item.id]),
       })
     }
     return true
   } catch (reason) {
-    if (version !== getAuthSessionVersion()) return false
+    if (isStale()) return false
     await refreshFeed()
-    if (version !== getAuthSessionVersion()) return false
+    if (isStale()) return false
     // Read in another tab, taken back because what it asked for is done, or read here with the answer lost: the list of
     // unread notices no longer has it. Either way nothing is left to mark.
     const row = resource.data.value?.items.find(({ id }) => id === item.id)
@@ -562,7 +554,7 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     return false
   } finally {
     markingIds.delete(item.id)
-    finishWrite(version)
+    finishWrite(session)
   }
 }
 
@@ -571,42 +563,43 @@ async function markReadInRow(item: NotificationResponse, event: Event): Promise<
   const button = event.currentTarget as HTMLButtonElement
   const row = button.closest('li')
   const succeeded = await markRead(item)
-  await restoreFocusIfDropped(() => {
-    if (!succeeded && button.isConnected) return button
-    if (row?.isConnected) return row.querySelector<HTMLElement>('button') ?? row
-    return selectedFilterChip()
-  })
+  await restoreFocusIfDropped(() => [
+    succeeded ? null : button,
+    row?.querySelector<HTMLElement>('button'),
+    row,
+    selectedFilterChip(),
+  ])
 }
 
 async function markAllRead(): Promise<void> {
   if (markAllBusy.value) return
-  const version = getAuthSessionVersion()
+  const { session, isStale } = captureSession()
   markingAll.value = true
   hideToast()
   actionFailure.value = null
   try {
     const ids = await notificationsApi.markAllRead()
-    if (version !== getAuthSessionVersion() || isUnmounted()) return
+    if (isStale()) return
     showStatus(ids, 'READ')
     if (filter.value === 'UNREAD') {
       page.value = 0
       writeAddress()
     }
     await refreshFeed()
-    if (version !== getAuthSessionVersion()) return
+    if (isStale()) return
     showToast(
       t('notifications.markedAllRead'),
-      ids.length ? { label: t('common.undo'), run: () => void markUnread(ids, version) } : undefined,
+      ids.length ? { label: t('common.undo'), run: () => void markUnread(ids) } : undefined,
     )
   } catch (reason) {
-    if (version !== getAuthSessionVersion()) return
+    if (isStale()) return
     await refreshFeed()
-    if (version === getAuthSessionVersion() && (resource.error.value || unread.value?.unreadCount !== 0)) {
+    if (!isStale() && (resource.error.value || unread.value?.unreadCount !== 0)) {
       actionFailure.value = { reason, fallback: () => t('notifications.markAllError') }
     }
   } finally {
     markingAll.value = false
-    finishWrite(version)
+    finishWrite(session)
   }
   await restoreFocusIfDropped(() => (unreadTotal.value === 0 ? selectedFilterChip() : markAllButton.value))
 }
@@ -614,10 +607,9 @@ async function markAllRead(): Promise<void> {
 /** Opening a notification also reads it. An unknown or unsafe path gets no Open button. */
 async function openNotification(item: NotificationResponse, target: string): Promise<void> {
   const sequence = ++navigationSequence
-  const version = getAuthSessionVersion()
+  const isStale = guardRequest()
   if (item.status === 'UNREAD') await markRead(item, true)
-  const current = () =>
-    !isUnmounted() && pageActive.value && sequence === navigationSequence && version === getAuthSessionVersion()
+  const current = () => !isStale() && pageActive.value && sequence === navigationSequence
   if (!current()) return
   try {
     await router.push(target)

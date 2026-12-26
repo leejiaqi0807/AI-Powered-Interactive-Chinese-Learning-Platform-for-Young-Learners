@@ -17,6 +17,7 @@ import com.example.aichinese.dto.learn.PracticeSetRequest;
 import com.example.aichinese.entity.DragDropActivity;
 import com.example.aichinese.entity.DragDropItem;
 import com.example.aichinese.entity.Flashcard;
+import com.example.aichinese.entity.FlashcardItem;
 import com.example.aichinese.entity.MatchingGame;
 import com.example.aichinese.entity.MatchingGameItem;
 import com.example.aichinese.entity.TracingExercise;
@@ -26,18 +27,18 @@ import com.example.aichinese.repository.DragDropItemRepository;
 import com.example.aichinese.repository.FlashcardItemRepository;
 import com.example.aichinese.repository.MatchingGameItemRepository;
 import com.example.aichinese.service.learn.PracticeCatalog.Item;
-import com.example.aichinese.service.learn.PracticeCatalog.SetContent;
 
 import jakarta.persistence.EntityManager;
 
 /** Authoring validation and Revision-review question generation rules of {@link PracticeCatalog}. */
 class PracticeCatalogTests {
 
+    private final FlashcardItemRepository cardRepository = mock(FlashcardItemRepository.class);
     private final DragDropItemRepository dragItems = mock(DragDropItemRepository.class);
     private final MatchingGameItemRepository matchingItemRepository = mock(MatchingGameItemRepository.class);
     private final PracticeCatalog catalog = new PracticeCatalog(
             mock(EntityManager.class),
-            mock(FlashcardItemRepository.class),
+            cardRepository,
             dragItems,
             matchingItemRepository);
 
@@ -60,12 +61,8 @@ class PracticeCatalogTests {
         PracticeItemDto onePair = PracticeItemDto.word("你好", "nǐ hǎo", "hello");
         PracticeItemDto duplicateMeaning = PracticeItemDto.word("您好", "nín hǎo", "Hello!");
 
-        assertHttpError(() -> catalog.update(new MatchingGame(),
-                new PracticeSetRequest("Pairs", LearningStage.GUIDED, 1, List.of(onePair), null, List.of())),
-                400, "Add at least 2 pairs.");
-        assertHttpError(() -> catalog.update(new MatchingGame(),
-                new PracticeSetRequest("Pairs", LearningStage.GUIDED, 1, List.of(onePair, duplicateMeaning), null,
-                        List.of())),
+        assertHttpError(() -> catalog.update(new MatchingGame(), request(onePair)), 400, "Add at least 2 pairs.");
+        assertHttpError(() -> catalog.update(new MatchingGame(), request(onePair, duplicateMeaning)),
                 400, "Each pair needs a different meaning.");
     }
 
@@ -96,18 +93,16 @@ class PracticeCatalogTests {
 
     @Test
     void revisionNeverUsesAnotherMeaningOfTheSameFlashcardPromptAsADistractor() {
-        Item flower = new Item("1", PracticeItemDto.word("花", "huā", "flower"), null);
-        Item spend = new Item("2", PracticeItemDto.word("花", "Huā", "to spend"), null);
-        Item synonym = new Item("3", PracticeItemDto.word("花费", "huāfèi", "To spend!"), null);
-        Item water = new Item("4", PracticeItemDto.word("水", "shuǐ", "water"), null);
-        SetContent content = new SetContent(List.of(flower, spend, synonym, water), null, null);
-        assertThat(PracticeCatalog.flashcardQuestion(content, flower).options())
+        PracticeItemDto flower = PracticeItemDto.word("花", "huā", "flower");
+        PracticeItemDto spend = PracticeItemDto.word("花", "Huā", "to spend");
+        PracticeItemDto synonym = PracticeItemDto.word("花费", "huāfèi", "To spend!");
+        PracticeItemDto water = PracticeItemDto.word("水", "shuǐ", "water");
+        var cards = List.of(flower, spend, synonym, water);
+        assertThat(PracticeCatalog.flashcardQuestion("1", flower, cards).options())
                 .extracting(ChoiceOptionDto::text).containsExactlyInAnyOrder("flower", "water");
-        assertThat(PracticeCatalog.flashcardQuestion(content, spend).options())
+        assertThat(PracticeCatalog.flashcardQuestion("2", spend, cards).options())
                 .extracting(ChoiceOptionDto::text).containsExactlyInAnyOrder("to spend", "water");
-        var ambiguous = new PracticeSetRequest("Flowers", LearningStage.GUIDED, 1,
-                List.of(flower.data(), spend.data(), synonym.data()), null, List.of());
-        assertHttpError(() -> catalog.update(new Flashcard(), ambiguous),
+        assertHttpError(() -> catalog.update(new Flashcard(), request(flower, spend, synonym)),
                 400, "Add a different word and meaning so each card has a wrong option for Revision.");
     }
 
@@ -115,47 +110,41 @@ class PracticeCatalogTests {
     void flashcardValidationRequiresAtLeastTwoDistinctMeanings() {
         PracticeItemDto first = PracticeItemDto.word("你好", "nǐ hǎo", "hello");
         PracticeItemDto sameMeaning = PracticeItemDto.word("您好", "nín hǎo", "Hello!");
-        var oneCard = new PracticeSetRequest("Solo", LearningStage.GUIDED, 1, List.of(first), null, List.of());
-        var duplicateMeaning = new PracticeSetRequest(
-                "Dup", LearningStage.GUIDED, 1, List.of(first, sameMeaning), null, List.of());
 
-        assertHttpError(() -> catalog.update(new Flashcard(), oneCard),
-                400, "Add at least 2 cards with different meanings.");
-        assertHttpError(() -> catalog.update(new Flashcard(), duplicateMeaning),
-                400, "Add at least 2 cards with different meanings.");
+        for (var tooFew : List.of(request(first), request(first, sameMeaning))) {
+            assertHttpError(() -> catalog.update(new Flashcard(), tooFew),
+                    400, "Add at least 2 cards with different meanings.");
+        }
     }
 
     @Test
     void tracingCountsOnlyBaseCharactersAndKeepsTheAuthoredForms() {
-        var invisible = PracticeItemDto.word("\u200B\u202E\uFE0F", null, null);
-        var empty = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(invisible), 1, List.of());
-        assertHttpError(() -> catalog.update(new TracingExercise(), empty), 400, "Add the characters to write.");
+        assertHttpError(() -> catalog.update(new TracingExercise(), tracing("\u200B\u202E\uFE0F", 1)),
+                400, "Add the characters to write.");
 
-        var item = PracticeItemDto.word("中\uFE0F\u200B𠀀\uDB40\uDD00 文", null, null);
+        String characters = "中\uFE0F\u200B𠀀\uDB40\uDD00 文";
         var set = new TracingExercise();
-        catalog.update(set, new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(item), 10, List.of(4, 2, 4)));
-        assertThat(set.getTargetCharacter()).isEqualTo(item.hanzi());
+        catalog.update(set, tracing(characters, 10, 4, 2, 4));
+        assertThat(set.getTargetCharacter()).isEqualTo(characters);
         assertThat(catalog.content(set).characterStrokes()).containsExactly(4, 2, 4);
     }
 
     @Test
     void tracingValidationEnforcesPerCharacterStrokeBoundsEvenWithoutPerCharacterList() {
-        PracticeItemDto twoChars = PracticeItemDto.word("你好", "nǐ hǎo", "hello");
-        var tooFew = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(twoChars), 1, List.of());
-        var tooMany = new PracticeSetRequest("Trace", LearningStage.GUIDED, 1, List.of(twoChars), 121, List.of());
-
-        assertHttpError(() -> catalog.update(new TracingExercise(), tooFew),
-                400, "Each character needs 1 to 60 strokes.");
-        assertHttpError(() -> catalog.update(new TracingExercise(), tooMany),
-                400, "Each character needs 1 to 60 strokes.");
+        for (int strokes : List.of(1, 121)) {
+            assertHttpError(() -> catalog.update(new TracingExercise(), tracing("你好", strokes)),
+                    400, "Each character needs 1 to 60 strokes.");
+        }
     }
 
     @Test
     void multiMeaningFlashcardSetBuildsChoiceQuestionWithAudioText() {
-        Item first = item("10", "你好", "nǐ hǎo", "hello");
-        Item second = item("11", "谢谢", "xièxie", "thank you");
-        GradableItem question = PracticeCatalog.flashcardQuestion(
-                new SetContent(List.of(first, item("12", "您好", "nín hǎo", "Hello!"), second), null, null), first);
+        Flashcard set = new Flashcard();
+        set.setId(9L);
+        List<FlashcardItem> cards = List.of(card(10L, "你好", "nǐ hǎo", "hello"), card(12L, "您好", "nín hǎo", "Hello!"),
+                card(11L, "谢谢", "xièxie", "thank you"));
+        when(cardRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(9L)).thenReturn(cards);
+        GradableItem question = catalog.content(set).items().getFirst().gradable();
 
         assertThat(question.answerKind()).isEqualTo(AnswerKind.CHOICE);
         assertThat(question.options()).extracting(ChoiceOptionDto::text).containsExactlyInAnyOrder("hello", "thank you");
@@ -164,12 +153,11 @@ class PracticeCatalogTests {
 
     @Test
     void twoChoiceReviewsCanPutTheAnswerInEitherPosition() {
-        Item other = item("0", "谢谢", "xièxie", "thank you");
-        var positions = IntStream.rangeClosed(1, 32).mapToObj(id -> {
-            Item card = item(Integer.toString(id), "你好", "nǐ hǎo", "hello");
-            SetContent content = new SetContent(List.of(card, other), null, null);
-            var question = PracticeCatalog.flashcardQuestion(content, card);
-            assertThat(PracticeCatalog.flashcardQuestion(content, card)).isEqualTo(question);
+        PracticeItemDto card = PracticeItemDto.word("你好", "nǐ hǎo", "hello");
+        var cards = List.of(card, PracticeItemDto.word("谢谢", "xièxie", "thank you"));
+        var positions = IntStream.rangeClosed(1, 32).mapToObj(Integer::toString).map(key -> {
+            var question = PracticeCatalog.flashcardQuestion(key, card, cards);
+            assertThat(PracticeCatalog.flashcardQuestion(key, card, cards)).isEqualTo(question);
             return LearnAnswers.indexOf(question.options(), question.answer());
         });
         assertThat(positions).containsOnly(0, 1);
@@ -193,8 +181,28 @@ class PracticeCatalogTests {
         }
     }
 
+    /** A set with these items, as an admin saves it. */
+    private static PracticeSetRequest request(PracticeItemDto... items) {
+        return new PracticeSetRequest("Set", LearningStage.GUIDED, 1, List.of(items), null, List.of());
+    }
+
+    /** A tracing set with its strokes, all together and, when given, per character. */
+    private static PracticeSetRequest tracing(String characters, int strokes, Integer... characterStrokes) {
+        return new PracticeSetRequest("Set", LearningStage.GUIDED, 1,
+                List.of(PracticeItemDto.word(characters, null, null)), strokes, List.of(characterStrokes));
+    }
+
     private static Item item(String key, String hanzi, String pinyin, String meaning) {
         return new Item(key, PracticeItemDto.word(hanzi, pinyin, meaning), null);
+    }
+
+    private static FlashcardItem card(long id, String hanzi, String pinyin, String meaning) {
+        FlashcardItem item = new FlashcardItem();
+        item.setId(id);
+        item.setHanzi(hanzi);
+        item.setPinyin(pinyin);
+        item.setMeaning(meaning);
+        return item;
     }
 
     private static MatchingGameItem pair(long id, String hanzi, String pinyin, String meaning) {

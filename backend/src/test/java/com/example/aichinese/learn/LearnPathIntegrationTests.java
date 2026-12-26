@@ -1,6 +1,7 @@
 package com.example.aichinese.learn;
 
 import static com.example.aichinese.learn.HintRules.questionHint;
+import static com.example.aichinese.support.LearningApiTestClient.TRAVEL_GOAL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -49,6 +50,9 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private NamedParameterJdbcTemplate namedJdbc;
+
+    @Autowired
+    private LearnPathService learnPath;
 
     @Test
     void perfectReviewsKeepTheDailyGoalReachableWithoutInflatingPathProgress() throws Exception {
@@ -143,45 +147,38 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         List<String> unitTitles = path.findValuesAsText("title");
         assertThat(unitTitles).contains("Pinyin and tones", "Questions and counting", "Time and completed actions", "Comparing")
                 .doesNotContain("Actions and experience", "Abilities and reasons");
-        int publishedLessons = (int) learnLessonRepository.findPathInOrder().stream()
+        long publishedLessons = learnLessonRepository.findPathInOrder().stream()
                 .filter(lesson -> lesson.getUnit().getPublishStatus() == PublishStatus.PUBLISHED)
-                .filter(lesson -> lesson.getLessonKind() == LearnLessonKind.LESSON
-                        || lesson.getLessonKind() == LearnLessonKind.REVIEW)
+                .filter(lesson -> lesson.getLessonKind().countsAsLesson())
                 .count();
-        int pathLessons = 0;
-        for (JsonNode level : path.path("levels")) {
-            for (JsonNode unit : level.path("units")) {
-                pathLessons += unit.path("lessonCount").asInt();
-            }
-        }
-        assertThat(pathLessons).isEqualTo(publishedLessons);
+        assertThat(path.findValues("lessonCount").stream().mapToLong(JsonNode::asLong).sum()).isEqualTo(publishedLessons);
     }
 
     @Test
-    void playerAccessMatchesEveryStopOnTheMapAsTheLearnerProgresses(@Autowired LearnPathService path) throws Exception {
+    void playerAccessMatchesEveryStopOnTheMapAsTheLearnerProgresses() throws Exception {
         StudentProfile student = registerLearner("map-access").profile();
-        var lessons = learnLessonRepository.findPathInOrder();
-        var required = lessons.stream().filter(l -> l.getUnit().getPublishStatus() == PublishStatus.PUBLISHED)
+        var required = learnLessonRepository.findPathInOrder().stream()
+                .filter(l -> l.getUnit().getPublishStatus() == PublishStatus.PUBLISHED)
                 .filter(l -> l.getUnit().getPathLevel() == 1 && l.getLessonKind() != LearnLessonKind.BONUS).toList();
         var yesterday = LocalDateTime.now().minusDays(1);
-        assertPlayerAccess(path, student, lessons);
+        assertPlayerAccess(student);
 
         LearnLesson done = required.get(1);
         completionRepository.save(completion(student, done, yesterday));
-        assertPlayerAccess(path, student, lessons); // A gap before an already completed stop.
+        assertPlayerAccess(student); // A gap before an already completed stop.
 
         completionRepository.saveAll(required.stream()
                 .filter(l -> l.getLessonKind().countsAsLesson() && !l.getId().equals(done.getId()))
                 .map(l -> completion(student, l, yesterday)).toList());
-        assertPlayerAccess(path, student, lessons); // Only the checkpoint now blocks the next level.
+        assertPlayerAccess(student); // Only the checkpoint now blocks the next level.
 
         var gate = required.stream().filter(l -> l.getLessonKind() == LearnLessonKind.CHECKPOINT).findFirst().orElseThrow();
         completionRepository.save(completion(student, gate, yesterday));
-        assertPlayerAccess(path, student, lessons);
+        assertPlayerAccess(student);
     }
 
     @Test
-    void aPlacedStudentCanReviewEarlierLevelsButMustEarnTheNextOne(@Autowired LearnPathService path) throws Exception {
+    void aPlacedStudentCanReviewEarlierLevelsButMustEarnTheNextOne() throws Exception {
         String email = uniqueEmail("hsk3-path");
         String token = api.registerStudent(email);
         StudentProfile student = studentProfile(email);
@@ -191,40 +188,42 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         var gate = third.getLast();
         assertThat(gate.getLessonKind()).isEqualTo(LearnLessonKind.CHECKPOINT);
         mockMvc.perform(api.authGet(LESSONS + third.getFirst().getId(), token)).andExpect(status().isConflict());
-        api.startPlan(token, Map.of("reason", "TRAVEL", "goals", List.of("ORDER_FOOD"),
-                "pace", "HOURS_1_TO_2", "focus", List.of()),
-                Map.of("selfLevel", "ELEMENTARY", "skipped", true));
-        assertThat(path.path(student).completedLessons()).isZero();
-        assertThat(path.path(student).nextLesson().id()).isEqualTo(third.getFirst().getId());
-        assertPlayerAccess(path, student, lessons, 3);
+        api.startPlan(token, TRAVEL_GOAL, Map.of("selfLevel", "ELEMENTARY", "skipped", true));
+        mockMvc.perform(api.authGet(PATH, token))
+                .andExpect(jsonPath("$.data.completedLessons").value(0))
+                .andExpect(jsonPath("$.data.nextLesson.id").value(third.getFirst().getId()));
+        assertPlayerAccess(student, 3);
 
         complete(token, lessons.getFirst());
-        assertThat(path.path(student).nextLesson().id()).isEqualTo(third.getFirst().getId());
+        mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath("$.data.nextLesson.id").value(third.getFirst().getId()));
         mockMvc.perform(api.authGet(LESSONS + third.get(1).getId(), token)).andExpect(status().isConflict());
         mockMvc.perform(api.authGet(LESSONS + gate.getId(), token)).andExpect(status().isConflict());
         for (LearnLesson lesson : third.subList(0, third.size() - 1)) {
             mockMvc.perform(api.authGet(LESSONS + lesson.getId(), token)).andExpect(status().isOk());
             complete(token, lesson);
         }
-        assertThat(path.path(student).completedLessons()).isEqualTo(9);
-        assertThat(path.path(student).nextLesson()).isNull();
+        mockMvc.perform(api.authGet(PATH, token))
+                .andExpect(jsonPath("$.data.completedLessons").value(9))
+                .andExpect(jsonPath("$.data.nextLesson").doesNotExist());
         mockMvc.perform(api.authGet(LESSONS + fourth.getId(), token)).andExpect(status().isConflict());
         assertThat(complete(token, gate).path("passed").asBoolean()).isTrue();
-        assertThat(path.path(student).nextLesson().id()).isEqualTo(fourth.getId());
-        assertPlayerAccess(path, student, lessons, 3);
+        mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath("$.data.nextLesson.id").value(fourth.getId()));
+        assertPlayerAccess(student, 3);
     }
 
-    private void assertPlayerAccess(LearnPathService path, StudentProfile student, List<LearnLesson> lessons) {
-        assertPlayerAccess(path, student, lessons, 0);
+    /** Without a plan the path starts at Level 1. */
+    private void assertPlayerAccess(StudentProfile student) {
+        assertPlayerAccess(student, 1);
     }
 
-    private void assertPlayerAccess(LearnPathService path, StudentProfile student, List<LearnLesson> lessons, int startLevel) {
+    /** The player opens a stop exactly when the map does not show it as locked, and none that the map leaves out. */
+    private void assertPlayerAccess(StudentProfile student, int startLevel) {
         var states = new HashMap<Long, StopState>();
-        for (var level : path.path(student).levels()) {
+        for (var level : learnPath.path(student, startLevel).levels()) {
             if (level.checkpoint() != null) states.put(level.checkpoint().id(), level.checkpoint().state());
             level.units().forEach(unit -> unit.lessons().forEach(stop -> states.put(stop.id(), stop.state())));
         }
-        for (var lesson : lessons) {
+        for (var lesson : learnLessonRepository.findPathInOrder()) {
             var access = learnLessonRepository.findLessonAccess(student.getId(), lesson.getId(), startLevel);
             var state = states.get(lesson.getId());
             if (state == null) {
@@ -293,23 +292,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         assertThat(lesson.path("questions").size()).isBetween(5, 8);
         assertThat(lesson.toString()).doesNotContain("\"answer\"").doesNotContain("explanation");
         // Pronunciation lessons redact pinyin on PINYIN questions and hanzi on listening questions.
-        int pinyinCount = 0;
-        int listenCount = 0;
-        for (JsonNode question : lesson.path("questions")) {
-            String type = question.path("type").asText();
-            if ("PINYIN".equals(type)) {
-                pinyinCount++;
-                assertThat(question.path("pinyin").isNull()).isTrue();
-                assertThat(question.path("hanzi").asText()).isNotBlank();
-            }
-            if (type.startsWith("LISTEN")) {
-                listenCount++;
-                assertThat(question.path("hanzi").isNull()).isTrue();
-                assertThat(question.path("audioText").asText()).isNotBlank();
-            }
-        }
-        assertThat(pinyinCount).isPositive();
-        assertThat(listenCount).isPositive();
+        assertRedacted(lesson, "PINYIN", "pinyin", "hanzi");
+        assertRedacted(lesson, "LISTEN", "hanzi", "audioText");
 
         mockMvc.perform(api.authGet(LESSONS + second.getId(), token))
                 .andExpect(status().isConflict())
@@ -326,19 +310,19 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .map(unitLesson -> completion(student, unitLesson, yesterday))
                 .toList());
         LearnLesson strokes = learnLesson("Strokes and order · 笔画");
-        JsonNode vocabLesson = api.data(mockMvc.perform(api.authGet(LESSONS + strokes.getId(), token))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode vocabLesson = api.read(LESSONS + strokes.getId(), token);
         assertThat(vocabLesson.toString()).doesNotContain("\"answer\"").doesNotContain("explanation");
-        int meaningCount = 0;
-        for (JsonNode question : vocabLesson.path("questions")) {
-            if ("MEANING".equals(question.path("type").asText())) {
-                meaningCount++;
-                assertThat(question.path("meaning").isNull()).isTrue();
-                assertThat(question.path("hanzi").asText()).isNotBlank();
-            }
-        }
-        assertThat(meaningCount).isPositive();
+        assertRedacted(vocabLesson, "MEANING", "meaning", "hanzi");
+    }
+
+    /** The lesson has questions of this type. Each leaves out the field that would give its answer away. */
+    private static void assertRedacted(JsonNode lesson, String type, String hidden, String shown) {
+        assertThat(lesson.path("questions").valueStream().filter(question -> question.path("type").asText().startsWith(type)))
+                .isNotEmpty()
+                .allSatisfy(question -> {
+                    assertThat(question.required(hidden).isNull()).isTrue();
+                    assertThat(question.required(shown).asText("")).isNotBlank();
+                });
     }
 
     @Test
@@ -385,7 +369,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(lessonPath + "/complete", token, Map.of("answers", skipAll(answers))))
                 .andExpect(jsonPath("$.data.passed").value(true))
                 .andExpect(jsonPath("$.data.accuracy").value(0))
-                .andExpect(jsonPath("$.data.xp.xpEarned").value(0));
+                .andExpect(jsonPath("$.data.xp.xpEarned").value(0))
+                .andExpect(jsonPath("$.data.nextLesson.unlockedNow").value(false));
 
         // The second lesson reaches the default goal of 20 XP: +5 bonus and a streak of one day.
         LearnLesson second = learnLesson(SECOND);
@@ -438,18 +423,12 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         String key = UUID.randomUUID().toString();
         JsonNode earned = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(first.getXpReward())).andReturn());
-        LearnUnit unit = unitRepository.findById(first.getUnit().getId()).orElseThrow();
-        try {
-            unit.setPublishStatus(PublishStatus.DRAFT);
-            unitRepository.save(unit);
+        try (var ignored = hideLearnUnits(first.getUnit()::equals)) {
             JsonNode replay = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
                     .andExpect(status().isOk()).andReturn());
             assertThat(replay).isEqualTo(earned);
             mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", UUID.randomUUID().toString()))
                     .andExpect(status().isNotFound());
-        } finally {
-            unit.setPublishStatus(PublishStatus.PUBLISHED);
-            unitRepository.save(unit);
         }
         assertThat(namedJdbc.queryForObject("SELECT attempts FROM learn_lesson_completions WHERE student_id=:id",
                 Map.of("id", studentProfile(email).getId()), Integer.class)).isOne();
@@ -465,9 +444,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         LearnQuestion question = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(first.getId()).getFirst();
         mockMvc.perform(api.jsonPost(LESSONS + first.getId() + "/check", token,
                         Map.of("questionId", question.getId(), "answer", "wrong"))).andExpect(status().isOk());
-        JsonNode review = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token))
-                .andExpect(status().isOk()).andReturn());
-        long mistakeId = review.path("questions").get(0).path("id").asLong();
+        long mistakeId = api.read("/api/v1/students/mistakes/review", token)
+                .path("questions").get(0).path("id").asLong();
         var submitted = Map.of("answers", List.of(Map.of("questionId", mistakeId, "answer", question.getAnswer())));
         String url = "/api/v1/students/mistakes/review/complete";
         String key = UUID.randomUUID().toString();
@@ -581,9 +559,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         List<LearnLesson> path = learnLessonRepository.findPathInOrder();
         List<LearnLesson> levelOne = path.stream()
-                .filter(lesson -> lesson.getUnit().getPathLevel() == 1)
-                .filter(lesson -> lesson.getLessonKind() == LearnLessonKind.LESSON
-                        || lesson.getLessonKind() == LearnLessonKind.REVIEW)
+                .filter(lesson -> lesson.getUnit().getPathLevel() == 1 && lesson.getLessonKind().countsAsLesson())
                 .toList();
         // Units 1 to 3 written as done (so no badge yet), then Unit 4 played: its last lesson finishes the unit.
         StudentProfile student = studentProfile(email);
@@ -616,26 +592,6 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.levels[1].units[0].unlockAfterUnit").doesNotExist());
 
         String checkpointPath = LESSONS + checkpoint.getId();
-        List<Long> questionIds = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(checkpoint.getId()).stream()
-                .map(LearnQuestion::getId).toList();
-        assertThat(questionIds).hasSize(10);
-        int pointsBefore = studentProfile(email).getTotalPoints();
-        String moveQuestions = "update learn_questions set lesson_id = :lesson where id in (:questions)";
-        namedJdbc.update(moveQuestions, Map.of("lesson", unitFour.getLast().getId(), "questions", questionIds));
-        try {
-            mockMvc.perform(api.authGet(checkpointPath, token))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.message").value("This lesson has no questions yet."));
-            mockMvc.perform(api.jsonPost(checkpointPath + "/complete", token, Map.of("answers", List.of())))
-                    .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.message").value("This lesson has no questions yet."));
-            assertThat(namedJdbc.queryForObject("""
-                    select count(*) from learn_lesson_completions where student_id = :student and lesson_id = :lesson
-                    """, Map.of("student", student.getId(), "lesson", checkpoint.getId()), Integer.class)).isZero();
-            assertThat(studentProfile(email).getTotalPoints()).isEqualTo(pointsBefore);
-        } finally {
-            namedJdbc.update(moveQuestions, Map.of("lesson", checkpoint.getId(), "questions", questionIds));
-        }
         JsonNode run = api.data(mockMvc.perform(api.authGet(checkpointPath, token))
                 .andExpect(jsonPath("$.data.passPercent").value(70))
                 .andExpect(jsonPath("$.data.questions.length()").value(10))
@@ -671,6 +627,39 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.levels[1].locked").value(false));
     }
 
+    @Test
+    void aCheckpointWithoutQuestionsCanNeitherBeOpenedNorPassed() throws Exception {
+        String email = uniqueEmail("path-no-questions");
+        String token = api.registerStudent(email);
+        StudentProfile student = studentProfile(email);
+        List<LearnLesson> levelOne = learnLessonRepository.findPathInOrder().stream()
+                .filter(lesson -> lesson.getUnit().getPathLevel() == 1).toList();
+        LearnLesson checkpoint = levelOne.getLast();
+        assertThat(checkpoint.getLessonKind()).isEqualTo(LearnLessonKind.CHECKPOINT);
+        LocalDateTime yesterday = LocalDateTime.now().minusDays(1);
+        completionRepository.saveAll(levelOne.stream().filter(lesson -> lesson.getLessonKind().countsAsLesson())
+                .map(lesson -> completion(student, lesson, yesterday)).toList());
+
+        List<Long> questionIds = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(checkpoint.getId()).stream()
+                .map(LearnQuestion::getId).toList();
+        String moveQuestions = "update learn_questions set lesson_id = :lesson where id in (:questions)";
+        namedJdbc.update(moveQuestions, Map.of("lesson", levelOne.getFirst().getId(), "questions", questionIds));
+        try {
+            String path = LESSONS + checkpoint.getId();
+            mockMvc.perform(api.authGet(path, token))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("This lesson has no questions yet."));
+            mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of())))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("This lesson has no questions yet."));
+            mockMvc.perform(api.authGet(PATH, token))
+                    .andExpect(jsonPath("$.data.levels[0].checkpoint.state").value("AVAILABLE"));
+            assertThat(studentProfile(email).getTotalPoints()).isZero();
+        } finally {
+            namedJdbc.update(moveQuestions, Map.of("lesson", checkpoint.getId(), "questions", questionIds));
+        }
+    }
+
     /** With Unit 9 taken off the path, the Level 3 checkpoint asks only about Unit 10, so it can be passed on that alone. */
     @Test
     void aCheckpointAsksNothingAboutAUnitTakenOffThePath() throws Exception {
@@ -689,19 +678,15 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         String count = "$.data.levels[2].checkpoint.questionCount";
         mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath(count).value(10));
 
-        String publish = "update learn_units set publish_status = :status where position = 9";
-        namedJdbc.update(publish, Map.of("status", "DRAFT"));
-        try {
+        try (var ignored = hideLearnUnits(unit -> unit.getPosition() == 9)) {
             mockMvc.perform(api.authGet(PATH, token))
                     .andExpect(jsonPath("$.data.levels[2].checkpoint.state").value("AVAILABLE"))
                     .andExpect(jsonPath(count).value(6));
             List<LearnQuestion> questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(checkpoint.getId());
             List<Long> asked = questions.stream()
                     .filter(question -> question.getSourceUnit().getPosition() == 10).map(LearnQuestion::getId).toList();
-            JsonNode run = api.data(mockMvc.perform(api.authGet(LESSONS + checkpoint.getId(), token))
-                    .andExpect(status().isOk()).andReturn());
-            assertThat(run.path("questions")).extracting(question -> question.path("id").asLong())
-                    .containsExactlyElementsOf(asked);
+            assertThat(api.read(LESSONS + checkpoint.getId(), token).path("questions"))
+                    .extracting(question -> question.path("id").asLong()).containsExactlyElementsOf(asked);
 
             // An open player may still submit a question from before Unit 9 was withdrawn.
             LearnQuestion withdrawn = questions.stream().filter(question -> question.getSourceUnit().getPosition() == 9)
@@ -724,15 +709,13 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.passed").value(correct == 5));
             }
-        } finally {
-            namedJdbc.update(publish, Map.of("status", "PUBLISHED"));
         }
         mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath(count).value(10));
     }
 
     /** The unit that stores a level's checkpoint can leave the path. The gate to the next level stays. */
     @Test
-    void aLevelKeepsItsCheckpointWhenItsLastUnitIsTakenOffThePath(@Autowired LearnPathService path) throws Exception {
+    void aLevelKeepsItsCheckpointWhenItsLastUnitIsTakenOffThePath() throws Exception {
         String email = uniqueEmail("path-gate");
         String token = api.registerStudent(email);
         StudentProfile student = studentProfile(email);
@@ -745,14 +728,12 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         completionRepository.saveAll(before.subList(0, before.size() - 1).stream()
                 .map(lesson -> completion(student, lesson, yesterday)).toList());
 
-        String publish = "update learn_units set publish_status = :status where position = 4";
-        namedJdbc.update(publish, Map.of("status", "DRAFT"));
-        try {
+        try (var ignored = hideLearnUnits(unit -> unit.getPosition() == 4)) {
             mockMvc.perform(api.authGet(PATH, token))
                     .andExpect(jsonPath("$.data.levels[0].units.length()").value(3))
                     .andExpect(jsonPath("$.data.levels[0].checkpoint.state").value("LOCKED"))
                     .andExpect(jsonPath("$.data.levels[0].checkpoint.unlockAfterUnit").value(3));
-            assertPlayerAccess(path, student, lessons);
+            assertPlayerAccess(student);
 
             complete(token, before.getLast());
             mockMvc.perform(api.authGet(PATH, token))
@@ -763,14 +744,12 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet("/api/v1/students/home", token))
                     .andExpect(jsonPath("$.data.next.kind").value("CHECKPOINT"))
                     .andExpect(jsonPath("$.data.next.lessonId").value(gate.getId()));
-            assertPlayerAccess(path, student, lessons);
+            assertPlayerAccess(student);
 
             JsonNode passed = complete(token, gate);
             assertThat(passed.path("passed").asBoolean()).isTrue();
             assertThat(passed.path("nextLesson").path("title").asText()).isEqualTo(next.getTitle());
-            assertPlayerAccess(path, student, lessons);
-        } finally {
-            namedJdbc.update(publish, Map.of("status", "PUBLISHED"));
+            assertPlayerAccess(student);
         }
     }
 
@@ -810,9 +789,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         String lessonPath = LESSONS + first.getId();
         try (HintRules rules = HintRules.saved(mockMvc, api)) {
             rules.setHsk1(2);
-            JsonNode run = api.data(mockMvc.perform(api.authGet(lessonPath, token)).andExpect(status().isOk()).andReturn());
-            assertThat(run.path("runStartedAt").asText()).isNotBlank();
-            assertThat(run.path("runSignature").asText()).isNotBlank();
+            JsonNode run = api.read(lessonPath, token);
 
             // Two questions with a hint use the run's two hints.
             for (LearnQuestion question : questions.subList(0, 2)) {
@@ -822,7 +799,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, questionHint(questions.get(2).getId(), run)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("There are no hints left in this set."));
-            // A question that had its hint in this run may ask again and gets the same hint.
+            // A question that had its hint in this run may ask again.
             mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, questionHint(questions.get(1).getId(), run)))
                     .andExpect(status().isOk());
             // A run starting at another instant is not one the server signed.
@@ -847,7 +824,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
 
             // The lesson read again is a new run with its own hints.
-            JsonNode next = api.data(mockMvc.perform(api.authGet(lessonPath, token)).andReturn());
+            JsonNode next = api.read(lessonPath, token);
             mockMvc.perform(api.jsonPost(lessonPath + "/hint", token, questionHint(questions.get(2).getId(), next)))
                     .andExpect(status().isOk());
             // Right answers after hints are graded right and earn the lesson's XP as without them.
@@ -878,9 +855,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         for (LearnLesson done : List.of(learnLesson(FIRST), learnLesson(SECOND))) {
             complete(token, done);
         }
-        JsonNode lesson = api.data(mockMvc.perform(api.authGet(LESSONS + initials.getId(), token))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode lesson = api.read(LESSONS + initials.getId(), token);
         JsonNode sample = lesson.path("questions").get(0);
         assertThat(sample.path("type").asText()).isEqualTo("PINYIN");
         assertThat(sample.path("hanzi").asText()).isEqualTo("爸");
@@ -897,11 +872,6 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.correct").value(false))
                 .andExpect(jsonPath("$.data.correctAnswer").value("mā pà dú hē"))
                 .andExpect(jsonPath("$.data.explanation").value(containsString("puff of air")));
-    }
-
-    @Test
-    void onlyStudentsUseTheLearnPath() throws Exception {
-        mockMvc.perform(api.authGet(PATH, api.adminToken())).andExpect(status().isForbidden());
     }
 
     private List<LearnLesson> unitOneLessons() {

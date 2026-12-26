@@ -11,6 +11,8 @@ import static org.assertj.core.api.Assertions.within;
 
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -23,6 +25,7 @@ import com.example.aichinese.dto.classes.LessonResponses.QuizResult;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.StudentBadgeRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.classes.ClassQuizService;
 import com.example.aichinese.service.classes.LessonEditorService;
@@ -32,8 +35,9 @@ import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.TestUploadFixtures;
 
 /**
- * Overlapping class requests from one learner. The first request holds its transaction open after taking the student
- * lock so the second must wait on {@code student_profiles} and recheck enrolment and existing progress after commit.
+ * A learner's class request that overlaps with another one of the same learner, or with an admin who archives or
+ * publishes. The first request holds its transaction open, so the second must wait for the learner's row
+ * ({@code student_profiles}) or the class's ({@code course_packages}) and check again what the first one changed.
  */
 class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
@@ -51,6 +55,9 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
     private LessonEditorService lessonEditor;
+
+    @Autowired
+    private StudentLearningAccessService studentAccess;
 
     @Autowired
     private StudentBadgeRepository studentBadgeRepository;
@@ -104,18 +111,17 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void activityCompletionWaitsForAnArchiveAndLeavesNoProgress() throws Exception {
-        String email = uniqueEmail("activity-during-archive");
-        String token = api.registerStudent(email);
+        var learner = registerLearner("activity-during-archive").principal();
         var published = api.publishedClass(api.adminToken(), "Archive during activity " + uniqueSuffix());
-        api.join(token, published.classId());
-        var learner = principalFor(email);
+        classes.join(learner, published.classId(), null);
         var admin = principalFor(ADMIN_EMAIL);
         var flashcards = classes.lesson(learner, published.lessonId()).activities().getFirst();
 
         withRowLock(jdbc, "course_packages", readCommitted(transactions),
                 () -> authoring.archive(admin, published.classId(), null),
                 () -> {
-                    assertHttpError(() -> activities.complete(learner, flashcards.type(), flashcards.id(), null, null), 409);
+                    assertHttpError(() -> activities.complete(learner, flashcards.type(), flashcards.id(), null, null),
+                            409, "This class is archived. You can still open its lessons and your results.");
                     return null;
                 });
         assertThat(classes.lesson(learner, published.lessonId()).stepsDone()).isZero();
@@ -145,14 +151,12 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void activityCompletionWaitingForALeaveMustRecheckEnrolment() throws Exception {
-        String email = uniqueEmail("leave-during-activity");
-        String token = api.registerStudent(email);
+        Learner student = registerLearner("leave-during-activity");
+        var learner = student.principal();
+        long studentId = student.profile().getId();
         var published = api.publishedClass(api.adminToken(), "Leave during activity " + uniqueSuffix());
-        api.join(token, published.classId());
-        var learner = principalFor(email);
-        long studentId = studentProfile(email).getId();
-        var flashcards = classes.lesson(learner, published.lessonId()).activities().stream()
-                .filter(step -> step.type().equals("FLASHCARDS")).findFirst().orElseThrow();
+        classes.join(learner, published.classId(), null);
+        var flashcards = classes.lesson(learner, published.lessonId()).activities().getFirst();
 
         withRowLock(jdbc, "student_profiles", readCommitted(transactions),
                 () -> classes.leave(learner, published.classId(), null),
@@ -167,6 +171,23 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
                 Long.class, studentId, published.lessonId())).isZero();
         assertThat(jdbc.queryForObject("select count(*) from lesson_progress where student_id = ? and lesson_id = ?",
                 Long.class, studentId, published.lessonId())).isZero();
+    }
+
+    /**
+     * Lessons, Practice and reviews lock the account before the learner. A class submission that took the two rows the
+     * other way round could deadlock with one of those from another tab.
+     */
+    @Test
+    void classSubmissionsLockTheAccountBeforeTheLearnerLikeEveryOtherSubmission() throws Exception {
+        var learner = registerLearner("class-lock-order").principal();
+        var published = api.publishedClass(api.adminToken(), "Lock order " + uniqueSuffix());
+
+        whileAnotherSubmissionHoldsTheAccount(learner, () -> classes.join(learner, published.classId(), UUID.randomUUID()));
+        var flashcards = classes.lesson(learner, published.lessonId()).activities().getFirst();
+        whileAnotherSubmissionHoldsTheAccount(learner, () -> activities.complete(
+                learner, flashcards.type(), flashcards.id(), null, UUID.randomUUID()));
+
+        assertThat(classes.lesson(learner, published.lessonId()).stepsDone()).isOne();
     }
 
     @Test
@@ -212,13 +233,12 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
      */
     @Test
     void videoWatchedBeforeReplacementPublishDeactivatesOldVideoInsteadOfFailingFk() throws Exception {
-        String email = uniqueEmail("watch-before-video-publish");
-        String token = api.registerStudent(email);
+        Learner student = registerLearner("watch-before-video-publish");
+        var learner = student.principal();
+        long studentId = student.profile().getId();
         var published = api.publishedClass(api.adminToken(), "Watch before video publish " + uniqueSuffix());
-        api.join(token, published.classId());
-        SecurityUserDetails learner = principalFor(email);
+        classes.join(learner, published.classId(), null);
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        long studentId = studentProfile(email).getId();
         long originalVideoId = activeVideoId(published.lessonId());
         uploadReplacementVideo(admin, published.lessonId(), "Updated clip");
 
@@ -242,13 +262,12 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
      */
     @Test
     void videoWatchedWaitingBehindReplacementPublishLeavesTheNewVideoUnwatched() throws Exception {
-        String email = uniqueEmail("watch-after-video-publish");
-        String token = api.registerStudent(email);
+        Learner student = registerLearner("watch-after-video-publish");
+        var learner = student.principal();
+        long studentId = student.profile().getId();
         var published = api.publishedClass(api.adminToken(), "Watch after video publish " + uniqueSuffix());
-        api.join(token, published.classId());
-        SecurityUserDetails learner = principalFor(email);
+        classes.join(learner, published.classId(), null);
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
-        long studentId = studentProfile(email).getId();
         long originalVideoId = activeVideoId(published.lessonId());
         uploadReplacementVideo(admin, published.lessonId(), "Replacement clip");
 
@@ -278,6 +297,15 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
         MockMultipartFile replacement = new MockMultipartFile(
                 "file", "replacement.mp4", "video/mp4", TestUploadFixtures.minimalMp4());
         lessonEditor.saveVideo(admin, lessonId, null, title, 45, replacement);
+    }
+
+    /** The other submission goes on to the learner's lock once the database shows {@code submission} waiting. */
+    private void whileAnotherSubmissionHoldsTheAccount(SecurityUserDetails learner, Callable<?> submission) throws Exception {
+        withRowLock(jdbc, "users", pause -> readCommitted(transactions).executeWithoutResult(status -> {
+            var student = studentAccess.requireStudentForSubmission(learner, UUID.randomUUID());
+            pause.run();
+            studentAccess.lockProfile(student);
+        }), submission);
     }
 
     /**

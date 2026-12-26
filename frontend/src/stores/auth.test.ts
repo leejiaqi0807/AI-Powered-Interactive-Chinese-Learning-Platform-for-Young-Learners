@@ -13,15 +13,10 @@ import {
   type refreshAccessToken,
 } from '@/api/http'
 import { i18n, setLocale } from '@/plugins/i18n'
-import { deferred } from '@/test/helpers'
+import { accountOf, deferred } from '@/test/helpers'
 import { storageKeys } from '@/utils/storage'
 
-const studentUser: CurrentUserResponse = {
-  id: 1,
-  email: 'student@example.com',
-  fullName: 'Student User',
-  roles: ['STUDENT'],
-}
+const studentUser = accountOf('Student User')
 
 const mocks = vi.hoisted(() => ({
   setAccessToken: vi.fn(),
@@ -59,13 +54,12 @@ import { useAuthStore } from './auth'
 
 function signedIn(overrides?: Partial<CurrentUserResponse>) {
   const auth = useAuthStore()
-  auth.currentUser = overrides ? { ...studentUser, ...overrides } : studentUser
+  auth.currentUser = { ...studentUser, ...overrides }
   return auth
 }
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  for (const mock of Object.values(mocks)) mock.mockReset()
   setAccessToken(null)
   mocks.setAccessToken.mockClear()
 })
@@ -229,7 +223,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
     let serverLanguage = 'ms'
     mocks.updateProfile.mockImplementation(async ({ preferredLanguage }) => {
       if (preferredLanguage) serverLanguage = preferredLanguage
-      return { ...studentUser, preferredLanguage }
+      return { ...studentUser, preferredLanguage: serverLanguage }
     })
     const auth = signedInWithLanguage()
 
@@ -244,7 +238,7 @@ describe('the language chosen with the switch is kept on the account (its sign-i
     mocks.updateProfile.mockImplementation(async ({ preferredLanguage }) => {
       if (preferredLanguage) serverLanguage = preferredLanguage
       if (preferredLanguage === 'ms') throw new Error('Connection lost after commit')
-      return { ...studentUser, preferredLanguage }
+      return { ...studentUser, preferredLanguage: serverLanguage }
     })
     const auth = signedInWithLanguage()
 
@@ -317,6 +311,13 @@ describe('auth operation ownership', () => {
 
   function announcedUserId(): number | null | undefined {
     return JSON.parse(window.localStorage.getItem(storageKeys.sessionOwner) ?? 'null')?.userId
+  }
+
+  /** Stores what a tab announces when this account signs in there, or signs out (null). */
+  function announce(userId: number | null, at = 1): string {
+    const announcement = JSON.stringify({ userId, at })
+    window.localStorage.setItem(storageKeys.sessionOwner, announcement)
+    return announcement
   }
 
   async function withAuthInvalidated<T>(listener: EventListener, run: () => T | Promise<T>): Promise<T> {
@@ -475,7 +476,7 @@ describe('auth operation ownership', () => {
 
   it('keeps another account’s announcement when a previous account reset finishes late', () => {
     const auth = signedIn()
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 2, at: 2 }))
+    announce(2)
 
     auth.clearSessionInAllTabs()
 
@@ -487,7 +488,7 @@ describe('auth operation ownership', () => {
   it('ignores a delayed sign-out event superseded by a new sign-in', async () => {
     const auth = signedIn()
     setAccessToken('new-session')
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 2 }))
+    announce(studentUser.id, 2)
     const invalidated = vi.fn()
     await withAuthInvalidated(invalidated, () => auth.followOtherTabSession(JSON.stringify({ userId: null, at: 1 })))
     expect(invalidated).not.toHaveBeenCalled()
@@ -564,10 +565,8 @@ describe('auth operation ownership', () => {
 
   describe('with a sign-in in another tab while this one shows no account', () => {
     /** Another tab signs an account in, or signs out (null), and this one hears of it. */
-    function hear(userId: number | null, at = 1): void {
-      const announcement = JSON.stringify({ userId, at })
-      window.localStorage.setItem(storageKeys.sessionOwner, announcement)
-      useAuthStore().followOtherTabSession(announcement)
+    function hear(userId: number | null, at?: number): void {
+      useAuthStore().followOtherTabSession(announce(userId, at))
     }
 
     /** A tab opened before that sign-in: its own check found no session. */
@@ -595,7 +594,6 @@ describe('auth operation ownership', () => {
 
     it('shows the interface in the language of the account it takes over', async () => {
       const auth = await visitorTab()
-      i18n.global.locale.value = 'en'
       hear(studentUser.id)
       mocks.me.mockResolvedValueOnce({ ...studentUser, preferredLanguage: 'ms' })
       await auth.bootstrap()
@@ -701,7 +699,7 @@ describe('auth operation ownership', () => {
   it('completes logout cleanly after a concurrent 401 expiry', async () => {
     const expiryLogout = deferred<void>()
     mocks.logout.mockReturnValueOnce(expiryLogout.promise)
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 1 }))
+    announce(studentUser.id)
     const auth = signedIn()
     const pending = auth.logout()
     auth.clearSession()
@@ -735,9 +733,8 @@ describe('auth operation ownership', () => {
     it('sends the sign-in after the sign-out has been answered, so its cookie stays', async () => {
       const signOut = deferred<void>()
       mocks.logout.mockReturnValueOnce(signOut.promise)
-      mocks.login.mockResolvedValueOnce({ token: 'new-token' })
       mocks.me.mockResolvedValueOnce({ ...studentUser, id: 2 })
-      window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 1, at: 1 }))
+      announce(1)
       const leaving = signedIn().logout()
       const arriving = otherTab().login('other@example.com', 'secret', false)
       await flushPromises()
@@ -750,7 +747,7 @@ describe('auth operation ownership', () => {
     })
 
     it('does not send a sign-out that would clear the cookie of a newer sign-in', async () => {
-      window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 1, at: 1 }))
+      announce(1)
       const auth = signedIn()
       const signIn = deferred<void>()
       void navigator.locks.request('the sign-in of the other tab', () => signIn.promise)
@@ -769,9 +766,8 @@ describe('auth operation ownership', () => {
       ['before its profile fails', false],
       ['while its clean-up waits', true],
     ])('a sign-in that fails leaves the session another tab opened %s alone', async (_, waiting) => {
-      window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 1, at: 1 }))
+      announce(1)
       const profile = deferred<CurrentUserResponse>()
-      mocks.login.mockResolvedValueOnce({ token: 'token' })
       mocks.me.mockReturnValueOnce(profile.promise)
       const auth = useAuthStore()
       const refused = expect(auth.login('student@example.com', 'secret', false)).rejects.toThrow('Profile unavailable')
@@ -793,12 +789,12 @@ describe('auth operation ownership', () => {
     })
   })
 
-  it('preserves another tab’s new login when another tab signs in during logout', async () => {
+  it('preserves another tab’s new login when its announcement ends this session during logout', async () => {
     const switchLogout = deferred<void>()
     mocks.logout.mockReturnValueOnce(switchLogout.promise)
     const auth = signedIn()
     const pending = auth.logout()
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 2, at: 2 }))
+    announce(2)
     auth.clearSession()
     switchLogout.resolve()
     await expect(pending).resolves.toBe(true)
@@ -811,14 +807,13 @@ describe('auth operation ownership', () => {
     ['switched to another user', 2],
   ] as const)('aborts restoreSession when another tab %s during /auth/me hydration', async (_label, otherOwner) => {
     const hydration = deferred<CurrentUserResponse>()
-    mocks.refresh.mockResolvedValueOnce('restored-token')
     mocks.me.mockReturnValueOnce(hydration.promise)
     const auth = useAuthStore()
     auth.endedSessionEmail = studentUser.email
 
     const restoring = auth.restoreSession()
     await flushPromises()
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: otherOwner, at: Date.now() }))
+    announce(otherOwner)
     hydration.resolve(studentUser)
     await restoring
 
@@ -832,7 +827,6 @@ describe('auth operation ownership', () => {
     const staleRefresh = deferred<string | null>()
     const freshRefresh = deferred<string | null>()
     mocks.refresh.mockReturnValueOnce(staleRefresh.promise).mockReturnValueOnce(freshRefresh.promise)
-    mocks.me.mockResolvedValueOnce(studentUser)
     const auth = useAuthStore()
 
     const first = auth.restoreSession()
@@ -851,7 +845,6 @@ describe('auth operation ownership', () => {
   it('deduplicates concurrent restoreSession and bootstrap calls', async () => {
     const refresh = deferred<string>()
     mocks.refresh.mockReturnValueOnce(refresh.promise)
-    mocks.me.mockResolvedValueOnce(studentUser)
     const auth = useAuthStore()
 
     const direct = auth.restoreSession()
@@ -872,7 +865,6 @@ describe('auth operation ownership', () => {
     expect(auth.isAuthenticated).toBe(false)
     expect(getAccessToken()).toBeNull()
 
-    mocks.login.mockResolvedValueOnce({ token: 'temp-token' })
     mocks.me.mockRejectedValueOnce(new Error('me unavailable'))
     await expect(auth.login(studentUser.email, 'correct', false)).rejects.toThrow('me unavailable')
     expect(auth.loading).toBe(false)
@@ -905,8 +897,7 @@ describe('auth operation ownership', () => {
     mocks.me.mockReturnValueOnce(profile.promise)
     const signingIn = auth.login(studentUser.email, 'correct', true)
     await flushPromises()
-    const announcement = JSON.stringify({ userId, at: 2 })
-    window.localStorage.setItem(storageKeys.sessionOwner, announcement)
+    const announcement = announce(userId)
     profile.resolve(studentUser)
 
     await expect(signingIn).rejects.toThrow('session changed')
@@ -937,7 +928,7 @@ describe('auth operation ownership', () => {
 
   it('allows an explicit sign-in after a previous sign-out and alongside the same account', async () => {
     const auth = useAuthStore()
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: null, at: 1 }))
+    announce(null)
     await auth.login(studentUser.email, 'correct', true)
     expect(auth.currentUser).toEqual(studentUser)
 
@@ -946,7 +937,7 @@ describe('auth operation ownership', () => {
     const signingIn = auth.login(studentUser.email, 'correct', true)
     await flushPromises()
     window.localStorage.setItem(storageKeys.signInMarker, 'same account, newer login')
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 3 }))
+    announce(studentUser.id, 2)
     profile.resolve(studentUser)
     await signingIn
     expect(auth.currentUser).toEqual(studentUser)
@@ -956,12 +947,11 @@ describe('auth operation ownership', () => {
     const auth = useAuthStore()
     const profile = deferred<CurrentUserResponse>()
     mocks.me.mockReturnValueOnce(profile.promise)
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 1 }))
+    announce(studentUser.id)
 
     const signingIn = auth.login(studentUser.email, 'correct', true)
     await flushPromises()
-    const newer = JSON.stringify({ userId: studentUser.id, at: 2 })
-    window.localStorage.setItem(storageKeys.sessionOwner, newer)
+    const newer = announce(studentUser.id, 2)
     profile.reject(new Error('profile unavailable'))
     await expect(signingIn).rejects.toThrow('profile unavailable')
 
@@ -1013,7 +1003,6 @@ describe('auth operation ownership', () => {
   it('clears endedSessionEmail on cross-tab sign-out even when this tab is already signed out', () => {
     const auth = useAuthStore()
     auth.endedSessionEmail = studentUser.email
-    auth.currentUser = null
 
     auth.followOtherTabSession(JSON.stringify({ userId: null, at: Date.now() }))
 
@@ -1044,7 +1033,7 @@ describe('auth operation ownership', () => {
     const firstLogout = deferred<void>()
     const retryLogout = deferred<void>()
     mocks.logout.mockReturnValueOnce(firstLogout.promise).mockReturnValueOnce(retryLogout.promise)
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: studentUser.id, at: 1 }))
+    announce(studentUser.id)
     const auth = signedIn()
     await withAuthInvalidated(
       () => auth.clearSession(),
@@ -1055,9 +1044,7 @@ describe('auth operation ownership', () => {
         firstLogout.resolve()
         await flushPromises()
 
-        const otherTabAnnouncement = JSON.stringify({ userId: 2, at: 2 })
-        window.localStorage.setItem(storageKeys.sessionOwner, otherTabAnnouncement)
-        auth.followOtherTabSession(otherTabAnnouncement)
+        auth.followOtherTabSession(announce(2, 2))
         retryLogout.resolve()
 
         await expect(pendingLogout).resolves.toBe(true)
@@ -1072,7 +1059,7 @@ describe('auth operation ownership', () => {
     mocks.logout.mockReturnValueOnce(singleLogout.promise)
     const auth = signedIn()
     const pending = auth.logout()
-    window.localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId: 2, at: 3 }))
+    announce(2)
     singleLogout.resolve()
     await expect(pending).resolves.toBe(true)
     expect(announcedUserId()).toBe(2)

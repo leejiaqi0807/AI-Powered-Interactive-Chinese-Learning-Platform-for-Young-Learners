@@ -15,8 +15,7 @@ type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 export function useOverlayExit(shown: Ref<boolean>, overlay: Ref<HTMLElement | null>): void {
   function leave(): void {
     const element = overlay.value
-    if (!element?.isConnected || typeof element.animate !== 'function') return
-    if (reducedMotionQuery()?.matches) return
+    if (!element?.isConnected || reducedMotionQuery().matches) return
 
     const copy = element.cloneNode(true) as HTMLElement
     for (const node of [copy, ...copy.querySelectorAll('*')]) {

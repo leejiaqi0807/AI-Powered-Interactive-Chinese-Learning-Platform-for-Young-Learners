@@ -17,9 +17,7 @@ const List = defineComponent({
 describe('vHoldHeight', () => {
   it('keeps the height of the rows that go while the next ones load, and lets go of it with them', async () => {
     // 20 high per row: what is measured has to be the list, not the message that takes its place.
-    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
-      this: HTMLElement,
-    ) {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
       return this.querySelectorAll('li').length * 20
     })
     const wrapper = mount(List, { props: { loading: false, rows: 10 } })
@@ -36,7 +34,6 @@ describe('vHoldHeight', () => {
 
     await wrapper.setProps({ loading: false })
     expect(card.style.minHeight).toBe('')
-    height.mockRestore()
   })
 
   it('has nothing to keep on the first load', () => {

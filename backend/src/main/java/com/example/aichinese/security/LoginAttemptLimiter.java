@@ -4,8 +4,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -13,14 +11,15 @@ import com.example.aichinese.service.SecureTokens;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
+import lombok.extern.slf4j.Slf4j;
+
 /**
  * Brute-force guard of sign-in and of the current-password check (SDD 3.4): five failed attempts for one e-mail
  * address from one client IP within 15 minutes lock that pair for 15 minutes. The address is compared ignoring case.
  */
+@Slf4j
 @Component
 public class LoginAttemptLimiter {
-
-    private static final Logger log = LoggerFactory.getLogger(LoginAttemptLimiter.class);
 
     static final int MAX_FAILED_ATTEMPTS = 5;
 
@@ -58,17 +57,12 @@ public class LoginAttemptLimiter {
 
     /** How long the pair stays locked; zero when it is not locked. */
     public Duration retryAfter(String email, String clientIp) {
-        String key = key(email, clientIp);
-        Instant lockedUntil = lockouts.getIfPresent(key);
+        Instant lockedUntil = lockouts.getIfPresent(key(email, clientIp));
         if (lockedUntil == null) {
             return Duration.ZERO;
         }
         Duration remaining = Duration.between(clock.instant(), lockedUntil);
-        if (remaining.isZero() || remaining.isNegative()) {
-            lockouts.asMap().remove(key, lockedUntil);
-            return Duration.ZERO;
-        }
-        return remaining;
+        return remaining.isNegative() ? Duration.ZERO : remaining;
     }
 
     /** Counts a failed attempt; returns {@code true} only when this failure engages a new lockout. */

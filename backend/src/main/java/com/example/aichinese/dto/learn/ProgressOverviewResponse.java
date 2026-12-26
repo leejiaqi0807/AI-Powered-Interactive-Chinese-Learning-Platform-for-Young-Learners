@@ -40,7 +40,6 @@ public record ProgressOverviewResponse(
         LEARN, PRACTICE, LESSON_REVIEW, MISTAKES, DAILY_GOAL, OTHER
     }
 
-    /** {@code key} is the {@link RewardBadge} enum value. */
     public record BadgeView(RewardBadge key, boolean earned, LocalDateTime earnedAt) {
     }
 }

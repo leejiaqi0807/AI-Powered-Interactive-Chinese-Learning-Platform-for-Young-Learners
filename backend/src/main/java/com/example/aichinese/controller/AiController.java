@@ -35,12 +35,12 @@ import com.example.aichinese.dto.ai.XiaomeiConversationRequest;
 import com.example.aichinese.dto.ai.XiaomeiReplyRequest;
 import com.example.aichinese.dto.ai.XiaomeiResponses;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiPracticeCheckService;
-import com.example.aichinese.service.AiResponseReportService;
-import com.example.aichinese.service.AiService;
-import com.example.aichinese.service.XiaomeiService;
 import com.example.aichinese.service.ai.AiChatStreamRunner;
 import com.example.aichinese.service.ai.AiHelperStatusService;
+import com.example.aichinese.service.ai.AiPracticeCheckService;
+import com.example.aichinese.service.ai.AiResponseReportService;
+import com.example.aichinese.service.ai.AiService;
+import com.example.aichinese.service.ai.XiaomeiService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;

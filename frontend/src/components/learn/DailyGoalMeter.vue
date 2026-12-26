@@ -1,6 +1,6 @@
 <template>
   <!-- The strip above the Practice stage: one line, "Goal reached" at its end once it is. -->
-  <div v-if="strip" class="practice-goal" :class="{ 'is-reached': reached }" data-testid="daily-goal">
+  <div v-if="strip" class="practice-goal" data-testid="daily-goal">
     <span>{{ t('common.dailyGoal') }}</span>
     <ProgressBar
       class="practice-goal-bar"

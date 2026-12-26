@@ -12,7 +12,7 @@
     :reported="summaryReported"
     :memory="memory"
     :memory-error="memoryError"
-    @talk-again="restart(scenario)"
+    @talk-again="talkAgain"
     @retry="loadSummary(blocked !== null)"
     @report="reportSummary"
     @forget="forgetNote"
@@ -274,22 +274,19 @@
       </div>
 
       <div class="ai-talk-end">
-        <button
-          v-if="!liveCall"
-          class="btn btn-secondary btn-block"
-          type="button"
-          :disabled="!canEnd || thinking || listening"
-          :aria-describedby="`${baseId}-end`"
-          data-testid="ai-talk-end"
-          @click="endConversation"
-        >
-          {{ t('aiHelper.endConversation') }}
-        </button>
-        <p v-if="!liveCall" :id="`${baseId}-end`" class="field-hint" data-testid="ai-talk-end-hint">
-          {{ endHint }}
-        </p>
-        <!-- Reached at any time, also while no reply can be sent: the notes are the learner's own. -->
         <template v-if="!liveCall">
+          <button
+            class="btn btn-secondary btn-block"
+            type="button"
+            :disabled="!canEnd || thinking || listening"
+            :aria-describedby="`${baseId}-end`"
+            data-testid="ai-talk-end"
+            @click="endConversation"
+          >
+            {{ t('aiHelper.endConversation') }}
+          </button>
+          <p :id="`${baseId}-end`" class="field-hint" data-testid="ai-talk-end-hint">{{ endHint }}</p>
+          <!-- Reached at any time, also while no reply can be sent: the notes are the learner's own. -->
           <button
             ref="notesButton"
             class="btn btn-link btn-sm ai-talk-memory-open"
@@ -375,6 +372,7 @@ import AiTalkSummary from './AiTalkSummary.vue'
 import XiaomeiAvatar, { type XiaomeiState } from './XiaomeiAvatar.vue'
 import XiaomeiLiveVideo from './XiaomeiLiveVideo.vue'
 import { notifyAiUsed, type AiBlockedReason } from './aiHelper'
+import { useTalkClock } from './useTalkClock'
 import { useXiaomeiSummaryMemory } from './useXiaomeiSummaryMemory'
 import {
   MICROPHONE_MISSING,
@@ -414,6 +412,7 @@ const scenario = ref<XiaomeiScenario>('MEET_XIAOMEI')
 const entries = ref<TalkEntry[]>([])
 const ended = ref(false)
 const minutes = ref(1)
+const clock = useTalkClock()
 const thinking = ref(false)
 const draft = ref('')
 const cleanDraft = computed(() => aiInputText(draft.value))
@@ -440,22 +439,9 @@ const reportTarget = ref<TalkReportTarget | null>(null)
 const pendingScenario = ref<XiaomeiScenario | null>(null)
 const notesOpen = ref(false)
 const notesButton = ref<HTMLButtonElement | null>(null)
-let elapsedMs = 0
-let activeSince: number | null = null
 let nextId = 1
 let conversation = 0
 let onScreen = true
-
-function startActiveClock(): void {
-  if (activeSince === null && onScreen && !ended.value) activeSince = performance.now()
-}
-
-function pauseActiveClock(): void {
-  if (activeSince !== null) {
-    elapsedMs += performance.now() - activeSince
-    activeSince = null
-  }
-}
 
 const {
   summary,
@@ -494,6 +480,8 @@ function retryNotes(): void {
 const hasLiveVideo = computed(() => Boolean(props.tavusDeploymentId))
 const hasMicMode = computed(() => hasLiveVideo.value || speech.canListen)
 const typing = computed(() => !speech.listening.value && (typedMode.value || !hasMicMode.value))
+/** Where the learner's next reply starts. */
+const replyControl = () => (typing.value ? draftInput.value : micButton.value)
 watch(
   () => props.tavusDeploymentId,
   (deploymentId) => {
@@ -504,34 +492,23 @@ watch(
 )
 
 const currentScenario = computed(() => XIAOMEI_SCENARIOS.find((option) => option.key === scenario.value)!)
-const dialogue = computed(() => {
-  let current = entries.value[0]!
-  let last: TalkEntry | undefined
-  let replies = 0
-  for (const entry of entries.value) {
-    if (entry.speaker === 'XIAOMEI') current = entry
-    else {
-      replies++
-      last = entry
-    }
-  }
-  return { current, last, replies }
-})
+const replies = computed(() => entries.value.filter((entry) => entry.speaker === 'STUDENT'))
+const lastReply = computed(() => replies.value.at(-1))
+/** Xiaomei's latest line. Every chat starts with one. */
+const currentEntry = computed(() => entries.value.filter((entry) => entry.speaker === 'XIAOMEI').at(-1)!)
 watch(
-  () => !ended.value && dialogue.value.replies > 0,
+  () => !ended.value && replies.value.length > 0,
   (unfinished) => emit('chatting', unfinished),
 )
-const canEnd = computed(() => dialogue.value.replies >= REPLIES_FOR_SUMMARY)
+const canEnd = computed(() => replies.value.length >= REPLIES_FOR_SUMMARY)
 // The summary is a text reply: once those are blocked, ending the chat only leads to what Xiaomei remembers.
 const endHint = computed(() => {
   if (props.blocked) return t(canEnd.value ? 'aiHelper.summaryBlockedEndHint' : 'aiHelper.summaryBlockedHint')
   return canEnd.value ? t('aiHelper.repliesDoneHint') : t('aiHelper.replyTwiceHint')
 })
-const currentEntry = computed(() => dialogue.value.current)
 const currentTranslation = computed(() =>
   currentEntry.value.ai ? currentEntry.value.translation : t(currentScenario.value.opener.translationKey),
 )
-const lastReply = computed(() => dialogue.value.last)
 const liveReplyAnnouncement = computed(() => {
   if (thinking.value || liveCall.value || !currentEntry.value.ai) return ''
   const parts = [currentEntry.value.chinese]
@@ -561,7 +538,7 @@ async function openLiveVideo(): Promise<void> {
   if (!deploymentId || isStale() || !onScreen || ended.value) return
   stopAudio()
   failure.value = null
-  const earlier = dialogue.value.replies ? xiaomeiTurns(entries.value) : []
+  const earlier = replies.value.length ? xiaomeiTurns(entries.value) : []
   const situation = t(currentScenario.value.labelKey)
   const context = `The learner is practising beginner Mandarin in this scenario: ${situation}. Keep the role-play going in short, simple Mandarin.`
   liveCall.value = {
@@ -580,8 +557,7 @@ async function closeLiveVideo(): Promise<void> {
   if (!liveCall.value) return
   liveCall.value = null
   await nextTick()
-  const replyControl = typing.value ? draftInput.value : micButton.value
-  replyControl?.focus({ preventScroll: true })
+  replyControl()?.focus({ preventScroll: true })
 }
 
 /** Hung up at the other end, for example at the longest call the service allows. */
@@ -682,7 +658,7 @@ function sendHeard(): void {
 function useMicrophone(): void {
   if (listening.value) return sendHeard()
   if (!canStartMic.value) return
-  startActiveClock()
+  clock.start()
   if (hasLiveVideo.value) void openLiveVideo()
   else void mic.request()
 }
@@ -690,7 +666,7 @@ function useMicrophone(): void {
 function cancelVoiceReply(): void {
   speech.cancelListening()
   void nextTick(() => {
-    if (!ended.value) (typing.value ? draftInput.value : micButton.value)?.focus({ preventScroll: true })
+    if (!ended.value) replyControl()?.focus({ preventScroll: true })
   })
 }
 
@@ -745,8 +721,7 @@ function restart(key: XiaomeiScenario): void {
   scenario.value = key
   const { opener } = currentScenario.value
   entries.value = [{ id: nextId++, speaker: 'XIAOMEI', ai: false, chinese: opener.chinese, pinyin: opener.pinyin }]
-  elapsedMs = 0
-  activeSince = null
+  clock.reset()
   ended.value = false
   notesOpen.value = false
   resetSummaryMemory()
@@ -758,9 +733,15 @@ function restart(key: XiaomeiScenario): void {
 
 restart(scenario.value)
 
+/** The summary takes its button along: on to where the next reply starts. */
+function talkAgain(): void {
+  restart(scenario.value)
+  void restoreFocusIfDropped(replyControl, undefined, { preventScroll: true })
+}
+
 function chooseScenario(key: XiaomeiScenario): void {
   if (key === scenario.value) return
-  if (!dialogue.value.replies && !cleanDraft.value) return restart(key)
+  if (!replies.value.length && !cleanDraft.value) return restart(key)
   mic.cancel()
   pendingScenario.value = key
 }
@@ -784,7 +765,7 @@ async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<v
     return
   }
   const hadReplyFocus = via === 'voice' || Boolean(replyDock.value?.contains(document.activeElement))
-  startActiveClock()
+  clock.start()
   const mine = conversation
   const stillCurrent = () => mine === conversation && !isStale()
   failure.value = null
@@ -810,8 +791,8 @@ async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<v
       failSend(null, result.message)
       return
     }
-    student.natural = result.naturalVersion ?? null
-    student.tip = result.tip ?? null
+    student.natural = result.naturalVersion
+    student.tip = result.tip
     entries.value.push({ id: nextId++, speaker: 'XIAOMEI', ai: true, ...result.reply })
     if (voiceOn.value && onScreen) speech.speak(result.reply.chinese, slow.value)
   } catch (reason) {
@@ -823,11 +804,9 @@ async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<v
       if (entries.value.at(-1) === student) entries.value.pop()
       thinking.value = false
       if (hadReplyFocus) {
-        void restoreFocusIfDropped(
-          () => (typing.value ? draftInput.value : micButton.value),
-          () => stillCurrent() && onScreen && !ended.value && !props.blocked,
-          { preventScroll: true },
-        )
+        void restoreFocusIfDropped(replyControl, () => stillCurrent() && onScreen && !ended.value && !props.blocked, {
+          preventScroll: true,
+        })
       }
     }
   }
@@ -863,8 +842,7 @@ function onReported(): void {
 function endConversation(): void {
   mic.cancel()
   speech.stopSpeaking()
-  pauseActiveClock()
-  minutes.value = Math.max(1, Math.round(elapsedMs / 60_000))
+  minutes.value = clock.stop()
   notesOpen.value = false
   ended.value = true
   void loadSummary(props.blocked !== null)
@@ -876,11 +854,9 @@ onBeforeUnmount(() => {
 })
 onActivated(() => {
   onScreen = true
-  if (elapsedMs > 0) startActiveClock()
   if (!ended.value && entries.value.length > 1) void nextTick(showLatest)
 })
 onDeactivated(() => {
-  pauseActiveClock()
   onScreen = false
   liveCall.value = null
 })

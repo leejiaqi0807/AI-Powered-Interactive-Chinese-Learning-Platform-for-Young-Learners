@@ -1,13 +1,13 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { setAccessToken } from '@/api/http'
 import type { learnApi, xpApi } from '@/api/learn'
-import { receiveProgressChange } from '@/composables/useProgressRefresh'
+import { receiveDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
 import { mountAtRoute } from '@/test/routes'
 import { learnPath, lessonResult, pathStop, today, xpResult } from '@/test/learnFixtures'
-import type { LearnPath, PathUnit } from '@/types/learn'
+import type { LearnPath, LessonResult, PathLevel, PathUnit } from '@/types/learn'
 
 const api = vi.hoisted(() => ({
   path: vi.fn<typeof learnApi.path>(),
@@ -20,12 +20,34 @@ vi.mock('@/api/learn', () => ({
   xpApi: { today: api.today },
 }))
 
-/** The fixture path with Unit 1 changed. */
-function withUnit1(change: (unit: PathUnit) => PathUnit): LearnPath {
+/** The fixture path with Level 1 changed. */
+function withLevel1(change: (level: PathLevel) => Partial<PathLevel>): LearnPath {
   const path = learnPath()
   const [level1, ...rest] = path.levels
-  const [unit1, ...units] = level1!.units
-  return { ...path, levels: [{ ...level1!, units: [change(unit1!), ...units] }, ...rest] }
+  return { ...path, levels: [{ ...level1!, ...change(level1!) }, ...rest] }
+}
+
+/** The fixture path with Unit 1 changed. */
+function withUnit1(change: (unit: PathUnit) => Partial<PathUnit>): LearnPath {
+  return withLevel1(({ units: [unit1, ...units] }) => ({ units: [{ ...unit1!, ...change(unit1!) }, ...units] }))
+}
+
+function doneUnit(unit: PathUnit): PathUnit {
+  return {
+    ...unit,
+    state: 'DONE',
+    completedCount: unit.lessonCount,
+    lessons: unit.lessons.map((stop) => ({ ...stop, state: 'DONE', current: false })),
+  }
+}
+
+/** The path of a learner at the open checkpoint of Level 1, with the levels that follow it. */
+function atCheckpoint(following: (level2: PathLevel) => PathLevel[]): LearnPath {
+  const [level1, level2] = withLevel1(({ units, checkpoint }) => ({
+    units: units.map(doneUnit),
+    checkpoint: { ...checkpoint!, state: 'AVAILABLE' },
+  })).levels
+  return { nextLesson: null, levels: [level1!, ...following(level2!)] }
 }
 
 const lockedStop = pathStop(14, 4, 'Numbers', { unlockAfter: 'Your name' })
@@ -37,9 +59,13 @@ async function mountPage() {
   return (await mountAtRoute(StudentLearnPage, '/student/learn')).wrapper
 }
 
+/** The learner comes back to the path from a lesson with this result. */
+function finishLesson(result: Partial<LessonResult>): void {
+  window.history.replaceState(finishedLessonState(lessonResult(result)), '')
+}
+
 describe('StudentLearnPage (Learn level map)', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
     api.path.mockResolvedValue(learnPath())
     api.today.mockResolvedValue(today())
     window.history.replaceState({}, '')
@@ -137,46 +163,32 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.find('[data-testid="checkpoint-start"]').exists()).toBe(false)
   })
 
-  it('names what blocks a checkpoint outside its own level', async () => {
-    const path = learnPath()
-    const [first, ...rest] = path.levels
-    const units = first!.units.map((unit) => ({ ...unit, state: 'DONE' as const }))
-    const locked = { ...first!.checkpoint!, state: 'LOCKED' as const }
-    api.path.mockResolvedValue({
-      ...path,
-      levels: [{ ...first!, units, checkpoint: { ...locked, unlockAfterUnit: 7 } }, ...rest],
-    })
-    const unit = await mountPage()
-    expect(unit.get('[data-testid="checkpoint"]').text()).toContain('Finish Unit 7 to unlock')
-    api.path.mockResolvedValue({
-      ...path,
-      levels: [{ ...first!, units, checkpoint: { ...locked, unlockAfterUnit: null } }, ...rest],
-    })
-    const gate = await mountPage()
-    expect(gate.get('[data-testid="checkpoint"]').text()).toContain('Pass the earlier checkpoint first')
+  it.each([
+    ['Finish Unit 7 to unlock', 7],
+    ['Pass the earlier checkpoint first', null],
+  ])('names what blocks a checkpoint outside its own level: %s', async (requirement, unlockAfterUnit) => {
+    api.path.mockResolvedValue(
+      withLevel1(({ units, checkpoint }) => ({
+        units: units.map(doneUnit),
+        checkpoint: { ...checkpoint!, unlockAfterUnit },
+      })),
+    )
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="checkpoint"]').text()).toContain(requirement)
   })
 
   it('says that a unit waits for the checkpoint before its level', async () => {
-    const path = learnPath()
-    const [first, ...rest] = path.levels
-    const [current, next] = first!.units
-    api.path.mockResolvedValue({
-      ...path,
-      levels: [{ ...first!, units: [current!, { ...next!, unlockAfterUnit: null }] }, ...rest],
-    })
+    api.path.mockResolvedValue(
+      withLevel1(({ units: [unit1, unit2] }) => ({ units: [unit1!, { ...unit2!, unlockAfterUnit: null }] })),
+    )
     const wrapper = await mountPage()
     expect(wrapper.get('#learn-unit-2 .learn-banner-note').text()).toBe('Pass the earlier checkpoint first')
   })
 
   it('uses the singular for a checkpoint with one question', async () => {
-    const path = learnPath()
-    const [first, ...rest] = path.levels
-    api.path.mockResolvedValue({
-      ...path,
-      levels: [{ ...first!, checkpoint: { ...first!.checkpoint!, questionCount: 1 } }, ...rest],
-    })
+    api.path.mockResolvedValue(withLevel1(({ checkpoint }) => ({ checkpoint: { ...checkpoint!, questionCount: 1 } })))
     const wrapper = await mountPage()
-    expect(wrapper.get('.learn-checkpoint-meta').text()).toBe('1 question · +50 XP')
+    expect(wrapper.get('.learn-checkpoint-copy .type-caption').text()).toBe('1 question · +50 XP')
   })
 
   it('names the checkpoint in Chinese once when the page is in Chinese', async () => {
@@ -187,9 +199,7 @@ describe('StudentLearnPage (Learn level map)', () => {
   })
 
   it('opens a level’s card with Start for an open lesson and what to finish first for a locked one', async () => {
-    api.path.mockResolvedValue(
-      withUnit1((unit) => ({ ...unit, lessonCount: 4, lessons: [...unit.lessons, lockedStop] })),
-    )
+    api.path.mockResolvedValue(withUnit1((unit) => ({ lessonCount: 4, lessons: [...unit.lessons, lockedStop] })))
     const wrapper = await mountPage()
 
     await wrapper.get('[data-testid="level-13"]').trigger('click')
@@ -212,7 +222,7 @@ describe('StudentLearnPage (Learn level map)', () => {
 
   it('calls an open bonus chest an optional bonus, not one of the unit’s numbered lessons', async () => {
     const chest = pathStop(15, 3, 'Treasure', { kind: 'BONUS', state: 'AVAILABLE', minutes: 3, xpReward: 15 })
-    api.path.mockResolvedValue(withUnit1((unit) => ({ ...unit, lessons: [...unit.lessons, chest] })))
+    api.path.mockResolvedValue(withUnit1((unit) => ({ lessons: [...unit.lessons, chest] })))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="level-15"]').attributes('aria-label')).toBe('Treasure (optional), ready to start')
@@ -223,7 +233,7 @@ describe('StudentLearnPage (Learn level map)', () => {
 
   it('draws the unit review as the unit’s crown, not a numbered level', async () => {
     const review = pathStop(16, 4, 'Unit 1 review', { kind: 'REVIEW', unlockAfter: 'Your name' })
-    api.path.mockResolvedValue(withUnit1((unit) => ({ ...unit, lessons: [...unit.lessons, review] })))
+    api.path.mockResolvedValue(withUnit1((unit) => ({ lessons: [...unit.lessons, review] })))
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="level-16"]').attributes('aria-label')).toBe('Unit 1 review, locked')
@@ -231,22 +241,20 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.get('[data-testid="level-16"] .learn-level-disc').text()).toBe('')
   })
 
-  it('offers Practise again on a finished level, and Escape closes the card', async () => {
+  it('offers Practise again on a finished level', async () => {
     const wrapper = await mountPage()
 
     await wrapper.get('[data-testid="level-11"]').trigger('click')
     expect(wrapper.get('[data-testid="start-11"]').text()).toBe('Practise again')
-
-    await wrapper.get('[role="dialog"]').trigger('keydown', { key: 'Escape' })
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
   })
 
-  it('restores the opener on Escape and dismisses a card on an outside click', async () => {
+  it('closes a card on Escape, back at its opener, and on an outside click', async () => {
     const { wrapper } = await mountAtRoute(StudentLearnPage, '/student/learn', { attachTo: document.body })
     const opener = wrapper.get('[data-testid="level-13"]')
     await opener.trigger('click')
     expect(document.activeElement).toBe(wrapper.get('[role="dialog"]').element)
     await wrapper.get('[role="dialog"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(document.activeElement).toBe(opener.element)
     await opener.trigger('click')
     await wrapper.get('.learn-path-header').trigger('click')
@@ -264,19 +272,10 @@ describe('StudentLearnPage (Learn level map)', () => {
   })
 
   it('shows a finished unit with its guidebook and its whole road walked', async () => {
-    const done = withUnit1((unit) => ({
-      ...unit,
-      state: 'DONE',
-      completedCount: 3,
-      lessons: unit.lessons.map((stop) => ({ ...stop, state: 'DONE' as const, current: false })),
+    const path = withLevel1(({ units: [unit1, unit2] }) => ({
+      units: [doneUnit(unit1!), { ...unit2!, state: 'ACTIVE' }],
     }))
-    const [level1] = done.levels
-    const unit2 = { ...level1!.units[1]!, state: 'ACTIVE' as const }
-    api.path.mockResolvedValue({
-      ...done,
-      nextLesson: { ...done.nextLesson!, unitId: unit2.id },
-      levels: [{ ...level1!, units: [level1!.units[0]!, unit2] }, ...done.levels.slice(1)],
-    })
+    api.path.mockResolvedValue({ ...path, nextLesson: { unitId: 2, xpReward: 10 } })
     const wrapper = await mountPage()
 
     expect(wrapper.get('.learn-path-header').text()).toContain('You are here · Unit 2')
@@ -322,49 +321,36 @@ describe('StudentLearnPage (Learn level map)', () => {
   })
 
   it('points to a later locked unit or checkpoint in the same level when an earlier unit was republished', async () => {
-    const base = learnPath()
-    const [level1, ...rest] = base.levels
-    const [unit1, unit2] = level1!.units
-    const unit3 = { ...unit2!, id: 3, number: 3, title: 'Numbers', state: 'LOCKED' as const }
-    api.path.mockResolvedValue({
-      ...base,
-      levels: [
-        {
-          ...level1!,
-          units: [unit1!, { ...unit2!, state: 'DONE' as const }, unit3],
-        },
-        ...rest,
-      ],
-    })
+    api.path.mockResolvedValue(
+      withLevel1(({ units: [unit1, unit2] }) => ({
+        units: [unit1!, { ...unit2!, state: 'DONE' }, { ...unit2!, id: 3, number: 3, title: 'Numbers' }],
+      })),
+    )
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="next-goal"]').text()).toContain('Unlock Unit 3')
 
-    api.path.mockResolvedValue({
-      ...base,
-      levels: [
-        {
-          ...level1!,
-          units: [unit1!, { ...unit2!, state: 'DONE' as const }],
-        },
-        ...rest,
-      ],
-    })
+    api.path.mockResolvedValue(
+      withLevel1(({ units: [unit1, unit2] }) => ({ units: [unit1!, { ...unit2!, state: 'DONE' }] })),
+    )
     const checkpointWrapper = await mountPage()
     expect(checkpointWrapper.get('[data-testid="next-goal"]').text()).toContain('Reach the level checkpoint')
     expect(checkpointWrapper.get('[data-testid="checkpoint"]').text()).toContain('Finish Unit 1 to unlock')
   })
 
   it('counts unfinished lessons in a partially completed unit after a republished unit', async () => {
-    const base = learnPath()
-    const [level1, ...rest] = base.levels
-    const [first, second] = level1!.units
-    const partial = {
-      ...second!,
-      state: 'ACTIVE' as const,
-      completedCount: 1,
-      lessons: [pathStop(21, 1, 'Fruit', { state: 'DONE' }), ...second!.lessons.slice(1)],
-    }
-    api.path.mockResolvedValue({ ...base, levels: [{ ...level1!, units: [first!, partial] }, ...rest] })
+    api.path.mockResolvedValue(
+      withLevel1(({ units: [unit1, unit2] }) => ({
+        units: [
+          unit1!,
+          {
+            ...unit2!,
+            state: 'ACTIVE',
+            completedCount: 1,
+            lessons: [pathStop(21, 1, 'Fruit', { state: 'DONE' }), ...unit2!.lessons.slice(1)],
+          },
+        ],
+      })),
+    )
     const wrapper = await mountPage()
     const goal = wrapper.get('[data-testid="next-goal"]')
     expect(goal.text()).toContain('Reach the level checkpoint')
@@ -376,7 +362,7 @@ describe('StudentLearnPage (Learn level map)', () => {
     const chest = pathStop(15, 3, 'Bonus chest', { kind: 'BONUS', unlockAfter: 'Your name' })
     const review = pathStop(16, 4, 'Unit 1 review', { kind: 'REVIEW', unlockAfter: 'Your name' })
     api.path.mockResolvedValue(
-      withUnit1((unit) => ({ ...unit, lessonCount: unit.lessonCount + 1, lessons: [...unit.lessons, chest, review] })),
+      withUnit1((unit) => ({ lessonCount: unit.lessonCount + 1, lessons: [...unit.lessons, chest, review] })),
     )
     const wrapper = await mountPage()
 
@@ -416,23 +402,9 @@ describe('StudentLearnPage (Learn level map)', () => {
   })
 
   it.each([false, true])('points to an open checkpoint even with later completions (%s)', async (laterDone) => {
-    const path = learnPath()
-    const [level1, second] = path.levels
-    const done = (unit: PathUnit): PathUnit => ({
-      ...unit,
-      state: 'DONE',
-      completedCount: unit.lessonCount,
-      lessons: unit.lessons.map((stop) => ({ ...stop, state: 'DONE', current: false })),
-    })
-    const units = level1!.units.map(done)
-    api.path.mockResolvedValue({
-      ...path,
-      nextLesson: null,
-      levels: [
-        { ...level1!, units, checkpoint: { ...level1!.checkpoint!, state: 'AVAILABLE' } },
-        laterDone ? { ...second!, locked: false, units: second!.units.map(done) } : second!,
-      ],
-    })
+    api.path.mockResolvedValue(
+      atCheckpoint((level2) => [laterDone ? { ...level2, locked: false, units: level2.units.map(doneUnit) } : level2]),
+    )
     const wrapper = await mountPage()
 
     const goal = wrapper.get('[data-testid="next-goal"]')
@@ -443,19 +415,18 @@ describe('StudentLearnPage (Learn level map)', () => {
     expect(wrapper.get('[data-testid="daily-goal"] .learn-goal-hint').text()).toBe('10 XP to go today.')
     expect(wrapper.get('[data-testid="checkpoint"]').classes()).toContain('is-available')
     expect(wrapper.get('.learn-path-header h2').text()).toBe('HSK 1 (Basic)')
-
-    // Level 2 is withdrawn: the checkpoint opens the level that is on the path, or finishes it.
-    const available = { ...level1!, units, checkpoint: { ...level1!.checkpoint!, state: 'AVAILABLE' as const } }
-    for (const [levels, title, text] of [
-      [[available, { ...second!, level: 3, hskLevel: 3 }], 'to unlock HSK 3', 'to open HSK 3.'],
-      [[available], 'to finish the path', 'to finish the path.'],
-    ] as const) {
-      api.path.mockResolvedValue({ ...path, nextLesson: null, levels: [...levels] })
-      const page = await mountPage()
-      expect(page.get('[data-testid="checkpoint"] h3').text()).toBe(`Pass the checkpoint ${title}`)
-      expect(page.get('[data-testid="next-goal"]').text()).toContain(`Pass it with 70% or more ${text}`)
-    }
     expect(wrapper.get('.learn-path-header').text()).toContain('Unit 2')
+  })
+
+  // With Level 2 withdrawn, the checkpoint opens the level that is on the path, or finishes it.
+  it.each([
+    ['to unlock HSK 3', 'to open HSK 3.', (level2: PathLevel) => [{ ...level2, level: 3, hskLevel: 3 }]],
+    ['to finish the path', 'to finish the path.', () => []],
+  ])('says what the checkpoint leads to when the next level is withdrawn: %s', async (title, goal, following) => {
+    api.path.mockResolvedValue(atCheckpoint(following))
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="checkpoint"] h3').text()).toBe(`Pass the checkpoint ${title}`)
+    expect(wrapper.get('[data-testid="next-goal"]').text()).toContain(`Pass it with 70% or more ${goal}`)
   })
 
   it('shows the remaining XP when future lesson rewards cannot be inferred from the next lesson', async () => {
@@ -521,7 +492,7 @@ describe('StudentLearnPage (Learn level map)', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="guidebook"]').text()).toContain('Old content')
     api.path.mockResolvedValue({ nextLesson: null, levels: [] })
-    receiveProgressChange()
+    receiveDataChange()
     await flushPromises()
     expect(wrapper.find('[data-testid="guidebook"]').exists()).toBe(false)
   })
@@ -549,16 +520,14 @@ describe('StudentLearnPage (Learn level map)', () => {
   it('discards a completion from another session while preserving router state', async () => {
     window.history.replaceState({ ...finishedLessonState(lessonResult()), position: 7 }, '')
     setAccessToken('another-student')
+    onTestFinished(() => setAccessToken(null))
     const wrapper = await mountPage()
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
     expect(window.history.state.position).toBe(7)
   })
 
   it('says in a toast what the lesson just finished earned and unlocked, once, and pops the new level in', async () => {
-    window.history.replaceState(
-      finishedLessonState(lessonResult({ nextLesson: { title: 'Your name', unlockedNow: true } })),
-      '',
-    )
+    finishLesson({ nextLesson: { title: 'Your name', unlockedNow: true } })
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Lesson complete: +10 XP. “Your name” is unlocked.')
@@ -569,50 +538,31 @@ describe('StudentLearnPage (Learn level map)', () => {
   })
 
   it('names the daily goal’s bonus in the XP of the toast', async () => {
-    window.history.replaceState(
-      finishedLessonState(
-        lessonResult({
-          nextLesson: { title: 'Your name', unlockedNow: true },
-          xp: xpResult({ xpEarned: 10, bonusXp: 5 }),
-        }),
-      ),
-      '',
-    )
+    finishLesson({
+      nextLesson: { title: 'Your name', unlockedNow: true },
+      xp: xpResult({ xpEarned: 10, bonusXp: 5 }),
+    })
     expect((await mountPage()).get('[data-testid="toast"]').text()).toBe(
       'Lesson complete: +15 XP. Includes +5 XP for reaching today’s goal. “Your name” is unlocked.',
     )
   })
 
   it('does not call a checkpoint that was not passed done', async () => {
-    window.history.replaceState(
-      finishedLessonState(
-        lessonResult({
-          kind: 'CHECKPOINT',
-          passed: false,
-          passPercent: 70,
-          accuracy: 40,
-          nextLesson: null,
-          xp: { ...lessonResult().xp, xpEarned: 0, newBadges: [] },
-        }),
-      ),
-      '',
-    )
+    finishLesson({
+      kind: 'CHECKPOINT',
+      passed: false,
+      passPercent: 70,
+      accuracy: 40,
+      nextLesson: null,
+      xp: xpResult({ xpEarned: 0 }),
+    })
     const wrapper = await mountPage()
 
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
 
   it('announces a passed checkpoint as passed', async () => {
-    window.history.replaceState(
-      finishedLessonState(
-        lessonResult({
-          kind: 'CHECKPOINT',
-          passPercent: 70,
-          nextLesson: null,
-        }),
-      ),
-      '',
-    )
+    finishLesson({ kind: 'CHECKPOINT', passPercent: 70, nextLesson: null })
     const wrapper = await mountPage()
 
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Checkpoint passed: +10 XP.')
@@ -621,7 +571,7 @@ describe('StudentLearnPage (Learn level map)', () => {
   it('keeps today visible with a retry when a progress refresh fails', async () => {
     const wrapper = await mountPage()
     api.today.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(today({ todayXp: 28 }))
-    receiveProgressChange('progress:changed')
+    receiveDataChange('progress:changed')
     await flushPromises()
     expect(wrapper.get('[data-testid="daily-goal"]').text()).toContain('20 / 30 XP')
     await wrapper.get('[data-testid="today-error"] button').trigger('click')

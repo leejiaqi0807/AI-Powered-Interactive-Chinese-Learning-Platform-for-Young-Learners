@@ -76,8 +76,9 @@ public interface LessonRepository extends JpaRepository<Lesson, Long> {
             """)
     Optional<Lesson> findByClassAndLessonTitle(@Param("classTitle") String classTitle, @Param("lessonTitle") String lessonTitle);
 
-    @EntityGraph(attributePaths = "revisionOf")
-    List<Lesson> findByRevisionOfIdIn(Collection<Long> lessonIds);
+    /** The working copies of these lessons, each with its published lesson. */
+    @Query("select copy from Lesson copy join fetch copy.revisionOf lesson where lesson.id in :lessonIds")
+    List<Lesson> findByRevisionOfIdIn(@Param("lessonIds") Collection<Long> lessonIds);
 
     /** Scalar class id of a non-revision lesson, avoiding loading managed entities before taking the class lock. */
     @Query("""

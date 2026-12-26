@@ -27,11 +27,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpStatus;
-import org.springframework.util.StringUtils;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -42,10 +39,11 @@ import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.FileNames;
 
-/** Validates upload formats and coordinates managed files with their metadata transactions. */
-final class UploadStorageSupport {
+import lombok.extern.slf4j.Slf4j;
 
-    private static final Logger log = LoggerFactory.getLogger(UploadStorageSupport.class);
+/** Validates upload formats and coordinates managed files with their metadata transactions. */
+@Slf4j
+final class UploadStorageSupport {
 
     private static final int SIGNATURE_PREFIX_BYTES = 64;
     /** Length of {@code uploaded_files.file_name}, which stores the sanitised original name. */
@@ -218,9 +216,6 @@ final class UploadStorageSupport {
         }
         List<Path> paths = new ArrayList<>(uploadedFiles.size());
         for (ManagedFileRef uploadedFile : uploadedFiles) {
-            if (!StringUtils.hasText(uploadedFile.storedFileName())) {
-                continue;
-            }
             Optional<Path> target = tryResolveManagedPath(baseDirectory, uploadedFile.storedFileName());
             if (target.isEmpty()) {
                 log.warn("Rejected invalid stored file name while deleting upload {}.", uploadedFile.id());
@@ -251,12 +246,15 @@ final class UploadStorageSupport {
         }
     }
 
+    /** The stored file a metadata row names, inside the real managed directory; 404 when it is not there. */
     static StoredFileDownload loadManagedFile(
             String configuredDirectory,
             UploadedFile uploadedFile,
             String notFoundMessage) {
-        Path filePath = managedFilePath(configuredDirectory, uploadedFile, notFoundMessage);
+        Path filePath;
         try {
+            filePath = resolveManagedPath(resolveBaseDirectory(configuredDirectory).toRealPath(),
+                    uploadedFile.getStoredFileName(), NOT_FOUND, notFoundMessage);
             BasicFileAttributes stored = Files.readAttributes(filePath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!stored.isRegularFile()) {
                 throw new ResponseStatusException(NOT_FOUND, notFoundMessage);
@@ -267,6 +265,8 @@ final class UploadStorageSupport {
         } catch (NoSuchFileException missing) {
             throw new ResponseStatusException(NOT_FOUND, notFoundMessage, missing);
         } catch (IOException failure) {
+            log.warn("Could not access stored upload {}: {}", uploadedFile.getId(), failure.getClass().getSimpleName());
+            ExceptionLogUtils.debugOrigin(log, failure);
             throw new ResponseStatusException(INTERNAL_SERVER_ERROR, "Stored upload could not be accessed.", failure);
         }
 
@@ -274,19 +274,6 @@ final class UploadStorageSupport {
                 new FileSystemResource(filePath),
                 uploadedFile.getFileName(),
                 uploadedFile.getContentType());
-    }
-
-    /** Where a metadata row's stored file must be: inside the real managed directory, or 404. */
-    private static Path managedFilePath(
-            String configuredDirectory,
-            UploadedFile uploadedFile,
-            String notFoundMessage) {
-        if (uploadedFile == null || !StringUtils.hasText(uploadedFile.getStoredFileName())) {
-            throw new ResponseStatusException(NOT_FOUND, notFoundMessage);
-        }
-
-        Path baseDirectory = realDirectory(resolveBaseDirectory(configuredDirectory), notFoundMessage);
-        return resolveManagedPath(baseDirectory, uploadedFile.getStoredFileName(), NOT_FOUND, notFoundMessage);
     }
 
     private static Path resolveManagedPath(
@@ -312,21 +299,6 @@ final class UploadStorageSupport {
             return Optional.empty();
         }
         return Optional.empty();
-    }
-
-    private static Path realDirectory(Path directory, String notFoundMessage) {
-        try {
-            return directory.toRealPath();
-        } catch (NoSuchFileException exception) {
-            throw new ResponseStatusException(NOT_FOUND, notFoundMessage, exception);
-        } catch (IOException exception) {
-            log.warn("Could not access upload directory: {}", exception.getClass().getSimpleName());
-            ExceptionLogUtils.debugOrigin(log, exception);
-            throw new ResponseStatusException(
-                    INTERNAL_SERVER_ERROR,
-                    "Stored upload could not be accessed.",
-                    exception);
-        }
     }
 
     private static String extractLastPathSegment(String originalFileName) {

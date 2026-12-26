@@ -248,11 +248,11 @@ import FileField from '@/components/common/FileField.vue'
 import FilterChips from '@/components/common/FilterChips.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import SegmentedControl, { type SegmentedOption } from '@/components/common/SegmentedControl.vue'
+import { notifyDataChanged, onDataChange } from '@/composables/dataChanges'
 import { MAX_RECORDING_SECONDS, useAudioRecorder, useRecordingPreview } from '@/composables/useAudioRecorder'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { useObjectUrl } from '@/composables/useObjectUrl'
-import { notifyDataChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useDeferredReload, useRequestFailure, useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastEvent } from '@/composables/useToast'
@@ -293,8 +293,11 @@ const mic = useMicPermission(startRecording)
 
 const MAX_PRACTICE_TARGET_LENGTH = 100
 
+/** What differs between the two checks; `feature` and `maxBytes` name their fields in the AI status. */
 const CHECK_MODE = {
   RECORDING: {
+    feature: 'PRONUNCIATION_CHECK',
+    maxBytes: 'audioUploadMaxBytes',
     placeholder: '谢谢',
     hintKey: 'aiHelper.targetHintRecording',
     chooseLabelKey: 'aiHelper.chooseAudio',
@@ -306,6 +309,8 @@ const CHECK_MODE = {
     submitKey: 'aiHelper.checkPronunciation',
   },
   HANDWRITING: {
+    feature: 'HANDWRITING_CHECK',
+    maxBytes: 'imageUploadMaxBytes',
     placeholder: '好',
     hintKey: 'aiHelper.targetHintHandwriting',
     chooseLabelKey: 'aiHelper.choosePhoto',
@@ -351,11 +356,7 @@ const historyRef = ref<InstanceType<typeof AiPracticeCheckHistory> | null>(null)
 const lessonsResource = useResource(aiHelperApi.practiceCheckLessons)
 const lessons = computed<PracticeCheckLesson[]>(() => lessonsResource.data.value ?? [])
 
-const typeAvailable = computed(() =>
-  type.value === 'RECORDING'
-    ? props.status?.features.PRONUNCIATION_CHECK === true
-    : props.status?.features.HANDWRITING_CHECK === true,
-)
+const typeAvailable = computed(() => props.status?.features[mode.value.feature] === true)
 const locked = computed(() => checking.value || recorder.isBusy.value)
 
 const lessonDropped = ref(false)
@@ -398,9 +399,7 @@ const phraseChips = computed(() => {
   }
 })
 const upload = computed(() => chosenFile.value ?? (type.value === 'RECORDING' ? recorder.recording.value : null))
-const maxBytes = computed(() =>
-  type.value === 'RECORDING' ? props.status?.audioUploadMaxBytes : props.status?.imageUploadMaxBytes,
-)
+const maxBytes = computed(() => props.status?.[mode.value.maxBytes])
 const fileHint = computed(() =>
   maxBytes.value === undefined
     ? t(mode.value.formatsKey)
@@ -416,7 +415,8 @@ function formatUploadIssue(file: File): string | null {
   if (issue === 'fileTooLarge') {
     return t('aiHelper.fileTooLarge', {
       size: formatFileSize(file.size, appLocale.value),
-      max: formatFileSize(maxBytes.value, appLocale.value),
+      // Only a limit that is known can be exceeded.
+      max: formatFileSize(maxBytes.value!, appLocale.value),
     })
   }
   if (issue === 'fileEmpty') return t('aiHelper.fileEmpty')
@@ -425,9 +425,10 @@ function formatUploadIssue(file: File): string | null {
 
 const fileError = computed(() => upload.value && formatUploadIssue(upload.value))
 const chosenFileError = computed(() => chosenFile.value && fileError.value)
-const photoUrl = useObjectUrl(() =>
-  result.value ? result.value.photo : type.value === 'HANDWRITING' && !fileError.value ? chosenFile.value : null,
-)
+const photoUrl = useObjectUrl(() => {
+  if (result.value) return result.value.photo
+  return type.value === 'HANDWRITING' && !fileError.value ? chosenFile.value : null
+})
 const canCheck = computed(
   () =>
     !props.blocked && typeAvailable.value && !locked.value && !!cleanTarget.value && !!upload.value && !fileError.value,
@@ -570,7 +571,7 @@ async function submit(): Promise<void> {
     notifyAiUsed(session, !isStale(), emit)
     if (!result.value) {
       void restoreFocusIfDropped(
-        () => (submitButton.value?.disabled ? targetInput.value : submitButton.value),
+        () => [submitButton.value, targetInput.value],
         () => !isStale(),
         { preventScroll: true },
       )

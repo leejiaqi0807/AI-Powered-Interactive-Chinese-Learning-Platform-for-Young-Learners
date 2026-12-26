@@ -49,7 +49,7 @@
       <div class="learn-path">
         <!-- Pinned: the level and the unit the learner is on. Only the map below scrolls. -->
         <header class="learn-path-header">
-          <h2 class="learn-level-title">
+          <h2 class="learn-overline learn-level-title">
             {{ hskLevelName(t, pinned.level.hskLevel) }}
             <span v-if="pinned.level.optionalReview" class="tag" data-testid="optional-review">{{
               t('learn.optionalReview')
@@ -71,7 +71,7 @@
         >
           <div class="learn-path-road">
             <template v-for="{ level, levelIndex, nextLevel } in levelRows" :key="level.level">
-              <h2 v-if="levelIndex > 0 || level !== pinned.level" class="learn-level-title">
+              <h2 v-if="levelIndex > 0 || level !== pinned.level" class="learn-overline learn-level-title">
                 {{ hskLevelName(t, level.hskLevel) }}
                 <span v-if="level.optionalReview" class="tag" data-testid="optional-review">{{
                   t('learn.optionalReview')
@@ -127,7 +127,7 @@
                 <span class="learn-checkpoint-tile" aria-hidden="true"><IconGlyph name="trophy" :size="22" /></span>
                 <div class="learn-checkpoint-copy">
                   <!-- With the Chinese word for it, unless the page already speaks Chinese. -->
-                  <p class="learn-checkpoint-overline">
+                  <p class="learn-overline learn-checkpoint-overline">
                     {{ t('learn.checkpointOverline', { hsk: level.hskLevel })
                     }}<span v-if="locale !== 'zh-CN'"> · <span lang="zh-CN">关卡</span></span>
                   </p>
@@ -140,7 +140,7 @@
                           : t('learn.checkpointTitleLast')
                     }}
                   </h3>
-                  <p class="learn-checkpoint-meta">
+                  <p class="type-caption">
                     {{
                       t('learn.checkpointMeta', {
                         count: level.checkpoint.questionCount,
@@ -199,9 +199,9 @@ import LearnLevelMap from '@/components/learn/LearnLevelMap.vue'
 import LearnMapSkeleton from '@/components/learn/LearnMapSkeleton.vue'
 import LearnPathRail from '@/components/learn/LearnPathRail.vue'
 import LearnUnitBanner from '@/components/learn/LearnUnitBanner.vue'
+import { onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { useToast } from '@/composables/useToast'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { learnBundle } from '@/plugins/learnMessages'

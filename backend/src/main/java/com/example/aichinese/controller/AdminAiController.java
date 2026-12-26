@@ -30,12 +30,12 @@ import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.learn.HintPolicyDto;
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiLogService;
-import com.example.aichinese.service.AiResponseReportService;
-import com.example.aichinese.service.AiService;
 import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.ai.AiAvailabilityService;
+import com.example.aichinese.service.ai.AiLogService;
 import com.example.aichinese.service.ai.AiProviderSettingsService;
+import com.example.aichinese.service.ai.AiResponseReportService;
+import com.example.aichinese.service.ai.AiService;
 import com.example.aichinese.service.learn.HintPolicyService;
 import com.example.aichinese.service.learn.LearnClock;
 

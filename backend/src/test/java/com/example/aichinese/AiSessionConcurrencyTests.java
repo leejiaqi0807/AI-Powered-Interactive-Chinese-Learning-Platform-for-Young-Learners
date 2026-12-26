@@ -4,8 +4,8 @@ import static com.example.aichinese.support.ConcurrentTransactions.withPausedOpe
 import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRead;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
-import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -15,9 +15,8 @@ import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Arrays;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -27,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,21 +43,21 @@ import com.example.aichinese.dto.ai.AiChatResponse;
 import com.example.aichinese.dto.ai.AiQuizGeneratorRequest;
 import com.example.aichinese.dto.ai.CreatePracticeCheckRequest;
 import com.example.aichinese.dto.ai.PracticeCheckResponses;
-import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
-import com.example.aichinese.service.AiLogService;
-import com.example.aichinese.service.AiPracticeCheckService;
-import com.example.aichinese.service.AiService;
-import com.example.aichinese.service.AuthService;
+import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.AccountDeletionService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.service.ai.AiGateway;
+import com.example.aichinese.service.ai.AiLogService;
+import com.example.aichinese.service.ai.AiPracticeCheckService;
 import com.example.aichinese.service.ai.AiProviderClient;
 import com.example.aichinese.service.ai.AiProviderPrompt;
 import com.example.aichinese.service.ai.AiProviderResult;
+import com.example.aichinese.service.ai.AiService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.TestUploadFixtures;
 
@@ -77,14 +77,15 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     @MockitoSpyBean private AiGateway gateway;
     @MockitoSpyBean private CurrentAccount currentAccount;
 
+    /** How the learner's session ends while a request is on its way. */
+    enum Ending { ACCOUNT_DELETED, ACCOUNT_DISABLED, SIGNED_OUT }
+
     private SecurityUserDetails principal;
 
     @BeforeEach
     void prepareStudent() throws Exception {
-        String email = uniqueEmail("ai-session-race");
-        api.registerStudentAccount(email);
-        // Signed in on a real browser session, so "signed_out" ends exactly that session.
-        principal = principalFor(email);
+        // Signed in on a real browser session, so SIGNED_OUT ends exactly that session.
+        principal = registerLearner("ai-session-race").principal();
         when(provider.generateText(any(), any())).thenAnswer(invocation -> answer(invocation.getArgument(1)));
     }
 
@@ -128,17 +129,17 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     }
 
     static Stream<Arguments> delayedCalls() {
-        return Stream.of("deleted", "disabled", "signed_out").flatMap(action -> Stream.of(
-                Arguments.of(action, "chat", "provider"),
-                Arguments.of(action, "photo", "provider"),
-                Arguments.of(action, "quiz", "provider"),
-                Arguments.of(action, "chat", "after_log"),
-                Arguments.of(action, "photo", "after_log")));
+        return Arrays.stream(Ending.values()).flatMap(ending -> Stream.of(
+                Arguments.of(ending, "chat", "provider"),
+                Arguments.of(ending, "photo", "provider"),
+                Arguments.of(ending, "quiz", "provider"),
+                Arguments.of(ending, "chat", "after_log"),
+                Arguments.of(ending, "photo", "after_log")));
     }
 
     @ParameterizedTest(name = "{0}: {1} paused at {2}")
     @MethodSource("delayedCalls")
-    void endedSessionCannotReturnOrPersistADelayedResult(String action, String feature, String boundary) {
+    void endedSessionCannotReturnOrPersistADelayedResult(Ending ending, String feature, String boundary) {
         Throwable failure = catchThrowable(() -> withPausedOperation(pause -> {
             if (boundary.equals("provider")) {
                 doAnswer(invocation -> {
@@ -155,7 +156,7 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
                 }).when(gateway).execute(any());
             }
             request(feature);
-        }, () -> endSession(action)));
+        }, () -> endSession(ending)));
 
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(failure).isInstanceOfSatisfying(ResponseStatusException.class,
@@ -168,8 +169,8 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deleted", "disabled", "signed_out"})
-    void revocationBeforeQuotaAdmissionPreventsProviderCallAndQuotaUse(String action) {
+    @EnumSource
+    void revocationBeforeQuotaAdmissionPreventsProviderCallAndQuotaUse(Ending ending) {
         Throwable failure = catchThrowable(() -> withPausedOperation(pause -> {
             doAnswer(invocation -> {
                 Object result = invocation.callRealMethod();
@@ -178,7 +179,7 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
                 return result;
             }).when(currentAccount).require(any());
             request("chat");
-        }, () -> endSession(action)));
+        }, () -> endSession(ending)));
 
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(failure).isInstanceOfSatisfying(ResponseStatusException.class,
@@ -190,24 +191,24 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deleted", "disabled", "signed_out"})
-    void revokedPrincipalCannotStartAnotherProviderCall(String action) {
-        endSession(action);
+    @EnumSource
+    void revokedPrincipalCannotStartAnotherProviderCall(Ending ending) {
+        endSession(ending);
         assertHttpError(() -> request("chat"), 401);
         verifyNoInteractions(provider);
         assertThat(count("select count(*) from ai_usage_logs where user_id = ?")).isZero();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"deleted", "disabled", "signed_out"})
-    void usageWriteRefreshesAnEarlierManagedAccountBeforeValidating(String action) {
+    @EnumSource
+    void usageWriteRefreshesAnEarlierManagedAccountBeforeValidating(Ending ending) {
         User expected = user(principal.getUsername());
         assertHttpError(() -> withEarlierRead(transactions,
                 () -> userRepository.findById(principal.getUserId()).orElseThrow(),
                 () -> usage.logUsage(new AiLogService.UsageEntry(expected, principal.getSessionId(),
                         AiFeatureKey.CHAT_TUTOR, "en", AiRequestStatus.SUCCESS,
                         "test-provider", "test-model", 10, 8, 6, null)),
-                () -> endSession(action)), 401);
+                () -> endSession(ending)), 401);
         assertThat(count("select count(*) from ai_usage_logs where user_id = ?")).isZero();
     }
 
@@ -226,29 +227,15 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
                     ? answer(invocation.getArgument(1))
                     : AiProviderResult.failure("Provider request failed or timed out.");
         }).when(provider).generateText(any(), any());
-        Object outcome;
-        ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
-        try {
-            var future = workers.submit(() -> completeChat(new AiChatRequest("How do I say hello?", "en", null)));
-            try {
-                outcome = future.get(10, TimeUnit.SECONDS);
-            } catch (ExecutionException failure) {
-                if (failure.getCause() instanceof AssertionError assertion) {
-                    throw assertion;
-                }
-                outcome = failure.getCause();
-            }
-        } finally {
-            workers.shutdownNow();
-            workers.awaitTermination(5, TimeUnit.SECONDS);
-        }
 
-        if (providerAnswered) {
-            // An answer that nobody receives any more is refused before it is stored.
-            assertThat(outcome).isInstanceOf(IllegalStateException.class);
-        } else {
-            assertThat(outcome).isInstanceOfSatisfying(AiChatResponse.class,
-                    response -> assertThat(response.status()).isEqualTo(AiRequestStatus.FAILED));
+        try (var worker = Executors.newVirtualThreadPerTaskExecutor()) {
+            var turn = worker.submit(() -> completeChat(new AiChatRequest("How do I say hello?", "en", null)));
+            if (providerAnswered) {
+                // An answer that nobody receives any more is refused before it is stored.
+                assertThatThrownBy(() -> turn.get(10, TimeUnit.SECONDS)).hasCauseInstanceOf(IllegalStateException.class);
+            } else {
+                assertThat(turn.get(10, TimeUnit.SECONDS).status()).isEqualTo(AiRequestStatus.FAILED);
+            }
         }
         assertThat(jdbc.queryForList("select status from ai_usage_logs where user_id = ?", String.class,
                 principal.getUserId())).containsExactly(providerAnswered ? "SUCCESS" : "FAILED");
@@ -274,12 +261,11 @@ class AiSessionConcurrencyTests extends ApiIntegrationTest {
         return ai.completeChat(principal, ai.prepareChat(principal, request));
     }
 
-    private void endSession(String action) {
-        switch (action) {
-            case "deleted" -> deletion.delete(principal, principal.getUsername());
-            case "disabled" -> adminUsers.deactivate(principalFor(ADMIN_EMAIL), principal.getUserId(), "Test account no longer available", null);
-            case "signed_out" -> auth.logout(principal);
-            default -> throw new AssertionError(action);
+    private void endSession(Ending ending) {
+        switch (ending) {
+            case ACCOUNT_DELETED -> deletion.delete(principal, principal.getUsername());
+            case ACCOUNT_DISABLED -> adminUsers.deactivate(principalFor(ADMIN_EMAIL), principal.getUserId(), "Test account no longer available", null);
+            case SIGNED_OUT -> auth.logout(principal);
         }
     }
 

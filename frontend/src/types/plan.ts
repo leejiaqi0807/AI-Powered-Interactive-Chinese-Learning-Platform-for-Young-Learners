@@ -289,8 +289,8 @@ export interface HomeNextLesson {
   readonly quickReview: boolean
   readonly unitMinutesLeft: number
   /**
-   * Its unit is one of the plan's Learn units (false without a plan, and once the path goes on past them); for a
-   * checkpoint, the plan has a unit behind it to do.
+   * One of the plan's Learn units is still to do, also when the unit of this lesson was published after the plan was
+   * built (false without a plan, and once the path goes on past the plan's units).
    */
   readonly inPlan: boolean
 }

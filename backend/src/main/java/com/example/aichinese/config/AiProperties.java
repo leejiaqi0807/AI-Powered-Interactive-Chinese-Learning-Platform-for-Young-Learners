@@ -7,13 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import com.example.aichinese.util.NetworkAddresses;
@@ -22,12 +19,13 @@ import com.example.aichinese.util.TextUtils;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Getter
 @ConfigurationProperties(prefix = "app.ai")
 public class AiProperties {
 
-    private static final Logger log = LoggerFactory.getLogger(AiProperties.class);
     private static final int MAX_API_KEY_FILE_BYTES = 4096;
 
     /** OpenAI Responses API (GPT-5.6 Luna), the provider named in the project proposal. */
@@ -48,10 +46,6 @@ public class AiProperties {
     /** The providers that read learner images (handwriting photos). */
     public static final Set<String> IMAGE_PROVIDERS = Set.of(OPENAI, ANTHROPIC);
 
-    private static final String OPENAI_API_BASE_URL = "https://api.openai.com/v1";
-    private static final String ANTHROPIC_API_BASE_URL = "https://api.anthropic.com";
-    private static final String DEEPSEEK_API_BASE_URL = "https://api.deepseek.com";
-
     /** A Tencent SOE AppID. */
     public static final Pattern SOE_APP_ID = Pattern.compile("[0-9]{1,20}");
 
@@ -60,6 +54,12 @@ public class AiProperties {
 
     /** The longest API key or secret accepted (printable ASCII without spaces). */
     private static final int MAX_SECRET_LENGTH = 400;
+
+    /** The API used while {@code app.ai.api-base-url} is empty, for the providers that have one of their own. */
+    private static final Map<String, String> DEFAULT_API_BASE_URLS = Map.of(
+            OPENAI, "https://api.openai.com/v1",
+            ANTHROPIC, "https://api.anthropic.com",
+            DEEPSEEK, "https://api.deepseek.com");
 
     /**
      * The model used while {@code app.ai.model-name} is empty, for the providers that have one: GPT-5.6 Luna (the
@@ -112,8 +112,8 @@ public class AiProperties {
     private boolean enableRealProvider;
 
     public void setProvider(String provider) {
-        String name = TextUtils.trimToNull(provider);
-        this.provider = name == null ? OPENAI : name.toLowerCase(Locale.ROOT);
+        String name = TextUtils.lowerCaseOrNull(provider);
+        this.provider = name == null ? OPENAI : name;
     }
 
     public void setApiBaseUrl(String apiBaseUrl) {
@@ -135,15 +135,7 @@ public class AiProperties {
      * to OpenAI's.
      */
     public static String defaultApiBaseUrl(String provider) {
-        if (provider == null) {
-            return null;
-        }
-        return switch (provider) {
-            case OPENAI -> OPENAI_API_BASE_URL;
-            case ANTHROPIC -> ANTHROPIC_API_BASE_URL;
-            case DEEPSEEK -> DEEPSEEK_API_BASE_URL;
-            default -> null;
-        };
+        return provider == null ? null : DEFAULT_API_BASE_URLS.get(provider);
     }
 
     /**
@@ -221,9 +213,9 @@ public class AiProperties {
         }
     }
 
-    /** Whether {@code key} can be sent as a bearer token or secret: 1 to 400 printable ASCII characters, no spaces. */
+    /** Whether {@code key} can be sent as a bearer token or secret: at most 400 printable ASCII characters, no spaces. */
     public static boolean isValidSecret(String key) {
-        return key != null && !key.isEmpty() && key.length() <= MAX_SECRET_LENGTH && isPrintableToken(key);
+        return key.length() <= MAX_SECRET_LENGTH && isPrintableToken(key);
     }
 
     /** Whether {@code value} is printable ASCII without spaces. */
@@ -231,13 +223,10 @@ public class AiProperties {
         return value.chars().allMatch(c -> c >= '!' && c <= '~');
     }
 
-    /** Strips optional UTF-8 BOM and surrounding whitespace, accepting only printable non-whitespace ASCII bearer tokens. */
+    /** The key without surrounding spaces or a byte-order mark; null when it is blank or no bearer token. */
     private static String parseApiKey(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String key = (raw.startsWith("\uFEFF") ? raw.substring(1) : raw).strip();
-        return !key.isEmpty() && isPrintableToken(key) ? key : null;
+        String key = TextUtils.trimToNull(raw);
+        return key != null && isPrintableToken(key) ? key : null;
     }
 
     public void setModelName(String modelName) {
@@ -269,13 +258,8 @@ public class AiProperties {
 
     /** One of low, medium, high, xhigh or max (any case); blank sends no effort, for models without the setting. */
     public void setEffort(String effort) {
-        String level = TextUtils.trimToNull(effort);
-        if (level == null) {
-            this.effort = null;
-            return;
-        }
-        level = level.toLowerCase(Locale.ROOT);
-        if (!EFFORT_LEVELS.contains(level)) {
+        String level = TextUtils.lowerCaseOrNull(effort);
+        if (level != null && !EFFORT_LEVELS.contains(level)) {
             throw new IllegalArgumentException("AI effort must be one of low, medium, high, xhigh or max, or blank.");
         }
         this.effort = level;

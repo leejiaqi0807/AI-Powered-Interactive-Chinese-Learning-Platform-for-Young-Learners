@@ -58,9 +58,6 @@ class WorkspaceAccessIntegrationTests extends ApiIntegrationTest {
                                 .as("Wrong workspace %s %s", method, template).isEqualTo(403);
                         assertThat(denied.getHandler()).as(template).isNull();
                     }
-                    if (Boolean.getBoolean("audit.routes")) {
-                        System.out.printf("ROLE_AUDIT %s %s %s%n", method, template, scope);
-                    }
                 }
             }
         }

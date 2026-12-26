@@ -50,8 +50,8 @@ const props = defineProps<{
   backTo: RouteLocationRaw
   backLabel: string
   onRetry?: () => void
-  /** The failed request, on a page inside a lesson: it can name what the learner can do about it. */
-  reason?: unknown
+  /** The failed request: it can name what the learner can do about it, or that a second try cannot help. */
+  reason: unknown
   /** The class of that lesson, where the page knows it. */
   classId?: number | null
 }>()

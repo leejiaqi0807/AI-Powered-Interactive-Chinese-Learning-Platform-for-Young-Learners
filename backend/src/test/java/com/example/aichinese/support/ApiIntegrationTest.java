@@ -7,34 +7,34 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcBuilderCustomizer;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.web.servlet.HandlerMapping;
 
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.LearnLessonCompletion;
+import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.Notification;
+import com.example.aichinese.entity.PointsTransaction;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.LearnLessonRepository;
 import com.example.aichinese.repository.LearnQuestionRepository;
@@ -43,8 +43,8 @@ import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.StudentProfileRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
+import com.example.aichinese.service.account.RefreshTokenService;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.service.learn.PracticeSetDirectory;
 import com.example.aichinese.util.PaginationUtils;
@@ -60,29 +60,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
         "DEFAULT_ADMIN_PASSWORD=" + LearningApiTestClient.ADMIN_PASSWORD
 })
 @AutoConfigureMockMvc
-@Import(ApiIntegrationTest.ApiEvidence.class)
 @ActiveProfiles("test")
 public abstract class ApiIntegrationTest {
-
-    /** Optional audit output. Log route templates only, never link tokens, credentials, payloads or query strings. */
-    @TestConfiguration(proxyBeanMethods = false)
-    static class ApiEvidence {
-        @Bean
-        MockMvcBuilderCustomizer recordMatchedRoutes() {
-            return builder -> {
-                if (Boolean.getBoolean("audit.routes")) {
-                    builder.alwaysDo(result -> {
-                        var request = result.getRequest();
-                        Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-                        if (pattern != null && pattern.toString().startsWith("/api/v1/") && !request.isAsyncStarted()) {
-                            System.out.printf("API_AUDIT %s %s %d%n", request.getMethod(), pattern,
-                                    result.getResponse().getStatus());
-                        }
-                    });
-                }
-            };
-        }
-    }
 
     @Autowired
     protected MockMvc mockMvc;
@@ -219,6 +198,18 @@ public abstract class ApiIntegrationTest {
         return completion;
     }
 
+    /** One entry of the learner's XP ledger. Their total, streak and badges stay as they were. */
+    protected static PointsTransaction award(StudentProfile student, LocalDateTime at, String source, long sourceId, int xp) {
+        PointsTransaction points = new PointsTransaction();
+        points.setStudent(student);
+        points.setSourceType(source);
+        points.setSourceId(sourceId);
+        points.setPointsDelta(xp);
+        points.setReason("Test award");
+        points.setCreatedAt(at);
+        return points;
+    }
+
     protected List<Map<String, String>> gotItRatings(PracticeActivityContent set) {
         return practiceCatalog.content(set).items().stream()
                 .map(card -> Map.of("itemKey", card.key(), "answer", "GOT_IT"))
@@ -242,15 +233,28 @@ public abstract class ApiIntegrationTest {
                 .orElseThrow();
     }
 
-    /** Temporarily hide all published questions, or just one skill. Restore only the status of those same rows. */
-    protected AutoCloseable hidePublishedQuestions(LevelCheckSkill skill) {
-        String query = "select id from level_check_questions where publish_status = 'PUBLISHED'";
-        List<Long> ids = skill == null ? jdbc.queryForList(query, Long.class)
-                : jdbc.queryForList(query + " and skill = ?", Long.class, skill.name());
+    /** Take the published questions of these skills out of the level check until the try-with-resources block ends. */
+    protected AutoCloseable hidePublishedQuestions(Set<LevelCheckSkill> skills) {
+        return unpublish("level_check_questions", new NamedParameterJdbcTemplate(jdbc).queryForList(
+                "select id from level_check_questions where publish_status = 'PUBLISHED' and skill in (:skills)",
+                Map.of("skills", skills.stream().map(LevelCheckSkill::name).toList()), Long.class));
+    }
+
+    /** Take these published units off the Learn path until the enclosing try-with-resources block ends. */
+    protected AutoCloseable hideLearnUnits(Predicate<LearnUnit> chosen) {
+        return unpublish("learn_units", learnLessonRepository.findPathInOrder().stream()
+                .map(LearnLesson::getUnit)
+                .filter(unit -> unit.getPublishStatus() == PublishStatus.PUBLISHED && chosen.test(unit))
+                .map(LearnUnit::getId)
+                .distinct()
+                .toList());
+    }
+
+    private AutoCloseable unpublish(String table, List<Long> ids) {
         assertThat(ids).isNotEmpty();
 
         var updates = new NamedParameterJdbcTemplate(jdbc);
-        String sql = "update level_check_questions set publish_status = :status where id in (:ids)";
+        String sql = "update " + table + " set publish_status = :status where id in (:ids)";
         updates.update(sql, Map.of("status", "DRAFT", "ids", ids));
         return () -> updates.update(sql, Map.of("status", "PUBLISHED", "ids", ids));
     }
@@ -272,12 +276,16 @@ public abstract class ApiIntegrationTest {
         return answer;
     }
 
-    /** The raw link only exists in the e-mail: give the user's open e-mail change link a known token. */
+    /** {@link #knownToken} of the user's open e-mail change link. */
     protected String knownEmailChangeToken(long userId) {
+        return knownToken("email_change_tokens", userId);
+    }
+
+    /** The raw link only exists in the e-mail: give the user's open link in this table a known token. */
+    protected String knownToken(String table, long userId) {
         String rawToken = SecureTokens.newHexToken();
-        int updated = jdbc.update("update email_change_tokens set token_hash = ? where user_id = ? and used_at is null",
-                SecureTokens.sha256Hex(rawToken), userId);
-        assertThat(updated).isOne();
+        assertThat(jdbc.update("update " + table + " set token_hash = ? where user_id = ? and used_at is null",
+                SecureTokens.sha256Hex(rawToken), userId)).isOne();
         return rawToken;
     }
 

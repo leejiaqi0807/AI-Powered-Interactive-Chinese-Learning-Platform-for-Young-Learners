@@ -17,11 +17,9 @@ import { storageKeys } from '@/utils/storage'
 const APP_SESSION_TOKEN = 'app-session-token'
 const BUSINESS_LOGIN_HISTORY_URL = '/students/auth/login-history'
 const HOME_URL = '/students/home'
-const EXTERNAL_BASE_URL = 'https://example.invalid/api'
 const EXTERNAL_PROTECTED_URL = 'https://example.invalid/protected'
 const EXTERNAL_URL = 'https://example.invalid/external'
 const FRESH_TOKEN = 'fresh-token'
-const PROTOCOL_RELATIVE_EXTERNAL_URL = '//example.invalid/external'
 const REFRESH_URL = '/auth/refresh'
 const ROTATED_TOKEN = 'rotated-token'
 const SECRET_TOKEN = 'secret-token'
@@ -82,24 +80,6 @@ function otherTabStartsRefresh(): void {
   window.dispatchEvent(new StorageEvent('storage', { key: storageKeys.refreshMarker, newValue: `${Date.now()}-other` }))
 }
 
-async function expectExternalRequestWithoutCredentials(url: string, requestConfig?: AxiosRequestConfig) {
-  let externalAuthorization: string | null = 'not-called'
-  let externalWithCredentials: boolean | undefined
-
-  http.defaults.adapter = (async (config) => {
-    externalAuthorization = authorization(config)
-    externalWithCredentials = config.withCredentials
-    return ok(config, { ok: true })
-  }) satisfies AxiosAdapter
-
-  setAccessToken(SECRET_TOKEN)
-
-  await http.get(url, requestConfig)
-
-  expect(externalAuthorization).toBeNull()
-  expect(externalWithCredentials).toBe(false)
-}
-
 describe('http auth refresh interceptor', () => {
   it('stops waiting for a shared refresh as soon as an individual request is cancelled', async () => {
     const gate = deferred<void>()
@@ -152,7 +132,7 @@ describe('http auth refresh interceptor', () => {
     const serialized = JSON.stringify(error)
     expect(serialized).toContain('400')
     for (const value of [STALE_TOKEN, FRESH_TOKEN, search, ...Object.values(payload)]) {
-      expect(serialized.includes(value)).toBe(false)
+      expect(serialized).not.toContain(value)
     }
   })
 
@@ -218,16 +198,20 @@ describe('http auth refresh interceptor', () => {
     expect(getAccessToken()).toBe(ROTATED_TOKEN)
   })
 
-  it('does not attach the access token to an absolute URL outside the configured API', async () => {
-    await expectExternalRequestWithoutCredentials(EXTERNAL_URL)
-  })
+  it.each<[string, AxiosRequestConfig]>([
+    ['an absolute URL outside the configured API', { url: EXTERNAL_URL }],
+    ['a protocol-relative external URL', { url: '//example.invalid/external' }],
+    ['a relative URL with an external baseURL', { url: '/external', baseURL: 'https://example.invalid/api' }],
+  ])('sends no credentials to %s', async (_, request) => {
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => ok(config, { ok: true }))
+    http.defaults.adapter = adapter
+    setAccessToken(SECRET_TOKEN)
 
-  it('does not attach credentials to a protocol-relative external URL', async () => {
-    await expectExternalRequestWithoutCredentials(PROTOCOL_RELATIVE_EXTERNAL_URL)
-  })
+    await http.request(request)
 
-  it('does not attach credentials when a relative URL overrides baseURL to an external origin', async () => {
-    await expectExternalRequestWithoutCredentials('/external', { baseURL: EXTERNAL_BASE_URL })
+    const [sent] = adapter.mock.lastCall!
+    expect(authorization(sent)).toBeNull()
+    expect(sent.withCredentials).toBe(false)
   })
 
   it.each([
@@ -352,21 +336,6 @@ describe('http 503 answers (maintenance)', () => {
     await expect(http.get(EXTERNAL_URL)).rejects.toMatchObject({ response: { status: 503 } })
 
     expect(events).toEqual([])
-  })
-
-  it('accepts a public health response across a sign-in without presenting either account’s credentials', async () => {
-    const release = deferred<void>()
-    http.defaults.adapter = async (config) => {
-      expect(authorization(config)).toBeNull()
-      expect(config.withCredentials).toBe(false)
-      await release.promise
-      return ok(config, { status: 'UP' })
-    }
-    setAccessToken(STALE_TOKEN)
-    const check = http.get('/health')
-    setAccessToken(FRESH_TOKEN)
-    release.resolve()
-    await expect(check).resolves.toMatchObject({ data: { status: 'UP' } })
   })
 
   it('does not report a 500, an error of one request', async () => {
@@ -705,18 +674,17 @@ describe('requests that outlive their access-token session', () => {
   })
 
   it.each([
-    ['different address', '42', 'bob@example.com', '42', false],
-    ['reused address', '42', 'alice@example.com', '43', false],
-    ['missing account id', '42', 'alice@example.com', undefined, false],
-    ['same account', '42', 'alice@example.com', '42', true],
-    ['first refresh after upgrade', undefined, 'alice@example.com', '42', true],
-  ] as const)('checks account identity on refresh (%s)', async (_, initialId, email, uid, accepted) => {
+    ['different address', 'bob@example.com', '42', false],
+    ['reused address', 'alice@example.com', '43', false],
+    ['missing account id', 'alice@example.com', undefined, false],
+    ['same account', 'alice@example.com', '42', true],
+  ] as const)('checks account identity on refresh (%s)', async (_, email, uid, accepted) => {
     const fakeJwt = (sub: string, uid?: string) => {
       const encode = (obj: object) =>
         btoa(JSON.stringify(obj)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
       return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub, uid })}.sig`
     }
-    const aliceToken = fakeJwt('alice@example.com', initialId)
+    const aliceToken = fakeJwt('alice@example.com', '42')
     const replacement = fakeJwt(email, uid)
     http.defaults.adapter = (async (config) => {
       if (config.url === REFRESH_URL) return tokenResponse(config, replacement)
@@ -729,26 +697,23 @@ describe('requests that outlive their access-token session', () => {
     expect(getAccessToken()).toBe(expected)
   })
 
-  it('does not attach credentials to public unauthenticated endpoints or cancel them on session change', async () => {
-    const release = deferred<void>()
-    let sentAuth: string | null = 'unset'
-    let sentWithCredentials: boolean | undefined
-    http.defaults.adapter = (async (config) => {
-      sentAuth = authorization(config)
-      sentWithCredentials = config.withCredentials
-      await release.promise
-      return ok(config, { success: true, data: { confirmed: true } })
-    }) satisfies AxiosAdapter
-
-    setAccessToken(STALE_TOKEN)
-    const pending = http.post('/auth/confirm-email', { token: 'abc' })
-    setAccessToken(FRESH_TOKEN)
-    release.resolve()
-
-    await expect(pending).resolves.toMatchObject({ status: 200 })
-    expect(sentAuth).toBeNull()
-    expect(sentWithCredentials).toBe(false)
-  })
+  it.each(['/health', '/public/support', '/auth/confirm-email'])(
+    'sends %s without credentials and takes its answer across a change of account',
+    async (url) => {
+      const release = deferred<void>()
+      http.defaults.adapter = async (config) => {
+        expect(authorization(config)).toBeNull()
+        expect(config.withCredentials).toBe(false)
+        await release.promise
+        return ok(config, { success: true })
+      }
+      setAccessToken(STALE_TOKEN)
+      const answer = http.request({ url })
+      setAccessToken(FRESH_TOKEN)
+      release.resolve()
+      await expect(answer).resolves.toMatchObject({ data: { success: true } })
+    },
+  )
 
   it('aborts a fresh refresh if the session changes while awaiting an in-flight refresh', async () => {
     const gated = installGatedRefreshAdapter()

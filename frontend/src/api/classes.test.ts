@@ -51,27 +51,35 @@ describe('class API wrappers', () => {
       ],
       [() => studentClassesApi.quizResult(40), 'GET /students/classes/quiz-attempts/40'],
     ])
+  })
 
+  it('sends what the learner did in the body, and the version or request it belongs to as parameters', async () => {
     const calls = installAxiosCapture()
     await publicClassesApi.search({ page: 1, size: 12 })
+    await studentClassesApi.join(7, 'my-join')
+    await studentClassesApi.leave(7, 37)
+    await studentClassesApi.markVideoWatched(11, 3)
+    await studentClassesApi.completeActivity('TRACING', 4, 'pad', 'run')
     await studentClassesApi.checkMatching(5, [{ wordId: 1, meaning: 'tea' }], 'board', 'run')
     await studentClassesApi.matchingHint(5, 2, 'board')
     await studentClassesApi.saveAnswer(40, { questionId: 1, optionId: 2 }, 'v1')
+    await studentClassesApi.clearAnswer(40, 1, 'v2')
     await studentClassesApi.hint(40, 1)
-    await studentClassesApi.markVideoWatched(11, 3)
-    await studentClassesApi.join(7, 'my-join')
-    await studentClassesApi.leave(7, 37)
+    await studentClassesApi.discardAttempt(40, 'v3')
 
-    expect(calls[0]?.params).toEqual({ page: 1, size: 12 })
-    expect(calls[1]?.params).toEqual({ expectedRevision: 'board', operationId: 'run' })
-    expect(calls[1]?.data).toEqual({ pairs: [{ wordId: 1, meaning: 'tea' }] })
-    expect(calls[2]?.data).toEqual({ wordId: 2 })
-    expect(calls[3]?.params).toEqual({ expectedUpdatedAt: 'v1' })
-    expect(calls[3]?.data).toEqual({ questionId: 1, optionId: 2 })
-    expect(calls[4]?.data).toEqual({ questionId: 1 })
-    expect(calls[5]?.params).toEqual({ videoId: 3 })
-    expect(calls[6]?.params).toEqual({ requestId: 'my-join' })
-    expect(calls[7]?.params).toEqual({ expectedEnrolmentId: 37 })
+    expect(calls.map(({ params, data }) => ({ params, data }))).toEqual([
+      { params: { page: 1, size: 12 } },
+      { params: { requestId: 'my-join' } },
+      { params: { expectedEnrolmentId: 37 } },
+      { params: { videoId: 3 } },
+      { params: { expectedRevision: 'pad', operationId: 'run' } },
+      { params: { expectedRevision: 'board', operationId: 'run' }, data: { pairs: [{ wordId: 1, meaning: 'tea' }] } },
+      { params: { expectedRevision: 'board' }, data: { wordId: 2 } },
+      { params: { expectedUpdatedAt: 'v1' }, data: { questionId: 1, optionId: 2 } },
+      { params: { expectedUpdatedAt: 'v2' } },
+      { data: { questionId: 1 } },
+      { params: { expectedUpdatedAt: 'v3' } },
+    ])
   })
 
   it('checks the submitted attempt once after a lost response without submitting twice', async () => {
@@ -108,7 +116,7 @@ describe('class API wrappers', () => {
     expect(calls).toHaveLength(1)
   })
 
-  it('downloads an uploaded lesson video blob, stripping /api/v1 and forwarding timeout and abort signal', async () => {
+  it('downloads the video behind a stream path: 10 minutes for it, its progress in percent, and a signal to cancel', async () => {
     const controller = new AbortController()
     const payload = new Blob(['mp4-bytes'], { type: 'video/mp4' })
     const calls = installAxiosCapture((config) => {

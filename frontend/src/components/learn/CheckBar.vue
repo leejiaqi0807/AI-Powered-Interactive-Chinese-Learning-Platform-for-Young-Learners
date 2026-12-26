@@ -76,11 +76,12 @@ import { hasHan } from '@/utils/cjkText'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 
 /**
- * The footer under a question of a lesson, Revision and the level check: [Skip] left and [Check] right while
- * answering, then a band with the verdict and why on the left and [Continue] on the right. The right option is marked
- * in place on the question, so the band does not repeat it; only an answer that cannot be marked there (a sentence
- * built from tiles, `answerLine`) is written under the title. The verdict is announced; Continue takes the focus unless the learner moved it, so
- * Enter moves on. The `middle` slot keeps keyboard instructions or an offered hint in the footer while answering.
+ * The footer under a question of a lesson, Revision and the level check: [Skip] left and [Check] right while answering,
+ * then a band with the verdict and why on the left and [Continue] on the right. The right option is marked in place on
+ * the question, so the band does not repeat it; only an answer that cannot be marked there (a sentence built from
+ * tiles, `answerLine`) is written under the title. The verdict is announced; Continue takes the focus unless the
+ * learner moved it, so Enter moves on. The `middle` slot keeps keyboard instructions or an offered hint in the footer
+ * while answering.
  */
 interface Props {
   check: AnswerCheck | null

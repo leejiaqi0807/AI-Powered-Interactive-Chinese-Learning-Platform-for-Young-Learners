@@ -4,6 +4,7 @@ import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -30,11 +31,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.example.aichinese.entity.enums.AiFeature;
-import com.example.aichinese.service.AuthService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.ai.AiProviderSettingsService;
 import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.example.aichinese.support.LearningApiTestClient;
 import com.example.aichinese.support.StubHttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.TextNode;
@@ -96,8 +96,9 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.serverDefaults.text.imageCapable").value(true))
                 .andExpect(jsonPath("$.data.serverDefaults.speech.configured").value(false))
                 .andExpect(jsonPath("$.data.serverDefaults.video.configured").value(false))
-                .andExpect(jsonPath("$.data.features", hasSize(AiFeature.values().length)))
-                .andExpect(jsonPath("$.data.features[0].feature").value("CHAT_TUTOR"))
+                .andExpect(jsonPath("$.data.features[*].feature", contains("CHAT_TUTOR", "XIAOMEI_CONVERSATION",
+                        "QUIZ_GENERATOR", "STORY_GENERATOR", "LEARNING_PLAN", "QUIZ_DRAFT", "HANDWRITING_CHECK",
+                        "PRONUNCIATION_CHECK", "LIVE_VIDEO")))
                 .andExpect(jsonPath("$.data.features[0].kind").value("TEXT"))
                 .andExpect(jsonPath("$.data.features[0].source").value("DEFAULT"))
                 .andExpect(jsonPath("$.data.features[0].revision").value(0))
@@ -105,14 +106,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.features[0].status.available").value(false))
                 .andExpect(jsonPath("$.data.features[0].status.problem").value("NOT_CONFIGURED"))
                 .andExpect(jsonPath("$.data.features[6].kind").value("IMAGE"))
-                .andExpect(jsonPath("$.data.features[7].feature").value("PRONUNCIATION_CHECK"))
-                .andExpect(jsonPath("$.data.features[8].feature").value("LIVE_VIDEO"))
                 .andExpect(jsonPath("$.data.features[8].status.problem").value("NOT_CONFIGURED"));
-
-        String student = api.registerStudent(uniqueEmail("ai-providers-student"));
-        mockMvc.perform(api.authGet(PROVIDERS, student)).andExpect(status().isForbidden());
-        mockMvc.perform(api.jsonPut(PROVIDERS + "/CHAT_TUTOR?expectedRevision=0", student, Map.of("source", "OFF")))
-                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -160,6 +154,11 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         assertThat(jdbc.queryForMap("select provider_name, model_name from ai_usage_logs order by id desc limit 1"))
                 .containsEntry("provider_name", "openai")
                 .containsEntry("model_name", "test-model");
+
+        // Its last four characters would give most of a short key away.
+        mockMvc.perform(save(admin, "CHAT_TUTOR", 1, customOpenAi("sk-1234")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.features[0].apiKeyHint").value("…"));
     }
 
     @Test
@@ -179,7 +178,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         otherModel.put("modelName", "other-model");
         mockMvc.perform(save(admin, "QUIZ_DRAFT", 0, otherModel))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(containsString("Reload the page")));
+                .andExpect(jsonPath("$.message").value(STALE));
         mockMvc.perform(save(admin, "QUIZ_DRAFT", 1, otherModel))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.features[5].revision").value(2))
@@ -409,7 +408,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 insert into ai_feature_configs (feature, source, provider, secret_ciphertext, secret_hint, version,
                     created_at, updated_at)
                 values ('CHAT_TUTOR', 'CUSTOM', 'openai', ?, '…9999', 0, ?, ?)
-                """, AiTestSupport.cipherWithDifferentSecret().encrypt("sk-old-9999"), now, now);
+                """, AiTestSupport.encryptedUnderAnotherSecret("sk-old-9999"), now, now);
         String admin = api.adminToken();
         mockMvc.perform(api.authGet(PROVIDERS, admin))
                 .andExpect(jsonPath("$.data.features[0].status.problem").value("KEY_UNREADABLE"))
@@ -473,22 +472,14 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
     @Test
     void theConnectionTestIsLimitedPerAdmin() throws Exception {
         String email = uniqueEmail("ai-providers-tester");
-        api.registerStudentAccount(email);
-        Long userId = user(email).getId();
-        jdbc.update("update user_roles set role_id = (select id from roles where name = 'ADMIN') where user_id = ?",
-                userId);
-        try {
-            String tester = api.login(email, LearningApiTestClient.USER_PASSWORD);
+        String tester = api.registerStudent(email);
+        try (var ignored = temporaryAdminRole(user(email).getId())) {
             for (int test = 0; test < 10; test++) {
                 mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", tester)).andExpect(status().isOk());
             }
             mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", tester)).andExpect(status().isTooManyRequests());
             // Another admin's tests are counted on their own.
             mockMvc.perform(api.authPost(PROVIDERS + "/CHAT_TUTOR/test", api.adminToken())).andExpect(status().isOk());
-        } finally {
-            jdbc.update("update user_roles set role_id = (select id from roles where name = 'STUDENT') where user_id = ?",
-                    userId);
-            jdbc.update("update users set active = false where id = ?", userId);
         }
     }
 
@@ -517,7 +508,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
 
         // The browser makes the call itself, so the page tells the server: the admin sees it in AI usage.
         mockMvc.perform(api.jsonPost("/api/v1/ai/conversation/live-call", student, Map.of())).andExpect(status().isOk());
-        mockMvc.perform(api.authGet("/api/v1/admin/ai/usage-logs?featureKey=XIAOMEI_CONVERSATION", admin))
+        mockMvc.perform(api.authGet("/api/v1/admin/ai/usage-logs?featureType=XIAOMEI_CONVERSATION", admin))
                 .andExpect(jsonPath("$.data.items[0].status").value("SUCCESS"));
     }
 

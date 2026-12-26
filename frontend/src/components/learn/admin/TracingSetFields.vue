@@ -13,11 +13,11 @@
           lang="zh-CN"
           maxlength="100"
           required
-          :aria-invalid="tracing.characterLimitError ? 'true' : undefined"
-          :aria-describedby="tracing.characterLimitError ? `${formId}-chars-error` : undefined"
+          :aria-invalid="tracing.charactersError ? 'true' : undefined"
+          :aria-describedby="tracing.charactersError ? `${formId}-chars-error` : undefined"
         />
-        <p v-if="tracing.characterLimitError" :id="`${formId}-chars-error`" class="field-error" role="alert">
-          {{ tracing.characterLimitError }}
+        <p v-if="tracing.charactersError" :id="`${formId}-chars-error`" class="field-error" role="alert">
+          {{ tracing.charactersError }}
         </p>
       </div>
       <div class="field">
@@ -51,7 +51,7 @@
       </div>
     </div>
     <!-- A word: the strokes of each of its characters, which add up to the total (optional). -->
-    <div v-if="tracing.characters.length > 1 && !tracing.characterLimitError" class="field">
+    <div v-if="tracing.characters.length > 1 && !tracing.charactersError" class="field">
       <span :id="`${formId}-each`" class="field-label">{{ t('adminLearning.characterStrokes') }}</span>
       <div
         class="admin-learning-strokes"
@@ -100,6 +100,15 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import type { AdminPracticeSetDetail } from '@/types/learn'
+import {
+  CHARACTER_STROKES_RANGE_MESSAGE,
+  CHARACTER_STROKES_TOTAL_MESSAGE,
+  STROKES_RANGE_MESSAGE,
+  STROKES_REQUIRED_MESSAGE,
+  TOTAL_STROKES_RANGE_MESSAGE,
+  TRACING_REQUIRED_MESSAGE,
+  TRACING_TOO_LONG_MESSAGE,
+} from '@/utils/serverMessageRows/learn'
 import { tracingGlyphs } from '@/utils/tracing'
 
 const MAX_CHARACTERS = 10
@@ -110,7 +119,10 @@ function validCharacterStrokes(value: number): boolean {
   return Number.isInteger(value) && value >= 1 && value <= MAX_STROKES_PER_CHARACTER
 }
 
-// null denotes another activity type. The editor owns the draft across field renders.
+/**
+ * The strokes and the faint character of the set being edited. The editor holds them, because it saves them and asks
+ * before they are lost. `hanzi` answers null while another activity type is chosen, which clears them.
+ */
 export function useTracingSetFields(
   hanzi: () => string | null,
   existing: AdminPracticeSetDetail | null,
@@ -120,9 +132,9 @@ export function useTracingSetFields(
   const faintAfterHint = ref(existing?.stage === 'INDEPENDENT')
   const submitted = ref(false)
   const characters = computed(() => tracingGlyphs(hanzi() ?? ''))
-  const characterLimitError = computed(() => {
-    if (characters.value.length > MAX_CHARACTERS) return serverRule('A tracing set has at most 10 characters.')
-    if (submitted.value && characters.value.length === 0) return serverRule('Add the characters to write.')
+  const charactersError = computed(() => {
+    if (characters.value.length > MAX_CHARACTERS) return serverRule(TRACING_TOO_LONG_MESSAGE)
+    if (submitted.value && characters.value.length === 0) return serverRule(TRACING_REQUIRED_MESSAGE)
     return null
   })
   const characterStrokes = ref<(number | null)[]>([...(existing?.characterStrokes ?? [])])
@@ -158,32 +170,31 @@ export function useTracingSetFields(
   const totalStrokesError = computed(() => {
     if (!submitted.value && !strokesChecked.value) return null
     const value = strokeCount.value
-    if (value === null) return submitted.value ? serverRule('Enter how many strokes the characters have.') : null
+    if (value === null) return submitted.value ? serverRule(STROKES_REQUIRED_MESSAGE) : null
     if (characters.value.length === 1) {
-      return validCharacterStrokes(value) ? null : serverRule('Strokes must be between 1 and 60.')
+      return validCharacterStrokes(value) ? null : serverRule(STROKES_RANGE_MESSAGE)
     }
     if (!Number.isInteger(value) || value < 1 || value > MAX_TOTAL_STROKES) {
-      return serverRule('Total strokes must be between 1 and 600.')
+      return serverRule(TOTAL_STROKES_RANGE_MESSAGE)
     }
     const { min, max } = strokeLimits.value
-    return value < min || value > max ? serverRule('Each character needs 1 to 60 strokes.') : null
+    return value < min || value > max ? serverRule(CHARACTER_STROKES_RANGE_MESSAGE) : null
   })
 
   const characterStrokesError = computed(() => {
     if (!strokesChecked.value || characters.value.length < 2) return null
     const given = strokeValues.value
     if (!given.length) return null
-    if (!given.every(validCharacterStrokes)) return serverRule('Each character needs 1 to 60 strokes.')
+    if (!given.every(validCharacterStrokes)) return serverRule(CHARACTER_STROKES_RANGE_MESSAGE)
     if (strokeCount.value === null || !Number.isFinite(strokeCount.value)) return null
     const total = given.reduce((sum, strokes) => sum + strokes, 0)
     return given.length === characterStrokes.value.length && total === strokeCount.value
       ? null
-      : serverRule('Give the strokes of each character, adding up to the total.')
+      : serverRule(CHARACTER_STROKES_TOTAL_MESSAGE)
   })
 
-  const blocked = computed(
-    () =>
-      Boolean(characterLimitError.value) || totalStrokesError.value !== null || characterStrokesError.value !== null,
+  const blocked = computed(() =>
+    [charactersError, totalStrokesError, characterStrokesError].some((error) => error.value !== null),
   )
 
   /** An independent set keeps the faint character back until a hint. Any other stage of a stored set stays as it is. */
@@ -214,7 +225,7 @@ export function useTracingSetFields(
     characters,
     characterStrokes,
     strokeLimits,
-    characterLimitError,
+    charactersError,
     totalStrokesError,
     characterStrokesError,
     blocked,

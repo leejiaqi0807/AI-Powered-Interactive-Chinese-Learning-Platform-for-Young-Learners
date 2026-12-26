@@ -106,6 +106,7 @@ function pauseForKeyboard(event: FocusEvent): void {
 
 /** The device has a Mandarin voice: Listen is offered only where the word will really be heard. */
 const { hasInstalledVoice: canHear, speak, speaking: reading } = useMandarinReadAloud()
+/** True while the greeting is heard. `reading` holds the city already while the browser prepares to speak. */
 const speaking = ref(false)
 
 function sayGreeting(): void {
@@ -133,16 +134,15 @@ function updateMotion(event: MediaQueryListEvent): void {
   // A change in system settings can pause rotation. Only the visitor can restart it.
   if (event.matches) paused.value = true
 }
-let motion: MediaQueryList | undefined
+const motion = reducedMotionQuery()
 onMounted(() => {
-  motion = reducedMotionQuery()
-  paused.value = motion?.matches ?? false
-  motion?.addEventListener('change', updateMotion)
+  paused.value = motion.matches
+  motion.addEventListener('change', updateMotion)
   document.addEventListener('visibilitychange', updateVisibility)
   updateVisibility()
 })
 onUnmounted(() => {
-  motion?.removeEventListener('change', updateMotion)
+  motion.removeEventListener('change', updateMotion)
   document.removeEventListener('visibilitychange', updateVisibility)
 })
 </script>

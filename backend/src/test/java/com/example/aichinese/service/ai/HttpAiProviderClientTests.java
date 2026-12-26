@@ -1,19 +1,17 @@
 package com.example.aichinese.service.ai;
 
+import static com.example.aichinese.support.StubHttpServer.respond;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterEach;
@@ -27,8 +25,9 @@ import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.support.StubHttpServer;
 
 /**
- * The total deadline of one provider call: whatever the HTTP client's own connect and read timeouts allow (none at
- * all here), the call ends at the deadline, so the server never answers after the chat stream or the browser gave up.
+ * The HTTP side of a provider call, the same for every protocol. The total deadline: whatever the HTTP client's own
+ * connect and read timeouts allow (none at all here), the call ends at the deadline, so the server never answers after
+ * the chat stream or the browser gave up. Redirects are not followed, and an oversized answer is refused.
  */
 class HttpAiProviderClientTests {
 
@@ -43,11 +42,8 @@ class HttpAiProviderClientTests {
 
     @Test
     void aCallIsAbandonedAtItsDeadline() throws Exception {
-        CountDownLatch releaseServer = new CountDownLatch(1);
-        try (StubHttpServer server = blockedResponses(null, releaseServer);
-                AutoCloseable release = releaseServer::countDown) {
-            assertThatThrownBy(() -> AiProviderClient.within(calls, Duration.ofMillis(250),
-                    () -> unboundedClient.postForObject(server.baseUrl() + "/responses", "{}", String.class)))
+        try (StubHttpServer server = StubHttpServer.stalled("/responses")) {
+            assertThatThrownBy(() -> AiProviderClient.within(calls, Duration.ofMillis(250), () -> post(server)))
                     .isInstanceOf(ResourceAccessException.class)
                     .hasMessageContaining("deadline");
         }
@@ -70,41 +66,18 @@ class HttpAiProviderClientTests {
     /** An interrupted caller (the stream closed) stops waiting at once instead of at the deadline. */
     @Test
     void anInterruptedCallerStopsWaitingAtOnce() throws Exception {
-        CountDownLatch requestReceived = new CountDownLatch(1);
-        CountDownLatch releaseServer = new CountDownLatch(1);
-        try (StubHttpServer server = blockedResponses(requestReceived, releaseServer)) {
-            Thread caller = Thread.currentThread();
-            Thread interrupter = Thread.ofVirtual().start(() -> {
-                try {
-                    if (requestReceived.await(5, TimeUnit.SECONDS)) {
-                        caller.interrupt();
-                    }
-                } catch (InterruptedException ignored) {
-                    // Interrupted during cleanup if the call ended early.
-                }
-            });
+        Thread caller = Thread.currentThread();
+        // The stub never answers: it interrupts the caller as soon as the request has arrived.
+        try (StubHttpServer server = StubHttpServer.start("/responses", exchange -> caller.interrupt())) {
             try {
-                assertThatThrownBy(() -> AiProviderClient.within(calls, Duration.ofSeconds(10),
-                    () -> unboundedClient.postForObject(server.baseUrl() + "/responses", "{}", String.class)))
+                assertThatThrownBy(() -> AiProviderClient.within(calls, Duration.ofSeconds(10), () -> post(server)))
                         .isInstanceOf(ResourceAccessException.class)
                         .hasMessageContaining("interrupted");
-                assertThat(Thread.currentThread().isInterrupted()).as("the interrupt is kept for the caller").isTrue();
+                assertThat(caller.isInterrupted()).as("the interrupt is kept for the caller").isTrue();
                 // The usage log must not blame the provider for an answer the learner stopped.
-                AiProperties props = new AiProperties();
-                props.setApiBaseUrl(server.baseUrl());
-                props.setApiKey("test-key");
-                assertThat(AiTestSupport.generate(props,
-                        new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null)))
-                        .isEqualTo(AiProviderResult.failure(AiProviderResult.STOPPED_ERROR));
+                assertThat(ask(server)).isEqualTo(AiProviderResult.failure(AiProviderResult.STOPPED_ERROR));
             } finally {
-                releaseServer.countDown();
-                interrupter.interrupt();
                 Thread.interrupted();
-                try {
-                    interrupter.join();
-                } finally {
-                    Thread.interrupted();
-                }
             }
         }
     }
@@ -112,9 +85,7 @@ class HttpAiProviderClientTests {
     @Test
     void anAnswerWithinTheDeadlineIsReturned() throws Exception {
         try (StubHttpServer server = StubHttpServer.start("/responses", exchange -> respondJson(exchange, "{\"ok\":1}"))) {
-            assertThat(AiProviderClient.within(calls, Duration.ofSeconds(5),
-                    () -> unboundedClient.postForObject(server.baseUrl() + "/responses", "{}", String.class)))
-                    .isEqualTo("{\"ok\":1}");
+            assertThat(AiProviderClient.within(calls, Duration.ofSeconds(5), () -> post(server))).isEqualTo("{\"ok\":1}");
         }
     }
 
@@ -127,20 +98,9 @@ class HttpAiProviderClientTests {
                 });
                 StubHttpServer server = StubHttpServer.start("/responses", exchange -> {
                     exchange.getResponseHeaders().add("Location", target.baseUrl() + "/leaked");
-                    exchange.sendResponseHeaders(307, -1);
-                    exchange.close();
+                    respond(exchange, 307, null);
                 })) {
-            AiProperties props = new AiProperties();
-            props.setEnableRealProvider(true);
-            props.setApiBaseUrl(server.baseUrl());
-            props.setApiKey("sk-secret-do-not-forward");
-            props.setModelName("gpt-test");
-            props.setTimeoutSeconds(5);
-
-            AiProviderResult result = AiTestSupport.generate(props,
-                    new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));
-            assertThat(result.success()).isFalse();
-            assertThat(result.errorSummary()).isEqualTo("Provider answered with HTTP 307.");
+            assertThat(ask(server)).isEqualTo(AiProviderResult.failure("Provider answered with HTTP 307."));
             assertThat(redirectedHit).isFalse();
         }
     }
@@ -160,29 +120,20 @@ class HttpAiProviderClientTests {
                 exchange.getResponseBody().write(bytes);
             }
         })) {
-            AiProperties props = new AiProperties();
-            props.setApiBaseUrl(server.baseUrl());
-            props.setApiKey("test-key");
-            AiProviderResult result = AiTestSupport.generate(props,
-                    new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));
-            assertThat(result).isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR));
+            assertThat(ask(server)).isEqualTo(AiProviderResult.failure(AiProviderResult.PROVIDER_FAILED_ERROR));
         }
     }
 
-    private static StubHttpServer blockedResponses(CountDownLatch requestReceived, CountDownLatch releaseServer)
-            throws IOException {
-        return StubHttpServer.start("/responses", exchange -> {
-            if (requestReceived != null) {
-                requestReceived.countDown();
-            }
-            try {
-                releaseServer.await(10, TimeUnit.SECONDS);
-                respondJson(exchange, "{\"late\":true}");
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            } catch (IOException ignored) {
-                // The client has already given up.
-            }
-        });
+    private String post(StubHttpServer server) {
+        return unboundedClient.postForObject(server.baseUrl() + "/responses", "{}", String.class);
+    }
+
+    /** One question through the real provider client. */
+    private static AiProviderResult ask(StubHttpServer server) {
+        AiProperties properties = new AiProperties();
+        properties.setApiBaseUrl(server.baseUrl());
+        properties.setApiKey("test-key");
+        return AiTestSupport.generate(properties,
+                new AiProviderPrompt("CHAT_TUTOR", "system", "hello", false, List.of(), null));
     }
 }

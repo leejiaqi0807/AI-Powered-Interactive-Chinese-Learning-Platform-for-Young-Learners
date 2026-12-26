@@ -66,7 +66,8 @@
         @ended="onPlayback"
         @error="onPlayback"
       />
-      <!-- Persistently mounted polite live region (keeps ticking clock out so screen readers announce transitions cleanly). -->
+      <!-- Persistently mounted polite live region (keeps ticking clock out so screen readers announce transitions
+           cleanly). -->
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ liveStatus }}</span>
       <p v-if="recorder.isRecording.value" class="learn-say-note">
         <span>{{ t('learn.sayRecording') }}</span
@@ -102,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, watch } from 'vue'
+import { computed, ref, useId, useTemplateRef, watch } from 'vue'
 
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -111,7 +112,7 @@ import { useAudioRecorder, useRecordingPreview } from '@/composables/useAudioRec
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useMicPermission } from '@/composables/useMicPermission'
 import { learnBundle } from '@/plugins/learnMessages'
-import { focusStayedOrDropped } from '@/utils/focus'
+import { focusStayedOrDropped, useStepHeading } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
 import { stopSpeaking } from '@/utils/speech'
 
@@ -146,19 +147,16 @@ const mic = useMicPermission(
 
 const caption = computed(() => [props.pinyin, props.meaning].filter(Boolean).join(' · '))
 
+useStepHeading(useTemplateRef('heading'))
+
 // Playing the recording back
 
-const heading = ref<HTMLHeadingElement | null>(null)
 const stopButton = ref<HTMLButtonElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
 const playButton = ref<HTMLButtonElement | null>(null)
 const playbackFailed = ref(false)
 const { playing, play, pause, onPlayback } = useRecordingPreview(() => {
   playbackFailed.value = true
-})
-
-onMounted(() => {
-  if (focusStayedOrDropped(null)) heading.value?.focus()
 })
 
 // Hand focus across the Record <-> Stop button swap when the active button unmounts so keyboard users do not drop to <body>.

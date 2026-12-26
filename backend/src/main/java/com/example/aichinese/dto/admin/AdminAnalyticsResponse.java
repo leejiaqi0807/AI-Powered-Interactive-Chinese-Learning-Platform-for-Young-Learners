@@ -33,9 +33,9 @@ public record AdminAnalyticsResponse(
     }
 
     /**
-     * Learning in the period: students with any learning (a class lesson or quiz, a Learn path lesson or a practice
-     * set), lessons first completed, the quiz average (null without attempts) and the students whose quiz average is
-     * below 60%.
+     * Learning in the period: students with any learning (in a class, on the Learn path, in Practice or Revision, or
+     * with SparkBot or Xiaomei), lessons first completed, the quiz average (null without attempts) and the students
+     * whose quiz average is below 60%.
      */
     public record Learning(
             long activeStudents,

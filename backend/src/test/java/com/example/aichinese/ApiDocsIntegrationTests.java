@@ -134,11 +134,11 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         JsonNode answers = jsonRequest(document, submit).requiredAt("/properties/expectedAnswers/items");
         assertTrue(component(document, answers).required("properties").has("questionId"));
 
-        JsonNode check = paths.required("/api/v1/students/practice/{type}/sets/{setId}/check-pairs").required("post");
+        JsonNode check = paths.required("/api/v1/students/practice/{type}/sets/{setId}/check").required("post");
         assertTrue(hasQueryParam(check.required("parameters"), "operationId"));
         assertTrue(hasQueryParam(check.required("parameters"), "expectedRevision"));
-        assertTrue(jsonRequest(document, check).required("properties").has("answers"));
-        assertTrue(responseData(document, check).required("properties").has("correctByItem"));
+        assertTrue(jsonRequest(document, check).required("properties").has("itemKey"));
+        assertTrue(responseData(document, check).required("properties").has("correctAnswer"));
     }
 
     @Test
@@ -188,10 +188,8 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
 
     private static JsonNode multipartProperties(JsonNode document, String path, String... requiredFields) {
         JsonNode operation = document.required("paths").required(path).required("post");
-        JsonNode schema = operation.required("requestBody").required("content")
-                .required(MediaType.MULTIPART_FORM_DATA_VALUE).required("schema");
-        JsonNode resolved = schema.has("$ref") ? component(document, schema) : schema;
-        JsonNode fields = resolved.required("properties");
+        JsonNode fields = operation.required("requestBody").required("content")
+                .required(MediaType.MULTIPART_FORM_DATA_VALUE).required("schema").required("properties");
         String description = operation.path("description").asText();
         for (String field : requiredFields) {
             assertTrue(fields.has(field), path + " missing " + field);

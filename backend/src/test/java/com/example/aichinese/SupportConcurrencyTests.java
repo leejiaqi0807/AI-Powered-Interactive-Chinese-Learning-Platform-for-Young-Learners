@@ -5,7 +5,6 @@ import static com.example.aichinese.support.ConcurrentTransactions.withPausedOpe
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
-import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -34,14 +33,14 @@ import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.repository.SupportMessageRepository;
 import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AuthService;
 import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.account.AccountDeletionService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.support.TestUploadFixtures;
+import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.util.AfterCommit;
 
 /**
@@ -78,12 +77,10 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = { "delete", "deactivate", "logout" })
     void delayedCreationCannotPersistAfterAccountOrSessionRevocation(String revocation) throws Exception {
-        String email = uniqueEmail("support-concurrent");
-        api.registerStudentAccount(email);
-        SecurityUserDetails requester = principalFor(email);
+        SecurityUserDetails requester = requester();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         CreateSupportRequest form = new CreateSupportRequest(SupportTopic.ACCOUNT,
-                "Private account question", "This personal message must not be saved after revocation.");
+                "Private account question", "This personal message must not be saved after revocation.", null);
         MockMultipartFile screenshot = new MockMultipartFile(
                 "screenshot", "private-screen.png", "image/png", TestUploadFixtures.minimalPng());
         Set<Path> filesBefore = supportFiles();
@@ -96,7 +93,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
                         () -> supportService.create(requester, form, screenshot)),
                 () -> {
                     switch (revocation) {
-                        case "delete" -> accountDeletionService.delete(requester, email);
+                        case "delete" -> accountDeletionService.delete(requester, requester.getUsername());
                         case "deactivate" -> adminUserService.deactivate(admin, requester.getUserId(), "Account review", null);
                         case "logout" -> authService.logout(requester);
                         default -> throw new AssertionError(revocation);
@@ -113,17 +110,15 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
 
     @Test
     void creationCommittedBeforeDeletionIsRemovedWithItsScreenshot() throws Exception {
-        String email = uniqueEmail("support-created-first");
-        api.registerStudentAccount(email);
-        SecurityUserDetails requester = principalFor(email);
-        supportService.create(requester, new CreateSupportRequest(SupportTopic.ACCOUNT, "Account question", "Help please"),
+        SecurityUserDetails requester = requester();
+        supportService.create(requester, new CreateSupportRequest(SupportTopic.ACCOUNT, "Account question", "Help please", null),
                 new MockMultipartFile("screenshot", "screen.png", "image/png", TestUploadFixtures.minimalPng()));
         String storedName = jdbc.queryForObject(
                 "select stored_file_name from uploaded_files where owner_user_id = ?", String.class, requester.getUserId());
         Path screenshot = Path.of(uploadProperties.getDirectory(), "support", storedName);
         assertThat(screenshot).exists();
 
-        accountDeletionService.delete(requester, email);
+        accountDeletionService.delete(requester, requester.getUsername());
 
         assertThat(requestsOf(requester)).isZero();
         assertThat(jdbc.queryForObject(
@@ -134,9 +129,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void screenshotFollowsTheDatabaseOutcomeWhenAWriteOrCommitCallbackThrows(boolean afterCommit) throws Exception {
-        String email = uniqueEmail("support-file-outcome");
-        api.registerStudentAccount(email);
-        SecurityUserDetails requester = principalFor(email);
+        SecurityUserDetails requester = requester();
         Set<Path> filesBefore = supportFiles();
         byte[] image = TestUploadFixtures.minimalPng();
         Runnable fail = () -> {
@@ -145,7 +138,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
         Runnable onSave = afterCommit ? () -> AfterCommit.run(fail) : fail;
         withAfterMethod(messageRepository, "save", args -> onSave.run(),
                 () -> assertThatThrownBy(() -> supportService.create(requester,
-                        new CreateSupportRequest(SupportTopic.CLASSES, "Video playback", "The video did not load."),
+                        new CreateSupportRequest(SupportTopic.CLASSES, "Video playback", "The video did not load.", null),
                         new MockMultipartFile("screenshot", "screen.png", "image/png", image)))
                         .isInstanceOf(IllegalStateException.class).hasMessage("Test callback failure"));
         if (afterCommit) {
@@ -418,27 +411,25 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
     }
 
     private SecurityUserDetails requester() throws Exception {
-        String email = uniqueEmail("support-state-race");
-        api.registerStudentAccount(email);
-        return principalFor(email);
+        return registerLearner("support-requester").principal();
     }
 
     /** Account deletion removes unlinked visitor requests by email only once the account has confirmed its address. */
     private SecurityUserDetails confirmedRequester() throws Exception {
         SecurityUserDetails account = requester();
         jdbc.update("update users set email_verified_at = now() where id = ?", account.getUserId());
-        return principalFor(account.getUsername());
+        return account;
     }
 
     private Long createRequest(SecurityUserDetails requester) {
         return supportRequestId(supportService.create(requester,
-                new CreateSupportRequest(SupportTopic.ACCOUNT, "A private question", "Help please"), null).number());
+                new CreateSupportRequest(SupportTopic.ACCOUNT, "A private question", "Help please", null), null).number());
     }
 
     /** A request sent from this address through the public Help page (signed out, so no account is linked). */
     private Long visitorRequest(String email) {
         return supportRequestId(supportService.createForVisitor(
-                new VisitorSupportRequest(email, SupportTopic.ACCOUNT, "I can't sign in to my account", null)).number());
+                new VisitorSupportRequest(email, SupportTopic.ACCOUNT, "I can't sign in to my account", null, null)).number());
     }
 
     private long requestsOf(SecurityUserDetails requester) {

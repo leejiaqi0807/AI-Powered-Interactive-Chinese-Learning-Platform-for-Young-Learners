@@ -18,5 +18,5 @@ import ClassCatalogueCard from '@/components/classes/ClassCatalogueCard.vue'
 import ClassCatalogueList from '@/components/classes/ClassCatalogueList.vue'
 import PageHeaderBlock from '@/components/layout/PageHeaderBlock.vue'
 
-const { t } = useI18n({ useScope: 'global' })
+const { t } = useI18n()
 </script>

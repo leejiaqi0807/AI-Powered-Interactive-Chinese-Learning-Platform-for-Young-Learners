@@ -70,7 +70,9 @@ public final class QuizScoring {
 
     /** Whole percentage rounded down, so 79.6 % never meets an "at least 80 %" rule (SDD 5.5). */
     public static int percentage(long score, long maxScore) {
-        if (maxScore <= 0) return 0;
+        if (maxScore <= 0) {
+            return 0;
+        }
         // The stored score can occupy all 63 positive bits before scaling.
         return BigInteger.valueOf(score).multiply(BigInteger.valueOf(100))
                 .divide(BigInteger.valueOf(maxScore)).intValueExact();

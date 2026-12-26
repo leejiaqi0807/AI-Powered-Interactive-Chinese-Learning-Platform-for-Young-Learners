@@ -21,12 +21,13 @@ import com.example.aichinese.dto.ApiResponse;
 import com.example.aichinese.dto.support.SupportQueueResponse;
 import com.example.aichinese.dto.support.SupportReplyRequest;
 import com.example.aichinese.dto.support.SupportRequestDetailResponse;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.SupportRequestStatus;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.support.SupportService;
+import com.example.aichinese.util.EnumLookups;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 
 import lombok.RequiredArgsConstructor;
 
@@ -41,6 +42,7 @@ public class AdminSupportController {
     @GetMapping
     public ApiResponse<SupportQueueResponse> queue(
             @RequestParam(value = "status", defaultValue = "OPEN") String status,
+            @Size(max = 200, message = "Keyword must not exceed 200 characters.")
             @RequestParam(value = "q", required = false) String search,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {

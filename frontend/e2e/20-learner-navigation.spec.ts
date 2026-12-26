@@ -1,13 +1,13 @@
 import type { AiHelperStatus } from '../src/types/ai'
 import { signInAmira } from './studentSupport'
-import { expect, numberIn, registerStudent, requiredAttribute, requireFixture, test, vary } from './support'
+import { expect, failedWith, numberIn, registerStudent, requiredAttribute, requireFixture, test, vary } from './support'
 
 test('a temporary session rate limit preserves the signed-in learner and the exact protected link', async ({
   page,
   expectedConsoleErrors,
 }) => {
   await signInAmira(page)
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 429\b/)
+  expectedConsoleErrors.push(failedWith(429))
   const target = '/student/learn?unit=2'
   await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ status: 429, json: { success: false } }), {
     times: 2,
@@ -56,7 +56,6 @@ test('a learner can skip navigation, cancel deletion, inspect progress and retur
   await skip.press('Enter')
   await expect(main).toBeFocused()
   await registerStudent(page, 'Navigation Learner', 'navigation')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/account')
   await skip.focus()
   await skip.press('Enter')
@@ -86,7 +85,6 @@ test('a learner can skip navigation, cancel deletion, inspect progress and retur
 
 test('empty Revision leads through all flashcard sets to the next practice type without a loop', async ({ page }) => {
   await registerStudent(page, 'Flashcard Learner', 'flashcard-path')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/practice/revision')
   await page.locator('.practice-stage a[href="/student/practice/flashcards"]').click()
   await expect(page).toHaveURL('/student/practice/flashcards')

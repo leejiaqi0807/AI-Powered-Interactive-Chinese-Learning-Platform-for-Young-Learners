@@ -67,7 +67,7 @@ let cursor: StrokePoint = cellCentre(0)
 let showCursor = false
 let context: CanvasRenderingContext2D | null = null
 let palette = { ink: '', guide: '', model: '', font: '', cursor: '', paper: '' }
-const forcedColorsQuery = window.matchMedia?.('(forced-colors: active)')
+const forcedColorsQuery = window.matchMedia('(forced-colors: active)')
 let forcedColors = false
 
 /** The middle of a cell: where the keyboard cursor starts, and lands on Page Up / Page Down. */
@@ -90,7 +90,7 @@ function setup(): void {
   // Canvas cannot read var(); the tokens are read once the pad is mounted.
   const style = window.getComputedStyle(element)
   const token = (name: string) => style.getPropertyValue(name).trim()
-  forcedColors = Boolean(forcedColorsQuery?.matches)
+  forcedColors = forcedColorsQuery.matches
   palette = {
     ink: forcedColors ? 'CanvasText' : token('--color-ink-900'),
     guide: forcedColors ? 'GrayText' : token('--grid-line'),
@@ -190,9 +190,10 @@ function attachWindowPointerFallback(): void {
 }
 
 function capturePointer(pointerId: number): boolean {
+  const element = canvas.value!
   try {
-    canvas.value?.setPointerCapture?.(pointerId)
-    return Boolean(canvas.value?.hasPointerCapture?.(pointerId))
+    element.setPointerCapture(pointerId)
+    return element.hasPointerCapture(pointerId)
   } catch {
     return false
   }
@@ -210,7 +211,10 @@ function onPointerDown(event: PointerEvent): void {
   current = [pointOf(event)]
 }
 
-/** Pressure changes and keyboard moves against an edge can repeat a point without drawing. */
+/**
+ * Pressure changes and keyboard moves against an edge can repeat a point without drawing. So does a move over the pad
+ * that the window hears as well (attachWindowPointerFallback).
+ */
 function appendPoint(stroke: StrokePoint[], point: StrokePoint): boolean {
   const last = stroke.at(-1)
   if (last?.x === point.x && last.y === point.y) return false
@@ -220,7 +224,6 @@ function appendPoint(stroke: StrokePoint[], point: StrokePoint): boolean {
 
 function onPointerMove(event: PointerEvent): void {
   if (props.disabled || !current || event.pointerId !== capturedPointer) return
-  if (fallback && event.currentTarget === canvas.value) return
   if (!appendPoint(current, pointOf(event))) return
   // During a drag only the new segment changes. Commit or cancellation repaints the complete pad.
   if (context) drawStroke(context, current, current.length - 2)
@@ -258,7 +261,7 @@ function releaseStroke(): void {
   window.removeEventListener('blur', onWindowBlur)
   fallback?.abort()
   fallback = null
-  if (canvas.value?.hasPointerCapture?.(pointer)) {
+  if (canvas.value?.hasPointerCapture(pointer)) {
     try {
       canvas.value.releasePointerCapture(pointer)
     } catch {
@@ -343,13 +346,13 @@ function onKeydown(event: KeyboardEvent): void {
 
 onMounted(() => {
   setup()
-  forcedColorsQuery?.addEventListener?.('change', setup)
+  forcedColorsQuery.addEventListener('change', setup)
   // Redraw once the Hanzi webfont finishes loading so the model glyph never stays in fallback font.
-  void document.fonts?.ready.then(redraw)
+  void document.fonts.ready.then(redraw)
 })
 onBeforeUnmount(() => {
   context = null
-  forcedColorsQuery?.removeEventListener?.('change', setup)
+  forcedColorsQuery.removeEventListener('change', setup)
   releaseStroke()
 })
 watch([() => props.characters, () => props.cellSize], () => {
@@ -374,6 +377,13 @@ watch(() => props.showModel, redraw)
 
 <style scoped>
 .tracing-pad-canvas {
+  display: block;
+  cursor: crosshair;
   touch-action: none;
+}
+
+/* The frame around it shows the focus. */
+.tracing-pad-canvas:focus-visible {
+  outline: none;
 }
 </style>

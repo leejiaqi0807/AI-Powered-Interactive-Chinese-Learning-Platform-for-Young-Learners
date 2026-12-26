@@ -1,8 +1,9 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 
 import { stubSpeech } from '@/test/fakeSpeech'
+import { buttonElsewhere } from '@/test/helpers'
 import { answerCheck, lessonPlay } from '@/test/learnFixtures'
 import type { AnswerCheck, QuestionView } from '@/types/learn'
 
@@ -50,10 +51,7 @@ describe('QuestionStage', () => {
   })
 
   it('gives the next question the focus when the button that went on took it away with it', async () => {
-    const wrapper = mount(QuestionStage, {
-      props: { question: choice, modelValue: null, locked: false, check: null },
-      attachTo: document.body,
-    })
+    const wrapper = mountStage(choice, null, null, document.body)
     // The Continue that led on is gone: nothing has the focus.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
 
@@ -61,9 +59,7 @@ describe('QuestionStage', () => {
     expect(document.activeElement).toBe(wrapper.get('h2').element)
 
     // A focus kept elsewhere stays where it is.
-    const elsewhere = document.createElement('button')
-    document.body.append(elsewhere)
-    onTestFinished(() => elsewhere.remove())
+    const elsewhere = buttonElsewhere()
     elsewhere.focus()
     await wrapper.setProps({ question: choice })
     expect(document.activeElement).toBe(elsewhere)
@@ -157,29 +153,19 @@ describe('QuestionStage', () => {
     expect(heard.get('.learn-question-context').text()).toBe(context)
   })
 
-  it('shows the right option when saved text contains an invisible formatting character', () => {
+  // The server ignores these differences when it compares answers, so the one it sends can be spelt another way.
+  it.each([
+    ['case, width, spaces and punctuation', 'My  Ｎａｍｅ!', 'my name'],
+    ['an invisible formatting character', 'h\u00adello!', 'hello'],
+  ])('marks the right option when its text differs from the answer in %s', (_difference, text, correctAnswer) => {
     const question: QuestionView = {
       ...choice,
       options: [
-        { text: 'h\u00adello!', pinyin: null },
-        { text: 'night', pinyin: null },
-      ],
-    }
-    const wrapper = mountStage(question, 'night', answerCheck({ correct: false, correctAnswer: 'hello' }))
-    expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
-    expect(wrapper.get('[data-testid="option-0"]').text()).toContain('Correct answer:')
-    expect(wrapper.get('[data-testid="option-1"]').classes()).toContain('is-wrong')
-  })
-
-  it('marks the right option as the server compares answers: case, width, spaces and punctuation do not count', () => {
-    const question: QuestionView = {
-      ...choice,
-      options: [
-        { text: 'Ｎａｍｅ!', pinyin: null },
+        { text, pinyin: null },
         { text: 'teacher', pinyin: null },
       ],
     }
-    const wrapper = mountStage(question, 'teacher', answerCheck({ correct: false, correctAnswer: 'name' }))
+    const wrapper = mountStage(question, 'teacher', answerCheck({ correct: false, correctAnswer }))
 
     expect(wrapper.get('[data-testid="option-0"]').classes()).toContain('is-correct')
     expect(wrapper.get('[data-testid="option-0"]').text()).toContain('Correct answer:')

@@ -25,13 +25,13 @@ const tabs = computed<RouteTab[]>(() => [
     label: t('classCatalogue.tabs.mine'),
     to: { name: 'student-classes' },
     icon: 'learn',
-    count: props.joinedCount ?? null,
+    count: props.joinedCount,
   },
   {
     label: t('classCatalogue.tabs.find'),
     to: { name: 'student-classes-find' },
     icon: 'globe',
-    count: props.catalogueCount ?? null,
+    count: props.catalogueCount,
   },
 ])
 </script>

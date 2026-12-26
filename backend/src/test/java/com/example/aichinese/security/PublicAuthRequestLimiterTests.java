@@ -1,15 +1,15 @@
 package com.example.aichinese.security;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.Locale;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.exception.RetryLaterException;
 
@@ -151,19 +151,15 @@ class PublicAuthRequestLimiterTests {
         supportEmailLimiter.checkSupportMessageAllowed(TARGET_EMAIL, TARGET_IP_2);
         assertTooManyRequests(() -> supportEmailLimiter.checkSupportMessageAllowed(TARGET_EMAIL, TARGET_IP_3));
 
-        // Authenticated learner support isolates each userId and handles null gracefully.
+        // Authenticated learner support isolates each userId.
         repeat(FORGOT_PASSWORD_THRESHOLD, () -> limiter.checkLearnerSupportAllowed(42L));
         assertTooManyRequests(() -> limiter.checkLearnerSupportAllowed(42L));
         limiter.checkLearnerSupportAllowed(43L);
-        repeat(FORGOT_PASSWORD_THRESHOLD, () -> limiter.checkLearnerSupportAllowed(null));
-        assertTooManyRequests(() -> limiter.checkLearnerSupportAllowed(null));
 
         // AI report submission uses its own isolated per-userId bucket.
         repeat(FORGOT_PASSWORD_THRESHOLD, () -> limiter.checkAiReportAllowed(42L));
         assertTooManyRequests(() -> limiter.checkAiReportAllowed(42L));
         limiter.checkAiReportAllowed(43L);
-        repeat(FORGOT_PASSWORD_THRESHOLD, () -> limiter.checkAiReportAllowed(null));
-        assertTooManyRequests(() -> limiter.checkAiReportAllowed(null));
     }
 
     @Test
@@ -241,10 +237,8 @@ class PublicAuthRequestLimiterTests {
                 InstantSource.system(), maxRegisterRequests, maxForgotPasswordRequests, capacity);
     }
 
-    private static void assertTooManyRequests(Runnable action) {
-        assertThatThrownBy(action::run)
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                        assertThat(exception.getStatusCode()).isEqualTo(TOO_MANY_REQUESTS));
+    private static void assertTooManyRequests(ThrowingCallable action) {
+        assertHttpError(action, 429);
     }
 
     private static void repeat(int times, Runnable action) {

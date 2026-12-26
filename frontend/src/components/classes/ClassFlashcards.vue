@@ -44,7 +44,7 @@
             · {{ card.pinyin }}
           </span>
           <span class="class-flashcard-flip">
-            <IconGlyph name="refresh" :size="14" />{{ t('classPlayer.flashcards.showWord') }}
+            <IconGlyph name="refresh" :size="14" />{{ t('classPlayer.flashcards.showPhrase') }}
           </span>
         </template>
       </button>

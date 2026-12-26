@@ -141,7 +141,6 @@
         :label="t('plan.setup.focusTitle')"
         :variant="compact ? 'chips' : 'cards'"
         :compact="compact"
-        :suggested-label="t('plan.setup.suggested')"
         test-id="focus-choices"
         @toggle="pickFocus"
       />
@@ -184,17 +183,14 @@ const REASON_TEXT_MAX = 120
  * several (`compact`, as chips). The goal date is picked on a calendar or set to "No date"; a line joins the date and
  * the daily time into the hours of Chinese they make. Every change replaces the draft, so the parent owns it.
  */
-const props = withDefaults(
-  defineProps<{
-    options: PlanOptions
-    sections: readonly Section[]
-    /** Chips instead of cards, several sections at once (the edit dialog and drawer). */
-    compact?: boolean
-    /** The focus the level check suggests ("listening was new to you"). */
-    suggestedFocus?: PlanFocus | null
-  }>(),
-  { compact: false, suggestedFocus: null },
-)
+const props = defineProps<{
+  options: PlanOptions
+  sections: readonly Section[]
+  /** Chips instead of cards, several sections at once (the edit dialog and drawer). */
+  compact?: boolean
+  /** The focus the level check suggests ("listening was new to you"). */
+  suggestedFocus?: PlanFocus | null
+}>()
 
 const model = defineModel<GoalDraft>({ required: true })
 
@@ -272,7 +268,7 @@ const focusChoices = computed<PlanChoice<PlanFocus>[]>(() => {
     icon: FOCUS_ICONS[focus],
     lead,
     foot: t(`plan.focus.${focus}_week`),
-    suggested: focus === props.suggestedFocus,
+    suggested: focus === props.suggestedFocus ? t('plan.setup.suggested') : undefined,
   }))
 })
 

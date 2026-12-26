@@ -71,7 +71,7 @@
   margin-top: var(--space-3);
 }
 
-/* On the sunken fill the icon's square is a white sheet, as in a practice stage. */
+/* On the sunken fill the icon's square is a white sheet. */
 .ai-panel .state-icon {
   background: var(--surface-card);
 }
@@ -213,7 +213,6 @@
 
 .ai-option.is-ruled-out {
   background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--border-default);
   color: var(--text-disabled);
   text-decoration: line-through;
 }
@@ -341,12 +340,7 @@
 }
 
 .ai-story-show .choice {
-  align-items: center;
   font-size: var(--font-size-xs);
-}
-
-.ai-story-show .choice input[type='checkbox'] {
-  margin: 0;
 }
 
 .ai-story-lines li {
@@ -411,11 +405,11 @@
   font-size: var(--font-size-md);
 }
 
-button.ai-key-word:hover:not(:disabled) {
+button.ai-key-word:hover {
   color: var(--text-link-hover);
 }
 
-button.ai-key-word:active:not(:disabled) {
+button.ai-key-word:active {
   color: var(--color-primary-900);
 }
 
@@ -424,7 +418,7 @@ button.ai-key-word:active:not(:disabled) {
   color: var(--text-secondary);
 }
 
-button.ai-key-word:hover:not(:disabled) > .icon-glyph {
+button.ai-key-word:hover > .icon-glyph {
   color: inherit;
 }
 

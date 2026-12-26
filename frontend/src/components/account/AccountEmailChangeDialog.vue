@@ -20,7 +20,7 @@
             newEmailError ? 'account-new-email-error' : errorTarget === 'email' ? 'account-email-error' : undefined
           "
           @input="emailTouched = true"
-          @blur="onEmailBlur"
+          @blur="emailTouched && checkNewEmail()"
         />
         <p v-if="newEmailError" id="account-new-email-error" class="field-error" role="alert">
           {{ t(newEmailError) }}
@@ -113,10 +113,6 @@ function newEmailIssue(address: string): string | null {
 
 const { error: newEmailError, validate: checkNewEmail } = useFieldCheck(normalizedEmail, newEmailIssue)
 const canSend = computed(() => !newEmailIssue(normalizedEmail.value) && !isBlankPassword(form.password))
-
-function onEmailBlur(): void {
-  if (emailTouched.value || normalizedEmail.value) checkNewEmail()
-}
 
 watch(form, () => {
   failure.value = null

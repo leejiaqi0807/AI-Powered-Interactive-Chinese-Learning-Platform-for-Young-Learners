@@ -1,7 +1,7 @@
 <template>
   <aside class="panel learn-rail" :aria-label="t('learn.railLabel')">
     <section class="learn-rail-section learn-rail-goal" data-testid="next-goal">
-      <h2 class="learn-rail-overline">{{ t('learn.nextGoal') }}</h2>
+      <h2 class="learn-overline">{{ t('learn.nextGoal') }}</h2>
       <template v-if="goal.kind === 'lessons'">
         <p class="learn-rail-title">{{ goal.title }}</p>
         <p class="learn-rail-text">{{ t('learn.lessonsToGo', goal.remaining) }}</p>
@@ -42,7 +42,7 @@
 
     <section v-if="today && today.mistakesWaiting > 0" class="learn-rail-section" data-testid="practise-card">
       <h2 class="learn-rail-heading">{{ t('learn.practiseWhatYouLearned') }}</h2>
-      <p class="learn-rail-note">
+      <p class="type-caption">
         {{ t('learn.revisionItemsWaiting', today.mistakesWaiting) }}
       </p>
       <RouterLink class="btn btn-secondary btn-sm" :to="{ name: 'student-practice', params: { type: 'revision' } }">
@@ -65,8 +65,8 @@ import DailyGoalMeter from './DailyGoalMeter.vue'
 import DailyReviewLink from './DailyReviewLink.vue'
 
 /**
- * The Learn page's fixed side column: what the next lessons unlock, today's goal and items on the Revision list (only
- * when some are waiting). Every number comes from the path and today's summary.
+ * The Learn page's fixed side column: what the next lessons unlock, today's goal, and while there are any the daily
+ * review and the items on the Revision list. Every number comes from the path and today's summary.
  */
 interface Props {
   path: LearnPath

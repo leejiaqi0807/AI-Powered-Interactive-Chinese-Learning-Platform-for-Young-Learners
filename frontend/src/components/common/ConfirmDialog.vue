@@ -45,10 +45,10 @@ import AppOverlay from '@/components/common/AppOverlay.vue'
 
 /**
  * A confirm step that says exactly what happens. `confirm` is the action the confirm label names; `cancel` is
- * everything else (the cancel button, the × in the header, Escape, the scrim). The safe choice is always on the left (secondary) and has
- * the focus, so Enter never confirms by accident; the button on the right does what the title asks: the filled
- * primary button (Publish, Leave, Set up later …) or, with `tone="danger"`, the danger one (Archive, Delete …).
- * `error` shows why the last attempt failed.
+ * everything else (the cancel button, the × in the header, Escape, the scrim). The safe choice is always on the left
+ * (secondary) and has the focus, so Enter never confirms by accident; the button on the right does what the title asks:
+ * the filled primary button (Publish, Leave, Set up later …) or, with `tone="danger"`, the danger one (Archive, Delete
+ * …). `error` shows why the last attempt failed.
  */
 interface Props {
   title: string
@@ -62,14 +62,7 @@ interface Props {
   error?: string | null
 }
 
-withDefaults(defineProps<Props>(), {
-  open: true,
-  message: '',
-  cancelLabel: '',
-  tone: 'primary',
-  busy: false,
-  error: null,
-})
+withDefaults(defineProps<Props>(), { open: true, tone: 'primary' })
 
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 const { t } = useI18n()

@@ -12,8 +12,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -27,6 +25,7 @@ import com.example.aichinese.service.ScheduledJobRunner;
 import com.example.aichinese.util.ExceptionLogUtils;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The learners' scheduled reminders (APP_SCHEDULING_ENABLED), on the platform's clock (APP_DEFAULT_TIME_ZONE):
@@ -37,11 +36,10 @@ import lombok.RequiredArgsConstructor;
  * </ul>
  * Each committed batch advances a locked cursor alongside its notifications. The final batch marks the period complete.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class LearnerReminderJobs {
-
-    private static final Logger log = LoggerFactory.getLogger(LearnerReminderJobs.class);
 
     public static final String DAILY_GOAL_LAST_RUN_KEY = "daily_goal_reminder_last_day";
     public static final String MISTAKES_LAST_RUN_KEY = "mistakes_reminder_last_week";

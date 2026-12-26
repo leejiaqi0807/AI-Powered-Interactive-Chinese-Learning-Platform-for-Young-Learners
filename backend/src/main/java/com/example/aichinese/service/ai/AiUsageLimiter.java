@@ -80,7 +80,7 @@ public class AiUsageLimiter {
                 .orElseGet(AiUsageQuotaCounter::new);
         LocalDateTime start = counter.getMinuteStartedAt();
         // Nearby servers can disagree by a few seconds. A small backwards step must not refill the window.
-        // A larger backwards jump (e.g. the server's DST change) starts a fresh minute as before.
+        // A larger backwards jump (e.g. the server's DST change) starts a fresh minute.
         if (start == null || !now.isAfter(start.minusMinutes(1)) || !now.isBefore(start.plusMinutes(1))) {
             counter.setMinuteStartedAt(now);
             counter.setMinuteCount(0);

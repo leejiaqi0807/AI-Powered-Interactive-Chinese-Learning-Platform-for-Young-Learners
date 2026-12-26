@@ -27,10 +27,10 @@ public interface AiPracticeCheckRepository extends JpaRepository<AiPracticeCheck
     /** This student's checks deleted before {@code cutoff}: their Undo is over, so they are deleted for good. */
     @Modifying(flushAutomatically = true)
     @Query("delete from AiPracticeCheck c where c.studentUser.id = :studentUserId and c.deletedAt < :cutoff")
-    int deleteDeletedBefore(@Param("studentUserId") Long studentUserId, @Param("cutoff") LocalDateTime cutoff);
+    void deleteDeletedBefore(@Param("studentUserId") Long studentUserId, @Param("cutoff") LocalDateTime cutoff);
 
     /** Removes every practice check belonging to a deleted learner account. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from AiPracticeCheck c where c.studentUser.id = :studentUserId")
-    int deleteByStudentUserId(@Param("studentUserId") Long studentUserId);
+    void deleteByStudentUserId(@Param("studentUserId") Long studentUserId);
 }

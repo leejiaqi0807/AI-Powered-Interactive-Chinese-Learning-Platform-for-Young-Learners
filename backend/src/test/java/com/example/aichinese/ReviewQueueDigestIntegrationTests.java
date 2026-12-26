@@ -83,9 +83,7 @@ class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
 
         List<EmailDeliveryRequested> sent = summariesTo(ADMIN_EMAIL);
         assertThat(sent).hasSize(1);
-        JsonNode badges = api.data(mockMvc.perform(api.authGet("/api/v1/users/me/nav-counts", api.adminToken()))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode badges = api.read("/api/v1/users/me/nav-counts", api.adminToken());
         String body = sent.getFirst().body();
         assertQueueLine(body, "Support requests", badges.path("supportOpen").asLong(), "admin/support");
         assertQueueLine(body, "AI reports", badges.path("aiReports").asLong(), "admin/ai");
@@ -176,10 +174,7 @@ class ReviewQueueDigestIntegrationTests extends ApiIntegrationTest {
 
     /** A learner's "Report a problem": an open support request waits for the admins. */
     private void sendSupportRequest(String prefix) throws Exception {
-        String token = api.registerStudent(uniqueEmail(prefix));
-        mockMvc.perform(api.authMultipart("/api/v1/users/me/support", token)
-                        .param("topic", "LEARNING").param("subject", "Lesson video won't play").param("message", "It stops."))
-                .andExpect(status().isOk());
+        api.sendSupportRequest(api.registerStudent(uniqueEmail(prefix)), "LEARNING", "Lesson video won't play", "It stops.");
     }
 
     private List<EmailDeliveryRequested> summariesTo(String email) {

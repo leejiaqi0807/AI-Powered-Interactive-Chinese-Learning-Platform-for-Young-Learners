@@ -40,24 +40,13 @@ class TencentSoeSocket implements AutoCloseable {
     /** The ProtocolFailure reason of a socket the server closed before the final result. */
     private static final String CLOSED_EARLY = "closed_early";
 
-    private HttpClient client;
-    private boolean closed;
+    private final HttpClient client = HttpClient.newHttpClient();
     private final ObjectReader frameReader;
 
     TencentSoeSocket(ObjectMapper mapper) {
         // Both the frame and a string-encoded result must describe one unambiguous assessment.
         frameReader = mapper.reader().with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY,
                 DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-    }
-
-    private synchronized HttpClient httpClient() {
-        if (closed) {
-            throw new IllegalStateException("Tencent SOE socket is closed.");
-        }
-        if (client == null) {
-            client = HttpClient.newHttpClient();
-        }
-        return client;
     }
 
     JsonNode assess(URI uri, byte[] pcm, boolean recordingMode, int timeoutSeconds)
@@ -69,11 +58,10 @@ class TencentSoeSocket implements AutoCloseable {
                         + 1_000L * pcm.length / PracticeAudioDecoder.BYTES_PER_SECOND));
         int handshakeSeconds = Math.min(HANDSHAKE_MAX_SECONDS, timeoutSeconds);
         long handshakeDeadline = start + TimeUnit.SECONDS.toNanos(handshakeSeconds);
-        CompletableFuture<WebSocket> connection = httpClient().newWebSocketBuilder()
+        CompletableFuture<WebSocket> connection = client.newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(handshakeSeconds)).buildAsync(uri, listener);
-        WebSocket socket = null;
         try {
-            socket = await(connection, handshakeDeadline);
+            WebSocket socket = await(connection, handshakeDeadline);
             await(listener.ready, handshakeDeadline);
             try {
                 if (!recordingMode) {
@@ -89,23 +77,16 @@ class TencentSoeSocket implements AutoCloseable {
             }
             return await(listener.result, deadline);
         } finally {
+            connection.cancel(true);
+            // Closes the socket, also one that opens only after the wait for it has ended.
             listener.abort();
-            if (socket == null) {
-                connection.cancel(true);
-            } else {
-                socket.abort();
-            }
         }
     }
 
     @Override
     @PreDestroy
-    public synchronized void close() {
-        closed = true;
-        if (client != null) {
-            client.shutdownNow();
-            client = null;
-        }
+    public void close() {
+        client.shutdownNow();
     }
 
     private static void stream(WebSocket socket, byte[] pcm, CompletableFuture<JsonNode> result, long deadline)
@@ -158,14 +139,7 @@ class TencentSoeSocket implements AutoCloseable {
 
     private static <T> T await(CompletableFuture<T> future, long deadline)
             throws InterruptedException, ExecutionException, TimeoutException {
-        if (future.isDone()) {
-            return future.get();
-        }
-        long remainingNanos = deadline - System.nanoTime();
-        if (remainingNanos <= 0) {
-            throw new TimeoutException();
-        }
-        return future.get(remainingNanos, TimeUnit.NANOSECONDS);
+        return future.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
     }
 
     /** A non-zero error code returned by the Tencent SOE protocol frame. */
@@ -240,7 +214,7 @@ class TencentSoeSocket implements AutoCloseable {
         private void readMessage() {
             try {
                 JsonNode frame = frameReader.readTree(message.toString());
-                JsonNode codeNode = frame == null ? null : frame.get("code");
+                JsonNode codeNode = frame.get("code");
                 if (codeNode == null) {
                     failed(new ProtocolFailure("missing_code"));
                     return;
@@ -260,13 +234,16 @@ class TencentSoeSocket implements AutoCloseable {
                 if (latest.isTextual()) {
                     latest = frameReader.readTree(latest.textValue());
                 }
-                if (latest != null && latest.isObject() && !latest.isEmpty()
+                if (latest.isObject() && !latest.isEmpty()
                         && (finished || !latest.hasNonNull("SentenceId") || "-1".equals(latest.path("SentenceId").asText()))) {
                     aggregate = latest;
                 }
                 if (finished) {
-                    if (aggregate == null) failed(new ProtocolFailure("missing_aggregate"));
-                    else result.complete(aggregate);
+                    if (aggregate == null) {
+                        failed(new ProtocolFailure("missing_aggregate"));
+                    } else {
+                        result.complete(aggregate);
+                    }
                 }
             } catch (JsonProcessingException exception) {
                 failed(new ProtocolFailure("invalid_json"));

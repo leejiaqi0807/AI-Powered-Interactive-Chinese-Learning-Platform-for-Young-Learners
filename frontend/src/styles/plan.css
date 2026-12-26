@@ -349,7 +349,6 @@
 .plan-calendar-title {
   flex: 1 1 auto;
   font-size: var(--type-label-size);
-  font-weight: var(--font-weight-heading);
   line-height: var(--line-height-normal);
 }
 
@@ -389,7 +388,7 @@
 .plan-calendar-day:focus-visible {
   position: relative;
   z-index: var(--z-raised);
-  outline-offset: -2px;
+  outline-offset: calc(-1 * var(--border-width-focus));
 }
 
 .plan-calendar-day:where(:hover:not(:disabled)) {
@@ -398,7 +397,6 @@
 
 .plan-calendar-day:disabled {
   color: var(--text-disabled);
-  cursor: default;
 }
 
 .plan-calendar-day.is-path {
@@ -460,7 +458,6 @@
 
 .plan-daily-goal .field-error {
   flex-basis: 100%;
-  margin: 0;
 }
 
 /* Path: the headline with who made the plan at its right, then the road beside the rail. */
@@ -481,7 +478,6 @@
 .btn-link.plan-report-link,
 .ai-reported.plan-report-link {
   min-height: var(--space-6);
-  padding: 0;
   font-size: inherit;
   line-height: inherit;
 }
@@ -959,10 +955,6 @@
   padding: 0 var(--space-6);
 }
 
-.plan-stat .type-caption {
-  margin: 0;
-}
-
 .plan-stat-value {
   margin: 0;
   font-size: var(--type-h2-size);
@@ -1042,7 +1034,6 @@
   font-size: var(--type-label-size);
   font-weight: var(--font-weight-heading);
   line-height: var(--line-height-normal);
-  overflow-wrap: anywhere;
 }
 
 a.plan-task-title {

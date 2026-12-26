@@ -60,8 +60,8 @@ export default defineConfig({
         DEFAULT_ADMIN_PASSWORD: E2E_ACCOUNTS.admin.password,
         DEMO_STUDENT_PASSWORD: E2E_ACCOUNTS.student.password,
         DEMO_DB_NAME: E2E_DATABASE,
-        // All isolated browser contexts share one loopback address. The suite exceeds 300
-        // session bootstrap requests in 15 minutes. Keep a finite budget on this test server.
+        // Sign-ins and session refreshes are each limited to three times this number. All browser contexts share one
+        // loopback address, and the suite refreshes more than the default 300 times in 15 minutes.
         REGISTER_REQUESTS_PER_WINDOW: '200',
         UPLOAD_DIR: `${backendBuildDir}/uploads`,
         RECORDED_VIDEO_UPLOAD_DIR: `${backendBuildDir}/uploads/recorded-videos`,

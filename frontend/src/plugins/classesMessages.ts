@@ -1,6 +1,6 @@
 import type { QuizQuestionType } from '@/types/api'
 
-/** Words every classes page shares (learner, public and the admin lesson editor): types, counts and buttons. */
+/** Words the classes pages share (learner, public and the admin lesson editor): question types, notices and buttons. */
 export const classesMessages = {
   en: {
     questionType: {

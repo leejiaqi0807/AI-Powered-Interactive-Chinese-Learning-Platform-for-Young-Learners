@@ -3,7 +3,7 @@
     <h2 id="account-hints-title" class="card-title">{{ t('account.hintsTitle') }}</h2>
 
     <template v-if="settings">
-      <p class="account-hints-intro">{{ t(`account.hintsIntro${settings.mode}`) }}</p>
+      <p class="card-subtitle">{{ t(`account.hintsIntro${settings.mode}`) }}</p>
       <FilterChips
         ref="chipsRef"
         :model-value="settings.mode"
@@ -41,12 +41,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
 import FilterChips, { type FilterChipOption, type FilterChipsHandle } from '@/components/common/FilterChips.vue'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useHintSettings } from '@/composables/useHintSettings'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import type { ToastEvent } from '@/composables/useToast'
 import { accountMessages } from '@/plugins/accountMessages'
 import type { HintMode } from '@/types/learn'
@@ -66,12 +65,12 @@ defineExpose({ saving })
 const chipsRef = ref<FilterChipsHandle | null>(null)
 const retryButton = ref<HTMLButtonElement | null>(null)
 const { failure: saveFailure, error: saveError } = useRequestFailure()
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, guardRequest } = useStaleGuard()
 
 async function retryLoad(): Promise<void> {
   const hadFocus = document.activeElement === retryButton.value
   await reload()
-  if (!hadFocus || isUnmounted()) return
+  if (!hadFocus) return
   await restoreFocusIfDropped(
     () => (settings.value ? () => chipsRef.value?.focusSelected() : retryButton.value),
     () => !isUnmounted(),
@@ -110,29 +109,29 @@ async function change(mode: HintMode, undoable = true): Promise<void> {
   const before = settings.value?.mode
   if (props.disabled || saving.value || before === undefined || (before === mode && !saveError.value)) return
   const hadChipFocus = Boolean(chipsRef.value?.$el?.contains(document.activeElement))
-  const version = getAuthSessionVersion()
-  const isCurrent = () => !isUnmounted() && version === getAuthSessionVersion()
+  const isStale = guardRequest()
   saveFailure.value = null
   try {
     const saved = await saveMode(mode)
-    if (!saved || !isCurrent()) return
+    if (!saved || isStale()) return
     const undo =
       undoable && before !== saved.mode
         ? {
             label: t('common.undo'),
             run: () => {
-              if (isCurrent() && settings.value?.mode === saved.mode) void change(before, false)
+              if (!isStale() && settings.value?.mode === saved.mode) void change(before, false)
             },
           }
         : undefined
     emit('saved', t(`account.hintsSaved${saved.mode}`), undo)
   } catch (reason) {
-    if (isCurrent()) {
-      saveFailure.value = { reason, fallback: () => t('account.hintsSaveFailed') }
-    }
+    if (!isStale()) saveFailure.value = { reason, fallback: () => t('account.hintsSaveFailed') }
   } finally {
-    if (hadChipFocus && isCurrent()) {
-      await restoreFocusIfDropped(() => () => chipsRef.value?.focusSelected(), isCurrent)
+    if (hadChipFocus) {
+      await restoreFocusIfDropped(
+        () => () => chipsRef.value?.focusSelected(),
+        () => !isStale(),
+      )
     }
   }
 }

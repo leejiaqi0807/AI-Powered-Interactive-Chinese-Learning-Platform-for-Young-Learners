@@ -16,7 +16,7 @@ import type {
 } from '../src/types/ai'
 import type { PageResponse } from '../src/types/api'
 import type { AuditEntry } from '../src/types/ops'
-import { E2E_ACCOUNTS, E2E_PROVIDER_PORT, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS, E2E_PROVIDER_PORT } from './accounts'
 import { useLocalSpeech } from './localSpeech'
 import {
   API_BASE_URL,
@@ -404,11 +404,7 @@ test('a learner can stop a pending question, report a later reply once and see a
   page,
   expectedConsoleErrors,
 }) => {
-  test.setTimeout(45000)
-  page.setDefaultTimeout(10000)
-  const name = 'Report Recovery'
-  const email = await registerStudent(page, name, 'chat-receipt')
-  await expect(page).toHaveURL('/student/setup')
+  const learner = await registerStudent(page, 'Report Recovery', 'chat-receipt')
   expectedConsoleErrors.push(CONNECTION_RESET)
   await page.route('**/api/v1/ai/reports?*', (route) => route.abort('connectionreset'), { times: 1 })
   await page.goto('/student/ai/ask')
@@ -473,7 +469,7 @@ test('a learner can stop a pending question, report a later reply once and see a
   await expect(reports.locator('.ai-report-item')).toHaveCount(1)
   await reset.click()
   await expect(page.locator('.ai-thread-empty')).toBeVisible()
-  await signOut(page, { name, email, password: NEW_STUDENT_PASSWORD })
+  await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai?report=' + ids[0])
   const detail = page.getByTestId('admin-ai-report-detail')
   for (const text of [prompt, answer, note]) await expect(detail).toContainText(text)
@@ -483,7 +479,7 @@ test('a learner can stop a pending question, report a later reply once and see a
   await expect(detail).toContainText(explanation)
   await expect(detail.getByRole('textbox')).toHaveCount(0)
   await signOut(page, E2E_ACCOUNTS.admin)
-  await signIn(page, { name, email, password: NEW_STUDENT_PASSWORD }, '/student/notifications')
+  await signIn(page, learner, '/student/notifications')
   await page
     .getByTestId('notification-item')
     .filter({ hasText: 'An admin replied to your AI report' })
@@ -501,8 +497,6 @@ test('the lesson-linked handwriting score can be reported from history and resto
   page,
   expectedConsoleErrors,
 }) => {
-  test.setTimeout(55000)
-  page.setDefaultTimeout(10000)
   await signIn(page, E2E_ACCOUNTS.student, '/student/classes/1/lessons/1')
   const phrase = page.locator('.key-phrase-chinese').first()
   const target = await phrase.innerText()
@@ -555,7 +549,6 @@ test('the lesson-linked handwriting score can be reported from history and resto
 test('a synthetic voice turn can be cancelled and a failed recognition retried without sending unintended text', async ({
   page,
 }) => {
-  page.setDefaultTimeout(9500)
   await useLocalSpeech(page, 'turns')
   const sent: string[] = []
   page.on('request', (req) => {
@@ -586,7 +579,6 @@ test('discarding the pending quiz batch reconciles a draft question already save
   request,
   expectedConsoleErrors,
 }) => {
-  page.setDefaultTimeout(9000)
   const { get, headers } = await quizDraftAdmin(request)
   const { path, editor } = await createDraftLesson(request, headers, {
     categoryId: 1,
@@ -610,7 +602,7 @@ test('discarding the pending quiz batch reconciles a draft question already save
   await expect(page.getByRole('button', { name: 'Retry saving' })).toBeEnabled()
   await discard.click()
   await expect(discard).toBeHidden()
-  await expect(page.getByTestId('quiz-question')).toHaveCount(1, { timeout: 3500 })
+  await expect(page.getByTestId('quiz-question')).toHaveCount(1)
   await expect(page.getByTestId('quiz-question')).toContainText(draft.text)
   await expect(page.getByTestId('ai-draft-tag')).toBeVisible()
   await page.reload()
@@ -619,7 +611,6 @@ test('discarding the pending quiz batch reconciles a draft question already save
 })
 
 test('cancelling a report on the AI-assisted plan preserves the learner plan', async ({ page }) => {
-  page.setDefaultTimeout(9500)
   await signIn(page, E2E_ACCOUNTS.student, '/student/progress/plan')
   const report = page.getByTestId('plan-report')
   await report.click()
@@ -638,7 +629,6 @@ test('reading earlier turns pauses following and Latest message returns to the e
   await page.setViewportSize({ width: 1024, height: 720 })
   // Four consecutive replies need an independent quota, even when all provider cases run within a minute.
   await registerStudent(page, 'Thread Reader', 'thread-reader')
-  await expect(page).toHaveURL('/student/setup')
   await page.goto('/student/ai/ask')
   const thread = page.locator('.ai-thread')
   const input = page.locator('.ai-ask-bar textarea')
@@ -668,9 +658,7 @@ test('an answer stopped after it reached the model is not saved, and the next qu
   page,
   request,
 }) => {
-  const name = 'Stopped Question'
-  const email = await registerStudent(page, name, 'chat-stop')
-  await expect(page).toHaveURL('/student/setup')
+  const learner = await registerStudent(page, 'Stopped Question', 'chat-stop')
   await page.goto('/student/ai/ask')
   const input = page.locator('.ai-ask-bar textarea')
   const sent = requests.length
@@ -688,7 +676,9 @@ test('an answer stopped after it reached the model is not saved, and the next qu
     const log = API_BASE_URL + '/admin/ai/usage-logs?featureType=CHAT_TUTOR&status=FAILED'
     await expect
       .poll(async () => (await resultOf<PageResponse<AdminAiUsageLogResponse>>(request.get(log, { headers }))).items)
-      .toContainEqual(expect.objectContaining({ userName: name, errorSummary: 'Stopped before the answer arrived.' }))
+      .toContainEqual(
+        expect.objectContaining({ userName: learner.name, errorSummary: 'Stopped before the answer arrived.' }),
+      )
   } finally {
     lateAnswer.resolve()
   }
@@ -697,7 +687,7 @@ test('an answer stopped after it reached the model is not saved, and the next qu
   await input.press('Enter')
   await expect(page.locator('.ai-thread .ai-answer')).toHaveText(answer)
   expect(requests).toHaveLength(sent + 2)
-  const headers = await apiAuthHeaders(request, { email, password: NEW_STUDENT_PASSWORD, name })
+  const headers = await apiAuthHeaders(request, learner)
   const { items } = await resultOf<PageResponse<AiChatTurn>>(
     request.get(`${API_BASE_URL}/ai/chat/history`, { headers }),
   )

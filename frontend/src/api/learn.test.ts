@@ -90,8 +90,8 @@ describe('Learn API', () => {
       [() => practiceApi.candidates(3, 'w1', 'nihao'), 'POST /students/practice/typing/sets/3/candidates'],
       [() => hintApi.settings(), 'GET /students/hint-settings'],
       [() => hintApi.setMode('OFF'), 'PUT /students/hint-settings'],
-      [() => revisionApi.list(null, 20), 'GET /students/mistakes'],
-      [() => revisionApi.review(), 'GET /students/mistakes/review'],
+      [() => revisionApi.list(null, 20, 0), 'GET /students/mistakes'],
+      [() => revisionApi.review(null), 'GET /students/mistakes/review'],
       [() => revisionApi.check({ questionId: 4, answer: null }), 'POST /students/mistakes/review/check'],
       [() => revisionApi.complete([]), 'POST /students/mistakes/review/complete'],
       [() => revisionApi.hint(4, null), 'POST /students/mistakes/review/hint'],
@@ -102,7 +102,7 @@ describe('Learn API', () => {
       [() => xpApi.progress(), 'GET /students/progress/overview'],
       [() => xpApi.progressSkills(), 'GET /students/progress/skills'],
       [() => xpApi.progressAnswers(), 'GET /students/progress/answers'],
-      [() => levelCheckApi.next(null, []), 'POST /students/level-check/next'],
+      [() => levelCheckApi.next('BEGINNER_1', []), 'POST /students/level-check/next'],
     ])
   })
 
@@ -143,7 +143,7 @@ describe('Learn API', () => {
   it('names every Revision source and only a chosen Progress month in the query', async () => {
     const calls = installAxiosCapture()
 
-    await revisionApi.list(null, 20)
+    await revisionApi.list(null, 20, 0)
     await revisionApi.list('PRACTICE', 5, 2)
     await revisionApi.review('LEARN')
     await revisionApi.review('PRACTICE', 51)
@@ -266,42 +266,35 @@ describe('Learn API', () => {
     },
   )
 
-  it('filters the Practice library by the type slug and leaves out the empty filters', async () => {
+  it('filters the Practice library by the type slug and leaves out the filters that are not set', async () => {
     const calls = installAxiosCapture()
 
-    await adminLearningApi.practiceSets({ q: '', type: 'DRAG_DROP', status: null, page: 1, size: 10 })
-    await adminLearningApi.practiceSets({ q: 'food', type: null, status: 'PUBLISHED', page: 0, size: 10 })
+    await adminLearningApi.practiceSets({ type: 'DRAG_DROP', page: 1, size: 10 })
+    await adminLearningApi.practiceSets({ q: 'food', status: 'PUBLISHED', page: 0, size: 10 })
 
     expect(calls.map((call) => call.params)).toEqual([
-      { q: undefined, type: 'drag-drop', status: undefined, page: 1, size: 10 },
-      { q: 'food', type: undefined, status: 'PUBLISHED', page: 0, size: 10 },
+      { type: 'drag-drop', page: 1, size: 10 },
+      { q: 'food', status: 'PUBLISHED', page: 0, size: 10 },
     ])
   })
 
-  it('unwraps practice sets and typing candidates and forwards runToken only when present', async () => {
+  it('hands on the practice sets and the typing candidates without the object around them', async () => {
     const sets = [{ id: 1, title: 'Greetings', done: false, started: false }]
     const words = ['谢谢', '写写']
-    const calls = installAxiosCapture((config) => {
-      if (config.url === '/students/practice/drag-drop/sets') {
-        return axiosResponse(config, 200, { success: true, data: { sets } })
-      }
-      if (config.url === '/students/practice/typing/sets/3/candidates') {
-        return axiosResponse(config, 200, { success: true, data: { words } })
-      }
-      return axiosResponse(config, 200, { success: true, data: {} })
-    })
+    const calls = installAxiosCapture((config) => axiosResponse(config, 200, { success: true, data: { sets, words } }))
 
     await expect(practiceApi.sets('DRAG_DROP')).resolves.toEqual(sets)
     await expect(practiceApi.candidates(3, 'w1', 'xiexie')).resolves.toEqual(words)
-    await levelCheckApi.next('BEGINNER_1', [{ questionId: 1, optionId: 2 }], 'signed-token')
-    await levelCheckApi.next(null, [], null)
-
     expect(calls[1]?.data).toEqual({ itemKey: 'w1', pinyin: 'xiexie' })
-    expect(calls[2]?.data).toEqual({
-      startLevel: 'BEGINNER_1',
-      answers: [{ questionId: 1, optionId: 2 }],
-      runToken: 'signed-token',
-    })
-    expect(calls[3]?.data).toEqual({ startLevel: null, answers: [] })
+  })
+
+  it('sends the run token of a level check only once there is one', async () => {
+    const calls = installAxiosCapture()
+    await levelCheckApi.next('NEW_TO_MANDARIN', [])
+    await levelCheckApi.next('BEGINNER_1', [{ questionId: 1, optionId: 2 }], 'signed-token')
+    expect(calls.map((call) => call.data)).toEqual([
+      { startLevel: 'NEW_TO_MANDARIN', answers: [] },
+      { startLevel: 'BEGINNER_1', answers: [{ questionId: 1, optionId: 2 }], runToken: 'signed-token' },
+    ])
   })
 })

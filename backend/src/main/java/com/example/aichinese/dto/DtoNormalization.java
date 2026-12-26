@@ -14,8 +14,6 @@ public final class DtoNormalization {
     private static final String REDACTED = "<redacted>";
     /** Single-line names exclude controls, formatting, unpaired surrogates and Unicode line separators. */
     public static final String NO_CONTROL_CHARS_PATTERN = "^[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]*$";
-    /** Requires at least one non-space character (matching {@link TextUtils#isSpace(int)}) when a nullable field is present. */
-    public static final String NON_BLANK_PATTERN = "(?sU).*[^\\s\\p{javaWhitespace}\\x{FEFF}].*";
 
     private DtoNormalization() {
     }
@@ -58,11 +56,8 @@ public final class DtoNormalization {
 
     /** Snapshot both the fields and their messages, preserving the order shown on the form. */
     public static Map<String, List<String>> immutableFieldErrors(Map<String, List<String>> errors) {
-        if (errors == null || errors.isEmpty()) {
-            return Map.of();
-        }
-        Map<String, List<String>> copy = LinkedHashMap.newLinkedHashMap(errors.size());
-        errors.forEach((field, messages) -> copy.put(field, messages == null ? List.of() : List.copyOf(messages)));
+        Map<String, List<String>> copy = new LinkedHashMap<>(errors);
+        copy.replaceAll((field, messages) -> List.copyOf(messages));
         return Collections.unmodifiableMap(copy);
     }
 

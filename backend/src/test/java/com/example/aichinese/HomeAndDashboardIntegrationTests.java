@@ -76,7 +76,7 @@ class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
     void homeChoosesTheFirstWordOrTheShortestSentenceWithAMeaningInLessonOrder() throws Exception {
         String token = api.registerStudent(uniqueEmail("home-phrase"));
         String home = "/api/v1/students/home";
-        long lessonId = api.data(mockMvc.perform(api.authGet(home, token)).andReturn()).path("next").path("lessonId").asLong();
+        long lessonId = api.read(home, token).path("next").path("lessonId").asLong();
         List<LearnQuestion> questions = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lessonId);
         questions.forEach(question -> question.setMeaning(null));
         questions.get(0).setHanzi("呀？");
@@ -140,9 +140,8 @@ class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
                 Long.class);
         List<Long> ids = new ArrayList<>();
         for (String reason : List.of("OTHER", "INCORRECT_CONTENT", "UNCLEAR_EXPLANATION", "SCORE_SEEMS_WRONG")) {
-            ids.add(api.id(mockMvc.perform(api.jsonPost("/api/v1/ai/reports", student,
-                            Map.of("featureKey", "HINT", "reasonCategory", reason, "aiResponseSnapshot", "A hint: " + reason)))
-                    .andExpect(status().isOk()).andReturn()));
+            ids.add(api.report(student,
+                    Map.of("featureKey", "HINT", "reasonCategory", reason, "aiResponseSnapshot", "A hint: " + reason)));
         }
         mockMvc.perform(api.jsonPost("/api/v1/admin/ai/reports/" + ids.getLast() + "/review", admin,
                         Map.of("status", "RESOLVED", "reviewerNote", "Checked.")))

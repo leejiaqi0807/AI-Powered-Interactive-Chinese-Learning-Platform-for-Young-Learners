@@ -30,9 +30,9 @@ import com.example.aichinese.repository.AiChatMessageRepository;
 import com.example.aichinese.repository.AiChatSessionRepository;
 import com.example.aichinese.repository.AiPracticeCheckRepository;
 import com.example.aichinese.repository.AiResponseReportRepository;
-import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.AuditLogRepository.AddressRelease;
 import com.example.aichinese.repository.AuditLogRepository.ConfirmedAddress;
+import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.repository.EmailChangeTokenRepository;
 import com.example.aichinese.repository.EmailConfirmationTokenRepository;
 import com.example.aichinese.repository.LearningPlanRepository;
@@ -44,14 +44,13 @@ import com.example.aichinese.repository.SupportRequestRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.repository.XiaomeiMemoryNoteRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiResponseReportService;
-import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.AuditLogService.AuditTarget;
+import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.NotificationService;
-import com.example.aichinese.service.RefreshTokenService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.admin.AdminInviteService;
+import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
@@ -116,7 +115,7 @@ public class AccountDeletionService {
     public void delete(SecurityUserDetails currentUser, String confirmEmail) {
         String replacementPasswordHash = getDeletedAccountPasswordHash();
         User user = currentAccount.lock(currentUser);
-        if (!user.getEmail().equals(TextUtils.normalizeEmail(confirmEmail))) {
+        if (!user.getEmail().equals(confirmEmail)) {
             throw new ResponseStatusException(BAD_REQUEST, "The email address you typed doesn't match your account.");
         }
         if (user.requirePrimaryRole() == RoleName.ADMIN) {

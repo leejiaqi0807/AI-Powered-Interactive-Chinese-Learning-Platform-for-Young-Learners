@@ -35,6 +35,7 @@ const chatRequest = () => ({ message: CHAT_MESSAGE })
 function chatPayload(overrides: Partial<AiChatResponse> = {}): AiChatResponse {
   return {
     sessionId: 7,
+    chatMessageId: 12,
     aiResponse: 'ni hao',
     status: 'SUCCESS',
     ...overrides,

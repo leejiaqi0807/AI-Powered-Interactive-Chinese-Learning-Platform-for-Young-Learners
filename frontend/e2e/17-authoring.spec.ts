@@ -2,6 +2,16 @@ import type { AdminPracticeSetDetail } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { expect, resultOf, signIn, signOut, test } from './support'
 
+/** The fields of each word, sentence or pair, in the order of the editor's inputs. */
+const ITEMS = {
+  TYPING: [['茶', 'chá', 'tea', '查 茶']],
+  DRAG_DROP: [['我 喝 茶', 'wǒ hē chá', 'I drink tea', '水 奶']],
+  MATCHING: [
+    ['茶', 'chá', 'tea'],
+    ['水', 'shuǐ', 'water'],
+  ],
+}
+
 for (const type of ['LISTENING', 'TYPING', 'DRAG_DROP', 'MATCHING'] as const) {
   test(type + ' can be authored, reopened, published and opened from a learner link', async ({ page }) => {
     await signIn(page, E2E_ACCOUNTS.admin, '/admin/content/practice')
@@ -33,32 +43,23 @@ for (const type of ['LISTENING', 'TYPING', 'DRAG_DROP', 'MATCHING'] as const) {
       await optionRows.nth(1).getByRole('radio').check()
       await text.last().fill('茶 means tea.')
     } else {
-      const first = item.nth(0).getByRole('textbox')
       if (type === 'MATCHING') {
         await editor.getByRole('button', { name: 'Add pair' }).click()
         await editor.getByRole('button', { name: 'Add pair' }).click()
         await item.nth(1).locator('button[data-row-remove]').click()
         await expect(item).toHaveCount(2)
       }
-      const words =
-        type === 'DRAG_DROP'
-          ? [['我 喝 茶', 'wǒ hē chá', 'I drink tea', '水 奶']]
-          : type === 'MATCHING'
-            ? [
-                ['茶', 'chá', 'tea'],
-                ['水', 'shuǐ', 'water'],
-              ]
-            : [['茶', 'chá', 'tea', '查 茶']]
-      for (const [i, row] of words.entries()) {
+      for (const [i, row] of ITEMS[type].entries()) {
         for (const [j, value] of row.entries()) await item.nth(i).getByRole('textbox').nth(j).fill(value)
       }
       if (type === 'TYPING') {
+        const lookAlikes = item.first().getByRole('textbox').last()
         await save.click()
         await expect(editor.getByRole('alert')).toContainText('look-alike')
         // The field to correct is shown, whichever of up to 30 words it belongs to.
-        await expect(first.last()).toBeFocused()
-        await expect(first.last()).toHaveAttribute('aria-invalid', 'true')
-        await first.last().fill('查 差')
+        await expect(lookAlikes).toBeFocused()
+        await expect(lookAlikes).toHaveAttribute('aria-invalid', 'true')
+        await lookAlikes.fill('查 差')
       }
     }
     const response = page.waitForResponse(

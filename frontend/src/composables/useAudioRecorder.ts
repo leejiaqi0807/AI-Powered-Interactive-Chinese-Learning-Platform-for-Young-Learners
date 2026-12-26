@@ -15,7 +15,8 @@ export const RECORDER_MIME_TYPE = 'audio/webm;codecs=opus'
 const RECORDING_FILE_TYPE = 'audio/webm'
 
 /** e.g. `pronunciation-20260518-0300.webm` (local time). */
-export function recordingFileName(now: Date = new Date()): string {
+function recordingFileName(): string {
+  const now = new Date()
   const pad = (value: number) => String(value).padStart(2, '0')
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`
   return `pronunciation-${stamp}.webm`

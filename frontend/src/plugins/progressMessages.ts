@@ -1,10 +1,10 @@
 /** The learner Progress page: skills, rank, streak calendar and badges. */
 export const progressMessages = {
   en: {
-    yourXpLevel: 'Your rank',
-    toNextLevel: 'Progress to the next rank',
-    xpToLevel: '{xp} XP to Rank {level} · {title}',
-    levelN: 'Rank {level}',
+    yourRank: 'Your rank',
+    toNextRank: 'Progress to the next rank',
+    xpToRank: '{xp} XP to Rank {rank} · {title}',
+    rankN: 'Rank {rank}',
     dayStreak: 'day streak',
     startStreak: 'Reach today’s goal to start your streak.',
     restartStreak:
@@ -66,10 +66,10 @@ export const progressMessages = {
     hintSettings: 'Hint settings',
   },
   ms: {
-    yourXpLevel: 'Pangkat anda',
-    toNextLevel: 'Kemajuan ke pangkat seterusnya',
-    xpToLevel: '{xp} XP ke Pangkat {level} · {title}',
-    levelN: 'Pangkat {level}',
+    yourRank: 'Pangkat anda',
+    toNextRank: 'Kemajuan ke pangkat seterusnya',
+    xpToRank: '{xp} XP ke Pangkat {rank} · {title}',
+    rankN: 'Pangkat {rank}',
     dayStreak: 'hari berturut-turut',
     startStreak: 'Capai matlamat hari ini untuk memulakan rentetan anda.',
     restartStreak: 'Terbaik: {days} hari. Capai matlamat hari ini untuk memulakan rentetan baharu.',
@@ -77,7 +77,7 @@ export const progressMessages = {
     previousMonth: 'Bulan sebelumnya',
     nextMonth: 'Bulan seterusnya',
     legendLearned: 'Matlamat dicapai',
-    legendPartial: 'XP di bawah sasaran',
+    legendPartial: 'XP di bawah matlamat',
     dayPartial: '{date}: matlamat belum dicapai',
     dayXp: '{date} · {xp} XP',
     xpHint: 'Pilih hari dengan XP untuk melihat butirannya.',
@@ -130,10 +130,10 @@ export const progressMessages = {
     hintSettings: 'Tetapan petunjuk',
   },
   'zh-CN': {
-    yourXpLevel: '你的段位',
-    toNextLevel: '升到下一段位的进度',
-    xpToLevel: '还差 {xp} XP 升到第 {level} 段位 · {title}',
-    levelN: '第 {level} 段位',
+    yourRank: '你的段位',
+    toNextRank: '升到下一段位的进度',
+    xpToRank: '还差 {xp} XP 升到第 {rank} 段位 · {title}',
+    rankN: '第 {rank} 段位',
     dayStreak: '天连续学习',
     startStreak: '完成今天的目标，开始你的连续记录。',
     restartStreak: '最佳：{days} 天。完成今天的目标，重新开始连续记录。',

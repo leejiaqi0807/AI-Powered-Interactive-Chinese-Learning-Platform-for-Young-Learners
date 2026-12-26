@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises'
 import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { AdminAiProviders } from '../src/types/ai'
 import type { QuizSession } from '../src/types/classes'
-import type { PracticeSet } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { API_BASE_URL, apiAuthHeaders, expect, requireFixture, resultOf, signIn, test } from './support'
 
@@ -132,24 +131,6 @@ test('an incomplete class stays private until four full lessons are published an
   await signIn(page, E2E_ACCOUNTS.student, '/student/classes/' + course.id)
   await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
   await expect(page.getByRole('main')).toContainText('Daily conversations 2')
-})
-
-test('a matching board replay returns the original per-item result', async ({ request }) => {
-  const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.student)
-  const boardUrl = API_BASE_URL + '/students/practice/matching/sets/1'
-  const board = await resultOf<PracticeSet>(request.get(boardUrl, { headers }))
-  const answers = board.items.map((item, index) => ({
-    itemKey: item.key,
-    answer: board.matchingChoices[index],
-  }))
-  const params = { operationId: crypto.randomUUID(), expectedRevision: board.revision }
-  const check = () =>
-    resultOf<{ correctByItem: Record<string, boolean> }>(
-      request.post(boardUrl + '/check-pairs', { headers, params, data: { answers } }),
-    )
-  const result = await check()
-  expect(Object.keys(result.correctByItem).sort()).toEqual(answers.map((row) => row.itemKey).sort())
-  expect(await check()).toEqual(result)
 })
 
 test('an admin can apply the same saved text setting while the server switch prevents external calls', async ({

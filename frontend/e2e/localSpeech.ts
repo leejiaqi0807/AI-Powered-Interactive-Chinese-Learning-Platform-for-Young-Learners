@@ -1,6 +1,11 @@
 import type { Page } from '@playwright/test'
 
-// Only local browser capability events. No real speakers, microphone or online speech service.
+/**
+ * Replaces the browser's speech: no real speakers, microphone or online speech service. Returns the texts it was given
+ * to read out. In every mode but `fail-first` a text neither starts nor ends, as on a device that stays silent.
+ * `fail-first`: the first text fails and the later ones are read to the end. `turns`: speech recognition hears 取消, then
+ * finds no microphone, then hears 你好.
+ */
 export async function useLocalSpeech(page: Page, playback: 'manual' | 'fail-first' | 'turns' = 'manual') {
   const spoken: string[] = []
   await page.exposeFunction('captureUtterance', (text: string) => spoken.push(text))
@@ -59,7 +64,7 @@ export async function useLocalSpeech(page: Page, playback: 'manual' | 'fail-firs
   return spoken
 }
 
-// A generated Web Audio stream feeds Chromium's actual recorder and preview controls.
+/** Gives the page a microphone: a generated Web Audio stream feeds Chromium's actual recorder and preview controls. */
 export async function useSyntheticRecording(page: Page) {
   await page.addInitScript(() => {
     type Output = { stream: unknown }

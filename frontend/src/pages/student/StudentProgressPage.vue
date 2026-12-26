@@ -96,21 +96,21 @@
         aria-labelledby="progress-level-title"
         data-testid="xp-level"
       >
-        <h2 id="progress-level-title" class="card-title">{{ t('progress.yourXpLevel') }}</h2>
+        <h2 id="progress-level-title" class="card-title">{{ t('progress.yourRank') }}</h2>
         <div class="progress-level-head">
-          <strong class="progress-level-medal" aria-hidden="true">{{ data.level }}</strong>
+          <strong class="rank-medal progress-level-medal" aria-hidden="true">{{ data.level }}</strong>
           <p class="progress-level-title">
-            <span class="sr-only">{{ t('progress.levelN', { level: data.level }) }} · </span
+            <span class="sr-only">{{ t('progress.rankN', { rank: data.level }) }} · </span
             >{{ t(xpLevelTitleKey(data.level)) }}
           </p>
         </div>
         <div class="progress-level-foot">
-          <ProgressBar :progress="data.xpIntoLevel" :label="t('progress.toNextLevel')" />
+          <ProgressBar :progress="data.xpIntoLevel" :label="t('progress.toNextRank')" />
           <p class="progress-level-next">
             {{
-              t('progress.xpToLevel', {
+              t('progress.xpToRank', {
                 xp: data.nextLevelXp - data.totalXp,
-                level: data.level + 1,
+                rank: data.level + 1,
                 title: t(xpLevelTitleKey(data.level + 1)),
               })
             }}
@@ -206,9 +206,9 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import ProgressAnswers from '@/components/learn/ProgressAnswers.vue'
 import StreakCalendar from '@/components/learn/StreakCalendar.vue'
 import PlanProgressCard from '@/components/plan/PlanProgressCard.vue'
+import { onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useResource } from '@/composables/useResource'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { PRACTICE_ACTIVITIES } from '@/config/practiceActivities'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { progressMessages } from '@/plugins/progressMessages'
@@ -219,8 +219,9 @@ import { xpLevelTitleKey } from '@/utils/xpLevel'
 import '@/styles/learn-progress.css'
 
 /**
- * Progress answers "Am I improving?": the plan across the top, the skills with gains over the last seven days and the weakest one to
- * practise (with recent answers and hints), the rank beside them, then the streak calendar and the badges.
+ * Progress answers "Am I improving?": the plan across the top, the skills with gains over the last seven days and the
+ * weakest one to practise (with recent answers and hints), the rank beside them, then the streak calendar and the
+ * badges.
  */
 
 const SKILLS: Readonly<Record<ProgressSkill, { label: string; action: string }>> = {

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import { adminAiApi, aiHelperApi } from './ai'
-import { axiosResponse, capturedForm, installAxiosCapture, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
+import {
+  axiosResponse,
+  capturedForm,
+  installAxiosCapture,
+  restoreAxiosAdapterAfterEach,
+  sentRequests,
+} from '@/test/axiosCapture'
 
 restoreAxiosAdapterAfterEach()
 
@@ -39,7 +45,7 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.forgetXiaomeiNote(3)
     await aiHelperApi.restoreXiaomeiNote(3)
 
-    expect(calls.map(({ method, url, data, params }) => ({ method, url, data, params }))).toEqual([
+    expect(sentRequests(calls)).toEqual([
       { method: 'GET', url: '/ai/status' },
       {
         method: 'POST',
@@ -51,7 +57,7 @@ describe('AI Helper wrappers', () => {
         url: '/ai/conversation/summary',
         data: { scenario: 'CAFE', turns, languagePreference: 'zh-CN' },
       },
-      { method: 'POST', url: '/ai/conversation/live-call', data: undefined, params: undefined },
+      { method: 'POST', url: '/ai/conversation/live-call' },
       {
         method: 'POST',
         url: '/ai/quiz-generator',
@@ -126,6 +132,7 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.checkPractice({
       type: 'HANDWRITING',
       file: new File(['img'], 'hao.png', { type: 'image/png' }),
+      operationId: 'check-2',
       targetText: '好',
       lessonId: null,
       languagePreference: 'zh-CN',
@@ -157,13 +164,17 @@ describe('AI Helper wrappers', () => {
     await aiHelperApi.checkPractice({
       type: 'RECORDING',
       file: new File(['voice'], 'a.webm', { type: 'audio/webm' }),
+      operationId: 'check-3',
       targetText: '你好',
+      lessonId: null,
       languagePreference: 'en',
     })
     await aiHelperApi.checkPractice({
       type: 'HANDWRITING',
       file: new File(['img'], 'a.png', { type: 'image/png' }),
+      operationId: 'check-4',
       targetText: '好',
+      lessonId: null,
       languagePreference: 'en',
     })
 
@@ -208,33 +219,30 @@ describe('admin AI wrappers', () => {
     expect(loadedLevels).toEqual({ levels, revision: 'rules-version' })
     expect(savedLevels).toEqual(loadedLevels)
 
-    expect(calls).toMatchObject([
-      { method: 'GET', url: '/admin/ai/reports', params: { page: 1, size: 8 }, data: undefined },
-      { method: 'GET', url: '/admin/ai/reports/3', params: undefined, data: undefined },
+    expect(sentRequests(calls)).toEqual([
+      { method: 'GET', url: '/admin/ai/reports', params: { page: 1, size: 8 } },
+      { method: 'GET', url: '/admin/ai/reports/3' },
       {
         method: 'POST',
         url: '/admin/ai/reports/3/review',
-        params: undefined,
         data: { status: 'DISMISSED', reviewerNote: 'The answer was correct.' },
       },
-      { method: 'GET', url: '/admin/ai/usage/summary', params: undefined, data: undefined },
+      { method: 'GET', url: '/admin/ai/usage/summary' },
       {
         method: 'GET',
         url: '/admin/ai/usage-logs',
         params: { featureType: 'CHAT_TUTOR', userRole: 'STUDENT', page: 2, size: 10 },
-        data: undefined,
       },
-      { method: 'GET', url: '/admin/ai/settings', params: undefined, data: undefined },
+      { method: 'GET', url: '/admin/ai/settings' },
       {
         method: 'PUT',
         url: '/admin/ai/settings',
         params: { expectedRevision: 'settings-version' },
         data: { aiNoticeText: 'AI can make mistakes.', sensitiveWordFilter: true, aiSafetyCheck: false },
       },
-      { method: 'GET', url: '/admin/ai/hints', params: undefined, data: undefined },
+      { method: 'GET', url: '/admin/ai/hints' },
       { method: 'PUT', url: '/admin/ai/hints', params: { expectedRevision: 'rules-version' }, data: { levels } },
     ])
-    expect(calls[4]?.params).toEqual({ featureType: 'CHAT_TUTOR', userRole: 'STUDENT', page: 2, size: 10 })
   })
 
   it('maps the AI provider settings to /admin/ai/providers with the revision, the source feature and a longer test wait', async () => {

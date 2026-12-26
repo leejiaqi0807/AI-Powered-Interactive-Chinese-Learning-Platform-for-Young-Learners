@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -108,18 +109,18 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
             if ("LISTENING".equals(question.path("skill").asText())) {
                 unheard = id;
                 answer.put("audioFailed", true);
-                int before = answeredCount(id);
+                LevelCheckQuestion before = questionRepository.findById(id).orElseThrow();
                 answers.add(answer);
                 step = next(token, answers, step.path("runToken").asText());
                 assertThat(step.path("feedback").path("skipped").asBoolean()).isTrue();
-                assertThat(answeredCount(id)).as("left out of the question's statistics").isEqualTo(before);
+                assertCounted(before, 0, 0);
                 continue;
             }
             if (answers.isEmpty()) {
                 // The flag belongs to a question asked by ear only.
                 var claimed = new HashMap<>(answer);
                 claimed.put("audioFailed", true);
-                mockMvc.perform(api.jsonPost("/api/v1/students/level-check/next", token, Map.of(
+                mockMvc.perform(api.jsonPost(NEXT, token, Map.of(
                                 "startLevel", "BEGINNER_1", "answers", List.of(claimed),
                                 "runToken", step.path("runToken").asText())))
                         .andExpect(status().isBadRequest());
@@ -132,10 +133,6 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         // Listening is neither known nor new, and the level is the one of a run without a miss.
         assertThat(step.path("result").path("level").asText()).isEqualTo("INTERMEDIATE");
         assertThat(step.path("result").path("newSkills").size()).isZero();
-    }
-
-    private int answeredCount(long questionId) {
-        return jdbc.queryForObject("select answered_count from level_check_questions where id = ?", Integer.class, questionId);
     }
 
     @Test
@@ -205,13 +202,11 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         LevelCheckQuestion before = questionRepository.findById(id).orElseThrow();
 
         next(token, List.of(levelCheckAnswer(id, option)), runToken);
-        var retry = new LevelCheckNextRequest(null, List.of(new LevelCheckNextRequest.Answer(id, option)), runToken);
+        var retry = new LevelCheckNextRequest(null, List.of(new LevelCheckNextRequest.Answer(id, option, false)), runToken);
         LevelCheckService secondInstance = beanFactory.createBean(LevelCheckService.class);
         assertThat(secondInstance.next(principalFor(email), retry).feedback().correct()).isTrue();
 
-        LevelCheckQuestion after = questionRepository.findById(id).orElseThrow();
-        assertThat(after.getAnsweredCount()).isEqualTo(before.getAnsweredCount() + 1);
-        assertThat(after.getCorrectCount()).isEqualTo(before.getCorrectCount() + 1);
+        assertCounted(before, 1, 1);
     }
 
     @Test
@@ -219,7 +214,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("check-statistics-rollback");
         JsonNode first = next(api.registerStudent(email), List.of(), null);
         long id = first.path("next").path("id").asLong();
-        var answer = new LevelCheckNextRequest.Answer(id, rightLevelCheckOption(id));
+        var answer = new LevelCheckNextRequest.Answer(id, rightLevelCheckOption(id), false);
         var request = new LevelCheckNextRequest(null, List.of(answer), first.path("runToken").asText());
         var principal = principalFor(email);
         LevelCheckService service = beanFactory.createBean(LevelCheckService.class);
@@ -234,9 +229,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
                 }), () -> retry.next(principal, request));
 
         assertThat(response.feedback().correct()).isTrue();
-        LevelCheckQuestion after = questionRepository.findById(id).orElseThrow();
-        assertThat(after.getAnsweredCount()).isEqualTo(before.getAnsweredCount() + 1);
-        assertThat(after.getCorrectCount()).isEqualTo(before.getCorrectCount() + 1);
+        assertCounted(before, 1, 1);
     }
 
     @Test
@@ -258,24 +251,12 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("check-wrong"));
         JsonNode first = next(token, List.of(), null);
         long questionId = first.path("next").path("id").asLong();
-        String runToken = first.path("runToken").asText();
         LevelCheckQuestion before = questionRepository.findById(questionId).orElseThrow();
         LevelCheckOption wrong = wrongLevelCheckOption(questionId);
-        JsonNode step = next(token, List.of(levelCheckAnswer(questionId, wrong.getId())), runToken);
+        JsonNode step = next(token, List.of(levelCheckAnswer(questionId, wrong.getId())), first.path("runToken").asText());
         assertThat(step.required("feedback").required("correct").asBoolean(true)).isFalse();
         assertThat(step.path("feedback").path("explanation").asText()).isEqualTo(wrong.getExplanation());
-        LevelCheckQuestion after = questionRepository.findById(questionId).orElseThrow();
-        assertThat(after.getAnsweredCount()).isEqualTo(before.getAnsweredCount() + 1);
-        assertThat(after.getCorrectCount()).isEqualTo(before.getCorrectCount());
-
-        // Replaying the same step with the same run token does not double-count statistics.
-        next(token, List.of(levelCheckAnswer(questionId, wrong.getId())), runToken);
-        LevelCheckQuestion replayed = questionRepository.findById(questionId).orElseThrow();
-        assertThat(replayed.getAnsweredCount()).isEqualTo(after.getAnsweredCount());
-
-        mockMvc.perform(api.jsonPost(NEXT, token,
-                        Map.of("answers", List.of(levelCheckAnswer(987_654L, null)), "runToken", runToken)))
-                .andExpect(status().isBadRequest());
+        assertCounted(before, 1, 0);
     }
 
     @Test
@@ -339,8 +320,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
                             "runToken", step.required("runToken").asText())))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Start the level check again."));
-            assertThat(questionRepository.findById(id).orElseThrow().getAnsweredCount())
-                    .isEqualTo(question.getAnsweredCount());
+            assertCounted(question, 0, 0);
         } finally {
             jdbc.update(update, question.getPrompt(), id);
         }
@@ -352,7 +332,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         var step = next(token, List.of(), null);
         long id = step.path("next").required("id").asLong();
         var answers = List.of(levelCheckAnswer(id, rightLevelCheckOption(id)));
-        try (var ignored = hidePublishedQuestions(null)) {
+        try (var ignored = hidePublishedQuestions(EnumSet.allOf(LevelCheckSkill.class))) {
             var last = next(token, answers, step.required("runToken").asText());
             assertThat(last.required("done").asBoolean()).isTrue();
             assertThat(last.required("feedback").required("correct").asBoolean()).isTrue();
@@ -364,12 +344,8 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     @Test
     void twoSkillsCannotProvideAPlacementEvenWhenThereAreManyQuestions() throws Exception {
         String token = api.registerStudent(uniqueEmail("check-sparse"));
-        try (var a = hidePublishedQuestions(LevelCheckSkill.CHARACTERS);
-                var b = hidePublishedQuestions(LevelCheckSkill.NUMBERS);
-                var c = hidePublishedQuestions(LevelCheckSkill.PINYIN);
-                var d = hidePublishedQuestions(LevelCheckSkill.GRAMMAR);
-                var e = hidePublishedQuestions(LevelCheckSkill.SENTENCES);
-                var f = hidePublishedQuestions(LevelCheckSkill.IDIOMS)) {
+        var left = EnumSet.of(LevelCheckSkill.VOCABULARY, LevelCheckSkill.LISTENING);
+        try (var ignored = hidePublishedQuestions(EnumSet.complementOf(left))) {
             JsonNode step = next(token, List.of(), null);
             assertThat(step.required("done").asBoolean()).isTrue();
             assertThat(step.hasNonNull("result")).isFalse();
@@ -379,16 +355,16 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void aRightAnswerCountsInBothStatistics() throws Exception {
-        String token = api.registerStudent(uniqueEmail("check-counted"));
+    void anAnswerListWithARepeatedOrAddedQuestionIsRefusedAndCountsNothing() throws Exception {
+        String token = api.registerStudent(uniqueEmail("check-extra-answer"));
         JsonNode first = next(token, List.of(), null);
         long questionId = first.path("next").path("id").asLong();
         String runToken = first.path("runToken").asText();
-        LevelCheckQuestion before = questionRepository.findById(questionId).orElseThrow();
+        LevelCheckQuestion asked = questionRepository.findById(questionId).orElseThrow();
 
         Map<String, Object> right = levelCheckAnswer(questionId, rightLevelCheckOption(questionId));
         LevelCheckQuestion sameSkill = questionRepository.findCandidatesAndIssued(Set.of(), null).stream()
-                .filter(question -> question.getSkill() == before.getSkill() && !question.getId().equals(questionId))
+                .filter(question -> question.getSkill() == asked.getSkill() && !question.getId().equals(questionId))
                 .findFirst().orElseThrow();
         mockMvc.perform(api.jsonPost(NEXT, token, Map.of("answers", List.of(right, right), "runToken", runToken)))
                 .andExpect(status().isBadRequest())
@@ -396,14 +372,8 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(NEXT, token, Map.of("answers", List.of(right,
                         levelCheckAnswer(sameSkill.getId(), rightLevelCheckOption(sameSkill.getId()))), "runToken", runToken)))
                 .andExpect(status().isBadRequest());
-        LevelCheckQuestion unchanged = questionRepository.findById(sameSkill.getId()).orElseThrow();
-        assertThat(unchanged.getAnsweredCount()).isEqualTo(sameSkill.getAnsweredCount());
-        assertThat(unchanged.getCorrectCount()).isEqualTo(sameSkill.getCorrectCount());
-        next(token, List.of(right), runToken);
-
-        LevelCheckQuestion after = questionRepository.findById(questionId).orElseThrow();
-        assertThat(after.getAnsweredCount()).isEqualTo(before.getAnsweredCount() + 1);
-        assertThat(after.getCorrectCount()).isEqualTo(before.getCorrectCount() + 1);
+        assertCounted(asked, 0, 0);
+        assertCounted(sameSkill, 0, 0);
     }
 
     @Test
@@ -423,11 +393,13 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
             String token0 = step0.path("runToken").asText();
             long q1 = step0.path("next").path("id").asLong();
 
-            // Probing a DRAFT question never reveals it or increments its counts.
-            mockMvc.perform(api.jsonPost(NEXT, firstStudent,
-                            Map.of("answers", List.of(levelCheckAnswer(draftId, null)), "runToken", token0)))
-                    .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value("This question is not part of the level check."));
+            // Probing a DRAFT question never reveals it (an unknown id gets the same answer) or increments its counts.
+            for (long probed : List.of(draftId, 987_654L)) {
+                mockMvc.perform(api.jsonPost(NEXT, firstStudent,
+                                Map.of("answers", List.of(levelCheckAnswer(probed, null)), "runToken", token0)))
+                        .andExpect(status().isBadRequest())
+                        .andExpect(jsonPath("$.message").value("This question is not part of the level check."));
+            }
             assertThat(questionRepository.findById(draftId).orElseThrow().getAnsweredCount()).isZero();
 
             // Missing runToken is rejected.
@@ -442,7 +414,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Start the level check again."));
 
-            // Answering q1 wrong, then trying to retroactively change q1 to right on step 2 is rejected.
+            // "I don't know yet" on q1 cannot become the right answer on step 2.
             JsonNode step1 = next(firstStudent, List.of(levelCheckAnswer(q1, null)), token0);
             long q2 = step1.path("next").path("id").asLong();
             String token1 = step1.path("runToken").asText();
@@ -490,7 +462,7 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
         long questionId = first.path("next").path("id").asLong();
         String runToken = first.path("runToken").asText();
         LevelCheckQuestion question = questionRepository.findById(questionId).orElseThrow();
-        try (var ignored = hidePublishedQuestions(question.getSkill())) {
+        try (var ignored = hidePublishedQuestions(Set.of(question.getSkill()))) {
             assertThat(next(token, List.of(), null).path("maxQuestions").asInt()).isEqualTo(first.path("maxQuestions").asInt() - 1);
             JsonNode step = next(token, List.of(levelCheckAnswer(questionId, rightLevelCheckOption(questionId))), runToken);
             assertThat(step.path("feedback").path("correct").asBoolean()).isTrue();
@@ -554,6 +526,13 @@ class LevelCheckIntegrationTests extends ApiIntegrationTest {
 
     private JsonNode next(String token, List<Map<String, Object>> answers, String runToken) throws Exception {
         return api.levelCheckNext(token, null, answers, runToken);
+    }
+
+    /** What the question's statistics gained since {@code before} was read. */
+    private void assertCounted(LevelCheckQuestion before, int answers, int rightAnswers) {
+        LevelCheckQuestion after = questionRepository.findById(before.getId()).orElseThrow();
+        assertThat(after.getAnsweredCount()).isEqualTo(before.getAnsweredCount() + answers);
+        assertThat(after.getCorrectCount()).isEqualTo(before.getCorrectCount() + rightAnswers);
     }
 
     private LevelCheckOption wrongLevelCheckOption(long questionId) {

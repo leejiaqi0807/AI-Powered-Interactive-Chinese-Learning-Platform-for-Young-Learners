@@ -21,6 +21,7 @@ import com.example.aichinese.dto.learn.LevelCheckNextRequest;
 import com.example.aichinese.dto.learn.LevelCheckNextResponse;
 import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.LevelCheckQuestion;
+import com.example.aichinese.entity.enums.LevelCheckDifficulty;
 import com.example.aichinese.entity.enums.LevelCheckLevel;
 import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.MandarinLevel;
@@ -51,7 +52,9 @@ public class LevelCheckService {
     private static final String UNEXPECTED_QUESTION_MESSAGE = "This question is not part of the level check.";
 
     private static final int EARLY_STOP_AFTER = 3;
-    private static final int TOP_TIER = LevelCheckLevel.values().length * 3 - 1;
+    /** Each band has a tier for every difficulty. Tier 0 holds the easy questions of Beginner 1. */
+    private static final int TIERS_PER_BAND = LevelCheckDifficulty.values().length;
+    private static final int TOP_TIER = LevelCheckLevel.values().length * TIERS_PER_BAND - 1;
     /** A run's step count is kept a little longer than its tokens stay valid ({@link LevelCheckRunSigner#RUN_TTL}). */
     private static final Duration RUN_COUNT_RETENTION = LevelCheckRunSigner.RUN_TTL.plusMinutes(2);
 
@@ -79,7 +82,7 @@ public class LevelCheckService {
     @Transactional
     public LevelCheckNextResponse next(SecurityUserDetails currentUser, LevelCheckNextRequest request) {
         Long studentId = accessService.requireStudent(currentUser).getId();
-        MandarinLevel startLevel = normalizedStartLevel(request.startLevel());
+        MandarinLevel startLevel = request.startLevel() == null ? MandarinLevel.BEGINNER_1 : request.startLevel();
         List<LevelCheckNextRequest.Answer> answers = request.answers();
         RunState state = startOrVerify(studentId, startLevel, request);
         var bank = questionRepository.findCandidatesAndIssued(answeredIds(answers), state.nextQuestionId());
@@ -142,32 +145,29 @@ public class LevelCheckService {
             MandarinLevel startLevel,
             List<LevelCheckNextRequest.Answer> answers,
             String runToken) {
-        MandarinLevel normalized = normalizedStartLevel(startLevel);
         // A legacy empty-bank retake is a no-op. Initial setup always requires an explicit level or a real check.
         if (answers.isEmpty() && runToken == null && !questionRepository.existsByPublishStatus(PublishStatus.PUBLISHED)) {
-            return placement(List.of(), normalized);
+            return placement(List.of(), startLevel);
         }
         if (answers.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, FINISH_FIRST_MESSAGE);
         }
-        RunState state = runSigner.verify(studentId, normalized, runToken);
+        RunState state = runSigner.verify(studentId, startLevel, runToken);
         if (!state.done() || state.grades().size() < EARLY_STOP_AFTER) {
             throw new ResponseStatusException(BAD_REQUEST, FINISH_FIRST_MESSAGE);
         }
         if (!answers.equals(state.answered())) {
             throw new ResponseStatusException(BAD_REQUEST, UNEXPECTED_QUESTION_MESSAGE);
         }
-        return placement(state.grades(), normalized);
+        return placement(state.grades(), startLevel);
     }
 
     private static void validateNextStepAnswers(
             List<LevelCheckNextRequest.Answer> answers, RunState state) {
         List<LevelCheckNextRequest.Answer> previous = state.answered();
-        Long expectedNext = state.nextQuestionId();
-        if (expectedNext != null
-                && answers.size() == previous.size() + 1
+        if (answers.size() == previous.size() + 1
                 && answers.subList(0, previous.size()).equals(previous)
-                && expectedNext.equals(answers.getLast().questionId())) {
+                && state.nextQuestionId().equals(answers.getLast().questionId())) {
             return;
         }
         if (answeredIds(answers).size() != answers.size()) {
@@ -178,7 +178,7 @@ public class LevelCheckService {
 
     /** Only its audio asks the question, as QuestionStage shows it. */
     private static boolean isAnsweredByEar(LevelCheckQuestion question) {
-        return TextUtils.trimToNull(question.getAudioText()) != null && TextUtils.trimToNull(question.getHanzi()) == null;
+        return !TextUtils.isBlankOrSpaces(question.getAudioText()) && TextUtils.isBlankOrSpaces(question.getHanzi());
     }
 
     private void countAnswerOnce(String runId, int stepNumber, Grade grade) {
@@ -205,18 +205,14 @@ public class LevelCheckService {
         return new Issued(view, options, right, runSigner.questionSignature(view, question.getMandarinLevel(), right.getId()));
     }
 
-    private static MandarinLevel normalizedStartLevel(MandarinLevel picked) {
-        return picked == null ? MandarinLevel.BEGINNER_1 : picked;
-    }
-
     // Rules
 
     private static int startTier(MandarinLevel picked) {
-        return picked == MandarinLevel.NEW_TO_MANDARIN ? 0 : (picked.hsk() - 1) * 3 + 1;
+        return picked == MandarinLevel.NEW_TO_MANDARIN ? 0 : (picked.hsk() - 1) * TIERS_PER_BAND + 1;
     }
 
     private static int tierOf(LevelCheckQuestion question) {
-        return (question.getMandarinLevel().placement().hsk() - 1) * 3 + question.getDifficulty().ordinal();
+        return question.getMandarinLevel().ordinal() * TIERS_PER_BAND + question.getDifficulty().ordinal();
     }
 
     /** The answers that say something about the student. */
@@ -226,7 +222,9 @@ public class LevelCheckService {
 
     static boolean levelIsClear(List<Grade> all) {
         List<Grade> graded = counted(all);
-        if (graded.size() < EARLY_STOP_AFTER) return false;
+        if (graded.size() < EARLY_STOP_AFTER) {
+            return false;
+        }
         if (graded.stream().noneMatch(Grade::correct)) {
             // A difficult retake must reach the foundation questions before assigning Pre-HSK.
             return graded.stream().filter(g -> g.level() == LevelCheckLevel.BEGINNER_1).count() >= 2;
@@ -256,8 +254,8 @@ public class LevelCheckService {
     }
 
     /**
-     * The result of a finished check. A finished check without answers had no published question to ask: the student
-     * stays at the level it started from (Beginner 1 by default, as {@link #startTier}).
+     * The result of a finished check. When no answer counts (nothing was asked, or no audio played) the student stays at
+     * the level the check started from.
      */
     static Placement placement(List<Grade> all, MandarinLevel startLevel) {
         List<Grade> graded = counted(all);
@@ -270,7 +268,6 @@ public class LevelCheckService {
         for (Grade entry : graded) {
             (entry.correct() ? known : fresh).add(entry.skill());
         }
-        fresh.removeAll(known);
         return new Placement(placementLevel(graded, known.size()), List.copyOf(known), List.copyOf(fresh), graded.size());
     }
 
@@ -296,7 +293,9 @@ public class LevelCheckService {
             asked.add(grade.skill());
             if (!grade.counted()) {
                 // Keep going as before it: a run without a miss still has to reach two skills of the top band.
-                if (rising) tier = stepUp(tier);
+                if (rising) {
+                    tier = stepUp(tier);
+                }
                 continue;
             }
             rising = grade.correct();
@@ -318,10 +317,10 @@ public class LevelCheckService {
     }
 
     private static int stepUp(int tier) {
-        return Math.min(TOP_TIER, tier + (tier % 3 == 0 ? 2 : 1));
+        return Math.min(TOP_TIER, tier + (tier % TIERS_PER_BAND == 0 ? 2 : 1));
     }
 
-    /** Formats feedback for the latest graded answer after the whole sequence has been validated and counted once. */
+    /** Marks the latest answer, with the right option's text and why it is right (or why the chosen one is not). */
     private static LevelCheckNextResponse.Feedback feedback(
             LevelCheckOption chosen, LevelCheckOption right, boolean skipped) {
         boolean correct = chosen != null && chosen.isCorrect();

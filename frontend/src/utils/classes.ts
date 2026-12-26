@@ -1,6 +1,6 @@
 import type { IconName } from '@/components/common/IconGlyph.vue'
 import type { AdminClassPage, ClassDetailsForm, ClassDetailsPayload } from '@/types/adminClasses'
-import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
+import type { QuizQuestionType } from '@/types/api'
 import type { ClassActivityType, ClassCard, QuizIntro, QuizResult, QuizSession } from '@/types/classes'
 import { apiErrorStatus, hasServerMessage } from '@/utils/apiError'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
@@ -81,13 +81,8 @@ export const ACTIVITY_ICONS: Readonly<Record<ClassActivityType, IconName>> = {
   MATCHING: 'puzzle',
 }
 
-export function normalizeQuestionType(type: string | null | undefined): QuizQuestionType {
-  return QUIZ_QUESTION_TYPES.find((known) => known === type) ?? 'MULTIPLE_CHOICE'
-}
-
-/** The name of a question type; one this app does not know reads as multiple choice. */
-export function questionTypeKey(type: string): string {
-  return `classes.questionType.${normalizeQuestionType(type)}`
+export function questionTypeKey(type: QuizQuestionType): string {
+  return `classes.questionType.${type}`
 }
 
 /** A score link identifies the attempt even if the quiz ID in the URL is stale. During play both IDs must match. */

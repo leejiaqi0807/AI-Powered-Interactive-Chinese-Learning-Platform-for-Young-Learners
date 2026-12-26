@@ -34,17 +34,15 @@ import { onOtherTabSignIn } from '@/composables/useOtherTabSignIn'
 import { useToast } from '@/composables/useToast'
 import { applyDocumentTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
+import { mayOpenPage } from '@/utils/role'
 
-const { t, locale } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
 // Drop private views and their cached drafts even if the next route is still loading or fails to open.
-const workspaceClosed = computed(() => {
-  const roles = route.meta.roles
-  return roles?.length && !roles.some((role) => auth.roles.includes(role))
-})
+const workspaceClosed = computed(() => !mayOpenPage(route.meta.roles, auth.roles))
 
 /** The sign-in page decides for itself (AuthPage), and "No access" leads through it to the page that was refused. */
 const LEADS_TO_SIGN_IN: ReadonlySet<unknown> = new Set(['auth', 'unauthorized'])

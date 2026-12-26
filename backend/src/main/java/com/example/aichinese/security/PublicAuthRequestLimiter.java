@@ -141,7 +141,7 @@ public class PublicAuthRequestLimiter {
     }
 
     private void checkUser(String action, Long userId, int maxRequests) {
-        checkBucket(action + "_USER|" + (userId == null ? "unknown" : userId), maxRequests);
+        checkBucket(action + "_USER|" + userId, maxRequests);
     }
 
     /**

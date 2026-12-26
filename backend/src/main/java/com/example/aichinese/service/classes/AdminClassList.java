@@ -15,8 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.classes.AdminClassResponses.ContentRow;
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.repository.LessonRepository;
+import com.example.aichinese.util.EnumLookups;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
@@ -62,22 +62,19 @@ public class AdminClassList {
             case null -> CLASS_SELECT + " union all " + LESSON_SELECT;
             default -> throw new ResponseStatusException(BAD_REQUEST, "Type must be CLASS or LESSON.");
         };
-        String statusFilter = EnumLookups.filterValue(status);
-        if (statusFilter != null && EnumLookups.tryFrom(ContentStatus.class, statusFilter).isEmpty()) {
-            throw new ResponseStatusException(BAD_REQUEST, "Status filter is not supported.");
-        }
+        ContentStatus statusFilter = EnumLookups.filter(ContentStatus.class, status, "Status filter is not supported.");
         String filteredRows = " from (" + source + ") content " + FILTER_CLAUSE;
         PageRequest request = PaginationUtils.pageRequest(page, size);
         var parameters = new MapSqlParameterSource()
                 .addValue("keyword", TextUtils.lowerCaseOrNull(keyword))
-                .addValue("status", statusFilter)
+                .addValue("status", statusFilter == null ? null : statusFilter.name())
                 .addValue("limit", request.getPageSize())
                 .addValue("offset", request.getOffset());
         long total = jdbc.sql("select count(*)" + filteredRows).paramSource(parameters).query(Long.class).single();
         List<ContentRow> rows = List.of();
         if (request.getOffset() < total) {
             rows = jdbc.sql("select content.*" + filteredRows + """
-                    order by updated_at desc, type, id desc, class_id
+                    order by updated_at desc, type, id desc
                     limit :limit offset :offset
                     """)
                     .paramSource(parameters).query(ContentRow.class).list();

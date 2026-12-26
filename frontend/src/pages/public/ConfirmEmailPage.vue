@@ -263,12 +263,7 @@ async function confirmLink(): Promise<void> {
     if (isWriteOutcomeUnknown(reason)) outcomeUnknown.value = true
     state.value = apiErrorStatus(reason) === 400 ? 'failed' : 'retryable'
   }
-  if (!isUnmounted() && hadRetryFocus) {
-    await restoreFocusIfDropped(
-      () => cardRef.value?.querySelector<HTMLElement>('button, a'),
-      () => !isUnmounted(),
-    )
-  }
+  if (hadRetryFocus) await restoreFocusIfDropped(() => cardRef.value?.querySelector<HTMLElement>('button, a'))
 }
 
 /** A new link for the learner signed in here. An address that is confirmed by now turns this into the good outcome. */
@@ -292,10 +287,7 @@ async function sendNewLink(): Promise<void> {
   } finally {
     if (!isUnmounted()) sending.value = false
   }
-  await restoreFocusIfDropped(
-    () => sendButton.value ?? cardRef.value?.querySelector<HTMLElement>('a'),
-    () => !isUnmounted(),
-  )
+  await restoreFocusIfDropped(() => sendButton.value ?? cardRef.value?.querySelector<HTMLElement>('a'))
 }
 
 async function signOutTo(target: RouteLocationRaw): Promise<void> {
@@ -314,13 +306,7 @@ async function signOutTo(target: RouteLocationRaw): Promise<void> {
     if (!isUnmounted()) {
       signingOut.value = false
       if (trigger) {
-        await restoreFocusIfDropped(
-          () =>
-            trigger.isConnected && !(trigger instanceof HTMLButtonElement && trigger.disabled)
-              ? trigger
-              : cardRef.value?.querySelector<HTMLElement>('button, a'),
-          () => !isUnmounted(),
-        )
+        await restoreFocusIfDropped(() => [trigger, cardRef.value?.querySelector<HTMLElement>('button, a')])
       }
     }
   }

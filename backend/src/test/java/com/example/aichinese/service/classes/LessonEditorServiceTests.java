@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -65,7 +64,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.persistence.EntityManager;
 
-/** Rules of the admin lesson editor checked before anything is copied or stored. */
+/** Rules of the admin lesson editor checked before anything is copied or stored, and what a lesson needs to be published. */
 class LessonEditorServiceTests {
 
     private static final long LESSON_ID = 5L;
@@ -131,18 +130,23 @@ class LessonEditorServiceTests {
         verify(revisions, never()).createRevision(any());
     }
 
-    /** Invalid activity inputs (e.g. too few matching pairs) are rejected before cloning a published lesson. */
+    /** Activities a learner could not play are rejected before cloning a published lesson. */
     @Test
     void invalidActivityInputIsRefusedBeforeAPublishedLessonIsCopied() {
         stubPublishedLesson();
-        when(content.activities(LESSON_ID, ClassActivityType.MATCHING)).thenReturn(List.of());
         stubPassThroughSafety();
 
-        ClassRequests.Activity tooFewPairs = new ClassRequests.Activity("MATCHING", "Match", null,
-                List.of(new ClassRequests.MatchPair("你好", "nǐ hǎo", "hello")), null);
-        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, null, tooFewPairs),
-                400, "A matching activity needs at least 2 pairs.");
+        assertActivityRefused("A matching activity needs at least 2 pairs.", new ClassRequests.Activity(
+                "MATCHING", "Match", null, List.of(new ClassRequests.MatchPair("你好", "nǐ hǎo", "hello")), null));
+        assertActivityRefused("Each meaning can only be used once.", new ClassRequests.Activity("MATCHING", "Match", null,
+                List.of(new ClassRequests.MatchPair("妈妈", "māma", "ＡＢ"), new ClassRequests.MatchPair("爸爸", "bàba", "a b")), null));
+        assertActivityRefused("Choose flashcards or the lesson’s key phrases.",
+                new ClassRequests.Activity("FLASHCARDS", "Cards", null, null, null));
         verify(revisions, never()).createRevision(any());
+    }
+
+    private void assertActivityRefused(String message, ClassRequests.Activity activity) {
+        assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, null, activity), 400, message);
     }
 
     /** A published lesson with a locked quiz rejects adding a question before creating a working copy. */
@@ -164,7 +168,7 @@ class LessonEditorServiceTests {
         Lesson lesson = stubPublishedLesson();
         Quiz quiz = quizFor(lesson, 88L);
         when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
-        when(quizQuestionRepository.countByQuizId(88L)).thenReturn(5L);
+        when(content.questionCount(88L)).thenReturn(5);
 
         assertHttpErrorContaining(() -> editor.addQuestion(admin, null, LESSON_ID, null, 88L, validChoiceQuestion()),
                 400, "exactly 5 questions");
@@ -178,7 +182,7 @@ class LessonEditorServiceTests {
         Quiz quiz = quizFor(lesson, 88L);
         QuizQuestion question = questionFor(quiz);
         when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
-        when(quizQuestionRepository.countByQuizId(88L)).thenReturn(2L);
+        when(content.questionCount(88L)).thenReturn(2);
         when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(question));
         stubPassThroughSafety();
 
@@ -238,22 +242,16 @@ class LessonEditorServiceTests {
         verify(revisions, never()).createRevision(any());
     }
 
-    /** saveContent enforces 409 archived-lesson/class precedence ahead of unit-move and text validation. */
+    /** saveContent refuses an archived lesson with 409 before it looks at the new unit or the texts. */
     @Test
     void saveContentPreservesArchivedPrecedenceBeforeUnitMoveAndSafetyValidation() {
-        Lesson archived = lesson(ContentStatus.ARCHIVED);
-        LearningModule currentUnit = new LearningModule();
-        currentUnit.setId(10L);
-        archived.setModule(currentUnit);
-        CoursePackage activeClass = classWith(ContentStatus.PUBLISHED);
-        when(access.lockLesson(LESSON_ID)).thenReturn(new ClassAuthoringAccess.LockedLesson(activeClass, archived));
-        when(safety.requireSafeText(any(), anyInt(), any()))
-                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Lesson title is required."));
+        when(access.lockLesson(LESSON_ID)).thenReturn(new ClassAuthoringAccess.LockedLesson(
+                classWith(ContentStatus.PUBLISHED), lesson(ContentStatus.ARCHIVED)));
 
         ClassRequests.LessonContent request = new ClassRequests.LessonContent("", 999L, List.of());
         assertHttpError(() -> editor.saveContent(admin, LESSON_ID, null, request),
                 409, "Restore the lesson before you edit it.");
-        verifyNoInteractions(safety);
+        verifyNoInteractions(content, safety);
     }
 
     /** Moving a published lesson inside a published class records an audit entry without cloning the lesson. */
@@ -321,58 +319,48 @@ class LessonEditorServiceTests {
         verify(revisions, never()).createRevision(any());
     }
 
-    /** Media-link validation for LISTEN_CHOOSE and MATCH_WORD_IMAGE rejects missing, non-HTTP, userinfo and bad ports. */
     @Test
-    void mediaQuestionValidationRejectsMissingAndUnsafeLinks() {
+    void aListeningOrPictureQuestionNeedsItsLink() {
         stubPassThroughSafety();
-        List<QuizOptionRequest> options = List.of(
-                new QuizOptionRequest("A", true, null), new QuizOptionRequest("B", false, null));
 
-        assertHttpError(() -> quizEditor.validateQuestion(new QuizQuestionRequest(
-                "LISTEN_CHOOSE", "Listen", null, 2, options, null, null, null, null, null, null)),
+        assertHttpError(() -> quizEditor.validateQuestion(choiceQuestion("LISTEN_CHOOSE", null)),
                 400, "A listen-and-choose question needs an audio link.");
-
-        assertHttpError(() -> quizEditor.validateQuestion(new QuizQuestionRequest(
-                "MATCH_WORD_IMAGE", "Match", null, 2, options, null, null, null, null, null, null)),
-                400, "A word and image question needs an image link.");
-
-        for (String badLink : List.of("javascript:alert(1)", "https://user:pass@cdn.example/a.mp3", "https://cdn.example:0/a.mp3",
-                "https://user@cdn.example", "https://cdn.example\\@other.example/a.mp3", "https://cdn.example/a b.mp3",
-                "https:///a.mp3", "https://?a", "//cdn.example/a.mp3")) {
-            assertHttpErrorContaining(() -> quizEditor.validateQuestion(new QuizQuestionRequest(
-                    "LISTEN_CHOOSE", "Listen", null, 2, options, null, null, badLink, null, null, null)),
-                    400, "Audio link must be a full http:// or https:// web address");
-        }
-        // Characters a browser keeps as they are in the address it shows.
-        for (String link : List.of("https://cdn.example/tea[1].mp3", "http://cdn.example:8080?fit=1|2&size={w}", "HTTPS://cdn.example/茶^.mp3",
-                "https://cdn.example/100%.mp3", "https://cdn.example/@tea.mp3#a:b")) {
-            assertThat(quizEditor.validateQuestion(new QuizQuestionRequest(
-                    "LISTEN_CHOOSE", "Listen", null, 2, options, null, null, link, null, null, null)).audioUrl()).isEqualTo(link);
-        }
+        assertHttpError(() -> quizEditor.validateQuestion(choiceQuestion("MATCH_WORD_IMAGE", null)),
+                400, "A word-and-picture question needs a picture link.");
     }
 
-    /** Editing a published question id after the revision's quiz diverged returns 409. */
-    @Test
-    void stalePublishedQuestionIdReturnsConflictWhenRevisionQuizDiverged() {
-        Lesson published = lesson(ContentStatus.PUBLISHED);
-        Lesson revision = new Lesson();
-        revision.setId(50L);
-        revision.setRevisionOf(published);
-        Quiz publishedQuiz = quizFor(published, 88L);
-        Quiz revisedQuiz = quizFor(revision, 99L);
-        revisedQuiz.setRevisionSource(publishedQuiz);
-        QuizQuestion publishedQuestion = questionFor(publishedQuiz);
+    /** Another scheme, a user name or password, a port that does not exist, a space or backslash, or no host. */
+    @ParameterizedTest
+    @ValueSource(strings = {"javascript:alert(1)", "https://user:pass@cdn.example/a.mp3", "https://cdn.example:0/a.mp3",
+            "https://user@cdn.example", "https://cdn.example\\@other.example/a.mp3", "https://cdn.example/a b.mp3",
+            "https:///a.mp3", "https://?a", "//cdn.example/a.mp3"})
+    void aMediaLinkThatIsNoPlainWebAddressIsRefused(String link) {
+        stubPassThroughSafety();
 
-        when(access.lockLesson(LESSON_ID))
-                .thenReturn(new ClassAuthoringAccess.LockedLesson(classWith(ContentStatus.PUBLISHED), published));
-        when(content.revisionOf(published)).thenReturn(Optional.of(revision));
-        when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(publishedQuestion));
-        when(content.quiz(50L)).thenReturn(Optional.of(revisedQuiz));
-        when(revisionDiff.questionVersions(revisedQuiz)).thenReturn(
-                new LessonRevisionDiff.QuestionVersions(List.of(publishedQuestion), List.of(), Map.of()));
+        assertHttpError(() -> quizEditor.validateQuestion(choiceQuestion("LISTEN_CHOOSE", link)), 400,
+                "Audio link must be a full http:// or https:// web address without a user name or password.");
+    }
+
+    /** Characters a browser keeps as they are in the address it shows. */
+    @ParameterizedTest
+    @ValueSource(strings = {"https://cdn.example/tea[1].mp3", "http://cdn.example:8080?fit=1|2&size={w}", "HTTPS://cdn.example/茶^.mp3",
+            "https://cdn.example/100%.mp3", "https://cdn.example/@tea.mp3#a:b"})
+    void aMediaLinkCopiedFromABrowserIsKeptAsItIs(String link) {
+        stubPassThroughSafety();
+
+        assertThat(quizEditor.validateQuestion(choiceQuestion("LISTEN_CHOOSE", link)).audioUrl()).isEqualTo(link);
+    }
+
+    @Test
+    void aQuestionOfAnotherLessonIsNotFound() {
+        stubPublishedLesson();
+        Lesson other = lesson(ContentStatus.PUBLISHED);
+        other.setId(LESSON_ID + 1);
+        when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(questionFor(quizFor(other, 88L))));
 
         assertHttpError(() -> editor.keepQuestion(LESSON_ID, null, QUESTION_ID),
-                409, "This quiz has changed. Reload the lesson before editing its questions.");
+                404, "Requested quiz question was not found.");
+        verify(revisions, never()).createRevision(any());
     }
 
     /** A complete lesson passes requireComplete (proving every negative rule test below is causal). */
@@ -464,9 +452,7 @@ class LessonEditorServiceTests {
 
     private CompleteLesson stubCompleteDraftLesson() {
         Lesson draft = lesson(ContentStatus.DRAFT);
-        RecordedLessonVideo video = new RecordedLessonVideo();
-        video.setTitle("Intro");
-        when(content.video(LESSON_ID)).thenReturn(Optional.of(video));
+        when(content.video(LESSON_ID)).thenReturn(Optional.of(new RecordedLessonVideo()));
 
         Flashcard flashcard = new Flashcard();
         flashcard.setId(1L);
@@ -531,10 +517,13 @@ class LessonEditorServiceTests {
     }
 
     private static QuizQuestionRequest validChoiceQuestion() {
-        return new QuizQuestionRequest(
-                "MULTIPLE_CHOICE", "Prompt", null, 2,
+        return choiceQuestion("MULTIPLE_CHOICE", null);
+    }
+
+    private static QuizQuestionRequest choiceQuestion(String type, String audioUrl) {
+        return new QuizQuestionRequest(type, "Prompt", null, 2,
                 List.of(new QuizOptionRequest("A", true, null), new QuizOptionRequest("B", false, null)),
-                null, null, null, null, null, null);
+                null, null, audioUrl, null, null, null);
     }
 
     private static CoursePackage classWith(ContentStatus status) {

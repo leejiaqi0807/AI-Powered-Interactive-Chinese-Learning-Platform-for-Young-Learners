@@ -91,6 +91,15 @@ describe('EN / MS / zh-CN message bundles (FRLANG01, FRLANG02)', () => {
     }
   })
 
+  it.each(bundles)(
+    '%s offers no teacher and no live session: the MandarinSpark team makes the classes',
+    (_name, bundle) => {
+      for (const [key, message] of Object.entries(flatten(bundle))) {
+        expect(message, key).not.toMatch(/\bteachers?\b|\bguru\b|老师|教师|\blive sessions?\b|sesi langsung|直播/i)
+      }
+    },
+  )
+
   it.each(bundles)('%s has the same keys and placeholders in every locale, with no empty text', (_name, bundle) => {
     expect(Object.keys(bundle).sort(), 'locales').toEqual([...APP_LANGUAGES].sort())
     const english = flatten(bundle.en)

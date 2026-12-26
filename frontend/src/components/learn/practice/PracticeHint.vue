@@ -33,8 +33,11 @@ import type { StuckHint } from './useStuckHint'
 const props = withDefaults(
   defineProps<{
     hint: StuckHint
-    /** Typing and listening use activity-specific first-sound clues. */
-    type?: PracticeType | null
+    /**
+     * The activity: typing and listening word the first sound in their own way, and a matching board has one hint. Null
+     * for the other questions of a lesson or a review.
+     */
+    type: PracticeType | null
     /** The answers in the order shown, to name one as "answer 2". */
     options?: readonly string[]
     /** What the hint belongs to (a set and item, a lesson question), sent with a report so the team can find it. */
@@ -44,7 +47,7 @@ const props = withDefaults(
     /** Forwarded to HintPanel when a parent owns the confirmation toast. */
     ownToast?: boolean
   }>(),
-  { type: null, options: () => [], active: true, ownToast: true },
+  { options: () => [], active: true, ownToast: true },
 )
 const emit = defineEmits<{ reported: [] }>()
 

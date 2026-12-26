@@ -73,7 +73,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import CjkText from '@/components/learning/CjkText.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { PRACTICE_ACTIVITIES, practiceSetRoute, practiceXpClaimed } from '@/config/practiceActivities'
+import { PRACTICE_ACTIVITIES, practiceSetRoute, practiceXpLabel } from '@/config/practiceActivities'
 import { practiceMessages } from '@/plugins/practiceMessages'
 import type { PracticeSetSummary, PracticeType } from '@/types/learn'
 import { hskLevelName } from '@/utils/hsk'
@@ -97,7 +97,7 @@ const query = ref('')
 const searchTerm = computed(() => query.value.trim().toLocaleLowerCase())
 const opened = ref(new Set<string>())
 const foldedMatches = ref(new Set<string>())
-const searchField = ref<HTMLInputElement | null>(null)
+const searchField = useTemplateRef<HTMLInputElement>('searchField')
 const list = useTemplateRef('list')
 
 /** Clear search takes the button away with the empty state, so the focus goes back to the search field. */
@@ -170,7 +170,7 @@ function toggle(key: string): void {
 
 /** "6 questions · +18 XP"; tracing sets are measured in strokes (omitted on summaries), so only their XP shows. */
 function metaOf(set: PracticeSetSummary): string {
-  const xp = practiceXpClaimed(props.type, set) ? t('practice.xpClaimed') : t('practice.xpTag', { xp: set.xpReward })
+  const xp = practiceXpLabel(t, props.type, set)
   if (props.type === 'TRACING') return xp
   return `${t(PRACTICE_ACTIVITIES[props.type].unitKey, set.itemCount)} · ${xp}`
 }

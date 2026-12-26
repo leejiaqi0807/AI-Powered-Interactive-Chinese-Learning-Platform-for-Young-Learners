@@ -2,9 +2,8 @@ import type { Page } from '@playwright/test'
 
 import type { SupportMessage, SupportRequestDetail } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { CONFLICT, CONNECTION_RESET, expect, requiredAttribute, signIn, test, vary } from './support'
-
-test.use({ actionTimeout: 10000 })
+import { skipUntil } from './studentSupport'
+import { CONFLICT, CONNECTION_RESET, expect, failedWith, requiredAttribute, signIn, test, vary } from './support'
 
 test('reviewing a newer class keeps non-overlapping edits and restores the original details after verification', async ({
   page,
@@ -137,11 +136,8 @@ test('a stale practice editor inspects the newer saved activity and cannot overw
   await page.getByTestId('editor-type').selectOption('TRACING')
   await page.getByTestId('editor-title').fill(initial)
   const form = page.getByTestId('set-editor')
-  await form.locator('select[id$="-level"]').selectOption('2')
   await form.locator('input[id$="-chars"]').fill('水')
   await form.locator('input[id$="-strokes"]').fill('4')
-  await form.locator('input[id$="-tpinyin"]').fill('shuǐ')
-  await form.locator('input[id$="-tmeaning"]').fill('water')
   await page.getByTestId('editor-save').click()
   await expect(form).toBeHidden()
   const peer = await context.newPage()
@@ -203,7 +199,7 @@ test('a rejected level check restarts and an unavailable question bank returns t
   page,
   expectedConsoleErrors,
 }) => {
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+  expectedConsoleErrors.push(failedWith(400))
   await signIn(page, E2E_ACCOUNTS.student, '/student/progress/plan/level-check')
   await page.route(
     '**/api/v1/students/plan/level-check',
@@ -211,15 +207,9 @@ test('a rejected level check restarts and an unavailable question bank returns t
       r.fulfill({ status: 400, json: { success: false, message: 'Start the level check again.', fieldErrors: {} } }),
     { times: 1 },
   )
-  const skip = page.getByTestId('skip')
   const restart = page.getByTestId('retake-restart')
   const apply = page.getByTestId('apply-placement')
-  for (let n = 0; n < 20; n++) {
-    await skip.click()
-    await page.getByTestId('continue').click()
-    await expect(skip.or(restart).or(apply)).toBeVisible()
-    if (!(await skip.isVisible())) break
-  }
+  await skipUntil(page, restart.or(apply))
   if (await apply.isVisible()) await apply.click()
   await expect(restart).toBeVisible()
   await page.route(

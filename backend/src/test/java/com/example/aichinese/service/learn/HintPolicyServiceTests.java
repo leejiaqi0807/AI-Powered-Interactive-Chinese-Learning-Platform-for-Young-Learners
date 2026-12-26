@@ -56,7 +56,8 @@ class HintPolicyServiceTests {
         LocalDateTime startedAt = LocalDateTime.of(2026, 5, 1, 10, 0, 0);
         LocalDateTime lastAnswered = fixedNow;
         HintDto.Request request = new HintDto.Request("0", startedAt, "sig");
-        List<HintDto.Step> ladder = List.of(new HintDto.Step("nudge", List.of(), List.of(), null, null, List.of()));
+        List<HintDto.Step> ladder = List.of(
+                new HintDto.Step(HintDto.Kind.LISTEN_SLOW, List.of(), List.of(), null, null, List.of()));
 
         when(runSigner.requireId(7L, scope, startedAt, "sig")).thenReturn("run-1");
         when(planRepository.findActivePlacement(student)).thenReturn(Optional.of(MandarinLevel.BEGINNER_1));
@@ -98,9 +99,6 @@ class HintPolicyServiceTests {
         String first = signer.sign(7L, scope, start);
         String second = signer.sign(7L, scope, start);
 
-        String firstId = signer.requireId(7L, scope, start, first);
-        String secondId = signer.requireId(7L, scope, start, second);
-        assertThat(firstId).isNotNull().isNotEqualTo(secondId);
-        assertThat(secondId).isNotNull();
+        assertThat(signer.requireId(7L, scope, start, first)).isNotEqualTo(signer.requireId(7L, scope, start, second));
     }
 }

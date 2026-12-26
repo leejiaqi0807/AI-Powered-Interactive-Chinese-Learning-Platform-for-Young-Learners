@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { classesMessages } from '@/plugins/classesMessages'
 import { QUIZ_QUESTION_TYPES } from '@/types/api'
 
-import { classInitials, isWebLink, normalizeQuestionType, questionTypeKey } from './classes'
+import { classInitials, isWebLink, questionTypeKey } from './classes'
 
 describe('question types', () => {
   it('names every type of the question builder in every language', () => {
@@ -15,14 +15,6 @@ describe('question types', () => {
       }
     }
   })
-
-  it('reads a type it does not know as multiple choice', () => {
-    expect(normalizeQuestionType('FILL_BLANK')).toBe('FILL_BLANK')
-    expect(normalizeQuestionType('ESSAY')).toBe('MULTIPLE_CHOICE')
-    expect(normalizeQuestionType('toString')).toBe('MULTIPLE_CHOICE')
-    expect(normalizeQuestionType(null)).toBe('MULTIPLE_CHOICE')
-    expect(questionTypeKey('ESSAY')).toBe('classes.questionType.MULTIPLE_CHOICE')
-  })
 })
 
 describe('class initials', () => {
@@ -32,14 +24,15 @@ describe('class initials', () => {
     expect(classInitials('Chinese Through Film')).toBe('CT')
     expect(classInitials('Basic Work Mandarin')).toBe('BW')
     expect(classInitials('  Mandarin   Foundations ')).toBe('MF')
+    expect(classInitials('Mandarin 𠀀')).toBe('M𠀀')
+    // In lower case throughout, no word is small beside the others.
+    expect(classInitials('everyday mandarin')).toBe('EM')
   })
 
-  it('reads a title of one word', () => {
+  it('reads a title of one word, or none', () => {
     expect(classInitials('Pinyin')).toBe('P')
     expect(classInitials('汉字入门')).toBe('汉字')
     expect(classInitials('𠀀好')).toBe('𠀀好')
-    expect(classInitials('Mandarin 𠀀')).toBe('M𠀀')
-    expect(classInitials('everyday mandarin')).toBe('EM')
     expect(classInitials('')).toBe('')
   })
 })

@@ -111,9 +111,9 @@ export const adminSupportMessages = {
     markSolved: 'Tandakan selesai',
     solveWithoutSending: 'Selesai tanpa menghantar',
     visitorPaused:
-      'E-mel dihentikan sementara. Pelawat hanya boleh menerima balasan melalui e-mel. Anda masih boleh menulis draf di sini.',
+      'E-mel dijeda. Pelawat hanya boleh menerima balasan melalui e-mel. Anda masih boleh menulis draf di sini.',
     deactivatedPaused:
-      'E-mel dihentikan sementara dan akaun pelajar ini dinyahaktifkan, jadi mereka juga tidak dapat membaca balasan dalam Sokongan. Anda masih boleh menulis draf di sini.',
+      'E-mel dijeda dan akaun pelajar ini dinyahaktifkan, jadi mereka juga tidak dapat membaca balasan dalam Sokongan. Anda masih boleh menulis draf di sini.',
     reopen: 'Buka semula permintaan',
     replyRecorded: 'Balasan direkodkan untuk permintaan #{number}.',
     replyUnconfirmed: 'Penghantaran e-mel bagi balasan kepada permintaan #{number} tidak dapat disahkan.',

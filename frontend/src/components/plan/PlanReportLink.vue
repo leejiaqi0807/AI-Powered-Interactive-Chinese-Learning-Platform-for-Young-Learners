@@ -17,7 +17,6 @@
     :payload="payload"
     :title="t('plan.report.title')"
     :attached="t('plan.report.attached')"
-    default-reason="DOES_NOT_MATCH_INPUT"
     @close="reporting = false"
     @sent="sent"
   />
@@ -49,54 +48,43 @@ const reporting = ref(false)
 const sentPlanId = ref<number | null>(null)
 const reported = computed(() => props.plan.reported || sentPlanId.value === props.plan.id)
 
-const reportable = computed(() => {
-  const { goal, pace, steps, outcomes, milestone } = props.plan
-  const written = [
-    goal.title,
-    goal.summary,
-    ...goal.workOn,
-    ...steps.map((step) => {
-      const reason = step.reason?.trim()
-      return reason ? `${step.title.trim()}: ${reason}` : null
-    }),
-    ...outcomes,
-    milestone?.text,
-  ]
+/** The texts that are there, each on a line of its own. */
+function joinLines(lines: readonly (string | null | undefined)[]): string {
+  return lines
     .map((line) => line?.trim())
-    .filter((line): line is string => Boolean(line))
-  return {
-    reason: goal.reason,
-    reasonText: goal.reasonText?.trim() ?? '',
-    goals: goal.goals,
-    ownWords: goal.ownWords?.trim() ?? '',
-    deadline: goal.deadline,
-    pace: pace.key,
-    focus: goal.focus,
-    written,
-  }
-})
+    .filter(Boolean)
+    .join('\n')
+}
 
 const payload = computed<AiReportAttachment>(() => {
-  const r = reportable.value
-  const paceLabel = PACES[r.pace]?.label ? t(PACES[r.pace].label) : r.pace
-  const promptLines = [
-    `${t('plan.setup.reasonsLabel')}: ${t(`plan.reason.${r.reason}`)}`,
-    r.reasonText || null,
-    r.goals.length
-      ? `${t('plan.setup.goalsLabel')}: ${r.goals.map((goal) => t(`plan.goal.${goal}`)).join(', ')}`
-      : null,
-    r.ownWords || null,
-    `${t('plan.date.label')}: ${r.deadline ?? t('plan.date.noDate')}`,
-    `${t('plan.setup.timeLabel')}: ${paceLabel}`,
-    r.focus.length
-      ? `${t('plan.setup.focusLabel')}: ${r.focus.map((focus) => t(`plan.focus.${focus}`)).join(', ')}`
-      : null,
-  ].filter((line): line is string => Boolean(line))
+  const { id, goal, pace, steps, outcomes, milestone } = props.plan
+  const reason = t(`plan.reason.${goal.reason}`)
+  const goals = goal.goals.map((key) => t(`plan.goal.${key}`)).join(', ')
+  const focus = goal.focus.map((key) => t(`plan.focus.${key}`)).join(', ')
   return {
     featureKey: 'LEARNING_PLAN',
-    learningPlanId: props.plan.id,
-    promptSnapshot: promptLines.join('\n'),
-    aiResponseSnapshot: r.written.join('\n') || t(`plan.reason.${r.reason}`),
+    learningPlanId: id,
+    promptSnapshot: joinLines([
+      `${t('plan.setup.reasonsLabel')}: ${reason}`,
+      goal.reasonText,
+      goals && `${t('plan.setup.goalsLabel')}: ${goals}`,
+      goal.ownWords,
+      `${t('plan.date.label')}: ${goal.deadline ?? t('plan.date.noDate')}`,
+      `${t('plan.setup.timeLabel')}: ${t(PACES[pace.key].label)}`,
+      focus && `${t('plan.setup.focusLabel')}: ${focus}`,
+    ]),
+    aiResponseSnapshot:
+      joinLines([
+        goal.title,
+        goal.summary,
+        ...goal.workOn,
+        ...steps.map((step) => {
+          const why = step.reason?.trim()
+          return why && `${step.title.trim()}: ${why}`
+        }),
+        ...outcomes,
+        milestone?.text,
+      ]) || reason,
   }
 })
 

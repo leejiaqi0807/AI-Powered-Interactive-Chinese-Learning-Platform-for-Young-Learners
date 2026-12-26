@@ -24,6 +24,7 @@ import com.example.aichinese.entity.LearnLesson;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.service.StudentLearningAccessService;
 import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.service.learn.PracticeService;
@@ -45,7 +46,7 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
     private StudentLearningAccessService accessService;
 
     @Autowired
-    private com.example.aichinese.repository.LearnLessonCompletionRepository completions;
+    private LearnLessonCompletionRepository completions;
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
@@ -56,7 +57,7 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
             completions.save(completion(student.profile(), lesson, LocalDateTime.now().minusDays(2)));
         }
         List<QuestionAnswerRequest> answers = learnQuestionRepository.findByLessonIdOrderByPositionAscIdAsc(lesson.getId()).stream()
-                .map(question -> new QuestionAnswerRequest(question.getId(), question.getAnswer()))
+                .map(question -> new QuestionAnswerRequest(question.getId(), question.getAnswer(), null, false))
                 .toList();
         LessonCompleteRequest request = new LessonCompleteRequest(answers);
 

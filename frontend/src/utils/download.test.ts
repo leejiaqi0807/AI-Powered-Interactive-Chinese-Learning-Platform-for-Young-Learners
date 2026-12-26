@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { itemAt } from '@/test/itemAt'
 
 import { canPreviewFile, openFileDownload, saveBlobDownload } from './download'
 
@@ -9,21 +11,22 @@ function installObjectUrlMocks() {
   return { createObjectURL, revokeObjectURL }
 }
 
-/** The name the browser is asked to save the download as, read from the link that is clicked. */
+/** The names the browser is asked to save files as, from every download link that is clicked. */
+function recordSaves(): string[] {
+  const names: string[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download)
+  })
+  return names
+}
+
 function savedName(fileName: string, fallbackName: string): string {
   vi.useFakeTimers()
   installObjectUrlMocks()
-  let name = ''
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-    name = this.download
-  })
+  const saves = recordSaves()
   saveBlobDownload({ blob: new Blob(['hello']), fileName }, fallbackName)
-  return name
+  return itemAt(saves, 0)
 }
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
 
 describe('download file name', () => {
   it('uses a clean provided filename before the fallback', () => {
@@ -71,15 +74,16 @@ describe('saveBlobDownload', () => {
   it('clicks a hidden download link and revokes the object URL after the browser has started the save', () => {
     vi.useFakeTimers()
     const { createObjectURL, revokeObjectURL } = installObjectUrlMocks()
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const saves = recordSaves()
     const blob = new Blob(['hello'], { type: 'text/plain' })
 
-    saveBlobDownload({ blob, fileName: '../lesson?.txt' }, 'fallback.txt')
+    saveBlobDownload({ blob, fileName: 'lesson.txt' }, 'fallback.txt')
 
     expect(createObjectURL).toHaveBeenCalledWith(blob)
-    expect(click).toHaveBeenCalledTimes(1)
+    expect(saves).toEqual(['lesson.txt'])
     expect(document.body.querySelector('a')).toBeNull()
 
+    expect(revokeObjectURL).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1000)
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:test-download-url')
   })
@@ -100,25 +104,16 @@ describe('saveBlobDownload', () => {
 })
 
 describe('canPreviewFile', () => {
-  it.each(['application/pdf', 'image/png', 'image/jpeg', 'application/pdf; charset=binary'])(
-    'lets %s open in a preview tab',
+  it.each(['image/png', 'image/jpeg', 'image/png; charset=binary'])('lets %s open in a preview tab', (type) => {
+    expect(canPreviewFile(new Blob(['file'], { type }))).toBe(true)
+  })
+
+  it.each(['text/html', 'image/svg+xml', 'application/pdf', 'image/jpeg2000', 'image/png-extra', ''])(
+    'keeps "%s" for download only',
     (type) => {
-      expect(canPreviewFile(new Blob(['file'], { type }))).toBe(true)
+      expect(canPreviewFile(new Blob(['file'], { type }))).toBe(false)
     },
   )
-
-  it.each([
-    'text/html',
-    'image/svg+xml',
-    'application/msword',
-    'application/pdfx',
-    'application/pdf+xml',
-    'image/jpeg2000',
-    'image/png-extra',
-    '',
-  ])('keeps "%s" for download only', (type) => {
-    expect(canPreviewFile(new Blob(['file'], { type }))).toBe(false)
-  })
 })
 
 describe('openFileDownload', () => {
@@ -134,7 +129,7 @@ describe('openFileDownload', () => {
   })
 
   it('opens the tab within the click and releases the preview URL after its loading allowance', async () => {
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const saves = recordSaves()
     const download = { blob: new Blob(['photo'], { type: 'image/png' }), fileName: null }
     const load = vi.fn(async () => download)
     await openFileDownload(load, 'screenshot')
@@ -143,18 +138,18 @@ describe('openFileDownload', () => {
     expect(vi.mocked(window.open)).toHaveBeenCalledBefore(load)
     expect(tab.opener).toBeNull()
     expect(tab.location.href).toBe('blob:test-download-url')
-    expect(click).not.toHaveBeenCalled()
+    expect(saves).toEqual([])
     expect(revokeObjectURL).not.toHaveBeenCalled()
     vi.advanceTimersByTime(60_000)
     expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test-download-url')
   })
 
   it.each(['image/jpeg', 'application/octet-stream'])('respects a closed preview tab even for %s', async (type) => {
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const saves = recordSaves()
     Object.assign(tab, { closed: true })
     await openFileDownload(async () => ({ blob: new Blob(['photo'], { type }) }), 'photo')
     expect(createObjectURL).not.toHaveBeenCalled()
-    expect(click).not.toHaveBeenCalled()
+    expect(saves).toEqual([])
     expect(tab.close).not.toHaveBeenCalled()
   })
 
@@ -166,8 +161,8 @@ describe('openFileDownload', () => {
     })
     await expect(
       openFileDownload(
-        async () => ({ blob: new Blob(['pdf'], { type: 'application/pdf' }), fileName: null }),
-        'document',
+        async () => ({ blob: new Blob(['photo'], { type: 'image/png' }), fileName: null }),
+        'screenshot',
       ),
     ).rejects.toThrow('Preview navigation rejected')
 
@@ -178,7 +173,7 @@ describe('openFileDownload', () => {
   })
 
   it('closes the blank tab and propagates a failed authorised download without allocating a URL', async () => {
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const saves = recordSaves()
     await expect(
       openFileDownload(async () => {
         throw new Error('download failed')
@@ -186,22 +181,18 @@ describe('openFileDownload', () => {
     ).rejects.toThrow('download failed')
     expect(tab.close).toHaveBeenCalledOnce()
     expect(createObjectURL).not.toHaveBeenCalled()
-    expect(click).not.toHaveBeenCalled()
+    expect(saves).toEqual([])
   })
 
   it.each([true, false])('saves a file when a preview is unavailable, popup blocked=%s', async (blocked) => {
     if (blocked) vi.mocked(window.open).mockReturnValue(null)
-    let savedName = ''
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-      savedName = this.download
-    })
+    const saves = recordSaves()
     const download = {
-      blob: new Blob(['file'], { type: blocked ? 'application/pdf' : 'text/plain' }),
+      blob: new Blob(['file'], { type: blocked ? 'image/png' : 'text/plain' }),
       fileName: 'name',
     }
     await openFileDownload(async () => download, 'fallback')
-    expect(click).toHaveBeenCalledOnce()
-    expect(savedName).toBe('name')
+    expect(saves).toEqual(['name'])
     expect(createObjectURL).toHaveBeenCalledExactlyOnceWith(download.blob)
     expect(tab.close).toHaveBeenCalledTimes(blocked ? 0 : 1)
   })

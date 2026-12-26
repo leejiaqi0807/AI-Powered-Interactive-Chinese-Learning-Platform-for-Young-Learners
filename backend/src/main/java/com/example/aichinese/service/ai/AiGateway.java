@@ -14,23 +14,21 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.entity.enums.AiFeatureKey;
 import com.example.aichinese.entity.enums.AiRequestStatus;
-import com.example.aichinese.entity.value.PronunciationFeedback;
-import com.example.aichinese.service.AiLogService;
 import com.example.aichinese.service.ContentSafetyService;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The one path every AI request takes, whatever the feature: the feature's effective provider settings
@@ -41,6 +39,7 @@ import lombok.RequiredArgsConstructor;
  * <p>Availability and request text are checked before reserving quota. The usage log stores prompt and reply lengths
  * ({@link AiLogService}).</p>
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AiGateway {
@@ -54,7 +53,7 @@ public class AiGateway {
             "The AI reply was withheld by the safety check. Please rephrase your Mandarin-learning question.";
 
     /** The provider answered, but not with something to show. It is working, so trying again at once is worth it. */
-    static final String INCOMPLETE_ANSWER_MESSAGE = "The AI answer came back incomplete. Please try again.";
+    private static final String INCOMPLETE_ANSWER_MESSAGE = "The AI answer came back incomplete. Please try again.";
 
     public static final String BLOCKED_INPUT_LOG = "Blocked by the AI safety check before the provider call.";
 
@@ -63,8 +62,6 @@ public class AiGateway {
     private static final String QUOTA_EXCEEDED_ERROR = "The user reached their own AI request limit.";
     private static final String INVALID_JSON_ERROR = "Provider response was not valid JSON.";
     private static final String INCOMPLETE_JSON_ERROR = "Provider response was missing the fields the feature needs.";
-
-    private static final Logger log = LoggerFactory.getLogger(AiGateway.class);
 
     private final AiAvailabilityService availabilityService;
     private final ContentSafetyService safetyGuard;
@@ -116,8 +113,8 @@ public class AiGateway {
         AiRoute route = availabilityService.resolve(AiFeature.of(call.feature(), call.image() != null));
         Usage usage = new Usage(call.user(), call.sessionId(), call.feature(), call.language(), route.provider(),
                 route.model(), contentLength(call.userPrompt()));
-        if (!route.available() || route.text() == null) {
-            return unavailable(usage, route.unavailableReason());
+        if (!route.available()) {
+            return unavailable(usage, route);
         }
         // Admin word filter / AI safety check: unsafe student words never reach the provider or the quota.
         if (safetyGuard.blocksAiRequest(call.userPrompt())) {
@@ -126,7 +123,7 @@ public class AiGateway {
         // An unsafe earlier turn (spoken in a live call, or from before the check was switched on) is left out, or it
         // would block every later message of its chat. An answer follows the rule it was shown under.
         List<AiProviderPrompt.AiMessage> history = call.history().stream()
-                .filter(turn -> "assistant".equals(turn.role())
+                .filter(turn -> turn.role() == AiChatSenderRole.ASSISTANT
                         ? !safetyGuard.blocksAiReply(turn.content())
                         : !safetyGuard.blocksAiRequest(turn.content()))
                 .toList();
@@ -138,14 +135,7 @@ public class AiGateway {
         }
         reserveQuota(usage);
 
-        AiProviderResult result;
-        try {
-            result = providerClient.generateText(route.text(), prompt);
-        } catch (RuntimeException exception) {
-            log.warn("AI provider execution failed for feature {} with exception type {}.",
-                    call.feature(), exception.getClass().getSimpleName());
-            return failed(usage, null, UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);
-        }
+        AiProviderResult result = providerClient.generateText(route.text(), prompt);
         // A closed stream interrupts its worker. Screening and logging the outcome may still need a database connection.
         return withInterruptSetAside(() -> finish(call, usage, result));
     }
@@ -156,7 +146,7 @@ public class AiGateway {
             String userMessage = switch (result.errorSummary()) {
                 case FILTERED_ERROR -> BLOCKED_OUTPUT_MESSAGE;
                 case INCOMPLETE_ERROR, EMPTY_REPLY_ERROR -> INCOMPLETE_ANSWER_MESSAGE;
-                case null, default -> UNAVAILABLE_MESSAGE;
+                default -> UNAVAILABLE_MESSAGE;
             };
             return failed(usage, result.tokenCount(), userMessage, result.errorSummary());
         }
@@ -200,27 +190,22 @@ public class AiGateway {
         }
     }
 
-    public record PronunciationOutcome(AiRequestStatus status, Integer score, PronunciationFeedback feedback, String message) {
-    }
-
     /** Assesses speech using Tencent's measurements while validating {@code sessionId} on quota and usage writes. */
-    public PronunciationOutcome assessPronunciation(
+    public AiExecutionResult<TencentPronunciationClient.Assessment> assessPronunciation(
             User user, String sessionId, String language, String target, PracticeUpload audio) {
         AiRoute route = availabilityService.resolve(AiFeature.PRONUNCIATION_CHECK);
         Usage usage = new Usage(user, sessionId, AiFeatureKey.PRACTICE_CHECK, language,
                 TencentPronunciationClient.PROVIDER, null, contentLength(target));
-        if (!route.available() || route.speech() == null) {
-            logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, route.unavailableReason()));
-            return new PronunciationOutcome(AiRequestStatus.UNAVAILABLE, null, null,
-                    UNAVAILABLE_MESSAGE);
+        if (!route.available()) {
+            return unavailable(usage, route);
         }
         if (safetyGuard.blocksAiRequest(target)) {
-            return pronunciationFailed(usage, BLOCKED_INPUT_MESSAGE, BLOCKED_INPUT_LOG);
+            return failed(usage, null, BLOCKED_INPUT_MESSAGE, BLOCKED_INPUT_LOG);
         }
         // A target the assessment would refuse uses none of the day's requests, like any request text.
         if (!TencentPronunciationClient.acceptsTarget(target)) {
             TencentPronunciationClient.Failure invalid = TencentPronunciationClient.Failure.INVALID_TARGET;
-            return pronunciationFailed(usage, invalid.message, invalid.summary);
+            return failed(usage, null, invalid.message, invalid.summary);
         }
         reserveQuota(usage);
         TencentPronunciationClient.Assessment assessment;
@@ -228,18 +213,13 @@ public class AiGateway {
             assessment = pronunciationClient.assess(route.speech(), audio, target);
         } catch (RuntimeException exception) {
             log.warn("Pronunciation assessment failed with exception type {}.", exception.getClass().getSimpleName());
-            return pronunciationFailed(usage, UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);
+            return failed(usage, null, UNAVAILABLE_MESSAGE, PROVIDER_FAILED_ERROR);
         }
         if (assessment.failure() != null) {
-            return pronunciationFailed(usage, assessment.failure().message, assessment.failure().summary);
+            return failed(usage, null, assessment.failure().message, assessment.failure().summary);
         }
         logUsage(usage.entry(AiRequestStatus.SUCCESS, null, null, null));
-        return new PronunciationOutcome(AiRequestStatus.SUCCESS, assessment.score(), assessment.feedback(), null);
-    }
-
-    private PronunciationOutcome pronunciationFailed(Usage usage, String message, String error) {
-        logUsage(usage.entry(AiRequestStatus.FAILED, null, null, error));
-        return new PronunciationOutcome(AiRequestStatus.FAILED, null, null, message);
+        return AiExecutionResult.success(assessment);
     }
 
     private void reserveQuota(Usage usage) {
@@ -253,9 +233,9 @@ public class AiGateway {
         }
     }
 
-    private <T> AiExecutionResult<T> unavailable(Usage usage, String reason) {
-        logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, reason));
-        return AiExecutionResult.unavailable(UNAVAILABLE_MESSAGE);
+    private <T> AiExecutionResult<T> unavailable(Usage usage, AiRoute route) {
+        logUsage(usage.entry(AiRequestStatus.UNAVAILABLE, null, null, route.unavailableReason()));
+        return AiExecutionResult.unavailable();
     }
 
     /** Logs a FAILED request and returns it: {@code userMessage} for the student, {@code errorSummary} for the log. */

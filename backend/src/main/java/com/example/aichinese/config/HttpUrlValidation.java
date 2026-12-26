@@ -11,19 +11,18 @@ import com.example.aichinese.util.NetworkAddresses;
 /** Validates configured web addresses and normalizes origins for credentialed browser requests. */
 final class HttpUrlValidation {
 
-    /** Matches decimal, octal, or 0x-hex IPv4-style numeric host forms (e.g. 0177.0.0.1, 0x7f000001). */
-    private static final Pattern NUMERIC_HOST_SEGMENT = Pattern.compile("(?:0x[0-9a-f]+|[0-9]+)");
+    private static final String HOST_NUMBER = "(?:0x[0-9a-f]+|[0-9]+)";
+    /** One to four decimal, octal, or 0x-hex numbers that can stand for an IPv4 address (e.g. 0177.0.0.1, 0x7f000001). */
+    private static final Pattern AMBIGUOUS_NUMERIC_HOST =
+            Pattern.compile(HOST_NUMBER + "(?:\\." + HOST_NUMBER + "){0,3}");
 
     private HttpUrlValidation() {
     }
 
     static URI requireAbsoluteHttpUrl(String value, String label) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(label + " must be configured.");
-        }
         URI uri;
         try {
-            uri = new URI(value.strip());
+            uri = new URI(value);
         } catch (URISyntaxException exception) {
             // URISyntaxException includes the full input, which may contain credentials.
             throw new IllegalArgumentException(label + " must be a valid URL. " + exception.getReason());
@@ -42,9 +41,6 @@ final class HttpUrlValidation {
     }
 
     static void requirePublicHttpsUrl(String value, String label, String productionContext) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException(label + " must be configured " + productionContext + ".");
-        }
         URI uri;
         try {
             uri = requireAbsoluteHttpUrl(value, label);
@@ -88,25 +84,12 @@ final class HttpUrlValidation {
         if (name.equals("localhost") || name.endsWith(".localhost")) {
             return true;
         }
-        // NetworkAddresses.parseLiteral rejects zero-padded IPv4 octets, which fall through to isAmbiguousNumericHost.
         InetAddress address = NetworkAddresses.parseLiteral(name);
         if (address == null) {
-            // Scoped IPv6 and ambiguous decimal/octal/hex numeric hosts are unsuitable as public destinations.
-            return name.contains(":") || isAmbiguousNumericHost(name);
+            // Scoped IPv6 and ambiguous numeric hosts (also the zero-padded IPv4 octets that parseLiteral rejects) are
+            // unsuitable as public destinations.
+            return name.contains(":") || AMBIGUOUS_NUMERIC_HOST.matcher(name).matches();
         }
         return NetworkAddresses.isNonPublicAddress(address);
-    }
-
-    private static boolean isAmbiguousNumericHost(String host) {
-        String[] labels = host.split("\\.", -1);
-        if (labels.length == 0 || labels.length > 4) {
-            return false;
-        }
-        for (String label : labels) {
-            if (!NUMERIC_HOST_SEGMENT.matcher(label).matches()) {
-                return false;
-            }
-        }
-        return true;
     }
 }

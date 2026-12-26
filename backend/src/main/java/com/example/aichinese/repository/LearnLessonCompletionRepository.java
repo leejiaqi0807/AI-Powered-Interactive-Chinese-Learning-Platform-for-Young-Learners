@@ -21,18 +21,17 @@ import com.example.aichinese.repository.projection.IdCountProjection;
 
 public interface LearnLessonCompletionRepository extends JpaRepository<LearnLessonCompletion, Long> {
 
-    /** Least recently studied first. Exclude drafts, newly finished lessons and today's credited reviews. */
+    /** The least recently studied lesson. Exclude drafts, newly finished lessons and today's credited reviews. */
     @Query("""
             select l from LearnLessonCompletion c join c.lesson l
             where c.student.id = :studentId and c.firstCompletedAt < :dayStart
-              and l.lessonKind in :kinds and l.unit.publishStatus = com.example.aichinese.entity.enums.PublishStatus.PUBLISHED
+              and l.lessonKind in :kinds and l.unit.publishStatus = PUBLISHED
               and exists (select q.id from LearnQuestion q where q.lesson = l)
               and not exists (select p.id from PointsTransaction p
                   where p.student = c.student and p.sourceType = :source and p.sourceId = l.id)
-            order by c.lastCompletedAt, l.id
+            order by c.lastCompletedAt, l.id limit 1
             """)
-    List<LearnLesson> reviewCandidates(Long studentId, LocalDateTime dayStart,
-            Collection<LearnLessonKind> kinds, String source, Pageable page);
+    Optional<LearnLesson> nextReview(Long studentId, LocalDateTime dayStart, Collection<LearnLessonKind> kinds, String source);
 
     /** The student's stops of the given kinds first finished since {@code since}, the latest first. */
     @Query("""
@@ -46,6 +45,7 @@ public interface LearnLessonCompletionRepository extends JpaRepository<LearnLess
             @Param("kinds") Collection<LearnLessonKind> kinds,
             Pageable page);
 
+    /** Locks this row alone: a derived query would join the lesson, which all learners share, and lock it as well. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from LearnLessonCompletion c where c.student.id = :studentId and c.lesson.id = :lessonId")
     Optional<LearnLessonCompletion> findLockedByStudentIdAndLessonId(

@@ -82,20 +82,18 @@ public class LearningPathAdminService {
     @Transactional(readOnly = true)
     public AdminLearningPathResponse overview() {
         List<LearnUnit> units = unitRepository.findAllByOrderByPositionAsc();
-        // One grouped query for every unit: its lessons and, among them, its bonus chests.
         Map<Long, LearnLessonRepository.UnitLessonCounts> lessonCounts = lessonRepository.countLessonsPerUnit().stream()
                 .collect(Collectors.toMap(LearnLessonRepository.UnitLessonCounts::getId, Function.identity()));
         Map<Long, Long> started = completionRepository.countStudentsPerUnit().stream()
                 .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getTotal));
 
-        // The query counts every stop but a checkpoint; a bonus chest is not a lesson either (as on the student path).
         Map<Integer, List<AdminLearningPathResponse.UnitRow>> byLevel = new LinkedHashMap<>();
         for (LearnUnit unit : units) {
             LearnLessonRepository.UnitLessonCounts counts = lessonCounts.get(unit.getId());
             byLevel.computeIfAbsent(unit.getPathLevel(), level -> new ArrayList<>())
                     .add(toRow(unit,
-                            counts == null ? 0 : (int) (counts.getTotal() - counts.getBonus()),
-                            counts == null ? 0 : (int) counts.getBonus(),
+                            counts == null ? 0 : counts.getLessons(),
+                            counts == null ? 0 : counts.getBonuses(),
                             started.getOrDefault(unit.getId(), 0L)));
         }
         List<AdminLearningPathResponse.Level> levels = new ArrayList<>();
@@ -232,7 +230,7 @@ public class LearningPathAdminService {
     }
 
     private static void requireUnchanged(BaseEntity content, Instant expectedUpdatedAt) {
-        if (expectedUpdatedAt != null && !content.matchesUpdateTime(expectedUpdatedAt)) {
+        if (!content.isUnchangedSince(expectedUpdatedAt)) {
             throw new ResponseStatusException(CONFLICT, "This content has changed. Review it before trying again.");
         }
     }

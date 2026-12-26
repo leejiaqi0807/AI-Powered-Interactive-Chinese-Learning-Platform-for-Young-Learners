@@ -165,8 +165,8 @@ public class PlatformSettingsService {
         User admin = currentAccount.lock(currentUser);
         Map<String, SystemSetting> existing = byKey(systemSettingRepository.findLockedBySettingKeyInOrderBySettingKeyAsc(AI_SETTING_KEYS));
         EditableSettings current = EditableSettings.read(existing);
-        EditableSettings wanted = new EditableSettings(AI_DISCLAIMER_TEXT.valueOrDefault(request.aiNoticeText()),
-                request.sensitiveWordFilter(), request.aiSafetyCheck());
+        EditableSettings wanted = new EditableSettings(
+                request.aiNoticeText(), request.sensitiveWordFilter(), request.aiSafetyCheck());
         if (current.equals(wanted)) {
             return aiSettingsResponse(current, lastSettingsChange());
         }
@@ -195,14 +195,9 @@ public class PlatformSettingsService {
     }
 
     private void upsertSetting(Map<String, SystemSetting> existing, SettingDefinition definition, String value) {
-        SystemSetting setting = existing.get(definition.key());
-        if (setting == null) {
-            setting = definition.newSetting();
-            setting.setSettingValue(value);
-            systemSettingRepository.save(setting);
-        } else {
-            setting.setSettingValue(value);
-        }
+        SystemSetting setting = existing.getOrDefault(definition.key(), definition.newSetting());
+        setting.setSettingValue(value);
+        systemSettingRepository.save(setting);
     }
 
     private String stringSetting(SettingDefinition definition) {
@@ -228,10 +223,7 @@ public class PlatformSettingsService {
         }
 
         public SystemSetting newSetting() {
-            SystemSetting setting = new SystemSetting();
-            setting.setSettingKey(key);
-            setting.setSettingValue(defaultValue);
-            return setting;
+            return SystemSetting.of(key, defaultValue);
         }
     }
 }

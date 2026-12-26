@@ -51,7 +51,7 @@ final class ChildRows {
     /** Compared as answers are: a full stop or another split of the tiles makes no other exercise. */
     private static boolean sameExercise(PracticeItemDto a, PracticeItemDto b) {
         if (a.audioText() != null || b.audioText() != null) {
-            return same(a.audioText(), b.audioText()) && validAnswer(a) && validAnswer(b)
+            return same(a.audioText(), b.audioText()) && hasRightOption(a) && hasRightOption(b)
                     && same(a.options().get(a.correctIndex()).text(), b.options().get(b.correctIndex()).text());
         }
         return same(a.hanzi(), b.hanzi()) && same(a.meaning(), b.meaning());
@@ -61,7 +61,8 @@ final class ChildRows {
         return LearnAnswers.normalize(a).equals(LearnAnswers.normalize(b));
     }
 
-    private static boolean validAnswer(PracticeItemDto item) {
+    /** One of the item's options is ticked as the right one. */
+    static boolean hasRightOption(PracticeItemDto item) {
         return item.correctIndex() != null && item.correctIndex() >= 0 && item.correctIndex() < item.options().size();
     }
 

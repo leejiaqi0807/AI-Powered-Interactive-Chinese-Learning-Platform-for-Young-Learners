@@ -30,7 +30,7 @@ import lombok.Setter;
 @Table(name = "users")
 public class User extends BaseEntity {
 
-    /** Changed only through a confirmed e-mail change link (AccountEmailService). */
+    /** Changed only through a confirmed e-mail change link (AccountEmailService) and by deleting the account. */
     @Column(name = "email", nullable = false, length = 150)
     private String email;
 
@@ -54,7 +54,10 @@ public class User extends BaseEntity {
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
 
-    /** When the owner opened a confirmation link sent to this address; null while a new account's address waits. */
+    /**
+     * When the owner opened a link sent to this address (confirmation, e-mail change, password reset or admin invite);
+     * null while a new account's address waits.
+     */
     @Column(name = "email_verified_at")
     private LocalDateTime emailVerifiedAt;
 

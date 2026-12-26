@@ -26,7 +26,14 @@ import AiResponsibleAiDrawer from './AiResponsibleAiDrawer.vue'
  * The admin's AI notice (Admin AI settings), once on every AI screen, with the Responsible AI guidance beside it. The
  * guidance opens in a drawer over the page (X2.22): a signed-in learner stays in the AI Helper.
  */
-withDefaults(defineProps<{ text: string; liveVideo?: boolean }>(), { liveVideo: undefined })
+withDefaults(
+  defineProps<{
+    text: string
+    /** Left out, the server's settings decide. Without this default Vue would turn that into false. */
+    liveVideo?: boolean
+  }>(),
+  { liveVideo: undefined },
+)
 
 const { t } = useI18n()
 const guidanceOpen = ref(false)
@@ -55,12 +62,10 @@ const guidanceOpen = ref(false)
   border-radius: var(--radius-sm);
   background: none;
   color: var(--text-link);
-  font: inherit;
   font-weight: var(--font-weight-strong);
   text-decoration: underline transparent;
   text-underline-offset: 3px;
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .ai-notice-link:is(:hover, :focus-visible) {
@@ -70,10 +75,5 @@ const guidanceOpen = ref(false)
 
 .ai-notice-link:active {
   color: var(--color-primary-900);
-}
-
-.ai-notice-link:focus-visible {
-  outline: var(--border-width-focus) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
 }
 </style>

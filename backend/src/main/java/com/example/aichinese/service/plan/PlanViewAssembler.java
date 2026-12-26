@@ -33,7 +33,6 @@ import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.LearnLessonKind;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanFocus;
-import com.example.aichinese.entity.enums.PlanGoal;
 import com.example.aichinese.entity.enums.PlanReason;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
@@ -94,6 +93,13 @@ class PlanViewAssembler {
 
         LocalDate today() {
             return goalWeek.getLast().date();
+        }
+
+        /** The units the learner has to do; the levels before the plan's start are optional review. */
+        Stream<LearnPathResponse.Unit> requiredUnits() {
+            return path.levels().stream().filter(level -> !level.optionalReview())
+                    .flatMap(level -> level.units().stream())
+                    .filter(unit -> unit.lessonCount() > 0);
         }
     }
 
@@ -167,8 +173,7 @@ class PlanViewAssembler {
      * levels before the plan's start are optional review and may still have lessons.
      */
     boolean pathFinished(StudentProfile student, LearningPlan plan, Live live) {
-        if (live.path().levels().stream().filter(level -> !level.optionalReview()).flatMap(level -> level.units().stream())
-                .anyMatch(unit -> unit.lessonCount() > 0 && unit.state() != UnitState.DONE)) {
+        if (live.requiredUnits().anyMatch(unit -> unit.state() != UnitState.DONE)) {
             return false;
         }
         PlanCatalogue.Catalogue catalogue = planCatalogue.forNewPlan(student);
@@ -254,8 +259,8 @@ class PlanViewAssembler {
             return Optional.empty();
         }
         return path.levels().stream()
-                .filter(level -> !level.optionalReview() && level.checkpoint() != null && level.checkpoint().state() == StopState.AVAILABLE
-                        && !level.units().isEmpty())
+                .filter(level -> !level.optionalReview() && level.checkpoint() != null
+                        && level.checkpoint().state() == StopState.AVAILABLE)
                 .findFirst()
                 .map(level -> new OpenCheckpoint(level, level.checkpoint()));
     }
@@ -280,14 +285,13 @@ class PlanViewAssembler {
         // current unit is in progress and the unit after it next; otherwise the current unit is next itself.
         PlanResponses.StepStatus following = null;
         for (LearningPlanStep step : live.planSteps()) {
-            List<PlanGoal> goals = PlanCodec.goals(step);
             if (step.getStepKind() == PlanStepKind.CLASS) {
-                steps.add(classStep(step, goals, live));
+                steps.add(classStep(step, live));
                 continue;
             }
             LearnPathResponse.Unit unit = live.units().get(step.getRefId());
             if (unit == null) {
-                steps.add(unavailable(step, goals));
+                steps.add(unavailable(step));
                 continue;
             }
             PlanResponses.StepStatus status;
@@ -303,11 +307,8 @@ class PlanViewAssembler {
                 status = following;
                 following = PlanResponses.StepStatus.LATER;
             }
-            steps.add(new PlanResponses.Step(step.getPosition(), step.getStepKind(), unit.id(), unit.title(),
-                    unit.titleZh(), unit.number(), unit.lessonCount(), unit.completedCount(),
-                    RewardRules.progressPercent(unit.completedCount(), unit.lessonCount()), status, false, step.isQuickReview(),
-                    step.getWeekFrom(), step.getWeekTo(), null, step.getReason(), goals,
-                    current ? nextLesson(live.path(), checkpoint) : null));
+            steps.add(view(step, unit.title(), unit.titleZh(), unit.number(), unit.lessonCount(), unit.completedCount(),
+                    status, false, null, current ? nextLesson(live.path(), checkpoint) : null));
         }
         return steps;
     }
@@ -316,18 +317,17 @@ class PlanViewAssembler {
      * A joined class with its progress and next lesson (as My classes shows it), a class of the catalogue the learner is
      * not in, or one that left it. A class they finished before leaving it stays done, until it gets more lessons.
      */
-    private static PlanResponses.Step classStep(LearningPlanStep step, List<PlanGoal> goals, Live live) {
+    private static PlanResponses.Step classStep(LearningPlanStep step, Live live) {
         ClassResponses.MyClassCard joined = live.joined().get(step.getRefId());
         if (joined == null) {
             var option = live.optionalClasses().get(step.getRefId());
             if (option == null) {
-                return unavailable(step, goals);
+                return unavailable(step);
             }
             int done = option.finished() ? option.lessonCount() : 0;
-            return new PlanResponses.Step(step.getPosition(), step.getStepKind(), step.getRefId(), option.title(),
-                    null, null, done, done, RewardRules.progressPercent(done, done),
-                    option.finished() ? PlanResponses.StepStatus.DONE : PlanResponses.StepStatus.OPTIONAL, false, false,
-                    step.getWeekFrom(), step.getWeekTo(), option.bestAfterUnit(), step.getReason(), goals, null);
+            return view(step, option.title(), null, null, done, done,
+                    option.finished() ? PlanResponses.StepStatus.DONE : PlanResponses.StepStatus.OPTIONAL, false,
+                    option.bestAfterUnit(), null);
         }
         int lessons = joined.summary().lessonCount();
         PlanResponses.StepStatus status = PlanResponses.StepStatus.IN_MY_CLASSES;
@@ -337,28 +337,30 @@ class PlanViewAssembler {
             status = PlanResponses.StepStatus.DONE;
         }
         ClassResponses.NextStep next = joined.nextStep();
-        return new PlanResponses.Step(step.getPosition(), step.getStepKind(), step.getRefId(),
-                joined.summary().title(), null, null, lessons, joined.completedLessons(),
-                joined.progressPercent(), status, true, false, step.getWeekFrom(), step.getWeekTo(),
-                joined.summary().bestAfterUnit(), step.getReason(), goals,
-                next == null ? null : new PlanResponses.NextLesson(next.lessonId(), next.lessonTitle(),
-                        LearnLessonKind.LESSON));
+        return view(step, joined.summary().title(), null, null, lessons, joined.completedLessons(), status, true,
+                joined.summary().bestAfterUnit(), next == null ? null
+                        : new PlanResponses.NextLesson(next.lessonId(), next.lessonTitle(), LearnLessonKind.LESSON));
     }
 
     /** A unit or class that left the catalogue since the plan was built. */
-    private static PlanResponses.Step unavailable(LearningPlanStep step, List<PlanGoal> goals) {
-        return new PlanResponses.Step(step.getPosition(), step.getStepKind(), step.getRefId(), step.getTitle(), null, null,
-                0, 0, 0, PlanResponses.StepStatus.UNAVAILABLE, false, step.isQuickReview(), step.getWeekFrom(),
-                step.getWeekTo(), null, step.getReason(), goals, null);
+    private static PlanResponses.Step unavailable(LearningPlanStep step) {
+        return view(step, step.getTitle(), null, null, 0, 0, PlanResponses.StepStatus.UNAVAILABLE, false, null, null);
     }
 
-    /**
-     * Use the path’s actual next prerequisite even when an earlier unit returned after the plan was built.
-     */
+    /** What the plan stored about a step, with its title and progress as they are now. */
+    private static PlanResponses.Step view(LearningPlanStep step, String title, String titleZh, Integer unitNumber,
+            int lessonCount, int completedCount, PlanResponses.StepStatus status, boolean joined, Integer bestAfterUnit,
+            PlanResponses.NextLesson next) {
+        return new PlanResponses.Step(step.getPosition(), step.getStepKind(), step.getRefId(), title, titleZh, unitNumber,
+                lessonCount, completedCount, RewardRules.progressPercent(completedCount, lessonCount), status, joined,
+                step.isQuickReview(), step.getWeekFrom(), step.getWeekTo(), bestAfterUnit, step.getReason(),
+                PlanCodec.goals(step), next);
+    }
+
+    /** The path's actual next stop, even when an earlier unit returned after the plan was built. */
     private static PlanResponses.NextLesson nextLesson(
             LearnPathResponse path, Optional<OpenCheckpoint> checkpoint) {
         return Optional.ofNullable(path.nextLesson())
-                .filter(stop -> stop.kind() != LearnLessonKind.BONUS)
                 .map(stop -> new PlanResponses.NextLesson(stop.id(), stop.title(), stop.kind()))
                 .or(() -> checkpoint.map(open -> new PlanResponses.NextLesson(
                         open.checkpoint().id(), open.checkpoint().title(), LearnLessonKind.CHECKPOINT)))
@@ -383,8 +385,7 @@ class PlanViewAssembler {
 
     /** The first day of the 7-day plan week {@code today} is in; these go on after the plan's last week. */
     private static LocalDate weekStart(LearningPlan plan, LocalDate today) {
-        long elapsed = Math.max(0, ChronoUnit.DAYS.between(plan.getStartsOn(), today));
-        return plan.getStartsOn().plusWeeks(elapsed / 7);
+        return plan.getStartsOn().plusWeeks(PlanComposer.daysInto(plan.getStartsOn(), today) / 7);
     }
 
     private record LessonTotals(int completed, int total, boolean hasLearnLessonsLeft) {
@@ -442,7 +443,7 @@ class PlanViewAssembler {
         if (!lessons.hasLearnLessonsLeft()) {
             return new PlanResponses.Progress(percent, PlanResponses.PlanStatus.CLASSES_LEFT, daysThisWeek, 0, lessonsAdded);
         }
-        long elapsed = Math.max(0, ChronoUnit.DAYS.between(plan.getStartsOn(), today));
+        long elapsed = PlanComposer.daysInto(plan.getStartsOn(), today);
         long plannedDays = plannedDays(plan);
         int expected = (int) Math.min(100, elapsed * 100 / plannedDays);
         // Compare exact fractions. Rounding the displayed percentage can hide a small shortfall.
@@ -474,19 +475,14 @@ class PlanViewAssembler {
         Set<Long> planned = live.planSteps().stream().filter(step -> step.getStepKind() == PlanStepKind.LEARN_UNIT)
                 .map(LearningPlanStep::getRefId).collect(Collectors.toSet());
         boolean added = false;
-        for (LearnPathResponse.Level level : live.path().levels()) {
-            if (level.optionalReview()) {
+        for (LearnPathResponse.Unit unit : live.requiredUnits().toList()) {
+            if (unit.state() == UnitState.DONE) {
                 continue;
             }
-            for (LearnPathResponse.Unit unit : level.units()) {
-                if (unit.lessonCount() == 0 || unit.state() == UnitState.DONE) {
-                    continue;
-                }
-                if (!planned.contains(unit.id())) {
-                    added = true;
-                } else if (added) {
-                    return true;
-                }
+            if (!planned.contains(unit.id())) {
+                added = true;
+            } else if (added) {
+                return true;
             }
         }
         return added && withoutUnits;

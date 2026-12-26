@@ -24,6 +24,10 @@ public interface ServedHintRepository extends JpaRepository<ServedHint, Long> {
     RunUsage usageForRun(@Param("studentId") Long studentId, @Param("runId") String runId,
             @Param("setRefPrefix") String setRefPrefix, @Param("itemRef") String itemRef);
 
+    /** When the student last opened a hint for the item ({@code PRACTICE#LISTENING#3#2}); null if never. */
+    @Query("select max(h.createdAt) from ServedHint h where h.student.id = :studentId and h.itemRef = :itemRef")
+    LocalDateTime findLastServedAt(@Param("studentId") Long studentId, @Param("itemRef") String itemRef);
+
     interface HintCount {
         String getActivity();
         long getTotal();

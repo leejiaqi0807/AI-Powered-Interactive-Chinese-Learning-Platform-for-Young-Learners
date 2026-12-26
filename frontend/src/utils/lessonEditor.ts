@@ -6,14 +6,10 @@ import type {
   LessonEditor,
   QuestionPayload,
 } from '@/types/adminClasses'
-import type { AiQuizGeneratorResponse, QuizQuestionType } from '@/types/api'
+import type { AiQuizGeneratorResponse } from '@/types/api'
 import { CLASS_ACTIVITY_TYPES, type KeyPhrase } from '@/types/classes'
-import { draftAnswerIndex } from '@/utils/aiPracticeQuiz'
 import { normalizeAnswerText } from '@/utils/answerText'
-import { isTypedQuestion, normalizeQuestionType } from '@/utils/classes'
-import { truncateText } from '@/utils/truncateText'
-
-const MAX_EXPLANATION_LENGTH = 2000
+import { isTypedQuestion } from '@/utils/classes'
 
 /** A lesson quiz has exactly this many questions: at this many, adding and AI drafts stop until one is deleted. */
 export const QUIZ_SIZE = 5
@@ -108,7 +104,7 @@ function uncheckedAiDraftQuestionNumbers(quiz: EditorQuiz | null): number[] {
 
 export type LessonMissingPart = 'video' | 'phrases' | 'activities' | 'matchingChoices' | 'quiz'
 
-type LessonPublishBlocker =
+export type LessonPublishBlocker =
   | { kind: 'titleMissing' }
   | { kind: 'missingParts'; parts: LessonMissingPart[] }
   | { kind: 'questionsShort'; missing: number }
@@ -283,7 +279,7 @@ export function sameLessonContent(one: LessonEditor, other: LessonEditor): boole
 /** A question as the editor would send it again: Undo of a delete puts it back with this. */
 export function questionPayload(question: EditorQuestion): QuestionPayload {
   return {
-    questionType: normalizeQuestionType(question.type),
+    questionType: question.type,
     questionText: question.text,
     points: question.points,
     correctAnswerText: question.correctAnswerText,
@@ -300,42 +296,18 @@ export function questionPayload(question: EditorQuestion): QuestionPayload {
   }
 }
 
-/** The type the AI wrote ("fill blank", "true-false"), or multiple choice when options or media do not fit. */
-function normalizeQuizQuestionType(value: string, optionCount: number): QuizQuestionType {
-  const type = normalizeQuestionType(
-    value
-      .trim()
-      .toUpperCase()
-      .replace(/[\s-]+/g, '_'),
-  )
-  if (type === 'LISTEN_CHOOSE' || type === 'MATCH_WORD_IMAGE') return 'MULTIPLE_CHOICE'
-  if (type === 'TRUE_FALSE' && optionCount !== 2) return 'MULTIPLE_CHOICE'
-  return type
-}
-
-/** Maps an AI-assisted quiz draft (FRAI05) directly onto unchecked AI-draft question payloads ready to save. */
+/** SparkBot's quiz draft (FRAI05) as questions to add, still to be checked. The server drafts only what can be saved. */
 export function quizDraftToQuestionPayloads(response: AiQuizGeneratorResponse): QuestionPayload[] {
-  return response.questions.map((question) => {
-    const questionType = normalizeQuizQuestionType(question.questionType, question.options.length)
-    const correctIndex = draftAnswerIndex(question.options, question.correctAnswer)
-    const answerText = correctIndex < 0 ? question.correctAnswer : question.options[correctIndex]
-    const explanation = truncateText(
-      [question.explanation, question.pinyin, question.translation]
-        .map((part) => part?.trim())
-        .filter((part): part is string => Boolean(part))
-        .join(' · '),
-      MAX_EXPLANATION_LENGTH,
-    )
-    return {
-      questionType,
-      questionText: question.questionText,
-      points: DEFAULT_QUESTION_POINTS,
-      correctAnswerText: answerText || null,
-      explanation: explanation || null,
-      options: isTypedQuestion(questionType)
-        ? []
-        : question.options.map((optionText, index) => ({ optionText, correctOption: index === correctIndex })),
-      aiDraft: true,
-    }
-  })
+  return response.questions.map((question) => ({
+    questionType: question.questionType,
+    questionText: question.questionText,
+    points: DEFAULT_QUESTION_POINTS,
+    correctAnswerText: question.correctAnswer,
+    explanation: [question.explanation, question.pinyin, question.translation].filter(Boolean).join(' · ') || null,
+    options: question.options.map((optionText) => ({
+      optionText,
+      correctOption: optionText === question.correctAnswer,
+    })),
+    aiDraft: true,
+  }))
 }

@@ -118,13 +118,9 @@ const LABEL_KEYS: Partial<Record<DayState, string>> = {
   partial: 'progress.dayPartial',
 }
 
-const monthStart = computed(() => parseDate(`${props.calendar.month}-01`))
+const monthStart = computed(() => parseDate(`${props.calendar.month}-01`)!)
+const monthLabel = computed(() => formatDate(monthStart.value, { month: 'long', year: 'numeric' }, locale.value))
 
-const monthLabel = computed(() =>
-  monthStart.value
-    ? formatDate(monthStart.value, { month: 'long', year: 'numeric' }, locale.value)
-    : props.calendar.month,
-)
 function switchMonth(month: string | null): void {
   if (!month) return
   emit('month', month)
@@ -140,15 +136,13 @@ watch(
 )
 
 const weeks = computed(() => {
-  const start = monthStart.value
-  if (!start) return []
   const goalDays = new Set(props.calendar.goalDays)
   const formatDay = createDateFormatter({ month: 'long', day: 'numeric' }, locale.value)
-  return calendarWeeks(start, (date, day) => {
+  return calendarWeeks(monthStart.value, (date, day) => {
     const key = `${props.calendar.month}-${String(day).padStart(2, '0')}`
     const learned = goalDays.has(key)
     const today = key === props.calendar.today
-    const awards = props.calendar.xpByDay?.[key]
+    const awards = props.calendar.xpByDay[key]
     let state: DayState
     if (learned) state = 'learned'
     else if (key > props.calendar.today) state = 'future'

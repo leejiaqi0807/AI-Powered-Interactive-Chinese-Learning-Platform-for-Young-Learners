@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { i18n } from '@/plugins/i18n'
 import { useAuthStore } from '@/stores/auth'
+import { accountOf } from '@/test/helpers'
 import { testRouter } from '@/test/routes'
 import type { HealthStatusResponse, NavCounts, RewardSummaryResponse, UserRole } from '@/types/api'
 
@@ -20,7 +21,7 @@ async function mountAt(path: string, role: UserRole, options: MountOptions = {})
   const pinia = createPinia()
   setActivePinia(pinia)
   const auth = useAuthStore()
-  auth.currentUser = { id: 7, fullName: 'Amira Hassan', email: 'a@example.com', roles: [role] }
+  auth.currentUser = accountOf('Amira Hassan', { roles: [role] })
   return mount(DashboardSidebar, {
     props: { rewardSummary: options.rewardSummary ?? null, navCounts: options.navCounts ?? {}, health: options.health },
     global: { plugins: [pinia, router] },
@@ -28,7 +29,7 @@ async function mountAt(path: string, role: UserRole, options: MountOptions = {})
 }
 
 function summary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
-  return { totalPoints, currentStreak }
+  return { totalPoints, currentStreak, bestStreak: 0, platformDay: '2026-12-31', nextDayInMillis: 3_600_000 }
 }
 
 function activeLinks(wrapper: Awaited<ReturnType<typeof mountAt>>): string[] {
@@ -38,19 +39,17 @@ function activeLinks(wrapper: Awaited<ReturnType<typeof mountAt>>): string[] {
 describe('DashboardSidebar navigation', () => {
   it('shows the learner sections, names the role and highlights the section of a nested page', async () => {
     const wrapper = await mountAt('/student/classes/7/lessons/3', 'STUDENT')
-    expect(wrapper.findAll('.sidebar-nav .sidebar-link-label').map((label) => label.text())).toEqual([
-      'Home',
-      'Learn',
-      'Practice',
-      'AI Helper',
-      'Classes',
-      'Progress',
-      'Support',
+    expect(wrapper.findAll('a.sidebar-link').map((link) => [link.text(), link.attributes('href')])).toEqual([
+      ['Home', '/student/home'],
+      ['Learn', '/student/learn'],
+      ['Practice', '/student/practice'],
+      ['AI Helper', '/student/ai'],
+      ['Classes', '/student/classes'],
+      ['Progress', '/student/progress'],
+      ['Support', '/student/support'],
     ])
     expect(activeLinks(wrapper)).toEqual(['/student/classes'])
     expect(wrapper.get('[data-testid="sidebar-role"]').text()).toBe('Learner')
-    expect(wrapper.findAll('a.sidebar-link')).toHaveLength(7)
-    expect(wrapper.find('a[href="/student/support"]').exists()).toBe(true)
   })
 
   it('names the role in the interface language', async () => {
@@ -104,6 +103,11 @@ describe('DashboardSidebar learner status card', () => {
     const card = wrapper.get('[data-testid="sidebar-status"]')
     expect(card.get('.sidebar-status-title').text()).toBe('Rank 1 · Starter')
     expect(card.text()).toContain('0 XP · no streak yet')
+  })
+
+  it('shows the XP alone until the reward summary is read', async () => {
+    const wrapper = await mountAt('/student/home', 'STUDENT')
+    expect(wrapper.get('.sidebar-status-meta').text()).toBe('0 XP')
   })
 
   it('does not deny a streak that ended', async () => {

@@ -110,21 +110,22 @@ function toSidebarItem(item: RoleNavItem) {
 
 const items = computed(() => roleNavigation[role.value].map(toSidebarItem))
 
+/** "290 XP · 7-day streak", or that a streak has ended or none has begun; the XP alone until the summary is read. */
+function xpLine(xp: number): string {
+  const summary = props.rewardSummary
+  if (!summary) return t('dashboard.xpOnly', { xp })
+  if (summary.currentStreak > 0) return t('dashboard.xpAndStreak', { xp, streak: summary.currentStreak })
+  return t(summary.bestStreak ? 'dashboard.xpStreakEnded' : 'dashboard.xpNoStreak', { xp })
+}
+
 /** "Rank 3 · Regular", "290 XP · 7-day streak" and the bar towards the next rank; a new learner is "Rank 1 · Starter". */
 const learner = computed(() => {
   const totalXp = props.rewardSummary?.totalPoints ?? auth.currentUser?.studentProfile?.totalPoints ?? 0
-  const streak = props.rewardSummary?.currentStreak ?? null
   const rank = xpLevelFor(totalXp)
-  const meta =
-    streak === null
-      ? t('dashboard.xpOnly', { xp: totalXp })
-      : streak > 0
-        ? t('dashboard.xpAndStreak', { xp: totalXp, streak })
-        : t(props.rewardSummary?.bestStreak ? 'dashboard.xpStreakEnded' : 'dashboard.xpNoStreak', { xp: totalXp })
   return {
     rank,
     title: t('dashboard.rankTitle', { rank: rank.level, title: t(rank.titleKey) }),
-    meta,
+    meta: xpLine(totalXp),
   }
 })
 

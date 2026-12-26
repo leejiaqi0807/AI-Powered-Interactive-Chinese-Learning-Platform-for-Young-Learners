@@ -9,7 +9,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -19,7 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.AiFeatureKey;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PlanPace;
 import com.example.aichinese.entity.enums.PlanStepKind;
@@ -27,6 +25,7 @@ import com.example.aichinese.repository.CoursePackageRepository.PlanClass;
 import com.example.aichinese.service.ai.AiGateway;
 import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.util.AiInputSanitizer;
+import com.example.aichinese.util.EnumLookups;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -36,8 +35,8 @@ import lombok.RequiredArgsConstructor;
  * log under "Learning plans"). It only summarises the goal, maps it to skills, orders the steps the system chose,
  * explains each step in one sentence, lists outcomes and names a first milestone for an unrealistic timeline. Every
  * id it returns is checked against the catalogue it was sent and an unknown one is dropped; an unknown level is
- * ignored. When SparkBot is unavailable (or the daily AI limit is reached) there is no draft and the plan is built
- * from rules.
+ * ignored. When SparkBot is unavailable (or the learner's AI limit for the minute or the day is reached) there is no
+ * draft and the plan is built from rules.
  */
 @Component
 @RequiredArgsConstructor
@@ -78,8 +77,8 @@ public class PlanAdvisor {
                     }));
             return Optional.ofNullable(result.value());
         } catch (ResponseStatusException exception) {
-            if (exception.getStatusCode().value() == TOO_MANY_REQUESTS.value()) {
-                // The daily AI limit: the plan is still built, from rules.
+            if (exception.getStatusCode() == TOO_MANY_REQUESTS) {
+                // The AI limit of the minute or the day: the plan is still built, from rules.
                 return Optional.empty();
             }
             throw exception;
@@ -149,8 +148,8 @@ public class PlanAdvisor {
                 .append(" Return JSON with keys: goalTitle (at most 6 words, e.g. \"Travel to Shanghai\"),")
                 .append(" summary (one or two sentences to the student, in the second person, saying what they want to")
                 .append(" be able to do), workOn (2 to 4 short skill topics the goal needs, e.g. \"food words\"),")
-                .append(" targetLevel (BEGINNER_1, BEGINNER_2, ELEMENTARY or INTERMEDIATE)."
-                + " Stay between the levels of the first and the last unit in the plan,")
+                .append(" targetLevel (BEGINNER_1, BEGINNER_2, ELEMENTARY or INTERMEDIATE).")
+                .append(" Stay between the levels of the first and the last unit in the plan,")
                 .append(" steps (the plan in order: every U id above in the same order, plus up to ")
                 .append(PlanComposer.MAX_PLAN_CLASSES)
                 .append(" C ids placed where they help most — keeping every joined class; each item {id, reason} with")
@@ -200,7 +199,7 @@ public class PlanAdvisor {
             case ELEMENTARY -> "Elementary (HSK 3)";
             case BEGINNER_2 -> "Beginner 2 (HSK 2)";
             case BEGINNER_1 -> "Beginner 1 (HSK 1)";
-            default -> "New to Mandarin";
+            case NEW_TO_MANDARIN -> "New to Mandarin";
         };
     }
 
@@ -229,12 +228,10 @@ public class PlanAdvisor {
         return new PlanComposer.AiDraft(
                 clip(AiJson.text(json, "goalTitle"), MAX_TITLE),
                 clip(AiJson.text(json, "summary"), MAX_SUMMARY),
-                AiJson.strings(json, "workOn").stream().map(text -> clip(text, MAX_SKILL)).filter(Objects::nonNull)
-                        .limit(MAX_WORK_ON).toList(),
+                AiJson.strings(json, "workOn").stream().limit(MAX_WORK_ON).map(text -> clip(text, MAX_SKILL)).toList(),
                 target,
                 steps,
-                AiJson.strings(json, "outcomes").stream().map(text -> clip(text, MAX_ITEM)).filter(Objects::nonNull)
-                        .limit(MAX_OUTCOMES).toList(),
+                AiJson.strings(json, "outcomes").stream().limit(MAX_OUTCOMES).map(text -> clip(text, MAX_ITEM)).toList(),
                 unrealistic,
                 unrealistic ? clip(AiJson.text(json, "milestone"), MAX_MILESTONE) : null);
     }

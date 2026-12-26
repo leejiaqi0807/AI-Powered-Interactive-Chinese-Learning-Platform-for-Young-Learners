@@ -56,7 +56,7 @@
             <select :id="`${baseId}-feature`" ref="firstFilter" v-model="featureType" class="select">
               <option value="">{{ t('adminAi.allFeatures') }}</option>
               <option v-for="feature in AI_USAGE_FEATURES" :key="feature" :value="feature">
-                {{ aiFeatureLabel(feature, t) }}
+                {{ aiFeatureLabel(t, feature) }}
               </option>
             </select>
           </div>
@@ -106,7 +106,7 @@
                     <td>
                       <span class="tag is-outline">{{ t(`roles.${row.userRole}`) }}</span>
                     </td>
-                    <td class="admin-cell-muted">{{ aiFeatureLabel(row.featureKey, t) }}</td>
+                    <td class="admin-cell-muted">{{ aiFeatureLabel(t, row.featureKey) }}</td>
                     <td :title="errorDetail(row)">
                       <span class="admin-ai-result-cell">
                         <StatusPill :label="t(RESULT_META[row.status].labelKey)" :tone="RESULT_META[row.status].tone" />
@@ -225,12 +225,17 @@ const baseId = useId()
 
 const summaryResource = useResource(adminAiApi.usageSummary)
 const summary = summaryResource.data
-const featureType = ref<(typeof AI_USAGE_FEATURES)[number] | ''>(
-  queryOption(route.query.feature, AI_USAGE_FEATURES) ?? '',
-)
-const status = ref<AiResultStatus | ''>(queryOption(route.query.status, AI_RESULT_STATUSES) ?? '')
-const userRole = ref<UserRole | ''>(queryOption(route.query.role, USER_ROLES) ?? '')
+const featureType = ref<(typeof AI_USAGE_FEATURES)[number] | ''>('')
+const status = ref<AiResultStatus | ''>('')
+const userRole = ref<UserRole | ''>('')
 const page = ref(pageFromQuery(route.query.page))
+/** Takes the filters from the address: when the page opens, and when the address changes under it. */
+function readFilters(): void {
+  featureType.value = queryOption(route.query.feature, AI_USAGE_FEATURES) ?? ''
+  status.value = queryOption(route.query.status, AI_RESULT_STATUSES) ?? ''
+  userRole.value = queryOption(route.query.role, USER_ROLES) ?? ''
+}
+readFilters()
 /** Each row opens on its own: closing one further up would move the button away from under the pointer. */
 const openErrors = ref(new Set<number>())
 
@@ -260,21 +265,14 @@ const {
   totalItems,
   totalPages,
   goToPage,
-} = useServerPage(logResource, page, {
-  stepBackFromEmpty: true,
-  onPageChange: writeAddress,
-})
+} = useServerPage(logResource, page, { onPageChange: writeAddress })
 usePageFilters([featureType, status, userRole], page, logResource, {
   keys: ['feature', 'status', 'role'],
   onEdit: () => {
     openErrors.value.clear()
     writeAddress()
   },
-  restore() {
-    featureType.value = queryOption(route.query.feature, AI_USAGE_FEATURES) ?? ''
-    status.value = queryOption(route.query.status, AI_RESULT_STATUSES) ?? ''
-    userRole.value = queryOption(route.query.role, USER_ROLES) ?? ''
-  },
+  restore: readFilters,
 })
 
 const firstFilter = ref<HTMLSelectElement | null>(null)
@@ -306,7 +304,7 @@ const { exporting, exportError, toast, exportCsv } = useCsvExport({
 const featureShares = computed(() =>
   (summary.value?.byFeature ?? []).map(({ featureKey, requests }) => ({
     key: featureKey,
-    label: aiFeatureLabel(featureKey, t),
+    label: aiFeatureLabel(t, featureKey),
     count: requests,
   })),
 )

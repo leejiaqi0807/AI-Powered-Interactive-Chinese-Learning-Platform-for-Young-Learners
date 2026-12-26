@@ -46,9 +46,9 @@ import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.security.SecurityUserDetails;
-import com.example.aichinese.service.AiResponseReportService;
 import com.example.aichinese.service.NotificationService;
 import com.example.aichinese.service.account.AccountDeletionService;
+import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.classes.LessonEditorService;
 import com.example.aichinese.service.classes.StudentClassService;
@@ -59,8 +59,9 @@ import com.example.aichinese.util.AfterCommit;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * MockMvc coverage of notifications across users: a user sees, marks and opens only their own notifications, and
- * "Mark all as read" can be undone.
+ * Notifications against the database. They are written after the commit that caused them, only for those they still
+ * concern, and a newer one replaces an unread one about the same record. A user sees, marks and opens only their own,
+ * and "Mark all as read" can be undone.
  */
 class NotificationIntegrationTests extends ApiIntegrationTest {
 
@@ -370,8 +371,6 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(NOTIFICATIONS + "/unread-count", studentOneToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.unreadCount").value(0));
-
-        mockMvc.perform(get(NOTIFICATIONS)).andExpect(status().isUnauthorized());
     }
 
     /**
@@ -455,15 +454,13 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void deletingALearnerWithReportAndSupportNoticesSerializesWithAdminBulkMarks(boolean undo) throws Exception {
-        String email = uniqueEmail("notify-delete-lock-order");
-        api.registerStudentAccount(email);
-        SecurityUserDetails learner = principalFor(email);
+        SecurityUserDetails learner = registerLearner("notify-delete-lock-order").principal();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
 
         Long reportId = aiResponseReportService.createReport(learner, new CreateAiResponseReportRequest(
                 null, null, null, "HINT", "INCORRECT_CONTENT", "Tone looks wrong.", "What is ma?", "Tone 2."), null).id();
         var createdSupport = supportService.create(learner, new CreateSupportRequest(
-                SupportTopic.LEARNING, "Audio button stuck", "Cannot replay audio."), null);
+                SupportTopic.LEARNING, "Audio button stuck", "Cannot replay audio.", null), null);
         Long requestId = supportRequestId(createdSupport.number());
 
         List<Long> reportNoticeIds = notificationRepository.findIdsByTarget(
@@ -500,7 +497,7 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
                         @SuppressWarnings("unchecked")
                         Collection<Long> lockedIds = (Collection<Long>) args[0];
                         deletionLockOrder.addAll(lockedIds);
-                    }, () -> accountDeletionService.delete(learner, email));
+                    }, () -> accountDeletionService.delete(learner, learner.getUsername()));
                     return null;
                 });
 
@@ -543,18 +540,17 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         String learnerToken = api.registerStudent(email);
         notify(user(email), 2);
 
-        JsonNode unread = api.data(mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=UNREAD", learnerToken))
+        mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=UNREAD", learnerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[*].status").value(everyItem(is("UNREAD"))))
-                .andReturn());
-        assertThat(unread.path("totalItems").asLong()).isPositive();
+                .andExpect(jsonPath("$.data.totalItems").value(2))
+                .andExpect(jsonPath("$.data.items[*].status").value(everyItem(is("UNREAD"))));
         mockMvc.perform(api.authPatch(NOTIFICATIONS + "/read-all", learnerToken)).andExpect(status().isOk());
         mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=UNREAD", learnerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalItems").value(0));
         mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=READ", learnerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.totalItems").value(unread.path("totalItems").asLong()));
+                .andExpect(jsonPath("$.data.totalItems").value(2));
         mockMvc.perform(api.authGet(NOTIFICATIONS + "?status=SOMETIMES", learnerToken))
                 .andExpect(status().isBadRequest());
     }

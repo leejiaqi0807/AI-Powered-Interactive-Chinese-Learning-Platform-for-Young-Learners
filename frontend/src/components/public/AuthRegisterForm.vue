@@ -1,7 +1,7 @@
 <template>
   <form class="auth-form" novalidate @submit.prevent="submit">
     <p
-      v-if="summaryShown && errorCount"
+      v-if="summaryShown"
       ref="summaryRef"
       class="callout is-danger"
       role="alert"
@@ -42,12 +42,7 @@
         :aria-describedby="errors.fullName ? 'register-full-name-error' : undefined"
         @blur="checkOnLeave('fullName')"
       />
-      <p
-        v-if="errors.fullName"
-        id="register-full-name-error"
-        class="field-error"
-        :aria-live="summaryShown ? undefined : 'polite'"
-      >
+      <p v-if="errors.fullName" id="register-full-name-error" class="field-error" :aria-live="errorLive">
         {{ t(errors.fullName) }}
       </p>
     </div>
@@ -69,12 +64,7 @@
         :aria-describedby="errors.email ? 'register-email-error' : undefined"
         @blur="checkOnLeave('email')"
       />
-      <p
-        v-if="errors.email"
-        id="register-email-error"
-        class="field-error"
-        :aria-live="summaryShown ? undefined : 'polite'"
-      >
+      <p v-if="errors.email" id="register-email-error" class="field-error" :aria-live="errorLive">
         {{ t(errors.email) }}
       </p>
     </div>
@@ -95,12 +85,7 @@
             :aria-describedby="passwordDescribedBy"
             @blur="checkOnLeave('password')"
           />
-          <p
-            v-if="errors.password"
-            id="register-password-error"
-            class="field-error"
-            :aria-live="summaryShown ? undefined : 'polite'"
-          >
+          <p v-if="errors.password" id="register-password-error" class="field-error" :aria-live="errorLive">
             {{ t(errors.password) }}
           </p>
         </div>
@@ -118,12 +103,7 @@
             :aria-describedby="errors.confirmPassword ? 'register-confirm-error' : undefined"
             @blur="checkOnLeave('confirmPassword')"
           />
-          <p
-            v-if="errors.confirmPassword"
-            id="register-confirm-error"
-            class="field-error"
-            :aria-live="summaryShown ? undefined : 'polite'"
-          >
+          <p v-if="errors.confirmPassword" id="register-confirm-error" class="field-error" :aria-live="errorLive">
             {{ t(errors.confirmPassword) }}
           </p>
         </div>
@@ -148,23 +128,20 @@
           <I18nT keypath="auth.consent" tag="span">
             <template #terms>
               <RouterLink to="/terms" target="_blank" rel="noopener"
-                >{{ t('auth.terms') }}<span class="sr-only">{{ ` ${t('common.opensInNewTab')}` }}</span></RouterLink
+                >{{ routeTitle({ name: 'terms' })
+                }}<span class="sr-only">{{ ` ${t('common.opensInNewTab')}` }}</span></RouterLink
               >
             </template>
             <template #privacy>
               <RouterLink to="/privacy" target="_blank" rel="noopener"
-                >{{ t('auth.privacy') }}<span class="sr-only">{{ ` ${t('common.opensInNewTab')}` }}</span></RouterLink
+                >{{ routeTitle({ name: 'privacy' })
+                }}<span class="sr-only">{{ ` ${t('common.opensInNewTab')}` }}</span></RouterLink
               >
             </template>
           </I18nT>
         </label>
       </div>
-      <p
-        v-if="errors.consent"
-        id="register-consent-error"
-        class="field-error"
-        :aria-live="summaryShown ? undefined : 'polite'"
-      >
+      <p v-if="errors.consent" id="register-consent-error" class="field-error" :aria-live="errorLive">
         {{ t(errors.consent) }}
       </p>
     </div>
@@ -197,6 +174,7 @@ import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { authMessages } from '@/plugins/authMessages'
 import { appLocale } from '@/plugins/i18n'
+import { routeTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
 import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { focusStayedOrDropped } from '@/utils/focus'
@@ -237,6 +215,9 @@ let signedInEmail: string | null = null
 
 const summaryRef = ref<HTMLElement | null>(null)
 const summaryShown = ref(false)
+
+/** A field checked as it is left announces its error. After a refused submit the summary speaks for all of them. */
+const errorLive = computed(() => (summaryShown.value ? undefined : 'polite'))
 
 const errorCount = computed(() => Object.keys(errors).length)
 const showPasswordHint = computed(() => !errors.password && !errors.confirmPassword)
@@ -284,13 +265,14 @@ function checkOnLeave(field: RegisterField): void {
 }
 
 function checkConsentOnLeave(event: FocusEvent): void {
-  const container = event.currentTarget as HTMLElement | null
-  if (container && event.relatedTarget instanceof Node && container.contains(event.relatedTarget)) return
+  const container = event.currentTarget as HTMLElement
+  const next = event.relatedTarget as Element | null
+  if (container.contains(next)) return
   // Let Tab onto the submit button proceed so keyboard activation runs submit() and showSummary() instead of dropping focus.
-  if (submitButton.value && event.relatedTarget === submitButton.value) return
+  if (next === submitButton.value) return
   // Opening the Terms or Privacy link in a new tab blurs the document without moving focus to another form control.
   if (!document.hasFocus()) return
-  if (container && document.activeElement instanceof Node && container.contains(document.activeElement)) return
+  if (container.contains(document.activeElement)) return
   validateField('consent')
 }
 
@@ -322,11 +304,8 @@ async function handleDuplicate(email: string, focusAtSubmit: Element | null): Pr
   await showSummary(focusAtSubmit)
 }
 
-async function registerAndSignIn(
-  email: string,
-  sessionVersion: number,
-  focusAtSubmit: Element | null,
-): Promise<boolean> {
+async function registerAndSignIn(email: string, focusAtSubmit: Element | null): Promise<boolean> {
+  const sessionVersion = getAuthSessionVersion()
   const account = {
     fullName: form.fullName.trim(),
     email,
@@ -366,13 +345,12 @@ async function submit(): Promise<void> {
 
   const focusAtSubmit = document.activeElement
   submitting.value = true
-  const sessionVersion = getAuthSessionVersion()
   const email = address.value
   try {
     if (signedInEmail === email) {
       // Registration succeeded. Never re-create the account or enter setup under a replacement session.
       if (!auth.isAuthenticated || !sameSession()) return emit('fallbackSignIn', email, true)
-    } else if (!(await registerAndSignIn(email, sessionVersion, focusAtSubmit))) {
+    } else if (!(await registerAndSignIn(email, focusAtSubmit))) {
       return
     }
     await enter(learnerStartAfterRegister())

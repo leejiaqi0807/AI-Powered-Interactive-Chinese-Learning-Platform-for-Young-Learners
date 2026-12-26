@@ -257,7 +257,7 @@
                 class="textarea"
                 rows="4"
                 maxlength="4000"
-                :disabled="pendingAction !== null"
+                :disabled="changingRequest"
                 :placeholder="current.request.status === 'ANSWERED' ? t('adminSupport.replyPlaceholder') : undefined"
                 data-testid="admin-support-reply"
               />
@@ -287,6 +287,7 @@
           </form>
           <div v-else class="form-actions">
             <button
+              ref="reopenButton"
               class="btn btn-secondary"
               type="button"
               :disabled="actionBusy"
@@ -317,7 +318,7 @@ import { RouterLink, useRoute, type LocationQueryRaw } from 'vue-router'
 import { getAuthSessionVersion } from '@/api/http'
 import { adminSupportApi } from '@/api/ops'
 import { adminSupportTone } from '@/components/admin/adminDisplay'
-import { useSelectedRecord } from '@/components/admin/useSelectedRecord'
+import { focusRecordPanel, useSelectedRecord } from '@/components/admin/useSelectedRecord'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import DataNotice from '@/components/common/DataNotice.vue'
@@ -328,11 +329,11 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
+import { notifyDataChanged, notifyProgressChanged, onDataChange } from '@/composables/dataChanges'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useDebouncedSearch } from '@/composables/useDebouncedSearch'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettings'
-import { notifyDataChanged, notifyProgressChanged, onDataChange } from '@/composables/useProgressRefresh'
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { useDeferredReload, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
@@ -397,7 +398,7 @@ const {
 const queue = useResource(() => adminSupportApi.queue(status.value, page.value, PAGE_SIZE, keyword.value))
 const queuePage = computed(() => queue.data.value?.requests ?? null)
 
-function statusQuery(): LocationQueryRaw {
+function listQuery(): LocationQueryRaw {
   return {
     status: status.value === 'OPEN' ? undefined : status.value,
     q: keyword.value || undefined,
@@ -406,20 +407,15 @@ function statusQuery(): LocationQueryRaw {
 }
 
 function writeAddress(): void {
-  syncQuery({ query: { ...route.query, ...statusQuery() } })
+  syncQuery({ query: { ...route.query, ...listQuery() } })
 }
 
-// A later page emptied by a reply or a solve (its last request moved to another tab) steps back to one with requests,
-// instead of saying the whole tab is empty while its pagination is gone.
 const {
   items: requests,
   displayedPage,
   totalPages,
   goToPage,
-} = useServerPage({ data: queuePage, reload: queue.reload }, page, {
-  stepBackFromEmpty: true,
-  onPageChange: writeAddress,
-})
+} = useServerPage({ data: queuePage, reload: queue.reload }, page, { onPageChange: writeAddress })
 
 const counts = computed<Record<SupportStatus, number> | undefined>((previous) => queue.data.value?.counts ?? previous)
 const filterOptions = computed(() =>
@@ -459,7 +455,7 @@ let searchFromAddress = false
 // The address can also change under the page (the sidebar's Support link opens it with no tab): the queue follows it.
 watch([() => route.query.status, () => route.query.page, () => firstQueryText(route.query.q)], ([, , search]) => {
   if (route.name !== 'admin-support') return
-  searchFromAddress = search.trim() !== keyword.value
+  searchFromAddress = search !== keyword.value
   restoreSearch(search)
   showTab(queryStatus(), pageFromQuery(route.query.page), searchFromAddress)
 })
@@ -522,6 +518,7 @@ type RequestChange =
   | { action: 'reopen'; undoVersion?: string }
 type SupportAction = RequestChange['action']
 const replyEditor = ref<HTMLTextAreaElement | null>(null)
+const reopenButton = ref<HTMLButtonElement | null>(null)
 const replyAttempts = retryableSubmission<{ body: string; after?: number; updatedAt: string }>('session', {
   keyOf: (request) => request.body,
   resetOnError: (reason) => apiErrorStatus(reason) === 409,
@@ -542,7 +539,7 @@ let selectionVersion = 0
 const { selectedId, detail, select } = useSelectedRecord(
   'request',
   adminSupportApi.get,
-  statusQuery,
+  listQuery,
   () => requests.value[0]?.id,
 )
 const current = detail.data
@@ -605,10 +602,7 @@ async function refresh(): Promise<void> {
   refreshOpenRequest()
   notifyProgressChanged()
   await queueRead
-  await restoreFocusIfDropped(
-    () => refreshButton.value,
-    () => !isUnmounted(),
-  )
+  await restoreFocusIfDropped(() => refreshButton.value)
 }
 
 /** An action and a load that are out already bring the latest request. */
@@ -631,10 +625,7 @@ async function selectRequest(id: number): Promise<void> {
   if (id === selectedId.value) refreshOpenRequest()
   await select(id)
   await nextTick()
-  const panel = detailRef.value
-  if (!panel) return
-  const { top } = panel.getBoundingClientRect()
-  panel.focus({ preventScroll: top >= 0 && top < window.innerHeight })
+  focusRecordPanel(detailRef.value)
 }
 
 const fromLine = computed(() => {
@@ -694,14 +685,10 @@ function reconcileStateDrift(targetId: number, reason: unknown): void {
   if (removed) {
     clearDraft(targetId)
     replyAttempts.reset(targetId)
-  }
-  if (removed && queue.data.value) {
-    queue.data.value = {
-      ...queue.data.value,
-      requests: {
-        ...queue.data.value.requests,
-        items: queue.data.value.requests.items.filter((item) => item.id !== targetId),
-      },
+    const loaded = queue.data.value
+    if (loaded) {
+      const items = loaded.requests.items.filter((item) => item.id !== targetId)
+      queue.data.value = { ...loaded, requests: { ...loaded.requests, items } }
     }
   }
   void queue.reload()
@@ -815,23 +802,14 @@ async function changeRequest(targetId: number, change: RequestChange): Promise<b
   } finally {
     pendingActions.delete(targetId)
   }
-  if (trigger && sameSelection()) {
+  if (trigger) {
     await restoreFocusIfDropped(
-      () => requestFocusTarget(trigger),
+      () => [trigger, reopenButton.value, replyEditor.value, detailRef.value],
       () => !isStale() && sameSelection(),
       { preventScroll: true },
     )
   }
   return changed
-}
-
-function requestFocusTarget(trigger: HTMLElement) {
-  if (trigger.isConnected && !trigger.hasAttribute('disabled')) return trigger
-  return (
-    detailRef.value?.querySelector<HTMLElement>(
-      '[data-testid="admin-support-reopen"]:not(:disabled), #admin-support-reply:not(:disabled)',
-    ) ?? detailRef.value
-  )
 }
 
 /** Says what an action did, by the request's number: the admin may have opened another one while it was sent. */

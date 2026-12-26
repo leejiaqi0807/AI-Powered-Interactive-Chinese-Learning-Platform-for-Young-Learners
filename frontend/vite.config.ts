@@ -17,12 +17,14 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'jsdom',
       include: ['src/**/*.test.ts'],
+      // Stylesheets are empty in tests, except for a test that reads them as text (classNames.test.ts).
+      css: { include: /\.css\?raw$/ },
       setupFiles: [
         './src/test/setup.ts',
         ...(process.env.E2E_CONTROL_AUDIT === '1' ? ['./src/test/controlAudit.ts'] : []),
       ],
-      // Each test starts with cleared mock calls, restored vi.spyOn spies and unstubbed globals/envs.
-      clearMocks: true,
+      // Each test starts with mocks as they were declared, restored vi.spyOn spies and unstubbed globals/envs.
+      mockReset: true,
       restoreMocks: true,
       unstubGlobals: true,
       unstubEnvs: true,

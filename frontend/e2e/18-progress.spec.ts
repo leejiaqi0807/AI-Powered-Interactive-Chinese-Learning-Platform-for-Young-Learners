@@ -8,7 +8,6 @@ test('learners without a plan can reach setup from progress, plan and placement,
   expectedConsoleErrors,
 }) => {
   await registerStudent(page, 'Plan Starter', 'empty-plan')
-  await expect(page).toHaveURL('/student/setup')
   expectedConsoleErrors.push(CONNECTION_RESET)
   await page.route('**/api/v1/students/plan/overview', (route) => route.abort('connectionreset'), { times: 1 })
   await page.goto('/student/progress')

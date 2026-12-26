@@ -4,6 +4,7 @@ import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,6 +23,10 @@ import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.admin.ReviewQueueDigestService;
 import com.example.aichinese.support.ApiIntegrationTest;
 
+/**
+ * E-mail switched off, as in the test profile: a request that needs a mail is refused and loses nothing, and learners
+ * read support's answers in the app.
+ */
 class EmailDeliveryDisabledTests extends ApiIntegrationTest {
 
     @Autowired
@@ -32,7 +37,7 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
     @Test
     void pausedMailLeavesTheDigestDayAvailableAndExposesTheSettingToTheAccountPage() throws Exception {
         String key = ReviewQueueDigestService.LAST_RUN_DAY_KEY;
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/public/platform-settings"))
+        mockMvc.perform(get("/api/v1/public/platform-settings"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.emailDeliveryAvailable").value(false));
         var before = systemSettings.findValueByKey(key);
         var morning = Clock.fixed(Instant.parse("2099-03-10T01:00:00Z"), ZoneOffset.UTC);
@@ -82,6 +87,16 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.email").value(invitee));
     }
 
+    @Test
+    void askingForAConfirmationEmailSaysThatNoneCanBeSentAndIssuesNoLink() throws Exception {
+        String email = uniqueEmail("unsent-confirmation");
+        mockMvc.perform(api.authPost("/api/v1/users/me/email-confirmation", api.registerStudent(email)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.deliveryAvailable").value(false));
+        assertThat(jdbc.queryForObject("select count(*) from email_confirmation_tokens where user_id = ?",
+                Long.class, user(email).getId())).isZero();
+    }
+
     private void expectMailUnavailable(MockHttpServletRequestBuilder request) throws Exception {
         mockMvc.perform(request.with(fromNewClient())).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("Email links are currently unavailable. Please try again later."));
@@ -92,12 +107,10 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
         String email = uniqueEmail("in-app-support");
         String token = api.registerStudent(email);
         String admin = api.adminToken();
-        String own = "/api/v1/users/me/support";
-        int number = api.data(mockMvc.perform(api.authMultipart(own, token)
-                .param("topic", "ACCOUNT").param("subject", "My profile").param("message", "Help"))
-                .andExpect(status().isOk()).andReturn()).path("number").asInt();
+        int number = api.sendSupportRequest(token, "ACCOUNT", "My profile", "Help");
+        String own = "/api/v1/users/me/support/" + number;
         String staff = "/api/v1/admin/support/" + supportRequestId(number);
-        long initial = api.data(mockMvc.perform(api.authGet(staff, admin)).andReturn())
+        long initial = api.read(staff, admin)
                 .path("messages").get(0).required("id").asLong();
         String reply = staff + "/replies?lastMessageId=" + initial + "&operationId=" + UUID.randomUUID();
         for (int i = 0; i < 2; i++) {
@@ -107,9 +120,9 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.messages[1].deliveryStatus").value("IN_APP"));
         }
         assertThat(notificationsOf(email)).hasSize(1);
-        long answered = api.data(mockMvc.perform(api.authGet(staff, admin)).andReturn())
+        long answered = api.read(staff, admin)
                 .path("messages").get(1).required("id").asLong();
-        String followUp = own + "/" + number + "/replies?operationId=" + UUID.randomUUID();
+        String followUp = own + "/replies?operationId=" + UUID.randomUUID();
         for (int i = 0; i < 2; i++) {
             mockMvc.perform(api.supportFollowUp(followUp, token, "Still stuck"))
                     .andExpect(status().isOk())
@@ -120,8 +133,8 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
                     .andExpect(jsonPath("$.data.messages.length()").value(3));
         }
         // While it waits, the learner can add to it.
-        mockMvc.perform(api.supportFollowUp(own + "/" + number + "/replies?operationId=" + UUID.randomUUID(),
-                        token, "It is lesson 3.")).andExpect(status().isOk())
+        mockMvc.perform(api.supportFollowUp(own + "/replies?operationId=" + UUID.randomUUID(), token, "It is lesson 3."))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.request.status").value("OPEN"));
         mockMvc.perform(api.authPost(staff + "/solve?lastMessageId=" + answered, admin))
                 .andExpect(status().isConflict());
@@ -140,11 +153,10 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
         String email = uniqueEmail("deactivated-support");
         String token = api.registerStudent(email);
         String admin = api.adminToken();
-        int number = api.data(mockMvc.perform(api.authMultipart("/api/v1/users/me/support", token)
-                .param("topic", "ACCOUNT").param("subject", "My profile").param("message", "Help"))
-                .andReturn()).path("number").asInt();
-        String user = "/api/v1/admin/users/" + userRepository.findByEmail(email).orElseThrow().getId();
-        mockMvc.perform(api.jsonPost(user + "/deactivate", admin, Map.of("reason", "Shared account."))).andExpect(status().isOk());
+        int number = api.sendSupportRequest(token, "ACCOUNT", "My profile", "Help");
+        String account = "/api/v1/admin/users/" + user(email).getId();
+        mockMvc.perform(api.jsonPost(account + "/deactivate", admin, Map.of("reason", "Shared account.")))
+                .andExpect(status().isOk());
 
         String path = "/api/v1/admin/support/" + supportRequestId(number);
         mockMvc.perform(api.jsonPost(path + "/replies", admin, Map.of("body", "Try again")))
@@ -155,7 +167,7 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.request.status").value("OPEN"))
                 .andExpect(jsonPath("$.data.messages.length()").value(1));
 
-        mockMvc.perform(api.jsonPost(user + "/reactivate", admin, Map.of())).andExpect(status().isOk());
+        mockMvc.perform(api.jsonPost(account + "/reactivate", admin, Map.of())).andExpect(status().isOk());
         mockMvc.perform(api.jsonPost(path + "/replies", admin, Map.of("body", "Try again")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.request.status").value("ANSWERED"));
@@ -163,10 +175,8 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
 
     @Test
     void turningOffMailKeepsTheRequestOpenWithoutRecordingASentReply() throws Exception {
-        var form = Map.of("email", uniqueEmail("disabled-mail"), "topic", "OTHER", "message", "Please help.");
-        int number = api.data(mockMvc.perform(api.jsonPost("/api/v1/public/support", null, form)
-                        .with(fromNewClient()))
-                .andExpect(status().isOk()).andReturn()).path("number").asInt();
+        int number = api.sendVisitorRequest(Map.of(
+                "email", uniqueEmail("disabled-mail"), "topic", "OTHER", "message", "Please help."));
         String admin = api.adminToken();
         String path = "/api/v1/admin/support/" + supportRequestId(number);
         mockMvc.perform(api.jsonPost(path + "/replies?operationId=" + UUID.randomUUID(), admin, Map.of("body", "Reply")))

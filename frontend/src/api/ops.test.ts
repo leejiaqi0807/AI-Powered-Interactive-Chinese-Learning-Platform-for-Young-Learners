@@ -19,7 +19,6 @@ describe('ops API', () => {
       [() => accountOpsApi.session(), 'GET /users/me/session'],
       [() => accountOpsApi.resendEmailConfirmation(), 'POST /users/me/email-confirmation'],
       [() => accountOpsApi.updateProfile({ displayName: 'A', preferredLanguage: 'en' }), 'PUT /users/me/profile'],
-      [() => accountOpsApi.updateProfile({ preferredLanguage: 'ms' }), 'PUT /users/me/profile'],
       [() => accountOpsApi.updatePreferences({ reviewQueues: false }), 'PUT /users/me/notification-preferences'],
       [
         () => accountOpsApi.requestEmailChange({ newEmail: 'n@b.co', currentPassword: 'p' }),
@@ -31,6 +30,8 @@ describe('ops API', () => {
       ],
       [() => accountOpsApi.deleteAccount('a@b.co'), 'POST /users/me/delete'],
       [() => supportApi.create({ topic: 'CLASSES', subject: 'S', message: 'M' }), 'POST /users/me/support'],
+      [() => supportApi.list(2), 'GET /users/me/support'],
+      [() => supportApi.get(1042), 'GET /users/me/support/1042'],
     ])
   })
 
@@ -82,15 +83,11 @@ describe('ops API', () => {
 
   it('binds follow-ups and closure to the last visible message and the original operation', async () => {
     const calls = installAxiosCapture()
-    await supportApi.list(2)
-    await supportApi.get(1042)
     const screenshot = new File(['png'], 'screen.png', { type: 'image/png' })
     await supportApi.followUp(1042, { body: 'More detail', screenshot }, 17, 'follow-up', 'version1')
     await supportApi.solve(1042, 19, 'close', 'version2')
     await adminSupportApi.reply(99, 'Answer', 'reply', 19, 'version3')
     expect(calls).toMatchObject([
-      { method: 'GET', url: '/users/me/support', params: { page: 2, size: 8 } },
-      { method: 'GET', url: '/users/me/support/1042' },
       {
         method: 'POST',
         url: '/users/me/support/1042/replies',
@@ -107,8 +104,9 @@ describe('ops API', () => {
         params: { operationId: 'reply', lastMessageId: 19, expectedUpdatedAt: 'version3' },
       },
     ])
-    const form = capturedForm(calls, 2)
-    expect([form.get('body'), form.get('screenshot')]).toEqual(['More detail', screenshot])
+    const form = capturedForm(calls, 0)
+    expect(form.get('body')).toBe('More detail')
+    expect(form.get('screenshot')).toBe(screenshot)
   })
 
   it('sends a learner’s report of a problem as a multipart form', async () => {
@@ -128,31 +126,36 @@ describe('ops API', () => {
     expect(withoutScreenshot.has('screenshot')).toBe(false)
   })
 
-  it('sends query parameters for admin listings and downloads audit CSV and support attachments as blobs', async () => {
+  it('sends the page and the filters of a list as query parameters', async () => {
     const calls = installAxiosCapture()
+    await supportApi.list(2)
     await adminUsersApi.list({ keyword: 'li', role: 'STUDENT', active: true, page: 1, size: 15 })
-    await adminSupportApi.queue('OPEN', 2, 10)
+    await adminSupportApi.queue('OPEN', 2, 10, '')
+    await adminSupportApi.queue('SOLVED', 0, 10, 'login')
     await adminOverviewApi.analytics(30)
     await adminOverviewApi.auditLog({ actor: 'olivia', page: 1 })
 
-    expect(calls.map((c) => c.params)).toEqual([
+    expect(calls.map((call) => call.params)).toEqual([
+      { page: 2, size: 8 },
       { keyword: 'li', role: 'STUDENT', active: true, page: 1, size: 15 },
       { status: 'OPEN', page: 2, size: 10 },
+      { status: 'SOLVED', page: 0, size: 10, q: 'login' },
       { days: 30 },
       { actor: 'olivia', page: 1 },
     ])
+  })
 
-    const blobCalls = installAxiosCapture((config) => ({
+  it('downloads the audit log, an attachment and a learner’s own screenshot as files', async () => {
+    const calls = installAxiosCapture((config) => ({
       ...axiosResponse(config, 200, new Blob(['ok'])),
       headers: { 'content-disposition': 'attachment; filename="audit.csv"' },
     }))
 
     const exported = await adminOverviewApi.exportAuditLog({ actor: 'olivia' })
-    const attachment = await adminSupportApi.attachment(9)
+    await adminSupportApi.attachment(9)
     await supportApi.screenshot(1042, 16)
     expect(exported.fileName).toBe('audit.csv')
-    expect(attachment.fileName).toBe('audit.csv')
-    expect(blobCalls).toMatchObject([
+    expect(calls).toMatchObject([
       { method: 'GET', url: '/admin/audit-logs/export', params: { actor: 'olivia' }, responseType: 'blob' },
       { method: 'GET', url: '/admin/support/attachments/9', params: undefined, responseType: 'blob' },
       { method: 'GET', url: '/users/me/support/1042/attachments/16', responseType: 'blob' },

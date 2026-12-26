@@ -51,8 +51,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class StudentClassService {
 
-    private static final String VIDEO_NOT_FOUND = "Recorded video was not found.";
-
     private final ClassAccessService access;
     private final StudentLearningAccessService studentAccess;
     private final ClassContentSupport content;
@@ -114,14 +112,14 @@ public class StudentClassService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ClassResponses.Enrolment join(SecurityUserDetails currentUser, Long classId, UUID requestId) {
-        StudentProfile student = studentAccess.requireLockedStudent(currentUser);
+        StudentProfile student = studentAccess.requireLockedStudent(currentUser, requestId);
         ClassAccessService.EnrolmentState membership = access.lockForJoin(student, classId);
         if (membership.existing() != null) {
             return enrolmentView(membership.existing());
         }
         // The learner lock excludes another join or leave here. If we have a receipt but no membership,
         // this is a delayed retry of a join the learner has since undone.
-        return receipts.runWithReference(requestId, student.getUser().getId(), List.of("class-join", classId),
+        return receipts.runWithReference(requestId, currentUser.getUserId(), List.of("class-join", classId),
                 Long.class, () -> {
                     ClassEnrolment enrolment = new ClassEnrolment();
                     enrolment.setStudent(student);
@@ -169,13 +167,13 @@ public class StudentClassService {
     public ClassResponses.StudentClass classPage(SecurityUserDetails currentUser, Long classId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
         CoursePackage coursePackage = content.requireClass(classId);
-        boolean archived = coursePackage.getContentStatus() == ContentStatus.ARCHIVED;
         ClassEnrolment enrolment = access.enrolment(student, coursePackage);
         if (enrolment == null) {
             ClassResponses.ClassPreview preview = catalogue.preview(coursePackage);
-            return new ClassResponses.StudentClass(null, archived, coursePackage.getArchivedAt(), preview.summary(),
-                    preview.units(), 0, null, List.of());
+            return new ClassResponses.StudentClass(
+                    null, false, null, preview.summary(), preview.units(), 0, null, List.of());
         }
+        boolean archived = coursePackage.getContentStatus() == ContentStatus.ARCHIVED;
         ClassProgress classProgress = classesProgress(student, List.of(coursePackage)).get(coursePackage.getId());
         return new ClassResponses.StudentClass(
                 enrolmentView(enrolment),
@@ -196,12 +194,8 @@ public class StudentClassService {
             int completed,
             ClassResponses.NextStep nextStep) {
 
-        int lessonCount() {
-            return rows.size();
-        }
-
         int percent() {
-            return RewardRules.progressPercent(completed, lessonCount());
+            return RewardRules.progressPercent(completed, rows.size());
         }
     }
 
@@ -284,7 +278,7 @@ public class StudentClassService {
         StudentProfile student = studentAccess.requireLockedStudent(currentUser);
         StudentLesson found = access.lockOpenLesson(student, lessonId);
         RecordedLessonVideo video = content.video(lessonId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, VIDEO_NOT_FOUND));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, ClassContentSupport.VIDEO_NOT_FOUND));
         if (!video.getId().equals(expectedVideoId)) {
             throw new ResponseStatusException(CONFLICT, "Reload the lesson to confirm the current video.");
         }
@@ -304,10 +298,7 @@ public class StudentClassService {
     public StoredFileDownload streamVideo(SecurityUserDetails currentUser, Long lessonId, Long videoId) {
         StudentProfile student = studentAccess.requireStudent(currentUser);
         access.requireOpenLesson(student, lessonId);
-        RecordedLessonVideo video = content.video(lessonId)
-                .filter(found -> found.getId().equals(videoId) && found.getUploadedFile() != null)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, VIDEO_NOT_FOUND));
-        return fileStorageService.loadRecordedVideo(video.getUploadedFile());
+        return fileStorageService.loadRecordedVideo(content.requireRecording(lessonId, videoId));
     }
 
     /**

@@ -18,7 +18,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import com.example.aichinese.support.DemoProfileTest;
 
-/** Every profile uses the same Flyway schema and Hibernate validation. */
+/** Every profile uses the same Flyway schema and Hibernate validation. Each has its own database access. */
 class DatabaseMigrationConfigurationTests {
 
     private static final Path APPLICATION_YML = Path.of("src/main/resources/application.yml");
@@ -31,10 +31,14 @@ class DatabaseMigrationConfigurationTests {
 
     @Test
     void runtimeProfilesUseFlywayWithHibernateValidationOnly() throws IOException {
-        List<PropertySource<?>> appDocs = loadYamlDocuments(APPLICATION_YML);
-        List<PropertySource<?>> localDocs = loadYamlDocuments(APPLICATION_LOCAL_YML);
+        assertSchemaStrategy(APPLICATION_YML, loadYamlDocuments(APPLICATION_YML), true);
+        assertSchemaStrategy(APPLICATION_LOCAL_YML, loadYamlDocuments(APPLICATION_LOCAL_YML), false);
+    }
 
-        assertSchemaStrategy(APPLICATION_YML, appDocs, true);
+    /** Production also requires TLS, and the local profile with its default key listens on this machine only. */
+    @Test
+    void runtimeProfilesTakeTheirDatabaseAccessFromTheEnvironment() throws IOException {
+        List<PropertySource<?>> appDocs = loadYamlDocuments(APPLICATION_YML);
         PropertySource<?> baseApp = appDocs.getFirst();
         assertThat(baseApp.getProperty("spring.datasource.username")).isEqualTo("${DB_USERNAME:}");
         assertThat(baseApp.getProperty("spring.datasource.password")).isEqualTo("${DB_PASSWORD:}");
@@ -51,7 +55,7 @@ class DatabaseMigrationConfigurationTests {
                         "connectionTimeZone=${DB_CONNECTION_TIME_ZONE:%2B08:00}",
                         "forceConnectionTimeZoneToSession=true");
 
-        PropertySource<?> localDoc = localDocs.getFirst();
+        PropertySource<?> localDoc = loadYamlDocuments(APPLICATION_LOCAL_YML).getFirst();
         assertThat(localDoc.getProperty("spring.config.activate.on-profile")).isEqualTo("local");
         assertThat(localDoc.getProperty("spring.datasource.username")).isEqualTo("${DB_USERNAME:aichinese_app}");
         assertThat(localDoc.getProperty("spring.datasource.password"))
@@ -59,7 +63,6 @@ class DatabaseMigrationConfigurationTests {
         assertThat(localDoc.getProperty("server.address")).isEqualTo("127.0.0.1");
         assertThat(localDoc.getProperty("app.security.jwt.secret"))
                 .isEqualTo("${JWT_SECRET:LocalDevelopmentOnlyJwtSecret1234567890AB}");
-        assertSchemaStrategy(APPLICATION_LOCAL_YML, localDocs, false);
     }
 
     /** The demo and test profiles rebuild isolated databases using the shared schema. */

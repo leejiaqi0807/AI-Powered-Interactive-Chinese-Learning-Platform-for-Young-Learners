@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import type { LearnPath, LessonPlay, LessonResult } from '../src/types/learn'
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
 import { drawClassStroke } from './studentSupport'
 import { expect, registerStudent, resultOf, signIn, signOut, test } from './support'
@@ -67,9 +67,8 @@ test('a new learner plays every published stop and retries each failed checkpoin
     FROM learn_units u JOIN learn_lessons l ON l.unit_id=u.id JOIN learn_questions q ON q.lesson_id=l.id
     WHERE u.publish_status='PUBLISHED' GROUP BY u.id,l.id ORDER BY u.position,l.position`)
   expect(stops.length).toBeGreaterThan(0)
-  const email = await registerStudent(page, 'Curriculum Learner', 'curriculum')
+  const { email } = await registerStudent(page, 'Curriculum Learner', 'curriculum')
   if (!/^e2e\.curriculum\.\d+@example\.test$/.test(email)) throw new Error('Unexpected fixture address')
-  await expect(page).toHaveURL('/student/setup')
   await page.getByRole('button', { name: 'Set up later' }).click()
   await page.getByTestId('confirm-dialog-confirm').click()
   await expect(page.getByTestId('home-next')).toBeVisible()
@@ -164,10 +163,7 @@ test('the entire Everyday Conversations class leads from enrolment through all a
     JOIN lessons l ON l.id=q.lesson_id JOIN learning_modules m ON m.id=l.module_id
     WHERE m.course_package_id=3 AND l.content_status='PUBLISHED' AND o.correct_option ORDER BY q.id,a.sort_order`)
   const course = '/student/classes/3'
-  const name = 'Course Learner'
-  const email = await registerStudent(page, name, 'course')
-  const learner = { name, email, password: NEW_STUDENT_PASSWORD }
-  await expect(page).toHaveURL('/student/setup')
+  const learner = await registerStudent(page, 'Course Learner', 'course')
   await page.goto(course)
   await expect(page.locator('h1')).toHaveText('Everyday Conversations')
   await page.getByTestId('join-class').click()

@@ -2,7 +2,7 @@ import { E2E_ACCOUNTS } from './accounts'
 import { signInAmira } from './studentSupport'
 import { CONNECTION_RESET, expect, requiredAttribute, signIn, test } from './support'
 
-test('visitors and learners can leave denied routes, an unavailable AI feature and a failed lesson', async ({
+test('visitors and learners can leave denied and missing pages, an unavailable AI feature and a failed lesson', async ({
   page,
   expectedConsoleErrors,
 }) => {
@@ -16,9 +16,11 @@ test('visitors and learners can leave denied routes, an unavailable AI feature a
   await page.locator('.auth-panel-top a[href="/auth"]').click()
   await expect(page.getByTestId('login-submit')).toBeVisible()
   await signInAmira(page)
-  await page.goto('/admin/dashboard')
-  await page.getByTestId('system-home').click()
-  await expect(page).toHaveURL('/student/home')
+  for (const path of ['/admin/dashboard', '/student/classes/0']) {
+    await page.goto(path)
+    await page.getByTestId('system-home').click()
+    await expect(page).toHaveURL('/student/home')
+  }
   await page.goto('/student/ai/ask')
   await page.getByTestId('ai-blocked').getByRole('link').click()
   await expect(page).toHaveURL('/student/practice/flashcards')

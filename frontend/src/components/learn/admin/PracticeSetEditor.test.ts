@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { adminLearningApi } from '@/api/learn'
 import { i18n } from '@/plugins/i18n'
 import { buttonNamed, deferred } from '@/test/helpers'
+import { itemAt } from '@/test/itemAt'
 import { adminPracticeItem, tracingSet } from '@/test/learnFixtures'
-import type { AdminPracticeSetDetail } from '@/types/learn'
-
+import type { AdminPracticeSetDetail, PracticeType } from '@/types/learn'
 import { localizeServerMessage } from '@/utils/serverMessages'
 
 import PracticeSetEditor from './PracticeSetEditor.vue'
@@ -14,17 +14,23 @@ import PracticeSetEditor from './PracticeSetEditor.vue'
 const saveSet = vi.fn<typeof adminLearningApi.savePracticeSet>()
 const MISMATCH = 'Give the strokes of each character, adding up to the total.'
 
+/** A stored set of a type that has no strokes. */
+function storedSet(type: Exclude<PracticeType, 'TRACING'>, items: AdminPracticeSetDetail['items']) {
+  return tracingSet({ type, items, strokeCount: null, characterStrokes: null })
+}
+
 function mountEditor(existing: AdminPracticeSetDetail | null = null) {
   return mount(PracticeSetEditor, { props: { existing, saveSet }, global: { stubs: { teleport: true } } })
 }
 
-/** A new tracing set: its title, the characters to write and their strokes in all. */
-async function newTracingSet(characters: string, strokes: string) {
+/** A new tracing set: its title, the characters to write, their strokes in all and, if given, those of each. */
+async function newTracingSet(characters: string, strokes: string, ofEach: readonly string[] = []) {
   const wrapper = mountEditor()
   await wrapper.get('[data-testid="editor-type"]').setValue('TRACING')
   await wrapper.get('[data-testid="editor-title"]').setValue('Write it')
   await wrapper.get('input[id$="-chars"]').setValue(characters)
   await wrapper.get('input[id$="-strokes"]').setValue(strokes)
+  for (const [index, count] of ofEach.entries()) await itemAt(strokeFields(wrapper), index).setValue(count)
   return wrapper
 }
 
@@ -32,12 +38,13 @@ function strokeFields(wrapper: Pick<ReturnType<typeof mountEditor>, 'findAll'>) 
   return wrapper.findAll<HTMLInputElement>('[data-testid="editor-character-strokes"]')
 }
 
+/** What the last save sent. */
 function payload() {
-  return saveSet.mock.calls[0]![2]
+  return saveSet.mock.lastCall![2]
 }
 
 beforeEach(() => {
-  saveSet.mockReset().mockResolvedValue(tracingSet())
+  saveSet.mockResolvedValue(tracingSet())
 })
 
 describe('PracticeSetEditor', () => {
@@ -59,14 +66,12 @@ describe('PracticeSetEditor', () => {
   })
 
   it('asks for the strokes of each character of a word, which must add up to the total once left', async () => {
-    const wrapper = await newTracingSet('你好', '13')
+    const wrapper = await newTracingSet('你好', '13', ['7', '5'])
 
     expect(strokeFields(wrapper).map((field) => field.attributes('aria-label'))).toEqual([
       'Strokes of 你',
       'Strokes of 好',
     ])
-    await strokeFields(wrapper)[0]!.setValue('7')
-    await strokeFields(wrapper)[1]!.setValue('5')
     // Nothing is said while the numbers are being typed.
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
 
@@ -96,9 +101,7 @@ describe('PracticeSetEditor', () => {
   })
 
   it('checks the strokes of each character against a changed total, and when a save is tried', async () => {
-    const wrapper = await newTracingSet('你好', '13')
-    await strokeFields(wrapper)[0]!.setValue('7')
-    await strokeFields(wrapper)[1]!.setValue('6')
+    const wrapper = await newTracingSet('你好', '13', ['7', '6'])
 
     await wrapper.get('input[id$="-strokes"]').setValue('12')
     await wrapper.get('input[id$="-strokes"]').trigger('blur')
@@ -112,31 +115,31 @@ describe('PracticeSetEditor', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe(MISMATCH)
   })
 
-  it('says, as the server does, that a character has 1 to 60 strokes and shows single-character total errors on the strokes field', async () => {
-    const wrapper = await newTracingSet('你好', '13')
-    await strokeFields(wrapper)[0]!.setValue('0')
-    await strokeFields(wrapper)[1]!.setValue('13')
+  it('says, as the server does, that each character of a word has 1 to 60 strokes', async () => {
+    const wrapper = await newTracingSet('你好', '13', ['0', '13'])
     await strokeFields(wrapper)[0]!.trigger('blur')
-
     expect(wrapper.get('[role="alert"]').text()).toBe('Each character needs 1 to 60 strokes.')
 
-    const single = await newTracingSet('好', '61')
-    expect(single.get('input[id$="-strokes"]').attributes('max')).toBe('60')
-    await single.get('input[id$="-strokes"]').trigger('blur')
-    const strokesInput = single.get('input[id$="-strokes"]')
-    const alert = single.get('[role="alert"]')
+    const tooFewInAll = await newTracingSet('你好', '1')
+    expect(tooFewInAll.get('input[id$="-strokes"]').attributes('min')).toBe('2')
+    expect(tooFewInAll.get('input[id$="-strokes"]').attributes('max')).toBe('120')
+    await tooFewInAll.get('input[id$="-strokes"]').trigger('blur')
+    expect(tooFewInAll.get('[role="alert"]').text()).toBe('Each character needs 1 to 60 strokes.')
+  })
+
+  it('shows on the strokes field that a single character cannot have so many', async () => {
+    const wrapper = await newTracingSet('好', '61')
+    expect(wrapper.get('input[id$="-strokes"]').attributes('max')).toBe('60')
+    await wrapper.get('input[id$="-strokes"]').trigger('blur')
+
+    const strokes = wrapper.get('input[id$="-strokes"]')
+    const alert = wrapper.get('[role="alert"]')
     const alertId = alert.attributes('id')
     expect(alertId).toBeTruthy()
     expect(alert.text()).toBe('Strokes must be between 1 and 60.')
-    expect(strokesInput.attributes('aria-invalid')).toBe('true')
-    expect(strokesInput.attributes('aria-describedby')).toBe(alertId)
-    expect(single.get('[data-testid="editor-save"]').attributes('disabled')).toBeDefined()
-
-    const tooFewForWord = await newTracingSet('你好', '1')
-    expect(tooFewForWord.get('input[id$="-strokes"]').attributes('min')).toBe('2')
-    expect(tooFewForWord.get('input[id$="-strokes"]').attributes('max')).toBe('120')
-    await tooFewForWord.get('input[id$="-strokes"]').trigger('blur')
-    expect(tooFewForWord.get('[role="alert"]').text()).toBe('Each character needs 1 to 60 strokes.')
+    expect(strokes.attributes('aria-invalid')).toBe('true')
+    expect(strokes.attributes('aria-describedby')).toBe(alertId)
+    expect(wrapper.get('[data-testid="editor-save"]').attributes('disabled')).toBeDefined()
   })
 
   it('updates the stroke bounds and retains counts only for characters still in place', async () => {
@@ -190,7 +193,6 @@ describe('PracticeSetEditor', () => {
     await flushPromises()
     expect(payload()).toEqual(expect.objectContaining({ strokeCount: 13, characterStrokes: [] }))
 
-    saveSet.mockClear()
     const single = await newTracingSet('好', '6')
     expect(strokeFields(single)).toHaveLength(0)
     await single.get('form').trigger('submit')
@@ -221,7 +223,6 @@ describe('PracticeSetEditor', () => {
     await flushPromises()
     expect(payload().stage).toBe('GUIDED')
 
-    saveSet.mockClear()
     await faint.setValue(true)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -246,7 +247,6 @@ describe('PracticeSetEditor', () => {
       await flushPromises()
       expect(payload().stage).toBe(stage)
 
-      saveSet.mockClear()
       await faint.setValue(stage !== 'INDEPENDENT')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -281,14 +281,8 @@ describe('PracticeSetEditor', () => {
     expect(wrapper.text()).not.toContain('XP')
   })
 
-  it('describes the reward for finishing the first flashcard review', async () => {
-    const wrapper = mountEditor({
-      ...tracingSet(),
-      type: 'FLASHCARDS',
-      items: [adminPracticeItem({ hanzi: '你好', meaning: 'hello' })],
-      strokeCount: null,
-      characterStrokes: null,
-    })
+  it('says what a first review of the cards earns, as long as their level and number are the stored ones', async () => {
+    const wrapper = mountEditor(storedSet('FLASHCARDS', [adminPracticeItem({ hanzi: '你好', meaning: 'hello' })]))
 
     expect(wrapper.text()).toContain('+10 XP when a learner first finishes reviewing the cards.')
     // The server works the XP out again from the level and the number of cards.
@@ -359,15 +353,10 @@ describe('PracticeSetEditor', () => {
       'Write the pinyin in letters, for example xièxie.',
     ],
   ] as const)('shows which %s item the server would refuse', async (type, rows, message) => {
-    const wrapper = mountEditor({
-      ...tracingSet(),
-      type,
-      items: rows.map(([hanzi, pinyin, meaning, distractors]) =>
-        adminPracticeItem({ hanzi, pinyin, meaning, distractors }),
-      ),
-      strokeCount: null,
-      characterStrokes: null,
-    })
+    const items = rows.map(([hanzi, pinyin, meaning, distractors]) =>
+      adminPracticeItem({ hanzi, pinyin, meaning, distractors }),
+    )
+    const wrapper = mountEditor(storedSet(type, items))
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(saveSet).not.toHaveBeenCalled()
@@ -380,14 +369,10 @@ describe('PracticeSetEditor', () => {
 
   it('accepts a textbook pinyin vowel with a combining tone and preserves its spelling', async () => {
     const pinyin = 'ɑ\u0304'
-    const wrapper = mountEditor({
-      ...tracingSet(),
-      type: 'TYPING',
-      items: [adminPracticeItem({ hanzi: '啊', pinyin, meaning: 'ah', distractors: '阿 呵' })],
-      strokeCount: null,
-      characterStrokes: null,
-    })
+    const item = adminPracticeItem({ hanzi: '啊', pinyin: 'a', meaning: 'ah', distractors: '阿 呵' })
+    const wrapper = mountEditor(storedSet('TYPING', [item]))
 
+    await wrapper.get('input[aria-label="Pinyin, item 1"]').setValue(pinyin)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(saveSet).toHaveBeenCalledOnce()
@@ -422,7 +407,7 @@ describe('PracticeSetEditor', () => {
       correctIndex: 2,
       options: ['一', '二', '三'].map((text) => ({ text, pinyin: null })),
     })
-    const wrapper = mountEditor({ ...tracingSet(), type: 'LISTENING', items: [item] })
+    const wrapper = mountEditor(storedSet('LISTENING', [item]))
     await wrapper.get('[aria-label="Remove answer 1"]').trigger('click')
     await wrapper.get('[aria-label="Answer 2"]').setValue('四')
     await wrapper.get('form').trigger('submit')
@@ -465,14 +450,11 @@ describe('PracticeSetEditor', () => {
     expect(saveSet).toHaveBeenCalledOnce()
   })
 
-  it('requires an explicit replacement for a deleted correct answer and prevents duplicate saves', async () => {
-    const pending = deferred<AdminPracticeSetDetail>()
-    saveSet.mockReturnValueOnce(pending.promise)
+  it('requires an explicit replacement for a deleted correct answer', async () => {
     const wrapper = mountEditor()
     await wrapper.get('[data-testid="editor-type"]').setValue('LISTENING')
     await wrapper.get('[data-testid="editor-title"]').setValue('Listening')
-    const add = buttonNamed(wrapper, 'Add answer')
-    await add.trigger('click')
+    await buttonNamed(wrapper, 'Add answer').trigger('click')
     await wrapper.get('[aria-label="Remove answer 1"]').trigger('click')
     await wrapper.get('form').trigger('submit')
     expect(saveSet).not.toHaveBeenCalled()
@@ -489,22 +471,24 @@ describe('PracticeSetEditor', () => {
         items: [expect.objectContaining({ correctIndex: 1 })],
       }),
     )
-    expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+  })
+
+  it('sends a set once and stays locked until the server has answered', async () => {
+    saveSet.mockReturnValueOnce(deferred<AdminPracticeSetDetail>().promise)
+    const wrapper = mountEditor(storedSet('FLASHCARDS', [adminPracticeItem({ hanzi: '茶', meaning: 'tea' })]))
     await wrapper.get('form').trigger('submit')
-    expect(saveSet).toHaveBeenCalledTimes(1)
-    // It closes once the server has answered: a refused save still needs the draft.
-    expect(wrapper.get<HTMLButtonElement>('.overlay-footer .btn-secondary').element.disabled).toBe(true)
-    wrapper.unmount()
-    pending.resolve(tracingSet())
-    await flushPromises()
-    expect(wrapper.emitted('saved')).toBeUndefined()
+    await wrapper.get('form').trigger('submit')
+    expect(saveSet).toHaveBeenCalledOnce()
+    expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+    // A refused save still needs the draft.
+    expect(buttonNamed(wrapper, 'Cancel').element.disabled).toBe(true)
   })
 
   // A stubbed Teleport can drop focus on re-render even when the focused control survives.
   async function listeningPanelWithTwoQuestions() {
-    mount(PracticeSetEditor, { props: { existing: null, saveSet }, attachTo: document.body })
+    mount(PracticeSetEditor, { props: { existing: null, saveSet } })
     await flushPromises()
-    const panel = new DOMWrapper(document.querySelector<HTMLElement>('.overlay-panel')!)
+    const panel = new DOMWrapper(document.body)
     await panel.get('[data-testid="editor-type"]').setValue('LISTENING')
     await buttonNamed(panel, 'Add question').trigger('click')
     return panel
@@ -532,13 +516,13 @@ describe('PracticeSetEditor', () => {
     removeSecond.element.focus()
     await removeSecond.trigger('click')
     await flushPromises()
-    expect((document.activeElement as HTMLElement | null)?.getAttribute('aria-label')).toBe('Remove item 2')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Remove item 2')
 
     // Removing down to 1 question disables question remove buttons and focuses the surviving question's first input.
     const removeLast = wrapper.get<HTMLButtonElement>('[aria-label="Remove item 2"]')
     removeLast.element.focus()
     await removeLast.trigger('click')
     await flushPromises()
-    expect((document.activeElement as HTMLElement | null)?.getAttribute('aria-label')).toBe('Question 1')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Question 1')
   })
 })

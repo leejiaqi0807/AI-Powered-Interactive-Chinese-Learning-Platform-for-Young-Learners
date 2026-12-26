@@ -55,11 +55,12 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
     @Autowired
     private DailyStreakRepository streakRepository;
 
+    /** One learner in two tabs: the second answer waits for the first and counts on the row it wrote. */
     @Test
     void twoFirstWrongAnswersForTheSameLearnerAndQuestionCountTwiceOnOneMistake() throws Exception {
         Learner student = registerLearner("first-rows");
         LearnLesson lesson = learnLesson(FIRST_LESSON);
-        QuestionAnswerRequest wrong = new QuestionAnswerRequest(firstQuestion(lesson).getId(), "wrong");
+        QuestionAnswerRequest wrong = new QuestionAnswerRequest(firstQuestion(lesson).getId(), "wrong", null, false);
         boolean secondCorrect = withRowLock(jdbc, "student_profiles",
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
                         assertThat(learnPathService.check(student.principal(), lesson.getId(), wrong, null).correct()).isFalse()),
@@ -91,7 +92,7 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
         Learner first = registerLearner("first-rows");
         Learner second = registerLearner("first-rows");
         LearnLesson lesson = learnLesson(FIRST_LESSON);
-        QuestionAnswerRequest wrong = new QuestionAnswerRequest(firstQuestion(lesson).getId(), "wrong");
+        QuestionAnswerRequest wrong = new QuestionAnswerRequest(firstQuestion(lesson).getId(), "wrong", null, false);
 
         withPausedOperation(
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
@@ -153,13 +154,13 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
             throws Exception {
         Learner learner = registerLearner("first-rows");
         xpService.changeDailyGoal(learner.principal(), 10);
-        learnPathService.check(learner.principal(), lesson.getId(), new QuestionAnswerRequest(question.getId(), "wrong"), null);
+        learnPathService.check(learner.principal(), lesson.getId(), new QuestionAnswerRequest(question.getId(), "wrong", null, false), null);
         return learner;
     }
 
     private MistakeReviewCompleteRequest rightAnswerToTheMistake(Learner learner, LearnQuestion question) {
         Long mistakeId = mistakeService.list(learner.principal(), null, 0, 1).page().items().getFirst().id();
-        return new MistakeReviewCompleteRequest(List.of(new QuestionAnswerRequest(mistakeId, question.getAnswer())));
+        return new MistakeReviewCompleteRequest(List.of(new QuestionAnswerRequest(mistakeId, question.getAnswer(), null, false)));
     }
 
     private LearnQuestion firstQuestion(LearnLesson lesson) {

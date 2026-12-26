@@ -41,8 +41,8 @@ import { RouterLink } from 'vue-router'
 
 import { xpApi } from '@/api/learn'
 import DataNotice from '@/components/common/DataNotice.vue'
+import { onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { useResource } from '@/composables/useResource'
 import { progressMessages } from '@/plugins/progressMessages'
 

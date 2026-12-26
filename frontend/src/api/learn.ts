@@ -104,7 +104,6 @@ export const practiceApi = {
       params: { operationId, expectedRevision },
     })
   },
-
   /** Flashcards send one rating per card. Tracing sends the number of strokes drawn. */
   complete(
     type: PracticeType,
@@ -148,10 +147,10 @@ export const hintApi = {
 
 /** Revision uses the existing API paths and item IDs so saved lists remain accessible. */
 export const revisionApi = {
-  list(source: RevisionSource | null, size: number, page = 0) {
+  list(source: RevisionSource | null, size: number, page: number) {
     return apiGet<RevisionList>('/students/mistakes', { params: { source: source ?? 'all', size, page } })
   },
-  review(source: RevisionSource | null = null, revisionItemId?: number) {
+  review(source: RevisionSource | null, revisionItemId?: number) {
     return apiGet<RevisionSession>('/students/mistakes/review', {
       params: { source: source ?? 'all', mistakeId: revisionItemId },
     })
@@ -202,9 +201,8 @@ export const xpApi = {
 
 export const levelCheckApi = {
   /** Send all answers so far with the previous step's signed token. A null option means "I don't know yet". */
-  next(startLevel: MandarinLevel | null, answers: readonly LevelCheckAnswer[], runToken?: string | null) {
-    const body = runToken ? { startLevel, answers, runToken } : { startLevel, answers }
-    return apiPost<LevelCheckStep>('/students/level-check/next', body)
+  next(startLevel: MandarinLevel, answers: readonly LevelCheckAnswer[], runToken?: string | null) {
+    return apiPost<LevelCheckStep>('/students/level-check/next', { startLevel, answers, runToken })
   },
 }
 
@@ -222,8 +220,8 @@ interface LevelCheckQuestionQuery {
 
 interface PracticeLibraryQuery {
   q?: string
-  type?: PracticeType | null
-  status?: ContentStatus | null
+  type?: PracticeType
+  status?: ContentStatus
   page: number
   size: number
 }
@@ -299,15 +297,10 @@ export const adminLearningApi = {
       (saved) => saved.status === (published ? 'PUBLISHED' : 'DRAFT'),
     )
   },
-  practiceSets(query: PracticeLibraryQuery) {
-    const params = {
-      q: query.q || undefined,
-      type: query.type ? PRACTICE_ACTIVITIES[query.type].slug : undefined,
-      status: query.status ?? undefined,
-      page: query.page,
-      size: query.size,
-    }
-    return apiGet<PageResponse<AdminPracticeSetRow>>('/admin/practice-sets', { params })
+  practiceSets({ type, ...query }: PracticeLibraryQuery) {
+    return apiGet<PageResponse<AdminPracticeSetRow>>('/admin/practice-sets', {
+      params: { ...query, type: type && PRACTICE_ACTIVITIES[type].slug },
+    })
   },
   practiceSet(type: PracticeType, id: number) {
     return apiGet<AdminPracticeSetDetail>(adminSetPath(type, id))

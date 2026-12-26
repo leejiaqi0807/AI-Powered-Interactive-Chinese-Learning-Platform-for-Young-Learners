@@ -64,18 +64,15 @@ const { t } = useLocalMessages({ studentClasses: studentClassesMessages, classes
 const expanded = ref(false)
 const page = ref(0)
 const history = useResource(() => studentClassesApi.quizHistory(props.quiz.id, page.value), false)
-const { items, displayedPage, totalPages, totalItems, goToPage } = useServerPage(history, page, {
-  stepBackFromEmpty: true,
-})
+const { items, displayedPage, totalPages, totalItems, goToPage } = useServerPage(history, page)
 const label = computed(() =>
   t('studentClasses.lesson.history', { count: history.data.value?.totalItems ?? props.quiz.attemptCount }),
 )
 
 watch(
   () => props.quiz.attemptCount,
-  (count) => {
+  () => {
     history.replace(null)
-    if (count < 2) expanded.value = false
     if (expanded.value) goToPage(0)
   },
 )

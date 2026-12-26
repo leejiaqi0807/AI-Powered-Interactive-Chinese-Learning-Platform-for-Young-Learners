@@ -1,5 +1,5 @@
 import { nextTick, ref, watch } from 'vue'
-import { createMemoryHistory, createRouter, type RouteLocationRaw, type Router } from 'vue-router'
+import { createMemoryHistory, createRouter, type RouteLocationRaw, type Router, type RouteRecordRaw } from 'vue-router'
 import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -15,7 +15,7 @@ import {
 
 const Dummy = { template: '<div />' }
 
-async function createTestRouter(extraRoutes: Parameters<typeof createRouter>[0]['routes'] = []) {
+async function createTestRouter(extraRoutes: RouteRecordRaw[] = []) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -29,15 +29,17 @@ async function createTestRouter(extraRoutes: Parameters<typeof createRouter>[0][
   return router
 }
 
-async function mountOnPageA(
-  extraRoutes: Parameters<typeof createRouter>[0]['routes'] = [],
-  beforeMount?: (router: Router) => void,
-) {
+async function mountOnPageA(extraRoutes: RouteRecordRaw[] = [], beforeMount?: (router: Router) => void) {
   const router = await createTestRouter(extraRoutes)
   beforeMount?.(router)
 
   const { result: pageActive } = withSetup(() => usePageActive(), [router])
   return { router, pageActive }
+}
+
+/** Vite's own report of a page whose code did not load; the router gets the same exception. */
+function reportMissingCode(failure: Error): void {
+  window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: failure }))
 }
 
 describe('usePageActive', () => {
@@ -125,23 +127,24 @@ describe('usePageActive', () => {
     expect(pageActive.value).toBe(true)
   })
 
-  it('pauseDuringNavigation pauses immediately when mounted inactive and resumes when active again', async () => {
-    const source = ref(0)
-    const active = ref(false)
-    const fired = vi.fn()
-    withSetup(() => {
-      const watcher = watch(source, fired)
-      pauseDuringNavigation(watcher, active)
-    })
+  it('pauseDuringNavigation holds a watcher back while the page is being left and lets it run if the page stays', async () => {
+    const guard = deferred<boolean>()
+    const { router } = await mountOnPageA()
+    router.beforeEach((to) => (to.name === 'page-b' ? guard.promise : true))
+    const leaving = router.push('/b')
+    await flushPromises()
 
+    const source = ref(0)
+    const fired = vi.fn()
+    withSetup(() => pauseDuringNavigation(watch(source, fired)), [router])
     source.value = 1
     await nextTick()
     expect(fired).not.toHaveBeenCalled()
 
-    active.value = true
-    source.value = 2
+    guard.resolve(false)
+    await leaving
     await nextTick()
-    expect(fired).toHaveBeenCalledTimes(1)
+    expect(fired).toHaveBeenCalledExactlyOnceWith(1, 0, expect.any(Function))
   })
 
   it('does not repeat a blocked automatic redirect every time its own navigation ends', async () => {
@@ -189,7 +192,7 @@ describe('reopenFailedPages', () => {
         path: '/late',
         name: 'late',
         component: () => {
-          window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: failure }))
+          reportMissingCode(failure)
           return Promise.reject(failure)
         },
       },
@@ -230,7 +233,7 @@ describe('finishSessionEndNavigation', () => {
       const navigate = vi.spyOn(router, replace ? 'replace' : 'push').mockRejectedValue(failure)
       const address = { href: 'http://localhost/a', origin: 'http://localhost', assign: vi.fn(), replace: vi.fn() }
       vi.stubGlobal('location', address)
-      window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: failure }))
+      reportMissingCode(failure)
 
       await finishSessionEndNavigation(router, target, !replace)
 
@@ -253,7 +256,7 @@ describe('finishSessionEndNavigation', () => {
         throw failure
       })
     await expect(finishSessionEndNavigation(router, '/b', true)).rejects.toBe(failure)
-    window.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload: failure }))
+    reportMissingCode(failure)
     await finishSessionEndNavigation(router, '/b', true)
     expect(address.assign).not.toHaveBeenCalled()
     expect(address.replace).not.toHaveBeenCalled()

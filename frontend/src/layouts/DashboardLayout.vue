@@ -32,8 +32,8 @@ import { notificationsApi, shellApi, systemApi } from '@/api/services'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import DashboardSidebar from '@/components/layout/DashboardSidebar.vue'
 import DashboardTopbar from '@/components/layout/DashboardTopbar.vue'
+import { onDataChange, progressVersion, useDashboardResume } from '@/composables/dataChanges'
 import { navigationCountsKey, unreadNotificationsKey } from '@/composables/navigationCounts'
-import { onDataChange, progressVersion, useDashboardResume } from '@/composables/useProgressRefresh'
 import { usePlatformDay } from '@/composables/usePlatformDay'
 import { useResource } from '@/composables/useResource'
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole'
@@ -46,17 +46,17 @@ const { t } = useI18n()
 
 const role = useWorkspaceRole()
 const navigationOpen = ref(false)
-const compactWindow = window.matchMedia?.('(max-width: 63.9375rem)')
+const compactWindow = window.matchMedia('(max-width: 63.9375rem)')
 async function dockNavigation(): Promise<void> {
-  if (compactWindow?.matches || !navigationOpen.value) return
+  if (compactWindow.matches || !navigationOpen.value) return
   navigationOpen.value = false
   await nextTick()
   const target =
     document.querySelector<HTMLElement>('.sidebar-docked .is-active') ?? document.getElementById('main-content')
   target?.focus({ preventScroll: true })
 }
-onMounted(() => compactWindow?.addEventListener('change', dockNavigation))
-onBeforeUnmount(() => compactWindow?.removeEventListener('change', dockNavigation))
+onMounted(() => compactWindow.addEventListener('change', dockNavigation))
+onBeforeUnmount(() => compactWindow.removeEventListener('change', dockNavigation))
 onBeforeUnmount(
   router.afterEach((_to, _from, failure) => {
     if (!failure || isNavigationFailure(failure, NavigationFailureType.duplicated)) navigationOpen.value = false
@@ -76,7 +76,7 @@ const navCountsResource = useResource(shellApi.navCounts, false)
 const latestNavCounts = computed(() =>
   navCountsResource.error.value || navCountsResource.loading.value ? null : navCountsResource.data.value,
 )
-provide(navigationCountsKey, { latest: latestNavCounts })
+provide(navigationCountsKey, latestNavCounts)
 const unreadNotifications = useResource(notificationsApi.unreadCount, false)
 provide(unreadNotificationsKey, unreadNotifications)
 const onNotificationFeed = () => route.name === 'student-notifications' || route.name === 'admin-notifications'

@@ -4,23 +4,21 @@
       <h3 id="plan-result-level-title" class="page-eyebrow">{{ t('plan.result.yourLevel') }}</h3>
       <ol class="plan-ladder" :aria-label="t('plan.level.ladder')">
         <li
-          v-for="(rung, index) in LADDER"
-          :key="rung.code"
+          v-for="(level, index) in LADDER"
+          :key="level"
           class="plan-ladder-rung"
           :class="{
             'is-reached': index <= placedIndex,
-            'is-target': rung.level === plan.level.target && plan.level.target !== plan.level.placed,
+            'is-target': level === plan.level.target && level !== plan.level.placed,
           }"
           :style="{ '--rung': index }"
         >
           <span class="plan-ladder-tag-slot">
-            <span v-if="rung.level === plan.level.placed" class="tag is-strong">{{ t('plan.result.you') }}</span>
-            <span v-else-if="rung.level === plan.level.target" class="tag is-outline">{{
-              t('plan.result.target')
-            }}</span>
+            <span v-if="level === plan.level.placed" class="tag is-strong">{{ t('plan.result.you') }}</span>
+            <span v-else-if="level === plan.level.target" class="tag is-outline">{{ t('plan.result.target') }}</span>
           </span>
           <span class="plan-ladder-bar" aria-hidden="true" />
-          <span class="plan-ladder-hsk">{{ t(rung.code) }}</span>
+          <span class="plan-ladder-hsk">{{ t(LEVEL_CODE_KEYS[level]) }}</span>
         </li>
       </ol>
       <p class="plan-result-level">{{ t(LEVEL_KEYS[plan.level.placed]) }}</p>
@@ -105,7 +103,7 @@ import { daysBetween, formatList, formatWeekdayDate, formatWeekdayLongDate } fro
 
 import PlanDailyGoal from './PlanDailyGoal.vue'
 import { goalTitle, paceDaily, remainingLearnSteps, ruleOutcomes } from './planFormat'
-import { FOCUS_ICONS, LADDER, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
+import { FOCUS_ICONS, LADDER, LEVEL_CODE_KEYS, LEVEL_KEYS, REASON_ICONS, ladderRung } from './planLabels'
 import PlanReportLink from './PlanReportLink.vue'
 
 /**
@@ -203,11 +201,14 @@ const learnHeading = computed(() => {
     : t('plan.result.learnFor', { for: t(`plan.reason.${props.plan.goal.reason}_for`) })
 })
 
-/** What the daily time is for: Learn lessons, and the learner's class from its week, or optional classes after the milestone. */
+/**
+ * What the daily time is for: Learn lessons, and the learner's class from its week, or optional classes after the
+ * milestone.
+ */
 const dailyTimeFor = computed(() => {
   const { steps, milestone } = props.plan
   if (milestone && steps.some((step) => step.status === 'OPTIONAL')) return t('plan.result.weekAfterMilestone')
-  const joined = steps.find((step) => step.joined && step.status === 'IN_MY_CLASSES')
+  const joined = steps.find((step) => step.status === 'IN_MY_CLASSES')
   return joined ? t('plan.result.weekLearnClass', { week: joined.weekFrom }) : t('plan.result.weekLearn')
 })
 

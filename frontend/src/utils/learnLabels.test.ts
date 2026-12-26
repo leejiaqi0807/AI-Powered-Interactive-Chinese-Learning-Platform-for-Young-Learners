@@ -8,7 +8,7 @@ import { PRACTICE_TYPES } from '@/types/learn'
 
 import { isRecord } from './isRecord'
 import { BADGES } from './learnBadges'
-import { DIFFICULTY_KEYS, setStatusKey, SKILL_KEYS } from './learnLabels'
+import { DIFFICULTY_KEYS, SKILL_KEYS, STATUS_KEYS } from './learnLabels'
 
 /** True when a full `namespace.key` (or `namespace.group.key`) exists in every locale of the bundle. */
 function hasKey(bundle: Record<string, object>, namespace: string, fullKey: string): boolean {
@@ -27,7 +27,7 @@ describe('Learn labels and badges', () => {
     for (const key of [...Object.values(SKILL_KEYS), ...Object.values(DIFFICULTY_KEYS)]) {
       expect(hasKey(adminLearningPathMessages, 'adminLearning', key), key).toBe(true)
     }
-    for (const key of [setStatusKey('PUBLISHED'), setStatusKey('DRAFT'), setStatusKey('ARCHIVED')]) {
+    for (const key of Object.values(STATUS_KEYS)) {
       expect(hasKey(adminLearningSharedMessages, 'adminLearning', key), key).toBe(true)
     }
   })

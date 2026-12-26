@@ -35,9 +35,9 @@ public final class PlanResponses {
     }
 
     /**
-     * STARTS_TODAY: the plan's first day, nothing done yet; BEHIND: progress is under the time that has passed, and either
-     * one of the last days before today went without the daily goal or it is well under; CLASSES_LEFT: every Learn lesson
-     * is done and only lessons of joined classes remain, which have no pace to keep and no date to miss.
+     * STARTS_TODAY: the plan's first day, its daily goal not reached yet; BEHIND: progress is under the time that has
+     * passed, and either one of the last days before today went without the daily goal or it is well under; CLASSES_LEFT:
+     * every Learn lesson is done and only lessons of joined classes remain, which have no pace to keep and no date to miss.
      */
     public enum PlanStatus { STARTS_TODAY, ON_TRACK, BEHIND, CLASSES_LEFT, COMPLETE, NO_LESSONS }
 

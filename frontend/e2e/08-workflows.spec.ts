@@ -1,14 +1,16 @@
 import { readFile } from 'node:fs/promises'
 
 import type { ClassTopic } from '../src/types/api'
-import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
+import { skipUntil } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
   CONNECTION_RESET,
+  deliverTwice,
   expect,
   expectNativeSubmitBlocked,
-  loseNextReply,
+  failedWith,
   numberIn,
   registerStudent,
   resultOf,
@@ -22,10 +24,7 @@ test('a published flashcard set reaches Revision through its notification and su
   expectedConsoleErrors,
 }) => {
   const title = 'One word, two meanings'
-  const name = 'Revision Learner'
-  const email = await registerStudent(page, name, 'senses')
-  const learner = { name, email, password: NEW_STUDENT_PASSWORD }
-  await expect(page).toHaveURL(/\/student\/setup/)
+  const learner = await registerStudent(page, 'Revision Learner', 'senses')
   // Only learners with recent XP receive announcements. Finish the first set without creating review items.
   await page.goto('/student/practice/flashcards')
   const count = await numberIn(page.getByTestId('practice-counter').innerText(), /of (\d+)/)
@@ -47,7 +46,7 @@ test('a published flashcard set reaches Revision through its notification and su
   }
   await card(0, '花', 'huā', 'flower')
   await card(1, '花', 'huā', 'to spend')
-  expectedConsoleErrors.push(/^Failed to load resource: the server responded with a status of 400\b/)
+  expectedConsoleErrors.push(failedWith(400))
   await page.getByTestId('editor-save').click()
   await expect(page.getByTestId('set-editor')).toContainText('Add a different word and meaning')
   await card(2, '水', 'shuǐ', 'water')
@@ -131,10 +130,7 @@ test('a password change and an admin suspension retire previous sessions and pre
   page,
   request,
 }) => {
-  const name = 'Returning Learner'
-  const email = await registerStudent(page, name, 'return')
-  await expect(page).toHaveURL(/\/student\/setup/)
-  const original = { name, email, password: NEW_STUDENT_PASSWORD }
+  const original = await registerStudent(page, 'Returning Learner', 'return')
   const account = { ...original, password: 'New-Password-2026!' }
   const previous = await apiAuthHeaders(request, original)
   await page.goto('/student/account')
@@ -146,13 +142,13 @@ test('a password change and an admin suspension retire previous sessions and pre
   const me = API_BASE_URL + '/auth/me'
   expect((await request.get(me, { headers: previous })).status()).toBe(401)
   await page.reload()
-  await expect(page.locator('#account-email')).toHaveValue(email)
+  await expect(page.locator('#account-email')).toHaveValue(account.email)
   const other = await apiAuthHeaders(request, account)
   expect((await request.get(me, { headers: other })).status()).toBe(200)
   await signOut(page, account)
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/users')
-  await page.getByTestId('admin-users-search').fill(email)
-  await page.getByRole('button', { name: 'Open ' + name }).click()
+  await page.getByTestId('admin-users-search').fill(account.email)
+  await page.getByRole('button', { name: 'Open ' + account.name }).click()
   await page.getByTestId('admin-users-deactivate').click()
   await page.getByTestId('admin-users-status-dialog-confirm').click()
   await expect(page.locator('#admin-users-reason-error')).toBeVisible()
@@ -167,11 +163,11 @@ test('a password change and an admin suspension retire previous sessions and pre
   await expect(page.getByTestId('admin-users-deactivate')).toBeVisible()
   expect((await request.get(me, { headers: other })).status()).toBe(401)
   await page.getByTestId('admin-users-audit-all').click()
-  await expect(page.getByTestId('admin-audit-user-chip')).toContainText(name)
+  await expect(page.getByTestId('admin-audit-user-chip')).toContainText(account.name)
   await expect(page.getByTestId('admin-audit-row').first()).toBeVisible()
   await signOut(page, E2E_ACCOUNTS.admin)
   await signIn(page, account, '/student/account')
-  await expect(page.locator('#account-name')).toHaveValue(name)
+  await expect(page.locator('#account-name')).toHaveValue(account.name)
 })
 
 test('invalid and repeated Revision selections cannot start an unrelated batch', async ({ request, page }) => {
@@ -192,28 +188,16 @@ test('reassessment survives a lost receipt after cancelling leave and reopens fr
   expectedConsoleErrors,
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
-  const path = '**/api/v1/students/plan/level-check'
   const unknown = page.getByTestId('retake-check-plan')
-  let body: unknown
-  let receipt: unknown
-  await loseNextReply(page, path, (saved, request) => {
-    body = request.postDataJSON()
-    receipt = saved
-  })
+  const deliveries = await deliverTwice(page, '**/api/v1/students/plan/level-check')
   await signIn(page, E2E_ACCOUNTS.student, '/student/progress/plan')
   await page.locator('a[href="/student/progress/plan/level-check"]').click()
   await page.getByTestId('skip').click()
   await page.getByTestId('focus-close').click()
   await page.getByTestId('confirm-dialog-cancel').click()
-  const done = page.getByTestId('level-check-done')
+  await page.getByTestId('continue').click()
   const confirm = page.getByTestId('apply-placement')
-  for (let step = 0; step < 20; step++) {
-    await page.getByTestId('continue').click()
-    const skip = page.getByTestId('skip')
-    await expect(skip.or(done).or(confirm).or(unknown)).toBeVisible()
-    if (!(await skip.isVisible())) break
-    await skip.click()
-  }
+  await skipUntil(page, confirm.or(unknown))
   if (await confirm.isVisible()) await confirm.click()
   await expect(unknown).toBeVisible()
   const opened = page.context().waitForEvent('page')
@@ -221,27 +205,24 @@ test('reassessment survives a lost receipt after cancelling leave and reopens fr
   const plan = await opened
   await expect(plan.getByTestId('plan-stats')).toBeVisible()
   await plan.close()
-  const replay = page.waitForResponse(path)
   await page.getByRole('button', { name: 'Try again', exact: true }).click()
-  const response = await replay
-  expect(response.request().postDataJSON()).toEqual(body)
-  expect(await resultOf(response)).toEqual(receipt)
-  await expect(done).toBeVisible()
+  await expect(page.getByTestId('level-check-done')).toBeVisible()
+  expect(deliveries).toHaveLength(2)
+  expect(deliveries[1]).toEqual(deliveries[0])
   await page.getByTestId('back-to-plan').click()
   await expect(page.getByTestId('plan-stats')).toBeVisible()
   await page.reload()
   await expect(page.getByTestId('plan-tasks')).toBeVisible()
-  await page.goto('/student/classes/0')
-  await expect(page.getByTestId('system-home')).toBeVisible()
-  await page.getByTestId('system-home').click()
-  await expect(page).toHaveURL(/\/student\/home/)
 })
 
-test('public topics are identifiable and admin exports contain the selected records', async ({ page, request }) => {
+test('every public topic has a name and an id of its own', async ({ request }) => {
   const topics = await resultOf<ClassTopic[]>(request.get(API_BASE_URL + '/public/categories'))
   expect(topics.length).toBeGreaterThan(0)
   expect(new Set(topics.map((row) => row.id)).size).toBe(topics.length)
   expect(topics.every((row) => row.id > 0 && row.name.trim())).toBe(true)
+})
+
+test('admin exports contain the selected records', async ({ page }) => {
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/analytics?days=30')
   async function csv() {
     const pending = page.waitForEvent('download')

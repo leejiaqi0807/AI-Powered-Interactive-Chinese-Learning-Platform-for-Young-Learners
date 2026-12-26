@@ -27,7 +27,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ClassAccessService {
 
-    static final String CLASS_ARCHIVED_READ_ONLY =
+    private static final String CLASS_ARCHIVED_READ_ONLY =
             "This class is archived. You can still open its lessons and your results.";
     private static final String LESSON_UNAVAILABLE = "This lesson is no longer available. Your progress is kept.";
 

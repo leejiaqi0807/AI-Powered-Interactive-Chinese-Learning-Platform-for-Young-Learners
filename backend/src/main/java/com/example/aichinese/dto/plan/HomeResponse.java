@@ -43,9 +43,10 @@ public record HomeResponse(
 
     /**
      * The big "Next in your plan" tile: the lesson, where it is in its unit, a key phrase from it ({@code character}
-     * is its first hanzi for the 田字格 tile) and the unit's stops for the mini path. {@code inPlan}: its unit is one of
-     * the plan's Learn units (false without a plan, and once the path goes on past the plan's units). {@code level} is
-     * the path level of its unit.
+     * is its first hanzi for the 田字格 tile) and the unit's stops for the mini path. {@code inPlan}: one of the plan's
+     * Learn units is still to do, so the path leads through the plan, also when the lesson's own unit was published after
+     * the plan was built (false without a plan, and once the path goes on past the plan's units). {@code level} is the
+     * path level of its unit.
      *
      * <p>A level checkpoint is the gate of its level, so it is shown with the level: {@code level} is the level it
      * closes and {@code stops} are that level's units ({@code position} = unit number, all done); the unit fields name

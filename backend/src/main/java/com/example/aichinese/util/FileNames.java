@@ -15,44 +15,20 @@ public final class FileNames {
      * whitespace. The result may be empty.
      */
     public static String sanitize(String value) {
-        if (value == null || value.isEmpty()) {
+        if (value == null) {
             return "";
         }
         StringBuilder sanitized = new StringBuilder(value.length());
-        boolean previousWasWhitespace = false;
-
-        for (int offset = 0; offset < value.length();) {
-            int codePoint = value.codePointAt(offset);
-            offset += Character.charCount(codePoint);
-
+        value.codePoints().forEach(codePoint -> {
             if (isUnsafeCodePoint(codePoint)) {
-                appendReplacement(sanitized);
-                previousWasWhitespace = false;
-                continue;
+                appendUnlessLast(sanitized, '_');
+            } else if (TextUtils.isSpace(codePoint)) {
+                appendUnlessLast(sanitized, ' ');
+            } else {
+                sanitized.appendCodePoint(codePoint);
             }
-
-            if (TextUtils.isSpace(codePoint)) {
-                if (!previousWasWhitespace && !sanitized.isEmpty()) {
-                    sanitized.append(' ');
-                    previousWasWhitespace = true;
-                }
-                continue;
-            }
-
-            sanitized.appendCodePoint(codePoint);
-            previousWasWhitespace = false;
-        }
-
-        // Drop leading dots/spaces and any trailing space left before the end of the name.
-        int start = 0;
-        while (start < sanitized.length() && (sanitized.charAt(start) == '.' || sanitized.charAt(start) == ' ')) {
-            start++;
-        }
-        int end = sanitized.length();
-        while (end > start && sanitized.charAt(end - 1) == ' ') {
-            end--;
-        }
-        return sanitized.substring(start, end);
+        });
+        return sanitized.toString().replaceFirst("^[. ]+", "").stripTrailing();
     }
 
     private static boolean isUnsafeCodePoint(int codePoint) {
@@ -64,9 +40,10 @@ public final class FileNames {
                 };
     }
 
-    private static void appendReplacement(StringBuilder sanitized) {
-        if (sanitized.isEmpty() || sanitized.charAt(sanitized.length() - 1) != '_') {
-            sanitized.append('_');
+    /** One replacement stands for a whole run. */
+    private static void appendUnlessLast(StringBuilder sanitized, char replacement) {
+        if (sanitized.isEmpty() || sanitized.charAt(sanitized.length() - 1) != replacement) {
+            sanitized.append(replacement);
         }
     }
 }

@@ -17,7 +17,7 @@ const navCounts = inject(navigationCountsKey, null)
 const tabs = computed<RouteTab[]>(() => [
   {
     label: t('adminAi.reports'),
-    count: navCounts?.latest.value?.aiReports ?? null,
+    count: navCounts?.value?.aiReports,
     attention: true,
     to: { name: 'admin-ai-reports' },
     icon: 'flag',

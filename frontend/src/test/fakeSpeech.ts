@@ -12,9 +12,6 @@ export class FakeRecognition {
   }
 
   lang = ''
-  interimResults = false
-  continuous = false
-  maxAlternatives = 0
   onresult: Handler<{ resultIndex: number; results: { isFinal: boolean; 0: { transcript: string } }[] }> = null
   onerror: Handler<{ error: string }> = null
   onend: (() => void) | null = null

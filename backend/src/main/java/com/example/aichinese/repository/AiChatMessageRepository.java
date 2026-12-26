@@ -30,9 +30,7 @@ public interface AiChatMessageRepository extends JpaRepository<AiChatMessage, Lo
     @Query("select " + QUESTION + ", a.messageText" + OWN_ANSWERS + " and a.id = :answerId")
     Optional<AiReportSnapshot> findReportTurn(@Param("studentId") Long studentId, @Param("answerId") Long answerId);
 
-    @Query(value = "select a.id, a.createdAt, " + QUESTION + ", a.messageText, " + REPORTED + OWN_ANSWERS
-            + " order by a.id desc",
-            countQuery = "select count(a)" + OWN_ANSWERS)
+    @Query("select a.id, a.createdAt, " + QUESTION + ", a.messageText, " + REPORTED + OWN_ANSWERS + " order by a.id desc")
     Page<AiChatTurn> findHistory(@Param("studentId") Long studentId, Pageable page);
 
     @Query("select max(a.id)" + OWN_ANSWERS)
@@ -41,5 +39,5 @@ public interface AiChatMessageRepository extends JpaRepository<AiChatMessage, Lo
     /** Removes only this learner's chat turns when clearing history or deleting the account. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from AiChatMessage m where m.session.id in (select s.id from AiChatSession s where s.user.id = :userId)")
-    int deleteBySessionUserId(@Param("userId") Long userId);
+    void deleteBySessionUserId(@Param("userId") Long userId);
 }

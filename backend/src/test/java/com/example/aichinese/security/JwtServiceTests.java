@@ -27,9 +27,9 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 /**
- * Unit coverage for {@code JwtService} - proves the 32-byte minimum length
- * guard and the {@code sessionVersion} claim that powers JWT
- * revocation on logout / password change.
+ * Unit coverage for {@code JwtService}: the 32-byte minimum length of the secret, and a token that only counts for the
+ * account, the session version (a password change ends every session) and the browser session (a sign-out ends one) it
+ * was issued for.
  */
 class JwtServiceTests {
 
@@ -91,6 +91,19 @@ class JwtServiceTests {
         User replacement = buildUser(VALIDATION_EMAIL);
         replacement.setId(42L);
         assertThat(principal(token, replacement)).isNull();
+    }
+
+    @Test
+    void aTokenWithoutTheAccountIdIsInvalid() {
+        Claims claims = Jwts.claims()
+                .subject(VALIDATION_EMAIL)
+                .add("sessionVersion", 0L)
+                .add("persistent", true)
+                .add("sid", "session-1")
+                .expiration(new Date(System.currentTimeMillis() + TOKEN_TTL_MS))
+                .build();
+        when(users.findSessionAccount(anyString(), anyString(), any())).thenReturn(Optional.of(buildUser(VALIDATION_EMAIL)));
+        assertThat(service.verifiedPrincipal(claims)).isNull();
     }
 
     @Test
@@ -197,6 +210,7 @@ class JwtServiceTests {
 
         Claims expiredClaims = Jwts.claims()
                 .subject(VALIDATION_EMAIL)
+                .add("uid", "1")
                 .add("sessionVersion", 0L)
                 .add("persistent", true)
                 .add("sid", "session-1")
@@ -242,6 +256,7 @@ class JwtServiceTests {
     private static String signedToken(Object sessionVersion, Date expiry, Object persistent, Object sessionId) {
         return Jwts.builder()
                 .subject(VALIDATION_EMAIL)
+                .claim("uid", "1")
                 .claim("sessionVersion", sessionVersion)
                 .claim("persistent", persistent)
                 .claim("sid", sessionId)

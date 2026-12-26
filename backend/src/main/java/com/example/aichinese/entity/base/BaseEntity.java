@@ -60,10 +60,13 @@ public abstract class BaseEntity {
         return LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
     }
 
-    /** Compare the stored server-local timestamp with the offset timestamp returned by the API. */
-    public boolean matchesUpdateTime(Instant expected) {
-        LocalDateTime actual = getUpdatedAt();
-        return actual != null && actual.atZone(ZoneId.systemDefault()).toInstant().equals(expected);
+    /**
+     * Whether nobody has saved the row since the caller read it. {@code expected} is the update time the API returned
+     * then, with an offset, while the row holds a server-local time. A caller that sends none asks for no check.
+     */
+    public boolean isUnchangedSince(Instant expected) {
+        return expected == null
+                || (updatedAt != null && updatedAt.atZone(ZoneId.systemDefault()).toInstant().equals(expected));
     }
 
     @Override

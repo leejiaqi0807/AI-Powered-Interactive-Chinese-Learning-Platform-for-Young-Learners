@@ -1,14 +1,15 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { adminClassesApi } from '@/api/adminClasses'
 import type { publicClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
 import type { adminLearningApi } from '@/api/learn'
-import ClassDetailsFields from '@/components/classes/ClassDetailsFields.vue'
+import ClassDetailsFields from '@/components/classes/admin/ClassDetailsFields.vue'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, buttonNamed, deferred } from '@/test/helpers'
-import { draftLesson } from '@/test/lessonEditorFixtures'
+import { itemAt } from '@/test/itemAt'
+import { adminClassPage, draftLesson } from '@/test/lessonEditorFixtures'
 import { mountAtRoute } from '@/test/routes'
 import type { AdminClassPage as ClassPage, AdminUnit } from '@/types/adminClasses'
 
@@ -32,30 +33,30 @@ vi.mock('@/api/learn', () => ({ adminLearningApi: { path: api.path } }))
 
 import AdminClassPage from './AdminClassPage.vue'
 
-const PUBLISHED_UNITS: AdminUnit[] = [
-  {
-    id: 70,
-    updatedAt: 'unit-version',
-    title: 'First Conversations',
-    lessons: [
-      { id: 11, title: 'Meeting Classmates', status: 'PUBLISHED', hasUnpublishedChanges: false },
-      { id: 12, title: 'Room Numbers', status: 'PUBLISHED', hasUnpublishedChanges: false },
-      { id: 13, title: 'University Life', status: 'PUBLISHED', hasUnpublishedChanges: false },
-    ],
-  },
-  {
-    id: 71,
-    updatedAt: 'unit-version',
-    title: 'Campus Life',
-    lessons: [
-      { id: 14, title: 'Ordering Food at the Canteen', status: 'PUBLISHED', hasUnpublishedChanges: false },
-      { id: 15, title: 'Finding Places', status: 'DRAFT', hasUnpublishedChanges: false },
-    ],
-  },
-]
+const FIRST_UNIT: AdminUnit = {
+  id: 70,
+  updatedAt: 'unit-version',
+  title: 'First Conversations',
+  lessons: [
+    { id: 11, title: 'Meeting Classmates', status: 'PUBLISHED', hasUnpublishedChanges: false },
+    { id: 12, title: 'Room Numbers', status: 'PUBLISHED', hasUnpublishedChanges: false },
+    { id: 13, title: 'University Life', status: 'PUBLISHED', hasUnpublishedChanges: false },
+  ],
+}
+const SECOND_UNIT: AdminUnit = {
+  id: 71,
+  updatedAt: 'unit-version',
+  title: 'Campus Life',
+  lessons: [
+    { id: 14, title: 'Ordering Food at the Canteen', status: 'PUBLISHED', hasUnpublishedChanges: false },
+    { id: 15, title: 'Finding Places', status: 'DRAFT', hasUnpublishedChanges: false },
+  ],
+}
+const UNITS = [FIRST_UNIT, SECOND_UNIT]
 
+/** A published class that learners have joined. */
 function classPage(id: number, overrides: Partial<ClassPage> = {}): ClassPage {
-  return {
+  return adminClassPage({
     id,
     title: id === 5 ? 'Mandarin for Campus Life' : `Class ${id}`,
     description: 'Campus scenarios for exchange students.',
@@ -64,26 +65,17 @@ function classPage(id: number, overrides: Partial<ClassPage> = {}): ClassPage {
     status: 'PUBLISHED',
     lessonCount: 5,
     learnersJoined: 12,
-    units: PUBLISHED_UNITS,
-    canPublish: false,
-    detailsRevision: 'class-revision',
-    updatedAt: 'class-version',
-    ...overrides,
-  }
-}
-
-function draft(overrides: Partial<ClassPage> = {}): ClassPage {
-  return classPage(5, {
-    title: 'Hawker Food Mandarin',
-    description: null,
-    category: { id: 1, name: 'Daily life' },
-    bestAfterUnit: null,
-    status: 'DRAFT',
-    lessonCount: 0,
-    units: [],
+    units: UNITS,
     ...overrides,
   })
 }
+
+function draft(overrides: Partial<ClassPage> = {}): ClassPage {
+  return adminClassPage({ category: { id: 1, name: 'Daily life' }, ...overrides })
+}
+
+/** A draft that has its shape: it can be published. */
+const READY_DRAFT = draft({ units: UNITS, lessonCount: 5, canPublish: true })
 
 function mountPage(path = '/admin/content/classes/5') {
   return mountAtRoute(AdminClassPage, path)
@@ -99,7 +91,6 @@ async function confirmClassPublication(wrapper: VueWrapper): Promise<void> {
 
 describe('AdminClassPage', () => {
   beforeEach(() => {
-    Object.values(api).forEach((fn) => fn.mockReset())
     api.classPage.mockImplementation(async (id: number) => classPage(id))
     api.topics.mockResolvedValue([
       { id: 1, name: 'Daily life' },
@@ -135,8 +126,8 @@ describe('AdminClassPage', () => {
   })
 
   it('publishes a draft class once it has its shape, after a checklist (A3.33 format)', async () => {
-    api.classPage.mockResolvedValue(draft({ units: PUBLISHED_UNITS, lessonCount: 5, canPublish: true }))
-    api.publish.mockResolvedValue(classPage(5, { title: 'Hawker Food Mandarin', status: 'PUBLISHED' }))
+    api.classPage.mockResolvedValue(READY_DRAFT)
+    api.publish.mockResolvedValue(classPage(5, { title: 'Hawker Food Mandarin' }))
     const { wrapper } = await mountPage()
 
     expect(wrapper.get('[data-testid="class-notice"]').text()).toBe('Learners can’t see this class yet.')
@@ -148,7 +139,12 @@ describe('AdminClassPage', () => {
       '4 published lessons',
       '1 draft lesson stays hidden until you publish it',
     ])
-    await dialog.get('[data-testid="publish-class-confirm"]').trigger('click')
+    await buttonNamed(dialog, 'Cancel').trigger('click')
+    expect(wrapper.find('[data-testid="publish-class-dialog"]').exists()).toBe(false)
+    expect(api.publish).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="publish-class"]').trigger('click')
+    await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
     await flushPromises()
 
     expect(api.publish).toHaveBeenCalledWith(5, 'class-version')
@@ -168,8 +164,7 @@ describe('AdminClassPage', () => {
   ] as const)(
     'keeps %s confirmation tied to the reviewed class after an unconfirmed edit (changed = %s)',
     async (action, changed) => {
-      const before =
-        action === 'archive' ? classPage(5) : draft({ units: PUBLISHED_UNITS, lessonCount: 5, canPublish: true })
+      const before = action === 'archive' ? classPage(5) : READY_DRAFT
       const latest = deferred<ClassPage>()
       api.classPage.mockResolvedValueOnce(before).mockReturnValueOnce(latest.promise)
       api.addLesson.mockRejectedValueOnce({ request: {} })
@@ -200,7 +195,7 @@ describe('AdminClassPage', () => {
   )
 
   it('keeps the publish dialog open with the reason when publishing is refused', async () => {
-    api.classPage.mockResolvedValue(draft({ units: PUBLISHED_UNITS, canPublish: true }))
+    api.classPage.mockResolvedValue(READY_DRAFT)
     api.publish.mockRejectedValue(
       apiStatusError(
         400,
@@ -218,15 +213,14 @@ describe('AdminClassPage', () => {
   })
 
   it('shows the latest version after another tab has changed the class, and the next try is about that one', async () => {
-    const before = draft({ units: PUBLISHED_UNITS, lessonCount: 5, canPublish: true })
     const elsewhere = (title: string, updatedAt: string) => ({
-      ...before,
-      units: [{ ...PUBLISHED_UNITS[0]!, title }, PUBLISHED_UNITS[1]!],
+      ...READY_DRAFT,
+      units: [{ ...FIRST_UNIT, title }, SECOND_UNIT],
       updatedAt,
     })
     const refused = apiStatusError(409, 'This content has changed. Reload the page to review the latest version.')
     const explained = 'This class has changed. Review the latest version, then try again.'
-    api.classPage.mockResolvedValueOnce(before).mockResolvedValueOnce(elsewhere('First Talks', 'version-2'))
+    api.classPage.mockResolvedValueOnce(READY_DRAFT).mockResolvedValueOnce(elsewhere('First Talks', 'version-2'))
     api.publish.mockRejectedValueOnce(refused)
     const { wrapper } = await mountPage()
 
@@ -255,64 +249,40 @@ describe('AdminClassPage', () => {
     expect(wrapper.get('.page-header').text()).toContain('Published')
   })
 
-  it('saves dirty details before publishing, validates empty title, and aborts publish on saveDetails failure', async () => {
-    const readyDraft = draft({ units: PUBLISHED_UNITS, lessonCount: 5, canPublish: true })
-    api.classPage.mockResolvedValue(readyDraft)
+  it('saves unsaved details before it publishes, and publishes nothing when they cannot be saved', async () => {
+    api.classPage.mockResolvedValue(READY_DRAFT)
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
-
-    // Dirty empty title fails validation inside the publish dialog without calling either API.
-    await wrapper.get('[data-testid="class-title"]').setValue('   ')
-    await confirmClassPublication(wrapper)
-    expect(api.saveDetails).not.toHaveBeenCalled()
-    expect(api.publish).not.toHaveBeenCalled()
-    expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe('Add a class title.')
-
-    // saveDetails rejection aborts publish and keeps the dialog open with the error.
-    const expectedPayload = {
-      title: 'Updated Hawker Mandarin',
-      description: null,
-      categoryId: 1,
-      bestAfterUnit: null,
-    }
-    await wrapper.get('[data-testid="publish-class-dialog"] .btn-secondary').trigger('click')
-    await wrapper.get('[data-testid="class-title"]').setValue('Updated Hawker Mandarin')
-    api.saveDetails.mockRejectedValueOnce(new Error('save failed'))
+    const details = { title: 'Updated Hawker Mandarin', description: null, categoryId: 1, bestAfterUnit: null }
+    await wrapper.get('[data-testid="class-title"]').setValue(details.title)
     await wrapper.get('[data-testid="publish-class"]').trigger('click')
-    const publishDialog = wrapper.get('[data-testid="publish-class-dialog"]')
-    expect(publishDialog.get('h2').text()).toBe('Publish “Updated Hawker Mandarin”?')
-    expect(publishDialog.text()).toContain('Your unsaved class details will be saved first.')
+    const dialog = wrapper.get('[data-testid="publish-class-dialog"]')
+    expect(dialog.get('h2').text()).toBe('Publish “Updated Hawker Mandarin”?')
+    expect(dialog.text()).toContain('Your unsaved class details will be saved first.')
+
+    api.saveDetails.mockRejectedValueOnce(new Error('save failed'))
     await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
     await flushPromises()
-    expect(api.saveDetails).toHaveBeenCalledExactlyOnceWith(5, expectedPayload, 'class-revision', 'class-version')
+    expect(api.saveDetails).toHaveBeenCalledExactlyOnceWith(5, details, 'class-revision', 'class-version')
     expect(api.publish).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="publish-class-dialog"] [role="alert"]').text()).toBe(
       'The changes could not be saved.',
     )
 
-    // Valid dirty details save first and publish with the updated title in the toast.
-    const order: string[] = []
-    const saved = { ...readyDraft, title: 'Updated Hawker Mandarin', updatedAt: 'saved-version' }
-    api.saveDetails.mockImplementationOnce(async () => {
-      order.push('save')
-      return saved
-    })
-    api.publish.mockImplementationOnce(async () => {
-      order.push('publish')
-      return { ...saved, status: 'PUBLISHED' }
-    })
+    const saved = { ...READY_DRAFT, title: details.title, updatedAt: 'saved-version' }
+    api.saveDetails.mockResolvedValueOnce(saved)
+    api.publish.mockResolvedValueOnce({ ...saved, status: 'PUBLISHED' })
     await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
     await flushPromises()
     expect(api.saveDetails).toHaveBeenCalledTimes(2)
-    expect(api.saveDetails).toHaveBeenNthCalledWith(2, 5, expectedPayload, 'class-revision', 'class-version')
-    expect(api.publish).toHaveBeenCalledWith(5, 'saved-version')
-    expect(order).toEqual(['save', 'publish'])
+    expect(api.saveDetails).toHaveBeenLastCalledWith(5, details, 'class-revision', 'class-version')
+    // It publishes the version that the save has answered with.
+    expect(api.publish).toHaveBeenCalledExactlyOnceWith(5, 'saved-version')
     expect(wrapper.get('[data-testid="toast"]').text()).toContain('Updated Hawker Mandarin')
   })
 
   it('stops after saving class details if the administrator changed before publishing', async () => {
     const pending = deferred<ClassPage>()
-    const ready = draft({ units: PUBLISHED_UNITS, canPublish: true })
-    api.classPage.mockResolvedValue(ready)
+    api.classPage.mockResolvedValue(READY_DRAFT)
     api.saveDetails.mockReturnValueOnce(pending.promise)
     api.publish.mockResolvedValue(classPage(5))
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
@@ -321,14 +291,11 @@ describe('AdminClassPage', () => {
     await wrapper.get('[data-testid="publish-class-confirm"]').trigger('click')
     expect(api.saveDetails).toHaveBeenCalledOnce()
     setAccessToken('different-session')
-    try {
-      pending.resolve({ ...ready, title: 'Edited class' })
-      await flushPromises()
-      expect(api.publish).not.toHaveBeenCalled()
-      expect(wrapper.get('h1').text()).toBe(ready.title)
-    } finally {
-      setAccessToken(null)
-    }
+    onTestFinished(() => setAccessToken(null))
+    pending.resolve({ ...READY_DRAFT, title: 'Edited class' })
+    await flushPromises()
+    expect(api.publish).not.toHaveBeenCalled()
+    expect(wrapper.get('h1').text()).toBe(READY_DRAFT.title)
   })
 
   it.each([
@@ -336,11 +303,11 @@ describe('AdminClassPage', () => {
     ['save', '无法保存修改。'],
     ['publish', '无法发布课堂。'],
   ])('translates a %s error while the publish dialog stays open', async (step, message) => {
-    api.classPage.mockResolvedValue(draft({ units: PUBLISHED_UNITS, canPublish: true }))
+    api.classPage.mockResolvedValue(READY_DRAFT)
     api.saveDetails.mockRejectedValue(new Error('offline'))
     api.publish.mockRejectedValue(new Error('offline'))
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
-    if (step !== 'publish') await wrapper.get('[data-testid="class-title"]').setValue(step === 'empty' ? '' : 'New')
+    if (step !== 'publish') await wrapper.get('[data-testid="class-title"]').setValue(step === 'empty' ? '  ' : 'New')
     await confirmClassPublication(wrapper)
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
@@ -393,17 +360,12 @@ describe('AdminClassPage', () => {
     expect(router.currentRoute.value.query).toEqual({ deleted: 'Hawker Food Mandarin' })
   })
 
-  it.each([
-    [
-      [{ id: 72, updatedAt: 'unit-version', title: 'At the Stall', lessons: [] }],
-      'The draft class and its unit are removed. You can’t undo this.',
-    ],
+  it.each<[AdminUnit[], string]>([
+    [[{ ...FIRST_UNIT, lessons: [] }], 'The draft class and its unit are removed. You can’t undo this.'],
     [
       [
         {
-          id: 72,
-          updatedAt: 'unit-version',
-          title: 'At the Stall',
+          ...FIRST_UNIT,
           lessons: [
             { id: 21, title: 'Ordering', status: 'DRAFT', hasUnpublishedChanges: false },
             { id: 22, title: 'Paying', status: 'DRAFT', hasUnpublishedChanges: false },
@@ -412,8 +374,8 @@ describe('AdminClassPage', () => {
       ],
       'The draft class, its unit and 2 draft lessons are removed. You can’t undo this.',
     ],
-    [PUBLISHED_UNITS, 'The draft class, its 2 units and 5 lessons are removed. You can’t undo this.'],
-  ] as [AdminUnit[], string][])('counts what deleting a draft class removes (A3.09)', async (units, message) => {
+    [UNITS, 'The draft class, its 2 units and 5 lessons are removed. You can’t undo this.'],
+  ])('counts what deleting a draft class removes (A3.09)', async (units, message) => {
     api.classPage.mockResolvedValue(draft({ units }))
     const { wrapper } = await mountPage()
 
@@ -499,14 +461,20 @@ describe('AdminClassPage', () => {
 
   it('saves the details at once, also on a published class (X1.01)', async () => {
     api.saveDetails.mockImplementation(async (id: number) => classPage(id, { description: 'Words for campus life.' }))
-    const { wrapper } = await mountPage('/admin/content/classes/5/details')
+    const { wrapper } = await mountAtRoute(AdminClassPage, '/admin/content/classes/5/details', {
+      attachTo: document.body,
+    })
 
     expect(wrapper.get('h2.card-title').text()).toBe('What learners see in the class catalogue')
     const save = () => wrapper.get<HTMLButtonElement>('[data-testid="save-details"]')
     expect(save().element.disabled).toBe(true)
     await wrapper.get('form textarea').setValue('  Words for campus life. ')
     expect(save().element.disabled).toBe(false)
+    // Enter in the title saves, and the field cannot keep the focus while it is disabled.
+    const title = wrapper.get<HTMLInputElement>('[data-testid="class-title"]')
+    title.element.focus()
     await wrapper.get('form').trigger('submit')
+    title.element.blur()
     await flushPromises()
 
     expect(api.saveDetails).toHaveBeenCalledExactlyOnceWith(
@@ -522,13 +490,14 @@ describe('AdminClassPage', () => {
     )
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Changes saved.')
     expect(save().element.disabled).toBe(true)
+    expect(document.activeElement).toBe(title.element)
   })
 
   it('merges a revision conflict field by field and retries against the reviewed revision', async () => {
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
     await wrapper.get('[data-testid="class-title"]').setValue('Local title')
     await wrapper.get('form textarea').setValue('Local description')
-    await wrapper.findAll('form select')[1]!.setValue(4)
+    await wrapper.get('form select[id$="-best-after"]').setValue(4)
     api.saveDetails.mockRejectedValueOnce({ response: { status: 409 } })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -574,10 +543,13 @@ describe('AdminClassPage', () => {
     ])
   })
 
-  it.each(['details', 'publish'])('goes on after its own details save whose answer was lost (%s)', async (way) => {
-    const before = draft({ units: PUBLISHED_UNITS, lessonCount: 5, canPublish: true })
-    const stored = { ...before, description: 'First version.', detailsRevision: 'own', updatedAt: 'own-version' }
-    api.classPage.mockResolvedValueOnce(before).mockResolvedValueOnce(stored)
+  it.each([
+    { way: 'details', text: 'First version. And a second sentence.', classVersions: [undefined, undefined] },
+    // Publishing names the version of the class it was asked for as well.
+    { way: 'publish', text: 'First version.', classVersions: ['class-version', 'own-version'] },
+  ])('goes on after its own details save whose answer was lost ($way)', async ({ way, text, classVersions }) => {
+    const stored = { ...READY_DRAFT, description: 'First version.', detailsRevision: 'own', updatedAt: 'own-version' }
+    api.classPage.mockResolvedValueOnce(READY_DRAFT).mockResolvedValueOnce(stored)
     api.saveDetails
       .mockRejectedValueOnce({ request: {} })
       .mockRejectedValueOnce({ response: { status: 409 } })
@@ -594,24 +566,19 @@ describe('AdminClassPage', () => {
     }
 
     await save()
-    const text = way === 'publish' ? 'First version.' : 'First version. And a second sentence.'
     await description.setValue(text)
     await save()
     expect(api.saveDetails.mock.calls.slice(1).map((call) => call.slice(1))).toEqual([
-      [
-        expect.objectContaining({ description: text }),
-        'class-revision',
-        way === 'publish' ? before.updatedAt : undefined,
-      ],
-      [expect.objectContaining({ description: text }), 'own', way === 'publish' ? 'own-version' : undefined],
+      [expect.objectContaining({ description: text }), 'class-revision', classVersions[0]],
+      [expect.objectContaining({ description: text }), 'own', classVersions[1]],
     ])
     expect(description.element.value).toBe(text)
     expect(wrapper.text()).not.toContain('Another admin changed this class')
-    if (way === 'publish') expect(api.publish).toHaveBeenCalledExactlyOnceWith(5, 'saved')
+    expect(api.publish.mock.calls).toEqual(way === 'publish' ? [[5, 'saved']] : [])
   })
 
   it('does not overwrite newer edits reverted to the pre-save value while saveDetails is in flight', async () => {
-    const save = deferred<ReturnType<typeof classPage>>()
+    const save = deferred<ClassPage>()
     api.saveDetails.mockReturnValueOnce(save.promise)
     const { wrapper } = await mountPage('/admin/content/classes/5/details')
 
@@ -681,18 +648,13 @@ describe('AdminClassPage', () => {
     router.beforeResolve((to) => (to.name === 'admin-classes' ? destination.promise : true))
     await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
     await flushPromises()
-    try {
-      await router.push('/admin/content/classes/6')
-      expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/details')
-      expect(confirmDialog(wrapper).text()).toContain('Leave without saving?')
-    } finally {
-      destination.resolve(false)
-      await flushPromises()
-    }
+    await router.push('/admin/content/classes/6')
+    expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/details')
+    expect(confirmDialog(wrapper).text()).toContain('Leave without saving?')
   })
 
   it('waits for a details save before allowing another class write on the Lessons tab', async () => {
-    const course = draft({ units: [PUBLISHED_UNITS[0]!] })
+    const course = draft({ units: [FIRST_UNIT] })
     const save = deferred<ClassPage>()
     api.classPage.mockResolvedValue(course)
     api.saveDetails.mockReturnValueOnce(save.promise)
@@ -726,10 +688,8 @@ describe('AdminClassPage', () => {
       await router.push('/admin/content/classes/5/details')
       expect(router.currentRoute.value.path).toBe('/admin/content/classes/5')
       if (outcome === 'success') {
-        const units = structuredClone(PUBLISHED_UNITS)
-        const lessons = units[0]!.lessons
-        lessons.splice(0, 2, lessons[1]!, lessons[0]!)
-        pending.resolve(classPage(5, { units, updatedAt: 'moved' }))
+        const lessons = [1, 0, 2].map((index) => itemAt(FIRST_UNIT.lessons, index))
+        pending.resolve(classPage(5, { units: [{ ...FIRST_UNIT, lessons }, SECOND_UNIT], updatedAt: 'moved' }))
       } else pending.reject(new Error('offline'))
       await flushPromises()
       expect(archive.element.disabled).toBe(false)
@@ -856,8 +816,16 @@ describe('AdminClassPage', () => {
     }
   })
 
+  it('offers only the way back to Classes when there is no such class', async () => {
+    api.classPage.mockRejectedValueOnce(apiStatusError(404, 'Class was not found.'))
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).toContain('Class was not found.')
+    expect(wrapper.get('a.btn-primary').attributes('href')).toBe('/admin/content')
+    expect(wrapper.text()).not.toContain('Try again')
+  })
+
   it('offers a retry and the way back to Classes when the class cannot be loaded', async () => {
-    api.classPage.mockRejectedValueOnce(apiStatusError(404, 'Class not found.'))
+    api.classPage.mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = await mountPage()
 
     expect(wrapper.text()).toContain('This class could not be loaded')

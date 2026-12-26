@@ -1,22 +1,12 @@
+import { SERVER_MESSAGE } from './matched'
 import type { MessageRow } from './types'
-
-/** Canonical backend refusal when resending an email change after no pending change remains. */
-export const NO_PENDING_EMAIL_CHANGE_MESSAGE =
-  'No email change is waiting for confirmation. Use Change email to start again.'
-
-/** Canonical backend refusal when acting on an admin invite that was already accepted. */
-export const INVITE_ALREADY_ACCEPTED_MESSAGE = 'This invite was already accepted.'
-export const INVALID_INVITE_MESSAGE = 'This invite link is invalid or has expired. Ask an admin to send a new one.'
-export const ACCOUNT_CHANGED_MESSAGE = 'This account changed. Review the latest details before changing access.'
-export const QUESTION_CHANGED_MESSAGE = 'This question changed. Reopen it before saving your edits.'
-export const REPLY_NOT_FOUND_MESSAGE = 'Reply was not found.'
 
 /** Backend messages of the ops module, translated like the rows in utils/serverMessages.ts. */
 export const OPS_MESSAGES: readonly MessageRow[] = [
   // Accounts, profiles, e-mail change and deletion
   ['User was not found.', 'Pengguna tidak ditemui.', '找不到该用户。'],
   [
-    ACCOUNT_CHANGED_MESSAGE,
+    SERVER_MESSAGE.ACCOUNT_CHANGED,
     'Akaun ini telah berubah. Semak butiran terkini sebelum mengubah akses.',
     '账号信息已变更。请核对最新详情后再更改登录权限。',
   ],
@@ -25,7 +15,7 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     'Berikan nama paparan atau bahasa pilihan.',
     '请提供显示名称或首选语言。',
   ],
-  ['Student profile could not be found.', 'Profil pelajar tidak ditemui.', '找不到学生资料。'],
+  ['Student profile could not be found.', 'Profil pelajar tidak ditemui.', '找不到学习者资料。'],
   ['This is already your email address.', 'Ini sudah alamat e-mel anda.', '这已经是你的邮箱地址。'],
   [
     'The pending email change was replaced. Check the latest request.',
@@ -33,7 +23,7 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     '待确认的邮箱变更已被替换，请核对最新申请。',
   ],
   [
-    NO_PENDING_EMAIL_CHANGE_MESSAGE,
+    SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE,
     'Tiada pertukaran e-mel yang menunggu pengesahan. Gunakan Tukar e-mel untuk bermula semula.',
     '没有等待确认的邮箱更改。请使用“更改邮箱”重新开始。',
   ],
@@ -65,13 +55,13 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
   ],
   ['Invalid user role filter.', 'Penapis peranan pengguna tidak sah.', '用户角色筛选条件无效。'],
   [
-    INVALID_INVITE_MESSAGE,
+    SERVER_MESSAGE.INVITE_INVALID,
     'Pautan jemputan ini tidak sah atau telah tamat tempoh. Minta pentadbir menghantar pautan baharu.',
     '此邀请链接无效或已过期，请让管理员重新发送。',
   ],
   // "Cancel invite"
   ['This invite was not found.', 'Jemputan ini tidak ditemui.', '找不到该邀请。'],
-  [INVITE_ALREADY_ACCEPTED_MESSAGE, 'Jemputan ini sudah diterima.', '该邀请已被接受。'],
+  [SERVER_MESSAGE.INVITE_ACCEPTED, 'Jemputan ini sudah diterima.', '该邀请已被接受。'],
   [
     'This invite has changed. Check the latest invitation before trying again.',
     'Jemputan ini telah berubah. Semak jemputan terkini sebelum mencuba lagi.',
@@ -99,29 +89,9 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     '本次提交的内容与原请求不一致。',
   ],
   [
-    'This content has changed. Review it before trying again.',
-    'Kandungan ini telah berubah. Semak kandungan ini sebelum mencuba semula.',
-    '内容已更新，请核对后再试。',
-  ],
-  [
-    'This activity has changed. Review it before trying again.',
-    'Aktiviti ini telah berubah. Semak aktiviti ini sebelum mencuba semula.',
-    '这项活动已更新，请核对后再试。',
-  ],
-  [
-    'This activity changed while you were editing it.',
-    'Aktiviti ini telah berubah semasa anda menyuntingnya.',
-    '编辑期间，这项活动已被更新。',
-  ],
-  [
     'These settings changed. Review the saved values before editing again.',
     'Tetapan ini telah berubah. Semak nilai yang disimpan sebelum menyunting semula.',
     '设置已变更。再次编辑前，请先查看已保存的内容。',
-  ],
-  [
-    QUESTION_CHANGED_MESSAGE,
-    'Soalan ini telah berubah. Buka semula soalan sebelum menyimpan suntingan anda.',
-    '这道题已被更新。请重新打开题目，再保存你的修改。',
   ],
   // Help & support
   [
@@ -146,7 +116,7 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     'Penghantaran e-mel dimatikan. Balasan anda masih dalam editor.',
     '邮件发送已关闭。回复仍保存在编辑框中。',
   ],
-  [REPLY_NOT_FOUND_MESSAGE, 'Balasan tidak ditemui.', '找不到该回复。'],
+  [SERVER_MESSAGE.REPLY_NOT_FOUND, 'Balasan tidak ditemui.', '找不到该回复。'],
   [
     "This requester can't open Support. Send the reply by email.",
     'Pemohon ini tidak boleh membuka Sokongan. Hantar balasan melalui e-mel.',

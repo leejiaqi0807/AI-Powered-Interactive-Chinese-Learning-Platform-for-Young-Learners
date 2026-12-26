@@ -1,5 +1,6 @@
-import { notifyDataChanged } from '@/composables/useProgressRefresh'
-import type { AiReportAttachment, PracticeCheck, PracticeCheckType } from '@/types/ai'
+import { notifyDataChanged } from '@/composables/dataChanges'
+import type { AiReportAttachment, AiStoryGeneratorResponse, PracticeCheck, PracticeCheckType } from '@/types/ai'
+import type { AppLanguage } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { pageScrollBehavior, pageScrollPaddingTop } from '@/utils/pageScroll'
 
@@ -30,6 +31,15 @@ export interface AiReportTarget {
   payload: AiReportAttachment
   titleKey: string
   attachedKey: string
+}
+
+/** The key words of a story with their meaning in the interface language; Chinese readers get the English one. */
+export function storyWords({ vocabularyList }: AiStoryGeneratorResponse, language: AppLanguage) {
+  return vocabularyList.map(({ chineseWord, pinyin, englishMeaning, bahasaMelayuMeaning }) => ({
+    chinese: chineseWord,
+    pinyin,
+    meaning: language === 'ms' ? bahasaMelayuMeaning : englishMeaning,
+  }))
 }
 
 /**

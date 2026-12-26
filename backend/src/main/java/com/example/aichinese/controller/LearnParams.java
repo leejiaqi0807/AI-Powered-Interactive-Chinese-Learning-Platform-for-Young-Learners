@@ -9,10 +9,10 @@ import java.time.format.DateTimeParseException;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.entity.enums.ContentStatus;
-import com.example.aichinese.entity.enums.EnumLookups;
 import com.example.aichinese.entity.enums.MistakeSource;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.entity.enums.PublishStatus;
+import com.example.aichinese.util.EnumLookups;
 import com.example.aichinese.util.TextUtils;
 
 /** Path and query parameters of the Learn, Practice and Progress endpoints. */
@@ -54,27 +54,21 @@ final class LearnParams {
 
     /** {@code all} (or blank) means both sources. */
     static MistakeSource optionalMistakeSource(String value) {
-        String key = EnumLookups.filterValue(value);
-        return key == null ? null : EnumLookups.tryFrom(MistakeSource.class, key)
-                .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "Unknown Revision source."));
+        return EnumLookups.filter(MistakeSource.class, value, "Unknown Revision source.");
     }
 
-    /** Only omission requests a batch. Spring binds an empty Long to null and repeated Longs to the first ID. */
+    /**
+     * Only omission requests a batch. Spring binds an empty Long to null and repeated Longs to the first ID.
+     * A number of up to 18 digits always fits a Long.
+     */
     static Long optionalMistakeId(String value) {
         if (value == null) {
             return null;
         }
-        if (value.matches("[0-9]+")) {
-            try {
-                long id = Long.parseLong(value);
-                if (id > 0) {
-                    return id;
-                }
-            } catch (NumberFormatException ignored) {
-                // Outside the database ID range.
-            }
+        if (!value.matches("[1-9][0-9]{0,17}")) {
+            throw new ResponseStatusException(BAD_REQUEST, "Choose one item from your Revision list.");
         }
-        throw new ResponseStatusException(BAD_REQUEST, "Choose one item from your Revision list.");
+        return Long.valueOf(value);
     }
 
     static YearMonth optionalMonth(String value) {

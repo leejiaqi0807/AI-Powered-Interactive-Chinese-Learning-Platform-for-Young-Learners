@@ -15,18 +15,16 @@ import com.example.aichinese.entity.enums.AiRequestStatus;
 
 public interface AiUsageLogRepository extends JpaRepository<AiUsageLog, Long> {
 
-    String USAGE_FILTER = """
+    String USAGE_ROWS = """
+            select new com.example.aichinese.dto.ai.AdminAiUsageLogResponse(
+                l.id, l.user.displayName, l.userRole, l.featureKey, l.status, l.errorSummary, l.createdAt)
             from AiUsageLog l
             where (:feature is null or l.featureKey = :feature)
               and (:status is null or l.status = :status)
               and (:role is null or l.userRole = :role)
             """;
-    String USAGE_ROWS = """
-            select new com.example.aichinese.dto.ai.AdminAiUsageLogResponse(
-                l.id, l.user.displayName, l.userRole, l.featureKey, l.status, l.errorSummary, l.createdAt)
-            """ + USAGE_FILTER;
 
-    @Query(value = USAGE_ROWS, countQuery = "select count(l) " + USAGE_FILTER)
+    @Query(USAGE_ROWS)
     Page<AdminAiUsageLogResponse> findAdminPage(
             AiFeatureKey feature, AiRequestStatus status, String role, Pageable page);
 
@@ -39,7 +37,7 @@ public interface AiUsageLogRepository extends JpaRepository<AiUsageLog, Long> {
     record FeatureStatusCount(AiFeatureKey feature, AiRequestStatus status, long count) {
     }
 
-    /** Requests of one user and feature with one result since a time (the plan's "Talk with Xiaomei this week"). */
+    /** Whether the user has a request of one feature with one result since a time (the plan's "Talk with Xiaomei this week"). */
     boolean existsByUserIdAndFeatureKeyAndStatusAndCreatedAtGreaterThanEqual(
             Long userId, AiFeatureKey featureKey, AiRequestStatus status, LocalDateTime since);
 

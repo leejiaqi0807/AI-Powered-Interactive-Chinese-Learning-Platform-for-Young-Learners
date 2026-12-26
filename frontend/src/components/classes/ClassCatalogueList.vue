@@ -73,8 +73,8 @@ import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useClassCatalogue } from './useClassCatalogue'
+import { onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
-import { onDataChange } from '@/composables/useProgressRefresh'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { PageResponse } from '@/types/api'
@@ -90,7 +90,7 @@ const props = withDefaults(
     /** "All · 8": off where a tab above already counts the classes (the learner's Find classes). */
     countAll?: boolean
   }>(),
-  { showAllLink: false, countAll: true },
+  { countAll: true },
 )
 defineSlots<{
   header?(props: { catalogueCount: number | null }): unknown

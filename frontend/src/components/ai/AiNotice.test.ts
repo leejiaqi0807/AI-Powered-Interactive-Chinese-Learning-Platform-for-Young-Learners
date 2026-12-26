@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { publicApi } from '@/api/services'
 import { publicSettings } from '@/test/helpers'
@@ -19,10 +19,6 @@ function mountNotice(liveVideo?: boolean) {
 }
 
 describe('AiNotice', () => {
-  beforeEach(() => {
-    mocks.platformSettings.mockReset()
-  })
-
   it('shows the AI notice with the Responsible AI guidance beside it, as a button, not a link away', () => {
     const wrapper = mountNotice()
 

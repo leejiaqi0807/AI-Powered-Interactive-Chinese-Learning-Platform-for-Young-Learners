@@ -1,3 +1,4 @@
+/** The learner's Support page: their requests, one request's messages and the form. Namespace `inbox`. */
 export const studentSupportMessages = {
   en: {
     history: 'My requests',
@@ -28,11 +29,11 @@ export const studentSupportMessages = {
       'Support will stop working on this request. You can still read the conversation. To ask for help again, send a new request.',
     closeError: 'We couldn’t confirm the change. Check the request status before trying again.',
     closed: 'This request is closed. If you still need help, start a new request.',
-    retry: 'We couldn’t confirm delivery. Your draft is here. Try again.',
+    sendUnconfirmed: 'We couldn’t confirm delivery. Your draft is here. Try again.',
     loadError: 'Couldn’t load support requests',
     refresh: 'Refresh',
-    received: 'Request #{number} sent.',
-    sent: 'Follow-up sent.',
+    requestSent: 'Request #{number} sent.',
+    followUpSent: 'Follow-up sent.',
     notSent: '{request}: {reason}',
   },
   ms: {
@@ -64,11 +65,11 @@ export const studentSupportMessages = {
       'Pasukan sokongan akan berhenti mengendalikan permintaan ini. Anda masih boleh membaca perbualan. Hantar permintaan baharu jika memerlukan bantuan lagi.',
     closeError: 'Perubahan belum dapat disahkan. Semak status permintaan sebelum mencuba lagi.',
     closed: 'Permintaan ini telah ditutup. Buat permintaan baharu jika masih memerlukan bantuan.',
-    retry: 'Penghantaran belum dapat disahkan. Draf anda masih ada. Cuba lagi.',
+    sendUnconfirmed: 'Penghantaran belum dapat disahkan. Draf anda masih ada. Cuba lagi.',
     loadError: 'Permintaan sokongan tidak dapat dimuatkan',
     refresh: 'Muat semula',
-    received: 'Permintaan #{number} dihantar.',
-    sent: 'Mesej susulan dihantar.',
+    requestSent: 'Permintaan #{number} dihantar.',
+    followUpSent: 'Mesej susulan dihantar.',
     notSent: '{request}: {reason}',
   },
   'zh-CN': {
@@ -99,11 +100,11 @@ export const studentSupportMessages = {
     closeHint: '支持团队将停止跟进，你仍可以查看历史消息。如需进一步帮助，请新建请求。',
     closeError: '暂时无法确认是否关闭，请先查看请求状态再重试。',
     closed: '该请求已关闭。如仍需帮助，请新建请求。',
-    retry: '暂时无法确认是否发送成功。草稿已保留，请重试。',
+    sendUnconfirmed: '暂时无法确认是否发送成功。草稿已保留，请重试。',
     loadError: '无法加载支持请求',
     refresh: '刷新',
-    received: '请求 #{number} 已提交。',
-    sent: '补充消息已发送。',
+    requestSent: '请求 #{number} 已提交。',
+    followUpSent: '补充消息已发送。',
     notSent: '{request}：{reason}',
   },
 } as const

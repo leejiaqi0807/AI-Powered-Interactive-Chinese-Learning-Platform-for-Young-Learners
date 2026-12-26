@@ -63,37 +63,33 @@ describe('usePublicSectionNav', () => {
 
   function setSectionTops(tops: Record<string, number>) {
     for (const [id, top] of Object.entries(tops)) {
-      const el = document.getElementById(id)
-      if (el) {
-        vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 100, 200))
-      }
+      vi.spyOn(document.getElementById(id)!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 100, 200))
     }
   }
 
-  it('tracks sections via scroll-spy with scrollPaddingTop and rAF throttling', () => {
-    const rafCallbacks: FrameRequestCallback[] = []
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
-      rafCallbacks.push(cb)
-      return rafCallbacks.length
-    })
-    const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
-    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ scrollPaddingTop: '64px' } as CSSStyleDeclaration)
+  /** The page scrolls, and its next frame marks the section in view. */
+  function scrollPage() {
+    window.dispatchEvent(new Event('scroll'))
+    vi.advanceTimersToNextFrame()
+  }
 
+  it('tracks sections via scroll-spy with scrollPaddingTop and rAF throttling', () => {
+    vi.spyOn(window, 'getComputedStyle').mockReturnValue({ scrollPaddingTop: '64px' } as CSSStyleDeclaration)
     const { wrapper, api } = mountNav()
     setSectionTops({ a: -120, b: 50, c: 400 })
 
     // Multiple scroll events coalesce into a single rAF callback.
     window.dispatchEvent(new Event('scroll'))
     window.dispatchEvent(new Event('scroll'))
-    expect(rafCallbacks).toHaveLength(1)
-
-    rafCallbacks.shift()!(0)
+    expect(vi.getTimerCount()).toBe(1)
+    vi.advanceTimersToNextFrame()
     expect(api.activeId.value).toBe('b')
 
     // Pending rAF is cancelled on unmount.
     window.dispatchEvent(new Event('scroll'))
+    expect(vi.getTimerCount()).toBe(1)
     wrapper.unmount()
-    expect(cancelSpy).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   it('rechecks the reading position when translated content reflows under the same section IDs', async () => {
@@ -123,15 +119,6 @@ describe('usePublicSectionNav', () => {
   })
 
   it('keeps a pinned section through settle window and unpins on wheel or non-editable scroll keys', () => {
-    const rafCallbacks: FrameRequestCallback[] = []
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
-      rafCallbacks.push(cb)
-      return rafCallbacks.length
-    })
-    const flushRaf = () => {
-      while (rafCallbacks.length) rafCallbacks.shift()!(0)
-    }
-
     const { api } = mountNav()
     setSectionTops({ a: 0, b: 300, c: 600 })
 
@@ -139,8 +126,7 @@ describe('usePublicSectionNav', () => {
     expect(api.activeId.value).toBe('c')
 
     // Scrolling during settle keeps the pin alive.
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollPage()
     expect(api.activeId.value).toBe('c')
 
     // Keydown inside an input does NOT unpin.
@@ -148,28 +134,24 @@ describe('usePublicSectionNav', () => {
     document.body.appendChild(input)
     onTestFinished(() => input.remove())
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollPage()
     expect(api.activeId.value).toBe('c')
 
     // Pressing ArrowDown outside editable elements unpins and lets scroll update activeId.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollPage()
     expect(api.activeId.value).toBe('a')
 
     // Pin again, settle finishes after scrollend, next scroll unpins.
     api.pinSection('c')
     window.dispatchEvent(new Event('scrollend'))
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollPage()
     expect(api.activeId.value).toBe('a')
 
     // Pin again, wheel unpins immediately.
     api.pinSection('b')
     window.dispatchEvent(new Event('wheel'))
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    scrollPage()
     expect(api.activeId.value).toBe('a')
 
     // Pin again; after the 150ms settling interval elapses without scrollend, the next scroll unpins.
@@ -178,19 +160,16 @@ describe('usePublicSectionNav', () => {
     window.dispatchEvent(new Event('scroll'))
     vi.advanceTimersByTime(100)
     window.dispatchEvent(new Event('scroll'))
-    flushRaf()
-    expect(api.activeId.value).toBe('c')
     vi.advanceTimersByTime(150)
-    window.dispatchEvent(new Event('scroll'))
-    flushRaf()
+    expect(api.activeId.value).toBe('c')
+    scrollPage()
     expect(api.activeId.value).toBe('a')
   })
 
-  it('follows reactive hash updates, browser hashchange, dynamic section removal/restoration, and unknown hashes', async () => {
-    const { sections, hash, api } = mountNav([{ id: 'a' }, { id: 'b' }])
+  it('follows the route hash and the browser’s own hashchange, and lets go of an unknown hash', async () => {
+    const { hash, api } = mountNav([{ id: 'a' }, { id: 'b' }])
     setSectionTops({ a: 0, b: 300 })
-    window.dispatchEvent(new Event('scroll'))
-    vi.advanceTimersByTime(20)
+    scrollPage()
     expect(api.activeId.value).toBe('a')
 
     hash.value = '#b'
@@ -213,11 +192,12 @@ describe('usePublicSectionNav', () => {
     expect(api.activeId.value).toBe('a')
 
     setSectionTops({ a: -300, b: 0 })
-    window.dispatchEvent(new Event('scroll'))
-    vi.advanceTimersByTime(20)
+    scrollPage()
     expect(api.activeId.value).toBe('b')
+  })
 
-    // Emptying sections clears activeId; restoring syncs the visible section without re-pinning a stale URL hash.
+  it('marks nothing while there are no sections, then the one in view instead of the one in the address', async () => {
+    const { sections, api } = mountNav([{ id: 'a' }, { id: 'b' }])
     window.history.replaceState(null, '', '/#b')
     sections.value = []
     await nextTick()
@@ -234,7 +214,7 @@ describe('usePublicSectionNav', () => {
 
   it('selects the trailing section at document bottom and auto-scrolls a short rail to reveal the active link', async () => {
     const { wrapper, api } = mountNav()
-    const nav = wrapper.get('nav').element as HTMLElement
+    const nav = wrapper.get('nav').element
     Object.defineProperty(nav, 'scrollHeight', { value: 300, configurable: true })
     Object.defineProperty(nav, 'clientHeight', { value: 100, configurable: true })
     nav.scrollTop = 40
@@ -252,8 +232,7 @@ describe('usePublicSectionNav', () => {
     Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true })
     Object.defineProperty(document.documentElement, 'scrollHeight', { value: 1100, configurable: true })
 
-    window.dispatchEvent(new Event('scroll'))
-    vi.advanceTimersByTime(20)
+    scrollPage()
     await nextTick()
     expect(api.activeId.value).toBe('c')
     expect(nav.scrollTop).toBe(100)

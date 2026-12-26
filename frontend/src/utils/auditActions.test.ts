@@ -14,33 +14,29 @@ function message(key: string): string {
   return value
 }
 
-function knownActionLabel(action: string): string {
-  expect(Object.hasOwn(auditActionMessages.en.action, action), action).toBe(true)
-  return auditActionLabel(message, action)
-}
-
 describe('audit action labels', () => {
-  it('names the account, support and AI actions with full keys of the bundle', () => {
-    for (const action of [
-      'ACCOUNT_CREATED',
-      'ADMIN_INVITE_SENT',
-      'ACCOUNT_DELETED',
-      'EMAIL_CHANGED',
-      'EMAIL_CONFIRMED',
-      'SUPPORT_REPLY_SENT',
-      'SUPPORT_REQUEST_REOPENED',
-    ]) {
-      expect(knownActionLabel(action), action).toEqual(expect.any(String))
-    }
-    expect(knownActionLabel('ADMIN_USER_DEACTIVATE')).toBe('Account deactivated')
-    expect(knownActionLabel('ADMIN_INVITE_CANCELLED')).toBe('Admin invite cancelled')
-    expect(knownActionLabel('ADMIN_PLATFORM_SETTINGS_UPDATED')).toBe('AI settings updated')
-    expect(knownActionLabel('ADMIN_AI_PROVIDER_UPDATE')).toBe('AI provider settings changed')
-    expect(knownActionLabel('ADMIN_AI_PROVIDER_APPLY_ALL')).toBe('AI provider settings copied to all text features')
-    // A decision on a report names itself (A5.08).
-    expect(knownActionLabel('AI_RESPONSE_REPORT_RESOLVED')).toBe('AI report resolved')
-    expect(knownActionLabel('AI_RESPONSE_REPORT_DISMISSED')).toBe('AI report dismissed')
-    expect(knownActionLabel('EMAIL_CHANGE_CANCELLED')).toBe('Email change cancelled')
+  it.each(
+    Object.entries({
+      ACCOUNT_CREATED: 'Account created',
+      ACCOUNT_DELETED: 'Account deleted by its owner',
+      EMAIL_CONFIRMED: 'Email address confirmed',
+      EMAIL_CHANGED: 'Email address changed',
+      EMAIL_CHANGE_CANCELLED: 'Email change cancelled',
+      ADMIN_USER_DEACTIVATE: 'Account deactivated',
+      ADMIN_INVITE_SENT: 'Admin invited',
+      ADMIN_INVITE_CANCELLED: 'Admin invite cancelled',
+      ADMIN_INVITE_RESTORED: 'Admin invite restored',
+      SUPPORT_REPLY_SENT: 'Support reply sent',
+      SUPPORT_REQUEST_REOPENED: 'Support request reopened',
+      ADMIN_PLATFORM_SETTINGS_UPDATED: 'AI settings updated',
+      ADMIN_AI_PROVIDER_UPDATE: 'AI provider settings changed',
+      ADMIN_AI_PROVIDER_APPLY_ALL: 'AI provider settings copied to all text features',
+      // A decision on a report names itself (A5.08).
+      AI_RESPONSE_REPORT_RESOLVED: 'AI report resolved',
+      AI_RESPONSE_REPORT_DISMISSED: 'AI report dismissed',
+    }),
+  )('names what happens to accounts, support requests and the AI (%s)', (action, label) => {
+    expect(auditActionLabel(message, action)).toBe(label)
   })
 
   it.each(
@@ -59,7 +55,7 @@ describe('audit action labels', () => {
       ADMIN_LESSON_RESTORE: 'Lesson restored',
     }),
   )('names what admins do to classes and lessons (%s)', (action, label) => {
-    expect(knownActionLabel(action)).toBe(label)
+    expect(auditActionLabel(message, action)).toBe(label)
   })
 
   it.each(
@@ -73,10 +69,9 @@ describe('audit action labels', () => {
       LEVEL_CHECK_QUESTION_UPDATE: 'Level check question edited',
       LEVEL_CHECK_QUESTION_PUBLISH: 'Level check question published',
       LEVEL_CHECK_QUESTION_UNPUBLISH: 'Level check question unpublished',
-      ADMIN_INVITE_RESTORED: 'Admin invite restored',
     }),
   )('names the learning content changes as the audit log rules call them (A5.08) (%s)', (action, label) => {
-    expect(knownActionLabel(action)).toBe(label)
+    expect(auditActionLabel(message, action)).toBe(label)
   })
 
   it('has a label for every category', () => {

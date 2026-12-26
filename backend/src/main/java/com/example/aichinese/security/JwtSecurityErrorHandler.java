@@ -2,8 +2,6 @@ package com.example.aichinese.security;
 
 import java.io.IOException;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -23,13 +21,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** JSON 401 (no or expired token) and 403 (signed in without the required role) answers of the security chain. */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtSecurityErrorHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(JwtSecurityErrorHandler.class);
     private static final int MAX_LOGGED_PATH_LENGTH = 200;
 
     private final ObjectMapper objectMapper;
@@ -65,10 +64,7 @@ public class JwtSecurityErrorHandler implements AuthenticationEntryPoint, Access
     }
 
     private static String safePath(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        if (uri == null || uri.isBlank()) {
-            return "-";
-        }
-        return TextUtils.truncateWithEllipsis(SensitiveDataRedactor.redactText(uri), MAX_LOGGED_PATH_LENGTH);
+        return TextUtils.truncateWithEllipsis(
+                SensitiveDataRedactor.redactText(request.getRequestURI()), MAX_LOGGED_PATH_LENGTH);
     }
 }

@@ -1,6 +1,6 @@
 import type { SupportRequestCreated } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { CONNECTION_RESET, expect, resultOf, signIn, signOut, test } from './support'
+import { CONNECTION_RESET, deliverTwice, expect, signIn, signOut, test } from './support'
 
 test('workspace and section shortcuts and old bookmarks open the intended destination', async ({ page }) => {
   await signIn(page, E2E_ACCOUNTS.student)
@@ -31,13 +31,7 @@ test('a visitor recovers the same request number after losing the response while
   await expect(page.getByText(/Email replies are paused/)).toBeVisible()
   const sent = page.getByTestId('help-sent')
   const submit = page.getByTestId('help-send')
-  const numbers: number[] = []
-  await page.route('**/api/v1/public/support', async (route) => {
-    const response = await route.fetch()
-    numbers.push((await resultOf<SupportRequestCreated>(response)).number)
-    if (numbers.length === 1) await route.abort('connectionreset')
-    else await route.fulfill({ response })
-  })
+  const deliveries = await deliverTwice<SupportRequestCreated>(page, '**/api/v1/public/support')
   await page.locator('#help-email').fill(email)
   await page.locator('#help-message').fill(message)
   await submit.click()
@@ -46,9 +40,9 @@ test('a visitor recovers the same request number after losing the response while
   await submit.click()
   await expect(sent).toContainText(email)
   await expect(sent).not.toContainText('within 2 working days')
-  expect(numbers).toHaveLength(2)
-  expect(numbers[1]).toBe(numbers[0])
-  await expect(sent).toContainText('#' + numbers[0])
+  expect(deliveries).toHaveLength(2)
+  expect(deliveries[1]).toEqual(deliveries[0])
+  await expect(sent).toContainText('#' + deliveries[0]?.result.number)
   await page.getByTestId('help-send-another').click()
   await expect(page.locator('#help-email')).toHaveValue(email)
   await expect(page.locator('#help-message')).toHaveValue('')
