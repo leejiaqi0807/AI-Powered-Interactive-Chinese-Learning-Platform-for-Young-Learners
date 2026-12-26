@@ -63,6 +63,7 @@ const bootCommand = localVoice
 
 export default defineConfig({
   testDir: './e2e',
+  forbidOnly: process.env.E2E_AUDIT === '1',
   ...(localTests.length
     ? { testMatch: localTests }
     : {
@@ -101,6 +102,8 @@ export default defineConfig({
       url: `${backendUrl}/api/v1/health`,
       timeout: 300_000,
       env: {
+        // Use only the jar's profiles. In particular, the library suite must not read private local settings.
+        SPRING_CONFIG_LOCATION: 'classpath:/',
         SERVER_PORT: String(E2E_BACKEND_PORT),
         DEFAULT_ADMIN_EMAIL: E2E_ACCOUNTS.admin.email,
         DEFAULT_ADMIN_PASSWORD: E2E_ACCOUNTS.admin.password,
@@ -118,6 +121,7 @@ export default defineConfig({
         APP_AI_PROVIDER: 'openai',
         APP_AI_API_BASE_URL: `http://127.0.0.1:${E2E_PROVIDER_PORT}/v1`,
         APP_AI_API_KEY: localAi ? 'local-test-only' : '',
+        APP_AI_API_KEY_FILE: '',
         APP_AI_MODEL_NAME: 'local-test-model',
         APP_AI_PRONUNCIATION_SECRET_ID: '',
         APP_AI_PRONUNCIATION_SECRET_KEY: '',

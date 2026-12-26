@@ -441,6 +441,16 @@ describe('HelpPage (FRSUP01)', () => {
     expect(wrapper.find('[data-testid="help-sent"]').exists()).toBe(true)
   })
 
+  it('recognises the same pasted message when only hidden controls and the interface language change', async () => {
+    mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE).mockResolvedValueOnce(CREATED)
+    const wrapper = await submitVisitorMessage()
+    i18n.global.locale.value = 'ms'
+    await wrapper.get('#help-message').setValue('I cannot open my le\u200bsson.')
+    await sendForm(wrapper)
+    expect(mocks.sendHelpMessage).toHaveBeenCalledTimes(2)
+    expect(mocks.sendHelpMessage.mock.calls[1]).toEqual(mocks.sendHelpMessage.mock.calls[0])
+  })
+
   it('keeps an anonymous ticket retry idempotent across a session change in another tab', async () => {
     mocks.sendHelpMessage.mockRejectedValueOnce(NETWORK_FAILURE).mockResolvedValueOnce(CREATED)
     const wrapper = await submitVisitorMessage()

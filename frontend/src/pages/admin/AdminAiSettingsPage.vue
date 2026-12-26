@@ -144,7 +144,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, toRef, useId, watch } from 'vue'
+import { computed, reactive, ref, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { adminAiApi } from '@/api/ai'
@@ -166,6 +166,7 @@ import { aiSafetyMessages, normalizeEditableAiNotice } from '@/plugins/aiSafetyM
 import type { AdminAiSettings, AdminAiSettingsUpdate } from '@/types/ai'
 import { resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { formText } from '@/utils/formText'
 import { formatDateTime, formatNumber } from '@/utils/format'
 import { holdsFields, versionedSave } from '@/utils/versionedSave'
 import '@/styles/admin-shared.css'
@@ -205,8 +206,9 @@ const noticeField = ref<HTMLTextAreaElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const saving = ref(false)
 const { guardRequest } = useStaleGuard()
-const { error: noticeError, validate: validateNotice } = useFieldCheck(toRef(form, 'aiNoticeText'), (text) =>
-  text.trim() ? null : t('adminAi.noticeRequired'),
+const cleanNotice = computed(() => formText(form.aiNoticeText))
+const { error: noticeError, validate: validateNotice } = useFieldCheck(cleanNotice, (text) =>
+  text ? null : t('adminAi.noticeRequired'),
 )
 
 const update = versionedSave<AdminAiSettings, AdminAiSettingsUpdate>(adminAiApi.settings, holdsFields)
@@ -226,7 +228,7 @@ const changed = computed(() => {
   const saved = settings.value
   return (
     saved !== null &&
-    (form.aiNoticeText.trim() !== normalizeEditableAiNotice(saved.aiNoticeText) ||
+    (cleanNotice.value !== normalizeEditableAiNotice(saved.aiNoticeText) ||
       form.sensitiveWordFilter !== saved.sensitiveWordFilter ||
       form.aiSafetyCheck !== saved.aiSafetyCheck)
   )
@@ -261,7 +263,7 @@ async function saveSettings(revision: string): Promise<boolean> {
   saving.value = true
   actionFailure.value = null
   try {
-    const payload = { ...form, aiNoticeText: form.aiNoticeText.trim() }
+    const payload = { ...form, aiNoticeText: cleanNotice.value }
     const updated = await update.send(payload, (own) => adminAiApi.updateSettings(payload, own?.revision ?? revision))
     if (isStale()) return false
     settingsResource.replace(updated)

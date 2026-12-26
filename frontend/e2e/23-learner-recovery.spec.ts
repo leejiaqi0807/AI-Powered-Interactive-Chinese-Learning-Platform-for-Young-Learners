@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { useLocalSpeech } from './localSpeech'
-import { signInAmira } from './studentSupport'
+import { CLASSMATES_QUIZ, signInAmira } from './studentSupport'
 import { CONNECTION_RESET, deliverTwice, expect, numberIn, requiredAttribute, test } from './support'
 
 const lesson = '/student/classes/1/lessons/1'
@@ -117,12 +117,12 @@ test('a submitted quiz opens a retake, keeps an answer across Previous and leave
   const quiz = page.getByRole('region', { name: 'Lesson quiz' })
   const best = (await numberIn(quiz.innerText(), /(\d+)%/)) + '%'
   await quiz.getByRole('link', { name: 'Retake quiz' }).click()
-  const right = [/^我叫 Amira。/, /^Student$/, /^Nice to meet you\.$/, /^Name$/, /^你是学生吗？/]
-  for (const [i, answer] of right.entries()) {
-    await page.getByRole('radio').filter({ hasNotText: answer }).first().click()
-    if (i < right.length - 1) await page.getByTestId('quiz-next').click()
+  for (const [i, { wrong }] of CLASSMATES_QUIZ.entries()) {
+    await page.getByRole('radio', { name: wrong }).click()
+    if (i < CLASSMATES_QUIZ.length - 1) await page.getByTestId('quiz-next').click()
   }
   await page.getByTestId('quiz-submit').click()
+  await expect(page.getByRole('heading', { name: 'You scored 0 out of 5 (0%)', level: 1 })).toBeVisible()
   await page.getByRole('button', { name: 'Retake quiz' }).click()
   await page.getByRole('radio').first().click()
   await page.getByTestId('quiz-next').click()

@@ -22,9 +22,11 @@ import com.example.aichinese.dto.learn.HintPolicyDto;
 import com.example.aichinese.entity.ServedHint;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.SystemSetting;
+import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.HintMode;
 import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PracticeType;
+import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.ServedHintRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
@@ -33,6 +35,7 @@ import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.account.CurrentAccount;
 
 import lombok.RequiredArgsConstructor;
 
@@ -65,6 +68,7 @@ public class HintPolicyService {
     private final HintRunSigner runSigner;
     private final AuditLogService auditLogService;
     private final StudentLearningAccessService accessService;
+    private final CurrentAccount currentAccount;
     private final LearnClock clock;
 
     /** Default setting row seeded at startup so concurrent admin updates always lock an existing row cleanly. */
@@ -91,16 +95,21 @@ public class HintPolicyService {
         if (!ordered.stream().map(HintPolicyDto.Level::tier).toList().equals(TIERS)) {
             throw new ResponseStatusException(BAD_REQUEST, "Add one rule for each level: HSK 1, HSK 2 and HSK 3.");
         }
+        User admin = currentAccount.lock(currentUser);
         List<SystemSetting> locked = settingRepository.findLockedBySettingKeyInOrderBySettingKeyAsc(List.of(POLICY_KEY));
-        SystemSetting setting = locked.isEmpty() ? defaultSetting() : locked.getFirst();
-        HintPolicyDto.Response current = response(decode(setting.getSettingValue()));
+        SystemSetting setting = locked.isEmpty() ? null : locked.getFirst();
+        HintPolicyDto.Response current = response(setting == null ? DEFAULT_LEVELS : decode(setting.getSettingValue()));
         if (current.levels().equals(ordered)) {
             return current;
         }
         PlatformSettingsService.requireCurrentRevision(expectedRevision, current.revision());
-        setting.setSettingValue(encode(ordered));
-        settingRepository.save(setting);
-        auditLogService.record(currentUser, PlatformSettingsService.SETTINGS_UPDATED_ACTION,
+        String encoded = encode(ordered);
+        if (setting == null) {
+            settingRepository.save(SystemSetting.of(POLICY_KEY, encoded));
+        } else {
+            setting.setSettingValue(encoded);
+        }
+        auditLogService.record(admin, PlatformSettingsService.SETTINGS_UPDATED_ACTION,
                 PlatformSettingsService.TARGET_SYSTEM_SETTING, null,
                 "Admin updated the hint rules for students.");
         return response(ordered);
@@ -140,7 +149,7 @@ public class HintPolicyService {
     /** Refuses a hint when the student turned hints off. */
     public void requireHintsOn(StudentProfile student) {
         if (student.getHintMode() == HintMode.OFF) {
-            throw new ResponseStatusException(FORBIDDEN, "Hints are off in your settings.");
+            throw new ResponseStatusException(FORBIDDEN, FriendlyErrorMessageResolver.HINTS_DISABLED);
         }
     }
 
@@ -149,6 +158,10 @@ public class HintPolicyService {
      * request sends back with it ({@link #startRun}). In a request either may be missing or forged; a hint checks them.
      */
     public record Run(LocalDateTime startedAt, String signature) {
+        @Override
+        public String toString() {
+            return "Run[startedAt=" + startedAt + "]";
+        }
     }
 
     /**

@@ -165,7 +165,7 @@ public final class LessonResponses {
             LocalDateTime updatedAt,
             QuizIntro quiz,
             List<QuizQuestion> questions,
-            List<SavedAnswer> answers,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<SavedAnswer> answers,
             boolean revised) implements AttemptState {
     }
 
@@ -219,7 +219,7 @@ public final class LessonResponses {
     public record QuizResult(
             Long attemptId,
             QuizIntro quiz,
-            LocalDateTime submittedAt,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDateTime submittedAt,
             int percent,
             int bestPercent,
             int bestCorrect,

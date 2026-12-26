@@ -101,8 +101,9 @@ export const adminClassesApi = {
 }
 
 export const lessonEditorApi = {
-  get(lessonId: number) {
-    return apiGet<LessonEditor>(lessonPath(lessonId))
+  /** A receipt restricts a lost upload's readback to the recording saved by that request. */
+  get(lessonId: number, operationId?: string) {
+    return apiGet<LessonEditor>(lessonPath(lessonId), withOperationId(operationId))
   },
   /** A new draft right after the lesson with the same content; the answer is the copy's editor. */
   copy(lessonId: number, operationId?: string) {
@@ -117,13 +118,14 @@ export const lessonEditorApi = {
     { lessonId, updatedAt }: LessonTarget,
     payload: { title: string; file: File; durationSeconds: number | null },
     signal?: AbortSignal,
+    operationId?: string,
   ) {
     const form = new FormData()
     form.append('title', payload.title)
     form.append('file', payload.file)
     if (payload.durationSeconds !== null) form.append('durationSeconds', String(payload.durationSeconds))
     return apiPost<LessonEditor>(`${lessonPath(lessonId)}/video`, form, {
-      ...withUpdatedAt(updatedAt),
+      ...withUpdatedAt(updatedAt, operationId),
       timeout: VIDEO_UPLOAD_TIMEOUT_MS,
       signal,
     })

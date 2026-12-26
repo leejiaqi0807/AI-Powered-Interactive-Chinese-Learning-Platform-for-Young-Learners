@@ -1,3 +1,4 @@
+import { stripInvisibleControls } from './formText'
 import { truncateText } from './truncateText'
 
 /**
@@ -58,19 +59,11 @@ const PHONE_PATTERN = new RegExp(
   'gu',
 )
 
-// As in AiInputSanitizer, keep the line breaks and tabs in plain text.
-const INVISIBLE_CONTROLS = /(?![\t\n\r])[\p{Cc}\p{Cf}\p{Cs}]/gu
-
-/** Compare and submit the visible input. The server still filters reserved tokens. */
-export function aiInputText(text: string): string {
-  return text.replace(INVISIBLE_CONTROLS, '').trim()
-}
-
 /** Replaces recognizable email addresses, NRIC-like ID numbers, and phone numbers with placeholders. */
 export function redactPersonalData(text: string): string {
   if (!text) return text
   // Match the plain text used by the server, including addresses and numbers pasted from formatted documents.
-  let clean = text.replace(INVISIBLE_CONTROLS, '')
+  let clean = stripInvisibleControls(text)
   if (clean.includes('@') || clean.includes('＠')) clean = clean.replace(EMAIL_PATTERN, EMAIL_PLACEHOLDER)
   if (!/\p{Nd}/u.test(clean)) return clean
   return clean

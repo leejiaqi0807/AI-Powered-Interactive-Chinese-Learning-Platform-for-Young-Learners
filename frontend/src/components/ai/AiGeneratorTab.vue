@@ -137,7 +137,7 @@ import { aiGeneratorBundle } from '@/plugins/aiGeneratorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiStoryGeneratorResponse, ChoiceQuestion } from '@/types/ai'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { aiInputText } from '@/utils/personalDataRedactor'
+import { formText } from '@/utils/formText'
 import { serverMessageOr } from '@/utils/serverMessages'
 
 import AiChoiceQuestions from './AiChoiceQuestions.vue'
@@ -188,7 +188,7 @@ const isQuiz = computed(() => props.kind === 'quiz')
 const errorKey = computed(() => (isQuiz.value ? 'aiHelper.quizError' : 'aiHelper.storyError'))
 
 const topic = ref('')
-const cleanTopic = computed(() => aiInputText(topic.value))
+const cleanTopic = computed(() => formText(topic.value))
 const count = ref(3)
 const making = ref(false)
 const locked = computed(() => Boolean(props.blocked) || making.value)

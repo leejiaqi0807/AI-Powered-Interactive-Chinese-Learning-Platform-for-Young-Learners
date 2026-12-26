@@ -121,7 +121,7 @@ import { classPlayerMessages } from '@/plugins/classPlayerMessages'
 import { classesMessages } from '@/plugins/classesMessages'
 import type { QuizIntro, QuizResult, QuizSession, StudentLesson } from '@/types/classes'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
-import { classLessonRoute, lessonClosed, verifyQuizAttempt } from '@/utils/classes'
+import { classLessonRoute, lessonAccessRefused, lessonClosed, verifyQuizAttempt } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
@@ -205,7 +205,7 @@ const leaveMessage = computed(() => {
   return best === null ? t('classPlayer.quiz.leaveMessageFirst') : t('classPlayer.quiz.leaveMessage', { percent: best })
 })
 
-/** With `keep`, a lesson read before stays until the new one is here, and stays when that cannot be read. */
+/** A temporary refresh failure can keep the last known activities. A refusal invalidates them. */
 async function readLesson(lessonId: number, keep = false): Promise<void> {
   if (account !== getAuthSessionVersion()) return
   if (!keep) {
@@ -220,7 +220,9 @@ async function readLesson(lessonId: number, keep = false): Promise<void> {
     lesson.value = loaded
     lessonFailure.value = null
   } catch (reason) {
-    if (stillCurrent() && (!keep || !lesson.value)) lessonFailure.value = { reason }
+    if (!stillCurrent()) return
+    if (lessonAccessRefused(apiErrorStatus(reason))) lesson.value = null
+    if (!lesson.value) lessonFailure.value = { reason }
   }
 }
 
@@ -258,8 +260,9 @@ async function openAttempt(id: number | null, kind: 'result' | 'quiz' | 'retake'
     if (!readResult && isWriteOutcomeUnknown(reason)) refreshStudy(version)
     if (!ownsView(version)) return
     actionFailure.value = { reason, fallback: () => t('classPlayer.quiz.loadErrorTitle') }
-    // Read again, the lesson offers neither another attempt nor its activities.
-    if (result.value && lessonClosed(reason)) void readLesson(result.value.quiz.lessonId)
+    if (result.value && (lessonClosed(reason) || lessonAccessRefused(apiErrorStatus(reason)))) {
+      void readLesson(result.value.quiz.lessonId)
+    }
   } finally {
     if (ownsView(version)) opening.value = null
   }

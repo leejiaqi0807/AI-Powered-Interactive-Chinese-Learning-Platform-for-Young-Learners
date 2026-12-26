@@ -25,7 +25,6 @@ import com.example.aichinese.dto.PageResponse;
 import com.example.aichinese.dto.learn.AdminLearningPathResponse;
 import com.example.aichinese.dto.learn.LevelCheckQuestionDto;
 import com.example.aichinese.entity.LearnLesson;
-import com.example.aichinese.entity.LearnQuestion;
 import com.example.aichinese.entity.LearnUnit;
 import com.example.aichinese.entity.LevelCheckOption;
 import com.example.aichinese.entity.LevelCheckQuestion;
@@ -46,6 +45,7 @@ import com.example.aichinese.service.AuditLogService.AuditTarget;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.OrderedRows;
 import com.example.aichinese.service.RewardRules;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.PaginationUtils;
 import com.example.aichinese.util.TextUtils;
 
@@ -76,6 +76,7 @@ public class LearningPathAdminService {
     private final AuditLogService auditLogService;
     private final LearnerNotifications learnerNotifications;
     private final OperationReceipts receipts;
+    private final CurrentAccount currentAccount;
 
     // Units
 
@@ -111,6 +112,7 @@ public class LearningPathAdminService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminLearningPathResponse.UnitDetail setUnitStatus(SecurityUserDetails admin, Long unitId, PublishStatus target,
             Instant expectedUpdatedAt) {
+        currentAccount.lockForRead(admin);
         LearnUnit unit = requireUnit(unitRepository.findLockedById(unitId));
         requireUnchanged(unit, expectedUpdatedAt);
         boolean publish = target == PublishStatus.PUBLISHED;
@@ -152,6 +154,7 @@ public class LearningPathAdminService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LevelCheckQuestionDto.Detail createQuestion(SecurityUserDetails admin, LevelCheckQuestionDto.Request request,
             UUID operationId) {
+        currentAccount.lockForRead(admin);
         return receipts.runWithReference(operationId, admin.getUserId(), List.of("levelCheckQuestion.create", request),
                 Long.class, () -> addQuestion(admin, request), LevelCheckQuestionDto.Detail::id, this::question);
     }
@@ -172,7 +175,7 @@ public class LearningPathAdminService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LevelCheckQuestionDto.Detail updateQuestion(
             SecurityUserDetails admin, Long id, LevelCheckQuestionDto.Request request, String expectedRevision) {
-        LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
+        LevelCheckQuestion question = lockQuestion(admin, id);
         validateRequest(request);
         var options = levelCheckOptionRepository.findByQuestionIdOrderByPositionAscIdAsc(id);
         var current = editableFields(question, options, question.getPublishStatus());
@@ -199,7 +202,7 @@ public class LearningPathAdminService {
     /** Check the stored draft against the same rules as an edit published directly from the form. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LevelCheckQuestionDto.Detail publishQuestion(SecurityUserDetails admin, Long id, Instant expectedUpdatedAt) {
-        LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
+        LevelCheckQuestion question = lockQuestion(admin, id);
         requireUnchanged(question, expectedUpdatedAt);
         if (question.getPublishStatus() == PublishStatus.PUBLISHED) {
             throw new ResponseStatusException(BAD_REQUEST, "This question is already published.");
@@ -219,7 +222,7 @@ public class LearningPathAdminService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public LevelCheckQuestionDto.Detail unpublishQuestion(SecurityUserDetails admin, Long id, Instant expectedUpdatedAt) {
-        LevelCheckQuestion question = requireQuestion(levelCheckQuestionRepository.findLockedById(id));
+        LevelCheckQuestion question = lockQuestion(admin, id);
         requireUnchanged(question, expectedUpdatedAt);
         if (question.getPublishStatus() == PublishStatus.PUBLISHED) {
             question.setPublishStatus(PublishStatus.DRAFT);
@@ -227,6 +230,11 @@ public class LearningPathAdminService {
             auditQuestion(admin, QUESTION_UNPUBLISH, question, "Admin unpublished a level check question.");
         }
         return toQuestionDetail(question);
+    }
+
+    private LevelCheckQuestion lockQuestion(SecurityUserDetails admin, Long id) {
+        currentAccount.lockForRead(admin);
+        return requireQuestion(levelCheckQuestionRepository.findLockedById(id));
     }
 
     private static void requireUnchanged(BaseEntity content, Instant expectedUpdatedAt) {
@@ -316,11 +324,7 @@ public class LearningPathAdminService {
         if (stop.getLessonKind() != LearnLessonKind.CHECKPOINT) {
             return stop.getMinutes();
         }
-        return LearnPathService.checkpointMinutes((int) questionRepository
-                .findByLessonIdOrderByPositionAscIdAsc(stop.getId()).stream().map(LearnQuestion::getSourceUnit)
-                .filter(source -> source == null || source.getId().equals(unit.getId())
-                        || source.getPublishStatus() == PublishStatus.PUBLISHED)
-                .count());
+        return LearnPathService.checkpointMinutes(questionRepository.countForCheckpointPreview(stop.getId(), unit.getId()));
     }
 
     private static AdminLearningPathResponse.UnitRow toRow(

@@ -247,6 +247,15 @@ describe('AdminAiSettingsPage', () => {
     expect(hint()).toContain('Hanya teks lalai (“AI can make mistakes.”) diterjemahkan')
   })
 
+  it('checks the notice the server will store before saving a pasted draft', async () => {
+    const wrapper = await mountPage()
+    api.updateSettings.mockRejectedValueOnce({ response: { status: 400 } })
+    await saveNotice(wrapper, '\u200b\u2060')
+    expect(api.updateSettings).not.toHaveBeenCalled()
+    await wrapper.get('textarea').setValue('AI can make mistakes.\u200b Check important answers.')
+    expect(wrapper.get<HTMLButtonElement>('button[type="submit"]').element.disabled).toBe(true)
+  })
+
   it('does not save an empty notice', async () => {
     const wrapper = await mountPage()
     await saveNotice(wrapper, '   ')

@@ -171,13 +171,15 @@ public class PracticeService {
         return logged;
     }
 
-    /** Lock the set before the learner, in the same order as checking and completing a set. */
+    /** Lock the account, set and profile in the same order as checking and completing a set. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HintDto.Step hint(
             SecurityUserDetails currentUser, PracticeType type, Long id, HintDto.Request request, String expectedRevision) {
+        StudentProfile student = accessService.requireStudentForSubmission(currentUser, null);
         PublishedSet published = published(type, id, expectedRevision, true);
         PracticeActivityContent set = published.set();
-        StudentProfile locked = hintPolicyService.lockForHint(currentUser);
+        StudentProfile locked = accessService.lockProfile(student);
+        hintPolicyService.requireHintsOn(locked);
         Item item = item(published.content(), request.itemKey());
         List<HintDto.Step> ladder = switch (type) {
             case FLASHCARDS -> throw HintPolicyService.noFurtherHint();

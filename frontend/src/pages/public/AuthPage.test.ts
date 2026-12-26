@@ -30,13 +30,17 @@ vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 const auth = reactive({
   login: vi.fn(),
   bootstrap: vi.fn(),
+  isRestoringSession: () => false,
   loading: false,
   isAuthenticated: false,
   currentUser: null as { id?: number; email: string } | null,
   roles: [] as UserRole[],
   endedSessionEmail: null as string | null,
   endedAccountId: null as number | null,
-  signedInElsewhere: null as number | null,
+  pendingSignIn: null as { userId: number } | null,
+  get signedInElsewhere() {
+    return this.pendingSignIn?.userId ?? null
+  },
 })
 const route = reactive({
   path: '/auth',
@@ -122,7 +126,7 @@ beforeEach(() => {
   auth.roles = []
   auth.endedSessionEmail = null
   auth.endedAccountId = null
-  auth.signedInElsewhere = null
+  auth.pendingSignIn = null
   route.path = '/auth'
   route.query = {}
 })
@@ -135,7 +139,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
       const restoring = deferred<void>()
       auth.bootstrap.mockReturnValueOnce(restoring.promise)
       const wrapper = mountPage()
-      auth.signedInElsewhere = 7
+      auth.pendingSignIn = { userId: 7 }
       await flushPromises()
       expect(auth.bootstrap).toHaveBeenCalledOnce()
 
@@ -159,7 +163,7 @@ describe('AuthPage sign in (FRAUTH03)', () => {
       route.query = { reason: 'expired' }
       auth.endedSessionEmail = 'mei@example.com'
       auth.endedAccountId = 7
-      auth.signedInElsewhere = 7
+      auth.pendingSignIn = { userId: 7 }
       auth.bootstrap.mockImplementationOnce(async () => {
         auth.currentUser = { id, email: id === 7 ? 'mei@example.com' : 'other@example.com' }
         auth.roles = ['STUDENT']

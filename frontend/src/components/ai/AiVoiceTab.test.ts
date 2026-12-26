@@ -199,14 +199,14 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
   })
 
   it('offers a recording only the phrases the pronunciation check accepts', async () => {
-    const phrases = ['我叫 Amira。', '我住 302 房间。', '你好！'].map((chinese) => ({ chinese }))
+    const phrases = ['我叫 Amira。', '我住 302 房间。', '？！', '你好！'].map((chinese) => ({ chinese }))
     api.practiceCheckLessons.mockResolvedValue([{ id: 5, title: 'Meeting Classmates', phrases }])
     const wrapper = await mountVoice()
     const offered = () => wrapper.findAll('.filter-chip').map((chip) => chip.text())
     await wrapper.get('select').setValue('5')
     expect(offered()).toEqual(['你好！'])
     await chooseType(wrapper, 'Handwriting')
-    expect(offered()).toEqual(['我叫 Amira。', '我住 302 房间。', '你好！'])
+    expect(offered()).toEqual(['我叫 Amira。', '我住 302 房间。', '？！', '你好！'])
   })
 
   it('retries the optional lesson list and a failed history page without showing rows from the previous page', async () => {
@@ -345,6 +345,27 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
       await flushPromises()
       expect(api.checkPractice.mock.lastCall).toEqual(api.checkPractice.mock.calls[0])
       expect(wrapper.find('[data-testid="ai-check-result"]').exists()).toBe(true)
+    },
+  )
+
+  it.each(['？！', '我叫 Salma。', '我住三十２号。'])(
+    'keeps a recording local for an invalid target %s',
+    async (text) => {
+      const wrapper = await mountVoice()
+      await chooseFile(wrapper.get('input[type="file"]'), fileWithSize('say.webm', 'audio/webm', 64))
+      const target = wrapper.get('input.cjk-text')
+      await target.setValue(text)
+      expect(target.attributes('aria-invalid')).toBe('true')
+      expect(wrapper.get('.field-error').text()).toContain('Chinese characters')
+      expect(wrapper.get<HTMLButtonElement>('.card-footer button').element.disabled).toBe(true)
+      await wrapper.get('form').trigger('submit')
+      expect(api.checkPractice).not.toHaveBeenCalled()
+
+      api.checkPractice.mockResolvedValueOnce(scored(RECORDING_CHECK))
+      await target.setValue('谢谢！')
+      expect(wrapper.find('.field-error').exists()).toBe(false)
+      await wrapper.get('form').trigger('submit')
+      expect(api.checkPractice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ targetText: '谢谢！' }))
     },
   )
 

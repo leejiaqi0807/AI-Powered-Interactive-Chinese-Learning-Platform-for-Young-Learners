@@ -81,6 +81,7 @@ import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import { useAuthStore } from '@/stores/auth'
 import type { SupportTopic } from '@/types/ops'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { formText } from '@/utils/formText'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { truncateText } from '@/utils/truncateText'
@@ -119,7 +120,7 @@ const diagnostics = [
 const descriptionLimit = MAX_MESSAGE - diagnostics.length - 2
 const message = ref(t('studentClasses.report.videoProblem', { video: props.videoTitle, lesson: props.lessonTitle }))
 const { error: messageError, validate: checkMessage } = useFieldCheck(message, (value) =>
-  value.trim() ? null : t('studentClasses.report.messageRequired'),
+  formText(value) ? null : t('studentClasses.report.messageRequired'),
 )
 const messageField = ref<HTMLTextAreaElement | null>(null)
 const submission = retryableSubmission()
@@ -150,7 +151,7 @@ async function send(): Promise<void> {
         {},
         { locale: reportLanguage },
       ),
-      message: `${message.value.trim()}\n\n${diagnostics}`,
+      message: `${formText(message.value)}\n\n${diagnostics}`,
     }
     await submission.send(payload, (id) => supportApi.create(payload, id))
     notifyDataChanged('support', session, { current: !isStale() })

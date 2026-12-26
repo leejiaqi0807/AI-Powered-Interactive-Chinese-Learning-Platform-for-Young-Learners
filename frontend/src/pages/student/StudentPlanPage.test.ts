@@ -984,6 +984,11 @@ describe('StudentPlanPage', () => {
     await drawer().get('[data-testid="reason-choices"] [data-value="OTHER"]').trigger('click')
     await drawer().get('textarea').setValue('')
     expect(drawer().find('[data-testid="other-goal-hint"]').exists()).toBe(true)
+    await drawer().get('textarea').setValue(' \u200B ')
+    const reason = drawer().get('input[id$="-reason-text"]')
+    expect(reason.attributes('required')).toBeDefined()
+    await reason.setValue('\u200B\u2060')
+    expect(drawer().find('[data-testid="other-goal-hint"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()
   })
 

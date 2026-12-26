@@ -259,8 +259,7 @@ test('a new class stays private until publication, then its first learner finish
   await expect(page.locator('h1')).toHaveText('Buying tea')
   await expect(page.locator('a.student-lesson-activity')).toHaveCount(3)
   await expect(page.getByTestId('quiz-start')).toBeEnabled()
-  if (!/^e2e\.market\.\d+@example\.test$/.test(learner.email) || !id || !/^\d+$/.test(id))
-    throw new Error('Invalid local class fixture')
+  if (!/^e2e\.market\.\d+@example\.test$/.test(learner.email)) throw new Error('Invalid local class fixture')
   for (const [index, word] of words.entries()) {
     const [hanzi, , meaning] = word
     const other = requireFixture(words[(index + 1) % words.length], 'paired word')

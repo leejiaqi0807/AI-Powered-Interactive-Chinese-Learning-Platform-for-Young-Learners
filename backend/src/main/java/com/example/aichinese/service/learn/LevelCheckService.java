@@ -81,7 +81,7 @@ public class LevelCheckService {
 
     @Transactional
     public LevelCheckNextResponse next(SecurityUserDetails currentUser, LevelCheckNextRequest request) {
-        Long studentId = accessService.requireStudent(currentUser).getId();
+        Long studentId = accessService.requireStudentForSubmission(currentUser, null).getId();
         MandarinLevel startLevel = request.startLevel() == null ? MandarinLevel.BEGINNER_1 : request.startLevel();
         List<LevelCheckNextRequest.Answer> answers = request.answers();
         RunState state = startOrVerify(studentId, startLevel, request);

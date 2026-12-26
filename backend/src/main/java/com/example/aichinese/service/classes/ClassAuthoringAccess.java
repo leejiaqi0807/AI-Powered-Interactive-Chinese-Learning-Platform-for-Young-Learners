@@ -54,8 +54,12 @@ public class ClassAuthoringAccess {
 
     static void requireUnchanged(BaseEntity entity, Instant expectedUpdatedAt) {
         if (!entity.isUnchangedSince(expectedUpdatedAt)) {
-            throw new ResponseStatusException(CONFLICT, "This content has changed. Reload the page to review the latest version.");
+            throw contentChanged();
         }
+    }
+
+    static ResponseStatusException contentChanged() {
+        return new ResponseStatusException(CONFLICT, "This content has changed. Reload the page to review the latest version.");
     }
 
     /**
@@ -70,6 +74,11 @@ public class ClassAuthoringAccess {
 
     User requireAdmin(SecurityUserDetails currentUser) {
         return currentAccount.require(currentUser);
+    }
+
+    /** Hold the editor's session through the write, before any receipt or class lock. */
+    User lockAdmin(SecurityUserDetails currentUser) {
+        return currentAccount.lockForRead(currentUser);
     }
 
     /** A lesson itself, never a working copy. */

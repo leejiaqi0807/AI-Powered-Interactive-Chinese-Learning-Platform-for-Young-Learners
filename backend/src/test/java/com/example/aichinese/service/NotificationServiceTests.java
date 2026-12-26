@@ -50,6 +50,7 @@ import com.example.aichinese.entity.enums.RoleName;
 import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.learn.LearnerNotifications;
 import com.example.aichinese.service.support.SupportService;
@@ -75,6 +76,8 @@ class NotificationServiceTests {
     @Mock
     private TransactionStatus transactionStatus;
     @Mock
+    private CurrentAccount currentAccount;
+    @Mock
     private JdbcClient jdbc;
     @InjectMocks
     private LearnerNotifications announcements;
@@ -88,7 +91,7 @@ class NotificationServiceTests {
 
     @BeforeEach
     void createService() {
-        service = new NotificationService(notificationRepository, transactionManager, userRepository, jdbc);
+        service = new NotificationService(notificationRepository, transactionManager, userRepository, currentAccount, jdbc);
     }
 
     private void stubTransaction() {

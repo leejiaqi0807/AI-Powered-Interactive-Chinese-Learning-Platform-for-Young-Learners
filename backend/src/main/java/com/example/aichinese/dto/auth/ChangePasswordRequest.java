@@ -1,9 +1,11 @@
 package com.example.aichinese.dto.auth;
 
+import static com.example.aichinese.dto.DtoNormalization.MIN_PASSWORD_CODE_POINTS;
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
 
 import org.hibernate.validator.constraints.CodePointLength;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
 /** Authenticated password change (FRAUTH08): the current password is verified first. */
@@ -13,7 +15,8 @@ public record ChangePasswordRequest(
         String currentPassword,
 
         @NotBlank(message = "New password is required.")
-        @CodePointLength(min = 8, message = "Password must be at least 8 characters.")
+        @CodePointLength(min = MIN_PASSWORD_CODE_POINTS, message = "Password must be at least {min} characters.")
+        @Schema(minLength = MIN_PASSWORD_CODE_POINTS)
         @MaxUtf8Bytes
         String newPassword,
 

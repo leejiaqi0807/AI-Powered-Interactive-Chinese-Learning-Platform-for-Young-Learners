@@ -6,7 +6,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -23,6 +23,7 @@ import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.LearningModule;
 import com.example.aichinese.entity.Lesson;
 import com.example.aichinese.entity.LessonKeyPhrase;
+import com.example.aichinese.entity.Quiz;
 import com.example.aichinese.entity.QuizQuestion;
 import com.example.aichinese.entity.RecordedLessonVideo;
 import com.example.aichinese.entity.UploadedFile;
@@ -121,9 +122,27 @@ public class LessonEditorService {
         return assembler.view(lesson.getModule().getCoursePackage(), lesson);
     }
 
+    /** A matching title and duration cannot identify an upload from another tab. */
+    @Transactional(readOnly = true)
+    public AdminClassResponses.LessonEditor editor(SecurityUserDetails admin, Long lessonId, UUID operationId) {
+        var latest = editor(lessonId);
+        if (operationId != null) {
+            var upload = receipts.completed(operationId, admin.getUserId(), videoIntent(lessonId), Long.class);
+            if (latest.video() == null || upload.filter(latest.video().sourceVideoId()::equals).isEmpty()) {
+                throw ClassAuthoringAccess.contentChanged();
+            }
+        }
+        return latest;
+    }
+
+    private static List<?> videoIntent(Long lessonId) {
+        return List.of("lesson.video.upload", lessonId);
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor saveContent(
             SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt, ClassRequests.LessonContent request) {
+        User admin = access.lockAdmin(currentUser);
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         Lesson lesson = editable.lesson();
         LearningModule targetUnit = resolveMoveTarget(editable.coursePackage(), lesson, request.unitId());
@@ -133,7 +152,7 @@ public class LessonEditorService {
         boolean phrasesChanged = !content.keyPhraseViews(editable.version().getId()).equals(safePhrases);
         if (!phrasesChanged && safeTitle.equals(editable.version().getTitle())) {
             if (targetUnit != null) {
-                moveLesson(currentUser, editable, targetUnit);
+                moveLesson(admin, editable, targetUnit);
                 access.recordLessonChange(editable.coursePackage(), lesson);
             }
             return editorView(editable);
@@ -146,7 +165,7 @@ public class LessonEditorService {
             replacePhrases(working, safePhrases);
         }
         if (targetUnit != null) {
-            moveLesson(currentUser, target, targetUnit);
+            moveLesson(admin, target, targetUnit);
         }
         return saved(target);
     }
@@ -181,7 +200,7 @@ public class LessonEditorService {
     }
 
     /** Moving a lesson to another unit of the same class is structure: it applies at once and is audited when live. */
-    private void moveLesson(SecurityUserDetails currentUser, EditTarget target, LearningModule unit) {
+    private void moveLesson(User admin, EditTarget target, LearningModule unit) {
         Lesson lesson = target.lesson();
         int position = content.nextLessonPosition(unit);
         lesson.setModule(unit);
@@ -192,7 +211,7 @@ public class LessonEditorService {
         }
         if (target.coursePackage().getContentStatus() == ContentStatus.PUBLISHED
                 && lesson.getContentStatus() == ContentStatus.PUBLISHED) {
-            access.audit(access.requireAdmin(currentUser), "ADMIN_LESSON_EDIT", lesson,
+            access.audit(admin, "ADMIN_LESSON_EDIT", lesson,
                     "Admin moved a published lesson to \"" + unit.getTitle() + "\".");
         }
     }
@@ -203,6 +222,7 @@ public class LessonEditorService {
      */
     public AdminClassResponses.LessonEditor saveVideo(
             SecurityUserDetails currentUser,
+            UUID operationId,
             Long lessonId,
             Instant expectedUpdatedAt,
             String title,
@@ -219,20 +239,30 @@ public class LessonEditorService {
         });
         try (var staged = fileStorageService.stageRecordedVideo(file)) {
             return transactions.writeReadCommitted(() -> {
-                User admin = access.requireAdmin(currentUser);
-                EditTarget target = prepareWrite(editTarget(lessonId, expectedUpdatedAt));
-                UploadedFile uploadedFile = fileStorageService.saveStagedUpload(staged, admin);
-                revisions.removeDraftVideos(target.version());
-                RecordedLessonVideo video = new RecordedLessonVideo();
-                video.setLesson(target.version());
-                video.setSourceType(RecordedVideoSourceType.UPLOADED_FILE);
-                video.setUploadedFile(uploadedFile);
-                video.setTitle(safeTitle);
-                video.setDurationSeconds(durationSeconds);
-                videoRepository.save(video);
-                return saved(target);
+                User admin = access.lockAdmin(currentUser);
+                // A second POST could contain different bytes. Only GET may reuse this receipt.
+                return receipts.runWithReference(operationId, admin.getId(), videoIntent(lessonId), Long.class,
+                        () -> replaceVideo(editTarget(lessonId, expectedUpdatedAt), admin, staged, safeTitle, durationSeconds),
+                        editor -> editor.video().sourceVideoId(), ignored -> {
+                            throw ClassAuthoringAccess.contentChanged();
+                        });
             });
         }
+    }
+
+    private AdminClassResponses.LessonEditor replaceVideo(EditTarget editable, User admin,
+            FileStorageService.StagedUpload staged, String title, Integer durationSeconds) {
+        EditTarget target = prepareWrite(editable);
+        UploadedFile uploadedFile = fileStorageService.saveStagedUpload(staged, admin);
+        revisions.removeDraftVideos(target.version());
+        RecordedLessonVideo video = new RecordedLessonVideo();
+        video.setLesson(target.version());
+        video.setSourceType(RecordedVideoSourceType.UPLOADED_FILE);
+        video.setUploadedFile(uploadedFile);
+        video.setTitle(title);
+        video.setDurationSeconds(durationSeconds);
+        videoRepository.save(video);
+        return saved(target);
     }
 
     /** The recording of the version the editor shows, for the admin's own look at it: watching it records nothing. */
@@ -244,7 +274,9 @@ public class LessonEditorService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassResponses.LessonEditor removeVideo(Long lessonId, Instant expectedUpdatedAt) {
+    public AdminClassResponses.LessonEditor removeVideo(
+            SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt) {
+        access.lockAdmin(currentUser);
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         if (content.video(editable.version().getId()).isEmpty()) {
             return editorView(editable);
@@ -262,12 +294,11 @@ public class LessonEditorService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor addActivity(
             SecurityUserDetails currentUser, UUID operationId, Long lessonId, Instant expectedUpdatedAt, ClassRequests.Activity request) {
-        return createPart(currentUser, operationId, List.of("lesson.activity.add", lessonId, request), () -> {
+        return createPart(currentUser, operationId, List.of("lesson.activity.add", lessonId, request), admin -> {
             ClassActivityType type = LessonActivityEditor.parseType(request.type());
             EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
             activityEditor.requireSlotFree(editable.version(), type);
             LessonActivityEditor.ValidatedActivity validated = activityEditor.validate(type, request);
-            User admin = access.requireAdmin(currentUser);
             EditTarget target = prepareWrite(editable);
             activityEditor.add(target.version(), admin, type, validated);
             return saved(target);
@@ -276,11 +307,13 @@ public class LessonEditorService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor updateActivity(
+            SecurityUserDetails currentUser,
             Long lessonId,
             Instant expectedUpdatedAt,
             String type,
             Long activityId,
             ClassRequests.Activity request) {
+        access.lockAdmin(currentUser);
         ClassActivityType pathType = LessonActivityEditor.parseType(type);
         if (pathType != LessonActivityEditor.parseType(request.type())) {
             throw new ResponseStatusException(BAD_REQUEST, "The activity type can't be changed.");
@@ -292,7 +325,9 @@ public class LessonEditorService {
             return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        activityEditor.update(activityEditor.requireActivity(target.version(), pathType, activityId), validated);
+        LessonActivity activity = target.version() == editable.version()
+                ? existing : activityEditor.requireActivity(target.version(), pathType, activityId);
+        activityEditor.update(activity, validated);
         return saved(target);
     }
 
@@ -300,7 +335,7 @@ public class LessonEditorService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor addQuiz(
             SecurityUserDetails currentUser, UUID operationId, Long lessonId, Instant expectedUpdatedAt, QuizRequest request) {
-        return createPart(currentUser, operationId, List.of("lesson.quiz.add", lessonId, request), () -> {
+        return createPart(currentUser, operationId, List.of("lesson.quiz.add", lessonId, request), ignored -> {
             EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
             quizEditor.requireNoQuiz(editable.version());
             String safeTitle = quizEditor.validateQuiz(request);
@@ -317,13 +352,16 @@ public class LessonEditorService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor updateQuiz(
+            SecurityUserDetails currentUser,
             Long lessonId, Instant expectedUpdatedAt, Long quizId, ClassRequests.QuizSettings request) {
+        access.lockAdmin(currentUser);
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
-        if (quizEditor.requireQuiz(editable.version(), quizId).isHintsAllowed() == request.hintsAllowed()) {
+        Quiz quiz = quizEditor.requireQuiz(editable.version(), quizId);
+        if (quiz.isHintsAllowed() == request.hintsAllowed()) {
             return editorView(editable);
         }
         EditTarget target = prepareWrite(editable);
-        quizEditor.requireQuiz(target.version(), quizId).setHintsAllowed(request.hintsAllowed());
+        quizEditor.mapQuiz(target.version(), quiz).setHintsAllowed(request.hintsAllowed());
         return saved(target);
     }
 
@@ -334,26 +372,29 @@ public class LessonEditorService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor addQuestion(
             SecurityUserDetails currentUser, UUID operationId, Long lessonId, Instant expectedUpdatedAt, Long quizId, QuizQuestionRequest request) {
-        return createPart(currentUser, operationId, List.of("lesson.question.add", lessonId, quizId, request), () -> {
+        return createPart(currentUser, operationId, List.of("lesson.question.add", lessonId, quizId, request), ignored -> {
             EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
-            quizEditor.requireCanAddQuestion(editable.version(), quizId);
+            Quiz quiz = quizEditor.requireCanAddQuestion(editable.version(), quizId);
             LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
             EditTarget target = prepareWrite(editable);
-            quizEditor.addQuestion(quizEditor.requireQuiz(target.version(), quizId), request, validated);
+            quizEditor.addQuestion(quizEditor.mapQuiz(target.version(), quiz), request, validated);
             return saved(target);
         });
     }
 
     private AdminClassResponses.LessonEditor createPart(
-            SecurityUserDetails currentUser, UUID operationId, List<?> intent, Supplier<AdminClassResponses.LessonEditor> write) {
-        return receipts.runWithReference(operationId, currentUser.getUserId(), intent, Long.class, write,
+            SecurityUserDetails currentUser, UUID operationId, List<?> intent, Function<User, AdminClassResponses.LessonEditor> write) {
+        User admin = access.lockAdmin(currentUser);
+        return receipts.runWithReference(operationId, currentUser.getUserId(), intent, Long.class, () -> write.apply(admin),
                 AdminClassResponses.LessonEditor::lessonId, this::editor);
     }
 
     /** Saves the question; an edit checks an AI draft question too. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor updateQuestion(
+            SecurityUserDetails currentUser,
             Long lessonId, Instant expectedUpdatedAt, Long questionId, QuizQuestionRequest request) {
+        access.lockAdmin(currentUser);
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         LessonRevisionDiff.QuestionContent validated = quizEditor.validateQuestion(request);
@@ -367,7 +408,9 @@ public class LessonEditorService {
 
     /** Keeps an AI draft question as it is: it is checked. Keeping a checked question changes nothing. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassResponses.LessonEditor keepQuestion(Long lessonId, Instant expectedUpdatedAt, Long questionId) {
+    public AdminClassResponses.LessonEditor keepQuestion(
+            SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt, Long questionId) {
+        access.lockAdmin(currentUser);
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         if (!existing.isAiDraft()) {
@@ -379,7 +422,9 @@ public class LessonEditorService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassResponses.LessonEditor deleteQuestion(Long lessonId, Instant expectedUpdatedAt, Long questionId) {
+    public AdminClassResponses.LessonEditor deleteQuestion(
+            SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt, Long questionId) {
+        access.lockAdmin(currentUser);
         EditTarget editable = editTarget(lessonId, expectedUpdatedAt);
         QuizQuestion existing = quizEditor.requireCanEditQuestion(editable.lesson(), editable.version(), questionId);
         EditTarget target = prepareWrite(editable);
@@ -408,8 +453,8 @@ public class LessonEditorService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor publish(SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt) {
+        User admin = access.lockAdmin(currentUser);
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId, expectedUpdatedAt);
-        User admin = access.requireAdmin(currentUser);
         Lesson lesson = locked.lesson();
         return switch (lesson.getContentStatus()) {
             case DRAFT -> {
@@ -445,7 +490,9 @@ public class LessonEditorService {
 
     /** Drops the unpublished changes of a published lesson; learners never saw them. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AdminClassResponses.LessonEditor discardRevision(Long lessonId, Instant expectedUpdatedAt) {
+    public AdminClassResponses.LessonEditor discardRevision(
+            SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt) {
+        access.lockAdmin(currentUser);
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId, expectedUpdatedAt);
         Lesson lesson = locked.lesson();
         requireLessonEditable(lesson);
@@ -462,8 +509,8 @@ public class LessonEditorService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor archive(SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt) {
+        User admin = access.lockAdmin(currentUser);
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId, expectedUpdatedAt);
-        User admin = access.requireAdmin(currentUser);
         Lesson lesson = locked.lesson();
         if (lesson.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "This lesson is already archived.");
@@ -485,8 +532,8 @@ public class LessonEditorService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor restore(SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt) {
+        User admin = access.lockAdmin(currentUser);
         ClassAuthoringAccess.LockedLesson locked = lockLessonForAuthoring(lessonId, expectedUpdatedAt);
-        User admin = access.requireAdmin(currentUser);
         Lesson lesson = locked.lesson();
         if (lesson.getContentStatus() != ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Only an archived lesson can be restored.");

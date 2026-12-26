@@ -629,7 +629,7 @@ public class LearningPlanService {
     private StudentProfile lockStudent(SecurityUserDetails currentUser) {
         // Account deletion holds User before clearing plans; never wait for AI while holding either row.
         currentAccount.lock(currentUser);
-        return accessService.requireLockedStudent(currentUser);
+        return accessService.lockProfile(accessService.requireStudent(currentUser));
     }
 
     /** Returns null only for the first setup, when there was and still is no active plan. */

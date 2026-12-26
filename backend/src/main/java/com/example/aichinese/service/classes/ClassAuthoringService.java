@@ -69,7 +69,7 @@ public class ClassAuthoringService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage createClass(SecurityUserDetails currentUser, ClassRequests.ClassDetails request, UUID operationId) {
-        User admin = access.requireAdmin(currentUser);
+        User admin = access.lockAdmin(currentUser);
         return receipts.runWithReference(operationId, admin.getId(), List.of("class.create", request), Long.class,
                 () -> createDraft(admin, request), AdminClassResponses.ClassPage::id, this::classPage);
     }
@@ -102,11 +102,12 @@ public class ClassAuthoringService {
     public AdminClassResponses.ClassPage saveDetails(
             SecurityUserDetails currentUser, Long classId, ClassRequests.ClassDetails request,
             String expectedRevision, Instant expectedUpdatedAt) {
+        User admin = access.lockAdmin(currentUser);
         // A save leading into a status change also depends on the units and lessons the admin reviewed.
         CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         ClassAuthoringAccess.requireNotArchived(coursePackage);
         if (applyDetails(coursePackage, request, expectedRevision)) {
-            auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_EDIT",
+            auditIfPublished(admin, coursePackage, "ADMIN_CLASS_EDIT",
                     "Admin edited the details of a published class.");
         }
         return savedPage(coursePackage);
@@ -115,7 +116,7 @@ public class ClassAuthoringService {
     /** Publishes an eligible draft in the catalogue. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage publish(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
-        User admin = access.requireAdmin(currentUser);
+        User admin = access.lockAdmin(currentUser);
         CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be published.");
@@ -138,7 +139,7 @@ public class ClassAuthoringService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage archive(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
-        User admin = access.requireAdmin(currentUser);
+        User admin = access.lockAdmin(currentUser);
         CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         if (coursePackage.getContentStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Class has already been archived.");
@@ -155,7 +156,7 @@ public class ClassAuthoringService {
     /** Restores an archived class: it was published (only a published class is archived) and is published again. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage restore(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
-        User admin = access.requireAdmin(currentUser);
+        User admin = access.lockAdmin(currentUser);
         CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         if (coursePackage.getContentStatus() != ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(BAD_REQUEST, "Only an archived class can be restored.");
@@ -169,7 +170,7 @@ public class ClassAuthoringService {
     /** Deletes a draft class (never published, so no learner ever saw or joined it) with its units and lessons. */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteClass(SecurityUserDetails currentUser, Long classId, Instant expectedUpdatedAt) {
-        User admin = access.requireAdmin(currentUser);
+        User admin = access.lockAdmin(currentUser);
         CoursePackage coursePackage = lockUnchangedClass(classId, expectedUpdatedAt);
         if (coursePackage.getContentStatus() != ContentStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only a draft class can be deleted.");
@@ -189,12 +190,13 @@ public class ClassAuthoringService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage addUnit(
             SecurityUserDetails currentUser, Long classId, ClassRequests.UnitTitle request, UUID operationId) {
-        return receipts.runWithReference(operationId, currentUser.getUserId(), List.of("unit.add", classId, request),
-                Long.class, () -> createUnit(currentUser, access.lockClass(classId), request),
+        User admin = access.lockAdmin(currentUser);
+        return receipts.runWithReference(operationId, admin.getId(), List.of("unit.add", classId, request),
+                Long.class, () -> createUnit(admin, access.lockClass(classId), request),
                 AdminClassResponses.ClassPage::id, this::classPage);
     }
 
-    private AdminClassResponses.ClassPage createUnit(SecurityUserDetails currentUser, CoursePackage coursePackage, ClassRequests.UnitTitle request) {
+    private AdminClassResponses.ClassPage createUnit(User admin, CoursePackage coursePackage, ClassRequests.UnitTitle request) {
         ClassAuthoringAccess.requireNotArchived(coursePackage);
         var positions = learningModuleRepository.unitPositions(coursePackage.getId());
         if (positions.count() >= ClassContentSupport.UNITS_PER_CLASS) {
@@ -206,7 +208,7 @@ public class ClassAuthoringService {
         unit.setSortOrder(positions.next());
         learningModuleRepository.save(unit);
         coursePackage.touch();
-        auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_UNIT_ADD",
+        auditIfPublished(admin, coursePackage, "ADMIN_CLASS_UNIT_ADD",
                 "Admin added the unit \"" + unit.getTitle() + "\" to a published class.");
         return savedPage(coursePackage);
     }
@@ -215,6 +217,7 @@ public class ClassAuthoringService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage renameUnit(
             SecurityUserDetails currentUser, Long unitId, Instant expectedUpdatedAt, ClassRequests.UnitTitle request) {
+        User admin = access.lockAdmin(currentUser);
         ClassAuthoringAccess.LockedUnit locked = access.lockUnit(unitId);
         ClassAuthoringAccess.requireNotArchived(locked.coursePackage());
         String before = locked.unit().getTitle();
@@ -223,7 +226,7 @@ public class ClassAuthoringService {
             ClassAuthoringAccess.requireUnchanged(locked.unit(), expectedUpdatedAt);
             locked.unit().setTitle(updated);
             locked.coursePackage().touch();
-            auditIfPublished(currentUser, locked.coursePackage(), "ADMIN_CLASS_UNIT_RENAME",
+            auditIfPublished(admin, locked.coursePackage(), "ADMIN_CLASS_UNIT_RENAME",
                     "Admin renamed the unit \"" + before + "\" of a published class to \"" + updated + "\".");
         }
         return savedPage(locked.coursePackage());
@@ -233,7 +236,8 @@ public class ClassAuthoringService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor addLesson(
             SecurityUserDetails currentUser, Long unitId, ClassRequests.LessonTitle request, UUID operationId) {
-        Long id = receipts.run(operationId, currentUser.getUserId(), List.of("lesson.add", unitId, request), Long.class,
+        User admin = access.lockAdmin(currentUser);
+        Long id = receipts.run(operationId, admin.getId(), List.of("lesson.add", unitId, request), Long.class,
                 () -> createLesson(access.lockUnit(unitId), request));
         return lessonEditors.editor(id);
     }
@@ -257,6 +261,7 @@ public class ClassAuthoringService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.ClassPage moveLessonEarlier(
             SecurityUserDetails currentUser, Long lessonId, Instant expectedUpdatedAt) {
+        User admin = access.lockAdmin(currentUser);
         ClassAuthoringAccess.LockedLesson locked = access.lockLesson(lessonId);
         CoursePackage coursePackage = locked.coursePackage();
         ClassAuthoringAccess.requireNotArchived(coursePackage);
@@ -270,7 +275,7 @@ public class ClassAuthoringService {
         Collections.swap(order, index - 1, index);
         placeInOrder(order);
         coursePackage.touch();
-        auditIfPublished(currentUser, coursePackage, "ADMIN_CLASS_EDIT",
+        auditIfPublished(admin, coursePackage, "ADMIN_CLASS_EDIT",
                 "Admin moved the lesson \"" + locked.lesson().getTitle() + "\" before \"" + before.getTitle() + "\".");
         return savedPage(coursePackage);
     }
@@ -297,7 +302,8 @@ public class ClassAuthoringService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminClassResponses.LessonEditor copyLesson(SecurityUserDetails currentUser, Long lessonId, UUID operationId) {
-        Long id = receipts.run(operationId, currentUser.getUserId(), List.of("lesson.copy", lessonId), Long.class,
+        User admin = access.lockAdmin(currentUser);
+        Long id = receipts.run(operationId, admin.getId(), List.of("lesson.copy", lessonId), Long.class,
                 () -> createCopy(access.lockLesson(lessonId)));
         return lessonEditors.editor(id);
     }
@@ -319,10 +325,9 @@ public class ClassAuthoringService {
     }
 
     /** Audits an edit of a published class (learners see it at once); an edit of a draft class is not audited. */
-    private void auditIfPublished(
-            SecurityUserDetails currentUser, CoursePackage coursePackage, String action, String description) {
+    private void auditIfPublished(User admin, CoursePackage coursePackage, String action, String description) {
         if (coursePackage.getContentStatus() == ContentStatus.PUBLISHED) {
-            access.audit(access.requireAdmin(currentUser), action, coursePackage, description);
+            access.audit(admin, action, coursePackage, description);
         }
     }
 

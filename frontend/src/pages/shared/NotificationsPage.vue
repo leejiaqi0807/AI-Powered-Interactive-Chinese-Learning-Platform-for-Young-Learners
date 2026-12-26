@@ -466,10 +466,12 @@ function finishWrite(session: number): void {
   if (isUnmounted()) refreshNotifications()
 }
 
-function refreshFeed(): Promise<void> {
+async function refreshFeed() {
   // This read includes earlier changes. A receipt arriving during the read still queues another refresh.
   syncPending.value = false
-  return resource.reload()
+  await resource.reload()
+  // A failed or superseded refresh may still display an older page.
+  return resource.pending.value || resource.error.value ? null : resource.data.value
 }
 
 /**
@@ -499,13 +501,11 @@ async function markUnread(ids: readonly number[]): Promise<void> {
     if (!isUnmounted()) await (refreshList ? refreshFeed() : reloadUnread())
   } catch (reason) {
     if (isStale()) return
-    await refreshFeed()
+    const feed = await refreshFeed()
     if (isStale()) return
     // Earlier batches were acknowledged. The refreshed page can confirm the remaining rows it actually contains.
-    const confirmedUnread = new Set(
-      resource.data.value?.items.filter((row) => row.status === 'UNREAD').map((row) => row.id),
-    )
-    if (resource.loading.value || resource.error.value || !ids.slice(start).every((id) => confirmedUnread.has(id))) {
+    const confirmedUnread = new Set(feed?.items.filter((row) => row.status === 'UNREAD').map((row) => row.id))
+    if (!ids.slice(start).every((id) => confirmedUnread.has(id))) {
       actionFailure.value = { reason, fallback: () => t('notifications.undoError') }
     }
   } finally {
@@ -543,13 +543,15 @@ async function markRead(item: NotificationResponse, quiet = false): Promise<bool
     return true
   } catch (reason) {
     if (isStale()) return false
-    await refreshFeed()
+    const feed = await refreshFeed()
     if (isStale()) return false
-    // Read in another tab, taken back because what it asked for is done, or read here with the answer lost: the list of
-    // unread notices no longer has it. Either way nothing is left to mark.
-    const row = resource.data.value?.items.find(({ id }) => id === item.id)
-    const gone = filter.value === 'UNREAD' || apiErrorStatus(reason) === 404
-    if (!resource.error.value && (row ? row.status === 'READ' : gone)) return true
+    if (feed) {
+      const row = feed.items.find(({ id }) => id === item.id)
+      if (row?.status === 'READ') return true
+      // A new arrival can push an unread row onto another page. Only a complete list rules that out.
+      const visibleUnread = feed.items.filter((item) => item.status === 'UNREAD').length
+      if (!row && (apiErrorStatus(reason) === 404 || visibleUnread === feed.counts.unread)) return true
+    }
     actionFailure.value = { reason, fallback: () => t('notifications.markReadError') }
     return false
   } finally {
@@ -593,8 +595,8 @@ async function markAllRead(): Promise<void> {
     )
   } catch (reason) {
     if (isStale()) return
-    await refreshFeed()
-    if (!isStale() && (resource.error.value || unread.value?.unreadCount !== 0)) {
+    const feed = await refreshFeed()
+    if (!isStale() && feed?.counts.unread !== 0) {
       actionFailure.value = { reason, fallback: () => t('notifications.markAllError') }
     }
   } finally {

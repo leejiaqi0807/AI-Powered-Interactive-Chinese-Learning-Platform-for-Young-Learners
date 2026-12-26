@@ -123,7 +123,7 @@ public final class PlanComposer {
 
         public Placement(PlanSelfLevel selfLevel, MandarinLevel level, List<LevelCheckSkill> knownSkills,
                 List<LevelCheckSkill> newSkills, int answered, boolean checked) {
-            this(selfLevel, level, knownSkills, newSkills, answered, checked, Math.max(1, level.hsk()));
+            this(selfLevel, level, knownSkills, newSkills, answered, checked, level.pathLevel());
         }
 
         /** The same level on a path that began earlier. */

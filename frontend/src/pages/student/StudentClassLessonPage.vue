@@ -209,7 +209,7 @@ import { classesMessages } from '@/plugins/classesMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { StudentLesson } from '@/types/classes'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
-import { classActivityRoute, classLessonRoute } from '@/utils/classes'
+import { classActivityRoute, classLessonRoute, lessonAccessRefused } from '@/utils/classes'
 import { parseRecordId } from '@/utils/recordId'
 import '@/styles/classes.css'
 
@@ -251,7 +251,7 @@ watch(lessonId, () => {
 })
 // A failed redirect must not leave the previous lesson or its controls on screen.
 watch(resource.errorStatus, (status) => {
-  if (status === 403 || status === 404 || status === 409) lesson.value = null
+  if (lessonAccessRefused(status)) lesson.value = null
 })
 watch(lesson, (current, previous) => {
   if (!current?.available || current.archived || current.video?.watched || current.video?.id !== previous?.video?.id) {

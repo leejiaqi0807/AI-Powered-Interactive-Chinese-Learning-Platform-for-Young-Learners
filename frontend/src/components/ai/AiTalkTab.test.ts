@@ -164,6 +164,26 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     expect(wrapper.get('[data-testid="ai-memory-note"]').text()).toContain('Studies Chinese at school')
   })
 
+  it('shows a failed notes read and retries it without asking for a blocked summary', async () => {
+    api.xiaomeiReply.mockResolvedValue(replyWith('好！'))
+    api.xiaomeiMemory.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([])
+    const wrapper = mountTalk()
+    await typeAndSend(wrapper, '你好')
+    await typeAndSend(wrapper, '谢谢')
+    await wrapper.setProps({ blocked: 'limit' })
+    await wrapper.get('[data-testid="ai-talk-end"]').trigger('click')
+    await flushPromises()
+
+    const summary = wrapper.get('[data-testid="ai-talk-summary"]')
+    expect(summary.text()).toContain('We couldn’t load what Xiaomei remembers.')
+    await buttonNamed(summary, 'Try again').trigger('click')
+    await flushPromises()
+    expect(summary.text()).not.toContain('We couldn’t load')
+    expect(summary.text()).toContain('Nothing for now.')
+    expect(api.xiaomeiMemory).toHaveBeenCalledTimes(2)
+    expect(api.xiaomeiSummary).not.toHaveBeenCalled()
+  })
+
   it('keeps an active typing session when the video settings arrive late', async () => {
     const wrapper = mountTalk()
     await wrapper.get('.ai-talk-type input').setValue('我想练习')

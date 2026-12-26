@@ -3,7 +3,7 @@ import { expect, type APIRequestContext, type Locator, type Page } from '@playwr
 import type { PageResponse } from '../src/types/api'
 import type { ClassCard, QuizSession, StudentClass, StudentLesson } from '../src/types/classes'
 import type { LearningPlan } from '../src/types/plan'
-import type { LessonPlay } from '../src/types/learn'
+import type { LessonPlay, LevelCheckLevel } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
 import { API_BASE_URL, requireFixture, resultOf, signIn } from './support'
@@ -91,6 +91,15 @@ export async function submitClassQuiz(
  */
 export const AMIRA = E2E_ACCOUNTS.student
 export const MY_CLASS = 'Mandarin for Campus Life'
+/** One correct answer and one distractor per question in DemoClassContent.MEETING_CLASSMATES. */
+export const CLASSMATES_QUIZ = [
+  { correct: /^我叫 Amira。/, wrong: /^我是学生。/ },
+  { correct: /^Student$/, wrong: /^Teacher$/ },
+  { correct: /^Nice to meet you\.$/, wrong: /^My name is Amira\.$/ },
+  { correct: /^Name$/, wrong: /^Student$/ },
+  { correct: /^你是学生吗？/, wrong: /^你是老师吗？/ },
+] as const
+
 /** XP ranks: every 100 XP is one rank (utils/xpLevel). */
 const RANK_TITLES = ['Starter', 'Explorer', 'Regular', 'Committed', 'Spark Champion']
 /** The bonus for reaching today's goal (RewardRules.DAILY_GOAL_BONUS_XP). */
@@ -169,18 +178,39 @@ export async function changeUnits(page: Page, rows: number[], publish: boolean) 
   }
 }
 
-export async function travelRoadmap(page: Page) {
+export async function reachLevelPicker(page: Page, reason: 'TRAVEL' | 'STUDY' = 'TRAVEL'): Promise<Locator> {
   const next = page.getByTestId('setup-primary')
   await next.click()
-  await page.locator('[data-value="TRAVEL"]').click()
+  await page.locator(`[data-value="${reason}"]`).click()
   await next.click()
   await next.click()
   await page.getByTestId('date-none').click()
   await next.click()
-  await page.locator('[data-value="NEW"]').click()
+  await expect(page.getByTestId('self-level-choices')).toBeVisible()
+  return next
+}
+
+/** Use the default pace, no deadline, and an explicit level. Stop on the preview so callers can inspect it. */
+export async function buildPlanPreview(
+  page: Page,
+  reason: 'TRAVEL' | 'STUDY' = 'TRAVEL',
+  level: 'NEW' | LevelCheckLevel = 'NEW',
+): Promise<Locator> {
+  const next = await reachLevelPicker(page, reason)
+  await page.locator(`[data-value="${level}"]`).click()
   await next.click()
   await next.click()
   await expect(page.getByTestId('plan-result')).toBeVisible()
+  return next
+}
+
+/** Show the road map of an unconfirmed draft, with "Start my path" still available. */
+export async function buildSetupDraft(
+  page: Page,
+  reason: 'TRAVEL' | 'STUDY' = 'TRAVEL',
+  level: 'NEW' | LevelCheckLevel = 'NEW',
+): Promise<Locator> {
+  const next = await buildPlanPreview(page, reason, level)
   await next.click()
   await expect(page.getByTestId('plan-path')).toBeVisible()
   return next

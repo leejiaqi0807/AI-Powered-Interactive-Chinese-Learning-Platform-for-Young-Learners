@@ -83,6 +83,11 @@
       <!-- Welcome -->
       <section v-if="step === 'welcome'" class="plan-center" aria-labelledby="plan-welcome-title">
         <h2 id="plan-welcome-title" class="focus-headline" tabindex="-1">{{ t('plan.setup.welcomeTitle') }}</h2>
+        <DataNotice
+          v-if="existing.data.value?.waiting === undefined"
+          :error="t('plan.setup.draftReadError')"
+          @retry="existing.clearAndReload"
+        />
         <ol class="plan-welcome-steps">
           <li v-for="(item, index) in WELCOME_STEPS" :key="item.title">
             <span class="plan-welcome-number" aria-hidden="true">{{ index + 1 }}</span>
@@ -306,6 +311,7 @@ import { planApi } from '@/api/plan'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph, { type IconName } from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import FocusFooter from '@/components/layout/FocusFooter.vue'
@@ -341,6 +347,7 @@ import type { LevelCheckAnswer, LevelCheckResult } from '@/types/learn'
 import type { BuildPlanPayload, LearningPlan, PlanSelfLevel } from '@/types/plan'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { formText } from '@/utils/formText'
 import { ratioPercent } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -425,7 +432,8 @@ const existing = useResource(async () => {
   const { plan } = await planApi.overview()
   if (isStale()) return null
   // A plan that was built but not started waits on the server for a day: a reload goes on with it.
-  const waiting = plan ? null : await planApi.plan(true).catch(() => null)
+  // Null means no draft. A failed read leaves the welcome screen available with a retry.
+  const waiting = plan ? null : await planApi.plan(true).catch(() => undefined)
   return isStale() ? null : { plan, waiting }
 })
 
@@ -608,7 +616,7 @@ const topProgress = computed(() => {
 })
 
 const whyReady = computed(
-  () => draft.value.reason !== null && (draft.value.reason !== 'OTHER' || draft.value.reasonText.trim() !== ''),
+  () => draft.value.reason !== null && (draft.value.reason !== 'OTHER' || formText(draft.value.reasonText) !== ''),
 )
 
 /** Home stays available after a confirmed skip even if the setup choices never loaded. */

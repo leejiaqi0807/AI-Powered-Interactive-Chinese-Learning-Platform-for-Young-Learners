@@ -12,6 +12,8 @@ import com.example.aichinese.util.TextUtils;
 public final class DtoNormalization {
 
     private static final String REDACTED = "<redacted>";
+    /** Applies to newly set passwords. Existing credentials can still be used for sign-in. */
+    public static final int MIN_PASSWORD_CODE_POINTS = 8;
     /** Single-line names exclude controls, formatting, unpaired surrogates and Unicode line separators. */
     public static final String NO_CONTROL_CHARS_PATTERN = "^[^\\p{Cc}\\p{Cf}\\p{Cs}\\p{Zl}\\p{Zp}]*$";
 
@@ -56,6 +58,9 @@ public final class DtoNormalization {
 
     /** Snapshot both the fields and their messages, preserving the order shown on the form. */
     public static Map<String, List<String>> immutableFieldErrors(Map<String, List<String>> errors) {
+        if (errors.isEmpty()) {
+            return Map.of();
+        }
         Map<String, List<String>> copy = new LinkedHashMap<>(errors);
         copy.replaceAll((field, messages) -> List.copyOf(messages));
         return Collections.unmodifiableMap(copy);

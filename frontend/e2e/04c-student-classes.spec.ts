@@ -2,7 +2,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
 import type { QuizResult, StudentClass } from '../src/types/classes'
 import { E2E_ACCOUNTS } from './accounts'
-import { AMIRA, MY_CLASS, signInAmira } from './studentSupport'
+import { AMIRA, CLASSMATES_QUIZ, MY_CLASS, signInAmira } from './studentSupport'
 import {
   API_BASE_URL,
   CONFLICT,
@@ -383,12 +383,10 @@ test.describe('Classes', () => {
   test('a lesson quiz is answered question by question and ends on the result', async ({ page }) => {
     const { lessonUrl, quiz } = await retakeQuiz(page)
 
-    // The seeded questions and right answers (config/seed/DemoClassContent).
-    const answers = [/^我叫 Amira。/, /^Student$/, /^Nice to meet you\.$/, /^Name$/, /^你是学生吗？/]
     const nextQuestion = page.getByRole('button', { name: 'Next', exact: true })
-    for (const [index, answer] of answers.entries()) {
+    for (const [index, { correct: answer }] of CLASSMATES_QUIZ.entries()) {
       await expect(page.getByText(`Question ${index + 1} of 5`, { exact: true })).toBeVisible()
-      const last = index === answers.length - 1
+      const last = index === CLASSMATES_QUIZ.length - 1
       await expect(page.getByTestId('quiz-submit')).toHaveCount(last ? 1 : 0)
       if (!last) await expect(nextQuestion).toBeDisabled()
       await page.getByRole('radiogroup').getByRole('radio', { name: answer }).click()

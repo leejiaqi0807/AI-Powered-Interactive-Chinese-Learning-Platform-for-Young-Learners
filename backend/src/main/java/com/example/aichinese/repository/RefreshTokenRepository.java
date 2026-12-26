@@ -1,7 +1,6 @@
 package com.example.aichinese.repository;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -51,9 +50,10 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
             Long userId, String familyId, LocalDateTime now);
 
     /**
-     * Current-read check for an active browser session after the caller already holds the user's write lock
+     * Current-read check for an active browser session under a shared or exclusive lock on the account
      * (matching the {@code users -> refresh_tokens} lock order of logout and rotation). {@code PESSIMISTIC_READ}
      * bypasses a REPEATABLE READ snapshot so a single-browser sign-out committed concurrently is always seen.
+     * Concurrent tabs can have several live replacements. One is enough to establish that the family is active.
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("""
@@ -62,8 +62,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
               and t.familyId = :familyId
               and t.revokedAt is null
               and t.expiresAt > :now
+            order by t.id desc limit 1
             """)
-    List<Long> findActiveSessionTokenIdsLocked(
+    Optional<Long> findActiveSessionTokenIdLocked(
             @Param("userId") Long userId,
             @Param("familyId") String familyId,
             @Param("now") LocalDateTime now);

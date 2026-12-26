@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+
 import {
   test as base,
   expect,
@@ -362,6 +364,12 @@ export async function registerStudent(page: Page, name: string, label: string): 
   return learner
 }
 
+export async function postponeSetup(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Set up later' }).click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await expect(page.getByTestId('home-next')).toBeVisible()
+}
+
 /** Switches the interface language with the EN / BM / 中文 switch of the header. */
 export async function switchLanguage(page: Page, label: 'EN' | 'BM' | '中文'): Promise<void> {
   // The visible label stays the same in every language; the rest of the accessible name is translated.
@@ -392,6 +400,16 @@ export async function bestEffortApi(
     // Best-effort teardown: log visibly without masking the primary test failure.
     console.warn('bestEffortApi teardown failed:', error)
   }
+}
+
+export async function downloadCsvRows(page: Page) {
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export CSV' }).click()
+  const file = await pending
+  expect(file.suggestedFilename()).toMatch(/\.csv$/)
+  const contents = await readFile(await file.path(), 'utf8')
+  expect(contents.startsWith('\uFEFF')).toBe(true)
+  return contents.slice(1).trim().split('\r\n')
 }
 
 /** Even a valid native submission must not pick a decision or start an export. */

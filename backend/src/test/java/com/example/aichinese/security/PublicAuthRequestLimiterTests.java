@@ -160,6 +160,10 @@ class PublicAuthRequestLimiterTests {
         repeat(FORGOT_PASSWORD_THRESHOLD, () -> limiter.checkAiReportAllowed(42L));
         assertTooManyRequests(() -> limiter.checkAiReportAllowed(42L));
         limiter.checkAiReportAllowed(43L);
+
+        repeat(FORGOT_PASSWORD_THRESHOLD, () -> limiter.checkAiConnectionTestAllowed(42L));
+        assertTooManyRequests(() -> limiter.checkAiConnectionTestAllowed(42L));
+        limiter.checkAiConnectionTestAllowed(43L);
     }
 
     @Test

@@ -110,6 +110,7 @@ export const adminClassesMessages = {
       conflict:
         'Another admin changed this class. Review the saved details. Your edits to fields they did not change will be kept.',
       reviewSaved: 'Review saved details',
+      archivedDraft: 'The details form still contains your unsaved changes.',
       saveFirst: 'Your unsaved class details will be saved first.',
       saveFirstThen: '{saveFirst} {message}',
       error: 'The changes could not be saved.',
@@ -262,6 +263,7 @@ export const adminClassesMessages = {
       conflict:
         'Pentadbir lain telah mengubah kelas ini. Semak butiran tersimpan. Suntingan anda pada medan yang tidak diubah oleh pentadbir itu akan dikekalkan.',
       reviewSaved: 'Semak butiran tersimpan',
+      archivedDraft: 'Borang butiran masih mengandungi perubahan anda yang belum disimpan.',
       saveFirst: 'Butiran kelas anda yang belum disimpan akan disimpan dahulu.',
       saveFirstThen: '{saveFirst} {message}',
       error: 'Perubahan tidak dapat disimpan.',
@@ -409,6 +411,7 @@ export const adminClassesMessages = {
       saved: '修改已保存。',
       conflict: '另一位管理员修改了这个课堂。请核对已保存的详情；对方没有改动的字段会保留你的编辑。',
       reviewSaved: '核对已保存的详情',
+      archivedDraft: '详情表单中仍有你尚未保存的修改。',
       saveFirst: '你尚未保存的课堂详情会先保存。',
       saveFirstThen: '{saveFirst}{message}',
       error: '无法保存修改。',

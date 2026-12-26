@@ -264,6 +264,9 @@ final class HintBuilder {
      * capital tone-marked "Ài" opening a sentence is masked like its lower-case spelling.
      */
     static String maskedExplanation(GradableItem item, ChoiceOptionDto answer) {
+        if (item.explanation() == null) {
+            return null;
+        }
         // Fold width and combining tone marks as grading does, including within the same explanation.
         Matcher answerInExplanation = anyCase(answer.text()).matcher(clueText(item.explanation()));
         if (!answerInExplanation.find()) {
@@ -285,7 +288,7 @@ final class HintBuilder {
     }
 
     private static String replacePhrase(String text, String phrase, String replacement) {
-        return anyCase(phrase).matcher(text).replaceAll(replacement);
+        return phrase == null ? text : anyCase(phrase).matcher(text).replaceAll(replacement);
     }
 
     private static String clueText(String text) {

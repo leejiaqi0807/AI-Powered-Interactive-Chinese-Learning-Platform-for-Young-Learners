@@ -1,16 +1,8 @@
 import type { Page } from '@playwright/test'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
 import { drawClassStroke } from './studentSupport'
 import { expect, registerStudent, requireFixture } from './support'
-
-export function readFixture<T>(select: string): T[] {
-  return fixtureSql(select)
-    .trim()
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((line) => JSON.parse(Buffer.from(line, 'hex').toString('utf8')))
-}
 
 interface QuestionKey {
   lesson: number
@@ -142,10 +134,7 @@ export async function finishCourse(page: Page, title: string, lessonCount: numbe
     WHERE m.course_package_id=${courseId} AND l.content_status='PUBLISHED' AND q.content_status='PUBLISHED' ORDER BY q.id,a.sort_order`)
   const course = '/student/classes/' + courseId
   const learner = await registerStudent(page, 'Course Learner', 'course' + courseId)
-  const student = Number(
-    fixtureSql(`SELECT s.id FROM student_profiles s JOIN users u ON s.user_id=u.id WHERE u.email='${learner.email}'`),
-  )
-  expect(student).toBeGreaterThan(0)
+  const student = studentId(learner.email)
   await page.goto(course)
   await expect(page.locator('h1')).toHaveText(title)
   await page.getByTestId('join-class').click()

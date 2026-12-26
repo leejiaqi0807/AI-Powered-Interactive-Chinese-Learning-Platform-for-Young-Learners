@@ -4,6 +4,7 @@ import static com.example.aichinese.support.ConcurrentTransactions.readCommitted
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.MAX_PAGE_SIZE;
 import static com.example.aichinese.support.LearningApiTestClient.noStore;
@@ -48,6 +49,7 @@ import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.NotificationService;
 import com.example.aichinese.service.account.AccountDeletionService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.classes.LessonEditorService;
@@ -419,6 +421,23 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(unread(token, Map.of("ids", markedIds))).andExpect(jsonPath("$.data.length()").value(0));
         mockMvc.perform(unread(token, Map.of("ids", List.of()))).andExpect(jsonPath("$.data.length()").value(0));
         mockMvc.perform(unread(token, Map.of())).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void markAndUndoRejectTheSignedOutBrowserButKeepTheOtherSession(@Autowired AuthService auth) throws Exception {
+        String email = uniqueEmail("notify-logout");
+        api.registerStudentAccount(email);
+        var recipient = user(email);
+        var first = signedIn(recipient);
+        var other = signedIn(recipient);
+        List<Long> ids = notify(recipient, 2);
+        notificationService.markAsRead(first, ids.getFirst());
+        auth.logout(first);
+
+        assertHttpError(() -> notificationService.markAsRead(first, ids.getLast()), 401);
+        assertHttpError(() -> notificationService.markAllAsRead(first), 401);
+        assertHttpError(() -> notificationService.markUnread(first, ids), 401);
+        assertThat(notificationService.markAllAsRead(other)).containsExactly(ids.getLast());
     }
 
     @ParameterizedTest

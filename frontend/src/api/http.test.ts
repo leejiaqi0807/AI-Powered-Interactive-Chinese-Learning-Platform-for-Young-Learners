@@ -1,5 +1,6 @@
 import type { AxiosAdapter, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios'
 import { flushPromises } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
@@ -11,7 +12,8 @@ import {
   setAccessToken,
 } from './http'
 import { axiosHttpError, axiosResponse, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
-import { deferred } from '@/test/helpers'
+import { useAuthStore } from '@/stores/auth'
+import { accountOf, deferred } from '@/test/helpers'
 import { storageKeys } from '@/utils/storage'
 
 const APP_SESSION_TOKEN = 'app-session-token'
@@ -74,6 +76,11 @@ function ok<T>(config: InternalAxiosRequestConfig, data: T) {
 
 function tokenResponse(config: InternalAxiosRequestConfig, token: string) {
   return ok(config, { success: true, data: { token } })
+}
+
+function fakeJwt(sub: string, uid?: string): string {
+  const encode = (obj: object) => btoa(JSON.stringify(obj)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
+  return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub, uid })}.sig`
 }
 
 function otherTabStartsRefresh(): void {
@@ -679,11 +686,6 @@ describe('requests that outlive their access-token session', () => {
     ['missing account id', 'alice@example.com', undefined, false],
     ['same account', 'alice@example.com', '42', true],
   ] as const)('checks account identity on refresh (%s)', async (_, email, uid, accepted) => {
-    const fakeJwt = (sub: string, uid?: string) => {
-      const encode = (obj: object) =>
-        btoa(JSON.stringify(obj)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
-      return `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub, uid })}.sig`
-    }
     const aliceToken = fakeJwt('alice@example.com', '42')
     const replacement = fakeJwt(email, uid)
     http.defaults.adapter = (async (config) => {
@@ -695,6 +697,32 @@ describe('requests that outlive their access-token session', () => {
     const expected = accepted ? replacement : null
     await expect(refreshAccessToken()).resolves.toBe(expected)
     expect(getAccessToken()).toBe(expected)
+  })
+
+  it('does not bind a visitor to the first account when its profile could not load', async () => {
+    const auth = useAuthStore(createPinia())
+    const next = accountOf('Lin', { id: 43, email: 'lin@example.com' })
+    const previous = fakeJwt('mei@example.com', '42')
+    const replacement = fakeJwt(next.email, String(next.id))
+    let token = previous
+    http.defaults.adapter = async (config) => {
+      if (config.url === REFRESH_URL) return tokenResponse(config, token)
+      if (config.url !== '/auth/me') throw new Error(`Unexpected request ${config.url}`)
+      if (authorization(config) === bearer(previous)) throw new Error('offline')
+      expect(authorization(config)).toBe(bearer(replacement))
+      return ok(config, { success: true, data: next })
+    }
+    await expect(auth.bootstrap()).rejects.toThrow('offline')
+    expect.soft(getAccessToken()).toBeNull()
+    expect(auth.currentUser).toBeNull()
+
+    token = replacement
+    const announcement = JSON.stringify({ userId: next.id, at: Date.now() })
+    localStorage.setItem(storageKeys.sessionOwner, announcement)
+    auth.followOtherTabSession(announcement)
+    await auth.bootstrap()
+    expect(auth.currentUser).toEqual(next)
+    expect(getAccessToken()).toBe(replacement)
   })
 
   it.each(['/health', '/public/support', '/auth/confirm-email'])(

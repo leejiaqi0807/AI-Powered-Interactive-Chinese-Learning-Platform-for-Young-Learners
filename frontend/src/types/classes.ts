@@ -121,13 +121,17 @@ export interface KeyPhrase {
   meaning: string
 }
 
-/** A lesson of an archived class keeps the title and length, with neither path: it no longer plays. */
-interface StudentVideo {
+/** A link or an uploaded recording, shared by the lesson player and the editor preview. */
+export interface LessonVideoSource {
   id: number
   title: string
   externalUrl: string | null
   streamPath: string | null
   durationSeconds: number | null
+}
+
+/** In an archived class both paths are null. The learner keeps their viewing history. */
+interface StudentVideo extends LessonVideoSource {
   watched: boolean
 }
 

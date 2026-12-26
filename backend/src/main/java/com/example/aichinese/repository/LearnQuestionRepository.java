@@ -35,4 +35,12 @@ public interface LearnQuestionRepository extends JpaRepository<LearnQuestion, Lo
             group by q.lesson.id
             """)
     List<IdCountProjection> countPerCheckpoint();
+
+    /** A preview includes the draft being previewed, as if it had already been published. */
+    @Query("""
+            select count(q) from LearnQuestion q left join q.sourceUnit source
+            where q.lesson.id = :lessonId
+              and (source is null or source.id = :unitId or source.publishStatus = PUBLISHED)
+            """)
+    int countForCheckpointPreview(Long lessonId, Long unitId);
 }

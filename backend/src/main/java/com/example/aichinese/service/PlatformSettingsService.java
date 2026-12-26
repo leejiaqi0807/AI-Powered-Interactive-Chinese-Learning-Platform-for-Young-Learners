@@ -195,9 +195,12 @@ public class PlatformSettingsService {
     }
 
     private void upsertSetting(Map<String, SystemSetting> existing, SettingDefinition definition, String value) {
-        SystemSetting setting = existing.getOrDefault(definition.key(), definition.newSetting());
-        setting.setSettingValue(value);
-        systemSettingRepository.save(setting);
+        SystemSetting setting = existing.get(definition.key());
+        if (setting == null) {
+            systemSettingRepository.save(SystemSetting.of(definition.key(), value));
+        } else {
+            setting.setSettingValue(value);
+        }
     }
 
     private String stringSetting(SettingDefinition definition) {

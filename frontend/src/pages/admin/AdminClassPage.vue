@@ -80,7 +80,11 @@
         </span>
       </p>
       <p v-else-if="page.status === 'ARCHIVED'" class="callout" role="note" data-testid="class-notice">
-        <IconGlyph name="archive" :size="18" /><span>{{ t('adminClasses.page.archivedNotice') }}</span>
+        <IconGlyph name="archive" :size="18" />
+        <span>
+          {{ t('adminClasses.page.archivedNotice') }}
+          <strong v-if="detailsDirty">{{ t('adminClasses.details.archivedDraft') }}</strong>
+        </span>
       </p>
 
       <RouteTabs :tabs="tabs" :label="t('adminClasses.page.tabsLabel')" :disabled="unitsSaving" />
@@ -391,7 +395,7 @@ function detailsSnapshotOf(current: AdminClassPage): string {
 /** Details typed but not saved, compared as the server stores them: trimmed, an empty description is none. */
 const detailsSnapshot = computed(() => JSON.stringify(detailsPayload.value))
 const savedDetailsSnapshot = computed(() => (page.value ? detailsSnapshotOf(page.value) : null))
-const detailsDirty = computed(() => editable.value && detailsSnapshot.value !== savedDetailsSnapshot.value)
+const detailsDirty = computed(() => page.value !== null && detailsSnapshot.value !== savedDetailsSnapshot.value)
 const pendingTitle = computed(() => detailsPayload.value.title || page.value?.title || '')
 const archiveMessage = computed(() => {
   const message = t('adminClasses.archive.message')
@@ -554,7 +558,7 @@ async function reviewSavedDetails(): Promise<void> {
 
 /** Saved at once, also on a published class: learners see the new details right away (X1.01). */
 async function saveDetails(): Promise<void> {
-  if (saving.value || detailsConflict.value || !detailsDirty.value) return
+  if (!editable.value || saving.value || detailsConflict.value || !detailsDirty.value) return
   if (!validateTitle()) {
     detailsFields.value?.focusTitle()
     return

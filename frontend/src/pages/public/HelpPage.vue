@@ -207,10 +207,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, shallowRef, toRef, useTemplateRef, watch, watchPostEffect } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, useTemplateRef, watch, watchPostEffect } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
-import { retryableSubmission } from '@/utils/retryableSubmission'
 import { publicApi } from '@/api/services'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -231,7 +230,9 @@ import type { SupportRequestCreated, SupportTopic, VisitorSupportMessage } from 
 import { isNetworkError, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
+import { formText } from '@/utils/formText'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
+import { retryableSubmission } from '@/utils/retryableSubmission'
 import { firstQueryText, queryOption } from '@/utils/routeQuery'
 import { truncateText } from '@/utils/truncateText'
 
@@ -366,14 +367,15 @@ const aboutRequest = computed(() => {
   const number = firstQueryText(route.query.request)
   return /^\d{1,9}$/.test(number) ? t('help.aboutRequest', { number }) : ''
 })
+const cleanMessage = computed(() => formText(form.message))
 watch(
   aboutRequest,
   (line, previous = '') => {
-    if (form.message.trim() === previous) form.message = line && `${line} `
+    if (cleanMessage.value === previous) form.message = line && `${line} `
   },
   { immediate: true },
 )
-const hasMessage = (value: string) => !['', aboutRequest.value].includes(value.trim())
+const hasMessage = computed(() => !!cleanMessage.value && cleanMessage.value !== aboutRequest.value)
 
 // The errors are message keys, so an error shown under a field follows a language switch.
 const normalizedEmail = computed(() => normalizeEmail(form.email))
@@ -381,8 +383,8 @@ const { error: emailError, validate: validateEmail } = useFieldCheck(normalizedE
   if (!email) return 'help.emailRequired'
   return isValidEmail(email) ? null : 'help.emailInvalid'
 })
-const { error: messageError, validate: validateMessage } = useFieldCheck(toRef(form, 'message'), (value) =>
-  hasMessage(value) ? null : 'help.messageRequired',
+const { error: messageError, validate: validateMessage } = useFieldCheck(cleanMessage, () =>
+  hasMessage.value ? null : 'help.messageRequired',
 )
 const hasErrors = computed(() => Boolean(emailError.value || messageError.value))
 // The visitor endpoint has no account owner. A login in another tab must not create a second ticket.
@@ -396,7 +398,7 @@ const sendFailureAttempt = ref(0)
 const receipt = ref<SupportRequestCreated | null>(null)
 const { leaveDialog } = useEditorLeaveGuard(
   (route) => route.name === 'help',
-  computed(() => receipt.value === null && hasMessage(form.message)),
+  computed(() => receipt.value === null && hasMessage.value),
 )
 const sendButton = useTemplateRef<HTMLButtonElement>('sendButton')
 const sendAnotherButton = useTemplateRef<HTMLButtonElement>('sendAnotherButton')
@@ -434,7 +436,7 @@ async function submit(): Promise<void> {
   const payload: VisitorSupportMessage = {
     email: normalizedEmail.value,
     topic: form.topic,
-    message: form.message.trim(),
+    message: cleanMessage.value,
     language: appLocale.value,
   }
   const previous = sendFailure.value

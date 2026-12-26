@@ -221,6 +221,12 @@ public class PracticeCatalog {
         }
     }
 
+    /** A renamed or relevelled set still has to be playable, including when its items predate today's rules. */
+    void updateMetadata(PracticeType type, PracticeActivityContent set, PracticeSetRequest request) {
+        validate(set, request);
+        save(type, set, request);
+    }
+
     /** Save after validation and any payload fields, before inserting child rows that need the parent's id. */
     private void save(PracticeType type, PracticeActivityContent set, PracticeSetRequest request) {
         set.setTitle(request.title());
@@ -288,12 +294,12 @@ public class PracticeCatalog {
     }
 
     private List<Item> readFlashcards(Flashcard entity) {
-        List<FlashcardItem> rows = flashcardItems.findByFlashcardIdOrderBySortOrderAscIdAsc(entity.getId());
+        List<FlashcardItem> rows = flashcardItems.findInDisplayOrder(entity.getId());
         List<PracticeItemDto> cards = rows.stream().map(PracticeCatalog::cardData).toList();
-        return rows.stream()
-                .map(row -> {
-                    String key = String.valueOf(row.getId());
-                    PracticeItemDto card = cardData(row);
+        return IntStream.range(0, cards.size())
+                .mapToObj(index -> {
+                    String key = String.valueOf(rows.get(index).getId());
+                    PracticeItemDto card = cards.get(index);
                     return new Item(key, card, () -> flashcardQuestion(key, card, cards));
                 })
                 .toList();
@@ -306,7 +312,7 @@ public class PracticeCatalog {
 
     private void writeFlashcards(Flashcard saved, PracticeSetRequest request) {
         List<FlashcardItem> existing = saved.getId() == null ? List.of()
-                : flashcardItems.findByFlashcardIdOrderBySortOrderAscIdAsc(saved.getId());
+                : flashcardItems.findInDisplayOrder(saved.getId());
         save(PracticeType.FLASHCARDS, saved, request);
         ChildRows.writePractice(existing, request.items(), PracticeCatalog::cardData, FlashcardItem::new, flashcardItems,
                 (card, position, data) -> {

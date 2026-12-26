@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
@@ -61,6 +62,32 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private UploadProperties uploadProperties;
+
+    @Test
+    void videoReadbackRequiresTheReceiptOfTheCurrentRecording() throws Exception {
+        String admin = api.adminToken();
+        long course = api.draftClass(admin, "Video readback " + uniqueSuffix());
+        long id = api.draftLesson(admin, api.unit(admin, course, "First unit"), "Draft");
+        String path = ADMIN + "/lessons/" + id;
+        String operation = UUID.randomUUID().toString();
+        MockMultipartFile file = new MockMultipartFile("file", "lesson.mp4", "video/mp4", TestUploadFixtures.minimalMp4());
+        var saved = api.data(mockMvc.perform(api.authMultipart(path + "/video", admin).file(file)
+                        .param("operationId", operation).param("title", "Clock").param("durationSeconds", "280"))
+                .andExpect(status().isOk()).andReturn());
+        long source = saved.requiredAt("/video/sourceVideoId").asLong();
+
+        mockMvc.perform(api.authGet(path, admin).param("operationId", operation))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.video.sourceVideoId").value(source));
+        mockMvc.perform(api.authGet(path, admin).param("operationId", UUID.randomUUID().toString()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(api.authMultipart(path + "/video", admin).file(file)
+                        .param("operationId", operation).param("title", "Another upload"))
+                .andExpect(status().isConflict());
+
+        api.uploadLessonVideo(admin, id, "Clock");
+        assertThat(api.read(path, admin).requiredAt("/video/sourceVideoId").asLong()).isNotEqualTo(source);
+        mockMvc.perform(api.authGet(path, admin).param("operationId", operation)).andExpect(status().isConflict());
+    }
 
     @Test
     void editingDraftMaterialKeepsUnchangedRowsAndOnlyGrowsOrShrinksTheTail() throws Exception {
@@ -652,7 +679,10 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         String studentToken = api.registerStudent(uniqueEmail("working-copy-student"));
         api.join(studentToken, published.classId());
         String studentLesson = STUDENT + "/lessons/" + published.lessonId();
-        long flashcardsId = api.read(studentLesson, studentToken).requiredAt("/activities/0/id").asLong();
+        JsonNode original = api.read(studentLesson, studentToken);
+        long flashcardsId = original.requiredAt("/activities/0/id").asLong();
+        long videoId = original.requiredAt("/video/id").asLong();
+        assertThat(original.at("/video/sourceVideoId").isMissingNode()).isTrue();
         mockMvc.perform(api.authPost(STUDENT + "/activities/FLASHCARDS/" + flashcardsId + "/complete", studentToken))
                 .andExpect(status().isOk());
         String lesson = ADMIN + "/lessons/" + published.lessonId();
@@ -666,6 +696,7 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
                 .andExpect(jsonPath("$.data.hasUnpublishedChanges").value(true))
+                .andExpect(jsonPath("$.data.video.sourceVideoId").value(videoId))
                 .andExpect(jsonPath("$.data.keyPhrases.length()").value(2));
         mockMvc.perform(api.authGet(ADMIN + "/classes/" + published.classId(), admin))
                 .andExpect(jsonPath("$.data.units[0].lessons[0].hasUnpublishedChanges").value(true));
@@ -717,8 +748,13 @@ class AdminClassAuthoringIntegrationTests extends ApiIntegrationTest {
         Path liveFile = recordedVideo(liveUpload);
         assertThat(liveFile).exists();
         api.uploadLessonVideo(admin, published.lessonId(), "Replaced video");
+        JsonNode replacement = api.read(lesson, admin).required("video");
+        long replacementId = replacement.required("id").asLong();
+        assertThat(replacementId).isNotEqualTo(videoId);
+        assertThat(replacement.required("sourceVideoId").asLong()).isEqualTo(replacementId);
         mockMvc.perform(api.authPost(lesson + "/publish", admin))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.video.sourceVideoId").value(replacementId))
                 .andExpect(jsonPath("$.data.video.title").value("Replaced video"));
         assertThat(jdbc.queryForList("select id from uploaded_files where id = ?", Long.class, liveUpload)).isEmpty();
         assertThat(liveFile).doesNotExist();

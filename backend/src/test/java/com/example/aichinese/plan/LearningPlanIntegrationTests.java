@@ -1188,8 +1188,15 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             for (Integer level : Arrays.asList(null, 5, 3)) {
                 created.add(publishedCards(admin, level));
             }
-            api.startPlan(token, goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of("READING")),
-                    Map.of("selfLevel", "ELEMENTARY", "skipped", true, "answers", List.of()));
+            var input = Map.of("goal", goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of("READING")),
+                    "levelCheck", Map.of("selfLevel", "ELEMENTARY", "skipped", true, "answers", List.of()));
+            JsonNode draft = api.data(mockMvc.perform(api.jsonPost(PLAN, token, input))
+                    .andExpect(status().isOk()).andReturn());
+            JsonNode preview = tasks(draft, "PRACTICE").findFirst().orElseThrow();
+            JsonNode firstSet = api.read("/api/v1/students/practice/flashcards/sets", token).requiredAt("/sets/0/id");
+            assertThat(preview.required("practiceSetId")).isEqualTo(firstSet);
+            assertThat(firstSet.asLong()).isNotEqualTo(created.get(2));
+            confirmDraft(token, draft.required("id").asLong());
             Long travelWords = practiceSet(PracticeType.FLASHCARDS, "Travel Words").getId();
             Long campusWords = practiceSet(PracticeType.FLASHCARDS, "Campus Words").getId();
             Long offered = null;

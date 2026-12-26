@@ -101,7 +101,7 @@ class LessonEditorServiceTests {
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Title is required."));
         MockMultipartFile file = new MockMultipartFile("file", "lesson.mp4", "video/mp4", new byte[] { 1, 2, 3 });
 
-        assertHttpError(() -> editor.saveVideo(admin, LESSON_ID, null, "Unsafe title", 30, file),
+        assertHttpError(() -> editor.saveVideo(admin, null, LESSON_ID, null, "Unsafe title", 30, file),
                 400, "Title is required.");
         verifyNoInteractions(fileStorage, access, revisions);
     }
@@ -192,7 +192,7 @@ class LessonEditorServiceTests {
                 null, null, null, null, null, null);
         assertHttpError(() -> editor.addQuestion(admin, null, LESSON_ID, null, 88L, duplicateOptions),
                 400, "The answers of a question must all be different.");
-        assertHttpError(() -> editor.updateQuestion(LESSON_ID, null, QUESTION_ID, duplicateOptions),
+        assertHttpError(() -> editor.updateQuestion(admin, LESSON_ID, null, QUESTION_ID, duplicateOptions),
                 400, "The answers of a question must all be different.");
         verify(revisions, never()).createRevision(any());
     }
@@ -206,10 +206,10 @@ class LessonEditorServiceTests {
         when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(question));
         when(revisionDiff.questionsLocked(quiz)).thenReturn(true);
 
-        assertHttpErrorContaining(() -> editor.updateQuestion(LESSON_ID, null, QUESTION_ID, validChoiceQuestion()),
+        assertHttpErrorContaining(() -> editor.updateQuestion(admin, LESSON_ID, null, QUESTION_ID, validChoiceQuestion()),
                 400, "submitted attempts");
-        assertHttpErrorContaining(() -> editor.keepQuestion(LESSON_ID, null, QUESTION_ID), 400, "submitted attempts");
-        assertHttpErrorContaining(() -> editor.deleteQuestion(LESSON_ID, null, QUESTION_ID), 400, "submitted attempts");
+        assertHttpErrorContaining(() -> editor.keepQuestion(admin, LESSON_ID, null, QUESTION_ID), 400, "submitted attempts");
+        assertHttpErrorContaining(() -> editor.deleteQuestion(admin, LESSON_ID, null, QUESTION_ID), 400, "submitted attempts");
         verify(revisions, never()).createRevision(any());
     }
 
@@ -226,7 +226,7 @@ class LessonEditorServiceTests {
 
         ClassRequests.Activity invalidActivity = new ClassRequests.Activity("FLASHCARDS", "", null, null, null);
         assertHttpError(() -> editor.addActivity(admin, null, LESSON_ID, null, invalidActivity), 409);
-        assertHttpError(() -> editor.updateActivity(LESSON_ID, null, "FLASHCARDS", 999L, invalidActivity), 404);
+        assertHttpError(() -> editor.updateActivity(admin, LESSON_ID, null, "FLASHCARDS", 999L, invalidActivity), 404);
         assertHttpError(() -> editor.addQuiz(admin, null, LESSON_ID, null, new QuizRequest("", null)), 409);
     }
 
@@ -271,7 +271,7 @@ class LessonEditorServiceTests {
         when(content.keyPhraseViews(LESSON_ID)).thenReturn(List.of());
         when(content.nextLessonPosition(unitTwo)).thenReturn(3);
         stubPassThroughSafety();
-        when(access.requireAdmin(admin)).thenReturn(adminUser);
+        when(access.lockAdmin(admin)).thenReturn(adminUser);
 
         editor.saveContent(admin, LESSON_ID, null, new ClassRequests.LessonContent("Greetings", 20L, List.of()));
 
@@ -289,14 +289,14 @@ class LessonEditorServiceTests {
         when(content.video(LESSON_ID)).thenReturn(Optional.empty());
         stubPassThroughSafety();
 
-        editor.removeVideo(LESSON_ID, null);
+        editor.removeVideo(admin, LESSON_ID, null);
 
         Flashcard existingCards = new Flashcard();
         existingCards.setId(44L);
         existingCards.setTitle("Cards");
         when(content.activities(LESSON_ID, ClassActivityType.FLASHCARDS)).thenReturn(List.of(existingCards));
         when(content.cardViews(44L)).thenReturn(List.of(new LessonResponses.KeyPhrase("你好", "nǐ hǎo", "hello")));
-        editor.updateActivity(LESSON_ID, null, "FLASHCARDS", 44L, new ClassRequests.Activity(
+        editor.updateActivity(admin, LESSON_ID, null, "FLASHCARDS", 44L, new ClassRequests.Activity(
                 "FLASHCARDS", "Cards", null, null, List.of(new ClassRequests.Card("你好", "nǐ hǎo", "hello"))));
 
         Quiz quiz = quizFor(published, 88L);
@@ -314,9 +314,52 @@ class LessonEditorServiceTests {
         optB.setCorrectOption(false);
         when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(existingQuestion));
         when(quizOptionRepository.findInDisplayOrder(List.of(QUESTION_ID))).thenReturn(List.of(optA, optB));
-        editor.updateQuestion(LESSON_ID, null, QUESTION_ID, validChoiceQuestion());
+        editor.updateQuestion(admin, LESSON_ID, null, QUESTION_ID, validChoiceQuestion());
 
         verify(revisions, never()).createRevision(any());
+    }
+
+    @Test
+    void draftEditsReuseTheValidatedActivityAndQuiz() {
+        Lesson draft = lesson(ContentStatus.DRAFT);
+        when(access.lockLesson(LESSON_ID)).thenReturn(
+                new ClassAuthoringAccess.LockedLesson(classWith(ContentStatus.DRAFT), draft));
+        stubPassThroughSafety();
+        Flashcard cards = new Flashcard();
+        cards.setId(44L);
+        when(content.activities(LESSON_ID, ClassActivityType.FLASHCARDS)).thenReturn(List.of(cards));
+        Quiz quiz = quizFor(draft, 88L);
+        when(content.quiz(LESSON_ID)).thenReturn(Optional.of(quiz));
+
+        editor.updateActivity(admin, LESSON_ID, null, "FLASHCARDS", 44L, new ClassRequests.Activity(
+                "FLASHCARDS", "New cards", null, null, List.of()));
+        editor.updateQuiz(admin, LESSON_ID, null, 88L, new ClassRequests.QuizSettings(true));
+
+        assertThat(cards.getTitle()).isEqualTo("New cards");
+        assertThat(quiz.isHintsAllowed()).isTrue();
+        verify(content).activities(LESSON_ID, ClassActivityType.FLASHCARDS);
+        verify(content).quiz(LESSON_ID);
+        verify(revisions, never()).createRevision(any());
+    }
+
+    @Test
+    void firstQuizEditChangesOnlyTheNewWorkingCopy() {
+        Lesson published = stubPublishedLesson();
+        Quiz original = quizFor(published, 88L);
+        when(content.quiz(LESSON_ID)).thenReturn(Optional.of(original));
+        Lesson revision = lesson(ContentStatus.DRAFT);
+        revision.setId(LESSON_ID + 1);
+        revision.setRevisionOf(published);
+        Quiz copy = quizFor(revision, 89L);
+        copy.setRevisionSource(original);
+        when(revisions.createRevision(published)).thenReturn(revision);
+        when(content.quiz(revision.getId())).thenReturn(Optional.of(copy));
+        when(revisionDiff.hasChanges(revision)).thenReturn(true);
+
+        editor.updateQuiz(admin, LESSON_ID, null, 88L, new ClassRequests.QuizSettings(true));
+
+        assertThat(original.isHintsAllowed()).isFalse();
+        assertThat(copy.isHintsAllowed()).isTrue();
     }
 
     @Test
@@ -358,7 +401,7 @@ class LessonEditorServiceTests {
         other.setId(LESSON_ID + 1);
         when(quizQuestionRepository.findById(QUESTION_ID)).thenReturn(Optional.of(questionFor(quizFor(other, 88L))));
 
-        assertHttpError(() -> editor.keepQuestion(LESSON_ID, null, QUESTION_ID),
+        assertHttpError(() -> editor.keepQuestion(admin, LESSON_ID, null, QUESTION_ID),
                 404, "Requested quiz question was not found.");
         verify(revisions, never()).createRevision(any());
     }

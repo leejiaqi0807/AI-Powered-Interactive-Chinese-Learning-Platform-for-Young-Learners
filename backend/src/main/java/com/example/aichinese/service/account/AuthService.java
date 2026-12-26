@@ -30,6 +30,7 @@ import com.example.aichinese.entity.PasswordResetToken;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.RoleName;
+import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.exception.RetryLaterException;
 import com.example.aichinese.repository.AdminInviteRepository;
 import com.example.aichinese.repository.EmailChangeTokenRepository;
@@ -402,7 +403,7 @@ public class AuthService {
     private void requireNotLockedOut(String email, String clientIp) {
         Duration retryAfter = loginAttemptLimiter.retryAfter(email, clientIp);
         if (!retryAfter.isZero()) {
-            throw new RetryLaterException("Too many wrong passwords. Please try again later.", retryAfter);
+            throw new RetryLaterException(FriendlyErrorMessageResolver.TOO_MANY_WRONG_PASSWORDS, retryAfter);
         }
     }
 
@@ -440,7 +441,7 @@ public class AuthService {
     /** A failed sign-in counts against the address and client, with one answer whether or not the account exists. */
     private ResponseStatusException invalidCredentials(String email, String clientIp) {
         recordLoginFailure(email, clientIp);
-        return new ResponseStatusException(UNAUTHORIZED, "Invalid email or password.");
+        return new ResponseStatusException(UNAUTHORIZED, FriendlyErrorMessageResolver.INVALID_CREDENTIALS);
     }
 
     private void auditUser(User user, String actionType, String description) {

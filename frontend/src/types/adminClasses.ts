@@ -5,7 +5,7 @@
  * types) stay in types/classes.ts.
  */
 import type { ClassTopic, ContentStatus, QuizQuestionType } from './api'
-import type { ClassActivityType, KeyPhrase, TraceCharacter } from './classes'
+import type { ClassActivityType, KeyPhrase, LessonVideoSource, TraceCharacter } from './classes'
 
 /** What a row of Content › Classes is: a class, or a lesson of a class. */
 export type AdminContentType = 'CLASS' | 'LESSON'
@@ -79,15 +79,6 @@ export interface ClassDetailsPayload {
 export type ClassDetailsForm = Omit<ClassDetailsPayload, 'description'> & { description: string }
 
 // Lesson editor (A3.14–A3.35)
-
-interface EditorVideo {
-  id: number
-  title: string
-  /** A video from elsewhere; an uploaded recording has a stream of its own. */
-  externalUrl: string | null
-  streamPath: string | null
-  durationSeconds: number | null
-}
 
 export interface EditorActivity {
   type: ClassActivityType
@@ -166,7 +157,8 @@ export interface LessonEditor {
   classFull: boolean
   title: string
   keyPhrases: KeyPhrase[]
-  video: EditorVideo | null
+  /** Working copies keep the same source until an admin replaces the video. */
+  video: (LessonVideoSource & { sourceVideoId: number }) | null
   videoUploadMaxBytes: number
   activities: EditorActivity[]
   quiz: EditorQuiz | null

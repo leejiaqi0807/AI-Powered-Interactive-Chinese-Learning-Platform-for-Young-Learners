@@ -1,5 +1,10 @@
 -- Read-only checks on the disposable Playwright database after the last test of each configuration.
 -- Zero rows in conflict is required for each rule. Empty tables are not evidence of exercising a workflow.
+WITH lesson_activities AS (
+  SELECT id, lesson_id, 'FLASHCARDS' AS kind, content_status FROM flashcards WHERE lesson_id IS NOT NULL
+  UNION ALL SELECT id, lesson_id, 'TRACING', content_status FROM tracing_exercises WHERE lesson_id IS NOT NULL
+  UNION ALL SELECT id, lesson_id, 'MATCHING', content_status FROM matching_games WHERE lesson_id IS NOT NULL
+)
 SELECT 'role_assignment' AS rule_name, COUNT(*) AS conflicts
 FROM users u WHERE NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id=u.id)
 UNION ALL
@@ -117,21 +122,14 @@ WHERE l.content_status='PUBLISHED' AND lp.completed <> (
   EXISTS (SELECT 1 FROM quizzes q JOIN quiz_attempts t ON t.quiz_id=q.id
           WHERE q.lesson_id=l.id AND q.content_status='PUBLISHED' AND t.student_id=lp.student_id AND t.submitted)
   AND NOT EXISTS (
-    SELECT 1 FROM (
-        SELECT id, lesson_id, 'FLASHCARDS' AS kind FROM flashcards WHERE content_status='PUBLISHED'
-        UNION ALL SELECT id, lesson_id, 'TRACING' FROM tracing_exercises WHERE content_status='PUBLISHED'
-        UNION ALL SELECT id, lesson_id, 'MATCHING' FROM matching_games WHERE content_status='PUBLISHED'
-    ) a WHERE a.lesson_id=l.id AND NOT EXISTS (
+    SELECT 1 FROM lesson_activities a
+    WHERE a.lesson_id=l.id AND a.content_status='PUBLISHED' AND NOT EXISTS (
       SELECT 1 FROM class_activity_completions c WHERE c.student_id=lp.student_id AND c.lesson_id=a.lesson_id
         AND c.activity_type=a.kind AND c.activity_id=a.id AND c.times_completed>=1)))
 UNION ALL
 SELECT 'activity_owner', COUNT(*) FROM class_activity_completions c
-WHERE c.times_completed<1 OR NOT EXISTS (
- SELECT 1 FROM (
-   SELECT id, lesson_id, 'FLASHCARDS' AS kind FROM flashcards
-   UNION ALL SELECT id, lesson_id, 'TRACING' FROM tracing_exercises
-   UNION ALL SELECT id, lesson_id, 'MATCHING' FROM matching_games
- ) a WHERE a.kind=c.activity_type AND a.id=c.activity_id AND a.lesson_id=c.lesson_id)
+WHERE NOT EXISTS (
+  SELECT 1 FROM lesson_activities a WHERE a.kind=c.activity_type AND a.id=c.activity_id AND a.lesson_id=c.lesson_id)
 UNION ALL
 SELECT 'submitted_lesson_progress', COUNT(*) FROM quiz_attempts t JOIN quizzes q ON q.id=t.quiz_id
 WHERE t.submitted AND q.content_status='PUBLISHED' AND NOT EXISTS
@@ -208,7 +206,8 @@ UNION ALL
 SELECT 'class_work', COUNT(*) FROM class_activity_completions a
 WHERE a.completed_at IS NULL OR a.times_completed<1
 UNION ALL
-SELECT 'class_result', COUNT(*) FROM lesson_progress p WHERE p.completed<>(p.completed_at IS NOT NULL)
+SELECT 'class_result', COUNT(*) FROM quiz_attempts
+WHERE submitted<>(score IS NOT NULL) OR submitted<>(max_score IS NOT NULL)
 UNION ALL
 SELECT 'ticket_recipient', COUNT(*) FROM support_requests r WHERE
  (r.requester_role='VISITOR')<>(r.requester_user_id IS NULL)

@@ -137,7 +137,7 @@
             <IconGlyph name="stop" :size="16" />
             {{ t('aiHelper.stop') }}
           </button>
-          <button v-else class="btn btn-primary" type="submit" :disabled="Boolean(blocked) || !aiInputText(question)">
+          <button v-else class="btn btn-primary" type="submit" :disabled="Boolean(blocked) || !formText(question)">
             {{ t('aiHelper.send') }}
             <IconGlyph name="send" :size="16" />
           </button>
@@ -195,7 +195,8 @@ import { appLocale } from '@/plugins/i18n'
 import { AI_QUESTION_LIMIT } from '@/types/ai'
 import { hasServerMessage, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
-import { aiInputText, redactAndTruncate } from '@/utils/personalDataRedactor'
+import { formText } from '@/utils/formText'
+import { redactAndTruncate } from '@/utils/personalDataRedactor'
 import { isImeComposing } from '@/utils/questionShortcut'
 import { SERVER_MESSAGE, serverMessageOr } from '@/utils/serverMessages'
 
@@ -333,7 +334,7 @@ function showLatest(): void {
 watch(() => [exchanges.value.length, exchanges.value.at(-1)?.answer, asking.value], scrollToEnd, { flush: 'post' })
 
 async function ask(text: string): Promise<void> {
-  const message = aiInputText(text)
+  const message = formText(text)
   if (!message || asking.value || props.blocked) return
   const hadPromptFocus = Boolean(
     composer.value?.contains(document.activeElement) || thread.value?.contains(document.activeElement),

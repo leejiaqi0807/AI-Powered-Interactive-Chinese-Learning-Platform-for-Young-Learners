@@ -321,6 +321,15 @@ describe('StudentHomePage', () => {
       planSummary({ status: 'BEHIND', daysBehind: 0 }),
       'You’re behind your plan. You can review your study days in Progress or move your goal date to Sat 25 Jul.',
     ],
+    // A week later than this deadline is outside the 730-day calendar.
+    [
+      planSummary({ status: 'BEHIND', daysBehind: 0, deadline: '2028-05-16' }),
+      'You’re behind your plan. See your study days in Progress.',
+    ],
+    [
+      planSummary({ status: 'BEHIND', daysBehind: 0, deadline: '2028-05-10' }),
+      'You’re behind your plan. You can review your study days in Progress or move your goal date to Wed 17 May 2028.',
+    ],
   ])('words the behind banner from what the plan knows (%#)', async (plan, notice) => {
     api.home.mockResolvedValue(homeView({ plan }))
     const { wrapper } = await mountPage()

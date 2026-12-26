@@ -2,20 +2,25 @@ import type { Page } from '@playwright/test'
 
 import type { AdminPracticeSetDetail, LessonResult, PracticeResult } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { skipUntil } from './studentSupport'
-import { CONNECTION_RESET, expect, registerStudent, requireFixture, resultOf, signIn, signOut, test } from './support'
+import { buildPlanPreview, skipUntil } from './studentSupport'
+import {
+  CONNECTION_RESET,
+  expect,
+  postponeSetup,
+  registerStudent,
+  requireFixture,
+  resultOf,
+  signIn,
+  signOut,
+  test,
+} from './support'
 
 async function learnerAtHome(page: Page, label: string) {
   const user = await registerStudent(page, 'Practice ' + label, label)
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page.getByTestId('home-next')).toBeVisible()
-  const id = Number(
-    fixtureSql(`SELECT s.id FROM student_profiles s JOIN users u ON s.user_id=u.id WHERE u.email='${user.email}'`),
-  )
-  expect(id).toBeGreaterThan(0)
+  await postponeSetup(page)
+  const id = studentId(user.email)
   return { user, id }
 }
 
@@ -458,20 +463,8 @@ for (const [level, choice, delay, limit] of [
   }) => {
     test.setTimeout(125_000)
     const user = await registerStudent(page, 'Listening learner', 'hinttier' + level)
-    const id = Number(
-      fixtureSql(`SELECT s.id FROM student_profiles s JOIN users u ON s.user_id=u.id WHERE u.email='${user.email}'`),
-    )
-    expect(id).toBeGreaterThan(0)
-    const next = page.getByTestId('setup-primary')
-    await next.click()
-    await page.locator('[data-value="TRAVEL"]').click()
-    await next.click()
-    await next.click()
-    await page.getByTestId('date-none').click()
-    await next.click()
-    await page.locator(`[data-value="${choice}"]`).click()
-    await next.click()
-    await next.click()
+    const id = studentId(user.email)
+    const next = await buildPlanPreview(page, 'TRAVEL', choice)
     await expect(page.locator('.plan-result-level')).toContainText('HSK ' + level)
     await next.click()
     await page.getByRole('button', { name: 'Start my path' }).click()

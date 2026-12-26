@@ -214,7 +214,7 @@ public class XpService {
         if (!RewardRules.isDailyGoalOption(dailyGoalXp)) {
             throw new ResponseStatusException(BAD_REQUEST, "Daily goal must be 10, 20 or 30 XP.");
         }
-        XpSession session = begin(accessService.requireStudent(currentUser));
+        XpSession session = new XpSession(accessService.requireLockedStudent(currentUser));
         session.student().setDailyGoalXp(dailyGoalXp);
         XpResultResponse reached = session.finish();
         return new DailyGoalChangeResponse(dailyGoalXp, reached.bonusXp(), reached.newBadges(),

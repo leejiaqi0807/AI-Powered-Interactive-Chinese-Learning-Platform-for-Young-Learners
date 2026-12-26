@@ -345,6 +345,8 @@ describe('AdminUsersPage', () => {
     // Spaces are not a reason; real text clears the error as it is typed and frees the button.
     await wrapper.get('[data-testid="admin-users-reason"]').setValue('   ')
     expect(wrapper.find('#admin-users-reason-error').exists()).toBe(true)
+    await wrapper.get('[data-testid="admin-users-reason"]').setValue('\u200b \u2060')
+    expect(wrapper.find('#admin-users-reason-error').exists()).toBe(true)
     await wrapper.get('[data-testid="admin-users-reason"]').setValue('  Repeated spam  ')
     expect(wrapper.find('#admin-users-reason-error').exists()).toBe(false)
     expect(wrapper.get('[data-testid="admin-users-status-dialog-confirm"]').attributes('disabled')).toBeUndefined()

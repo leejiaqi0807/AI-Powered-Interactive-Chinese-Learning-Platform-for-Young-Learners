@@ -220,13 +220,11 @@ const PACKAGE_ROOT = 'com/example/aichinese/'
 /**
  * FriendlyErrorMessageResolver.resolve, read for one message: true when the user sees the message as sent. Any 5xx
  * answer is always replaced by the generic unavailable message; a 401, 403 or 429 answer is replaced by a generic
- * message unless the message carries one of the listed pass-through hints.
+ * message unless the entire message is on the pass-through list.
  */
-function shownAsSent(status: number, message: string, passthroughHints: string[]): boolean {
+function shownAsSent(status: number, message: string, passthroughMessages: string[]): boolean {
   if (status >= 500) return false
-  const normalized = message.toLowerCase()
-  if (passthroughHints.some((hint) => normalized.includes(hint))) return true
-  return status !== 401 && status !== 403 && status !== 429
+  return (status !== 401 && status !== 403 && status !== 429) || passthroughMessages.includes(message)
 }
 
 const isTemplate = (message: ExtractedMessage) => message.parts.some((p) => 'hole' in p)
@@ -255,7 +253,7 @@ function readBackendFiles(): Array<{ path: string; source: string }> {
 
 let scanned: {
   extractor: BackendMessageExtractor
-  passthroughHints: string[]
+  passthroughMessages: string[]
   extracted: ExtractedMessage[]
   shown: ExtractedMessage[]
 } | null = null
@@ -264,21 +262,34 @@ let scanned: {
 function scanBackend() {
   if (scanned) return scanned
   const extractor = new BackendMessageExtractor(readBackendFiles())
-  const passthroughHints = extractor.stringList(RESOLVER, 'EXPLICIT_PASSTHROUGH_HINTS')
+  const passthroughMessages = extractor.stringList(RESOLVER, 'EXPLICIT_PASSTHROUGH_MESSAGES')
 
   const extracted = extractor.extract()
   const shown = extracted.filter((message) => {
     // An unrecognized expression has no text to translate. The source coverage assertion below rejects it.
     if (message.parts.length === 1 && message.parts[0] && 'hole' in message.parts[0]) return false
-    return shownAsSent(message.status, messageText(message.parts), passthroughHints)
+    return shownAsSent(message.status, messageText(message.parts), passthroughMessages)
   })
-  scanned = { extractor, passthroughHints, extracted, shown }
+  scanned = { extractor, passthroughMessages, extracted, shown }
   return scanned
 }
 
 describe('every backend message a user can see is translated (FRLANG02)', () => {
-  it('reads the resolver pass-through hints from backend sources', () => {
-    expect(scanBackend().passthroughHints, `${RESOLVER} pass-through hints`).toContain('invalid email or password')
+  it('matches every resolver pass-through message to a user-facing backend refusal', () => {
+    const { passthroughMessages, shown } = scanBackend()
+    expect(passthroughMessages).toEqual(
+      expect.arrayContaining([
+        'Invalid email or password.',
+        SERVER_MESSAGE.ACCOUNT_UNAVAILABLE,
+        'Hints are off in your settings.',
+        SERVER_MESSAGE.TOO_MANY_PASSWORDS,
+        'Daily AI request limit reached.',
+        'We just sent a link. Please wait a minute before asking for another one.',
+        'You have reached the confirmation link limit for the past day. Please try again later.',
+      ]),
+    )
+    const messages = new Set(shown.map((m) => messageText(m.parts)))
+    for (const message of passthroughMessages) expect(messages).toContain(message)
   })
 
   it('keeps aiSafetyMessages.en.disclaimer aligned with PlatformSettingsService.DEFAULT_AI_DISCLAIMER_TEXT', () => {

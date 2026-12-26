@@ -52,6 +52,19 @@ class LearnPathContentTests {
     }
 
     @Test
+    void advancedGuidebooksHaveAnExampleAndTipForEachLesson() {
+        assertThat(PATH).filteredOn(unit -> unit.level() >= 3).hasSize(4).allSatisfy(unit -> {
+            assertThat(unit.phrases()).hasSize(unit.regularLessons().size()).allSatisfy(phrase -> {
+                assertThat(phrase.hanzi()).isNotBlank();
+                assertThat(phrase.pinyin()).isNotBlank();
+                assertThat(phrase.meaning()).isNotBlank();
+            });
+            assertThat(unit.tips()).hasSize(unit.phrases().size()).allSatisfy(tip -> assertThat(tip).isNotBlank());
+        });
+        assertThat(PATH.get(8).phrases().getFirst().hanzi()).isEqualTo("酒店离地铁站远吗？");
+    }
+
+    @Test
     void levelOneLessonsAreThoseOfTheTable() {
         assertThat(titles(0)).containsExactly("The four tones · 声调", "Simple finals · a o e i u ü",
                 "Initials 1 · b p m f and more", "Initials 2 · zh ch sh and more", "Bonus chest",

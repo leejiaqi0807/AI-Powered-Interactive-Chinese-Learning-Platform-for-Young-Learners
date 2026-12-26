@@ -20,6 +20,11 @@ public enum MandarinLevel {
         return hsk;
     }
 
+    /** Pre-HSK learners start with the first band in both Learn and Practice. */
+    public int pathLevel() {
+        return Math.max(1, hsk);
+    }
+
     /** Path levels have the numbers of the HSK levels. Any level after the last band still counts as that band. */
     public static MandarinLevel forPathLevel(int level) {
         return Arrays.stream(values()).filter(band -> band.hsk == level).findFirst().orElse(INTERMEDIATE);

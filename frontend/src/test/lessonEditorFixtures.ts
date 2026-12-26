@@ -53,11 +53,13 @@ export function editorActivity(
 export function editorVideo(
   overrides: Partial<NonNullable<LessonEditor['video']>> = {},
 ): NonNullable<LessonEditor['video']> {
+  const id = overrides.id ?? 8
   return {
-    id: 8,
+    id,
+    sourceVideoId: id,
     title: 'Around the campus',
     externalUrl: null,
-    streamPath: '/api/v1/admin/lessons/13/video/8/stream',
+    streamPath: `/api/v1/admin/lessons/13/video/${id}/stream`,
     durationSeconds: 340,
     ...overrides,
   }

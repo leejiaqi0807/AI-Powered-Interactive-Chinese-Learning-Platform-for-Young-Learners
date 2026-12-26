@@ -67,8 +67,12 @@ public final class AdminClassResponses {
 
     // Lesson editor
 
-    /** An uploaded recording has a {@code streamPath}, a video from elsewhere its {@code externalUrl}. */
-    public record Video(Long id, String title, String externalUrl, String streamPath, Integer durationSeconds) {
+    /**
+     * An uploaded recording has a {@code streamPath}, a video from elsewhere its {@code externalUrl}.
+     * A working copy has its own stream id and retains the original {@code sourceVideoId} until replacement.
+     */
+    public record Video(Long id, String title, String externalUrl, String streamPath, Integer durationSeconds,
+            Long sourceVideoId) {
     }
 
     /**

@@ -1,5 +1,6 @@
 /** The goal while the learner edits it (setup, "Edit my goal", "Update my goal"), and what is sent to the server. */
 import type { GoalInput, LearningPlan, PlanFocus, PlanGoal, PlanPace, PlanReason } from '@/types/plan'
+import { formText } from '@/utils/formText'
 import { shiftDay } from '@/utils/format'
 
 /** "1–2 hours", the band most learners gave in Shen & Wu (2026): chosen until the learner picks another. */
@@ -69,9 +70,9 @@ export function deadlineReady(draft: GoalDraft): boolean {
 function goalFields(draft: GoalDraft) {
   return {
     reason: draft.reason,
-    reasonText: draft.reason === 'OTHER' ? draft.reasonText.trim() || null : null,
+    reasonText: draft.reason === 'OTHER' ? formText(draft.reasonText) || null : null,
     goals: [...draft.goals],
-    goalText: draft.goalText.trim() || null,
+    goalText: formText(draft.goalText) || null,
     deadline: draft.deadline,
     pace: draft.pace,
     focus: [...draft.focus],

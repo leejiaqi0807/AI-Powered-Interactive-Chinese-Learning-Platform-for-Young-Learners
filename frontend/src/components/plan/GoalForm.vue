@@ -165,6 +165,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { planSetupBundle } from '@/plugins/planSetupMessages'
 import type { PlanFocus, PlanGoal, PlanOptions, PlanPace, PlanReason } from '@/types/plan'
+import { formText } from '@/utils/formText'
 import { daysBetween, formatWeekdayLongDate } from '@/utils/format'
 
 import GoalDatePicker from './GoalDatePicker.vue'
@@ -232,7 +233,7 @@ function textField(key: 'reasonText' | 'goalText') {
 
 const reasonText = textField('reasonText')
 const goalText = textField('goalText')
-const reasonTextRequired = computed(() => !show('goals') || !model.value.goalText.trim())
+const reasonTextRequired = computed(() => !show('goals') || !formText(model.value.goalText))
 
 /** Keep carried-over goals mounted after a reason switch so deselecting one does not unmount the focused chip. */
 const retainedGoals = ref(model.value.goals)

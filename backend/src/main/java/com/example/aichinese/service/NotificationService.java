@@ -43,6 +43,7 @@ import com.example.aichinese.repository.NotificationRepository;
 import com.example.aichinese.repository.UserRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.account.AccountGuards;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.PaginationUtils;
@@ -65,14 +66,17 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final TransactionTemplate notificationTransactionTemplate;
     private final UserRepository userRepository;
+    private final CurrentAccount currentAccount;
     private final JdbcClient jdbc;
 
     public NotificationService(
             NotificationRepository notificationRepository,
             PlatformTransactionManager transactionManager,
             UserRepository userRepository,
+            CurrentAccount currentAccount,
             JdbcClient jdbc) {
         this.notificationRepository = notificationRepository;
+        this.currentAccount = currentAccount;
         this.jdbc = jdbc;
         this.notificationTransactionTemplate = new TransactionTemplate(transactionManager);
         this.notificationTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -316,6 +320,7 @@ public class NotificationService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public NotificationResponse.ReadResult markAsRead(SecurityUserDetails currentUser, Long notificationId) {
+        currentAccount.lockForRead(currentUser);
         Notification notification = notificationRepository.findLockedByIdAndUserId(notificationId, currentUser.getUserId())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Notification was not found."));
 
@@ -331,6 +336,7 @@ public class NotificationService {
     /** Marks every unread notification of the user read; returns their ids (for the Undo, {@link #markUnread}). */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<Long> markAllAsRead(SecurityUserDetails currentUser) {
+        currentAccount.lockForRead(currentUser);
         List<Long> marked = new ArrayList<>();
         LocalDateTime readAt = LocalDateTime.now();
         forEachLockedBatch(currentUser.getUserId(), NotificationStatus.UNREAD, unread -> {
@@ -411,6 +417,7 @@ public class NotificationService {
         if (ids.isEmpty()) {
             return List.of();
         }
+        currentAccount.lockForRead(currentUser);
         List<Long> candidates = notificationRepository.findReadIds(currentUser.getUserId(), ids);
         if (candidates.isEmpty()) {
             return List.of();

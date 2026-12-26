@@ -71,6 +71,15 @@ describe('useOverlayExit', () => {
     expect(copies()).toHaveLength(0)
   })
 
+  it.each(['password', 'text'])('does not keep a password in the fading copy when displayed as %s', (type) => {
+    const wrapper = mountOverlay({}, `<input type="${type}" autocomplete="current-password" value="initial" />`)
+    document.querySelector<HTMLInputElement>('[autocomplete="current-password"]')!.value = 'edited'
+    wrapper.unmount()
+    const field = copies()[0]!.querySelector('input')!
+    expect(field.value).toBe('')
+    expect(field.hasAttribute('value')).toBe(false)
+  })
+
   it('leaves no copy for an overlay that was already closed', () => {
     mountOverlay({ open: false }).unmount()
     expect(copies()).toHaveLength(0)

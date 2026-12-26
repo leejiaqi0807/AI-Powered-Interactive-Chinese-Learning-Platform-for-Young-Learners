@@ -79,6 +79,7 @@ import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import type { AdminUserDetail } from '@/types/ops'
+import { formText } from '@/utils/formText'
 
 const props = defineProps<{ user: AdminUserDetail; busy: boolean; error: string | null }>()
 const emit = defineEmits<{ confirm: [reason: string]; cancel: []; clearError: [] }>()
@@ -87,7 +88,7 @@ const impactId = `${useId()}-impact`
 const reason = ref('')
 const reasonField = ref<HTMLTextAreaElement | null>(null)
 const { error: reasonError, validate } = useFieldCheck(reason, (text) =>
-  text.trim() ? null : t('adminUsers.reasonMissing'),
+  formText(text) ? null : t('adminUsers.reasonMissing'),
 )
 
 watch(reason, () => {
@@ -96,7 +97,7 @@ watch(reason, () => {
 
 function confirm(): void {
   if (props.busy) return
-  if (validate()) emit('confirm', reason.value.trim())
+  if (validate()) emit('confirm', formText(reason.value))
   else reasonField.value?.focus()
 }
 </script>

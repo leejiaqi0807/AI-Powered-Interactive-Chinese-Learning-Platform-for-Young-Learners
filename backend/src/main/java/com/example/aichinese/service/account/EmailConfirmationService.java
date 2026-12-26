@@ -17,6 +17,7 @@ import com.example.aichinese.config.EmailProperties;
 import com.example.aichinese.dto.account.EmailConfirmationResponse;
 import com.example.aichinese.entity.EmailConfirmationToken;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.repository.EmailConfirmationTokenRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
@@ -71,11 +72,11 @@ public class EmailConfirmationService {
                 .findByUserIdAndCreatedAtAfterOrderByCreatedAtDescIdDesc(user.getId(), now.minusDays(1));
         if (recent.size() >= MAX_LINKS_PER_DAY) {
             throw new ResponseStatusException(TOO_MANY_REQUESTS,
-                    "You have reached the confirmation link limit for the past day. Please try again later.");
+                    FriendlyErrorMessageResolver.DAILY_CONFIRMATION_LINK_LIMIT);
         }
         if (!recent.isEmpty() && recent.getFirst().getCreatedAt().isAfter(now.minus(RESEND_INTERVAL))) {
             throw new ResponseStatusException(TOO_MANY_REQUESTS,
-                    "We just sent a link. Please wait a minute before asking for another one.");
+                    FriendlyErrorMessageResolver.CONFIRMATION_LINK_COOLDOWN);
         }
         // Only the newest link works.
         tokenRepository.retireOpenTokensForUser(user.getId(), now);

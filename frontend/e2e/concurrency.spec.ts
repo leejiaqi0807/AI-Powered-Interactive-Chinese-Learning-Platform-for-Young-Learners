@@ -4,7 +4,7 @@ import type { Page, Response } from '@playwright/test'
 
 import { E2E_FRONTEND_PORT, type E2eAccount } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { expect, observeAudit, registerStudent, sidebar, signOut, test } from './support'
+import { expect, observeAudit, postponeSetup, registerStudent, sidebar, signOut, test } from './support'
 
 const users = 20
 const baseURL = 'http://127.0.0.1:' + E2E_FRONTEND_PORT
@@ -61,9 +61,7 @@ test('twenty separate learners sign in, open a lesson, submit different answers 
             if (res.status() >= 500) failures.push(res.status() + ' ' + new URL(res.url()).pathname)
           })
           const account = await registerStudent(page, 'Reader ' + index, 'parallel-' + index)
-          await page.getByRole('button', { name: 'Set up later' }).click()
-          await page.getByTestId('confirm-dialog-confirm').click()
-          await expect(page.getByTestId('home-next')).toBeVisible()
+          await postponeSetup(page)
           await signOut(page, account)
           await page.goto('/auth')
           await page.locator('#login-email').fill(account.email)

@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.AiUsageQuotaCounter;
 import com.example.aichinese.entity.User;
+import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.repository.AiUsageQuotaCounterRepository;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.LearnClock;
@@ -121,8 +122,7 @@ public class AiUsageLimiter {
 
     private void enforceLimits(AiUsageQuotaCounter counter) {
         if (counter.getDayCount() >= requestsPerDay) {
-            throw new ResponseStatusException(TOO_MANY_REQUESTS,
-                    "Daily AI request limit reached.");
+            throw new ResponseStatusException(TOO_MANY_REQUESTS, FriendlyErrorMessageResolver.DAILY_AI_LIMIT);
         }
         if (counter.getMinuteCount() >= requestsPerMinute) {
             throw new ResponseStatusException(TOO_MANY_REQUESTS, MINUTE_LIMIT_MESSAGE);

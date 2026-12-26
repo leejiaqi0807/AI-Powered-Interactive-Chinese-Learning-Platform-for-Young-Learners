@@ -1,10 +1,12 @@
 package com.example.aichinese.dto.auth;
 
+import static com.example.aichinese.dto.DtoNormalization.MIN_PASSWORD_CODE_POINTS;
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
 import static com.example.aichinese.dto.DtoNormalization.strip;
 
 import org.hibernate.validator.constraints.CodePointLength;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -13,7 +15,8 @@ public record ResetPasswordRequest(
         @Size(max = 128, message = "Reset token must be at most 128 characters")
         String token,
         @NotBlank(message = "Password is required")
-        @CodePointLength(min = 8, message = "Password must be at least 8 characters")
+        @CodePointLength(min = MIN_PASSWORD_CODE_POINTS, message = "Password must be at least {min} characters")
+        @Schema(minLength = MIN_PASSWORD_CODE_POINTS)
         @MaxUtf8Bytes
         String password,
         @NotBlank(message = "Confirm password is required")

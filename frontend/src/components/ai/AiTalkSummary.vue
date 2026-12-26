@@ -100,6 +100,7 @@
           <h3 :id="`${baseId}-memory`" class="card-title">{{ t('aiHelper.memoryTitle') }}</h3>
           <AiMemoryNotes :memory="memory" :error="memoryError" @forget="forget" />
         </section>
+        <p v-else-if="memoryError" class="field-error" role="alert">{{ memoryError }}</p>
         <section class="ai-summary-section" :aria-labelledby="`${baseId}-conversation`">
           <h3 :id="`${baseId}-conversation`" class="card-title">{{ t('aiHelper.conversation') }}</h3>
           <ol class="ai-transcript">

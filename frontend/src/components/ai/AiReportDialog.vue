@@ -75,6 +75,7 @@ import { AI_REPORT_REASON_KEYS } from '@/plugins/aiSafetyMessages'
 import type { AiReportAttachment } from '@/types/ai'
 import type { AiResponseReportReason } from '@/types/api'
 import { isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { formText } from '@/utils/formText'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 /** "Report this answer": the learner picks a reason and may add a note; what was reported is attached for the admin. */
@@ -128,7 +129,7 @@ async function send(): Promise<void> {
   sending.value = true
   failure.value = null
   try {
-    const payload = { ...props.payload, reasonCategory: reason.value, description: note.value.trim() || undefined }
+    const payload = { ...props.payload, reasonCategory: reason.value, description: formText(note.value) || undefined }
     await submission.send(payload, (operationId) => aiHelperApi.report(payload, operationId))
     notifyDataChanged('reports', session, { current: !isStale() })
     if (!isStale()) emit('sent')

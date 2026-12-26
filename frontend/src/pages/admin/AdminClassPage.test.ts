@@ -459,6 +459,38 @@ describe('AdminClassPage', () => {
     expect(wrapper.find('[data-testid="save-details"]').exists()).toBe(false)
   })
 
+  it('protects unsaved details when another admin archives the class during editing', async () => {
+    const { wrapper, router } = await mountPage('/admin/content/classes/5/details')
+    await wrapper.get('form textarea').setValue('My local description')
+    api.saveDetails.mockRejectedValueOnce({ response: { status: 409 } })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const archived = classPage(5, { status: 'ARCHIVED', updatedAt: 'archived' })
+    api.classPage.mockResolvedValueOnce(archived)
+    await buttonNamed(wrapper, 'Review saved details').trigger('click')
+    await flushPromises()
+
+    const description = wrapper.get<HTMLTextAreaElement>('form textarea')
+    expect(description.element.value).toBe('My local description')
+    expect(description.element.disabled).toBe(true)
+    expect(wrapper.get('[data-testid="class-notice"]').text()).toContain('your unsaved changes')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.saveDetails).toHaveBeenCalledOnce()
+    await router.push('/admin/content')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/admin/content/classes/5/details')
+    expect(confirmDialog(wrapper).text()).toContain('Leave without saving?')
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+
+    api.restore.mockResolvedValueOnce(classPage(5, { updatedAt: 'restored' }))
+    await wrapper.get('[data-testid="restore-class"]').trigger('click')
+    await flushPromises()
+    expect(description.element.value).toBe('My local description')
+    expect(description.element.disabled).toBe(false)
+    expect(wrapper.get<HTMLButtonElement>('[data-testid="save-details"]').element.disabled).toBe(false)
+  })
+
   it('saves the details at once, also on a published class (X1.01)', async () => {
     api.saveDetails.mockImplementation(async (id: number) => classPage(id, { description: 'Words for campus life.' }))
     const { wrapper } = await mountAtRoute(AdminClassPage, '/admin/content/classes/5/details', {

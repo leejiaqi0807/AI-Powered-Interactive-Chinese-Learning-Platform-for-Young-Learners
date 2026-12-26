@@ -1,5 +1,7 @@
 package com.example.aichinese.config.seed;
 
+import static com.example.aichinese.dto.DtoNormalization.MIN_PASSWORD_CODE_POINTS;
+
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -59,7 +61,6 @@ public class DataSeeder implements CommandLineRunner {
     private static final List<String> LEARNING_CATEGORIES = Arrays.stream(PlanReason.values())
             .map(PlanReason::classTheme).filter(Objects::nonNull).toList();
 
-    private static final int MIN_ADMIN_PASSWORD_LENGTH = 8;
     private static final String DEFAULT_ADMIN_MARKER = "default_admin_created:";
     private static final Set<String> DISALLOWED_PROD_PASSWORDS = Set.of(
             "choose-a-strong-1",
@@ -164,9 +165,9 @@ public class DataSeeder implements CommandLineRunner {
         if (ProductionProfiles.isActive(environment)
                 && (ProductionProfiles.isPlaceholder(strippedPassword)
                         || DISALLOWED_PROD_PASSWORDS.contains(strippedPassword.toLowerCase(Locale.ROOT))
-                        || strippedPassword.length() < MIN_ADMIN_PASSWORD_LENGTH)) {
+                        || strippedPassword.codePointCount(0, strippedPassword.length()) < MIN_PASSWORD_CODE_POINTS)) {
             throw new IllegalStateException(
-                    "DEFAULT_ADMIN_PASSWORD must be at least " + MIN_ADMIN_PASSWORD_LENGTH
+                    "DEFAULT_ADMIN_PASSWORD must be at least " + MIN_PASSWORD_CODE_POINTS
                             + " characters and not a placeholder or demo value when the prod profile is active.");
         }
         return normalizedEmail;

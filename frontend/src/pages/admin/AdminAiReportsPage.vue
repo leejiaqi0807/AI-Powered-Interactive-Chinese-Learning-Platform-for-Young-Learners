@@ -190,7 +190,7 @@
             <h3 :id="`${baseId}-decided`" class="admin-meta">{{ noteLabel }}</h3>
             <p v-if="selected.reviewerNote">{{ selected.reviewerNote }}</p>
             <p class="admin-meta">{{ decisionLine }}</p>
-            <div v-if="note.trim()" class="field">
+            <div v-if="cleanNote" class="field">
               <label :for="`${baseId}-draft`" class="field-label">{{ t('opsLabels.unsentDraft') }}</label>
               <textarea :id="`${baseId}-draft`" class="textarea" readonly rows="3" :value="note" />
             </div>
@@ -334,7 +334,13 @@ const decisionLine = computed(() => {
     ? t(resolved ? 'adminAi.resolvedBy' : 'adminAi.dismissedBy', { name, time: formatDateTime(report.reviewedAt) })
     : t(resolved ? 'adminAi.resolvedByNoTime' : 'adminAi.dismissedByNoTime', { name })
 })
-const { draft: note, clearDraft, leaveDialog, trackSend } = useRecordDrafts('admin-ai-reports', () => selectedId.value)
+const {
+  draft: note,
+  cleanDraft: cleanNote,
+  clearDraft,
+  leaveDialog,
+  trackSend,
+} = useRecordDrafts('admin-ai-reports', () => selectedId.value)
 watch(detail.errorStatus, (status) => {
   const id = offPageId.value
   if (status !== 404 || id === null) return
@@ -348,8 +354,8 @@ const {
   error: noteError,
   validate: validateNote,
   reset: resetNoteError,
-} = useFieldCheck(note, (text) =>
-  text.trim() ? null : t(selected.value?.studentDeleted ? 'adminAi.noteForReportRequired' : 'adminAi.noteRequired'),
+} = useFieldCheck(cleanNote, (text) =>
+  text ? null : t(selected.value?.studentDeleted ? 'adminAi.noteForReportRequired' : 'adminAi.noteRequired'),
 )
 /** Nobody reads the note of a deleted learner's report but the admins. */
 const noteLabel = computed(() => t(selected.value?.studentDeleted ? 'adminAi.noteForReport' : 'adminAi.noteToStudent'))
@@ -447,7 +453,7 @@ function forgetReport(id: number): void {
 
 /** Reading back another admin's decision updates the report but cannot confirm this note. */
 async function storeDecision(id: number, decision: Decision, isStale: () => boolean) {
-  const reviewerNote = note.value.trim()
+  const reviewerNote = cleanNote.value
   try {
     const report = await adminAiApi.reviewReport(id, decision, reviewerNote)
     return { report, confirmed: true }

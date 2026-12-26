@@ -99,6 +99,20 @@ class GlobalExceptionHandlerTests {
     }
 
     @Test
+    void protectedStatusesExposeOnlyCompleteUserMessages() {
+        String signIn = "Invalid email or password.";
+        String hints = "Hints are off in your settings.";
+        assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.UNAUTHORIZED, signIn)).isEqualTo(signIn);
+        assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.FORBIDDEN, hints)).isEqualTo(hints);
+        assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.UNAUTHORIZED, signIn + " Lookup failed for id 42"))
+                .isEqualTo(FriendlyErrorMessageResolver.SESSION_EXPIRED);
+        assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.FORBIDDEN, "Profile 42: " + hints))
+                .isEqualTo(FriendlyErrorMessageResolver.PERMISSION_DENIED);
+        assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.SERVICE_UNAVAILABLE, signIn))
+                .isEqualTo(FriendlyErrorMessageResolver.SERVER_UNAVAILABLE);
+    }
+
+    @Test
     void blankStatusExceptionMessagesUseStatusSpecificFriendlyFallbacks() {
         assertThat(FriendlyErrorMessageResolver.resolve(HttpStatus.UNAUTHORIZED, null))
                 .isEqualTo(FriendlyErrorMessageResolver.SESSION_EXPIRED);
@@ -117,6 +131,7 @@ class GlobalExceptionHandlerTests {
             "true, You have reached the confirmation link limit for the past day. Please try again later.",
             "false, AI request limit reached. Please wait a minute before trying again.",
             "false, Too many requests.",
+            "false, Daily AI request limit reached. Internal counter id 42.",
             "true, Too many wrong passwords. Please try again later."
     })
     void onlySpecificRateLimitMessagesReachTheUser(boolean showMessage, String message) {

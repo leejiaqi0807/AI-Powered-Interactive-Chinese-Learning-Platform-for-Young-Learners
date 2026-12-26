@@ -227,7 +227,7 @@ public class ClassContentSupport {
 
     /** The cards of a Flashcards activity as the editor, the preview and the learner see them (and a revision compares). */
     List<LessonResponses.KeyPhrase> cardViews(Long flashcardId) {
-        return flashcardItemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(flashcardId).stream()
+        return flashcardItemRepository.findInDisplayOrder(flashcardId).stream()
                 .map(ClassContentSupport::cardView).toList();
     }
 
@@ -236,7 +236,7 @@ public class ClassContentSupport {
         if (flashcardIds.isEmpty()) {
             return Map.of();
         }
-        return flashcardItemRepository.findByFlashcardIdInOrderBySortOrderAscIdAsc(flashcardIds).stream()
+        return flashcardItemRepository.findInDisplayOrder(flashcardIds).stream()
                 .collect(Collectors.groupingBy(
                         card -> card.getFlashcard().getId(),
                         Collectors.mapping(ClassContentSupport::cardView, Collectors.toList())));

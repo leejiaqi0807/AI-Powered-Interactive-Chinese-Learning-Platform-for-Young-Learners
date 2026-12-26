@@ -59,9 +59,12 @@
             :maxlength="MAX_PRACTICE_TARGET_LENGTH"
             :disabled="locked"
             :placeholder="mode.placeholder"
+            :aria-invalid="targetInvalid"
             :aria-describedby="`${baseId}-target-hint`"
           />
-          <p :id="`${baseId}-target-hint`" class="field-hint">{{ t(mode.hintKey) }}</p>
+          <p :id="`${baseId}-target-hint`" :class="targetInvalid ? 'field-error' : 'field-hint'">
+            {{ t(mode.hintKey) }}
+          </p>
           <div v-if="phraseChips" class="ai-topics" role="group" :aria-label="phraseChips.label">
             <span class="ai-topics-label" aria-hidden="true">{{ phraseChips.label }}</span>
             <div lang="zh-CN">
@@ -260,9 +263,10 @@ import { aiVoiceBundle } from '@/plugins/aiVoiceMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiHelperStatus, PracticeCheck, PracticeCheckLesson, PracticeCheckType } from '@/types/ai'
 import { hasServerMessage, isWriteOutcomeUnknown } from '@/utils/apiError'
+import { hasHan } from '@/utils/cjkText'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { formText } from '@/utils/formText'
 import { formatClock, formatFileSize } from '@/utils/format'
-import { aiInputText } from '@/utils/personalDataRedactor'
 import { operationId } from '@/utils/retryableSubmission'
 import { SERVER_MESSAGE, serverMessageOr } from '@/utils/serverMessages'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
@@ -331,7 +335,7 @@ const checkTypeOptions = computed<SegmentedOption<PracticeCheckType>[]>(() => [
 ])
 const lessonId = ref<number | null>(null)
 const target = ref('')
-const cleanTarget = computed(() => aiInputText(target.value))
+const cleanTarget = computed(() => formText(target.value))
 const targetInput = ref<HTMLInputElement | null>(null)
 const submitButton = ref<HTMLButtonElement | null>(null)
 const recordButton = ref<HTMLButtonElement | null>(null)
@@ -384,14 +388,16 @@ function dropLesson(): void {
   lessonDropped.value = true
 }
 
-/** The pronunciation check takes Chinese characters only, so it refuses a phrase with a name or a number ("我叫 Amira。"). */
-const NOT_ASSESSED = /(?!\p{Script=Han})[\p{L}\p{Nd}]/u
+/** Match TencentPronunciationClient.acceptsTarget before the learner uploads any audio. */
+function acceptsTarget(text: string): boolean {
+  return type.value !== 'RECORDING' || (hasHan(text) && !/(?!\p{Script=Han})[\p{L}\p{Nd}]/u.test(text))
+}
+
+const targetInvalid = computed(() => !!cleanTarget.value && !acceptsTarget(cleanTarget.value))
 const phraseChips = computed(() => {
   const lesson = lessons.value.find((item) => item.id === lessonId.value)
   if (!lesson) return null
-  const texts = lesson.phrases
-    .map((phrase) => aiInputText(phrase.chinese))
-    .filter((text) => text && (type.value !== 'RECORDING' || !NOT_ASSESSED.test(text)))
+  const texts = lesson.phrases.map((phrase) => formText(phrase.chinese)).filter((text) => text && acceptsTarget(text))
   if (!texts.length) return null
   return {
     label: t('aiHelper.phrasesFrom', { lesson: lesson.title }),
@@ -431,7 +437,13 @@ const photoUrl = useObjectUrl(() => {
 })
 const canCheck = computed(
   () =>
-    !props.blocked && typeAvailable.value && !locked.value && !!cleanTarget.value && !!upload.value && !fileError.value,
+    !props.blocked &&
+    typeAvailable.value &&
+    !locked.value &&
+    !!cleanTarget.value &&
+    !targetInvalid.value &&
+    !!upload.value &&
+    !fileError.value,
 )
 
 watch(recorder.recording, (file) => {

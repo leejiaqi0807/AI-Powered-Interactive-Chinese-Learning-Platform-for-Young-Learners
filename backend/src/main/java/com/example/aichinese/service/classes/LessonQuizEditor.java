@@ -73,8 +73,15 @@ class LessonQuizEditor {
         quizRepository.save(quiz);
     }
 
-    void requireCanAddQuestion(Lesson version, Long quizId) {
-        requireOpenQuestionSlots(requireQuiz(version, quizId));
+    Quiz requireCanAddQuestion(Lesson version, Long quizId) {
+        Quiz quiz = requireQuiz(version, quizId);
+        requireOpenQuestionSlots(quiz);
+        return quiz;
+    }
+
+    /** Only the first edit of a published lesson needs to switch to a newly created copy. */
+    Quiz mapQuiz(Lesson version, Quiz quiz) {
+        return version.equals(quiz.getLesson()) ? quiz : requireQuiz(version, quiz.getId());
     }
 
     /** The question in the version being edited. The editor may still name it by its id in the published lesson. */
@@ -91,10 +98,11 @@ class LessonQuizEditor {
      * same question only while both versions match, including their answer options.
      */
     QuizQuestion mapQuestion(Lesson version, QuizQuestion question) {
-        if (isIn(version, question)) {
+        Quiz original = question.getQuiz();
+        Quiz copy = mapQuiz(version, original);
+        if (copy == original) {
             return question;
         }
-        Quiz copy = requireQuiz(version, question.getQuiz().getId());
         var versions = diff.questionVersions(copy);
         int index = versions.published().indexOf(question);
         if (index < 0 || versions.changed()) {

@@ -13,9 +13,15 @@ import com.example.aichinese.entity.FlashcardItem;
 
 public interface FlashcardItemRepository extends JpaRepository<FlashcardItem, Long> {
 
-    List<FlashcardItem> findByFlashcardIdOrderBySortOrderAscIdAsc(Long flashcardId);
+    default List<FlashcardItem> findInDisplayOrder(Long flashcardId) {
+        return findInDisplayOrder(List.of(flashcardId));
+    }
 
-    List<FlashcardItem> findByFlashcardIdInOrderBySortOrderAscIdAsc(Collection<Long> flashcardIds);
+    @Query("""
+            select i from FlashcardItem i where i.flashcard.id in :flashcardIds
+            order by i.sortOrder, i.id
+            """)
+    List<FlashcardItem> findInDisplayOrder(@Param("flashcardIds") Collection<Long> flashcardIds);
 
     @Modifying
     @Query(value = """

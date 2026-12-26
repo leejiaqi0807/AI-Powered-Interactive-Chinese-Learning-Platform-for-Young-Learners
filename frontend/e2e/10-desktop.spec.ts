@@ -4,6 +4,7 @@ import { E2E_ACCOUNTS } from './accounts'
 import { expect, newStudent, registerStudent, resultOf, signIn, switchLanguage, test } from './support'
 import { adminPages, learnerPages } from './workspacePaths'
 
+const audit = process.env.E2E_AUDIT === '1'
 const publicPages = [
   '/',
   '/classes',
@@ -23,7 +24,6 @@ const publicPages = [
 ]
 
 async function checkDesktop(page: Page, info: TestInfo, paths: string[], language = 'en') {
-  const audit = process.env.E2E_AUDIT === '1'
   if (audit) test.setTimeout(220_000)
   for (const path of paths) {
     await test.step(path, async () => {
@@ -56,7 +56,7 @@ async function checkDesktop(page: Page, info: TestInfo, paths: string[], languag
           return Math.max(0, root.scrollWidth - root.clientWidth)
         })
         expect.soft(overflow, path + ' at ' + width).toBeLessThanOrEqual(1)
-        if (process.env.E2E_AUDIT === '1') {
+        if (audit) {
           if (width === 1023 || width === 1280) {
             const roles = [
               'button',
@@ -122,7 +122,7 @@ async function saveLanguage(page: Page, label: 'EN' | 'BM' | '中文', language:
 }
 
 // The full language matrix uses the same positions and viewport sizes as the standard English checks.
-if (process.env.E2E_AUDIT === '1') {
+if (audit) {
   for (const [label, language, leave, discard] of [
     ['BM', 'ms', 'Keluar dari kuiz', 'Buang cubaan'],
     ['中文', 'zh-CN', '离开测验', '丢弃本次作答'],

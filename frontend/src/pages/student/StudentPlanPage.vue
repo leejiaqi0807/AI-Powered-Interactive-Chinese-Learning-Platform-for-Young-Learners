@@ -304,6 +304,7 @@ import { useToast } from '@/composables/useToast'
 import { planPathBundle } from '@/plugins/planPathMessages'
 import type { LearningPlan } from '@/types/plan'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
+import { formText } from '@/utils/formText'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { formatDate } from '@/utils/format'
 
@@ -382,7 +383,7 @@ const dirty = computed(() => updating.value && (goalChanged.value || unconfirmed
 const discardMessage = computed(() => t(unconfirmed.value ? 'plan.page.updateUnconfirmed' : 'plan.page.discardMessage'))
 const { leaveDialog, trackSave } = useEditorLeaveGuard((route) => route.name === 'student-plan', dirty)
 const otherGoalMissing = computed(
-  () => draft.value.reason === 'OTHER' && !draft.value.reasonText.trim() && !draft.value.goalText.trim(),
+  () => draft.value.reason === 'OTHER' && !formText(draft.value.reasonText) && !formText(draft.value.goalText),
 )
 const canRebuild = computed(() =>
   Boolean(

@@ -200,14 +200,14 @@
               type="submit"
               class="btn btn-primary"
               data-testid="ticket-send"
-              :disabled="sending || !body.trim() || (selected ? !canReply : !subject.trim())"
+              :disabled="sending || !cleanBody || (selected ? !canReply : !cleanSubject)"
               :aria-busy="sending"
             >
               {{ t(sending ? 'common.sending' : selected ? 'inbox.followUp' : 'inbox.send') }}
             </button>
           </div>
         </form>
-        <div v-if="conversation?.request.status === 'SOLVED' && body.trim()" class="field">
+        <div v-if="conversation?.request.status === 'SOLVED' && cleanBody" class="field">
           <label class="field-label" for="ticket-draft">{{ t('inbox.savedDraft') }}</label>
           <textarea id="ticket-draft" rows="4" class="textarea" :value="body" readonly />
         </div>
@@ -258,6 +258,7 @@ import type { LearnerConversation, SupportStatus, SupportTopic } from '@/types/o
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { openFileDownload } from '@/utils/download'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { formText } from '@/utils/formText'
 import { formatDate, formatDateTime, formatFileSize } from '@/utils/format'
 import { vHoldHeight } from '@/utils/holdHeight'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
@@ -278,6 +279,7 @@ const thread = useRecordById(selected, supportApi.get)
 const conversation = thread.data
 const topic = ref<SupportTopic>('ACCOUNT')
 const subject = ref('')
+const cleanSubject = computed(() => formText(subject.value).replace(/\s+/gu, ' '))
 const upload = useTemplateRef<InstanceType<typeof FileField>>('upload')
 /** The chosen screenshots, like the messages written with them: one per request, so none is sent with another. */
 const screenshots = shallowReactive(new Map<number, File>())
@@ -286,13 +288,14 @@ const draftKey = computed(() => selected.value ?? 0)
 const screenshot = computed(() => screenshots.get(draftKey.value) ?? null)
 const {
   draft: body,
+  cleanDraft: cleanBody,
   clearDraft,
   leaveDialog,
   trackSend,
 } = useRecordDrafts(
   'student-support',
   () => draftKey.value,
-  () => Boolean(subject.value.trim()) || screenshots.size > 0,
+  () => Boolean(cleanSubject.value) || screenshots.size > 0,
 )
 const creation = retryableSubmission()
 const { settings, reload: reloadSettings } = usePublicPlatformSettings()
@@ -366,7 +369,7 @@ const refreshList = useDeferredReload(list, changingRequest)
 // Pin the version being answered even if typing or file selection starts during a background read.
 const refreshThread = useDeferredReload(
   thread,
-  computed(() => changingRequest.value || Boolean(body.value.trim() || screenshot.value)),
+  computed(() => changingRequest.value || Boolean(cleanBody.value || screenshot.value)),
 )
 onDataChange(['support', 'resume'], () => {
   refreshList()
@@ -486,7 +489,7 @@ async function closeRequest() {
 
 function submitMessage(target: number | null, message: string, file: File | null) {
   if (target === null) {
-    const payload = { topic: topic.value, subject: subject.value.trim(), message, screenshot: file }
+    const payload = { topic: topic.value, subject: cleanSubject.value, message, screenshot: file }
     return creation.send(payload, (id) => supportApi.create(payload, id))
   }
   const after = lastMessageId.value
@@ -505,22 +508,22 @@ const submit = () => trackSend(draftKey.value, send())
 /** False when the message is still to be sent. */
 async function send(): Promise<boolean> {
   const target = selected.value
-  const message = body.value.trim()
-  if (sending.value || !message || (target ? !canReply.value : !subject.value.trim())) return false
+  const message = cleanBody.value
+  if (sending.value || !message || (target ? !canReply.value : !cleanSubject.value)) return false
   const { isStale, current, refreshInbox } = captureInboxWrite(target)
   sending.value = true
   nextFocus = () => messageField.value
   failure.value = null
   try {
     const file = screenshot.value
-    // The limit did not load with the page. A connection cut by a file that is too large would look like a lost answer.
     if (file && screenshotMax.value === undefined) {
       await reloadSettings()
       if (!current()) return false
-      if (uploadFileIssue(file, 'image', screenshotMax.value)) {
-        updateScreenshot(file)
-        return false
-      }
+    }
+    // The limit may have arrived after the learner chose this file, even on another request.
+    if (file && uploadFileIssue(file, 'image', screenshotMax.value)) {
+      updateScreenshot(file)
+      return false
     }
     const receipt = await submitMessage(target, message, file)
     if (!receipt) return false

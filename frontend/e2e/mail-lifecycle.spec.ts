@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, userId } from './localDatabase'
 import { inbox, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
 import {
   CONNECTION_RESET,
@@ -118,8 +118,7 @@ test('newest, expired and retired links never override a later password change',
   await expect(page.getByTestId('link-invalid')).toBeVisible()
   await page.goto(second)
   await expect(page.getByTestId('link-email')).toContainText(email)
-  const uid = Number(fixtureSql(`SELECT id FROM users WHERE email='${email}'`))
-  expect(uid).toBeGreaterThan(0)
+  const uid = userId(email)
   expect(
     Number(
       fixtureSql(`SELECT TIMESTAMPDIFF(SECOND, created_at, expires_at)
@@ -164,8 +163,7 @@ test('five signup messages in one day allow learning but only the last valid lin
   expectedConsoleErrors,
 }) => {
   const { email } = await registerStudent(page, 'Mail Limits', 'mail-limits')
-  const uid = Number(fixtureSql(`SELECT id FROM users WHERE email='${email}'`))
-  expect(uid).toBeGreaterThan(0)
+  const uid = userId(email)
   const original = await nextLink(email, 'confirm-email')
   const table = 'email_confirmation_tokens'
   const ttl = Number(

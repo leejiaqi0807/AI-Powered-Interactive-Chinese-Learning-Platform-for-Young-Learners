@@ -4,6 +4,7 @@ import static com.example.aichinese.support.ConcurrentTransactions.readCommitted
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
@@ -123,8 +124,15 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(PATH + "/units/" + units.get(9).getId(), admin))
                 .andExpect(jsonPath("$.data.lessons[?(@.kind == 'CHECKPOINT')].minutes").value(contains(10)));
         try {
-            // It leaves out the questions of the unit before it while that is a draft, for them and here.
+            // Preview includes the unit being edited, even before it is published.
+            jdbc.update("update learn_units set publish_status = 'DRAFT' where id = ?", units.get(9).getId());
+            mockMvc.perform(api.authGet(PATH + "/units/" + units.get(9).getId(), admin))
+                    .andExpect(jsonPath("$.data.lessons[?(@.kind == 'CHECKPOINT')].minutes").value(contains(10)));
+            // Other drafts do not contribute to its preview.
             jdbc.update("update learn_units set publish_status = 'DRAFT' where id = ?", units.get(8).getId());
+            mockMvc.perform(api.authGet(PATH + "/units/" + units.get(9).getId(), admin))
+                    .andExpect(jsonPath("$.data.lessons[?(@.kind == 'CHECKPOINT')].minutes").value(contains(lessThan(10))));
+            jdbc.update("update learn_units set publish_status = 'PUBLISHED' where id = ?", units.get(9).getId());
             mockMvc.perform(api.authGet(PATH + "/units/" + units.get(9).getId(), admin))
                     .andExpect(jsonPath("$.data.lessons[?(@.kind == 'CHECKPOINT')].minutes").value(contains(lessThan(10))));
         } finally {
@@ -610,6 +618,26 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aSignedOutEditorCannotPublishEvenWhenTheRequestWasAlreadyAuthenticated() throws Exception {
+        String token = api.adminToken();
+        var admin = principalFor(ADMIN_EMAIL);
+        long set = create(LISTENING, token, listeningSet("Draft " + uniqueSuffix()));
+        long question = create(BANK, token, draftQuestion("Draft " + uniqueSuffix()));
+        try {
+            assertThat(jdbc.update("update refresh_tokens set revoked_at = now(6) where family_id = ?",
+                    admin.getSessionId())).isOne();
+            assertHttpError(() -> library.publish(admin, PracticeType.LISTENING, set, null), 401);
+            assertHttpError(() -> learningPath.publishQuestion(admin, question, null), 401);
+            assertThat(library.detail(PracticeType.LISTENING, set).status()).isEqualTo(ContentStatus.DRAFT);
+            assertThat(learningPath.question(question).status()).isEqualTo(PublishStatus.DRAFT);
+            assertThat(questionAudit(question)).isEmpty();
+        } finally {
+            deletePracticeSet(PracticeType.LISTENING, set);
+            deleteLevelCheckQuestion(question);
+        }
+    }
+
+    @Test
     void onlyTheFirstOverlappingRequestPublishesTheSameLevelCheckQuestion() throws Exception {
         String token = api.adminToken();
         var admin = principalFor(ADMIN_EMAIL);
@@ -1027,6 +1055,58 @@ class AdminLearningContentIntegrationTests extends ApiIntegrationTest {
                     .param("operationId", finishKey)).andExpect(status().isConflict());
         } finally {
             deletePracticeSet(PracticeType.LISTENING, id);
+        }
+    }
+
+    @Test
+    void renamingAnOlderSetPreservesItsOriginalQuestionPayload() throws Exception {
+        String admin = api.adminToken();
+        long id = create(LISTENING, admin, listeningSet("Original " + uniqueSuffix()));
+        try {
+            jdbc.update("""
+                    update listening_exercises
+                    set question_payload = json_remove(question_payload, '$.questions[0].key') where id = ?
+                    """, id);
+            String query = "select question_payload from listening_exercises where id = ?";
+            String original = jdbc.queryForObject(query, String.class, id);
+            String title = "Renamed " + uniqueSuffix();
+            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, listeningSet(title)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.title").value(title))
+                    .andExpect(jsonPath("$.data.items[0].correctIndex").value(0));
+            assertThat(jdbc.queryForObject(query, String.class, id)).isEqualTo(original);
+        } finally {
+            deletePracticeSet(PracticeType.LISTENING, id);
+        }
+    }
+
+    @Test
+    void changingTheLevelRepricesTracingAndChangingOnlyTheStrokesUpdatesTheExercise() throws Exception {
+        String admin = api.adminToken();
+        String url = LIBRARY + "/tracing";
+        var body = new HashMap<String, Object>();
+        body.put("title", "Tracing " + uniqueSuffix());
+        body.put("items", List.of(Map.of("hanzi", "中文")));
+        body.put("strokeCount", 8);
+        body.put("characterStrokes", List.of(3, 5));
+        long id = create(url, admin, body);
+        try {
+            String edit = url + "/" + id;
+            body.put("hskLevel", 2);
+            mockMvc.perform(api.jsonPut(edit, admin, body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.xpReward").value(15))
+                    .andExpect(jsonPath("$.data.characterStrokes").value(contains(3, 5)));
+            body.put("characterStrokes", List.of(4, 4));
+            mockMvc.perform(api.jsonPut(edit, admin, body)).andExpect(status().isOk());
+            mockMvc.perform(api.authGet(edit, admin))
+                    .andExpect(jsonPath("$.data.characterStrokes").value(contains(4, 4)));
+            body.put("strokeCount", 9);
+            mockMvc.perform(api.jsonPut(edit, admin, body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("Give the strokes of each character, adding up to the total."));
+        } finally {
+            deletePracticeSet(PracticeType.TRACING, id);
         }
     }
 

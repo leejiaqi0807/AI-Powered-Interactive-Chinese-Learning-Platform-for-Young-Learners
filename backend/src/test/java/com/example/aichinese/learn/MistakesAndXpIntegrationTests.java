@@ -131,9 +131,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(path + "/check", token, oldAnswer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
 
-        mockMvc.perform(api.jsonPost(firstLessonCheck(), token,
-                Map.of("questionId", questions.getFirst().getId(), "answer", "more recent")))
-                .andExpect(status().isOk());
+        checkAnswer(token, questions.getFirst(), "more recent")
+                .andExpect(jsonPath("$.data.correct").value(false));
         mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(oldAnswer, otherAnswer))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1))
                 .andExpect(jsonPath("$.data.changed").value(1))
@@ -290,8 +289,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .filter(question -> question.getQuestionKind() == LearnQuestionType.LISTEN_BUILD)
                 .findFirst()
                 .orElseThrow();
-        mockMvc.perform(api.jsonPost(firstLessonCheck(), token,
-                        Map.of("questionId", drill.getId(), "answer", "mā mà ma")))
+        checkAnswer(token, drill, "mā mà ma")
                 .andExpect(jsonPath("$.data.correct").value(false))
                 .andExpect(jsonPath("$.data.correctAnswer").value("mā mǎ ma"));
         // Syllables keep their spaces, as in the verdict above.
@@ -629,17 +627,16 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk());
     }
 
-    /** Where the first lesson checks one answer. */
-    private String firstLessonCheck() {
-        return "/api/v1/students/learn/lessons/" + learnLesson(FIRST_LESSON).getId() + "/check";
+    private ResultActions checkAnswer(String token, LearnQuestion question, String answer) throws Exception {
+        String path = "/api/v1/students/learn/lessons/" + question.getLesson().getId() + "/check";
+        return mockMvc.perform(api.jsonPost(path, token, Map.of("questionId", question.getId(), "answer", answer)))
+                .andExpect(status().isOk());
     }
 
     /** Answers these questions of the first lesson "wrong": they wait in Revision, the first one longest. */
     private void miss(String token, List<LearnQuestion> questions) throws Exception {
         for (LearnQuestion question : questions) {
-            mockMvc.perform(api.jsonPost(firstLessonCheck(), token,
-                            Map.of("questionId", question.getId(), "answer", "wrong")))
-                    .andExpect(status().isOk())
+            checkAnswer(token, question, "wrong")
                     .andExpect(jsonPath("$.data.correct").value(false));
         }
     }

@@ -108,9 +108,12 @@ const submittedLine = computed(() =>
   }),
 )
 
+// The lesson can refresh after another tab finishes activities that were still open at submission.
+const pendingActivities = computed(() => props.playableLesson?.activities.filter((item) => !item.done) ?? [])
+
 const resultNext = computed(() => {
   const available = props.playableLesson
-  const activity = available?.activities.find((item) => !item.done)
+  const [activity] = pendingActivities.value
   if (props.result.activitiesLeft > 0 && activity) {
     const to = classActivityRoute(props.result.quiz.classId, props.result.quiz.lessonId, activity)
     return { to, label: t('classes.continueNamed', { title: activity.title }), finishesLesson: false }
@@ -126,8 +129,11 @@ const resultNext = computed(() => {
 
 const resultNote = computed(() => {
   if (!props.playableLesson) return ''
-  if (props.result.activitiesLeft > 0) return t('classPlayer.result.activitiesLeft', props.result.activitiesLeft)
-  return props.result.lessonStatus === 'COMPLETED' ? t('classPlayer.result.lessonCompleted') : ''
+  if (props.playableLesson.status === 'COMPLETED' || props.result.lessonStatus === 'COMPLETED') {
+    return t('classPlayer.result.lessonCompleted')
+  }
+  const left = Math.min(props.result.activitiesLeft, pendingActivities.value.length)
+  return left ? t('classPlayer.result.activitiesLeft', left) : ''
 })
 
 function finishLesson(event: MouseEvent): void {

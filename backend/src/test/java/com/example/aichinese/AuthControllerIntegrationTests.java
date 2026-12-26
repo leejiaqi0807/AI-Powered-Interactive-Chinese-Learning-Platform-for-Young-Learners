@@ -235,6 +235,12 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         assertThat(refreshCookieValue(repeated)).isNotIn(initialRefreshToken, rotatedRefreshToken);
         mockMvc.perform(api.authGet(ME_PATH, rotatedAccessToken))
                 .andExpect(status().isOk());
+        // Writes recheck the session under lock. Both replacements belong to the same active family.
+        assertThat(activeRefreshTokenIds(user(email))).hasSize(2);
+        mockMvc.perform(api.jsonPut("/api/v1/users/me/profile", accessToken(repeated), Map.of("displayName", "Mei")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.fullName").value("Mei"));
+        assertThat(user(email).getDisplayName()).isEqualTo("Mei");
 
         // Later, the same replay is treated as a stolen token: the whole sign-in is revoked.
         // The whole row is aged, as production's CHECKs require: issued before it was rotated (and revoked with it).

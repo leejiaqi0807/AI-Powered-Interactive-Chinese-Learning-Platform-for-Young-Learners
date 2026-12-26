@@ -2,6 +2,8 @@
 
 2026 年 12 月 26 日启动 · 新加坡时间 · 最终验收 · 仅桌面浏览器
 
+下文的执行结果、用例编号和条件编号对应当次验收及其离线交付包。用例和条件表中的源码链接指向当前仓库。复验时请以新生成的清单和运行记录为准。
+
 ## 如何核查某项业务结果
 
 1. 在[业务流程](workflows.md)中按入口、角色、操作、条件和结果定位 F 编号。在[需求对照](requirements.md)中查看 SRS 的 140 项功能需求、27 项非功能需求、6 条业务规则、33 个规格用例及论文中的 40 项测试场景。对照表中有 15 个条目标记为“版本差异”。
@@ -107,7 +109,7 @@ B287 使用 20 个独立会话，登录、读取课时、答题、读取进度�
 
 使用新建、可随时清空的本机 MySQL 实例和仅供测试使用的账号。严禁指向开发、生产或已有业务数据。演示服务每次启动会重建 `ai_chinese_learning_e2e`。初装课程组另用新建空库 `ai_chinese_learning_e2e_library`，执行后保留其状态。后端集成测试使用 `ai_chinese_learning_test`。确保这三个库仅限本次验证，调用账号拥有必要的测试库权限、启用 performance_schema，并可读取 `performance_schema.table_io_waits_summary_by_table`。各组使用单工作进程按顺序执行。
 
-在 JDK 21、MySQL 8.4、Node.js 22、FFmpeg、仓库 Maven Wrapper 和锁文件依赖可用时，从仓库根目录运行。先按项目说明安装依赖及 Chromium，Edge 复核还需已安装的 Microsoft Edge。本次环境实际使用 MySQL 8.4.13、Node.js 22.23.5、Playwright 1.63、FFmpeg 9.0.2。回环端口 5185、8185、25285 和 25816 需空闲。未复用日常开发数据库。
+在 JDK 21、MySQL 8.4、Node.js 22（22.18 及以上）、FFmpeg、仓库 Maven Wrapper 和锁文件依赖可用时，从仓库根目录运行。先按项目说明安装依赖及 Chromium，Edge 复核还需已安装的 Microsoft Edge。本次环境实际使用 MySQL 8.4.13、Node.js 22.23.5、Playwright 1.63、FFmpeg 9.0.2。回环端口 5185、8185、25285 和 25816 需空闲。未复用日常开发数据库。
 
 先通过专用进程环境设置 `DB_HOST=127.0.0.1`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD` 及 `MS_TEST_DATADIR`。最后一项应为本机测试实例实际使用的绝对数据目录。验证脚本会和 MySQL 返回的目录核对。选用新的输出目录，避免覆盖历史证据。
 
@@ -122,6 +124,6 @@ node audit/run-desktop.cjs --disposable-datadir $env:MS_TEST_DATADIR --output (J
 ```
 
 - 若只复验已修复的某个范围，可在命令末尾列出配置组，例如 `mail links ai combined`。完整清单由 `--list` 单独核对。不要将不同配置一次性并入同一个演示进程。
-- [执行脚本](run-desktop.cjs) 将 `E2E_AUDIT` 和 `E2E_CONTROL_AUDIT` 设为 1，分别按配置设置 `E2E_LOCAL_*`，使用独立 `AUDIT_PATH` 和 [reporter.cjs](reporter.cjs)。计时模式关闭控件采集和自定义报告器，保留计时输出。普通应用构建默认不注入上述采集。
+- [执行脚本](run-desktop.cjs) 会过滤继承的 Spring、数据源和服务配置，保留上述测试数据库连接参数及可选的 `AI_FFMPEG_PATH`。每组将 `E2E_AUDIT` 和 `E2E_CONTROL_AUDIT` 设为 1，按配置设置 `E2E_LOCAL_*`，使用独立 `AUDIT_PATH` 和[报告器](reporter.mjs)。选中的每条用例均需实际通过，跳过或未完成视为失败。计时模式关闭控件采集和自定义报告器，保留计时输出。普通应用构建默认不注入上述采集。
 - [源清单](inventory.mjs) 扫描 Vue、路由、控制器、主 Java 文件及数据库定义。每个组产生 `.jsonl` 与 `.jsonl.checks.json`，对应[约束查询](invariants.sql)。运行日志和失败追踪可能含合成测试数据，交付包只保留结构化证据与必要的失败片段。
 - 后端另在 `backend` 下运行 `$env:TEST_DB_NAME='ai_chinese_learning_test'` 和 `.\mvnw.cmd test`。在 `frontend` 下运行 `npm run test:unit -- --maxWorkers=4`、`npm run lint`、`npm run format:check`、`npm run typecheck` 与 `npm run build`。应使用无审查标记的常规环境执行生产构建。

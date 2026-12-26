@@ -197,7 +197,7 @@ export class BackendMessageExtractor {
     }
   }
 
-  /** The `List.of("...", ...)` strings of a constant, e.g. the pass-through hints of FriendlyErrorMessageResolver. */
+  /** The `List.of(...)` strings of a constant, e.g. the pass-through messages of FriendlyErrorMessageResolver. */
   stringList(cls: string, constant: string): string[] {
     const file = this.classes.get(cls)
     if (!file) return []

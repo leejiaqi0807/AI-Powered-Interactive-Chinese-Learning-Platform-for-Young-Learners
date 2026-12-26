@@ -221,8 +221,9 @@ public class AiPracticeCheckService {
         Long studentId = currentUser.getUserId();
         var checks = PaginationUtils.readPage(PaginationUtils.pageRequest(page, size),
                 request -> checkRepository.findByStudentUserIdAndDeletedAtIsNullOrderByCreatedAtDescIdDesc(studentId, request));
-        Set<String> reported = reportRepository.findReportedItemRefs(studentId, AiFeatureKey.PRACTICE_CHECK,
-                checks.map(check -> check.getId().toString()).getContent());
+        Set<String> reported = checks.isEmpty() ? Set.of()
+                : reportRepository.findReportedItemRefs(studentId, AiFeatureKey.PRACTICE_CHECK,
+                        checks.stream().map(check -> check.getId().toString()).toList());
         return PageResponse.from(checks, check -> toResponse(check, reported.contains(check.getId().toString())));
     }
 

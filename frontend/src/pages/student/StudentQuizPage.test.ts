@@ -1706,6 +1706,50 @@ describe('StudentQuizPage', () => {
     expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Continue: Match the Answers')
   })
 
+  it.each([403, 404, 409])('drops cached lesson actions after access is refused on refresh (%i)', async (status) => {
+    api.startQuiz.mockResolvedValue(answeredSession())
+    api.lesson.mockResolvedValueOnce(lesson()).mockRejectedValueOnce({ response: { status } })
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="quiz-result"] h1').text()).toContain('1 out of 2')
+    expect(wrapper.text()).not.toContain('Retake quiz')
+    expect(wrapper.text()).not.toContain('Finish 1 more activity')
+    expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Open lesson')
+    expect(wrapper.get('[role="alert"]').text()).toContain('This lesson could not be loaded')
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Retake quiz')
+    expect(api.submitQuiz).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the activity link if refreshing a previously loaded lesson only failed temporarily', async () => {
+    api.startQuiz.mockResolvedValue(answeredSession())
+    api.lesson.mockResolvedValueOnce(lesson()).mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Continue: Match the Answers')
+    expect(wrapper.text()).toContain('Finish 1 more activity')
+  })
+
+  it('drops a stale activity count when another tab finishes the lesson after submission', async () => {
+    api.startQuiz.mockResolvedValue(answeredSession())
+    api.lesson.mockResolvedValueOnce(lesson()).mockResolvedValueOnce(
+      lesson({
+        status: 'COMPLETED',
+        stepsDone: 3,
+        activities: lesson().activities.map((item) => ({ ...item, done: true })),
+      }),
+    )
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('[data-testid="quiz-submit"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="quiz-result-next"]').text()).toBe('Open lesson')
+    expect(wrapper.get('.focus-footer-note').text()).toBe('Lesson completed')
+  })
+
   it('offers to load the lesson again when neither read of it reached the result', async () => {
     api.startQuiz.mockResolvedValue(answeredSession())
     api.lesson.mockReturnValueOnce(deferred<StudentLesson>().promise).mockRejectedValueOnce(new Error('offline'))

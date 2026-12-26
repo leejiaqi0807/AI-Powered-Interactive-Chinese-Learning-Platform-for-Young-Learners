@@ -17,10 +17,10 @@ import type {
 import type { PageResponse } from '../src/types/api'
 import type { AuditEntry } from '../src/types/ops'
 import { E2E_ACCOUNTS, E2E_FRONTEND_PORT, E2E_PROVIDER_PORT } from './accounts'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, studentId, userId } from './localDatabase'
 import { mailbox, nextLink, startMailbox } from './localMailbox'
 import { useLocalSpeech } from './localSpeech'
-import { checkMilestone, skipUntil } from './studentSupport'
+import { buildPlanPreview, checkMilestone, CLASSMATES_QUIZ, skipUntil } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -31,6 +31,7 @@ import {
   failedWith,
   loseNextReply,
   observeAudit,
+  postponeSetup,
   registerStudent,
   requireFixture,
   resultOf,
@@ -980,9 +981,7 @@ if (process.env.E2E_LOCAL_AI === '1' && process.env.E2E_LOCAL_MAIL === '1') {
     try {
       const learner = await registerStudent(page, 'Mei Testing', 'class-review')
       const link = await nextLink(learner.email, 'confirm-email')
-      await page.getByRole('button', { name: 'Set up later' }).click()
-      await page.getByTestId('confirm-dialog-confirm').click()
-      await expect(page.getByTestId('home-next')).toBeVisible()
+      await postponeSetup(page)
       await page.goto(link)
       await expect(page.getByTestId('confirm-email-done')).toContainText(learner.email)
       await page.locator('.confirm-email a[href="/student/home"]').click()
@@ -995,17 +994,17 @@ if (process.env.E2E_LOCAL_AI === '1' && process.env.E2E_LOCAL_MAIL === '1') {
       await page.getByRole('link', { name: 'Meeting Classmates Not started', exact: true }).click()
       await page.getByTestId('quiz-start').click()
       // Miss only the first question. The original answer and the later correction must both remain accessible.
-      async function answerQuiz(first: RegExp, score: number) {
-        for (const [index, name] of [first, /^Student$/, /^Nice to meet you\.$/, /^Name$/, /^你是学生吗？/].entries()) {
+      async function answerQuiz(first: 'correct' | 'wrong', score: number) {
+        for (const [index, answer] of CLASSMATES_QUIZ.entries()) {
           await expect(page.getByTestId('quiz-position')).toHaveText('Question ' + (index + 1) + ' of 5')
-          await page.getByRole('radio', { name }).click()
-          if (index !== 4) await page.getByTestId('quiz-next').click()
+          await page.getByRole('radio', { name: index === 0 ? answer[first] : answer.correct }).click()
+          if (index < CLASSMATES_QUIZ.length - 1) await page.getByTestId('quiz-next').click()
         }
         await page.getByTestId('quiz-submit').click()
         await expect(page.getByTestId('quiz-result')).toContainText(score + '%')
         await expect(page).toHaveURL(/\/quiz\/\d+\?attempt=\d+$/)
       }
-      await answerQuiz(/^我是学生。/, 80)
+      await answerQuiz('wrong', 80)
       const original = page.url()
       const ask = page.locator('.quiz-review-ask')
       const href = requireFixture(await ask.getAttribute('href'), 'review destination')
@@ -1052,7 +1051,7 @@ if (process.env.E2E_LOCAL_AI === '1' && process.env.E2E_LOCAL_MAIL === '1') {
       await page.goto(original)
       await expect(page.getByTestId('quiz-result')).toContainText('80%')
       await page.getByRole('button', { name: 'Retake quiz' }).click()
-      await answerQuiz(/^我叫 Amira。/, 100)
+      await answerQuiz('correct', 100)
       expect(page.url()).not.toEqual(original)
       await page.reload()
       await expect(page.getByTestId('quiz-result')).toContainText('100%')
@@ -1096,17 +1095,8 @@ test('an AI-assisted draft keeps a single report, recovers the class choice and 
   test.setTimeout(150_000)
   const before = requests.length
   const learner = await registerStudent(page, 'Trip Planner', 'trip-plan')
-  const owner = Number(fixtureSql(`SELECT id FROM users WHERE email='${learner.email}'`))
-  const next = page.getByTestId('setup-primary')
-  await next.click()
-  await page.locator('[data-value="TRAVEL"]').click()
-  await next.click()
-  await next.click()
-  await page.getByTestId('date-none').click()
-  await next.click()
-  await page.locator('[data-value="NEW"]').click()
-  await next.click()
-  await next.click()
+  const owner = userId(learner.email)
+  const next = await buildPlanPreview(page)
   const preview = page.getByTestId('plan-result')
   await expect(preview.locator('.plan-result-quote')).toContainText(planSummary)
   const calls = requests.slice(before).filter((s) => s.includes('Help plan the Mandarin learning path'))
@@ -1195,7 +1185,7 @@ test('all six Xiaomei scenarios carry corrections into summaries and keep only f
   await useLocalSpeech(page, 'success')
   for (const offset of [0, 3]) {
     const student = await registerStudent(page, 'Talk Learner', 'talk-situations-' + offset)
-    const uid = Number(fixtureSql(`SELECT id FROM users WHERE email='${student.email}'`))
+    const uid = userId(student.email)
     await page.goto('/student/ai/talk')
     const options = page.locator('.ai-talk-scenarios button')
     const input = page.locator('.ai-talk-type input')
@@ -1307,7 +1297,7 @@ test('quiz and story validation, scoring and both shared request limits work thr
 }) => {
   test.setTimeout(150_000)
   const user = await registerStudent(page, 'Tea Learner', 'tea-quiz')
-  const uid = Number(fixtureSql(`SELECT id FROM users WHERE email='${user.email}'`))
+  const uid = userId(user.email)
   const savedQuota = () =>
     fixtureSql(`SELECT minute_count,day_count FROM ai_usage_quota_counters WHERE user_id=${uid}`).trim()
   await page.goto('/student/ai/quiz')
@@ -1414,7 +1404,7 @@ test('an actual provider timeout and a second tab adding a new answer cannot era
 }) => {
   test.setTimeout(155_000)
   const student = await registerStudent(page, 'Chat Review', 'chat-reviews')
-  const uid = Number(fixtureSql(`SELECT id FROM users WHERE email='${student.email}'`))
+  const uid = userId(student.email)
   const saved = () =>
     Number(
       fixtureSql(
@@ -1506,7 +1496,7 @@ test('a withdrawn lesson drops its link before handwriting assessment and a lost
   await observeAudit(admin.context())
   try {
     const user = await registerStudent(page, 'Photo Check', 'photo-check')
-    const uid = Number(fixtureSql(`SELECT id FROM users WHERE email='${user.email}'`))
+    const uid = userId(user.email)
     const saved = () => Number(fixtureSql(`SELECT COUNT(*) FROM ai_practice_checks WHERE student_user_id=${uid}`))
     await page.goto('/student/classes/1')
     await page.getByTestId('join-class').click()
@@ -1597,7 +1587,7 @@ test('reporting a Xiaomei reply and summary tracks both decisions even after for
   test.setTimeout(130_000)
   await useLocalSpeech(page, 'success')
   const student = await registerStudent(page, 'Summary Learner', 'summary-report')
-  const owner = Number(fixtureSql(`SELECT id FROM users WHERE email='${student.email}'`))
+  const owner = userId(student.email)
   await page.goto('/student/ai/talk')
   const submit = async (reason: string, description: string) => {
     const form = page.getByTestId('ai-report-dialog')
@@ -1839,7 +1829,7 @@ test('personal data is removed from requests, follow-up context and persisted le
   page,
 }) => {
   const reader = await registerStudent(page, 'Review Reader', 'review-reader')
-  const owner = Number(fixtureSql(`SELECT id FROM users WHERE email='${reader.email}'`))
+  const owner = userId(reader.email)
   const start = requests.length
   const raw = 'How do I say 25 apples in Mandarin? Write to lin@学校.中国。Call 012-345 6789. IC 990101-14-5678.'
   const safe = 'How do I say 25 apples in Mandarin? Write to [EMAIL]。Call [PHONE]. IC [ID_NUMBER].'
@@ -1879,9 +1869,7 @@ test('a provider milestone on an ambitious goal survives activation without a ca
   page,
 }) => {
   const student = await registerStudent(page, 'Conversation Starter', 'milestone-ai')
-  const owner = Number(
-    fixtureSql(`SELECT s.id FROM student_profiles s JOIN users u ON s.user_id=u.id WHERE u.email='${student.email}'`),
-  )
+  const owner = studentId(student.email)
   const initial = fixtureSql(`SELECT total_points FROM student_profiles WHERE id=${owner}`)
   const next = page.getByTestId('setup-primary')
   await next.click()
@@ -1930,7 +1918,7 @@ test('quiz, story and immediate score reports keep their own snapshots and retur
 }) => {
   test.setTimeout(140_000)
   const student = await registerStudent(page, 'Learning Reviewer', 'result-report')
-  const owner = Number(fixtureSql(`SELECT id FROM users WHERE email='${student.email}'`))
+  const owner = userId(student.email)
   const reports: { id: number; feature: string; detail: string; answer: string }[] = []
   async function report(feature: string, detail: string, answer: string, excerpt: string) {
     const dialog = page.getByTestId('ai-report-dialog')

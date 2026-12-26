@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { LevelCheckQuestionDetail, LevelCheckStep } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { useLocalSpeech } from './localSpeech'
-import { skipUntil } from './studentSupport'
+import { buildSetupDraft, reachLevelPicker, skipUntil } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -76,18 +76,6 @@ async function startMyPath(page: Page): Promise<void> {
   await expect(sidebar(page)).toBeVisible()
 }
 
-async function reachLevelPicker(page: Page, reason: 'TRAVEL' | 'STUDY' = 'TRAVEL'): Promise<Locator> {
-  const next = page.getByTestId('setup-primary')
-  await next.click()
-  await page.locator(`[data-value="${reason}"]`).click()
-  await next.click()
-  await next.click()
-  await page.getByTestId('date-none').click()
-  await next.click()
-  await expect(page.getByTestId('self-level-choices')).toBeVisible()
-  return next
-}
-
 async function skipToBeginnerResult(page: Page, next: Locator): Promise<void> {
   await page.locator('[data-value="NOT_SURE"]').click()
   await next.click()
@@ -97,21 +85,6 @@ async function skipToBeginnerResult(page: Page, next: Locator): Promise<void> {
   }
   await expect(page.getByTestId('level-check-done')).toContainText('Pre-HSK')
   await next.click()
-}
-
-/** Answers every step, naming her own level, up to the road map of a plan that still waits for "Start my path". */
-async function buildSetupDraft(
-  tab: Page,
-  reason: 'TRAVEL' | 'STUDY',
-  level: 'NEW' | 'ELEMENTARY' | 'INTERMEDIATE' = 'NEW',
-): Promise<void> {
-  const next = await reachLevelPicker(tab, reason)
-  await tab.locator(`[data-value="${level}"]`).click()
-  await next.click()
-  await next.click()
-  await expect(tab.getByTestId('plan-result')).toBeVisible()
-  await next.click()
-  await expect(tab.getByTestId('plan-path')).toBeVisible()
 }
 
 test('replacing a setup draft in another tab preserves the new draft until its owner confirms it', async ({

@@ -168,18 +168,23 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
     @Test
     void anAdminInviteFollowsTheInviterAndTheNewAdminKeepsTheirOwnLanguage() throws Exception {
         String malayAdmin = uniqueEmail("mail-invite-ms-admin");
-        String inviteToken = invite(api.adminToken(), malayAdmin);
-        assertThat(single(sentTo(malayAdmin)).subject()).isEqualTo("You are invited to be a MandarinSpark admin");
-        accept(inviteToken, "Farid Admin", "ms");
-        assertThat(user(malayAdmin).getPreferredLanguage()).isEqualTo("ms");
-
         String invitedByMalayAdmin = uniqueEmail("mail-invite-by-ms");
-        String secondToken = invite(api.login(malayAdmin, USER_PASSWORD), invitedByMalayAdmin);
-        EmailDeliveryRequested sent = single(sentTo(invitedByMalayAdmin));
-        assertThat(sent.subject()).isEqualTo("Anda dijemput menjadi pentadbir MandarinSpark");
-        assertThat(sent.body()).startsWith("Farid Admin menjemput anda untuk membantu menguruskan MandarinSpark.");
-        accept(secondToken, "Siti Admin", null);
-        assertThat(user(invitedByMalayAdmin).getPreferredLanguage()).isEqualTo("en");
+        try {
+            String inviteToken = invite(api.adminToken(), malayAdmin);
+            assertThat(single(sentTo(malayAdmin)).subject()).isEqualTo("You are invited to be a MandarinSpark admin");
+            accept(inviteToken, "Farid Admin", "ms");
+            assertThat(user(malayAdmin).getPreferredLanguage()).isEqualTo("ms");
+
+            String secondToken = invite(api.login(malayAdmin, USER_PASSWORD), invitedByMalayAdmin);
+            EmailDeliveryRequested sent = single(sentTo(invitedByMalayAdmin));
+            assertThat(sent.subject()).isEqualTo("Anda dijemput menjadi pentadbir MandarinSpark");
+            assertThat(sent.body()).startsWith("Farid Admin menjemput anda untuk membantu menguruskan MandarinSpark.");
+            accept(secondToken, "Siti Admin", null);
+            assertThat(user(invitedByMalayAdmin).getPreferredLanguage()).isEqualTo("en");
+        } finally {
+            // Both acceptances commit. Keep later notification and digest tests free of extra recipients.
+            jdbc.update("update users set active = false where email in (?, ?)", malayAdmin, invitedByMalayAdmin);
+        }
     }
 
     @Test

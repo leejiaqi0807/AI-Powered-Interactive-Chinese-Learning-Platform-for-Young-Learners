@@ -1,11 +1,10 @@
 import type { Page } from '@playwright/test'
 
 import { PRACTICE_TYPES, type PracticeType, type PracticeResult } from '../src/types/learn'
-import { readFixture } from './courseJourney'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
 import { skipUntil } from './studentSupport'
-import { CONNECTION_RESET, expect, registerStudent, requireFixture, resultOf, test } from './support'
+import { CONNECTION_RESET, expect, postponeSetup, registerStudent, requireFixture, resultOf, test } from './support'
 
 // All answers used by the tester come from a separate read of the disposable seeds, never the learner endpoint.
 const sources = {
@@ -236,13 +235,8 @@ function slug(type: PracticeType) {
 }
 async function practise(page: Page, label: string) {
   const user = await registerStudent(page, 'Library Student', label)
-  const id = Number(
-    fixtureSql(`SELECT s.id FROM student_profiles s JOIN users u ON u.id=s.user_id WHERE u.email='${user.email}'`),
-  )
-  expect(id).toBeGreaterThan(0)
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page.getByTestId('home-next')).toBeVisible()
+  const id = studentId(user.email)
+  await postponeSetup(page)
   await page
     .getByRole('navigation')
     .getByRole('link', { name: /^Practice/ })

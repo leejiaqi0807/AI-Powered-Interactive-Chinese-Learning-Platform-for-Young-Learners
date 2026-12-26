@@ -122,10 +122,11 @@ class LessonEditorAssembler {
     /** The stream follows the version the editor shows, so an admin can watch a recording before it is published. */
     private static AdminClassResponses.Video videoView(Lesson version, RecordedLessonVideo video) {
         Long lessonId = version.getRevisionOf() == null ? version.getId() : version.getRevisionOf().getId();
+        Long sourceId = video.getRevisionSourceId();
         return new AdminClassResponses.Video(video.getId(), video.getTitle(), video.getExternalVideoUrl(),
                 video.getUploadedFile() == null ? null
                         : "/api/v1/admin/lessons/" + lessonId + "/video/" + video.getId() + "/stream",
-                video.getDurationSeconds());
+                video.getDurationSeconds(), sourceId == null ? video.getId() : sourceId);
     }
 
     private AdminClassResponses.Activity activityView(LessonActivity activity) {

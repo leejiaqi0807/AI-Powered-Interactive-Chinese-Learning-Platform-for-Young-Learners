@@ -5,6 +5,8 @@ import { reducedMotionQuery } from '@/utils/pageScroll'
 const EXIT_MS = 140
 const EXIT_EASING = 'cubic-bezier(0.4, 0, 1, 1)'
 const FIELD_SELECTOR = 'input:not([type="file"]), textarea, select'
+const PASSWORD_SELECTOR =
+  'input[type="password"], input[autocomplete~="current-password"], input[autocomplete~="new-password"]'
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 
 /**
@@ -24,12 +26,17 @@ export function useOverlayExit(shown: Ref<boolean>, overlay: Ref<HTMLElement | n
     copy.setAttribute('aria-hidden', 'true')
     copy.inert = true
     copy.classList.add('is-leaving')
-    document.body.append(copy)
-    // Keep the visible field values and scroll position throughout the fade.
+    // Scrub passwords before attaching the copy, even when the user has revealed the text.
     const fields = element.querySelectorAll<Field>(FIELD_SELECTOR)
     copy.querySelectorAll<Field>(FIELD_SELECTOR).forEach((field, index) => {
-      field.value = fields[index]!.value
+      if (field.matches(PASSWORD_SELECTOR)) {
+        field.removeAttribute('value')
+        field.value = ''
+      } else {
+        field.value = fields[index]!.value
+      }
     })
+    document.body.append(copy)
     const body = copy.querySelector('.overlay-body')
     if (body) body.scrollTop = element.querySelector('.overlay-body')?.scrollTop ?? 0
 

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 
 import {
   bearer,
@@ -55,7 +55,8 @@ export const useAuthStore = defineStore('auth', () => {
    * The account another tab signed in while this tab shows none: the browser has a session this tab has not taken over
    * yet. The page on screen does so by itself (composables/useOtherTabSignIn.ts), or else the next page opened here.
    */
-  const signedInElsewhere = ref<number | null>(null)
+  const pendingSignIn = shallowRef<{ userId: number } | null>(null)
+  const signedInElsewhere = computed(() => pendingSignIn.value?.userId ?? null)
 
   // Scoped to the Pinia store instance so separate apps or test runs never share in-flight promises.
   let bootstrapped = false
@@ -110,35 +111,34 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function runRestore(): Promise<void> {
-    // The refresh cookie restores a session; refreshAccessToken() serialises it across tabs. A sign-in announced from
-    // now on may come too late for this answer, so it stays waiting.
-    const followed = signedInElsewhere.value !== null
-    signedInElsewhere.value = null
+    // Keep the announcement through transport failures. A later sign-in can be for the very same account.
+    const followed = pendingSignIn.value
     const version = getAuthSessionVersion()
     const token = await refreshAccessToken()
     if (version !== getAuthSessionVersion()) return
-    if (!token) {
-      bootstrapped = true
-      return
-    }
-    const user = await authApi.me().catch((reason: unknown) => {
+    let user: CurrentUserResponse | null = null
+    try {
+      if (token) user = await authApi.me()
+    } catch (reason) {
+      if (version !== getAuthSessionVersion()) return
       const status = apiErrorStatus(reason)
-      if (version !== getAuthSessionVersion() || status === 401 || status === 403) return null
-      throw reason
-    })
-    if (version !== getAuthSessionVersion()) return
-    if (!user) {
-      clearSession()
-      return
+      if (status !== 401 && status !== 403) {
+        // A visitor has no confirmed account yet. Let the next refresh follow whichever account signs in.
+        if (!currentUser.value) setAccessToken(null)
+        throw reason
+      }
     }
+    if (version !== getAuthSessionVersion()) return
     const owner = sessionOwner()
-    if (owner !== undefined && owner !== user.id) {
-      clearSession()
+    if (!user || (owner !== undefined && owner !== user.id)) {
+      if (pendingSignIn.value === followed) pendingSignIn.value = null
+      if (token) clearSession()
+      else bootstrapped = true
       if (owner === null) forgetEndedSession()
       return
     }
     currentUser.value = user
-    signedInElsewhere.value = null
+    pendingSignIn.value = null
     sessionGeneration += 1
     bootstrapped = true
     // As in the tab that signed in. A session that was there before keeps the language of this browser.
@@ -158,9 +158,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   /** Restores the browser's session once per tab, and again when another tab has signed in since (`followOtherTab`). */
   async function bootstrap(followOtherTab = true): Promise<void> {
-    if (followOtherTab && signedInElsewhere.value !== null && !loading.value) bootstrapped = false
-    if (bootstrapped) return
-    return restoreSession()
+    // A failed follow must not turn a switch between sign-in forms into a fresh session check.
+    const shouldRestore = pendingSignIn.value ? followOtherTab && !loading.value : !bootstrapped
+    if (shouldRestore || restoreInFlight) return restoreSession()
   }
 
   /**
@@ -203,7 +203,7 @@ export const useAuthStore = defineStore('auth', () => {
       }
       currentUser.value = user
       forgetEndedSession()
-      signedInElsewhere.value = null
+      pendingSignIn.value = null
       announceSessionOwner(user.id)
 
       // FRAUTH07: an explicit sign-in switches the interface to the account's preferred language.
@@ -359,7 +359,7 @@ export const useAuthStore = defineStore('auth', () => {
       invalidateAuthSession(getAuthSessionVersion())
     }
     if (userId === null) forgetEndedSession()
-    signedInElsewhere.value = currentUser.value ? null : userId
+    pendingSignIn.value = currentUser.value || userId === null ? null : { userId }
   }
 
   return {
@@ -368,6 +368,7 @@ export const useAuthStore = defineStore('auth', () => {
     loading,
     endedSessionEmail,
     endedAccountId,
+    pendingSignIn,
     signedInElsewhere,
     roles,
     activeRole,

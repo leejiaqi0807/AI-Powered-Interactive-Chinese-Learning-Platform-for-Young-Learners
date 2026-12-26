@@ -230,7 +230,7 @@ class PlanViewAssembler {
                 plan.getPlacedLevel(),
                 plan.getTargetLevel(),
                 optionalClass,
-                practice(student, PlanCodec.focus(plan)).findFirst().orElse(null),
+                practice(plan, PlanCodec.focus(plan)).findFirst().orElse(null),
                 live.today(),
                 pathFinished(student, plan, live));
     }
@@ -552,7 +552,7 @@ class PlanViewAssembler {
         }
         nextClass(live).ifPresent(card -> tasks.add(new PlanResponses.WeekTask.ClassNext(
                 card.nextStep().lessonTitle(), card.nextStep().lessonId(), card.summary().title(), card.summary().id())));
-        practice(student, focus).forEach(practice ->
+        practice(plan, focus).forEach(practice ->
                 tasks.add(new PlanResponses.WeekTask.Practice(practice.title(), practice.type(), practice.setId())));
         boolean talked = aiUsageLogRepository.existsByUserIdAndFeatureKeyAndStatusAndCreatedAtGreaterThanEqual(
                 student.getUser().getId(), AiFeatureKey.XIAOMEI_CONVERSATION, AiRequestStatus.SUCCESS, since);
@@ -570,16 +570,16 @@ class PlanViewAssembler {
     }
 
     /** For each focus skill of the student, the first Practice set not done yet (none for speaking). */
-    private Stream<PlanResponses.PracticeSuggestion> practice(StudentProfile student, List<PlanFocus> skills) {
+    private Stream<PlanResponses.PracticeSuggestion> practice(LearningPlan plan, List<PlanFocus> skills) {
         return skills.stream()
                 .filter(focus -> focus.practiceType() != null)
-                .map(focus -> suggestion(student, focus.practiceType()).or(() -> focus == PlanFocus.READING
-                        ? suggestion(student, PracticeType.MATCHING) : Optional.empty()))
+                .map(focus -> suggestion(plan, focus.practiceType()).or(() -> focus == PlanFocus.READING
+                        ? suggestion(plan, PracticeType.MATCHING) : Optional.empty()))
                 .flatMap(Optional::stream);
     }
 
-    private Optional<PlanResponses.PracticeSuggestion> suggestion(StudentProfile student, PracticeType type) {
-        return practiceSets.firstUnfinished(type, student)
+    private Optional<PlanResponses.PracticeSuggestion> suggestion(LearningPlan plan, PracticeType type) {
+        return practiceSets.firstUnfinished(type, plan)
                 .map(set -> new PlanResponses.PracticeSuggestion(type, set.id(), set.title()));
     }
 }

@@ -89,7 +89,7 @@ public class JwtService {
         } catch (JwtException | IllegalArgumentException invalidClaim) {
             return null;
         }
-        if (!StringUtils.hasText(email) || !StringUtils.hasText(sessionId)
+        if (!StringUtils.hasText(email) || !StringUtils.hasText(userId) || !StringUtils.hasText(sessionId)
                 || version == null || persistent == null || expiration == null) {
             return null;
         }

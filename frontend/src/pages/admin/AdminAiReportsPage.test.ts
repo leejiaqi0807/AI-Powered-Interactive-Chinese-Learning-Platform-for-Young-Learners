@@ -297,6 +297,20 @@ describe('AdminAiReportsPage', () => {
     expect(api.reviewReport).toHaveBeenCalledOnce()
   })
 
+  it('checks the visible note on submission and on a lost decision receipt', async () => {
+    const wrapper = await mountPage()
+    await resolveWith(wrapper, ' \u200b\u2060 ')
+    expect(api.reviewReport).not.toHaveBeenCalled()
+    expect(canUnload()).toBe(true)
+
+    api.reviewReport.mockRejectedValueOnce({ request: {} })
+    api.report.mockResolvedValueOnce({ ...OPEN_REPORT, status: 'RESOLVED', reviewerNote: 'Checked.\nThanks.' })
+    await resolveWith(wrapper, ' Che\u200bcked.\nThanks. ')
+    expect(api.reviewReport).toHaveBeenCalledExactlyOnceWith(7, 'RESOLVED', 'Checked.\nThanks.')
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved. Amira sees your note.')
+    expect(wrapper.find('textarea').exists()).toBe(false)
+  })
+
   it('keeps a different saved note from confirming the submitted decision', async () => {
     api.reviewReport.mockRejectedValueOnce({ request: {}, code: 'ERR_NETWORK' })
     const saved: AdminAiResponseReportResponse = {

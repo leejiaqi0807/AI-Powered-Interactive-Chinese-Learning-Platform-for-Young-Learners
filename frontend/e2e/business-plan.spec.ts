@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
-import { fixtureSql } from './localDatabase'
-import { checkMilestone, skipUntil, travelRoadmap } from './studentSupport'
+import { fixtureSql, studentId } from './localDatabase'
+import { buildSetupDraft, checkMilestone, skipUntil } from './studentSupport'
 import {
   CONFLICT,
   CONNECTION_RESET,
@@ -13,14 +13,6 @@ import {
   signOut,
   test,
 } from './support'
-
-function studentId(email: string) {
-  const owner = Number(
-    fixtureSql(`SELECT s.id FROM student_profiles s JOIN users u ON u.id=s.user_id WHERE u.email='${email}'`),
-  )
-  expect(owner).toBeGreaterThan(0)
-  return owner
-}
 
 function latest(owner: number, fields: string) {
   return fixtureSql(
@@ -210,7 +202,7 @@ test('a day-old draft cannot start and repeating a placement at the same level r
 }) => {
   const learner = await registerStudent(page, 'Aged Draft', 'aged-draft')
   const owner = studentId(learner.email)
-  const next = await travelRoadmap(page)
+  const next = await buildSetupDraft(page)
   const oldId = Number(latest(owner, 'id'))
   expect(oldId).toBeGreaterThan(0)
   fixtureSql(`UPDATE learning_plans SET created_at=NOW()-INTERVAL 25 HOUR WHERE id=${oldId}`)
@@ -260,7 +252,7 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   test.setTimeout(150_000)
   const learner = await registerStudent(page, 'Class Picker', 'class-choice')
   const owner = studentId(learner.email)
-  const next = await travelRoadmap(page)
+  const next = await buildSetupDraft(page)
   await next.click()
   await expect(page).toHaveURL('/student/home')
   await page.getByTestId('home-goal-action').click()
@@ -454,7 +446,7 @@ test('failed automatic redirects reopen setup and the activated plan in fresh do
   }
   await interrupt('/student/home', 'StudentSetupPage', '/student/setup')
   expect(active(owner)).toBe(0)
-  const next = await travelRoadmap(page)
+  const next = await buildSetupDraft(page)
   await next.click()
   await expect(page).toHaveURL('/student/home')
   const id = latest(owner, 'id')

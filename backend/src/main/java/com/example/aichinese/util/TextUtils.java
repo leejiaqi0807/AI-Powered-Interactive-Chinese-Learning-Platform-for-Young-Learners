@@ -172,6 +172,9 @@ public final class TextUtils {
         if (normalized == null || normalized.length() <= maxLength) {
             return normalized;
         }
+        if (maxLength <= ELLIPSIS.length()) {
+            return safeTruncate(ELLIPSIS, maxLength);
+        }
         return stripFormSpaces(safeTruncate(normalized, maxLength - ELLIPSIS.length())) + ELLIPSIS;
     }
 }

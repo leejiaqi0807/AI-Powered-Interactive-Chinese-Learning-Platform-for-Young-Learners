@@ -203,6 +203,16 @@ describe('admin class authoring API', () => {
     expect(capturedForm(calls, 1).has('durationSeconds')).toBe(false)
   })
 
+  it('uses the same receipt for a video upload and its conditional readback', async () => {
+    const calls = installAxiosCapture()
+    const operationId = '084f9d48-b678-4b42-8d59-86d8f5ea18c1'
+    const file = new File(['v'], 'tour.mp4', { type: 'video/mp4' })
+    await lessonEditorApi.saveVideo(LESSON, { title: 'Tour', file, durationSeconds: 1 }, undefined, operationId)
+    await lessonEditorApi.get(LESSON.lessonId, operationId)
+    expect(calls[0]?.params).toEqual({ expectedUpdatedAt: UPDATED_AT, operationId })
+    expect(calls[1]?.params).toEqual({ operationId })
+  })
+
   it('gives an AI quiz draft 45 seconds', async () => {
     const calls = installAxiosCapture()
     await adminQuizDraftApi.draft({

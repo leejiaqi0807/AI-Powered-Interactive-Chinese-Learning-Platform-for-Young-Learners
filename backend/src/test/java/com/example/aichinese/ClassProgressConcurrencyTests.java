@@ -21,11 +21,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.classes.LessonResponses.QuizResult;
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.StudentBadgeRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.classes.ClassAuthoringService;
 import com.example.aichinese.service.classes.ClassQuizService;
 import com.example.aichinese.service.classes.LessonEditorService;
@@ -64,6 +66,42 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Test
+    void aJoinWithoutAReceiptStillWaitsForLogoutAndRejectsAnEndedSession(@Autowired AuthService auth) throws Exception {
+        Learner student = registerLearner("class-join-sign-out");
+        var learner = student.principal();
+        long classId = api.publishedClass(api.adminToken(), "Signed out during join " + uniqueSuffix()).classId();
+
+        withRowLock(jdbc, "users", readCommitted(transactions), () -> auth.logout(learner), () -> {
+            assertHttpError(() -> classes.join(learner, classId, null), 401);
+            return null;
+        });
+        assertThat(jdbc.queryForObject("select count(*) from class_enrolments where student_id = ? and course_package_id = ?",
+                Long.class, student.profile().getId(), classId)).isZero();
+    }
+
+    @Test
+    void aSignedOutEditorCannotChangeADraftOrAddAUnit(@Autowired AuthService auth) throws Exception {
+        String token = api.adminToken();
+        long classId = api.draftClass(token, "Draft before logout " + uniqueSuffix());
+        var editor = principalFor(ADMIN_EMAIL);
+        var first = new ClassRequests.UnitTitle("First unit");
+        UUID saved = UUID.randomUUID();
+        long unitId = authoring.addUnit(editor, classId, first, saved).units().getFirst().id();
+        long lesson = api.draftLesson(token, unitId, "Original title");
+        auth.logout(editor);
+
+        var edit = new ClassRequests.LessonContent("Changed", null, List.of());
+        assertHttpError(() -> lessonEditor.saveContent(editor, lesson, null, edit), 401);
+        assertHttpError(() -> lessonEditor.removeVideo(editor, lesson, null), 401);
+        assertHttpError(() -> lessonEditor.discardRevision(editor, lesson, null), 401);
+        // The session check precedes both replaying an earlier receipt and applying a new change.
+        assertHttpError(() -> authoring.addUnit(editor, classId, first, saved), 401);
+        assertHttpError(() -> authoring.addUnit(editor, classId, new ClassRequests.UnitTitle("Second"), UUID.randomUUID()), 401);
+        assertThat(lessonEditor.editor(lesson).title()).isEqualTo("Original title");
+        assertThat(authoring.classPage(classId).units()).hasSize(1);
+    }
 
     @Test
     void concurrentFirstJoinsAndFirstVideoViewsEachKeepOneRecord() throws Exception {
@@ -296,7 +334,7 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
     private void uploadReplacementVideo(SecurityUserDetails admin, long lessonId, String title) {
         MockMultipartFile replacement = new MockMultipartFile(
                 "file", "replacement.mp4", "video/mp4", TestUploadFixtures.minimalMp4());
-        lessonEditor.saveVideo(admin, lessonId, null, title, 45, replacement);
+        lessonEditor.saveVideo(admin, null, lessonId, null, title, 45, replacement);
     }
 
     /** The other submission goes on to the learner's lock once the database shows {@code submission} waiting. */

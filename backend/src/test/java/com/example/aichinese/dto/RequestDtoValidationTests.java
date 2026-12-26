@@ -129,6 +129,10 @@ class RequestDtoValidationTests {
         }
         String symbols = "😀".repeat(8);
         assertThat(VALIDATOR.validate(new RegisterStudentRequest("Name", email, symbols, symbols, "en", true))).isEmpty();
+        assertThat(messages(new ResetPasswordRequest("token", "short", "short"), "password"))
+                .containsExactly("Password must be at least 8 characters");
+        assertThat(messages(new ChangePasswordRequest("old", "short", "short"), "newPassword"))
+                .containsExactly("Password must be at least 8 characters.");
     }
 
     /** BCrypt caps passwords at 72 UTF-8 bytes: 25 CJK characters (75 bytes) must fail even though length < 72. */

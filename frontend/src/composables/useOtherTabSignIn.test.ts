@@ -125,6 +125,18 @@ describe('a tab that hears of a sign-in in another tab', () => {
     expect(mocks.refresh).toHaveBeenCalledOnce()
   })
 
+  it('follows a fresh sign-in by the same account after the first check went offline', async () => {
+    const tab = await openTab('/classes/4')
+    mocks.refresh.mockRejectedValueOnce(new Error('offline'))
+    await tab.otherTabHas(mei)
+    expect(tab.header()).toContain('Create account')
+    expect(mocks.refresh).toHaveBeenCalledOnce()
+
+    await tab.otherTabHas(mei)
+    expect(tab.header()).toBe('Open my home')
+    expect(mocks.refresh).toHaveBeenCalledTimes(2)
+  })
+
   it('waits in a hidden tab until it is shown, and does nothing when the sign-in has ended by then', async () => {
     const tab = await openTab('/')
     setTabHidden(true)
@@ -153,7 +165,8 @@ describe('a tab that hears of a sign-in in another tab', () => {
     expect(tab.at()).toBe('/student/classes/4')
   })
 
-  it('keeps what is typed on the sign-in page, and shows the account on the next page', async () => {
+  it.each([false, true])('keeps typed sign-in drafts even after an initial outage (%s)', async (offline) => {
+    if (offline) mocks.refresh.mockRejectedValueOnce(new Error('offline'))
     const tab = await openTab('/auth')
     enterAddress(tab.wrapper, 'lin@example.com', new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
 
@@ -180,6 +193,41 @@ describe('a tab that hears of a sign-in in another tab', () => {
     await tab.otherTabHas(mei)
 
     expect(tab.at()).toBe('/student/learn')
+  })
+
+  it('keeps a new draft when a failed sign-in from another tab can be retried', async () => {
+    const tab = await openTab('/auth')
+    mocks.refresh.mockRejectedValueOnce(new Error('offline'))
+    await tab.otherTabHas(mei)
+    expect(mocks.refresh).toHaveBeenCalledOnce()
+
+    enterAddress(tab.wrapper, lin.email, new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+    await tab.wrapper.get('#auth-tab-register').trigger('click')
+    await flushPromises()
+    expect(tab.at()).toBe('/auth?tab=register')
+    expect(mocks.refresh).toHaveBeenCalledOnce()
+    await tab.wrapper.get('#auth-tab-signin').trigger('click')
+    await flushPromises()
+    expect(tab.wrapper.get<HTMLInputElement>('#login-email').element.value).toBe(lin.email)
+
+    await tab.router.push('/')
+    expect(tab.auth.currentUser).toEqual(mei)
+  })
+
+  it('keeps the active form while an earlier session check completes', async () => {
+    const tab = await openTab('/auth')
+    const restoring = deferred<string>()
+    mocks.refresh.mockReturnValueOnce(restoring.promise)
+    await tab.otherTabHas(mei)
+    enterAddress(tab.wrapper, lin.email, new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+    await tab.wrapper.get('#auth-tab-register').trigger('click')
+    await flushPromises()
+    restoring.resolve('token')
+    await flushPromises()
+    expect(tab.auth.currentUser).toEqual(mei)
+    expect(tab.wrapper.get('#auth-tab-register').attributes('aria-selected')).toBe('true')
+    await tab.wrapper.get('#auth-tab-signin').trigger('click')
+    expect(tab.wrapper.get<HTMLInputElement>('#login-email').element.value).toBe(lin.email)
   })
 
   it('never turns the page of one account into another’s: it asks to sign in, and the next page follows', async () => {

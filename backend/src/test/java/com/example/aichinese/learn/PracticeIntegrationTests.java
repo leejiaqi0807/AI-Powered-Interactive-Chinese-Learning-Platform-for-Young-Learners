@@ -545,7 +545,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
-    void draftSetsAndOtherRolesAreKeptOut() throws Exception {
+    void draftSetsAreHiddenFromBothTheListAndThePlayer() throws Exception {
         String token = api.registerStudent(uniqueEmail("practice-draft"));
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "Weather Today");
         jdbc.update("update listening_exercises set content_status = ? where id = ?",

@@ -3,9 +3,9 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { AdminPracticeSetDetail, PracticeResult } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, studentId, userId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { changeUnits, publishedUnits, skipUntil } from './studentSupport'
+import { changeUnits, publishedUnits, reachLevelPicker, skipUntil } from './studentSupport'
 import {
   API_BASE_URL,
   apiAuthHeaders,
@@ -14,6 +14,7 @@ import {
   expect,
   failedWith,
   observeAudit,
+  postponeSetup,
   registerStudent,
   resultOf,
   signIn,
@@ -99,15 +100,12 @@ test('publishing an edited six-choice placement item reaches a new learner throu
   const otherStatus = () => fixtureSql(`SELECT publish_status FROM level_check_questions WHERE id=${otherId}`).trim()
   const saved = page.getByTestId('open-saved-question')
   await expect(saved).toBeEnabled()
-  let release!: () => void
-  const pending = new Promise<void>((resolve) => {
-    release = resolve
-  })
+  const pending = Promise.withResolvers<void>()
   const url = '**/level-check-questions/' + otherId + '/publish*'
   await page.route(
     url,
     async (route) => {
-      await pending
+      await pending.promise
       await route.continue()
     },
     { times: 1 },
@@ -120,7 +118,7 @@ test('publishing an edited six-choice placement item reaches a new learner throu
     await expect(page.getByTestId('new-question')).toBeDisabled()
     expect(otherStatus()).toBe('DRAFT')
   } finally {
-    release()
+    pending.resolve()
   }
   const restored = page.locator(`tr[data-question-id="${otherId}"]`)
   await expect(restored).toHaveCount(0)
@@ -136,13 +134,7 @@ test('publishing an edited six-choice placement item reaches a new learner throu
   await signOut(page, E2E_ACCOUNTS.admin)
 
   const student = await registerStudent(page, 'Market Learner', 'market-level')
-  const next = page.getByTestId('setup-primary')
-  await next.click()
-  await page.locator('[data-value="STUDY"]').click()
-  await next.click()
-  await next.click()
-  await page.getByTestId('date-none').click()
-  await next.click()
+  const next = await reachLevelPicker(page, 'STUDY')
   await page.locator('[data-value="NOT_SURE"]').click()
   await page.route('**/students/level-check/next', (route) => route.abort('connectionreset'), { times: 1 })
   await next.click()
@@ -420,9 +412,8 @@ test('a support case beyond the first page stays identifiable across the admin d
   await page.goto('/student/support')
   await expect(page.locator('#ticket-body')).toBeVisible()
   await signOut(page, reader)
-  const user = (email: string) => Number(fixtureSql(`SELECT id FROM users WHERE email='${email}'`))
-  const owner = user(reader.email)
-  const admin = user(E2E_ACCOUNTS.admin.email)
+  const owner = userId(reader.email)
+  const admin = userId(E2E_ACCOUNTS.admin.email)
   const tag = 'Paging' + Date.now()
   seedQueue(owner, admin, tag)
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/support')
@@ -613,9 +604,7 @@ test('temporary withdrawal of the entire path and practice library keeps the adv
 }) => {
   test.setTimeout(310_000)
   const student = await registerStudent(page, 'Advanced Learner', 'withdrawals')
-  const owner = Number(
-    fixtureSql(`SELECT s.id FROM student_profiles s JOIN users u ON s.user_id=u.id WHERE u.email='${student.email}'`),
-  )
+  const owner = studentId(student.email)
   const goal = () =>
     fixtureSql(
       `SELECT p.id,p.placed_level,p.path_start_level,s.total_points FROM learning_plans p JOIN student_profiles s ON s.id=p.student_id WHERE p.student_id=${owner} AND p.active AND p.confirmed`,
@@ -734,9 +723,7 @@ test('class withdrawal and joining in opposite orders reject late admission and 
   expectedConsoleErrors,
 }) => {
   const student = await registerStudent(page, 'Waiting Learner', 'join-archive')
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page.getByTestId('home-next')).toBeVisible()
+  await postponeSetup(page)
   const admin = await browser.newPage({ baseURL: new URL(page.url()).origin })
   await observeAudit(admin.context())
   const course = '/student/classes/2'
@@ -756,14 +743,14 @@ test('class withdrawal and joining in opposite orders reject late admission and 
     await signIn(admin, E2E_ACCOUNTS.admin, '/admin/content/classes/2')
     expect(members()).toBe('0')
     const gate = Promise.withResolvers<void>()
-    let held = false
-    await page.route(entering, async (route) => {
-      if (!held) {
-        held = true
+    await page.route(
+      entering,
+      async (route) => {
         await gate.promise
-      }
-      await route.continue()
-    })
+        await route.continue()
+      },
+      { times: 1 },
+    )
     expectedConsoleErrors.push(failedWith(404))
     const refused = page.waitForResponse(entering)
     try {
@@ -845,9 +832,7 @@ test('withdrawal between the result and a replay preserves the receipt, next set
   expectedConsoleErrors,
 }) => {
   const student = await registerStudent(page, 'Returning Learner', 'withdraw-replay')
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page.getByTestId('home-next')).toBeVisible()
+  await postponeSetup(page)
   const practice = '/student/practice/flashcards'
   await page.goto(practice)
   const original = page.getByTestId('set-1')

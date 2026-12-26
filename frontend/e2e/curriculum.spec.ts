@@ -3,10 +3,12 @@ import type { Page } from '@playwright/test'
 import type { LearnPath, LessonPlay, LessonResult } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { changeUnits, publishedUnits } from './studentSupport'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
-import { finishCourse, readFixture } from './courseJourney'
-import { expect, registerStudent, resultOf, signIn, signOut, test } from './support'
+import { finishCourse } from './courseJourney'
+import { expect, postponeSetup, registerStudent, resultOf, signIn, signOut, test } from './support'
+
+const ZHANG_YI = { ...E2E_ACCOUNTS.student, name: 'Zhang Yi', email: 'zhang.yi@fyp.local' }
 
 // The app uses the path itself. The full curriculum check also verifies the server's running lesson count.
 type CurriculumPath = LearnPath & { completedLessons: number }
@@ -73,9 +75,7 @@ test('a new learner plays every published stop and retries each failed checkpoin
   const learner = await registerStudent(page, 'Curriculum Learner', 'curriculum')
   const { email } = learner
   if (!/^e2e\.curriculum\.\d+@example\.test$/.test(email)) throw new Error('Unexpected fixture address')
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page.getByTestId('home-next')).toBeVisible()
+  await postponeSetup(page)
   const saved = () =>
     readFixture<{ xp: number; stops: number; attempts: number; worst: number }>(`
     SELECT HEX(JSON_OBJECT('xp',s.total_points,'stops',COUNT(c.id),'attempts',SUM(c.attempts),'worst',MIN(c.best_accuracy)))
@@ -280,9 +280,8 @@ test('daily review pays once per lesson, awards the goal bonus and stops after t
 }) => {
   await useLocalSpeech(page, 'success')
   // This demo learner has seven lessons from previous days and no points today.
-  const learner = { ...E2E_ACCOUNTS.student, name: 'Zhang Yi', email: 'zhang.yi@fyp.local' }
-  const owner =
-    "(SELECT s.id FROM student_profiles s JOIN users u ON s.user_id=u.id WHERE u.email='zhang.yi@fyp.local')"
+  const learner = ZHANG_YI
+  const owner = studentId(learner.email)
   const previous = readFixture<Stop>(`
     SELECT HEX(JSON_OBJECT('id',l.id,'kind',l.lesson_kind,'xp',l.xp_reward,'answers',JSON_OBJECTAGG(q.id,q.answer)))
     FROM learn_lesson_completions c JOIN learn_lessons l ON l.id=c.lesson_id JOIN learn_questions q ON q.lesson_id=l.id
@@ -372,10 +371,10 @@ test('a shortened level tests only live content before Home offers a paid review
   expect(publishedUnits()).toEqual([1])
   await signOut(page, E2E_ACCOUNTS.admin)
 
-  const learner = { ...E2E_ACCOUNTS.student, name: 'Zhang Yi', email: 'zhang.yi@fyp.local' }
+  const learner = ZHANG_YI
   const balance = () =>
     fixtureSql(`SELECT s.total_points,COUNT(c.id),SUM(c.attempts) FROM student_profiles s JOIN users u ON u.id=s.user_id
-    JOIN learn_lesson_completions c ON c.student_id=s.id WHERE u.email='zhang.yi@fyp.local' GROUP BY s.id`).trim()
+    JOIN learn_lesson_completions c ON c.student_id=s.id WHERE u.email='${learner.email}' GROUP BY s.id`).trim()
   const before = balance().split('\t').map(Number)
   expect(before.slice(0, 2)).toEqual([125, 7])
   const checkpoint =

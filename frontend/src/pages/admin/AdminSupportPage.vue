@@ -187,7 +187,7 @@
                 </button>
                 <div v-if="message.recoverable" class="btn-group">
                   <button
-                    v-if="!reply"
+                    v-if="!cleanReply"
                     class="btn btn-secondary btn-sm"
                     type="button"
                     :disabled="actionBusy"
@@ -257,7 +257,7 @@
                 class="textarea"
                 rows="4"
                 maxlength="4000"
-                :disabled="changingRequest"
+                :disabled="changingRequest || choosingRecipient"
                 :placeholder="current.request.status === 'ANSWERED' ? t('adminSupport.replyPlaceholder') : undefined"
                 data-testid="admin-support-reply"
               />
@@ -271,12 +271,12 @@
                 data-testid="admin-support-solve"
                 @click="changeRequest(current.request.id, { action: 'solve' })"
               >
-                {{ t(reply.trim() ? 'adminSupport.solveWithoutSending' : 'adminSupport.markSolved') }}
+                {{ t(cleanReply ? 'adminSupport.solveWithoutSending' : 'adminSupport.markSolved') }}
               </button>
               <button
                 class="btn btn-primary"
                 type="submit"
-                :disabled="actionBusy || replyPaused || !reply.trim()"
+                :disabled="actionBusy || replyPaused || !cleanReply"
                 :aria-describedby="replyPaused ? 'support-email-paused' : undefined"
                 :aria-busy="pendingAction === 'reply'"
                 data-testid="admin-support-send"
@@ -298,7 +298,7 @@
               {{ t('adminSupport.reopen') }}
             </button>
           </div>
-          <div v-if="current.request.status === 'SOLVED' && reply.trim()" class="field">
+          <div v-if="current.request.status === 'SOLVED' && cleanReply" class="field">
             <label for="admin-support-draft" class="field-label">{{ t('opsLabels.unsentDraft') }}</label>
             <textarea id="admin-support-draft" class="textarea" readonly rows="3" :value="reply" />
           </div>
@@ -460,34 +460,40 @@ watch([() => route.query.status, () => route.query.page, () => firstQueryText(ro
   showTab(queryStatus(), pageFromQuery(route.query.page), searchFromAddress)
 })
 
-/**
- * A number or an address is looked up without knowing its status: the first tab that has it opens, on its first match.
- */
-let lookingFor: 'tab' | 'request' | null = null
+const { selectedId, detail, select } = useSelectedRecord(
+  'request',
+  adminSupportApi.get,
+  listQuery,
+  () => requests.value[0]?.id,
+)
+
+// A number or address can belong to any tab. Search across tabs first, then select the matching request.
+const lookingFor = ref<'tab' | 'request' | null>(null)
+const choosingRecipient = computed(() => searchTerm.value.trim() !== keyword.value || lookingFor.value !== null)
 watch(keyword, () => {
   if (searchFromAddress) {
     searchFromAddress = false
-    lookingFor = null
+    lookingFor.value = null
     return
   }
-  lookingFor = keyword.value ? 'tab' : null
+  lookingFor.value = keyword.value ? 'tab' : null
   page.value = 0
   void queue.clearAndReload()
   writeAddress()
 })
-const followSearch = watch(queue.data, (found) => {
-  if (!found || !lookingFor) return
+const followSearch = watch([queue.data, selectedId], ([found, id]) => {
+  if (!found || !lookingFor.value) return
   const tab = SUPPORT_STATUSES.find((value) => found.counts[value] > 0)
-  if (lookingFor === 'tab' && tab && !found.counts[status.value]) {
-    lookingFor = 'request'
+  if (lookingFor.value === 'tab' && tab && !found.counts[status.value]) {
+    lookingFor.value = 'request'
     selectTab(tab)
     return
   }
-  lookingFor = null
   const matches = found.requests.items
-  // A new lookup with no recipient must not leave the previous request open for a reply.
-  // Drafts stay keyed by request. A refresh or a direct link is not a new search.
-  if (!matches.some((request) => request.id === selectedId.value)) void select(matches[0]?.id ?? null)
+  // Keep the previous thread read-only until the router has actually changed the recipient.
+  // When none is selected, useSelectedRecord opens the first match.
+  if (id !== null && !matches.some((request) => request.id === id)) void select(matches[0]?.id ?? null)
+  else lookingFor.value = null
 })
 pauseDuringNavigation(followSearch)
 
@@ -538,26 +544,26 @@ const pendingActions = reactive(new Map<number, SupportAction>())
 const { isUnmounted, captureSession } = useStaleGuard()
 let selectionVersion = 0
 
-const { selectedId, detail, select } = useSelectedRecord(
-  'request',
-  adminSupportApi.get,
-  listQuery,
-  () => requests.value[0]?.id,
-)
 const current = detail.data
 const { mailPaused, pending: checkingMail, reload: checkMail } = usePublicPlatformSettings()
 /** A visitor and a deactivated learner have no inbox to read a reply in while mail is off. */
 const replyPaused = computed(() => mailPaused.value && current.value?.readsInbox === false)
-const { draft: reply, clearDraft, leaveDialog, trackSend } = useRecordDrafts('admin-support', () => selectedId.value)
+const {
+  draft: reply,
+  cleanDraft: cleanReply,
+  clearDraft,
+  leaveDialog,
+  trackSend,
+} = useRecordDrafts('admin-support', () => selectedId.value)
 const pendingAction = computed<SupportAction | null>(() =>
   selectedId.value === null ? null : (pendingActions.get(selectedId.value) ?? null),
 )
 const changingRequest = computed(() => pendingAction.value !== null)
-const actionBusy = computed(() => changingRequest.value || detail.pending.value)
+const actionBusy = computed(() => changingRequest.value || choosingRecipient.value || detail.pending.value)
 // An automatic read must not advance the version being answered, even if typing starts during the read.
 const refreshDetail = useDeferredReload(
   detail,
-  computed(() => changingRequest.value || Boolean(reply.value.trim())),
+  computed(() => changingRequest.value || Boolean(cleanReply.value)),
 )
 onDataChange(['progress', 'resume'], queue.reload, () => {
   if (selectedId.value !== null) refreshDetail()
@@ -717,7 +723,7 @@ const ACTION_TOASTS = { reply: 'replyRecorded', publish: 'replyPublished', reope
 
 function sendReply(): void {
   const id = selectedId.value
-  const body = reply.value.trim()
+  const body = cleanReply.value
   if (id === null || !body || replyPaused.value) return
   void trackSend(id, changeRequest(id, { action: 'reply', body }))
 }
@@ -756,7 +762,8 @@ async function changeRequest(targetId: number, change: RequestChange): Promise<b
   const { action } = change
   const undoVersion = action === 'reopen' ? change.undoVersion : undefined
   const expectedUpdatedAt = undoVersion ?? current.value?.request.updatedAt
-  if (!expectedUpdatedAt || (!undoVersion && current.value?.request.id !== targetId)) return false
+  if (!expectedUpdatedAt) return false
+  if (!undoVersion && (choosingRecipient.value || current.value?.request.id !== targetId)) return false
   if (pendingActions.has(targetId) || (selectedId.value === targetId && detail.pending.value)) return false
   const trigger =
     document.activeElement instanceof HTMLElement && detailRef.value?.contains(document.activeElement)

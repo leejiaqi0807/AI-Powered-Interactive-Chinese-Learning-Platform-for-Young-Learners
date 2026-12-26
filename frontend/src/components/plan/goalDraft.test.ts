@@ -65,6 +65,19 @@ describe('goal draft', () => {
     )
   })
 
+  it('uses the same visible text for an edit, its retry key and its saved goal', () => {
+    const draft = {
+      ...emptyDraft(),
+      reason: 'OTHER' as const,
+      reasonText: 'Family',
+      goalText: 'Order\nfood',
+      deadline: null,
+    }
+    const pasted = { ...draft, reasonText: '\u200b Family', goalText: 'Order\n\u2060food' }
+    expect(sameGoal(draft, pasted)).toBe(true)
+    expect(goalInput(pasted)).toEqual(goalInput(draft))
+  })
+
   it('edits a plan’s goal with its date and daily time', () => {
     const draft = draftFromPlan(learningPlan({ today: '2026-05-18' }))
     expect(draft).toMatchObject({ reason: 'TRAVEL', deadline: '2026-07-18', pace: 'HOURS_1_TO_2' })

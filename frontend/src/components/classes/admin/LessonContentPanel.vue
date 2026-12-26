@@ -193,6 +193,7 @@ import type { KeyPhrase } from '@/types/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatClock, formatFileSize } from '@/utils/format'
+import { operationId } from '@/utils/retryableSubmission'
 import { truncateText } from '@/utils/truncateText'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 import { probeVideoMetadata } from '@/utils/videoMetadata'
@@ -287,7 +288,7 @@ async function removeVideo(): Promise<void> {
 }
 
 function videoChange(current: LessonEditor, upload: VideoUpload | undefined, signal: AbortSignal): LessonChange {
-  // A new id can be a working copy or a different upload with the same name and duration.
+  // Only retry a refused change against the exact row the admin saw.
   const stillApplies = ({ editable, video }: LessonEditor) => editable && video?.id === current.video?.id
   if (!upload) {
     return { send: lessonEditorApi.removeVideo, applied: (latest) => latest.video === null, stillApplies }
@@ -295,11 +296,14 @@ function videoChange(current: LessonEditor, upload: VideoUpload | undefined, sig
 
   const { file, durationSeconds } = upload
   const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
+  const receipt = operationId()
   return {
-    send: (version) => lessonEditorApi.saveVideo(version, { title, file, durationSeconds }, signal),
+    send: (version) => lessonEditorApi.saveVideo(version, { title, file, durationSeconds }, signal, receipt),
+    readAfterLoss: () => lessonEditorApi.get(current.lessonId, receipt),
     applied: ({ video }, refused) =>
       !refused &&
-      video?.id !== current.video?.id &&
+      // A fresh working copy of the old video also has a new row id.
+      video?.sourceVideoId !== current.video?.sourceVideoId &&
       video?.title === title &&
       video.durationSeconds === durationSeconds &&
       Boolean(video.streamPath),

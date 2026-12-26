@@ -766,6 +766,14 @@ describe('StudentClassLessonPage', () => {
     expect(wrapper.find('video').exists()).toBe(true)
   })
 
+  it('requires a visible message before sending the video diagnostics', async () => {
+    const wrapper = await openVideoReport()
+    await wrapper.get('[data-testid="report-problem-message"]').setValue('\u200b\u2060')
+    await wrapper.get('[data-testid="report-problem"] form').trigger('submit')
+    expect(support.create).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Tell us what went wrong.')
+  })
+
   it('reports a video that does not load to the team, the topic and message filled in', async () => {
     const wrapper = await openVideoReport()
     const dialog = wrapper.get('[data-testid="report-problem"]')

@@ -21,6 +21,7 @@ import com.example.aichinese.dto.learn.PracticeCompleteResponse;
 import com.example.aichinese.dto.learn.PracticeSetsResponse;
 import com.example.aichinese.entity.DragDropActivity;
 import com.example.aichinese.entity.Flashcard;
+import com.example.aichinese.entity.LearningPlan;
 import com.example.aichinese.entity.ListeningExercise;
 import com.example.aichinese.entity.MatchingGame;
 import com.example.aichinese.entity.StudentProfile;
@@ -29,6 +30,7 @@ import com.example.aichinese.entity.TypingExercise;
 import com.example.aichinese.entity.base.LessonActivity;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
+import com.example.aichinese.entity.enums.MandarinLevel;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.util.PaginationUtils;
@@ -114,7 +116,7 @@ public class PracticeSetDirectory {
 
     /** The level the student's plan placed them at; HSK 1 before that level and without a plan. */
     private int level(StudentProfile student) {
-        return plans.findActivePlacement(student).map(placed -> Math.max(1, placed.hsk())).orElse(1);
+        return plans.findActivePlacement(student).map(MandarinLevel::pathLevel).orElse(1);
     }
 
     List<PracticeSetsResponse.Summary> studentSets(PracticeType type, StudentProfile student) {
@@ -139,11 +141,12 @@ public class PracticeSetDirectory {
                 .query(PracticeCompleteResponse.NextSet.class).optional();
     }
 
-    /** The set the learning plan suggests: the one Practice opens, the first unfinished in the order of its list. */
-    public Optional<PracticeCompleteResponse.NextSet> firstUnfinished(PracticeType type, StudentProfile student) {
+    /** Reuse the plan being shown. A setup draft does not change the order in Practice until it is started. */
+    public Optional<PracticeCompleteResponse.NextSet> firstUnfinished(PracticeType type, LearningPlan plan) {
+        int level = plan.isActive() ? plan.getPlacedLevel().pathLevel() : 1;
         return jdbc.sql("select a.id, a.title" + publishedWithProgress(type)
                         + " and p.first_success is null order by " + standing("a.hsk_level") + ", a.id limit 1")
-                .param("student", student.getId()).param("level", level(student))
+                .param("student", plan.getStudent().getId()).param("level", level)
                 .query(PracticeCompleteResponse.NextSet.class).optional();
     }
 

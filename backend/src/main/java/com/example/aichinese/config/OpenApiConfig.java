@@ -3,19 +3,26 @@ package com.example.aichinese.config;
 import java.util.List;
 
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.customizers.PropertyCustomizer;
 import org.springdoc.core.utils.SpringDocAnnotationsUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
 import com.example.aichinese.dto.ai.AiChatResponse;
+import com.example.aichinese.dto.auth.MaxUtf8Bytes;
+import com.example.aichinese.dto.plan.PlanResponses.WeekTask;
+import com.fasterxml.jackson.annotation.JsonSubTypes;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import jakarta.validation.constraints.AssertTrue;
 
 @Configuration(proxyBeanMethods = false)
 public class OpenApiConfig {
@@ -81,6 +88,54 @@ public class OpenApiConfig {
                         ? List.of(new SecurityRequirement().addList(REFRESH_COOKIE)) : List.of());
             }
         });
+    }
+
+    /** Describe constraints that springdoc cannot infer from the validation annotations. */
+    @Bean
+    public PropertyCustomizer accountConstraints() {
+        return (schema, type) -> {
+            if (type.getCtxAnnotations() == null) {
+                return schema;
+            }
+            for (var annotation : type.getCtxAnnotations()) {
+                if (annotation instanceof MaxUtf8Bytes) {
+                    // OpenAPI counts code points, so maxLength would misrepresent the BCrypt byte limit.
+                    schema.setFormat("password");
+                    schema.setWriteOnly(true);
+                    schema.setDescription("At most " + MaxUtf8Bytes.BCRYPT_MAX_PASSWORD_BYTES + " bytes in UTF-8.");
+                } else if (annotation instanceof AssertTrue) {
+                    // @Schema(allowableValues = "true") emits a string instead of a boolean.
+                    schema.setConst(true);
+                }
+            }
+            return schema;
+        };
+    }
+
+    /** Use the same discriminators as Jackson, without a cycle from each alternative back to the union. */
+    @Bean
+    public OpenApiCustomizer weekTaskSchema() {
+        return api -> {
+            var schemas = api.getComponents().getSchemas();
+            Schema<?> task = schemas.get(WeekTask.class.getSimpleName());
+            if (task == null) {
+                return;
+            }
+            var discriminator = task.getDiscriminator();
+            String field = discriminator.getPropertyName();
+            for (var type : WeekTask.class.getAnnotation(JsonSubTypes.class).value()) {
+                String name = type.value().getSimpleName();
+                Schema<?> variant = schemas.get(name);
+                // Springdoc generates allOf inheritance. The parent now refers to the child through oneOf.
+                variant.getAllOf().removeIf(base -> "#/components/schemas/WeekTask".equals(base.get$ref()));
+                variant.addProperty(field, new StringSchema()._const(type.name()));
+                variant.addRequiredItem(field);
+
+                String ref = "#/components/schemas/" + name;
+                discriminator.mapping(type.name(), ref);
+                task.addOneOfItem(new Schema<>().$ref(ref));
+            }
+        };
     }
 
     /** The complete event carries JSON inside a text stream, so springdoc cannot infer this schema from the handler. */

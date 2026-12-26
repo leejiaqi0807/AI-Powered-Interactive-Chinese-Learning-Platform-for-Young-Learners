@@ -57,8 +57,10 @@ export interface LessonChange {
    * another tab or admin has written, perhaps the same and perhaps the opposite.
    */
   applied: (latest: LessonEditor, refused: boolean) => boolean
-  /** What the change replaces is still as this page shows it. */
-  stillApplies: (latest: LessonEditor) => boolean
+  /** For changes whose values alone cannot prove which write succeeded. A receipt mismatch returns 409. */
+  readAfterLoss?: () => Promise<LessonEditor>
+  /** Opt into one retry only if the part being edited is unchanged. Lesson-wide actions need a fresh review. */
+  stillApplies?: (latest: LessonEditor) => boolean
 }
 
 /**
@@ -68,9 +70,10 @@ export interface LessonChange {
  */
 export async function sendLessonChange(
   lesson: LessonEditor,
-  { send, applied, stillApplies }: LessonChange,
+  { send, applied, readAfterLoss, stillApplies }: LessonChange,
   isCurrent: () => boolean,
 ): Promise<LessonEditor> {
+  const reload = () => lessonEditorApi.get(lesson.lessonId)
   let version = lesson
   for (;;) {
     try {
@@ -78,11 +81,20 @@ export async function sendLessonChange(
     } catch (reason) {
       const refused = apiErrorStatus(reason) === 409
       if ((!refused && !isWriteOutcomeUnknown(reason)) || !isCurrent()) throw reason
-      const latest = await lessonEditorApi.get(lesson.lessonId).catch(() => null)
-      if (!latest || !isCurrent()) throw reason
+      let latest: LessonEditor
+      try {
+        latest = await (!refused && readAfterLoss ? readAfterLoss() : reload())
+      } catch (readError) {
+        if (refused || !readAfterLoss || apiErrorStatus(readError) !== 409 || !isCurrent()) throw reason
+        // A different upload can look identical. Show the current version without crediting or repeating our write.
+        const changed = await reload().catch(() => null)
+        if (!changed || changed.updatedAt === version.updatedAt || !isCurrent()) throw reason
+        throw new LessonOvertakenError(changed)
+      }
+      if (!isCurrent()) throw reason
       if (applied(latest, refused)) return latest
       if (latest.updatedAt === version.updatedAt) throw reason
-      if (!stillApplies(latest)) throw new LessonOvertakenError(latest)
+      if (!stillApplies?.(latest)) throw new LessonOvertakenError(latest)
       // Only a refusal rules out a late write. Check the retry's result too, but never write a third time.
       if (!refused || version !== lesson) throw reason
       version = latest

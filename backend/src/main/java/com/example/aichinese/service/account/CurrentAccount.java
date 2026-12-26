@@ -22,7 +22,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Loads the account owned by a request and checks both its session version and its browser session (the sign-in every
- * access token names), after acquiring a write lock for the locking variants.
+ * access token names). Locking variants protect the account and its session until the caller commits.
  */
 @Component
 @RequiredArgsConstructor
@@ -55,17 +55,26 @@ public class CurrentAccount {
         return lock(principal.getUserId(), principal.getSessionVersion(), principal.getSessionId());
     }
 
+    /** Protect the actor from revocation during a write to other rows, without serializing independent edits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public User lockForRead(SecurityUserDetails principal) {
+        return lock(principal.getUserId(), principal.getSessionVersion(), principal.getSessionId(), LockModeType.PESSIMISTIC_READ);
+    }
+
     /**
      * Locks the original account and validates both {@code sessionVersion} and that the browser's refresh-token family
      * ({@code sessionId}) has not been signed out or expired.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public User lock(Long userId, long sessionVersion, String sessionId) {
+        return lock(userId, sessionVersion, sessionId, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    private User lock(Long userId, long sessionVersion, String sessionId, LockModeType mode) {
         User user = findById(userId);
         // Refresh also replaces an earlier managed snapshot after waiting for account deletion/revocation.
-        entityManager.refresh(user, LockModeType.PESSIMISTIC_WRITE);
-        AccountGuards.requireCurrent(user, sessionVersion);
-        requireActiveSession(userId, sessionId);
+        entityManager.refresh(user, mode);
+        requireCurrentSession(user, sessionVersion, sessionId);
         return user;
     }
 
@@ -78,8 +87,7 @@ public class CurrentAccount {
     public User lockWith(SecurityUserDetails actor, User other) {
         User user = findById(actor.getUserId());
         lockInIdOrder(user, other);
-        AccountGuards.requireCurrent(user, actor.getSessionVersion());
-        requireActiveSession(user.getId(), actor.getSessionId());
+        requireCurrentSession(user, actor.getSessionVersion(), actor.getSessionId());
         return user;
     }
 
@@ -97,8 +105,9 @@ public class CurrentAccount {
      * has not been signed out or expired. Callers must already hold the lock on {@code users} so global lock order
      * ({@code users -> refresh_tokens}) is preserved.
      */
-    private void requireActiveSession(Long userId, String sessionId) {
-        if (refreshTokenRepository.findActiveSessionTokenIdsLocked(userId, sessionId, LocalDateTime.now()).isEmpty()) {
+    private void requireCurrentSession(User user, long version, String sessionId) {
+        AccountGuards.requireCurrent(user, version);
+        if (refreshTokenRepository.findActiveSessionTokenIdLocked(user.getId(), sessionId, LocalDateTime.now()).isEmpty()) {
             throw sessionExpired();
         }
     }

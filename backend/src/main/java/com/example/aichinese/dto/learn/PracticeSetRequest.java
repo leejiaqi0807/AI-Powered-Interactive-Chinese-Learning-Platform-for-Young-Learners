@@ -4,6 +4,7 @@ import static com.example.aichinese.dto.DtoNormalization.immutableListOrEmpty;
 import static com.example.aichinese.dto.DtoNormalization.strip;
 
 import java.util.List;
+import java.util.Objects;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -52,5 +53,12 @@ public record PracticeSetRequest(
         title = strip(title);
         items = immutableListOrEmpty(items);
         characterStrokes = immutableListOrEmpty(characterStrokes);
+    }
+
+    /** Title, stage and HSK level can change without altering a learner's exercise. */
+    public boolean sameExercises(PracticeSetRequest other) {
+        return Objects.equals(strokeCount, other.strokeCount)
+                && characterStrokes.equals(other.characterStrokes)
+                && items.equals(other.items);
     }
 }

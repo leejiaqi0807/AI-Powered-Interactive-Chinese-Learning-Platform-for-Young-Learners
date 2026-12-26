@@ -134,6 +134,11 @@ export function isWebLink(value: string): boolean {
   }
 }
 
+/** A lesson read can refuse access, report a withdrawal or require enrolment. Drop any cached actions. */
+export function lessonAccessRefused(status: number | null): boolean {
+  return status === 403 || status === 404 || status === 409
+}
+
 /** True when an admin archived a lesson, or its whole class, while it was open: nothing in it can be done any more. */
 export function lessonClosed(reason: unknown): boolean {
   return (

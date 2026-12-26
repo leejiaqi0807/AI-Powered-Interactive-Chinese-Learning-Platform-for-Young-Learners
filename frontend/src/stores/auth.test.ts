@@ -644,6 +644,36 @@ describe('auth operation ownership', () => {
       expect(auth.currentUser).toEqual(studentUser)
     })
 
+    it.each(['refresh', 'me'] as const)('keeps the sign-in language through a failed %s', async (step) => {
+      const auth = await visitorTab()
+      hear(studentUser.id)
+      mocks[step].mockRejectedValueOnce(new Error('offline'))
+      await expect(auth.bootstrap()).rejects.toThrow('offline')
+      expect(auth.isAuthenticated).toBe(false)
+      expect(i18n.global.locale.value).toBe('en')
+
+      mocks.me.mockResolvedValueOnce({ ...studentUser, preferredLanguage: 'ms' })
+      await auth.bootstrap()
+      expect(auth.currentUser?.id).toBe(studentUser.id)
+      expect(auth.signedInElsewhere).toBeNull()
+      expect(i18n.global.locale.value).toBe('ms')
+    })
+
+    it('keeps a newer sign-in for the same user if the earlier refresh is rejected', async () => {
+      const auth = await visitorTab()
+      hear(studentUser.id)
+      const expired = deferred<null>()
+      mocks.refresh.mockReturnValueOnce(expired.promise)
+      const restoring = auth.bootstrap()
+      hear(studentUser.id, 2)
+      expired.resolve(null)
+      await restoring
+
+      expect(auth.isAuthenticated).toBe(false)
+      await auth.bootstrap()
+      expect(auth.currentUser).toEqual(studentUser)
+    })
+
     it.each([
       ['refused', false],
       ['accepted', true],

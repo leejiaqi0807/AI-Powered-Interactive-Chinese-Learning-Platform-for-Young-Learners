@@ -179,6 +179,68 @@ describe('AdminSupportPage', () => {
     expect(wrapper.text()).not.toContain('All caught up')
   })
 
+  it('keeps a draft on its own request and suspends changes until a new recipient is known', async () => {
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    const lookup = deferred<SupportQueueResponse>()
+    supportApi.queue.mockReturnValueOnce(lookup.promise).mockResolvedValueOnce(queueOf('OPEN', [visitor]))
+    await replyInput(wrapper).setValue('Only for the original learner.')
+    await wrapper.get('[data-testid="admin-support-search"]').setValue('1042')
+    expect(replyInput(wrapper).element.disabled).toBe(true)
+    expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeDefined()
+
+    await wrapper.get('[role="search"]').trigger('submit')
+    await flushPromises()
+    await sendReply(wrapper)
+    expect(supportApi.reply).not.toHaveBeenCalled()
+    lookup.reject(new Error('offline'))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-support-solve"]').attributes('disabled')).toBeDefined()
+    await sendReply(wrapper)
+    expect(supportApi.reply).not.toHaveBeenCalled()
+
+    await wrapper.get('[data-testid="admin-support-refresh"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query.request).toBe('42')
+    expect(replyInput(wrapper).element.disabled).toBe(false)
+    expect(replyInput(wrapper).element.value).toBe('')
+    await router.replace({ query: { request: '41' } })
+    await flushPromises()
+    expect(replyInput(wrapper).element.value).toBe('Only for the original learner.')
+    expect(wrapper.get('[data-testid="admin-support-send"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('waits for the change of recipient even after the queue has loaded', async () => {
+    const { wrapper, router } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    const switching = deferred<boolean>()
+    router.beforeResolve((to) => (to.query.request === '42' ? switching.promise : true))
+    supportApi.queue.mockResolvedValueOnce(queueOf('OPEN', [visitor]))
+    await replyInput(wrapper).setValue('For the previous recipient')
+    await wrapper.get('[data-testid="admin-support-search"]').setValue('1042')
+    await wrapper.get('[role="search"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="admin-support-item"]').text()).toContain('#1042')
+    expect(router.currentRoute.value.query.request).toBe('41')
+    await sendReply(wrapper)
+    expect(supportApi.reply).not.toHaveBeenCalled()
+
+    switching.resolve(true)
+    await flushPromises()
+    expect(router.currentRoute.value.query.request).toBe('42')
+    expect(replyInput(wrapper).element.disabled).toBe(false)
+    expect(replyInput(wrapper).element.value).toBe('')
+  })
+
+  it('keeps the thread enabled when a search confirms the current recipient', async () => {
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    await replyInput(wrapper).setValue('Draft')
+    await wrapper.get('[data-testid="admin-support-search"]').setValue('1041')
+    await wrapper.get('[role="search"]').trigger('submit')
+    await flushPromises()
+    expect(replyInput(wrapper).element.disabled).toBe(false)
+    expect(replyInput(wrapper).element.value).toBe('Draft')
+    expect(supportApi.get).toHaveBeenCalledOnce()
+  })
+
   it('removes the previous recipient on an empty search and keeps the reply only on its own request', async () => {
     supportApi.queue.mockImplementation(async (status: SupportStatus, _page, _size, term) =>
       term
@@ -594,6 +656,19 @@ describe('AdminSupportPage', () => {
     await flushPromises()
     expect(progressVersion.value).toBe(before + 1)
     expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it('retries a pasted reply with the same operation when only invisible characters change', async () => {
+    const { wrapper } = await mountAtRoute(AdminSupportPage, '/admin/support?request=41')
+    supportApi.reply.mockRejectedValueOnce(new Error('Lost response')).mockResolvedValueOnce(detailOf(summary()))
+    await replyInput(wrapper).setValue('Use this link.')
+    await sendReply(wrapper)
+    await flushPromises()
+    await replyInput(wrapper).setValue('Use this \u200blink.')
+    await sendReply(wrapper)
+    await flushPromises()
+    expect(supportApi.reply).toHaveBeenCalledTimes(2)
+    expect(supportApi.reply.mock.calls[1]).toEqual(supportApi.reply.mock.calls[0])
   })
 
   it('retains the operation after a lost response and lets the admin compose a new reply from an unconfirmed attempt', async () => {

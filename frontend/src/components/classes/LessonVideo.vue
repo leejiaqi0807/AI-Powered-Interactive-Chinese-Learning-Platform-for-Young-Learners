@@ -135,14 +135,14 @@ import { videoBlob } from '@/api/classes'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
-import type { StudentLesson } from '@/types/classes'
+import type { LessonVideoSource } from '@/types/classes'
 import { apiErrorStatus } from '@/utils/apiError'
 import { isWebLink } from '@/utils/classes'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
 import { playYoutube, youtubeVideoId } from '@/utils/youtube'
 
-type Video = Omit<NonNullable<StudentLesson['video']>, 'watched'> & { watched?: boolean }
+type Video = LessonVideoSource & { watched?: boolean }
 type PlayerState = 'closed' | 'loading' | 'playing' | 'paused' | 'error'
 
 /**

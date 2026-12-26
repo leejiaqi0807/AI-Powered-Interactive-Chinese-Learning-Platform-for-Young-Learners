@@ -88,6 +88,9 @@ class TextUtilsTests {
     void truncateWithEllipsisCollapsesWhitespaceAndKeepsLengthCap() {
         assertThat(TextUtils.truncateWithEllipsis("  Hello\nworld " + EMOJI + " again  ", 15))
                 .isEqualTo("Hello world...");
+        assertThat(TextUtils.truncateWithEllipsis("Hello", 0)).isEmpty();
+        assertThat(TextUtils.truncateWithEllipsis("Hello", 2)).isEqualTo("..");
+        assertThat(TextUtils.truncateWithEllipsis("Hi", 2)).isEqualTo("Hi");
         assertThat(TextUtils.truncateWithEllipsis(null, 10)).isNull();
         assertThat(TextUtils.truncateWithEllipsis("\u00A0\uFEFF  ", 10)).isNull();
     }

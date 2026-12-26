@@ -143,7 +143,7 @@ class PracticeCatalogTests {
         set.setId(9L);
         List<FlashcardItem> cards = List.of(card(10L, "你好", "nǐ hǎo", "hello"), card(12L, "您好", "nín hǎo", "Hello!"),
                 card(11L, "谢谢", "xièxie", "thank you"));
-        when(cardRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(9L)).thenReturn(cards);
+        when(cardRepository.findInDisplayOrder(9L)).thenReturn(cards);
         GradableItem question = catalog.content(set).items().getFirst().gradable();
 
         assertThat(question.answerKind()).isEqualTo(AnswerKind.CHOICE);

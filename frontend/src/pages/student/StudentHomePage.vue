@@ -182,6 +182,7 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import HomeNextTile from '@/components/home/HomeNextTile.vue'
 import HomeSkeleton from '@/components/home/HomeSkeleton.vue'
 import HomeTimeline, { type TimelineItem } from '@/components/home/HomeTimeline.vue'
+import { latestDeadline } from '@/components/plan/goalDraft'
 import { goalTitle, planExpired, practiceSetTitle } from '@/components/plan/planFormat'
 import { REASON_ICONS } from '@/components/plan/planLabels'
 import { onDataChange } from '@/composables/dataChanges'
@@ -319,9 +320,11 @@ const planNotice = computed(() => {
   if (ended.value) return t('studentHome.ended')
   if (summary.status !== 'BEHIND') return null
   const days = summary.daysBehind
-  const moved = summary.deadline
-    ? formatPlanDate(shiftDay(summary.deadline, MOVE_DATE_DAYS), summary.today, locale.value)
-    : null
+  const suggested = summary.deadline && shiftDay(summary.deadline, MOVE_DATE_DAYS)
+  const moved =
+    suggested && suggested <= latestDeadline(summary.today)
+      ? formatPlanDate(suggested, summary.today, locale.value)
+      : null
   if (days > 0) {
     return moved ? t('studentHome.behindDate', { count: days, date: moved }) : t('studentHome.behindNoDate', days)
   }

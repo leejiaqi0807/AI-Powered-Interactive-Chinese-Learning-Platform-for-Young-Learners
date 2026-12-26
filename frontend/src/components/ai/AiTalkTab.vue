@@ -360,8 +360,9 @@ import { aiTalkBundle } from '@/plugins/aiTalkMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { XiaomeiScenario, XiaomeiTurn } from '@/types/ai'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { formText } from '@/utils/formText'
 import { formatClock } from '@/utils/format'
-import { aiInputText, redactAndTruncate } from '@/utils/personalDataRedactor'
+import { redactAndTruncate } from '@/utils/personalDataRedactor'
 import { serverMessageOr } from '@/utils/serverMessages'
 
 import AiMemoryNotes from './AiMemoryNotes.vue'
@@ -415,7 +416,7 @@ const minutes = ref(1)
 const clock = useTalkClock()
 const thinking = ref(false)
 const draft = ref('')
-const cleanDraft = computed(() => aiInputText(draft.value))
+const cleanDraft = computed(() => formText(draft.value))
 const draftInput = ref<HTMLInputElement | null>(null)
 const micButton = ref<HTMLButtonElement | null>(null)
 const hangupButton = ref<HTMLButtonElement | null>(null)
@@ -634,7 +635,7 @@ const mic = useMicPermission(() => {
     const key = problem === 'denied' ? 'aiHelper.micDenied' : 'aiHelper.micUnavailable'
     failure.value = { reason: null, fallback: () => t(key) }
     // What was heard before that need not be typed again.
-    const heard = aiInputText(speech.heard.value)
+    const heard = formText(speech.heard.value)
     speech.cancelListening()
     if (heard) keepDraft(withinLimit(heard))
     chooseTyping()
@@ -649,7 +650,7 @@ function chooseTyping(): void {
 }
 
 function sendHeard(): void {
-  const text = aiInputText(speech.heard.value)
+  const text = formText(speech.heard.value)
   speech.cancelListening()
   if (text) void send(text, 'voice')
   else notHeard.value = true

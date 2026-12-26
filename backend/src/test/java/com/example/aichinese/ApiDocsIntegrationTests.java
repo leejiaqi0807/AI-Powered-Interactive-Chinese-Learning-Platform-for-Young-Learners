@@ -54,6 +54,10 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertEquals("email", login.requiredAt("/properties/email/format").textValue());
         assertEquals(150, login.requiredAt("/properties/email/maxLength").intValue());
 
+        JsonNode registration = document.requiredAt("/components/schemas/RegisterStudentRequest");
+        assertTrue(registration.required("required").valueStream().anyMatch(field -> "consent".equals(field.textValue())));
+        assertEquals(objectMapper.valueToTree(true), registration.requiredAt("/properties/consent/const"));
+
         JsonNode check = responseData(document, paths.required("/api/v1/ai/practice-checks").required("post"));
         assertTrue(check.required("properties").has("check"));
         assertEquals(objectMapper.valueToTree(AiRequestStatus.values()), check.requiredAt("/properties/status/enum"));
@@ -88,6 +92,44 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         JsonNode usageParams = paths.required("/api/v1/admin/ai/usage-logs").requiredAt("/get/parameters");
         assertTrue(hasQueryParam(usageParams, "featureType"));
         assertTrue(hasQueryParam(usageParams, "status"));
+    }
+
+    @Test
+    void responseAlternativesCanBeDistinguishedFromTheirJsonFields() throws Exception {
+        JsonNode document = apiDocument();
+        JsonNode schemas = document.requiredAt("/components/schemas");
+        JsonNode week = schemas.required("WeekTask");
+        JsonNode kinds = week.requiredAt("/discriminator/mapping");
+        for (JsonNode choice : week.required("oneOf")) {
+            JsonNode variant = component(document, choice);
+            String kind = variant.requiredAt("/properties/kind/const").textValue();
+            assertEquals(choice.required("$ref"), kinds.required(kind));
+            assertTrue(variant.required("required").valueStream().anyMatch(field -> "kind".equals(field.textValue())));
+            assertFalse(variant.path("allOf").valueStream()
+                    .anyMatch(base -> "#/components/schemas/WeekTask".equals(base.path("$ref").textValue())));
+        }
+
+        // These are the same fields the lesson player uses to distinguish a session from a result.
+        assertTrue(schemas.requiredAt("/QuizSession/required").valueStream()
+                .anyMatch(field -> "answers".equals(field.textValue())));
+        assertTrue(schemas.requiredAt("/QuizResult/required").valueStream()
+                .anyMatch(field -> "submittedAt".equals(field.textValue())));
+    }
+
+    @Test
+    void documentsTheMinimumLengthForNewPasswordsOnly() throws Exception {
+        JsonNode schemas = apiDocument().requiredAt("/components/schemas");
+        for (String path : List.of("/RegisterStudentRequest/properties/password",
+                "/AcceptAdminInviteRequest/properties/password", "/ResetPasswordRequest/properties/password",
+                "/ChangePasswordRequest/properties/newPassword")) {
+            JsonNode password = schemas.requiredAt(path);
+            assertEquals(8, password.path("minLength").asInt(), path);
+            assertEquals("password", password.path("format").asText(), path);
+            assertTrue(password.path("writeOnly").asBoolean(), path);
+            assertTrue(password.path("description").asText().contains("72 bytes in UTF-8"), path);
+        }
+        assertTrue(schemas.requiredAt("/LoginRequest/properties/password").path("minLength").asInt() < 8);
+        assertTrue(schemas.requiredAt("/ChangePasswordRequest/properties/currentPassword").path("minLength").asInt() < 8);
     }
 
     @Test
@@ -156,7 +198,11 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertTrue(status.required("properties").has("available"));
         assertTrue(responseData(document, invite.required("get")).required("properties").has("state"));
         assertTrue(responseData(document, hints.required("get")).required("properties").has("levels"));
-        assertTrue(jsonRequest(document, feature.required("put")).required("properties").has("apiKey"));
+        var provider = jsonRequest(document, feature.required("put")).required("properties");
+        for (String key : List.of("apiKey", "secretKey")) {
+            assertTrue(provider.required(key).required("writeOnly").asBoolean());
+            assertEquals("password", provider.required(key).required("format").textValue());
+        }
         assertEquals(3, jsonRequest(document, hints.required("put")).requiredAt("/properties/levels/maxItems").intValue());
     }
 

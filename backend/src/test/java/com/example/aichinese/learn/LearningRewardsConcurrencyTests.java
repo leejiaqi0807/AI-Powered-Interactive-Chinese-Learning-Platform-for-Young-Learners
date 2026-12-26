@@ -3,6 +3,7 @@ package com.example.aichinese.learn;
 import static com.example.aichinese.support.ConcurrentTransactions.withAfterMethod;
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -26,6 +27,7 @@ import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.service.learn.PracticeService;
 import com.example.aichinese.service.learn.XpService;
@@ -47,6 +49,19 @@ class LearningRewardsConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
     private LearnLessonCompletionRepository completions;
+
+    @Test
+    void logoutStopsADelayedDailyGoalChangeAndAward(@Autowired AuthService auth) throws Exception {
+        Learner learner = registerLearner("goal-sign-out");
+        var principal = learner.principal();
+        int original = learner.profile().getDailyGoalXp();
+        auth.logout(principal);
+
+        assertHttpError(() -> xpService.changeDailyGoal(principal, 10), 401);
+        assertThat(studentProfile(principal.getUsername()).getDailyGoalXp()).isEqualTo(original);
+        assertThat(jdbc.queryForObject("select count(*) from points_transactions where student_id = ?",
+                Long.class, learner.profile().getId())).isZero();
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })

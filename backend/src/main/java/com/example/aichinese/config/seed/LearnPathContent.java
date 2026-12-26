@@ -505,14 +505,22 @@ final class LearnPathContent {
 
     // HSK 3 and 4: practical requests, travel, work and decisions.
 
+    /** Each advanced lesson opens with the example and grammar tip used in the unit guidebook. */
+    private static UnitSpec advancedUnit(int number, int level, String title, String titleZh, String icon,
+            List<LessonSpec> lessons) {
+        List<Sentence> examples = lessons.stream()
+                .filter(lesson -> lesson.kind() == LearnLessonKind.LESSON)
+                .map(lesson -> lesson.sentences().getFirst())
+                .toList();
+        List<Phrase> phrases = examples.stream()
+                .map(example -> p(example.hanzi(), example.pinyin(), example.meaning()))
+                .toList();
+        return new UnitSpec(number, level, title, titleZh, level, icon, PublishStatus.PUBLISHED,
+                phrases, examples.stream().map(Sentence::note).toList(), lessons);
+    }
+
     private static UnitSpec unit9() {
-        return new UnitSpec(9, 3, "Getting around town", "问路与换乘", 3, "map", PublishStatus.PUBLISHED,
-                List.of(p("酒店离地铁站远吗？", "Jiǔdiàn lí dìtiězhàn yuǎn ma?", "Is the hotel far from the subway station?"),
-                        p("先坐地铁，再换乘公交车。", "Xiān zuò dìtiě, zài huànchéng gōngjiāochē.", "Take the subway first, then transfer to a bus."),
-                        p("我九点才到车站。", "Wǒ jiǔ diǎn cái dào chēzhàn.", "I did not get to the station until nine.")),
-                List.of("Put 离 before the place used as the reference point.",
-                        "Use 先 before the first action and 再 before the next.",
-                        "才 after a time suggests the event happened later than expected."),
+        return advancedUnit(9, 3, "Getting around town", "问路与换乘", "map",
                 List.of(lesson("Finding a place · 离",
                                 List.of(w("附近", "fùjìn", "nearby"),
                                         w("路口", "lùkǒu", "intersection"),
@@ -552,13 +560,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit10() {
-        return new UnitSpec(10, 3, "Everyday requests and solutions", "请求与解决问题", 3, "chat", PublishStatus.PUBLISHED,
-                List.of(p("请把护照放在桌上。", "Qǐng bǎ hùzhào fàng zài zhuōshang.", "Please put the passport on the table."),
-                        p("空调已经修好了。", "Kōngtiáo yǐjīng xiūhǎo le.", "The air conditioner has been fixed."),
-                        p("如果你不方便，我们就改天见。", "Rúguǒ nǐ bù fāngbiàn, wǒmen jiù gǎitiān jiàn.", "If it is inconvenient for you, we can meet another day.")),
-                List.of("把 moves a specific object before the action and its result.",
-                        "好 after a verb can show that the task is complete.",
-                        "如果 introduces the condition and 就 introduces the result."),
+        return advancedUnit(10, 3, "Everyday requests and solutions", "请求与解决问题", "chat",
                 List.of(lesson("Giving instructions · 把",
                                 List.of(w("护照", "hùzhào", "passport"),
                                         w("行李", "xíngli", "luggage"),
@@ -597,13 +599,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit11() {
-        return new UnitSpec(11, 4, "Planning a team project", "工作沟通与协作", 4, "briefcase", PublishStatus.PUBLISHED,
-                List.of(p("请在周五之前提交报告。", "Qǐng zài Zhōuwǔ zhīqián tíjiāo bàogào.", "Please submit the report before Friday."),
-                        p("由于天气原因，会议推迟了。", "Yóuyú tiānqì yuányīn, huìyì tuīchí le.", "The meeting was postponed due to the weather."),
-                        p("只有互相合作，才能按时完成项目。", "Zhǐyǒu hùxiāng hézuò, cái néng ànshí wánchéng xiàngmù.", "Only by working together can we finish the project on time.")),
-                List.of("Put 之前 after a time or event to set an earlier deadline.",
-                        "由于 introduces a cause in a formal explanation.",
-                        "只有 marks a necessary condition for the result after 才."),
+        return advancedUnit(11, 4, "Planning a team project", "工作沟通与协作", "briefcase",
                 List.of(lesson("Confirming deadlines · 之前",
                                 List.of(w("项目", "xiàngmù", "project"),
                                         w("负责", "fùzé", "to be responsible for"),
@@ -644,13 +640,7 @@ final class LearnPathContent {
     }
 
     private static UnitSpec unit12() {
-        return new UnitSpec(12, 4, "Discussing choices and trade-offs", "表达观点与权衡", 4, "globe", PublishStatus.PUBLISHED,
-                List.of(p("尽管预算有限，我还是支持这个方案。", "Jǐnguǎn yùsuàn yǒuxiàn, wǒ háishi zhīchí zhège fāng'àn.", "Although the budget is limited, I still support this proposal."),
-                        p("与其继续等，不如先讨论方案。", "Yǔqí jìxù děng, bùrú xiān tǎolùn fāng'àn.", "Rather than keep waiting, we should discuss the proposal first."),
-                        p("调查结果表明，这个方案值得考虑。", "Diàochá jiéguǒ biǎomíng, zhège fāng'àn zhíde kǎolǜ.", "The survey results show that this proposal is worth considering.")),
-                List.of("尽管 acknowledges a difficulty and 还是 introduces the decision.",
-                        "Put the less attractive choice after 与其 and the preferred one after 不如.",
-                        "表明 introduces a finding and 值得 goes before the action worth doing."),
+        return advancedUnit(12, 4, "Discussing choices and trade-offs", "表达观点与权衡", "globe",
                 List.of(lesson("Making a case · 尽管",
                                 List.of(w("尽管", "jǐnguǎn", "although"),
                                         w("预算", "yùsuàn", "budget"),

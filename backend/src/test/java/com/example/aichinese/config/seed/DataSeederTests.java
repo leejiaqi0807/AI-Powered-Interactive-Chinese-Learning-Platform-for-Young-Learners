@@ -154,6 +154,8 @@ class DataSeederTests {
         assertSeederFailure("admin@example.com", "\u00a0Admin123!\ufeff", true, "prod profile");
         assertSeederFailure("admin@example.com", "Admin123!", true, "prod profile");
         assertSeederFailure("admin@example.com", "Short1!", true, "prod profile");
+        assertSeederFailure("admin@example.com", "😀".repeat(4), true, "prod profile");
+        assertSeederFailure("admin@example.com", "  abc123𠮷  ", true, "prod profile");
         assertSeederFailure("admin@example.com", "replace-with-strong-password", true, "prod profile");
         assertSeederFailure("admin@example.com", "REPLACE_ADMIN_PASSWORD", true, "prod profile");
     }

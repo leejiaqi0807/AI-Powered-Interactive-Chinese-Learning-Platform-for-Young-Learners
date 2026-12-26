@@ -86,10 +86,18 @@ if (!options.list) {
   fs.mkdirSync(output)
 }
 const flags = new Set(Object.values(groups).flatMap(([names]) => names))
+// Boot's inherited settings (including SPRING_APPLICATION_JSON and datasource overrides)
+// could redirect a group away from the instance verified above. Only pass the fixture's
+// database connection and optional local decoder path through from application settings.
+const environment = { ...process.env }
+for (const key of Object.keys(environment)) {
+  if (/^(DB_(HOST|PORT|USERNAME|PASSWORD)|AI_FFMPEG_PATH)$/i.test(key)) continue
+  if (/^(SPRING|SERVER|DB|APP|AI|TENCENT_SOE|SMTP|JWT|VITE)[_.]/i.test(key)) delete environment[key]
+}
 const failures = []
 for (const key of selected) {
   const [enabled, selector = []] = groups[key]
-  const env = { ...process.env, E2E_AUDIT: '1', E2E_CONTROL_AUDIT: options.timing ? '0' : '1', FORCE_COLOR: '0' }
+  const env = { ...environment, E2E_AUDIT: '1', E2E_CONTROL_AUDIT: options.timing ? '0' : '1', FORCE_COLOR: '0' }
   for (const name of flags) env['E2E_LOCAL_' + name] = enabled.includes(name) ? '1' : '0'
   env.E2E_DESKTOP_EDGE = options.edge ? '1' : '0'
   const args = ['node_modules/@playwright/test/cli.js', 'test', ...selector]
@@ -99,7 +107,7 @@ for (const key of selected) {
     args.push('--list')
   } else {
     env.AUDIT_PATH = base + '.jsonl'
-    args.push('--reporter=' + (options.timing ? 'list' : '../audit/reporter.cjs,list'), '--output=' + base + '-results')
+    args.push('--reporter=' + (options.timing ? 'list' : '../audit/reporter.mjs,list'), '--output=' + base + '-results')
     log = fs.openSync(base + '.log', 'wx')
   }
   console.log('[' + key + ']', new Date().toISOString())

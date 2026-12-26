@@ -1,5 +1,6 @@
 package com.example.aichinese.dto.auth;
 
+import static com.example.aichinese.dto.DtoNormalization.MIN_PASSWORD_CODE_POINTS;
 import static com.example.aichinese.dto.DtoNormalization.redactValue;
 import static com.example.aichinese.dto.DtoNormalization.stripName;
 import static com.example.aichinese.util.TextUtils.normalizeEmail;
@@ -11,6 +12,7 @@ import com.example.aichinese.dto.DtoNormalization;
 import com.example.aichinese.dto.RequiredEmail;
 import com.example.aichinese.util.LanguageCodes;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -23,7 +25,8 @@ public record RegisterStudentRequest(
         String fullName,
         @RequiredEmail String email,
         @NotBlank(message = "Password is required")
-        @CodePointLength(min = 8, message = "Password must be at least 8 characters")
+        @CodePointLength(min = MIN_PASSWORD_CODE_POINTS, message = "Password must be at least {min} characters")
+        @Schema(minLength = MIN_PASSWORD_CODE_POINTS)
         @MaxUtf8Bytes
         String password,
         @NotBlank(message = "Confirm password is required")
@@ -32,6 +35,7 @@ public record RegisterStudentRequest(
         @Pattern(regexp = LanguageCodes.SUPPORTED_PATTERN, message = "Preferred language must be one of en, ms, or zh-CN")
         String preferredLanguage,
         @AssertTrue(message = "Confirm you are 18 or older and accept the terms and privacy notice.")
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
         boolean consent) {
 
     public RegisterStudentRequest {

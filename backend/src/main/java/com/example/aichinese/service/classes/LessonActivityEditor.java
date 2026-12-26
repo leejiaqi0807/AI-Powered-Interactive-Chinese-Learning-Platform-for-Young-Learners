@@ -164,7 +164,7 @@ class LessonActivityEditor {
      */
     private void applyCards(Flashcard flashcards, List<LessonResponses.KeyPhrase> cards, boolean isNew) {
         List<FlashcardItem> existing = isNew ? List.of()
-                : flashcardItemRepository.findByFlashcardIdOrderBySortOrderAscIdAsc(flashcards.getId());
+                : flashcardItemRepository.findInDisplayOrder(flashcards.getId());
         OrderedRows.writeByPosition(existing, cards, FlashcardItem::new, flashcardItemRepository, (item, index, card) -> {
             item.setFlashcard(flashcards);
             item.setHanzi(card.chinese());

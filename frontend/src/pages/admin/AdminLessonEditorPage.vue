@@ -312,9 +312,9 @@ import {
   hasRoomForQuestion,
   lessonDraftFields,
   lessonPublishBlocker,
+  matchesPublishedLesson,
   questionAdded,
   questionPayload,
-  sameLessonContent,
   savedLessonContent,
   type LessonMissingPart,
   type LessonPublishBlocker,
@@ -788,11 +788,7 @@ async function publishLesson(current: LessonEditor, isCurrent: () => boolean): P
       send: lessonEditorApi.publish,
       // Without unpublished changes the lesson was published as confirmed, or its changes were discarded elsewhere.
       applied: (latest) =>
-        latest.status === 'PUBLISHED' &&
-        !latest.hasUnpublishedChanges &&
-        (latest.quiz?.correctionsWaiting || sameLessonContent(latest, confirmed)),
-      // What was added elsewhere is not published unseen.
-      stillApplies: () => false,
+        latest.status === 'PUBLISHED' && !latest.hasUnpublishedChanges && matchesPublishedLesson(latest, confirmed),
     },
     isCurrent,
   )
@@ -820,7 +816,6 @@ async function archiveOrDiscard(
       ? {
           send: lessonEditorApi.archive,
           applied: (latest) => latest.status === 'ARCHIVED',
-          stillApplies: (latest) => latest.status === current.status,
         }
       : {
           send: lessonEditorApi.discardChanges,
@@ -829,9 +824,7 @@ async function archiveOrDiscard(
             latest.status === 'PUBLISHED' &&
             !latest.hasUnpublishedChanges &&
             !latest.quiz?.correctionsWaiting &&
-            (!current.hasUnpublishedChanges || !sameLessonContent(latest, current)),
-          // Nor are changes discarded that the admin has not seen.
-          stillApplies: () => false,
+            (!current.hasUnpublishedChanges || !matchesPublishedLesson(latest, current)),
         },
     isCurrent,
   )
@@ -875,7 +868,6 @@ async function restoreLesson(): Promise<void> {
         {
           send: lessonEditorApi.restore,
           applied: (latest) => latest.status === 'DRAFT' || latest.status === 'PUBLISHED',
-          stillApplies: () => true,
         },
         isCurrent,
       )
@@ -892,7 +884,7 @@ async function restoreLesson(): Promise<void> {
     },
     (reason) => {
       failure.value = {
-        message: () => resolveApiError(reason, t('lessonEditor.archive.restoreError')),
+        message: showLatest(reason) ?? (() => resolveApiError(reason, t('lessonEditor.archive.restoreError'))),
         retry: () => {
           restoreLessonButton.value?.focus()
           void restoreLesson()

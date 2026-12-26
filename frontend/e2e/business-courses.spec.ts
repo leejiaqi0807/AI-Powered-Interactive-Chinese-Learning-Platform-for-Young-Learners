@@ -1,7 +1,7 @@
 import { E2E_ACCOUNTS } from './accounts'
 import { finishCourse } from './courseJourney'
 import { fixtureSql } from './localDatabase'
-import { travelRoadmap } from './studentSupport'
+import { buildSetupDraft } from './studentSupport'
 import { expect, signIn, signOut, test } from './support'
 
 for (const [title, total] of [
@@ -35,7 +35,7 @@ for (const [title, total] of [
     async function createPlan() {
       await page.goto('/student/progress')
       await page.getByTestId('plan-card').getByRole('link', { name: 'Build my plan' }).click()
-      const next = await travelRoadmap(page)
+      const next = await buildSetupDraft(page)
       if (planFirst) {
         await expect(completed).toContainText('0%')
         await expect(completed.getByRole('link')).toHaveCount(0)

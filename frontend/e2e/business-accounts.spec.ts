@@ -1,13 +1,14 @@
 import { chromium, type Browser, type Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, E2E_FRONTEND_PORT } from './accounts'
-import { fixtureSql } from './localDatabase'
+import { fixtureSql, userId } from './localDatabase'
 import {
   CONNECTION_RESET,
   expect,
   failedWith,
   newStudent,
   observeAudit,
+  postponeSetup,
   registerStudent,
   sidebar,
   signIn,
@@ -27,9 +28,7 @@ async function anotherBrowser(browser: Browser) {
 
 async function accountHome(page: Page, label: string) {
   const learner = await registerStudent(page, 'Learner ' + label, label)
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page.getByTestId('home-next')).toBeVisible()
+  await postponeSetup(page)
   return learner
 }
 
@@ -215,7 +214,7 @@ test('a disabled learner can ask for help, then re-enter through the original cl
   const staff = await anotherBrowser(browser)
   try {
     await signIn(staff, E2E_ACCOUNTS.admin, '/admin/users')
-    const id = Number(fixtureSql(`SELECT id FROM users WHERE email='${learner.email}'`))
+    const id = userId(learner.email)
     const active = () => Number(fixtureSql(`SELECT active+0 FROM users WHERE id=${id}`))
     await staff.route('**/admin/users/' + id, (route) => route.abort('connectionreset'), { times: 1 })
     await staff.goto('/admin/users?user=' + id)
@@ -317,14 +316,11 @@ test('a failed language save can be confirmed, and an offline settings page supp
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await expect(page.getByTestId('home-next')).toBeVisible()
   // While the first request is in flight, the last choice must win, including after reloading.
-  let release!: () => void
-  const waiting = new Promise<void>((resolve) => {
-    release = resolve
-  })
+  const waiting = Promise.withResolvers<void>()
   await page.route(
     profile,
     async (route) => {
-      await waiting
+      await waiting.promise
       await route.continue()
     },
     { times: 1 },
@@ -336,7 +332,7 @@ test('a failed language save can be confirmed, and an offline settings page supp
     await switchLanguage(page, '中文')
     await switchLanguage(page, 'EN')
   } finally {
-    release()
+    waiting.resolve()
   }
   await expect.poll(lang).toBe('en')
   await expect(page.getByRole('link', { name: 'Account: ' + learner.name })).toBeVisible()
@@ -373,7 +369,7 @@ test('partial profile saves keep the rejected field editable without repeating a
 }) => {
   test.setTimeout(150_000)
   const learner = await accountHome(page, 'partial')
-  const id = Number(fixtureSql(`SELECT id FROM users WHERE email='${learner.email}'`))
+  const id = userId(learner.email)
   const stored = () =>
     fixtureSql(
       `SELECT u.display_name,p.daily_goal_xp FROM users u JOIN student_profiles p ON p.user_id=u.id WHERE u.id=${id}`,

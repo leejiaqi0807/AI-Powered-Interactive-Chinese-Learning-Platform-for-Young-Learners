@@ -1,7 +1,6 @@
 package com.example.aichinese.exception;
 
 import java.util.List;
-import java.util.Locale;
 
 import org.springframework.http.HttpStatusCode;
 
@@ -34,22 +33,23 @@ public final class FriendlyErrorMessageResolver {
     private static final String OPERATION_FAILED =
             "We could not complete that action. Please try again shortly.";
 
+    public static final String INVALID_CREDENTIALS = "Invalid email or password.";
+    public static final String ACCOUNT_UNAVAILABLE =
+            "This account is currently unavailable. Please contact the platform administrator.";
+    public static final String HINTS_DISABLED = "Hints are off in your settings.";
+    public static final String TOO_MANY_WRONG_PASSWORDS = "Too many wrong passwords. Please try again later.";
+    public static final String DAILY_AI_LIMIT = "Daily AI request limit reached.";
+    public static final String CONFIRMATION_LINK_COOLDOWN =
+            "We just sent a link. Please wait a minute before asking for another one.";
+    public static final String DAILY_CONFIRMATION_LINK_LIMIT =
+            "You have reached the confirmation link limit for the past day. Please try again later.";
+
     private static final int MAX_VERBATIM_LENGTH = 400;
 
-    /**
-     * Specific, user-actionable messages that must reach the user verbatim for any 4xx status (5xx responses always
-     * return the generic server error): a refused sign-in, account state, the learner's own hints-off setting, the
-     * pause after wrong passwords, the daily AI quota and the two limits of "Send the link again" (a one-minute
-     * interval and a rolling one-day cap).
-     */
-    private static final List<String> EXPLICIT_PASSTHROUGH_HINTS = List.of(
-            "invalid email or password",
-            "account is currently unavailable",
-            "hints are off in your settings",
-            "too many wrong passwords",
-            "daily ai request limit reached",
-            "we just sent a link. please wait a minute before asking for another one",
-            "you have reached the confirmation link limit");
+    // Match the entire reason. Internal diagnostics can also contain a user-facing phrase.
+    private static final List<String> EXPLICIT_PASSTHROUGH_MESSAGES = List.of(
+            INVALID_CREDENTIALS, ACCOUNT_UNAVAILABLE, HINTS_DISABLED, TOO_MANY_WRONG_PASSWORDS,
+            DAILY_AI_LIMIT, CONFIRMATION_LINK_COOLDOWN, DAILY_CONFIRMATION_LINK_LIMIT);
 
     private FriendlyErrorMessageResolver() {
     }
@@ -61,22 +61,17 @@ public final class FriendlyErrorMessageResolver {
         }
 
         String message = TextUtils.collapseWhitespaceToNull(rawMessage);
+        if (message != null && EXPLICIT_PASSTHROUGH_MESSAGES.contains(message)) {
+            return message;
+        }
         return switch (status) {
-            case 401 -> isExplicitPassthrough(message) ? passthrough(message) : SESSION_EXPIRED;
-            case 403 -> isExplicitPassthrough(message) ? passthrough(message) : PERMISSION_DENIED;
-            case 429 -> isExplicitPassthrough(message) ? passthrough(message) : TOO_MANY_REQUESTS;
+            case 401 -> SESSION_EXPIRED;
+            case 403 -> PERMISSION_DENIED;
+            case 429 -> TOO_MANY_REQUESTS;
             case 404 -> message != null ? passthrough(message) : NOT_FOUND;
             // Other 4xx messages (validation, uploads, conflicts) are written for users and shown as they are.
             default -> message != null ? passthrough(message) : OPERATION_FAILED;
         };
-    }
-
-    private static boolean isExplicitPassthrough(String message) {
-        if (message == null) {
-            return false;
-        }
-        String normalized = message.toLowerCase(Locale.ROOT);
-        return EXPLICIT_PASSTHROUGH_HINTS.stream().anyMatch(normalized::contains);
     }
 
     private static String passthrough(String collapsedMessage) {

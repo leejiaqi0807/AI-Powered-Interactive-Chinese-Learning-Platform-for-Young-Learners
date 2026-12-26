@@ -151,6 +151,17 @@ describe('AiReportDialog submission', () => {
     expect(wrapper.emitted('sent')).toBeUndefined()
   })
 
+  it('keeps the same report operation if only pasted formatting changed', async () => {
+    api.report.mockRejectedValueOnce({ request: {} })
+    await mountForm()
+    await write('Incorrect tone.')
+    await submit()
+    await write('In\u200bcorrect tone.')
+    await submit()
+    expect(api.report).toHaveBeenCalledTimes(2)
+    expect(api.report.mock.calls[1]).toEqual(api.report.mock.calls[0])
+  })
+
   it('uses a new submission when the learner edits the report after a connection failure', async () => {
     api.report.mockRejectedValueOnce({ request: {}, code: 'ERR_NETWORK' })
     await mountForm()

@@ -102,8 +102,8 @@ class JwtServiceTests {
                 .add("sid", "session-1")
                 .expiration(new Date(System.currentTimeMillis() + TOKEN_TTL_MS))
                 .build();
-        when(users.findSessionAccount(anyString(), anyString(), any())).thenReturn(Optional.of(buildUser(VALIDATION_EMAIL)));
         assertThat(service.verifiedPrincipal(claims)).isNull();
+        verifyNoInteractions(users);
     }
 
     @Test

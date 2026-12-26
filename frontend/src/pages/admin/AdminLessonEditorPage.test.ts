@@ -448,29 +448,51 @@ describe('AdminLessonEditorPage', () => {
       expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
       { title: 'notes', durationSeconds: 1, file: recording },
       expect.any(AbortSignal),
+      expect.any(String),
     )
     expect(wrapper.find('#lesson-video-picture').exists()).toBe(false)
   })
 
-  it.each(['conflict', 'lost response'])(
-    'checks an upload with the same name and duration after a %s',
-    async (outcome) => {
-      const { wrapper } = await mountEditor()
-      const { durationSeconds, title } = editorVideo()
-      vi.spyOn(videoMetadata, 'probeVideoMetadata').mockResolvedValue({ hasPicture: true, durationSeconds })
-      api.saveVideo.mockRejectedValueOnce(outcome === 'conflict' ? CHANGED : new Error('response lost'))
-      api.get.mockResolvedValueOnce(lesson(13, { updatedAt: 'replaced', video: editorVideo({ id: 9 }) }))
-      await chooseFile(wrapper.get('#lesson-video-file'), new File(['data'], `${title}.mp4`, { type: 'video/mp4' }))
-      await flushPromises()
-      expect(api.saveVideo).toHaveBeenCalledOnce()
-      if (outcome === 'conflict') {
-        expect(wrapper.get('#lesson-video-error').text()).toContain('You see the latest version now.')
-      } else {
-        expect(wrapper.find('#lesson-video-error').exists()).toBe(false)
-        expect(wrapper.find('[data-testid="toast"]').exists()).toBe(true)
-      }
-    },
-  )
+  it.each([
+    { outcome: 'conflict', sourceVideoId: 9, saved: false },
+    { outcome: 'lost response', sourceVideoId: 9, saved: true },
+    { outcome: 'copy of the current recording', sourceVideoId: 8, saved: false },
+  ])('checks an upload with the same name and duration after a $outcome', async ({ outcome, sourceVideoId, saved }) => {
+    const { wrapper } = await mountEditor()
+    const { durationSeconds, title } = editorVideo()
+    vi.spyOn(videoMetadata, 'probeVideoMetadata').mockResolvedValue({ hasPicture: true, durationSeconds })
+    api.saveVideo.mockRejectedValueOnce(outcome === 'conflict' ? CHANGED : new Error('response lost'))
+    api.get.mockResolvedValueOnce(lesson(13, { updatedAt: 'newer', video: editorVideo({ id: 9, sourceVideoId }) }))
+    await chooseFile(wrapper.get('#lesson-video-file'), new File(['data'], `${title}.mp4`, { type: 'video/mp4' }))
+    await flushPromises()
+    expect(api.saveVideo).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(saved)
+    if (saved) expect(wrapper.find('#lesson-video-error').exists()).toBe(false)
+    else expect(wrapper.get('#lesson-video-error').text()).toContain('You see the latest version now.')
+  })
+
+  it('does not confirm another editor’s matching upload when the original response was lost', async () => {
+    const { wrapper } = await mountEditor()
+    const { durationSeconds, title } = editorVideo()
+    const newer = lesson(13, { updatedAt: 'newer', video: editorVideo({ id: 9 }) })
+    vi.spyOn(videoMetadata, 'probeVideoMetadata').mockResolvedValue({ hasPicture: true, durationSeconds })
+    api.saveVideo.mockRejectedValueOnce(new Error('response lost'))
+    api.get.mockImplementation(async (_, operationId) => {
+      if (operationId) throw CHANGED
+      return newer
+    })
+
+    await chooseFile(wrapper.get('#lesson-video-file'), new File(['data'], `${title}.mp4`, { type: 'video/mp4' }))
+    await flushPromises()
+
+    expect(api.saveVideo).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+    expect(wrapper.get('#lesson-video-error').text()).toContain('You see the latest version now.')
+    const operationId = api.saveVideo.mock.calls[0]?.[3]
+    expect(operationId).toEqual(expect.any(String))
+    expect(api.get).toHaveBeenCalledWith(13, operationId)
+    expect(api.get).toHaveBeenLastCalledWith(13)
+  })
 
   it('clears the upload confirmation when saving the lesson reveals a different video', async () => {
     const { wrapper } = await mountEditor()
@@ -545,6 +567,7 @@ describe('AdminLessonEditorPage', () => {
       expect.objectContaining({ lessonId: 13, updatedAt: 'lesson-version' }),
       { title, file, durationSeconds: null },
       expect.any(AbortSignal),
+      expect.any(String),
     )
   })
 
@@ -858,6 +881,22 @@ describe('AdminLessonEditorPage', () => {
     expect(wrapper.find(`[data-testid="${dialog}"]`).exists()).toBe(false)
     expect(wrapper.get('.data-notice').text()).toContain('You see the latest version now.')
   })
+
+  it.each(['conflict', 'lost response'])(
+    'does not report a publication after a %s when a different recording has the same title and length',
+    async (outcome) => {
+      api.get.mockResolvedValueOnce(lesson(13, { hasUnpublishedChanges: true }))
+      const { wrapper } = await mountEditor()
+      api.publish.mockRejectedValueOnce(outcome === 'conflict' ? CHANGED : new Error('response lost'))
+      api.get.mockResolvedValueOnce(lesson(13, { updatedAt: 'theirs', video: editorVideo({ id: 9 }) }))
+      await confirmLessonPublication(wrapper)
+      expect(api.publish).toHaveBeenCalledOnce()
+      expect(wrapper.get('[data-testid="publish-dialog"] [role="alert"]').text()).toContain(
+        'You see the latest version now.',
+      )
+      expect(wrapper.text()).not.toContain('Published. Learners')
+    },
+  )
 
   it('ignores a stale video refresh that arrives after publishing a newer lesson', async () => {
     api.get.mockResolvedValueOnce(lesson(13, { hasUnpublishedChanges: true }))
@@ -1392,6 +1431,29 @@ describe('AdminLessonEditorPage', () => {
       expect(publishButton(wrapper).element.disabled).toBe(true)
     },
   )
+
+  it.each(['archive', 'restore'] as const)('does not %s a newer lesson without review', async (action) => {
+    const archiving = action === 'archive'
+    const state = archiving ? {} : ({ status: 'ARCHIVED', editable: false } as const)
+    const after = archiving ? lesson(13, { status: 'ARCHIVED', editable: false }) : lesson()
+    api.get
+      .mockResolvedValueOnce(lesson(13, state))
+      .mockResolvedValueOnce(lesson(13, { ...state, title: 'Another version', updatedAt: 'newer' }))
+    api[action].mockRejectedValueOnce(CHANGED).mockResolvedValueOnce(after)
+    const { wrapper } = await mountEditor()
+    const open = `[data-testid="${action}-lesson"]`
+    const confirm = archiving ? '[data-testid="confirm-dialog-confirm"]' : open
+    if (archiving) await wrapper.get(open).trigger('click')
+    await wrapper.get(confirm).trigger('click')
+    await flushPromises()
+    expect(api[action]).toHaveBeenCalledOnce()
+    expect(wrapper.get('h1').text()).toBe('Another version')
+    expect(wrapper.get('[role="alert"]').text()).toContain('You see the latest version now.')
+    await wrapper.get(confirm).trigger('click')
+    await flushPromises()
+    expect(api[action]).toHaveBeenLastCalledWith(expect.objectContaining({ updatedAt: 'newer' }))
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
 
   it('archives an editable lesson after confirming and restores an archived lesson', async () => {
     api.archive.mockResolvedValueOnce(lesson(13, { status: 'ARCHIVED', editable: false }))

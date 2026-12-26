@@ -261,19 +261,23 @@ export function activityContent(activity: Partial<EditorActivity> | null | undef
   ])
 }
 
-function lessonContent({ title, unitId, keyPhrases, video, activities, quiz }: LessonEditor): string {
+function lessonContent(
+  { title, unitId, keyPhrases, video, activities, quiz }: LessonEditor,
+  checkQuestions: boolean,
+): string {
   return JSON.stringify([
     unitId,
     lessonDraftFields({ title, keyPhrases }),
-    video && [video.title, video.externalUrl, video.durationSeconds],
+    video && [video.sourceVideoId, video.title, video.externalUrl, video.durationSeconds],
     CLASS_ACTIVITY_TYPES.map((type) => activityContent(activities.find((activity) => activity.type === type))),
-    quiz && [quiz.hintsAllowed, quiz.questions.map(savedQuestionContent)],
+    quiz && [quiz.hintsAllowed, checkQuestions && quiz.questions.map(savedQuestionContent)],
   ])
 }
 
-/** Learners would get the same lesson from both versions, whatever the ids of its parts. */
-export function sameLessonContent(one: LessonEditor, other: LessonEditor): boolean {
-  return lessonContent(one) === lessonContent(other)
+/** A quiz locked during publication keeps its live questions. All other confirmed edits still have to match. */
+export function matchesPublishedLesson(published: LessonEditor, expected: LessonEditor): boolean {
+  const checkQuestions = !published.quiz?.correctionsWaiting
+  return lessonContent(published, checkQuestions) === lessonContent(expected, checkQuestions)
 }
 
 /** A question as the editor would send it again: Undo of a delete puts it back with this. */

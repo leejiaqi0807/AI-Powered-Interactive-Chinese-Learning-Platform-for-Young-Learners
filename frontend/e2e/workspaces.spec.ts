@@ -1,6 +1,16 @@
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { CONNECTION_RESET, expect, failedWith, newStudent, registerStudent, signIn, signOut, test } from './support'
+import {
+  CONNECTION_RESET,
+  expect,
+  failedWith,
+  newStudent,
+  postponeSetup,
+  registerStudent,
+  signIn,
+  signOut,
+  test,
+} from './support'
 import { adminPages, learnerPages } from './workspacePaths'
 
 const protectedLearnerPages = ['/student/setup', ...learnerPages]
@@ -211,9 +221,7 @@ test('registration requires the age and policy confirmation both on the form and
   await submit.click()
   expect((await created).request().postDataJSON().consent).toBe(true)
   await expect(page).toHaveURL('/student/setup')
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page.getByTestId('home-next')).toBeVisible()
+  await postponeSetup(page)
   expect(stored()).toBe('1\t1')
   await signOut(page, learner)
   await signIn(page, learner)
@@ -371,9 +379,7 @@ test('classmates using the same computer keep score and support bookmarks separa
 
   // The next learner has access to this class, but the bookmarked result and ticket are personal.
   const classmate = await registerStudent(page, 'New Classmate', 'classmate')
-  await page.getByRole('button', { name: 'Set up later' }).click()
-  await page.getByTestId('confirm-dialog-confirm').click()
-  await expect(page.getByTestId('home-next')).toBeVisible()
+  await postponeSetup(page)
   await page.goto('/student/classes/find')
   await page.getByRole('link', { name: 'View class Mandarin for Campus Life' }).click()
   await page.getByTestId('join-class').click()

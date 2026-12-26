@@ -599,6 +599,8 @@ describe('StudentSetupPage', () => {
     const reason = () => wrapper.get<HTMLInputElement>('input[id$="-reason-text"]')
     await reason().setValue('   ')
     expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeDefined()
+    await reason().setValue('\u200B　\u2060')
+    expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeDefined()
     await reason().setValue('Speak with my grandparents')
     await primary(wrapper)
     expect(wrapper.find('[data-testid="goal-choices"]').exists()).toBe(true)
@@ -1283,6 +1285,19 @@ describe('StudentSetupPage', () => {
     expect(api.options).toHaveBeenCalledTimes(request === 'options' ? 2 : 1)
     expect(api.overview).toHaveBeenCalledTimes(request === 'overview' ? 2 : 1)
     expect(wrapper.get('[data-testid="setup-primary"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('offers to recover an unreadable draft from the welcome screen', async () => {
+    api.plan.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(learningPlan())
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('#plan-welcome-title').exists()).toBe(true)
+    const notice = wrapper.get('[role="alert"]')
+    expect(notice.text()).toContain('We couldn’t check for a saved draft')
+    await notice.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="plan-result"]').text()).toContain('Travel to Shanghai')
+    expect(api.build).not.toHaveBeenCalled()
+    expect(api.options).toHaveBeenCalledOnce()
   })
 
   it('can defer setup after a load failure so Home does not send a new learner straight back', async () => {

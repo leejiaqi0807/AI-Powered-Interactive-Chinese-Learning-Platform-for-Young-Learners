@@ -12,7 +12,8 @@ export function onOtherTabSignIn(follow: () => void): void {
   function check(): void {
     if (auth.signedInElsewhere && !document.hidden) follow()
   }
-  watch(() => auth.signedInElsewhere, check, { immediate: true })
+  // After an outage the next announcement can name the same account.
+  watch(() => auth.pendingSignIn, check, { immediate: true })
   onMounted(() => document.addEventListener('visibilitychange', check))
   onBeforeUnmount(() => document.removeEventListener('visibilitychange', check))
 }

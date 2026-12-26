@@ -395,6 +395,23 @@ describe('NotificationsPage', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
 
+  it('does not mistake an unread notification moving to another page for a successful write', async () => {
+    stored = notifications(20)
+    const wrapper = await mountPage(undefined, '?status=UNREAD')
+    notificationsApi.markAsRead.mockImplementationOnce(async () => {
+      stored.unshift(notification(21))
+      throw new Error('offline')
+    })
+    await row(wrapper, 19).get('[data-testid="notification-mark-read"]').trigger('click')
+    await flushPromises()
+
+    expect(chip(wrapper, 'unread')).toBe('Unread · 21')
+    expect(wrapper.get('.data-notice').text()).toContain('Could not confirm that this notification was marked as read.')
+    await nextPage(wrapper).trigger('click')
+    await flushPromises()
+    expect(unreadPills(wrapper)[0]?.text()).toContain('Daily goal reached 20')
+  })
+
   it('keeps a row read on the Unread filter in place until the filter changes', async () => {
     stored = [notification(1), notification(2)]
     const wrapper = await mountPage()

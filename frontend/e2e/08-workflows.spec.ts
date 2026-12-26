@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises'
-
 import type { ClassTopic, PageResponse } from '../src/types/api'
 import type { ClassCard } from '../src/types/classes'
 import { E2E_ACCOUNTS } from './accounts'
@@ -9,6 +7,7 @@ import {
   apiAuthHeaders,
   CONNECTION_RESET,
   deliverTwice,
+  downloadCsvRows,
   expect,
   expectNativeSubmitBlocked,
   failedWith,
@@ -272,21 +271,12 @@ test('every public topic filters to the right published classes and survives the
 
 test('admin exports contain the selected records', async ({ page }) => {
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/analytics?days=30')
-  async function csv() {
-    const pending = page.waitForEvent('download')
-    await page.getByRole('button', { name: 'Export CSV' }).click()
-    const file = await pending
-    expect(file.suggestedFilename()).toMatch(/\.csv$/)
-    const contents = await readFile(await file.path(), 'utf8')
-    expect(contents.startsWith('\uFEFF')).toBe(true)
-    return contents.slice(1).trim().split('\r\n')
-  }
-  const analytics = await csv()
+  const analytics = await downloadCsvRows(page)
   expect(analytics[0]).toBe('MandarinSpark analytics')
   expect(analytics.filter((line) => /^\d{4}-\d\d-\d\d,\d+$/.test(line))).toHaveLength(30)
   expect(analytics).toContain('Activity in the selected period,Value')
   await page.goto('/admin/ai/usage')
-  expect((await csv())[0]).toBe('Time,User,Role,Feature,Result,Detail')
+  expect((await downloadCsvRows(page))[0]).toBe('Time,User,Role,Feature,Result,Detail')
   await page.goto('/admin/audit-log')
   const downloads: string[] = []
   page.on('download', (item) => downloads.push(item.suggestedFilename()))
@@ -300,7 +290,7 @@ test('admin exports contain the selected records', async ({ page }) => {
   await page.getByTestId('admin-audit-to').fill('')
   await expect(page.getByTestId('admin-audit-row').first()).toBeVisible()
   expect(downloads).toEqual([])
-  const audit = await csv()
+  const audit = await downloadCsvRows(page)
   expect(audit[0]).toBe('Time,Action,Category,Actor,Actor email,Target,Target email,Reason,Description')
   expect(audit.length).toBeGreaterThan(1)
 })

@@ -1,8 +1,10 @@
 package com.example.aichinese.service.learn;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -13,6 +15,8 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.PlatformProperties;
 import com.example.aichinese.config.SecurityProperties;
@@ -26,8 +30,10 @@ import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.LearningPlanRepository;
 import com.example.aichinese.repository.ServedHintRepository;
 import com.example.aichinese.repository.SystemSettingRepository;
+import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.StudentLearningAccessService;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.support.ConfigFixtures;
 
 /** Unit tests for {@link HintPolicyService} and its {@link HintRunSigner} token signing rules. */
@@ -39,12 +45,27 @@ class HintPolicyServiceTests {
     private final HintRunSigner runSigner = mock(HintRunSigner.class);
     private final AuditLogService auditLogService = mock(AuditLogService.class);
     private final StudentLearningAccessService accessService = mock(StudentLearningAccessService.class);
+    private final CurrentAccount currentAccount = mock(CurrentAccount.class);
     private final LocalDateTime fixedNow = LocalDateTime.of(2026, 5, 1, 10, 0, 5);
     private final LearnClock clock = new LearnClock(
             new PlatformProperties("Asia/Singapore"),
             Clock.fixed(fixedNow.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault()));
     private final HintPolicyService service = new HintPolicyService(
-            settingRepository, planRepository, servedHintRepository, runSigner, auditLogService, accessService, clock);
+            settingRepository, planRepository, servedHintRepository, runSigner, auditLogService, accessService, currentAccount, clock);
+
+    @Test
+    void anEndedAdminSessionCannotLockOrChangeTheHintPolicy() {
+        var admin = mock(SecurityUserDetails.class);
+        var expired = new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        when(currentAccount.lock(admin)).thenThrow(expired);
+        var update = new HintPolicyDto.UpdateRequest(List.of(
+                new HintPolicyDto.Level("HSK1", 20, 2),
+                new HintPolicyDto.Level("HSK2", 35, 1),
+                new HintPolicyDto.Level("HSK3", 45, 1)));
+
+        assertThatThrownBy(() -> service.update(admin, update, "revision")).isSameAs(expired);
+        verifyNoInteractions(settingRepository, auditLogService);
+    }
 
     @Test
     void retryingAnAnsweredPracticeItemInTheSameRunRecordsAFreshPostAnswerHint() {
@@ -88,6 +109,12 @@ class HintPolicyServiceTests {
                 new HintPolicyDto.Level("HSK1", 20, 2),
                 new HintPolicyDto.Level("HSK2", 35, 1),
                 new HintPolicyDto.Level("HSK3", 45, 1));
+    }
+
+    @Test
+    void runDiagnosticsKeepTheTimeButOmitTheSignature() {
+        var run = new HintPolicyService.Run(fixedNow, "private-run-token");
+        assertThat(run.toString()).contains(fixedNow.toString()).doesNotContain(run.signature());
     }
 
     @Test

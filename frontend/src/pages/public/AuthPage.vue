@@ -94,8 +94,8 @@ function showTab(tab: AuthTab): void {
   if (tab === activeTab.value) return
   activeTab.value = tab
   registration.value = null
-  // Another tab has signed someone in since: a new address would lead to their workspace, away from this form.
-  if (auth.isAuthenticated) return
+  // Changing the URL would join a pending sign-in and redirect away from the user's draft.
+  if (auth.isAuthenticated || auth.isRestoringSession()) return
   // The address keeps the open tab (a reload or a shared link opens it again) and drops a one-time notice.
   const query = withoutQueryKeys(route.query, 'reset', 'email', 'invite', 'reason', 'tab')
   if (tab === 'register') query.tab = 'register'

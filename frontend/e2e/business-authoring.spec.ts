@@ -196,12 +196,14 @@ test('a failed reorder keeps the class intact and taking down every lesson excep
   test.setTimeout(140_000)
   const course = '/admin/content/classes/8'
   const route = (id: number) => course + '/lessons/' + id
-  const lessons = fixtureSql(
-    `SELECT l.id FROM lessons l JOIN learning_modules m ON m.id=l.module_id WHERE m.course_package_id=8 AND l.content_status='PUBLISHED' ORDER BY m.sort_order,l.unit_position`,
-  )
-    .trim()
-    .split(/\s+/)
-    .map(Number)
+  const publishedLessonIds = () =>
+    fixtureSql(
+      `SELECT l.id FROM lessons l JOIN learning_modules m ON m.id=l.module_id WHERE m.course_package_id=8 AND l.content_status='PUBLISHED' ORDER BY m.sort_order,l.unit_position`,
+    )
+      .trim()
+      .split(/\s+/)
+      .map(Number)
+  const lessons = publishedLessonIds()
   expect(lessons).toHaveLength(4)
   const first = requireFixture(lessons[0], 'first lesson')
   const second = requireFixture(lessons[1], 'second lesson')
@@ -250,14 +252,7 @@ test('a failed reorder keeps the class intact and taking down every lesson excep
   await signOut(page, E2E_ACCOUNTS.admin)
   await page.goto('/classes')
   await expect(card).toContainText('4 lessons')
-  expect(
-    fixtureSql(
-      `SELECT l.id FROM lessons l JOIN learning_modules m ON m.id=l.module_id WHERE m.course_package_id=8 AND l.content_status='PUBLISHED' ORDER BY m.sort_order,l.unit_position`,
-    )
-      .trim()
-      .split(/\s+/)
-      .map(Number),
-  ).toEqual(lessons)
+  expect(publishedLessonIds()).toEqual(lessons)
 })
 
 test('a new class survives a failed editor download, reopens once and is removed from the catalogue after deletion', async ({
@@ -327,14 +322,11 @@ test('a submitted quiz keeps its live hint rule through a failed copy, overlappi
   await expect(retry).toBeEnabled()
   expect(copies()).toBe(count)
   const write = /\/admin\/lessons\/1\/quizzes\/1(?:\?.*)?$/
-  let resume!: () => void
-  const held = new Promise<void>((resolve) => {
-    resume = resolve
-  })
+  const held = Promise.withResolvers<void>()
   await page.route(
     write,
     async (route) => {
-      await held
+      await held.promise
       await route.continue()
     },
     { times: 1 },
@@ -348,7 +340,7 @@ test('a submitted quiz keeps its live hint rule through a failed copy, overlappi
     expect(setting(1)).toBe('PUBLISHED\t1')
     expect(copies()).toBe(count)
   } finally {
-    resume()
+    held.resolve()
   }
   expect((await updated).ok()).toBe(true)
   await expect(hints).not.toBeChecked()

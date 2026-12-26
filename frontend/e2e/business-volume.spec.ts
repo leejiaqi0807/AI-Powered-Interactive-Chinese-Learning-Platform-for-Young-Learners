@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 
 import type { AdminAiUsageLogResponse } from '../src/types/ai'
@@ -6,7 +5,7 @@ import type { AuditEntry } from '../src/types/ops'
 import type { PageResponse } from '../src/types/api'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { expect, requireFixture, resultOf, signIn, switchLanguage, test } from './support'
+import { downloadCsvRows, expect, requireFixture, resultOf, signIn, switchLanguage, test } from './support'
 
 const series = `WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i+1 FROM n WHERE i<101),
     sample AS (SELECT (a.i-1)*101+b.i AS num FROM n a CROSS JOIN n b),
@@ -21,17 +20,6 @@ function addHistory() {
     INSERT INTO audit_logs (actor_user_id,created_at,updated_at,action_type,target_type,actor_email,description,request_id,target_label)
     ${series} SELECT 1,dt,dt,'ADMIN_CLASS_CREATE','CoursePackage','admin@fyp.local',CONCAT('Volume line ',num),CONCAT('vol-',num),CONCAT('Volume_target ',num)
     FROM history WHERE num<=5005;`)
-}
-
-async function csv(page: Page) {
-  const pending = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export CSV' }).click()
-  const file = await pending
-  expect(file.suggestedFilename()).toMatch(/\.csv$/)
-  const contents = await readFile(await file.path(), 'utf8')
-  expect(contents.startsWith('\uFEFF')).toBe(true)
-  expect(contents).not.toContain('private-marker')
-  return contents.slice(1).trim().split('\r\n')
 }
 
 async function readPage<T>(page: Page, path: string, action: () => Promise<unknown>) {
@@ -100,7 +88,8 @@ test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with n
   await detail.click()
   await expect(page.locator('.admin-ai-log-detail')).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText('private-marker')
-  const output = await csv(page)
+  const output = await downloadCsvRows(page)
+  expect(output.some((line) => line.includes('private-marker'))).toBe(false)
   expect(output[0]).toBe('Time,User,Role,Feature,Result,Detail')
   expect(output).toHaveLength(10001)
   expect(output.slice(1).every((row) => row.includes(',STUDENT,CHAT_TUTOR,FAILED,'))).toBe(true)
@@ -133,7 +122,8 @@ test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with n
   const more = await audit(() => next.click())
   expect(more.page).toBe(1)
   await expect(row.first()).toContainText('Volume_target 4995')
-  const entries = await csv(page)
+  const entries = await downloadCsvRows(page)
+  expect(entries.some((line) => line.includes('private-marker'))).toBe(false)
   expect(entries).toHaveLength(5001)
   expect(
     entries

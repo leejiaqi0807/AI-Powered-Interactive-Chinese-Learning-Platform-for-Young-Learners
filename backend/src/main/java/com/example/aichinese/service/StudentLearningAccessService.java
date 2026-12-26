@@ -30,11 +30,16 @@ public class StudentLearningAccessService {
     private final EntityManager entityManager;
     private final CurrentAccount currentAccount;
 
-    /** Lock and revalidate the account before accessing the learner and any operation receipt. */
+    /**
+     * Check the session before taking any other lock. Submissions with receipts serialize on the account.
+     * Without a receipt a shared lock lets independent writes proceed while still excluding logout and deletion.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public StudentProfile requireStudentForSubmission(SecurityUserDetails currentUser, UUID operationId) {
         if (operationId != null) {
             currentAccount.lock(currentUser);
+        } else {
+            currentAccount.lockForRead(currentUser);
         }
         return requireStudent(currentUser);
     }

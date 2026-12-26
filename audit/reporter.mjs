@@ -1,35 +1,12 @@
 // Opt-in Playwright reporter. Use only with the single-worker loopback demo suite.
 // The JSONL contains source locations, routes without query strings and counters.
 // No form values, HTTP bodies, headers, account details, tokens or error text are recorded.
-const fs = require('node:fs')
-const path = require('node:path')
-const { execFileSync } = require('node:child_process')
+import fs from 'node:fs'
+import path from 'node:path'
+import { fixtureSql } from '../frontend/e2e/localDatabase.ts'
 
 function query(sql) {
-  const { DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD } = process.env
-  if (!['127.0.0.1', 'localhost'].includes(DB_HOST) || !DB_USERNAME || !DB_PASSWORD || !/^\d+$/.test(DB_PORT)) {
-    throw new Error('Set DB_HOST, DB_PORT, DB_USERNAME and DB_PASSWORD for a disposable local instance')
-  }
-  const result = execFileSync(
-    'mysql',
-    [
-      '--no-defaults',
-      '--host=127.0.0.1',
-      '--port=' + DB_PORT,
-      '--user=' + DB_USERNAME,
-      '--default-character-set=utf8mb4',
-      '--batch',
-      '--skip-column-names',
-      process.env.E2E_LOCAL_LIBRARY === '1' ? 'ai_chinese_learning_e2e_library' : 'ai_chinese_learning_e2e',
-    ],
-    {
-      input: sql,
-      encoding: 'utf8',
-      windowsHide: true,
-      env: { ...process.env, MYSQL_PWD: DB_PASSWORD },
-    },
-  )
-  return result
+  return fixtureSql(sql)
     .trim()
     .split(/\r?\n/)
     .filter(Boolean)
@@ -45,7 +22,7 @@ function counters() {
   )
 }
 
-module.exports = class AuditReporter {
+export default class AuditReporter {
   onBegin(config, suite) {
     this.file = process.env.AUDIT_PATH
     if (
@@ -60,6 +37,7 @@ module.exports = class AuditReporter {
     fs.writeFileSync(this.file, '', { flag: 'wx' })
     this.total = suite.allTests().length
     this.count = 0
+    this.passed = 0
   }
 
   onTestBegin(test) {
@@ -93,7 +71,8 @@ module.exports = class AuditReporter {
     }
     const { status, duration: ms, startTime: start } = result
     fs.appendFileSync(this.file, JSON.stringify({ ...this.info, db, status, ms, start }) + '\n')
-    if (status !== 'passed') console.error(status, this.info.spec, this.info.line)
+    if (status === 'passed') this.passed++
+    else console.error(status, this.info.spec, this.info.line)
   }
 
   onError(error) {
@@ -102,10 +81,12 @@ module.exports = class AuditReporter {
 
   onEnd(result) {
     if (!this.count) return { status: 'failed' }
-    const checks = query(fs.readFileSync(path.join(__dirname, 'invariants.sql'), 'utf8'))
+    const checks = query(fs.readFileSync(path.join(import.meta.dirname, 'invariants.sql'), 'utf8'))
     const conflicts = checks.filter(([, n]) => n !== '0')
-    const status = !checks.length || conflicts.length || this.count !== this.total ? 'failed' : result.status
-    const summary = { status, tests: this.count, expected: this.total, duration: result.duration, checks }
+    // Playwright can report success for a skipped test. An audit needs one passing result per selected case.
+    const complete = this.count === this.total && this.passed === this.total
+    const status = !checks.length || conflicts.length || !complete ? 'failed' : result.status
+    const summary = { status, tests: this.count, passed: this.passed, expected: this.total, duration: result.duration, checks }
     fs.writeFileSync(this.file + '.checks.json', JSON.stringify(summary, null, 2))
     console.log('END', status, this.count, 'tests,', checks.length, 'rules', conflicts)
     return { status }

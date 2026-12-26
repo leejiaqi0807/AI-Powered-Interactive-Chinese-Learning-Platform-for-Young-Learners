@@ -91,6 +91,23 @@ describe('My requests', () => {
     expect(wrapper.find('#ticket-file-error').exists()).toBe(false)
   })
 
+  it('validates visible text and reuses the receipt for the same subject and message', async () => {
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path)
+    const subject = wrapper.get('#ticket-subject')
+    await subject.setValue('\u200b')
+    await sendMessage(wrapper, 'My question')
+    await subject.setValue('My profile')
+    await sendMessage(wrapper, '\u2060')
+    expect(api.create).not.toHaveBeenCalled()
+
+    api.create.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(createdTicket)
+    await sendMessage(wrapper, 'My question')
+    await subject.setValue('My   pro\u200bfile')
+    await sendMessage(wrapper, 'My ques\u200btion')
+    expect(api.create).toHaveBeenCalledTimes(2)
+    expect(api.create.mock.calls[1]).toEqual(api.create.mock.calls[0])
+  })
+
   it('keeps the same operation across a lost acknowledgement and opens the confirmed request', async () => {
     api.create.mockRejectedValueOnce({ request: {} }).mockResolvedValueOnce(createdTicket)
     const { wrapper, router } = await mountAtRoute(StudentSupportPage, path)
@@ -244,12 +261,19 @@ describe('My requests', () => {
     expect(wrapper.get('.support-link[aria-current="true"]').text()).toContain('Answered')
   })
 
-  it('reads a size limit that did not load with the page before it sends a screenshot', async () => {
-    publicApi.platformSettings.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
+  it.each(['late', 'offline'])('checks the screenshot limit before sending when settings were %s', async (state) => {
+    const settings = deferred<ReturnType<typeof publicSettings>>()
+    if (state === 'late') publicApi.platformSettings.mockReturnValueOnce(settings.promise)
+    else
+      publicApi.platformSettings.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'))
     api.create.mockResolvedValue(createdTicket)
     const { wrapper } = await mountAtRoute(StudentSupportPage, path)
     await chooseFile(wrapper.get('#ticket-file'), fileWithSize('screen.png', 'image/png', 6 * 1024 * 1024))
     expect(wrapper.get('.file-field-name').text()).toBe('screen.png')
+    if (state === 'late') {
+      settings.resolve(publicSettings({ supportScreenshotMaxBytes: 5 * 1024 * 1024 }))
+      await flushPromises()
+    }
     await wrapper.get('#ticket-subject').setValue('My screen')
     await sendMessage(wrapper, 'It looks like this.')
 

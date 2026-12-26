@@ -16,29 +16,44 @@ import type { KeyPhrase } from '@/types/classes'
 import {
   DEFAULT_QUESTION_POINTS,
   lessonPublishBlocker,
+  matchesPublishedLesson,
   normalizeKeyPhrases,
   questionAdded,
   questionChange,
   questionPayload,
   quizDraftToQuestionPayloads,
-  sameLessonContent,
 } from './lessonEditor'
 
-describe('sameLessonContent', () => {
+describe('matchesPublishedLesson', () => {
   it('compares what learners get from two versions, whatever the ids of their parts', () => {
     const phrase: KeyPhrase = { chinese: '茶', pinyin: 'chá', meaning: 'tea' }
     const version = (firstId: number, meaning = 'tea', text = 'What is 茶?'): LessonEditor =>
       draftLesson({
         updatedAt: `version ${firstId}`,
         keyPhrases: [{ ...phrase, meaning }],
-        video: editorVideo({ id: firstId, streamPath: `/video/${firstId}` }),
+        video: editorVideo({ id: firstId, sourceVideoId: 1 }),
         activities: [editorActivity('MATCHING', 3, 'Match', { id: firstId, pairs: [phrase] })],
         quiz: editorQuiz({ id: firstId, questions: [editorQuestion({ id: firstId, text })] }),
       })
-    expect(sameLessonContent(version(1), version(90))).toBe(true)
-    expect(sameLessonContent(version(1), version(1, 'green tea'))).toBe(false)
-    expect(sameLessonContent(version(1), version(1, 'tea', 'What is 水?'))).toBe(false)
-    expect(sameLessonContent(version(1), { ...version(1), video: null })).toBe(false)
+    expect(matchesPublishedLesson(version(1), version(90))).toBe(true)
+    expect(matchesPublishedLesson(version(1), { ...version(90), video: editorVideo({ id: 90 }) })).toBe(false)
+    expect(matchesPublishedLesson(version(1), version(1, 'green tea'))).toBe(false)
+    expect(matchesPublishedLesson(version(1), version(1, 'tea', 'What is 水?'))).toBe(false)
+    expect(matchesPublishedLesson(version(1), { ...version(1), video: null })).toBe(false)
+  })
+
+  it('still compares the video, lesson details and hint setting when the quiz gets locked', () => {
+    const expected = readyLesson()
+    const published = readyLesson()
+    const quiz = published.quiz!
+    quiz.questionsLocked = true
+    quiz.correctionsWaiting = true
+    itemAt(quiz.questions, 0).text = 'Previously published question'
+    expect(matchesPublishedLesson(published, expected)).toBe(true)
+    expect(matchesPublishedLesson({ ...published, title: 'Different lesson' }, expected)).toBe(false)
+    expect(matchesPublishedLesson({ ...published, video: null }, expected)).toBe(false)
+    quiz.hintsAllowed = !quiz.hintsAllowed
+    expect(matchesPublishedLesson(published, expected)).toBe(false)
   })
 })
 

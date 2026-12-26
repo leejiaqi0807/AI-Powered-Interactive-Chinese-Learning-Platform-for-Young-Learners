@@ -22,7 +22,6 @@ import com.example.aichinese.entity.enums.PlanSelfLevel;
 import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
 
-import io.swagger.v3.oas.annotations.media.DiscriminatorMapping;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -249,22 +248,6 @@ public final class PlanResponses {
             @JsonSubTypes.Type(value = WeekTask.Practice.class, name = "PRACTICE"),
             @JsonSubTypes.Type(value = WeekTask.Xiaomei.class, name = "XIAOMEI")
     })
-    @Schema(
-            oneOf = {
-                    WeekTask.LearnDone.class,
-                    WeekTask.LearnNext.class,
-                    WeekTask.ClassNext.class,
-                    WeekTask.Practice.class,
-                    WeekTask.Xiaomei.class
-            },
-            discriminatorProperty = "kind",
-            discriminatorMapping = {
-                    @DiscriminatorMapping(value = "LEARN_DONE", schema = WeekTask.LearnDone.class),
-                    @DiscriminatorMapping(value = "LEARN_NEXT", schema = WeekTask.LearnNext.class),
-                    @DiscriminatorMapping(value = "CLASS_NEXT", schema = WeekTask.ClassNext.class),
-                    @DiscriminatorMapping(value = "PRACTICE", schema = WeekTask.Practice.class),
-                    @DiscriminatorMapping(value = "XIAOMEI", schema = WeekTask.Xiaomei.class)
-            })
     public sealed interface WeekTask
             permits WeekTask.LearnDone, WeekTask.LearnNext, WeekTask.ClassNext, WeekTask.Practice, WeekTask.Xiaomei {
 
