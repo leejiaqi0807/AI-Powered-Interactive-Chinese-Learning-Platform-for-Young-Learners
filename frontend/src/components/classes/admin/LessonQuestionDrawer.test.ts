@@ -262,6 +262,30 @@ describe('LessonQuestionDrawer', () => {
     expect(save().attributes('disabled')).toBeUndefined()
   })
 
+  it.each([
+    ['LISTEN_CHOOSE', 'Audio', 'https://login:pass@example.com/file'],
+    ['MATCH_WORD_IMAGE', 'Picture', 'file:///example.png'],
+  ])('explains an invalid %s link without sending it to the server', async (type, medium, value) => {
+    const instance = mount(LessonQuestionDrawer, { props: { question: question('A'), busy: false, error: null } })
+    const wrapper = new DOMWrapper(document.body)
+    await wrapper.get('select').setValue(type)
+    const input = wrapper.get('input[type="url"]')
+    await input.setValue(value)
+    await wrapper.get('form').trigger('submit')
+    expect(instance.emitted('save')).toBeUndefined()
+    expect(input.attributes('aria-invalid')).toBe('true')
+    const alert = wrapper.get('[role="alert"]')
+    expect(alert.text()).toContain(medium + ' link must be a full')
+    expect(input.attributes('aria-describedby')).toBe(alert.attributes('id'))
+    i18n.global.locale.value = 'zh-CN'
+    await instance.vm.$nextTick()
+    expect(alert.text()).toContain('不能包含用户名或密码')
+    await input.setValue('https://example.com/file')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    expect(instance.emitted('save')).toHaveLength(1)
+  })
+
   it('keeps the audio and picture drafts separate and submits only the active link', async () => {
     const wrapper = mountDrawer(question('A'))
     const type = wrapper.get('select')

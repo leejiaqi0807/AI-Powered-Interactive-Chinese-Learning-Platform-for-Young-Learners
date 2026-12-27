@@ -38,6 +38,19 @@ class SecurityPropertiesTests {
     }
 
     @Test
+    void cookiePrefixesMustWorkWithTheRefreshPathAndTransport() {
+        assertThatThrownBy(() -> new SecurityProperties(SECRET, ACCESS_TOKEN_EXPIRATION_MS, REFRESH_TOKEN_EXPIRATION_MS,
+                "__Host-refresh", true, "Strict"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Path=/");
+        assertInvalidRefreshCookieSettings("__host-Http-refresh", "Strict", "Path=/");
+        for (String name : new String[] { "__Secure-refresh", "__HTTP-refresh" }) {
+            assertInvalidRefreshCookieSettings(name, "Strict", "Secure=true");
+            assertThat(new SecurityProperties(SECRET, ACCESS_TOKEN_EXPIRATION_MS, REFRESH_TOKEN_EXPIRATION_MS,
+                    name, true, "Strict").refreshTokenCookieName()).isEqualTo(name);
+        }
+    }
+
+    @Test
     void rejectsInvalidRefreshCookieSettings() {
         assertInvalidRefreshCookieSettings("refresh cookie", "Strict", "cookie name");
 

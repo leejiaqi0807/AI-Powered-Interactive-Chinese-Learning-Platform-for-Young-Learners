@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import { adminLearningPathMessages } from '@/plugins/adminLearningPathMessages'
 import { adminLearningSharedMessages } from '@/plugins/adminLearningSharedMessages'
+import { adminPracticeLibraryMessages } from '@/plugins/adminPracticeLibraryMessages'
 import { learnBadgeMessages } from '@/plugins/learnBadgeMessages'
 import { practiceTypeMessages } from '@/plugins/practiceTypeMessages'
 import { PRACTICE_TYPES } from '@/types/learn'
 
 import { isRecord } from './isRecord'
 import { BADGES } from './learnBadges'
-import { DIFFICULTY_KEYS, SKILL_KEYS, STATUS_KEYS } from './learnLabels'
+import { DIFFICULTY_KEYS, PRACTICE_ITEM_KEYS, SKILL_KEYS, STATUS_KEYS } from './learnLabels'
 
 /** True when a full `namespace.key` (or `namespace.group.key`) exists in every locale of the bundle. */
 function hasKey(bundle: Record<string, object>, namespace: string, fullKey: string): boolean {
@@ -23,6 +24,9 @@ describe('Learn labels and badges', () => {
     for (const type of PRACTICE_TYPES) {
       const key = `practiceType.${type}`
       expect(hasKey(practiceTypeMessages, 'practiceType', key), key).toBe(true)
+      const { label, add } = PRACTICE_ITEM_KEYS[type]
+      expect(hasKey(adminPracticeLibraryMessages, 'adminLearning', label), label).toBe(true)
+      if (add) expect(hasKey(adminPracticeLibraryMessages, 'adminLearning', add), add).toBe(true)
     }
     for (const key of [...Object.values(SKILL_KEYS), ...Object.values(DIFFICULTY_KEYS)]) {
       expect(hasKey(adminLearningPathMessages, 'adminLearning', key), key).toBe(true)

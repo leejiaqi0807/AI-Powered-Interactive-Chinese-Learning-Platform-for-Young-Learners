@@ -302,7 +302,7 @@ input:is([type='checkbox'], [type='radio']):not(.switch, .sr-only):checked:disab
   padding: 0;
   margin: -1px;
   overflow: hidden;
-  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
   white-space: nowrap;
   border-width: 0;
 }
@@ -1627,15 +1627,21 @@ a.sidebar-status:hover {
 
 .input,
 .select,
-.textarea {
-  width: 100%;
+.textarea,
+.file-field {
   min-width: 0;
   min-height: var(--control-height-md);
-  padding: 0 var(--space-3);
   border: 1px solid var(--border-field);
   border-radius: var(--radius-md);
   background: var(--surface-card);
   box-shadow: inset 0 1px 2px var(--color-ink-a06);
+}
+
+.input,
+.select,
+.textarea {
+  width: 100%;
+  padding: 0 var(--space-3);
   color: var(--text-primary);
   font-size: var(--font-size-md);
   line-height: var(--line-height-normal);
@@ -1655,11 +1661,13 @@ a.sidebar-status:hover {
   font-family: var(--font-body);
 }
 
-:is(.input, .select, .textarea):hover {
+:is(.input, .select, .textarea):hover,
+.file-field:hover:where(:not(:has(:disabled))) {
   border-color: var(--color-ink-600);
 }
 
-:is(.input, .select, .textarea):focus {
+:is(.input, .select, .textarea):focus,
+.file-field:has(:focus-visible) {
   outline: none;
   border-color: var(--color-primary-500);
   box-shadow:
@@ -1667,25 +1675,31 @@ a.sidebar-status:hover {
     var(--focus-halo);
 }
 
-:is(.input, .select, .textarea)[aria-invalid='true'] {
+:is(.input, .select, .textarea)[aria-invalid='true'],
+.file-field.is-invalid {
   border-color: var(--color-danger);
 }
 
-:is(.input, .select, .textarea)[aria-invalid='true']:focus {
+:is(.input, .select, .textarea)[aria-invalid='true']:focus,
+.file-field.is-invalid:has(:focus-visible) {
   border-color: var(--color-danger-text);
   box-shadow:
     inset 0 0 0 1px var(--color-danger-text),
     0 0 0 4px var(--color-danger-a12);
 }
 
-:is(.input, .select, .textarea):disabled {
+:is(.input, .select, .textarea):disabled,
+.file-field:has(:disabled) {
   border-color: var(--border-default);
   background-color: var(--surface-sunken);
   box-shadow: none;
+  cursor: not-allowed;
+}
+
+:is(.input, .select, .textarea):disabled {
   color: var(--text-disabled);
   /* The browser fades a disabled select; every field here is quiet in the same way. */
   opacity: 1;
-  cursor: not-allowed;
 }
 
 .select {
@@ -1745,46 +1759,11 @@ a.sidebar-status:hover {
   flex: 1 1 auto;
   align-items: center;
   gap: var(--space-3);
-  min-width: 0;
-  min-height: var(--control-height-md);
   padding: 0 var(--space-3) 0 3px;
-  border: 1px solid var(--border-field);
-  border-radius: var(--radius-md);
-  background: var(--surface-card);
-  box-shadow: inset 0 1px 2px var(--color-ink-a06);
   cursor: pointer;
   transition:
     border-color var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-fast) var(--ease-standard);
-}
-
-.file-field:hover:where(:not(:has(:disabled))) {
-  border-color: var(--color-ink-600);
-}
-
-.file-field:has(:focus-visible) {
-  border-color: var(--color-primary-500);
-  box-shadow:
-    inset 0 0 0 1px var(--color-primary-500),
-    var(--focus-halo);
-}
-
-.file-field.is-invalid {
-  border-color: var(--color-danger);
-}
-
-.file-field.is-invalid:has(:focus-visible) {
-  border-color: var(--color-danger-text);
-  box-shadow:
-    inset 0 0 0 1px var(--color-danger-text),
-    0 0 0 4px var(--color-danger-a12);
-}
-
-.file-field:has(:disabled) {
-  border-color: var(--border-default);
-  background: var(--surface-sunken);
-  box-shadow: none;
-  cursor: not-allowed;
 }
 
 .file-field .btn {
@@ -3251,11 +3230,7 @@ a:is(:hover, :focus-visible) .row-list-title {
     color: GrayText;
   }
 
-  .file-field:has(:focus-visible) {
-    outline: var(--border-width-focus) solid Highlight;
-    outline-offset: var(--focus-ring-offset);
-  }
-
+  .file-field:has(:focus-visible),
   :is(.input, .select, .textarea):focus {
     outline: var(--border-width-focus) solid Highlight;
     outline-offset: var(--focus-ring-offset);

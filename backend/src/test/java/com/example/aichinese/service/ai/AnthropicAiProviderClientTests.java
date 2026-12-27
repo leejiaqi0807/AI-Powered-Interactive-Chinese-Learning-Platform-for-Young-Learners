@@ -1,17 +1,14 @@
 package com.example.aichinese.service.ai;
 
 import static com.example.aichinese.service.ai.AiTestSupport.generate;
-import static com.example.aichinese.support.StubHttpServer.requestBody;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,7 +21,6 @@ import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.support.StubHttpServer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sun.net.httpserver.HttpExchange;
 
 /**
  * {@link AnthropicMessages} against a stub of the Messages API: the request (system, turns, image, effort, fallbacks)
@@ -48,13 +44,8 @@ class AnthropicAiProviderClientTests {
 
     @Test
     void textReplySendsMessagesRequestAndJoinsTheTextBlocks() throws Exception {
-        AtomicReference<String> sentBody = new AtomicReference<>();
-        AtomicReference<HttpExchange> request = new AtomicReference<>();
-        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> {
-            request.set(exchange);
-            sentBody.set(requestBody(exchange));
-            respondJson(exchange, TEXT_REPLY);
-        })) {
+        var response = new StubHttpServer.JsonReply(TEXT_REPLY);
+        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, response)) {
             AiProviderResult result = generate(properties(server), prompt(false, List.of(
                     new AiProviderPrompt.AiMessage(AiChatSenderRole.ASSISTANT, "大家好！I am Xiaomei."),
                     new AiProviderPrompt.AiMessage(AiChatSenderRole.USER, "  "),
@@ -65,11 +56,11 @@ class AnthropicAiProviderClientTests {
             assertThat(result.text()).isEqualTo("你好 (nǐ hǎo) means hello.");
             assertThat(result.tokenCount()).isEqualTo(32);
 
-            assertThat(request.get().getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer " + API_KEY);
-            assertThat(request.get().getRequestHeaders().getFirst("anthropic-version")).isEqualTo("2026-10-21");
-            assertThat(request.get().getRequestHeaders().getFirst("anthropic-beta"))
+            assertThat(response.requestHeader("Authorization")).isEqualTo("Bearer " + API_KEY);
+            assertThat(response.requestHeader("anthropic-version")).isEqualTo("2026-10-21");
+            assertThat(response.requestHeader("anthropic-beta"))
                     .contains("server-side-fallback-2026-07-01");
-            JsonNode body = JSON.readTree(sentBody.get());
+            JsonNode body = JSON.readTree(response.requestBody());
             assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
             assertThat(body.path("max_tokens").intValue())
                     .isEqualTo(64 + AiProtocol.THINKING_HEADROOM_TOKENS);
@@ -88,16 +79,13 @@ class AnthropicAiProviderClientTests {
 
     @Test
     void jsonReplyAsksForBareJsonAndUnwrapsACodeFence() throws Exception {
-        AtomicReference<String> sentBody = new AtomicReference<>();
-        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> {
-            sentBody.set(requestBody(exchange));
-            respondJson(exchange, reply("```json\\n{\\\"word\\\":\\\"你好\\\"}\\n```", "end_turn"));
-        })) {
+        var response = new StubHttpServer.JsonReply(reply("```json\\n{\\\"word\\\":\\\"你好\\\"}\\n```", "end_turn"));
+        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, response)) {
             AiProviderResult result = generate(properties(server), prompt(true));
 
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("{\"word\":\"你好\"}");
-            JsonNode body = JSON.readTree(sentBody.get());
+            JsonNode body = JSON.readTree(response.requestBody());
             assertThat(body.path("system").textValue())
                     .startsWith("Bounded beginner tutor instruction")
                     .endsWith(AnthropicMessages.JSON_INSTRUCTION);
@@ -108,16 +96,13 @@ class AnthropicAiProviderClientTests {
     @Test
     void handwritingPhotoIsSentAsABase64ImageBeforeTheText() throws Exception {
         byte[] photo = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
-        AtomicReference<String> sentBody = new AtomicReference<>();
-        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> {
-            sentBody.set(requestBody(exchange));
-            respondJson(exchange, TEXT_REPLY);
-        })) {
+        var response = new StubHttpServer.JsonReply(TEXT_REPLY);
+        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, response)) {
             AiProviderResult result = generate(properties(server),
                     prompt(false, List.of(), new AiProviderPrompt.AiImageInput(photo, "image/png")));
 
             assertThat(result.success()).isTrue();
-            JsonNode content = JSON.readTree(sentBody.get()).at("/messages/0/content");
+            JsonNode content = JSON.readTree(response.requestBody()).at("/messages/0/content");
             assertThat(content.at("/0/type").textValue()).isEqualTo("image");
             assertThat(content.at("/0/source/type").textValue()).isEqualTo("base64");
             assertThat(content.at("/0/source/media_type").textValue()).isEqualTo("image/png");
@@ -129,23 +114,18 @@ class AnthropicAiProviderClientTests {
 
     @Test
     void modelWithoutFallbacksAndBlankEffortSendNeither() throws Exception {
-        AtomicReference<String> sentBody = new AtomicReference<>();
-        AtomicReference<String> betaHeader = new AtomicReference<>();
-        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, exchange -> {
-            betaHeader.set(exchange.getRequestHeaders().getFirst("anthropic-beta"));
-            sentBody.set(requestBody(exchange));
-            respondJson(exchange, TEXT_REPLY);
-        })) {
+        var response = new StubHttpServer.JsonReply(TEXT_REPLY);
+        try (StubHttpServer server = StubHttpServer.start(MESSAGES_PATH, response)) {
             AiProperties properties = properties(server);
             properties.setModelName("claude-haiku-4-5");
             properties.setEffort(" ");
 
             assertThat(generate(properties, prompt(false)).success()).isTrue();
 
-            JsonNode body = JSON.readTree(sentBody.get());
+            JsonNode body = JSON.readTree(response.requestBody());
             assertThat(body.has("fallbacks")).isFalse();
             assertThat(body.has("output_config")).isFalse();
-            assertThat(betaHeader.get()).isNull();
+            assertThat(response.requestHeader("anthropic-beta")).isNull();
         }
     }
 
@@ -283,8 +263,6 @@ class AnthropicAiProviderClientTests {
     }
 
     private static List<String> roles(JsonNode body) {
-        List<String> roles = new ArrayList<>();
-        body.path("messages").forEach(message -> roles.add(message.path("role").textValue()));
-        return roles;
+        return body.required("messages").valueStream().map(message -> message.required("role").textValue()).toList();
     }
 }

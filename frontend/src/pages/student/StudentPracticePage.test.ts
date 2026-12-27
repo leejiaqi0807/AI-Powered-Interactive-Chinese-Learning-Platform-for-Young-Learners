@@ -718,6 +718,28 @@ describe('StudentPracticePage', () => {
     expect(wrapper.text()).toContain('This practice set is unavailable')
   })
 
+  it('keeps the last receipt visible while an empty catalogue fails and retries', async () => {
+    api.sets.mockResolvedValueOnce([summary(5, 'Greetings cards')]).mockResolvedValueOnce([])
+    api.set.mockResolvedValue(oneCardSet())
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    const done = wrapper.get('[data-testid="set-done"]').element
+    api.sets.mockRejectedValueOnce(new Error('offline'))
+    receiveDataChange()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-done"]').element).toBe(done)
+    expect(wrapper.text()).toContain('Result saved')
+    const retry = deferred<PracticeSetSummary[]>()
+    api.sets.mockReturnValueOnce(retry.promise)
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    expect(wrapper.get('[data-testid="set-done"]').element).toBe(done)
+    retry.resolve([summary(6, 'Food cards')])
+    await flushPromises()
+    expect(wrapper.get('[data-testid="set-6"]').text()).toContain('Food cards')
+    expect(wrapper.get('[data-testid="set-done"]').element).toBe(done)
+    expect(api.complete).toHaveBeenCalledOnce()
+  })
+
   it('keeps the receipt when the catalogue removes a set while its save is in flight', async () => {
     api.sets.mockResolvedValueOnce([summary(5, 'Greetings cards')]).mockResolvedValue([])
     api.set.mockResolvedValue(oneCardSet())

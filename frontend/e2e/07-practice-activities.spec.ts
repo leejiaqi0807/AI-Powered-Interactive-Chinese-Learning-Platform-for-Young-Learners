@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import type { RewardSummaryResponse } from '../src/types/api'
 import type { TodaySummary } from '../src/types/learn'
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, expectLeaveStep, requireFixture, test, vary } from './support'
+import { CONNECTION_RESET, expect, expectLeaveStep, requireFixture, resetNextRequest, test, vary } from './support'
 
 async function openSet(page: Page, slug: string, title: string) {
   await signInAmira(page, '/student/practice/' + slug)
@@ -190,7 +190,7 @@ test('Tracing keeps the first character and requires the second one before compl
     }
   }
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/students/practice/tracing/sets', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/students/practice/tracing/sets')
   await done.click()
   const result = page.getByTestId('set-done')
   await expect(result).toContainText('中文 complete')

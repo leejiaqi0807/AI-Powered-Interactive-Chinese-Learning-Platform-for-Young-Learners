@@ -30,6 +30,7 @@ public final class SensitiveDataRedactor {
     private static final String SENSITIVE_KEYS =
             "(?:raw[-_ ]?)?(?:(?:access|refresh|id|reset|csrf|session|invite|run|confirm(?:ation)?)[-_ ]?)?"
                     + "(?:token|jwt)(?:[-_ ]?hash)?"
+                    + "|(?:run[-_ ]?)?signature|ref_text"
                     + "|(?:session[-_ ]?id|jsessionid|sid)"
                     + "|password[-_ ]?hash"
                     + "|(?:invite|confirm(?:ation)?)[-_ ]?code|invite"

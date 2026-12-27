@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 import { publicSettings } from '@/test/helpers'
+import { publicTestPages } from '@/test/routes'
 
 import AuthPage from './AuthPage.vue'
 import ForgotPasswordPage from './ForgotPasswordPage.vue'
@@ -16,9 +17,14 @@ async function startSignIn() {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/auth', name: 'auth', component: AuthPage },
-      { path: '/forgot-password', name: 'forgot-password', component: ForgotPasswordPage },
-      { path: '/', component: { template: '<p>Home</p>' } },
+      {
+        path: '/',
+        children: publicTestPages(({ name }) => {
+          if (name === 'auth') return AuthPage
+          if (name === 'forgot-password') return ForgotPasswordPage
+          return { template: '<p>Other page</p>' }
+        }),
+      },
     ],
   })
   await router.push('/auth')
@@ -67,5 +73,20 @@ describe('Password recovery navigation', () => {
     await router.push('/forgot-password')
     await flushPromises()
     expect(address()).toBe('')
+  })
+
+  it('leaves no recovery address for the next visitor if the return page only showed registration', async () => {
+    const { router, wrapper } = await startSignIn()
+    await router.push('/forgot-password')
+    await flushPromises()
+    await wrapper.get('#forgot-email').setValue('lin@example.com')
+    await router.push('/auth?tab=register')
+    await flushPromises()
+    expect(wrapper.find('#register-email').exists()).toBe(true)
+
+    await router.push('/')
+    await router.push('/auth')
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('')
   })
 })

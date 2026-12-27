@@ -72,7 +72,7 @@ class EmailDeliveryDisabledTests extends ApiIntegrationTest {
 
         String admin = api.adminToken();
         for (String address : new String[] {email, uniqueEmail("absent")}) {
-            expectMailUnavailable(api.jsonPost("/api/v1/auth/forgot-password", null, Map.of("email", address)));
+            expectMailUnavailable(api.forgotPasswordRequest(address));
         }
         expectMailUnavailable(api.jsonPost("/api/v1/users/me/email-change", student,
                 Map.of("newEmail", uniqueEmail("different"), "currentPassword", USER_PASSWORD)));

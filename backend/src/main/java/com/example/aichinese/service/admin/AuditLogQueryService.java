@@ -19,6 +19,7 @@ import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.account.AccountDeletionService;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.util.CsvWriter;
 import com.example.aichinese.util.PaginationUtils;
@@ -39,6 +40,7 @@ public class AuditLogQueryService {
 
     private final AuditLogRepository auditLogRepository;
     private final AuditLogService auditLogService;
+    private final CurrentAccount currentAccount;
     private final LearnClock clock;
     private final EntityManager entityManager;
 
@@ -94,7 +96,8 @@ public class AuditLogQueryService {
     public String exportCsv(SecurityUserDetails admin, AuditQueryParams filter) {
         List<AuditEntryResponse> rows = entries(filter).setMaxResults(MAX_EXPORT_ROWS).getResultList();
         String csv = renderCsv(rows);
-        auditLogService.record(admin, "AUDIT_LOG_EXPORTED", "AUDIT_LOG", null,
+        // Recheck the session after rendering so we never hold the account lock while preparing a large CSV.
+        auditLogService.record(currentAccount.lockForRead(admin), "AUDIT_LOG_EXPORTED", "AUDIT_LOG", null,
                 "Admin exported " + rows.size() + " audit log rows as CSV.");
         return csv;
     }

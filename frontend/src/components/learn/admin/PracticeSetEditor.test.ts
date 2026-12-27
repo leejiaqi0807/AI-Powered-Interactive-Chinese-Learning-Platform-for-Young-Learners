@@ -315,6 +315,14 @@ describe('PracticeSetEditor', () => {
       'DRAG_DROP',
       [
         ['我 喝 茶', '', 'I drink tea', ''],
+        ['茶 \u200B', '', 'tea', ''],
+      ],
+      'Every sentence needs at least 2 tiles and a meaning.',
+    ],
+    [
+      'DRAG_DROP',
+      [
+        ['我 喝 茶', '', 'I drink tea', ''],
         ['水', '', 'water', ''],
       ],
       'Every sentence needs at least 2 tiles and a meaning.',

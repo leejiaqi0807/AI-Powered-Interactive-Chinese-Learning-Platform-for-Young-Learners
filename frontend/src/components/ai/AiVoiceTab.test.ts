@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, KeepAlive, ref } from 'vue'
 
 import type { aiHelperApi } from '@/api/ai'
+import { setAccessToken } from '@/api/http'
 import { receiveDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
 import { FakeMediaRecorder } from '@/test/fakeMediaRecorder'
@@ -561,6 +562,21 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(getUserMedia).toHaveBeenCalledOnce()
   })
 
+  it('keeps pending recording and file selection with the account that opened the form', async () => {
+    const permission = deferred<{ state: PermissionState }>()
+    const getUserMedia = stubMicrophonePrompt(permission.promise)
+    const wrapper = await mountVoice()
+    await wrapper.get('input.cjk-text').setValue('谢谢')
+    await chooseFile(wrapper.get('input[type="file"]'), fileWithSize('say.webm', 'audio/webm', 64))
+    await wrapper.get('[data-testid="ai-record"]').trigger('click')
+    setAccessToken('another-account')
+    permission.resolve({ state: 'granted' })
+    await flushPromises()
+    expect(getUserMedia).not.toHaveBeenCalled()
+    await wrapper.get('form').trigger('submit')
+    expect(api.checkPractice).not.toHaveBeenCalled()
+  })
+
   it('takes another audio file after one that is too large, ready to be checked (S9.10 → S9.25)', async () => {
     const wrapper = await mountVoice({ ...STATUS, audioUploadMaxBytes: 10 * MB })
     await wrapper.get('input.cjk-text').setValue('谢谢')
@@ -1020,26 +1036,41 @@ describe('AiVoiceTab (pronunciation and handwriting)', () => {
     expect(shown()).toEqual([RECORDING_CHECK.targetText])
   })
 
-  it('goes back one page without double-fetching when deleting the only check on the last page (page 3)', async () => {
-    api.deletePracticeCheck.mockResolvedValue(null)
-    let deleted = false
-    api.practiceChecks.mockImplementation(async (page: number) =>
-      pageOf(deleted && page === 2 ? [] : [HANDWRITING_CHECK], page, deleted ? 10 : 11, 5),
-    )
-    const wrapper = await mountVoice()
+  it.each([false, true])(
+    'goes back one page after deleting the last check on page 3 (Previous pending=%s)',
+    async (pending) => {
+      api.deletePracticeCheck.mockResolvedValue(null)
+      let deleted = false
+      api.practiceChecks.mockImplementation(async (page: number) => {
+        const rows = page === 2 ? [HANDWRITING_CHECK] : [RECORDING_CHECK]
+        return pageOf(deleted && page === 2 ? [] : rows, page, deleted ? 10 : 11, 5)
+      })
+      const wrapper = await mountVoice()
 
-    await wrapper.get('.pagination-pages button:last-child').trigger('click')
-    await flushPromises()
-    await wrapper.get('.pagination-pages button:last-child').trigger('click')
-    await flushPromises()
-    expect(api.practiceChecks).toHaveBeenLastCalledWith(2, 5)
-    api.practiceChecks.mockClear()
+      await wrapper.get('.pagination-pages button:last-child').trigger('click')
+      await flushPromises()
+      await wrapper.get('.pagination-pages button:last-child').trigger('click')
+      await flushPromises()
+      expect(api.practiceChecks).toHaveBeenLastCalledWith(2, 5)
+      const earlier = deferred<PageResponse<PracticeCheck>>()
+      if (pending) {
+        api.practiceChecks.mockReturnValueOnce(earlier.promise)
+        await wrapper.get('.pagination-pages button:first-child').trigger('click')
+        expect(api.practiceChecks).toHaveBeenLastCalledWith(1, 5)
+      }
+      api.practiceChecks.mockClear()
 
-    deleted = true
-    await deleteFirstCheck(wrapper)
+      deleted = true
+      await deleteFirstCheck(wrapper)
 
-    expect(api.practiceChecks.mock.calls).toEqual([[1, 5]])
-  })
+      expect(api.practiceChecks.mock.calls).toEqual([[1, 5]])
+      if (pending) {
+        earlier.resolve(pageOf([HANDWRITING_CHECK], 1, 11, 5))
+        await flushPromises()
+      }
+      expect(wrapper.get('.ai-check-item').text()).toContain('Recording')
+    },
+  )
 
   it('explains a saved recording score and names a measurement the assessment did not return', async () => {
     api.practiceChecks.mockResolvedValue(pageOf([RECORDING_CHECK]))

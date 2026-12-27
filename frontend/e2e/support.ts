@@ -9,14 +9,22 @@ import {
   type Locator,
   type Page,
   type Response,
+  type Route,
 } from '@playwright/test'
 
 import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { ApiResponse, AuthResponse } from '../src/types/api'
 import type { AdminLearningPath } from '../src/types/learn'
-import { E2E_BACKEND_PORT, E2E_FRONTEND_PORT, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
+import { E2E_BACKEND_PORT, E2E_FRONTEND_URL, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
 
 export { expect }
+
+/** A save button is disabled both during the request and when there are no changes left to save. */
+export async function saveAndWait(button: Locator) {
+  await button.click()
+  await expect(button).not.toHaveAttribute('aria-busy', 'true')
+  await expect(button).toBeDisabled()
+}
 
 /** What Chromium logs for a request that the server answered with this error status. */
 export function failedWith(status: number): RegExp {
@@ -26,25 +34,45 @@ export function failedWith(status: number): RegExp {
 export const CONNECTION_RESET = /^Failed to load resource: net::ERR_(CONNECTION_RESET|FAILED)/
 export const CONFLICT = failedWith(409)
 
-// Each test can allow its own network errors. Only unauthenticated 401 checks are expected suite-wide.
-export const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
+function watchBrowserErrors(context: BrowserContext, expected: RegExp[]) {
+  const failures: string[] = []
+  context.on('weberror', (event) => {
+    const error = event.error()
+    failures.push('pageerror: ' + (error.stack ?? error.message))
+  })
+  context.on('console', (message) => {
+    if (message.type() !== 'error') return
+    const text = message.text()
+    if (!expected.some((pattern) => pattern.test(text))) failures.push('console.error: ' + text)
+  })
+  return () => expect(failures, 'Unexpected browser runtime or console errors').toEqual([])
+}
+
+// Each device can allow its own network errors. Only unauthenticated 401 checks are expected suite-wide.
+export const test = base.extend<{
+  expectedConsoleErrors: RegExp[]
+  otherDevice: { page: Page; expectedConsoleErrors: RegExp[] }
+}>({
   expectedConsoleErrors: async ({ browserName }, use) => {
     await use(browserName === 'chromium' ? [failedWith(401)] : [])
   },
   context: async ({ context, expectedConsoleErrors }, use) => {
     await observeAudit(context)
-    const failures: string[] = []
-    context.on('weberror', (event) => {
-      const error = event.error()
-      failures.push('pageerror: ' + (error.stack ?? error.message))
-    })
-    context.on('console', (message) => {
-      if (message.type() !== 'error') return
-      const text = message.text()
-      if (!expectedConsoleErrors.some((pattern) => pattern.test(text))) failures.push('console.error: ' + text)
-    })
+    const check = watchBrowserErrors(context, expectedConsoleErrors)
     await use(context)
-    expect(failures, 'Unexpected browser runtime or console errors').toEqual([])
+    check()
+  },
+  otherDevice: async ({ browser, expectedConsoleErrors }, use) => {
+    const page = await browser.newPage({ baseURL: E2E_FRONTEND_URL })
+    const expected = [...expectedConsoleErrors]
+    const check = watchBrowserErrors(page.context(), expected)
+    try {
+      await observeAudit(page.context())
+      await use({ page, expectedConsoleErrors: expected })
+    } finally {
+      await page.close()
+    }
+    check()
   },
 })
 
@@ -66,7 +94,7 @@ export async function observeAudit(context: BrowserContext) {
     })
     await context.addInitScript({
       content: `
-        if (location.origin === 'http://127.0.0.1:${E2E_FRONTEND_PORT}') {
+        if (location.origin === '${E2E_FRONTEND_URL}') {
           const seen = new Set()
           window.__auditBranch = (at, outcome) => {
             const key = at + ' ' + Number(outcome)
@@ -128,10 +156,9 @@ export async function observeAudit(context: BrowserContext) {
   }
   // Only browser requests, separate from API setup and teardown. Never log form data, headers or query strings.
   if (process.env.E2E_AUDIT === '1') {
-    const origin = 'http://127.0.0.1:' + E2E_FRONTEND_PORT
     function logRequest(method: string, url: string, status: number | 'failed', source: string) {
-      const { origin: host, pathname } = new URL(url)
-      if (host === origin && pathname.startsWith('/api/v1/')) {
+      const { origin, pathname } = new URL(url)
+      if (origin === E2E_FRONTEND_URL && pathname.startsWith('/api/v1/')) {
         process.stdout.write(`API_AUDIT ${method} ${pathname} ${status} ${source}\n`)
       }
     }
@@ -144,7 +171,7 @@ export async function observeAudit(context: BrowserContext) {
     context.on('requestfailed', (request) => logRequest(request.method(), request.url(), 'failed', 'network'))
     function observePage(page: Page) {
       page.on('framenavigated', (frame) => {
-        if (frame !== page.mainFrame() || !frame.url().startsWith('http://127.0.0.1:')) return
+        if (frame !== page.mainFrame() || !frame.url().startsWith(E2E_FRONTEND_URL + '/')) return
         process.stdout.write('UI_AUDIT ' + new URL(frame.url()).pathname + '\n')
       })
     }
@@ -171,17 +198,30 @@ export async function resultOf<T>(pending: APIResponse | Response | Promise<APIR
   return (await apiResponse<T>(await pending)).data
 }
 
+/**
+ * Reset just the next matching connection. Removing the last route on abort can stall Chromium's immediate
+ * readback. Keep the handler for the life of this test page and let later requests follow their usual routes.
+ */
+export function resetNextRequest(
+  page: Page,
+  pattern: string | RegExp | ((url: URL) => boolean),
+  beforeReset?: (route: Route) => void | Promise<void>,
+) {
+  let intercepted = false
+  return page.route(pattern, async (route) => {
+    if (intercepted) return route.fallback()
+    intercepted = true
+    if (beforeReset) await beforeReset(route)
+    await route.abort('connectionreset')
+  })
+}
+
 /** Let the first write commit, then lose only its response. The retry reaches the server normally. */
-export async function loseNextReply<T>(page: Page, pattern: string | RegExp, saved?: (data: T) => void) {
-  await page.route(
-    pattern,
-    async (route) => {
-      const data = await resultOf<T>(route.fetch())
-      saved?.(data)
-      await route.abort('connectionreset')
-    },
-    { times: 1 },
-  )
+export function loseNextReply<T>(page: Page, pattern: string | RegExp, saved?: (data: T) => void) {
+  return resetNextRequest(page, pattern, async (route) => {
+    const data = await resultOf<T>(route.fetch())
+    saved?.(data)
+  })
 }
 
 /**
@@ -400,6 +440,10 @@ export async function bestEffortApi(
     // Best-effort teardown: log visibly without masking the primary test failure.
     console.warn('bestEffortApi teardown failed:', error)
   }
+}
+
+export async function playbackVideo() {
+  return { name: 'Playback.webm', mimeType: 'video/webm', buffer: await readFile('e2e/fixtures/Playback.webm') }
 }
 
 export async function downloadCsvRows(page: Page) {

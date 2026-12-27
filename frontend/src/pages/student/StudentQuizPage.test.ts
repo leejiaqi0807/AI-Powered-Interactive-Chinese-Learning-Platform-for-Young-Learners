@@ -1465,6 +1465,59 @@ describe('StudentQuizPage', () => {
     expect(choice.attributes('aria-checked')).toBe('true')
   })
 
+  it.each([
+    ['another answer', { questionId: 2, optionId: 201, answerText: null }],
+    ['a replaced question', { questionId: 3, optionId: null, answerText: null }],
+  ] as const)('retains the old discard version when a repeated choice reveals %s', async (_, other) => {
+    const answer = { questionId: 1, optionId: 101, answerText: null }
+    api.saveAnswer.mockResolvedValueOnce({ ...answer, updatedAt: 'v3', replayState: [answer, other] })
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('This quiz or your saved answers changed. Reload to review them.')
+    expect(wrapper.find('[data-testid="quiz-reload"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    expect(api.discardAttempt).toHaveBeenCalledWith(40, 'v1')
+  })
+
+  it('accepts a repeated save when the questions and every other answer still match', async () => {
+    const answer = { questionId: 1, optionId: 101, answerText: null }
+    const blank = { questionId: 2, optionId: null, answerText: null }
+    api.saveAnswer.mockResolvedValueOnce({ ...answer, updatedAt: 'v2', replayState: [answer, blank] })
+    const { wrapper } = await mountQuiz()
+    await wrapper.get('[data-testid="quiz-option-101"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="quiz-next"]').trigger('click')
+    await wrapper.get('[data-testid="quiz-option-201"]').trigger('click')
+    expect(api.saveAnswer).toHaveBeenLastCalledWith(40, { questionId: 2, optionId: 201 }, 'v2')
+  })
+
+  it('keeps a clear unconfirmed when another tab also cleared a different question', async () => {
+    api.startQuiz.mockResolvedValue({
+      ...session,
+      questions: [...typedSession().questions, listeningQuestion],
+      answers: [
+        { questionId: 1, optionId: null, answerText: 'hello' },
+        { questionId: 2, optionId: 201, answerText: null },
+      ],
+    })
+    api.clearAnswer.mockResolvedValueOnce({
+      updatedAt: 'v3',
+      replayState: [
+        { questionId: 1, optionId: null, answerText: null },
+        { questionId: 2, optionId: null, answerText: null },
+      ],
+    })
+    const { wrapper } = await mountQuiz()
+    const box = wrapper.get('#answer-1')
+    await box.setValue('')
+    await box.trigger('blur')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="quiz-reload"]').exists()).toBe(true)
+    expect(canUnload()).toBe(false)
+  })
+
   it('keeps an edit unsaved when a reply acknowledges other text', async () => {
     api.startQuiz.mockResolvedValue(typedSession())
     api.saveAnswer.mockResolvedValueOnce({ questionId: 1, optionId: null, answerText: 'old', updatedAt: 'v2' })

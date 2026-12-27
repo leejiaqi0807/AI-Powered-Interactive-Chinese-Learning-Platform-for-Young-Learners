@@ -4,7 +4,16 @@ import type { AnswerInsights, SkillProgress } from '../src/types/learn'
 import type { LearningPlan } from '../src/types/plan'
 import { E2E_ACCOUNTS } from './accounts'
 import { signInAmira, skipUntil } from './studentSupport'
-import { CONNECTION_RESET, expect, requiredAttribute, requireFixture, signIn, test, vary } from './support'
+import {
+  CONNECTION_RESET,
+  expect,
+  resetNextRequest,
+  requiredAttribute,
+  requireFixture,
+  signIn,
+  test,
+  vary,
+} from './support'
 
 const empty: PageResponse<never> = { items: [], page: 0, totalItems: 0, totalPages: 0 }
 
@@ -18,14 +27,14 @@ test('an empty class catalogue distinguishes failed membership from having joine
   const membership = '**/api/v1/students/classes/catalogue/membership'
   expectedConsoleErrors.push(CONNECTION_RESET)
   await vary(page, 'students/classes/catalogue?*', empty)
-  await page.route(membership, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, membership)
   await page.goto(path)
   const panel = page.locator('.state-panel')
   await panel.getByRole('button', { name: 'Try again' }).click()
   await expect(panel.getByRole('button')).toHaveCount(0)
   await panel.locator('a[href="/student/classes"]').click()
   await expect(page).toHaveURL(mine)
-  await page.route(membership, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, membership)
   await page.goto(path)
   await expect(panel.getByRole('button', { name: 'Try again' })).toBeVisible()
   await panel.locator('a[href="/student/classes"]').click()

@@ -41,6 +41,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
+import com.example.aichinese.dto.support.LearnerSupport;
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.entity.SupportRequest;
 import com.example.aichinese.entity.enums.NotificationStatus;
@@ -79,9 +80,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
     void anIncompleteStoredScreenshotIsNotDownloadedAsAValidAttachment() throws Exception {
         String token = api.registerStudent(uniqueEmail("short-screenshot"));
         byte[] screenshot = TestUploadFixtures.minimalPng();
-        JsonNode created = api.data(mockMvc.perform(newRequest(token, "Screenshot download")
-                        .file(new MockMultipartFile("screenshot", "screen.png", "image/png", screenshot)))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode created = api.okData(newRequest(token, "Screenshot download")
+                .file(new MockMultipartFile("screenshot", "screen.png", "image/png", screenshot)));
         Long requestId = supportRequestId(created.path("number").asInt());
         String admin = api.adminToken();
         JsonNode detail = api.read(ADMIN + "/" + requestId, admin);
@@ -213,10 +213,10 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String staff = ADMIN + "/" + requestId + "/replies";
         String admin = api.adminToken();
         String mine = OWN + "/" + number + "/replies?operationId=" + UUID.randomUUID() + "&lastMessageId=";
-        long first = api.data(mockMvc.perform(api.jsonPost(staff, admin, Map.of("body", "First")))
-                .andExpect(status().isOk()).andReturn()).path("messages").get(1).required("id").asLong();
-        long latest = api.data(mockMvc.perform(api.jsonPost(staff, admin, Map.of("body", "Update")))
-                .andExpect(status().isOk()).andReturn()).path("messages").get(2).required("id").asLong();
+        long first = api.okData(api.jsonPost(staff, admin, Map.of("body", "First")))
+                .path("messages").get(1).required("id").asLong();
+        long latest = api.okData(api.jsonPost(staff, admin, Map.of("body", "Update")))
+                .path("messages").get(2).required("id").asLong();
         // A clock correction between appends must not make the latest answer impossible to acknowledge.
         jdbc.update("update support_messages set created_at = created_at - interval 1 hour where id = ?", latest);
         for (var read : List.of(api.authGet(OWN + "/" + number, token), api.authGet(ADMIN + "/" + requestId, admin))) {
@@ -342,8 +342,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
 
     /** The request among this test's two in the Open tab, with its place there. */
     private JsonNode queuePlace(String admin, int number) throws Exception {
-        JsonNode rows = api.data(mockMvc.perform(api.authGet(ADMIN, admin).param("status", "OPEN").param("q", "Queue place"))
-                .andExpect(status().isOk()).andReturn()).at("/requests/items");
+        JsonNode rows = api.okData(api.authGet(ADMIN, admin).param("status", "OPEN").param("q", "Queue place"))
+                .at("/requests/items");
         for (int index = 0; index < rows.size(); index++) {
             if (rows.get(index).required("number").asInt() == number) {
                 return ((ObjectNode) rows.get(index)).put("index", index);
@@ -432,6 +432,41 @@ class SupportIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void reopeningAnAnsweredRequestKeepsItsPlaceByClosingDeadline() throws Exception {
+        String token = api.registerStudent(uniqueEmail("answered-order"));
+        String subject = "Answered order " + uniqueSuffix();
+        // The request with the earlier deadline has the higher ID.
+        long second = supportRequestId(createRequest(token, subject));
+        long first = supportRequestId(createRequest(token, subject));
+        var admin = principalFor(ADMIN_EMAIL);
+        supportService.reply(admin, first, "Earlier answer", null, null, null);
+        supportService.reply(admin, second, "Later answer", null, null, null);
+        // Consecutive replies can share a clock tick. Start with distinct deadlines and equal versions.
+        var later = supportService.get(second).request();
+        jdbc.update("""
+                update support_requests
+                   set created_at = created_at - interval 1 hour,
+                       last_support_reply_at = last_support_reply_at - interval 1 hour,
+                       closes_at = closes_at - interval 1 hour, updated_at = ?
+                 where id = ?
+                """, later.updatedAt(), first);
+        var deadline = supportService.get(first).request().closesAt();
+
+        supportService.solve(admin, first, null, null);
+        var reopened = supportService.reopen(admin, first, null).request();
+        assertThat(reopened.closesAt()).isEqualTo(deadline);
+        assertThat(reopened.closesAt()).isBefore(later.closesAt());
+        assertThat(reopened.updatedAt()).isAfter(later.updatedAt());
+
+        var queue = supportService.queue(SupportRequestStatus.ANSWERED, subject, 0, 20);
+        assertThat(queue.requests().items()).extracting(row -> row.id()).containsExactly(first, second);
+
+        jdbc.update("update support_requests set closes_at = ? where id = ?", later.closesAt(), first);
+        var tied = supportService.queue(SupportRequestStatus.ANSWERED, subject, 0, 20);
+        assertThat(tied.requests().items()).extracting(row -> row.id()).containsExactly(second, first);
+    }
+
+    @Test
     void supportRepliesByEmailToTheLearner() throws Exception {
         String email = uniqueEmail("support-flow");
         String token = api.registerStudent(email);
@@ -492,10 +527,10 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String admin = api.adminToken();
         String original = api.read(path, admin)
                 .required("request").required("updatedAt").asText();
-        String solved = api.data(mockMvc.perform(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", original))
-                .andExpect(status().isOk()).andReturn()).required("request").required("updatedAt").asText();
-        String reopened = api.data(mockMvc.perform(api.authPost(path + "/reopen", admin).param("expectedUpdatedAt", solved))
-                .andExpect(status().isOk()).andReturn()).required("request").required("updatedAt").asText();
+        String solved = api.okData(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", original))
+                .required("request").required("updatedAt").asText();
+        String reopened = api.okData(api.authPost(path + "/reopen", admin).param("expectedUpdatedAt", solved))
+                .required("request").required("updatedAt").asText();
         mockMvc.perform(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", original))
                 .andExpect(status().isConflict());
         mockMvc.perform(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", reopened))
@@ -695,9 +730,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(email);
         String other = api.registerStudent(uniqueEmail("other-requests"));
         int number = createRequest(token, "My request");
-        int anonymous = api.data(mockMvc.perform(visitorRequest(
-                        Map.of("email", email, "topic", "ACCOUNT", "message", "Another request")))
-                .andExpect(status().isOk()).andReturn()).path("number").asInt();
+        int anonymous = api.okData(visitorRequest(
+                Map.of("email", email, "topic", "ACCOUNT", "message", "Another request"))).path("number").asInt();
         mockMvc.perform(api.authGet(OWN, token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalItems").value(1))
                 .andExpect(jsonPath("$.data.items[0].number").value(number));
@@ -750,7 +784,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("visitor-retry");
         UUID key = UUID.randomUUID();
         var visitor = Map.of("email", email, "topic", "OTHER", "message", "Can you help?", "operationId", key);
-        int number = api.data(mockMvc.perform(visitorRequest(visitor)).andExpect(status().isOk()).andReturn())
+        int number = api.okData(visitorRequest(visitor))
                 .path("number").asInt();
         mockMvc.perform(visitorRequest(visitor))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.number").value(number));
@@ -762,7 +796,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String uploadKey = UUID.randomUUID().toString();
         var screenshot = new MockMultipartFile("screenshot", "example.png", "image/png", TestUploadFixtures.minimalPng());
         var upload = newRequest(token, "Test upload").file(screenshot).param("operationId", uploadKey);
-        int uploadNumber = api.data(mockMvc.perform(upload).andExpect(status().isOk()).andReturn()).path("number").asInt();
+        int uploadNumber = api.okData(upload).path("number").asInt();
         mockMvc.perform(newRequest(token, "Test upload").file(screenshot).param("operationId", uploadKey))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.number").value(uploadNumber));
         byte[] different = Arrays.copyOf(TestUploadFixtures.minimalPng(), 32);
@@ -888,6 +922,34 @@ class SupportIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void aReplyThatBecomesVisibleBeforeAnExistingFollowUpChangesTheThreadVersion() throws Exception {
+        String email = uniqueEmail("reply-late");
+        String token = api.registerStudent(email);
+        int number = createRequest(token, "Delayed reply");
+        var learner = principalFor(email);
+        var admin = principalFor(ADMIN_EMAIL);
+        List<LearnerSupport.Conversation> duringDelivery = new ArrayList<>();
+        doAnswer(invocation -> {
+            SimpleMailMessage mail = invocation.getArgument(0);
+            if (mail.getSubject().startsWith("Re: #")) {
+                // SMTP is still pending, so the learner sees only their original question and follow-up.
+                duringDelivery.add(supportService.followUp(learner, number, "More details", null,
+                        UUID.randomUUID(), null, null));
+            }
+            return null;
+        }).when(mailSender).send(any(SimpleMailMessage.class));
+
+        supportService.reply(admin, supportRequestId(number), "An answer", null, null, null);
+        var before = duringDelivery.getFirst();
+        var after = supportService.conversation(learner, number);
+        assertThat(before.messages()).hasSize(2);
+        assertThat(after.messages()).hasSize(3);
+        assertThat(after.messages().getLast()).isEqualTo(before.messages().getLast());
+        assertThat(after.request().status()).isEqualTo(SupportRequestStatus.OPEN);
+        assertThat(after.request().updatedAt()).isAfter(before.request().updatedAt());
+    }
+
+    @Test
     void duplicateReplyDuringSmtpSeesTheCommittedAttemptAndLaterAcceptancePreservesAManualClose() throws Exception {
         String email = uniqueEmail("reply-pending");
         String token = api.registerStudent(email);
@@ -950,7 +1012,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
     }
 
     private int createRequest(String token, String subject) throws Exception {
-        return api.data(mockMvc.perform(newRequest(token, subject)).andExpect(status().isOk()).andReturn())
+        return api.okData(newRequest(token, subject))
                 .path("number").asInt();
     }
 }

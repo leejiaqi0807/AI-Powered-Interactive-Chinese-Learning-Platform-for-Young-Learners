@@ -4,6 +4,7 @@ import static com.example.aichinese.support.ConcurrentTransactions.withEarlierRe
 import static com.example.aichinese.support.ConcurrentTransactions.withPausedOperation;
 import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
+import static com.example.aichinese.support.LearningApiTestClient.NEW_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,8 +64,6 @@ import com.example.aichinese.util.AfterCommit;
  */
 @WithEmailDelivery
 class UserConcurrentUpdateTests extends ApiIntegrationTest {
-
-    private static final String NEW_PASSWORD = "UpdatedPassword456!";
 
     @Autowired
     private AuthService authService;

@@ -1,5 +1,6 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.HttpErrorAssertions.assertHttpError;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
@@ -7,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -34,7 +36,10 @@ import com.example.aichinese.entity.User;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.PlatformSettingsService;
+import com.example.aichinese.service.account.AuthService;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.admin.AuditLogQueryService;
+import com.example.aichinese.service.ai.AiLogService;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -200,14 +205,14 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
      * whenever the server's zone is not the platform's.
      */
     @Test
-    void dateFiltersArePlatformDays() throws Exception {
+    void dateFiltersArePlatformDays(@Autowired CurrentAccount currentAccount) throws Exception {
         String action = "TEST_PLATFORM_DAY_" + uniqueSuffix().toUpperCase(Locale.ROOT);
         LocalDate day = learnClock.today().minusDays(400);
         ZoneOffset serverOffset = ZoneId.systemDefault().getRules().getOffset(Instant.now());
         String offsetZone = serverOffset.getTotalSeconds() >= 8 * 3600 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
         LearnClock crossZoneClock = new LearnClock(new PlatformProperties(offsetZone));
         AuditLogQueryService crossZoneQuery = new AuditLogQueryService(
-                auditLogRepository, auditLogService, crossZoneClock, entityManager);
+                auditLogRepository, auditLogService, currentAccount, crossZoneClock, entityManager);
         List<Long> savedIds = new ArrayList<>();
         try {
             seedDayBoundaryEntries(action, learnClock, day, savedIds);
@@ -251,15 +256,13 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
     void practiceSetAuditEntriesPopulateTargetLabelAndSupportTitleKeywordSearch() throws Exception {
         String adminToken = api.adminToken();
         String setTitle = "Night Market Words " + uniqueSuffix();
-        long setId = api.id(mockMvc.perform(api.jsonPost("/api/v1/admin/practice-sets/FLASHCARDS", adminToken, Map.of(
-                        "title", setTitle,
-                        "stage", "GUIDED",
-                        "hskLevel", 1,
-                        "items", List.of(
-                                Map.of("hanzi", "夜市", "pinyin", "yèshì", "meaning", "night market"),
-                                Map.of("hanzi", "小吃", "pinyin", "xiǎochī", "meaning", "street snacks")))))
-                .andExpect(status().isOk())
-                .andReturn());
+        long setId = api.create("/api/v1/admin/practice-sets/FLASHCARDS", adminToken, Map.of(
+                "title", setTitle,
+                "stage", "GUIDED",
+                "hskLevel", 1,
+                "items", List.of(
+                        Map.of("hanzi", "夜市", "pinyin", "yèshì", "meaning", "night market"),
+                        Map.of("hanzi", "小吃", "pinyin", "xiǎochī", "meaning", "street snacks"))));
 
         try {
             MvcResult searchResult = mockMvc.perform(api.authGet(AUDIT + "?actionType=PRACTICE_SET_CREATE&keyword=" + setTitle, adminToken))
@@ -402,9 +405,8 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isOk());
         }
 
-        JsonNode found = api.data(mockMvc.perform(api.authGet(AUDIT, adminToken).param("keyword", email.toUpperCase(Locale.ROOT)))
-                .andExpect(status().isOk())
-                .andReturn()).path("items");
+        JsonNode found = api.okData(api.authGet(AUDIT, adminToken).param("keyword", email.toUpperCase(Locale.ROOT)))
+                .path("items");
         assertThat(found.findValuesAsText("actionType")).containsExactlyInAnyOrder("ACCOUNT_CREATED", "ADMIN_USER_DEACTIVATE");
         assertThat(found.findValuesAsText("targetEmail")).containsOnly(email);
 
@@ -414,6 +416,21 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(csv).contains("," + name + "," + email + ",Asked to pause.,",
                 "," + name + "," + namesake + ",Asked to pause.,");
+    }
+
+    @Test
+    void aSessionEndedAfterAuthenticationCannotExportEitherLog(
+            @Autowired AuthService auth, @Autowired AuditLogQueryService audit, @Autowired AiLogService usage) {
+        var admin = principalFor(ADMIN_EMAIL);
+        auth.logout(admin);
+        long before = auditLogRepository.count();
+
+        var filter = new AuditQueryParams(null, List.of(), List.of(), false, null, null, null, null, null);
+        var usageFilter = AiLogService.UsageFilter.parse(null, null, null);
+        assertAll(
+                () -> assertHttpError(() -> audit.exportCsv(admin, filter), 401),
+                () -> assertHttpError(() -> usage.exportUsageLogsCsv(admin, usageFilter), 401),
+                () -> assertThat(auditLogRepository.count()).isEqualTo(before));
     }
 
     @Test

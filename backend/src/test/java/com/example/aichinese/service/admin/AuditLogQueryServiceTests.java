@@ -15,6 +15,7 @@ import com.example.aichinese.config.PlatformProperties;
 import com.example.aichinese.dto.audit.AuditEntryResponse;
 import com.example.aichinese.repository.AuditLogRepository;
 import com.example.aichinese.service.AuditLogService;
+import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.service.learn.LearnClock;
 
 import jakarta.persistence.EntityManager;
@@ -36,7 +37,8 @@ class AuditLogQueryServiceTests {
         LearnClock clock = new LearnClock(new PlatformProperties(platformZone));
 
         AuditLogQueryService service = new AuditLogQueryService(
-                mock(AuditLogRepository.class), mock(AuditLogService.class), clock, mock(EntityManager.class));
+                mock(AuditLogRepository.class), mock(AuditLogService.class), mock(CurrentAccount.class),
+                clock, mock(EntityManager.class));
         var row = new AuditEntryResponse(
                 1L, "LOGIN", 1L, "Admin", "admin@example.com", "Admin", "admin@example.com", 1L, null, "Signed in.",
                 serverLocal);

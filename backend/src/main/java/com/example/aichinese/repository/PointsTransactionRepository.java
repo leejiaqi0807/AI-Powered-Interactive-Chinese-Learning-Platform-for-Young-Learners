@@ -12,7 +12,9 @@ import com.example.aichinese.entity.PointsTransaction;
 
 public interface PointsTransactionRepository extends JpaRepository<PointsTransaction, Long> {
 
-    long countByStudentIdAndSourceType(Long studentId, String sourceType);
+    /** A single day's review source is bounded by the daily limit. */
+    @Query("select p.sourceId from PointsTransaction p where p.student.id = :studentId and p.sourceType = :source")
+    List<Long> findReviewedLessonIds(Long studentId, String source);
 
     boolean existsByStudentIdAndSourceTypeAndSourceId(Long studentId, String sourceType, Long sourceId);
 

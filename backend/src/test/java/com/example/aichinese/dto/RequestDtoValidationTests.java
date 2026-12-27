@@ -165,6 +165,20 @@ class RequestDtoValidationTests {
     }
 
     @Test
+    void variationSelectorsOnlyMakeSenseInANonemptyName() {
+        String glyph = "葛\uDB40\uDD00";
+        assertThat(new UpdateProfileRequest(glyph, null).displayName()).isEqualTo(glyph);
+        for (String name : List.of(" \uFE0F ", "\u200B\uDB40\uDD00", "\u034F\u3164")) {
+            assertThat(messages(new RegisterStudentRequest(name, "a@b.com", "Strong1!", "Strong1!", "en", true), "fullName"))
+                    .containsExactly("Full name is required");
+            assertThat(messages(new AcceptAdminInviteRequest("tok", name, "Strong1!", "Strong1!", "en"), "fullName"))
+                    .containsExactly("Full name is required");
+            assertThat(messages(new UpdateProfileRequest(name, null), "displayName"))
+                    .containsExactly("Display name is required.");
+        }
+    }
+
+    @Test
     void namesSayWhyTheyAreRefused() {
         assertThat(messages(new RegisterStudentRequest("   ", "a@b.com", "Strong1!", "Strong1!", "en", true), "fullName"))
                 .containsExactly("Full name is required");
@@ -402,6 +416,8 @@ class RequestDtoValidationTests {
         assertThat(new QuestionAnswerRequest(1L, " 你好\u202E ", null, false).answer()).isEqualTo("你好");
 
         assertThat(new QuizSubmissionAnswerRequest(1L, null, "\u200B\u202E\u0007").answerText()).isNull();
+        assertThat(new QuizSubmissionAnswerRequest(1L, null, "\u3164\uFE0F").answerText()).isNull();
+        assertThat(new QuizSubmissionAnswerRequest(1L, null, "葛\uDB40\uDD00").answerText()).isEqualTo("葛\uDB40\uDD00");
         assertThat(new QuizSubmissionAnswerRequest(1L, null, " 你好\u200B ").answerText()).isEqualTo("你好");
     }
 

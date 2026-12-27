@@ -23,7 +23,7 @@ public record SecurityProperties(
         secret = requireText(secret, "JWT secret must not be blank.");
         validateLifetime("JWT", expiration);
         validateLifetime("Refresh token", refreshTokenExpiration);
-        refreshTokenCookieName = requireCookieName(refreshTokenCookieName);
+        refreshTokenCookieName = requireCookieName(refreshTokenCookieName, refreshTokenCookieSecure);
         refreshTokenSameSite = normalizeSameSite(refreshTokenSameSite);
         if ("None".equals(refreshTokenSameSite) && !refreshTokenCookieSecure) {
             throw new IllegalArgumentException("Refresh token cookies with SameSite=None must also set Secure=true.");
@@ -47,10 +47,18 @@ public record SecurityProperties(
         }
     }
 
-    private static String requireCookieName(String value) {
+    private static String requireCookieName(String value, boolean secure) {
         String normalized = requireText(value, "Refresh token cookie name must not be blank.");
         if (!COOKIE_NAME.matcher(normalized).matches()) {
             throw new IllegalArgumentException("Refresh token cookie name contains an invalid character.");
+        }
+        // Browsers silently discard these cookies. Keep the token scoped to the refresh endpoint.
+        String lower = normalized.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("__host-")) {
+            throw new IllegalArgumentException("A __Host- cookie requires Path=/ and cannot be scoped to refresh.");
+        }
+        if (!secure && (lower.startsWith("__secure-") || lower.startsWith("__http-"))) {
+            throw new IllegalArgumentException("A __Secure- or __Http- refresh cookie requires Secure=true.");
         }
         return normalized;
     }

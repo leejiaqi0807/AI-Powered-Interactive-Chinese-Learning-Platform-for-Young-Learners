@@ -109,11 +109,6 @@ public class AuditLogService {
     }
 
     @Transactional
-    public void record(SecurityUserDetails actor, String actionType, String targetType, Long targetId, String description) {
-        record(actor, actionType, AuditTarget.of(targetType, targetId), description);
-    }
-
-    @Transactional
     public AuditLog record(SecurityUserDetails actor, String actionType, AuditTarget target, String description) {
         return auditLogRepository.save(newAuditLog(
                 userRepository.getReferenceById(actor.getUserId()),

@@ -1,4 +1,4 @@
-import type { AxiosAdapter, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios'
+import { AxiosError, type AxiosAdapter, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,9 +11,11 @@ import {
   refreshAccessToken,
   setAccessToken,
 } from './http'
+import { accountOpsApi } from './ops'
 import { axiosHttpError, axiosResponse, restoreAxiosAdapterAfterEach } from '@/test/axiosCapture'
 import { useAuthStore } from '@/stores/auth'
 import { accountOf, deferred } from '@/test/helpers'
+import { isNetworkError, retryAfterSeconds } from '@/utils/apiError'
 import { storageKeys } from '@/utils/storage'
 
 const APP_SESSION_TOKEN = 'app-session-token'
@@ -87,6 +89,66 @@ function otherTabStartsRefresh(): void {
   window.dispatchEvent(new StorageEvent('storage', { key: storageKeys.refreshMarker, newValue: `${Date.now()}-other` }))
 }
 
+describe('account requests that replace or clear the shared refresh cookie', () => {
+  const changePassword = () =>
+    accountOpsApi.changePassword({ currentPassword: 'old', newPassword: 'new', confirmPassword: 'new' })
+
+  it.each([
+    ['password change', changePassword],
+    ['account deletion', () => accountOpsApi.deleteAccount('mei@example.com')],
+  ] as const)('does not send a queued %s after another tab signs in', async (_, write) => {
+    const gate = deferred<void>()
+    mockNavigatorLocks(async (_name, task) => {
+      await gate.promise
+      return task()
+    })
+    setAccessToken(APP_SESSION_TOKEN)
+    const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => ok(config, { success: true, data: null }))
+    http.defaults.adapter = adapter
+    const result = write()
+    // The other tab has received its cookie but has not finished loading its profile yet.
+    localStorage.setItem(storageKeys.signInMarker, 'another sign-in')
+    gate.resolve()
+    await expect(result).rejects.toMatchObject({ code: 'ERR_CANCELED' })
+    expect(adapter).not.toHaveBeenCalled()
+  })
+
+  it.each([null, 43])('respects the new cookie owner %s even before the storage event arrives', async (userId) => {
+    setAccessToken(fakeJwt('mei@example.com', '42'))
+    localStorage.setItem(storageKeys.sessionOwner, JSON.stringify({ userId }))
+    const adapter = vi.fn()
+    http.defaults.adapter = adapter
+    await expect(changePassword()).rejects.toMatchObject({ code: 'ERR_CANCELED' })
+    expect(adapter).not.toHaveBeenCalled()
+  })
+
+  it('releases the lock before refreshing an expired token and reacquires it for the retry', async () => {
+    let locked = false
+    mockNavigatorLocks(async (name, task) => {
+      expect(name).toBe('mandarin-spark.auth-refresh')
+      expect(locked).toBe(false)
+      locked = true
+      try {
+        return await task()
+      } finally {
+        locked = false
+      }
+    })
+    const sent: (string | null)[] = []
+    http.defaults.adapter = async (config) => {
+      expect(locked).toBe(true)
+      sent.push(authorization(config))
+      if (config.url === REFRESH_URL) return tokenResponse(config, FRESH_TOKEN)
+      if (sent.length === 1) return authExpired(config)
+      return tokenResponse(config, ROTATED_TOKEN)
+    }
+    setAccessToken(STALE_TOKEN)
+    await expect(changePassword()).resolves.toEqual({ token: ROTATED_TOKEN })
+    expect(sent).toEqual([bearer(STALE_TOKEN), null, bearer(FRESH_TOKEN)])
+    expect(locked).toBe(false)
+  })
+})
+
 describe('http auth refresh interceptor', () => {
   it('stops waiting for a shared refresh as soon as an individual request is cancelled', async () => {
     const gate = deferred<void>()
@@ -136,11 +198,36 @@ describe('http auth refresh interceptor', () => {
     expect(error).toMatchObject({
       response: { status: 400, data: { fieldErrors: { newEmail: ['Email is already registered.'] } } },
     })
+    expect(error).not.toHaveProperty('config.data')
+    expect(error).not.toHaveProperty('response.config.data')
+    expect(error).not.toHaveProperty('response.config.params')
+    expect(error).not.toHaveProperty('response.config.headers.Authorization')
     const serialized = JSON.stringify(error)
     expect(serialized).toContain('400')
     for (const value of [STALE_TOKEN, FRESH_TOKEN, search, ...Object.values(payload)]) {
       expect(serialized).not.toContain(value)
     }
+  })
+
+  it('drops failed upload bodies while retaining network and rate limit details', async () => {
+    const form = new FormData()
+    form.append('video', new Blob(['content']), 'lesson.webm')
+    http.defaults.adapter = async (config) => {
+      throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config, {})
+    }
+    const offline = await http.post('/lessons', form).catch((reason: unknown) => reason)
+    expect(isNetworkError(offline)).toBe(true)
+    expect(offline).not.toHaveProperty('config.data')
+    expect(offline).not.toHaveProperty('request')
+
+    http.defaults.adapter = async (config) => {
+      const failure = axiosHttpError(config, 429, { message: 'Slow down' })
+      failure.response!.headers['retry-after'] = '120'
+      throw failure
+    }
+    const limited = await http.post('/lessons', form).catch((reason: unknown) => reason)
+    expect(retryAfterSeconds(limited)).toBe(120)
+    expect(limited).not.toHaveProperty('response.config.data')
   })
 
   it('coalesces concurrent 401 refreshes and retries with the rotated access token', async () => {
@@ -476,6 +563,27 @@ describe('refreshAccessToken across tabs (shared refresh cookie)', () => {
 })
 
 describe('requests that outlive their access-token session', () => {
+  it('never retries a visitor request with an account adopted while its response was pending', async () => {
+    const auth = useAuthStore(createPinia())
+    const gate = deferred<void>()
+    const next = accountOf('Lin')
+    const sent: (string | null)[] = []
+    http.defaults.adapter = async (config) => {
+      if (config.url === REFRESH_URL) return tokenResponse(config, FRESH_TOKEN)
+      if (config.url === '/auth/me') return ok(config, { success: true, data: next })
+      sent.push(authorization(config))
+      await gate.promise
+      return authExpired(config)
+    }
+    const pending = http.put('/users/me/profile', { fullName: 'Previous name' })
+    await auth.bootstrap()
+    expect(auth.currentUser).toEqual(next)
+    gate.resolve()
+    await expect(pending).rejects.toMatchObject({ response: { status: 401 } })
+    expect(sent).toEqual([null])
+    expect(getAccessToken()).toBe(FRESH_TOKEN)
+  })
+
   it('keeps the caller’s credentials and discards a successful response after an account change', async () => {
     const release = deferred<void>()
     const credentials: Array<string | null> = []

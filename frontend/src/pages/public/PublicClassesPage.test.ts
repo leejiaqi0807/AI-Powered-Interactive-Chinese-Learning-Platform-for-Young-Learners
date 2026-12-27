@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { publicClassesApi } from '@/api/classes'
+import { setAccessToken } from '@/api/http'
 import { buttonNamed, classCard, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
 import type { ClassCard } from '@/types/classes'
@@ -48,6 +49,19 @@ beforeEach(() => {
 })
 
 describe('PublicClassesPage', () => {
+  it('keeps the public catalogue and selected theme when another tab signs in during loading', async () => {
+    const first = deferred<ReturnType<typeof pageOf<ClassCard>>>()
+    const trip = classCard(1, 'Travel Mandarin', 'Travel')
+    api.search.mockReturnValueOnce(first.promise).mockResolvedValueOnce(pageOf([trip], 1, 101, 100))
+    const wrapper = await mountPage('/classes?theme=Travel')
+    setAccessToken('student-session')
+    first.resolve(pageOf([classCard(2, 'Greetings', 'Daily life')], 0, 101, 100))
+    await flushPromises()
+    expect(api.search).toHaveBeenCalledTimes(2)
+    expect(cardTitles(wrapper)).toEqual([trip.title])
+    expect(wrapper.vm.$route.query.theme).toBe('Travel')
+  })
+
   it('lists every class on the shared card: initials, theme, title, lessons and where it fits in Learn', async () => {
     const wrapper = await mountPage()
 

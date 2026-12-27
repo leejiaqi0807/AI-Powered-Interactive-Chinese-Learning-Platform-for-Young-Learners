@@ -11,7 +11,9 @@ import {
   postponeSetup,
   registerStudent,
   requireFixture,
+  resetNextRequest,
   resultOf,
+  saveAndWait,
   signIn,
   signOut,
   test,
@@ -114,7 +116,7 @@ test('an authored two-character tracing set validates every stroke, recovers a f
     await drawHorizontal(page, true, 0.7)
     if (first) {
       expectedConsoleErrors.push(CONNECTION_RESET)
-      await page.route(endpoint, (route) => route.abort('connectionreset'), { times: 1 })
+      await resetNextRequest(page, endpoint)
       await done.click()
       await expect(page.locator('.practice-trace').locator('..').getByRole('alert')).toBeVisible()
       await expect(done).toBeEnabled()
@@ -165,8 +167,7 @@ function advanceGoalDay(id: number, days: 1 | 2) {
 
 async function saveGoal(page: Page, value: number) {
   await page.getByTestId('account-goal-' + value).click()
-  await page.getByTestId('account-save').click()
-  await expect(page.getByTestId('account-save')).toBeDisabled()
+  await saveAndWait(page.getByTestId('account-save'))
   await page.reload()
   await expect(page.getByTestId('account-goal-' + value)).toHaveAttribute('aria-pressed', 'true')
 }
@@ -257,6 +258,8 @@ test('ten days of earned goals survive changing targets, and a missed day resets
   await expect(page.getByRole('button', { name: /^10-day Streak .*Earned$/ })).toBeVisible()
 })
 
+const numberWords = ['三', '八', '十二', '五十', '九十九']
+
 function chooseWord(page: Page, word: string) {
   return page.getByRole('button', { name: new RegExp('^' + word + '( |$)') }).click()
 }
@@ -296,7 +299,7 @@ test('when audio cannot play, a skip has no answer record, while wrong ratings d
     const rate = page.getByTestId(index === 0 ? 'answer-guess' : 'answer-sure')
     if (index === 0) {
       expectedConsoleErrors.push(CONNECTION_RESET)
-      await page.route(/\/sets\/\d+\/check(?:\?|$)/, (route) => route.abort('connectionreset'), { times: 1 })
+      await resetNextRequest(page, /\/sets\/\d+\/check(?:\?|$)/)
       await rate.click()
       await expect(page.getByTestId('listening-player').getByRole('alert')).toBeVisible()
       expect(totals()).toBe('0\t0')
@@ -333,7 +336,7 @@ test('when audio cannot play, a skip has no answer record, while wrong ratings d
   await page.getByTestId('type-listening').click()
   await openNumbers(page)
   const numbers = page.url()
-  for (const word of ['三', '八', '十二', '五十', '九十九']) {
+  for (const word of numberWords) {
     await chooseWord(page, word)
     await page.getByTestId('answer-sure').click()
     await expect(page.getByTestId('check-bar')).toContainText('Correct!')
@@ -350,7 +353,6 @@ test('when audio cannot play, a skip has no answer record, while wrong ratings d
   expect(page.url()).not.toBe(numbers)
 })
 
-const numberWords = ['三', '八', '十二', '五十', '九十九']
 async function waitForOffer(page: Page, seconds: number) {
   const start = Date.now()
   const show = page.getByTestId('hint-show')
@@ -372,8 +374,8 @@ test('an automatic hint recovers a failed load, changes confidence, and its repo
   await openNumbers(page)
   await expect(page.getByTestId('listening-player')).toBeVisible()
   const show = await waitForOffer(page, 15)
-  expectedConsoleErrors.push(CONNECTION_RESET, CONNECTION_RESET)
-  await page.route(/\/sets\/\d+\/hint(?:\?|$)/, (route) => route.abort('connectionreset'), { times: 1 })
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await resetNextRequest(page, /\/sets\/\d+\/hint(?:\?|$)/)
   await show.click()
   await expect(page.getByTestId('hint-failed')).toBeVisible()
   expect(hintCount(id)).toBe(0)
@@ -398,7 +400,7 @@ test('an automatic hint recovers a failed load, changes confidence, and its repo
     ),
   ).toBe(1)
   for (const [index, word] of [...numberWords, '三'].entries()) {
-    if (index === 5) await expect(page.getByTestId('once-more')).toBeVisible()
+    if (index === numberWords.length) await expect(page.getByTestId('once-more')).toBeVisible()
     await chooseWord(page, word)
     if (index === 0) await expect(page.getByTestId('answer-sure')).toBeDisabled()
     await page.getByTestId(index === 0 ? 'answer-guess' : 'answer-sure').click()
@@ -419,7 +421,7 @@ test('an automatic hint recovers a failed load, changes confidence, and its repo
   await page.getByRole('link', { name: 'Hint settings' }).click()
   const off = page.getByTestId('hint-mode-off')
   await expect(page.getByTestId('hint-mode-automatic')).toHaveAttribute('aria-pressed', 'true')
-  await page.route('**/students/hint-settings', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/students/hint-settings')
   await off.click()
   await expect(page.getByTestId('account-hints').getByRole('alert')).toBeVisible()
   await expect(page.getByTestId('hint-mode-automatic')).toHaveAttribute('aria-pressed', 'true')

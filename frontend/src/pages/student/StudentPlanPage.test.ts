@@ -89,6 +89,16 @@ describe('StudentPlanPage', () => {
     expect(joined.get('a').attributes('href')).toBe('/student/classes/21')
   })
 
+  it('never submits a pending edit under a different session', async () => {
+    const wrapper = await openGoalDrawer()
+    await wrapper.get('[data-testid="pace-choices"] [data-value="HOURS_2_PLUS"]').trigger('click')
+    setAccessToken('replacement-session')
+    onTestFinished(() => setAccessToken(null))
+    await wrapper.get('[data-testid="rebuild"]').trigger('click')
+    await flushPromises()
+    expect(api.updateGoal).not.toHaveBeenCalled()
+  })
+
   it('keeps a finished class as done after the learner left it, and does not suggest it again', async () => {
     const plan = learningPlan()
     const finished = { status: 'DONE' as const, joined: false, completedCount: 5, percent: 100, nextLesson: null }
@@ -827,6 +837,74 @@ describe('StudentPlanPage', () => {
     expect(wrapper.get('[data-testid="plan-stats"]').text()).toContain('2+ hours')
     expect(api.updateGoal).toHaveBeenCalledOnce()
   })
+
+  it.each(['conflict', 'lost response'])(
+    'preserves a different local goal after reading a newer plan (%s)',
+    async (outcome) => {
+      const plan = learningPlan()
+      const saved = learningPlan({ id: 2, goal: { ...plan.goal, title: 'Chat at work', ownWords: 'Meet the team' } })
+      api.plan.mockResolvedValueOnce(plan).mockResolvedValue(saved)
+      api.updateGoal.mockRejectedValueOnce(
+        outcome === 'conflict'
+          ? apiStatusError(409, 'Your learning plan changed while this request was running. Reload it and try again.')
+          : new Error('Response lost'),
+      )
+      const wrapper = await openGoalDrawer()
+      const words = 'Introduce my parents to my friends.'
+      await wrapper.get('textarea').setValue(words)
+      const submit = () => wrapper.get('[data-testid="rebuild"]').trigger('click')
+      await submit()
+      await flushPromises()
+      expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe(words)
+      expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('Chat at work')
+      expect(canUnload()).toBe(false)
+      expect(api.updateGoal).toHaveBeenCalledOnce()
+
+      if (outcome === 'lost response') {
+        await buttonNamed(wrapper, 'Cancel').trigger('click')
+        await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.get('.page-header').text()).toContain('Chat at work')
+        expect(api.updateGoal).toHaveBeenCalledOnce()
+      } else {
+        api.updateGoal.mockResolvedValueOnce(learningPlan({ id: 3, goal: { ...plan.goal, ownWords: words } }))
+        await submit()
+        await flushPromises()
+        expect(api.updateGoal.mock.calls[1]![0].goalText).toBe(words)
+        expect(api.updateGoal.mock.calls[1]![2].basePlanId).toBe(2)
+        expect(api.updateGoal.mock.calls[1]![2].operationId).not.toBe(api.updateGoal.mock.calls[0]![2].operationId)
+      }
+      expect(wrapper.find('[data-testid="update-goal-drawer"]').exists()).toBe(false)
+      expect(canUnload()).toBe(true)
+    },
+  )
+
+  it.each([true, false])(
+    'retains edits but stops rebuilding if the path just finished (readback %s)',
+    async (readback) => {
+      api.plan.mockResolvedValueOnce(learningPlan())
+      if (!readback) api.plan.mockRejectedValueOnce(new Error('offline'))
+      api.plan.mockResolvedValueOnce(learningPlan({ pathFinished: true }))
+      api.updateGoal.mockRejectedValueOnce(
+        apiStatusError(
+          400,
+          'You have finished every lesson on your path. Set a new goal when more lessons are published.',
+        ),
+      )
+      const wrapper = await rebuildWithLongerPace()
+      expect(wrapper.get('[data-testid="rebuild-error"]').text()).toContain('finished every lesson')
+      expect(wrapper.get('[data-testid="rebuild"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.get('[data-value="HOURS_2_PLUS"]').attributes('aria-pressed')).toBe('true')
+      expect(canUnload()).toBe(false)
+      await buttonNamed(wrapper, 'Cancel').trigger('click')
+      await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="update-goal"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="plan-path-finished"]').text()).toContain('finished every lesson')
+      expect(api.plan).toHaveBeenCalledTimes(readback ? 2 : 3)
+      expect(api.updateGoal).toHaveBeenCalledOnce()
+    },
+  )
 
   it('keeps the same goal request across a language change and refreshes on leaving an unconfirmed update', async () => {
     api.plan.mockResolvedValueOnce(learningPlan()).mockRejectedValue(new Error('offline'))

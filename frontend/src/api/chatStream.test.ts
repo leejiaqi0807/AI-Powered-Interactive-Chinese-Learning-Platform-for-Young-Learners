@@ -171,10 +171,21 @@ describe('apiChatStream', () => {
     '{"aiResponse":"   ","status":"SUCCESS"}',
     '{"aiResponse":"ok","status":"UNKNOWN"}',
     '{"aiResponse":"ok","status":"SUCCESS","sessionId":"7"}',
+    '{"aiResponse":"ok","status":"SUCCESS"}',
+    '{"aiResponse":"ok","status":"SUCCESS","sessionId":7,"chatMessageId":null}',
+    '{"aiResponse":"ok","status":"SUCCESS","sessionId":null,"chatMessageId":12}',
+    '{"aiResponse":"ok","status":"SUCCESS","sessionId":7,"chatMessageId":9007199254740992}',
+    '{"aiResponse":"error","status":"FAILED","sessionId":7,"chatMessageId":12}',
   ])('rejects a malformed completion event (%s)', async (data) => {
     mockFetchResponse(sseResponse(`event:complete\ndata:${data}`))
 
     await streamErrorExpectation(STREAM_UNFINISHED_MESSAGE)
+  })
+
+  it.each([null, 7])('keeps a provider refusal without a stored answer (session %s)', async (sessionId) => {
+    const payload = chatPayload({ sessionId, chatMessageId: null, status: 'UNAVAILABLE', aiResponse: 'Unavailable' })
+    mockFetchResponse(sseResponse(completeEvent(payload)))
+    await expect(apiChatStream(chatRequest())).resolves.toEqual(payload)
   })
 
   it('keeps an extended Han character and CRLF event boundaries across single-byte reads', async () => {

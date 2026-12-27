@@ -114,10 +114,10 @@ async function deleteAccount(): Promise<void> {
   if (!confirmed.value || busy.value || unconfirmedVersion.value !== null) return
   busy.value = true
   failure.value = null
-  const { session, isStale } = captureSession()
+  const { session, sessionEnded, isStale } = captureSession()
   try {
     await accountOpsApi.deleteAccount(confirmText.value.trim())
-    if (session !== getAuthSessionVersion()) return
+    if (sessionEnded()) return
     emit('close')
     auth.clearSessionInAllTabs()
     await openSessionDestination(router, { name: 'landing', query: { notice: 'account-deleted' } }, true)

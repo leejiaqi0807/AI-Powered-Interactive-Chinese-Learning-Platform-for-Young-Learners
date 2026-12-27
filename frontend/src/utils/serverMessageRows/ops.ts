@@ -47,6 +47,21 @@ export const OPS_MESSAGES: readonly MessageRow[] = [
     'Akaun pentadbir tidak boleh dipadam. Pentadbir lain boleh menyahaktifkan akaun ini.',
     '管理员账号不能删除，可由其他管理员停用此账号。',
   ],
+  // E-mail confirmation of a new account (EmailConfirmationService)
+  [SERVER_MESSAGE.EMAIL_ALREADY_CONFIRMED, 'Alamat e-mel anda sudah disahkan.', '你的邮箱地址已经确认过了。'],
+  ['This confirmation link has expired.', 'Pautan pengesahan ini telah tamat tempoh.', '这个确认链接已过期。'],
+  // "Send the link again": the two limits (FriendlyErrorMessageResolver lets both through).
+  [
+    'We just sent a link. Please wait a minute before asking for another one.',
+    'Kami baru sahaja menghantar pautan. Sila tunggu seminit sebelum meminta pautan lain.',
+    '我们刚刚发送了链接。请等一分钟后再申请新的链接。',
+  ],
+  [
+    'You have reached the confirmation link limit for the past day. Please try again later.',
+    'Anda telah mencapai had pautan pengesahan dalam tempoh sehari yang lalu. Sila cuba lagi kemudian.',
+    '过去一天内申请的确认链接已达上限，请稍后再试。',
+  ],
+
   // Admin invites and users
   [
     'You cannot deactivate your own admin account.',

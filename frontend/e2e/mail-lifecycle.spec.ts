@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD } from './accounts'
 import { fixtureSql, userId } from './localDatabase'
-import { inbox, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
+import { inbox, localLink, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
 import {
   CONNECTION_RESET,
   expect,
@@ -218,8 +218,8 @@ test('learner registration retires a pending invitation and cannot turn it into 
   await page.getByTestId('admin-users-send-invite').click()
   const body = await nextMail(learner.email)
   expect(body).toContain('邀请你')
-  const invite = body.split(/\s+/).find((part) => part.includes('/reset-password?invite='))
-  if (!invite) throw new Error('No invitation link')
+  const invite = localLink(body, 'reset-password')
+  expect(invite).toContain('/reset-password?invite=')
   await switchLanguage(page, 'EN')
   await signOut(page, E2E_ACCOUNTS.admin)
   await page.goto('/auth?tab=register')
@@ -332,8 +332,8 @@ test('all six visitor topics reach the right queue and replies use the requester
     const body = await nextMail(visitor)
     expect(body).toContain(ticket.prefix + ticket.number)
     expect(body).toContain(reply)
-    const link = body.match(/https?:\S*\/help\?request=\d+#contact/)?.[0] ?? ''
-    expect(link).toContain('request=' + ticket.number + '#contact')
+    const link = localLink(body, 'help')
+    expect(link).toContain('/help?request=' + ticket.number + '#contact')
     followUp = link
     await expect(detail).toContainText('Email accepted by the mail server.')
     await expect(detail.locator('header')).toContainText('Answered')
@@ -425,9 +425,7 @@ for (const [label, language, greeting, changeHint, resetHint] of [
     const signup = await nextMail(email)
     expect(signup).toContain(learner.name)
     expect(signup).toContain(greeting)
-    const verify = signup.match(/http:\S+\/confirm-email\?\S+/)?.[0]
-    if (!verify) throw new Error('Missing verification link')
-    await page.goto(verify)
+    await page.goto(localLink(signup, 'confirm-email'))
     await expect(page.getByTestId('confirm-email-done')).toContainText(email)
     await page.goto('/student/account')
     await page.getByTestId('account-change-email').click()
@@ -454,8 +452,7 @@ for (const [label, language, greeting, changeHint, resetHint] of [
     await expect(page.getByTestId('account-email-pending')).toContainText(destination)
     const body = await nextMail(destination)
     expect(body).toContain(changeHint)
-    const link = body.match(/http:\S+\/confirm-email\?\S+/)?.[0]
-    if (!link) throw new Error('Missing change link')
+    const link = localLink(body, 'confirm-email')
     const remaining = Number(
       fixtureSql(`SELECT TIMESTAMPDIFF(SECOND,created_at,expires_at)
       FROM email_change_tokens WHERE new_email='${destination}' AND used_at IS NULL`),

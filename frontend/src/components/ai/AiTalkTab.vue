@@ -392,8 +392,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   used: []
-  /** Whether leaving AI Helper now would lose a chat that has no summary yet. */
-  chatting: [unfinished: boolean]
+  /** Leaving AI Helper discards both the unfinished conversation and an unsent first reply. */
+  chatting: [unfinished: boolean, hasDraft: boolean]
   reported: []
   toast: ToastEvent
 }>()
@@ -405,8 +405,7 @@ const { t } = useLocalMessages({ aiHelper: aiTalkBundle })
 const speech = useMandarinSpeech()
 const baseId = useId()
 // The transcript and its pending recognition belong to the account that opened this tab.
-const { captureSession } = useStaleGuard()
-const { session, isStale } = captureSession()
+const { session, isStale } = useStaleGuard().captureSession()
 const onUsed = () => notifyAiUsed(session, !isStale(), emit)
 
 const scenario = ref<XiaomeiScenario>('MEET_XIAOMEI')
@@ -497,10 +496,9 @@ const replies = computed(() => entries.value.filter((entry) => entry.speaker ===
 const lastReply = computed(() => replies.value.at(-1))
 /** Xiaomei's latest line. Every chat starts with one. */
 const currentEntry = computed(() => entries.value.filter((entry) => entry.speaker === 'XIAOMEI').at(-1)!)
-watch(
-  () => !ended.value && replies.value.length > 0,
-  (unfinished) => emit('chatting', unfinished),
-)
+const unfinished = computed(() => !ended.value && replies.value.length > 0)
+const hasDraft = computed(() => !ended.value && Boolean(cleanDraft.value))
+watch([unfinished, hasDraft], ([chat, unsent]) => emit('chatting', chat, unsent))
 const canEnd = computed(() => replies.value.length >= REPLIES_FOR_SUMMARY)
 // The summary is a text reply: once those are blocked, ending the chat only leads to what Xiaomei remembers.
 const endHint = computed(() => {
@@ -537,6 +535,7 @@ watch(() => entries.value.length, showLatest, { flush: 'post' })
 async function openLiveVideo(): Promise<void> {
   const deploymentId = props.tavusDeploymentId
   if (!deploymentId || isStale() || !onScreen || ended.value) return
+  mic.cancel()
   stopAudio()
   failure.value = null
   const earlier = replies.value.length ? xiaomeiTurns(entries.value) : []
@@ -568,15 +567,15 @@ function liveEnded(): void {
   void closeLiveVideo()
 }
 
-const LIVE_FAILURES: Partial<Record<string, string>> = {
-  MICROPHONE_BLOCKED_BY_PAGE: 'aiHelper.liveVideoMicBlocked',
-  [MICROPHONE_MISSING]: 'aiHelper.micDenied',
-}
+const LIVE_FAILURES = new Map([
+  ['MICROPHONE_BLOCKED_BY_PAGE', 'aiHelper.liveVideoMicBlocked'],
+  [MICROPHONE_MISSING, 'aiHelper.micDenied'],
+])
 
 function liveFailed(code = ''): void {
   if (!liveCall.value) return
   const key =
-    LIVE_FAILURES[code] ?? (liveCall.value.connected ? 'aiHelper.liveVideoDropped' : 'aiHelper.liveVideoLoadError')
+    LIVE_FAILURES.get(code) ?? (liveCall.value.connected ? 'aiHelper.liveVideoDropped' : 'aiHelper.liveVideoLoadError')
   failure.value = { reason: null, fallback: () => t(key) }
   if (!props.blocked) typedMode.value = true
   void closeLiveVideo()
@@ -626,7 +625,7 @@ watch(listening, (active, _, cleanup) => {
 })
 
 const mic = useMicPermission(() => {
-  if (isStale() || !onScreen || ended.value || !canSend.value) return
+  if (!onScreen || ended.value || !canSend.value) return
   failure.value = null
   notHeard.value = false
   speech.listen((problem) => {
@@ -742,7 +741,7 @@ function talkAgain(): void {
 
 function chooseScenario(key: XiaomeiScenario): void {
   if (key === scenario.value) return
-  if (!replies.value.length && !cleanDraft.value) return restart(key)
+  if (!unfinished.value && !hasDraft.value) return restart(key)
   mic.cancel()
   pendingScenario.value = key
 }
@@ -778,7 +777,10 @@ async function send(text: string, via: NonNullable<TalkEntry['via']>): Promise<v
     keepDraft(message)
     failure.value = { reason, fallback: () => serverMessageOr(serverMessage, t('aiHelper.xiaomeiError')) }
   }
-  if (via === 'typed') draft.value = ''
+  if (via === 'typed') {
+    mic.cancel()
+    draft.value = ''
+  }
   thinking.value = true
   try {
     const result = await aiHelperApi.xiaomeiReply({

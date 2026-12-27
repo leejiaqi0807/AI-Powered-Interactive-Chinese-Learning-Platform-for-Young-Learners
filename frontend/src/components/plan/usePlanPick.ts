@@ -50,6 +50,7 @@ export function usePlanPick(
   const { failure: pickFailure, error: pickError } = useRequestFailure((reason) =>
     isWriteOutcomeUnknown(reason) ? unconfirmedMessage() : resolveApiError(reason),
   )
+  const session = getAuthSessionVersion()
   let planEpoch = 0
   let saving = Promise.resolve()
   let patching = false
@@ -78,10 +79,9 @@ export function usePlanPick(
 
   async function togglePick(classId: number): Promise<boolean> {
     const basePlanId = plan.value?.id
-    if (basePlanId === undefined) return false
+    if (basePlanId === undefined || session !== getAuthSessionVersion()) return false
     const request = { classId: picked.value === classId ? null : classId }
     const epoch = planEpoch
-    const session = getAuthSessionVersion()
     pending.value = request
     pickFailure.value = null
 

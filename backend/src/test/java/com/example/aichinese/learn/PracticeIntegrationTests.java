@@ -16,7 +16,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.ContentStatus;
@@ -48,6 +50,52 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @ParameterizedTest
+    @CsvSource({ "LISTENING, At the Café", "FLASHCARDS, Campus Words", "TRACING, Write 学",
+            "DRAG_DROP, Places on Campus", "MATCHING, Numbers Match", "TYPING, Greetings" })
+    @Transactional
+    void aPublishedSetWithoutPlayableItemsCannotPayXpOrAppearInPractice(PracticeType type, String title) throws Exception {
+        String email = uniqueEmail("empty-practice");
+        String token = api.registerStudent(email);
+        long id = practiceSet(type, title).getId();
+        // Older material may predate the checks the editor now makes before publishing.
+        switch (type) {
+            case LISTENING -> jdbc.update("update listening_exercises set question_payload = '{\"questions\":[]}' where id = ?", id);
+            case FLASHCARDS -> jdbc.update("delete from flashcard_items where flashcard_id = ?", id);
+            case TRACING -> {
+                jdbc.update("update tracing_exercises set target_character = ? where id = ?", "\u3164", id);
+                String sets = "/api/v1/students/practice/tracing/sets";
+                mockMvc.perform(api.authGet(sets + "/" + id, token)).andExpect(status().isNotFound());
+                assertThat(api.read(sets, token).findValuesAsText("title")).doesNotContain(title);
+                jdbc.update("update tracing_exercises set target_character = '学', stroke_count = null where id = ?", id);
+            }
+            case DRAG_DROP -> jdbc.update("delete from drag_drop_items where drag_drop_activity_id = ?", id);
+            case MATCHING -> jdbc.update("delete from matching_game_items where matching_game_id = ?", id);
+            case TYPING -> jdbc.update("update typing_exercises set word_payload = '{\"words\":null}' where id = ?", id);
+        }
+        String list = "/api/v1/students/practice/" + type.slug() + "/sets";
+        String path = list + "/" + id;
+        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(), "strokeCount", 0)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(api.authGet(path, token)).andExpect(status().isNotFound());
+        assertThat(api.read(list, token).findValuesAsText("title")).doesNotContain(title);
+        assertThat(studentProfile(email).getTotalPoints()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "invalid JSON", "{\"questions\":[null,{}]}" })
+    @Transactional
+    void anUnreadablePayloadOrEmptyPlaceholdersDoNotMakeAListeningSetPlayable(String payload) throws Exception {
+        String token = api.registerStudent(uniqueEmail("missing-questions"));
+        String title = "At the Café";
+        long id = practiceSet(PracticeType.LISTENING, title).getId();
+        jdbc.update("update listening_exercises set question_payload = ? where id = ?", payload, id);
+
+        String list = "/api/v1/students/practice/listening/sets";
+        assertThat(api.read(list, token).findValuesAsText("title")).doesNotContain(title);
+        mockMvc.perform(api.authGet(list + "/" + id, token)).andExpect(status().isNotFound());
+    }
+
     @Test
     void practiceRetriesReturnTheirOriginalGradeAndRewardWhileANewAttemptStillCounts() throws Exception {
         String token = api.registerStudent(uniqueEmail("practice-retry"));
@@ -74,8 +122,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         var ratings = Map.of("answers", gotItRatings(cards));
         JsonNode original = api.data(mockMvc.perform(api.jsonPost(firstFinish, token, ratings))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(10)).andReturn());
-        JsonNode replay = api.data(mockMvc.perform(api.jsonPost(firstFinish, token, ratings))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode replay = api.okData(api.jsonPost(firstFinish, token, ratings));
         assertThat(replay).isEqualTo(original);
         mockMvc.perform(api.jsonPost(finish + UUID.randomUUID(), token, ratings))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0));
@@ -144,9 +191,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.allCorrect").value(false))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(10));
 
-        JsonNode list = api.data(mockMvc.perform(api.authGet("/api/v1/students/mistakes", token).param("source", "practice"))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode list = api.okData(api.authGet("/api/v1/students/mistakes", token).param("source", "practice"));
         assertThat(list.path("practice").asInt()).isEqualTo(2);
         assertThat(list.path("page").path("items")).allSatisfy(row -> {
             assertThat(row.path("stillLearning").asBoolean()).isTrue();
@@ -210,11 +255,9 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
     /** Reviews the flashcard set with this title, every card "Got it", and returns the next set offered, or null. */
     private String finishCards(String token, String title) throws Exception {
         PracticeActivityContent set = practiceSet(PracticeType.FLASHCARDS, title);
-        JsonNode result = api.data(mockMvc.perform(api.jsonPost(
-                        "/api/v1/students/practice/flashcards/sets/" + set.getId() + "/complete", token,
-                        Map.of("answers", gotItRatings(set))))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode result = api.okData(api.jsonPost(
+                "/api/v1/students/practice/flashcards/sets/" + set.getId() + "/complete", token,
+                Map.of("answers", gotItRatings(set))));
         return result.path("nextSet").isNull() ? null : result.path("nextSet").path("title").asText();
     }
 
@@ -491,7 +534,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String extra = "你".repeat(255);
         var item = Map.of("hanzi", sentence, "meaning", "Long sentence", "distractors", extra);
         var exercise = Map.of("title", "Long sentence " + uniqueSuffix(), "hskLevel", 1, "items", List.of(item));
-        long id = api.id(mockMvc.perform(api.jsonPost(library, admin, exercise)).andExpect(status().isOk()).andReturn());
+        long id = api.create(library, admin, exercise);
         try {
             mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
             String path = "/api/v1/students/practice/drag-drop/sets/" + id;

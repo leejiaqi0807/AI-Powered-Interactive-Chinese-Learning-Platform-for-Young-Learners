@@ -10,6 +10,7 @@
     />
 
     <div ref="stageRef" class="focus-stage">
+      <h1 v-if="stale || !play" class="sr-only">{{ t('nav.classes') }}</h1>
       <ClassLoadError
         v-if="stale"
         :title="t('classPlayer.activity.loadErrorTitle')"
@@ -94,7 +95,6 @@
       </template>
 
       <template v-else>
-        <h1 class="sr-only">{{ t('nav.classes') }}</h1>
         <StatePanel
           v-if="loading"
           heading-tag="h2"

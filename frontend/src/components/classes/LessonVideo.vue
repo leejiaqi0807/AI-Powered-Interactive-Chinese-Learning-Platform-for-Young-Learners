@@ -137,9 +137,9 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { studentClassesMessages } from '@/plugins/studentClassesMessages'
 import type { LessonVideoSource } from '@/types/classes'
 import { apiErrorStatus } from '@/utils/apiError'
-import { isWebLink } from '@/utils/classes'
 import { focusStayedOrDropped } from '@/utils/focus'
 import { formatClock } from '@/utils/format'
+import { parseWebUrl } from '@/utils/webUrl'
 import { playYoutube, youtubeVideoId } from '@/utils/youtube'
 
 type Video = LessonVideoSource & { watched?: boolean }
@@ -166,7 +166,7 @@ const videoSearch = computed(() => props.video.externalUrl?.startsWith('https://
 /** A link that opens in its own tab. Its button says when the video is watched. */
 const linkUrl = computed(() => {
   const { streamPath, externalUrl } = props.video
-  return !streamPath && !youtubeId.value && externalUrl && isWebLink(externalUrl) ? externalUrl : null
+  return !streamPath && !youtubeId.value && externalUrl && parseWebUrl(externalUrl) ? externalUrl : null
 })
 const rowMeta = computed(() =>
   [

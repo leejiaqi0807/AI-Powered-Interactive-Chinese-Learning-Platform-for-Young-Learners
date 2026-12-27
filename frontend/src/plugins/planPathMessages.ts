@@ -178,6 +178,8 @@ export const planPathMessages = {
       checkSavedTitle: 'Check your saved plan?',
       closeAndReload: 'Close and reload',
       planReloaded: 'Your plan changed. The latest saved version is shown.',
+      goalConflict:
+        'Your plan changed. Your edits are still here. Rebuild to replace the saved goal “{goal}”, or cancel to keep it.',
       rebuildError: 'We couldn’t rebuild your plan. Your current plan hasn’t changed. Try again.',
       discardTitle: 'Discard your changes?',
       discardMessage: 'Your goal, date and time changes aren’t saved. Your current plan stays as it is.',
@@ -356,6 +358,8 @@ export const planPathMessages = {
       checkSavedTitle: 'Semak pelan tersimpan anda?',
       closeAndReload: 'Tutup dan muat semula',
       planReloaded: 'Pelan anda telah berubah. Versi terkini yang disimpan kini dipaparkan.',
+      goalConflict:
+        'Pelan anda telah berubah. Suntingan anda masih di sini. Bina semula untuk menggantikan matlamat tersimpan “{goal}” atau batalkan untuk mengekalkannya.',
       rebuildError: 'Kami tidak dapat membina semula pelan anda. Pelan semasa anda tidak berubah. Cuba lagi.',
       discardTitle: 'Buang perubahan anda?',
       discardMessage:
@@ -530,6 +534,7 @@ export const planPathMessages = {
       checkSavedTitle: '查看已保存的计划？',
       closeAndReload: '关闭并重新载入',
       planReloaded: '计划已有变更，现已显示最新保存的版本。',
+      goalConflict: '计划已变更，你的修改仍在这里。重新生成会替换已保存的目标“{goal}”。要保留该目标，请取消。',
       rebuildError: '我们没能重新生成你的计划。你当前的计划没有改变，请再试一次。',
       discardTitle: '放弃你的修改？',
       discardMessage: '你对目标、日期和时间的修改不会保存，当前计划保持不变。',

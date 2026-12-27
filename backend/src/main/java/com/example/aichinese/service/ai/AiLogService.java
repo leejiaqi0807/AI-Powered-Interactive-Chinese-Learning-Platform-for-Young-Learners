@@ -140,7 +140,7 @@ public class AiLogService {
             csv.row(Arrays.asList(clock.platformOffsetDateTimeOf(row.createdAt()), row.userName(), row.userRole(),
                     row.featureKey().name(), row.status(), row.errorSummary()));
         }
-        auditLogService.record(admin, "AI_USAGE_LOG_EXPORTED", "AI_USAGE_LOG", null,
+        auditLogService.record(currentAccount.lockForRead(admin), "AI_USAGE_LOG_EXPORTED", "AI_USAGE_LOG", null,
                 "Admin exported " + rows.size() + " AI usage log rows as CSV.");
         return csv.toString();
     }

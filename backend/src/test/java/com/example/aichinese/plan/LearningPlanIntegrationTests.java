@@ -2,6 +2,7 @@ package com.example.aichinese.plan;
 
 import static com.example.aichinese.support.LearningApiTestClient.PLAN;
 import static com.example.aichinese.support.LearningApiTestClient.SKIPPED_CHECK;
+import static com.example.aichinese.support.LearningApiTestClient.TRAVEL_GOAL;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static java.util.Collections.singletonMap;
@@ -84,7 +85,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     @Test
     void deferringSetupWithoutADisplayedDraftKeepsAnotherTabsDraft() throws Exception {
         String token = api.registerStudent(uniqueEmail("defer-setup"));
-        JsonNode draft = buildDraft(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()));
+        JsonNode draft = buildDraft(token, TRAVEL_GOAL);
         long id = draft.path("id").asLong();
         mockMvc.perform(api.authPost(PLAN + "/skip", token).param("discardDraft", "false"))
                 .andExpect(status().isOk());
@@ -98,11 +99,10 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     @ValueSource(strings = {"confirm", "skip", "class-pick"})
     void setupActionsStayWithTheDraftShownToTheLearner(String action) throws Exception {
         String token = api.registerStudent(uniqueEmail("stale-plan-action"));
-        JsonNode first = buildDraft(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()));
+        JsonNode first = buildDraft(token, TRAVEL_GOAL);
         long firstId = first.path("id").asLong();
-        JsonNode replacement = api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of(
-                        "goal", goal("WORK", List.of("GREET_CUSTOMERS"), "UNDER_30_MIN", List.of()), "basePlanId", firstId)))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode replacement = api.okData(api.jsonPut(PLAN + "/goal", token, Map.of(
+                "goal", goal("WORK", List.of("GREET_CUSTOMERS"), "UNDER_30_MIN", List.of()), "basePlanId", firstId)));
         long currentId = replacement.path("id").asLong();
         assertThat(currentId).isPositive().isNotEqualTo(firstId);
         var request = action.equals("class-pick")
@@ -196,8 +196,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         jdbc.update(update, "BEGINNER_1", lastId);
         try {
             JsonNode plan = api.startPlan(token, goal("WORK", List.of(), "HOURS_1_TO_2", List.of()),
-                    Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", check.answers(),
-                            "runToken", check.runToken()));
+                    check.placement());
             assertThat(plan.path("level").path("placed").asText()).isEqualTo("INTERMEDIATE");
             assertThat(learnPath(token).path("nextLesson").path("unitNumber").asInt()).isEqualTo(11);
         } finally {
@@ -212,11 +211,12 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                 Map.of("selfLevel", "INTERMEDIATE", "skipped", true, "answers", List.of()));
         try (var ignored = hideLearnUnits(unit -> unit.getPathLevel() == 4)) {
             assertThat(plan(token).path("progress").path("status").asText()).isEqualTo("NO_LESSONS");
+            assertThat(plan(token).required("pathFinished").asBoolean()).isFalse();
             assertThat(learnPath(token).path("levels").valueStream()).isNotEmpty()
                     .allMatch(level -> level.path("optionalReview").asBoolean());
             assertThat(home(token).required("hasPublishedLessons").asBoolean()).isFalse();
             // Nothing is finished either: the learner can still change what the plan is for.
-            JsonNode edited = updateGoal(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()), 200);
+            JsonNode edited = updateGoal(token, TRAVEL_GOAL);
             assertThat(edited.path("goal").path("reason").asText()).isEqualTo("TRAVEL");
         }
         assertThat(home(token).required("hasPublishedLessons").asBoolean()).isTrue();
@@ -224,7 +224,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         // The plan was rebuilt while nothing was published, so it says that there are lessons for it now.
         assertThat(plan(token).path("progress").path("status").asText()).isEqualTo("NO_LESSONS");
         assertThat(plan(token).path("progress").path("lessonsAdded").asBoolean()).isTrue();
-        JsonNode rebuilt = updateGoal(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()), 200);
+        JsonNode rebuilt = updateGoal(token, TRAVEL_GOAL);
         assertThat(learnUnitNumbers(rebuilt)).containsExactly(11, 12);
         assertThat(rebuilt.path("progress").path("lessonsAdded").asBoolean(true)).isFalse();
     }
@@ -234,8 +234,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("plan-strong"));
         FinishedCheck check = finishCheck(token, "BEGINNER_1");
         JsonNode plan = api.startPlan(token, goal("WORK", List.of("GREET_CUSTOMERS"), "HOURS_1_TO_2", List.of()),
-                Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", check.answers(),
-                        "runToken", check.runToken()));
+                check.placement());
         assertThat(plan.path("level").path("placed").asText()).isEqualTo("INTERMEDIATE");
         assertThat(learnUnitNumbers(plan)).containsExactly(11, 12);
         assertThat(learnPath(token).path("nextLesson").path("unitNumber").asInt()).isEqualTo(11);
@@ -406,9 +405,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("plan-retake-skills"));
         // A real check first: "don't know" and right answers in turn, so the plan has known and new skills.
         FinishedCheck check = finishCheck(token, "BEGINNER_1", true);
-        JsonNode built = api.startPlan(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()),
-                Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", check.answers(),
-                        "runToken", check.runToken()));
+        JsonNode built = api.startPlan(token, TRAVEL_GOAL, check.placement());
         JsonNode level = built.path("level");
         assertThat(level.path("knownSkills").size()).isPositive();
         assertThat(level.path("newSkills").size()).isPositive();
@@ -572,13 +569,12 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             api.join(token, taken.id());
             api.join(token, finished.id());
             finishClass(email, finished.id());
-            Map<String, Object> next = goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of());
-            JsonNode rebuilt = updateGoal(token, next, 200);
+            JsonNode rebuilt = updateGoal(token, TRAVEL_GOAL);
             assertThat(rebuilt.path("steps")).anyMatch(step -> isClass(step, taken.id()));
             assertThat(rebuilt.path("steps")).noneMatch(step -> isClass(step, finished.id()));
             // Leaving it does not make it something to do again.
             leave(token, finished.id());
-            assertThat(updateGoal(token, next, 200).path("steps")).anyMatch(step -> isClass(step, taken.id()))
+            assertThat(updateGoal(token, TRAVEL_GOAL).path("steps")).anyMatch(step -> isClass(step, taken.id()))
                     .noneMatch(step -> isClass(step, finished.id()));
 
             // Level 1 done: the next goal reaches into the level after the next unit's, as for a learner placed there.
@@ -586,7 +582,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                     .filter(lesson -> lesson.getLessonKind() != LearnLessonKind.BONUS).toList();
             finishLessons(email, path.stream().filter(lesson -> lesson.getUnit().getPathLevel() == 1)
                     .map(LearnLesson::getId).toList(), LocalDateTime.now().minusDays(1));
-            JsonNode second = updateGoal(token, goal("TRAVEL", List.of("GET_AROUND"), "HOURS_1_TO_2", List.of()), 200);
+            JsonNode second = updateGoal(token, goal("TRAVEL", List.of("GET_AROUND"), "HOURS_1_TO_2", List.of()));
             assertThat(learnUnitNumbers(second)).startsWith(5).contains(9);
             assertThat(second.required("pathFinished").asBoolean(true)).isFalse();
 
@@ -597,8 +593,8 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             finishClass(email, taken.id());
             assertThat(plan(token).required("pathFinished").asBoolean()).isTrue();
             Long before = activePlan(email).getId();
-            JsonNode refused = updateGoal(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()), 400);
-            assertThat(refused.path("message").asText()).startsWith("You have finished every lesson on your path.");
+            String refused = rejectedGoalMessage(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()));
+            assertThat(refused).startsWith("You have finished every lesson on your path.");
             assertThat(activePlan(email).getId()).isEqualTo(before);
 
             // A higher level after that is kept with the finished plan instead of an empty one.
@@ -616,7 +612,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             // Nor does a goal change empty it when no unit is published at that level.
             int level = MandarinLevel.valueOf(check.path("level").asText()).hsk();
             try (var ignored = hideLearnUnits(unit -> unit.getPathLevel() >= level)) {
-                updateGoal(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()), 400);
+                rejectedGoalMessage(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()));
             }
             assertThat(activePlan(email).getId()).isEqualTo(before);
         }
@@ -700,7 +696,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     private JsonNode startElementaryPlan(String token) throws Exception {
-        return api.startPlan(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()),
+        return api.startPlan(token, TRAVEL_GOAL,
                 Map.of("selfLevel", "ELEMENTARY", "skipped", true, "answers", List.of()));
     }
 
@@ -724,7 +720,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(home(token).path("next").path("unitNumber").asInt()).isEqualTo(9);
 
         // A new goal goes on with those lessons too, not with an empty plan.
-        JsonNode next = updateGoal(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()), 200);
+        JsonNode next = updateGoal(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()));
         assertThat(learnUnitNumbers(next)).isEqualTo(learnUnitNumbers(kept).stream().filter(number -> number > 0).toList());
         assertThat(next.path("progress").path("status").asText()).isNotEqualTo("NO_LESSONS");
         assertThat(home(token).path("next").path("unitNumber").asInt()).isEqualTo(9);
@@ -745,11 +741,30 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(plan(token).required("pathFinished").asBoolean()).isTrue();
         mockMvc.perform(api.authGet(HOME, token))
                 .andExpect(jsonPath("$.data.plan.pathFinished").value(true));
-        updateGoal(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()), 400);
+        rejectedGoalMessage(token, goal("WORK", List.of("SMALL_TALK"), "HOURS_1_TO_2", List.of()));
     }
 
     private static boolean isClass(JsonNode step, Long classId) {
         return "CLASS".equals(step.path("kind").asText()) && step.path("refId").asLong() == classId;
+    }
+
+    @Test
+    void anUnfinishedClassJoinedAfterSetupKeepsThePathOpenOnEveryPage() throws Exception {
+        String email = uniqueEmail("plan-late-class");
+        String token = api.registerStudent(email);
+        startElementaryPlan(token);
+        finishLessons(email, learnLessonRepository.findPathInOrder().stream()
+                .filter(lesson -> lesson.getUnit().getPathLevel() >= 3)
+                .map(LearnLesson::getId).toList(), LocalDateTime.now());
+        assertThat(plan(token).required("pathFinished").asBoolean()).isTrue();
+
+        try (var course = temporaryPublishedClass(api.adminToken(), "Extra class " + uniqueSuffix())) {
+            api.join(token, course.id());
+            assertThat(plan(token).required("pathFinished").asBoolean()).isFalse();
+            assertThat(overview(token).requiredAt("/plan/pathFinished").asBoolean()).isFalse();
+            assertThat(home(token).requiredAt("/plan/pathFinished").asBoolean()).isFalse();
+        }
+        assertThat(home(token).requiredAt("/plan/pathFinished").asBoolean()).isTrue();
     }
 
     private static JsonNode stepFor(JsonNode plan, Long classId) {
@@ -760,10 +775,14 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost("/api/v1/students/classes/" + classId + "/leave", token)).andExpect(status().isOk());
     }
 
-    private JsonNode updateGoal(String token, Map<String, Object> goal, int status) throws Exception {
+    private JsonNode updateGoal(String token, Map<String, Object> goal) throws Exception {
+        return api.okData(api.jsonPut(PLAN + "/goal", token, Map.of("goal", goal, "language", "en")));
+    }
+
+    private String rejectedGoalMessage(String token, Map<String, Object> goal) throws Exception {
         MvcResult result = mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of("goal", goal, "language", "en")))
-                .andExpect(status().is(status)).andReturn();
-        return status == 200 ? api.data(result) : objectMapper.readTree(result.getResponse().getContentAsString());
+                .andExpect(status().isBadRequest()).andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsByteArray()).required("message").asText();
     }
 
     /** Every activity and quiz of the class, as the learner would finish them, and the lesson progress stored with them. */
@@ -793,7 +812,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void theSetupsDraftBecomesActiveOnlyWhenTheLearnerStartsIt() throws Exception {
         String email = uniqueEmail("plan-confirm");
         String token = api.registerStudent(email);
-        JsonNode draft = buildDraft(token, goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of()));
+        JsonNode draft = buildDraft(token, TRAVEL_GOAL);
         assertThat(draft.path("goal").path("reason").asText()).isEqualTo("TRAVEL");
         mockMvc.perform(api.authGet(PLAN, token)).andExpect(status().isOk()).andExpect(jsonPath("$.data").doesNotExist());
         mockMvc.perform(api.authGet(PLAN + "/overview", token)).andExpect(status().isOk()).andExpect(jsonPath("$.data.plan").doesNotExist());
@@ -805,9 +824,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         // "Edit goal" before starting: the draft is rebuilt, still waiting.
         var edit = Map.of("goal", goal("WORK", List.of("GREET_CUSTOMERS"), "MINUTES_30_TO_60", List.of()),
                 "basePlanId", draft.path("id").asLong(), "operationId", UUID.randomUUID(), "draftOnly", true);
-        JsonNode edited = api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, edit))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode edited = api.okData(api.jsonPut(PLAN + "/goal", token, edit));
         long editedId = edited.path("id").asLong();
         assertThat(editedId).isPositive().isNotEqualTo(draft.path("id").asLong());
         mockMvc.perform(api.jsonPut(PLAN + "/goal", token, edit))
@@ -1093,8 +1110,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("retry-build"));
         var request = Map.of("goal", goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of()),
                 "levelCheck", SKIPPED_CHECK, "operationId", UUID.randomUUID());
-        JsonNode draft = api.data(mockMvc.perform(api.jsonPost(PLAN, token, request))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode draft = api.okData(api.jsonPost(PLAN, token, request));
         long id = draft.required("id").asLong();
         mockMvc.perform(api.jsonPost(PLAN, token, request))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(id));
@@ -1128,7 +1144,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("stale-retake"));
         long id = api.startTravelPlan(token).required("id").asLong();
         FinishedCheck check = finishCheck(token, "NEW_TO_MANDARIN");
-        updateGoal(token, goal("WORK", List.of(), "UNDER_30_MIN", List.of()), 200);
+        updateGoal(token, goal("WORK", List.of(), "UNDER_30_MIN", List.of()));
         mockMvc.perform(api.jsonPost(PLAN + "/level-check", token, Map.of(
                         "answers", check.answers(), "runToken", check.runToken(), "basePlanId", id)))
                 .andExpect(status().isConflict());
@@ -1190,8 +1206,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             }
             var input = Map.of("goal", goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of("READING")),
                     "levelCheck", Map.of("selfLevel", "ELEMENTARY", "skipped", true, "answers", List.of()));
-            JsonNode draft = api.data(mockMvc.perform(api.jsonPost(PLAN, token, input))
-                    .andExpect(status().isOk()).andReturn());
+            JsonNode draft = api.okData(api.jsonPost(PLAN, token, input));
             JsonNode preview = tasks(draft, "PRACTICE").findFirst().orElseThrow();
             JsonNode firstSet = api.read("/api/v1/students/practice/flashcards/sets", token).requiredAt("/sets/0/id");
             assertThat(preview.required("practiceSetId")).isEqualTo(firstSet);
@@ -1220,7 +1235,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         Map<String, Object> cards = new HashMap<>(Map.of("title", "Cards at HSK " + level + " " + uniqueSuffix(), "items",
                 List.of(Map.of("hanzi", "会议", "meaning", "meeting"), Map.of("hanzi", "预算", "meaning", "budget"))));
         cards.put("hskLevel", level);
-        Long id = api.id(mockMvc.perform(api.jsonPost(library, admin, cards)).andExpect(status().isOk()).andReturn());
+        Long id = api.create(library, admin, cards);
         mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
         return id;
     }
@@ -1241,8 +1256,8 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         String path = "/api/v1/students/practice/flashcards/sets/" + id;
         List<Map<String, String>> ratings = api.read(path, token).required("items").valueStream()
                 .map(card -> Map.of("itemKey", card.required("key").asText(), "answer", "GOT_IT")).toList();
-        JsonNode next = api.data(mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", ratings)))
-                .andExpect(status().isOk()).andReturn()).required("nextSet");
+        JsonNode next = api.okData(api.jsonPost(path + "/complete", token, Map.of("answers", ratings)))
+                .required("nextSet");
         return next.isNull() ? null : next.required("id").asLong();
     }
 
@@ -1253,7 +1268,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         api.startTravelPlan(token);
 
         JsonNode updated = updateGoal(token,
-                goal("WORK", List.of("GREET_CUSTOMERS", "SMALL_TALK"), "MINUTES_30_TO_60", List.of("SPEAKING")), 200);
+                goal("WORK", List.of("GREET_CUSTOMERS", "SMALL_TALK"), "MINUTES_30_TO_60", List.of("SPEAKING")));
         assertThat(updated.path("goal").path("reason").asText()).isEqualTo("WORK");
         assertThat(updated.path("level").path("placed").asText()).isEqualTo("NEW_TO_MANDARIN");
         Long studentId = studentProfile(email).getId();
@@ -1438,7 +1453,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
             // A rebuilt plan keeps the pick while the class is still in it, and drops it once the class leaves the plan.
             mockMvc.perform(api.jsonPut(PLAN + "/class-pick", token, Map.of("classId", station)))
                     .andExpect(status().isOk());
-            updateGoal(token, goal("WORK", List.of("ENJOY_MEDIA", "TALK_ABOUT_WORK"), "MINUTES_30_TO_60", List.of()), 200);
+            updateGoal(token, goal("WORK", List.of("ENJOY_MEDIA", "TALK_ABOUT_WORK"), "MINUTES_30_TO_60", List.of()));
             LearningPlan kept = activePlan(email);
             assertThat(kept.getVersion()).isEqualTo(saved.getVersion() + 1);
             assertThat(stepRepository.findByPlanIdOrderByPositionAsc(kept.getId()))
@@ -1450,7 +1465,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isConflict());
             assertThat(activePlan(email).getPickedClassId()).isEqualTo(station);
 
-            updateGoal(token, goal("TRAVEL", List.of("ORDER_FOOD"), "MINUTES_30_TO_60", List.of()), 200);
+            updateGoal(token, goal("TRAVEL", List.of("ORDER_FOOD"), "MINUTES_30_TO_60", List.of()));
             LearningPlan dropped = activePlan(email);
             assertThat(dropped.getVersion()).isEqualTo(kept.getVersion() + 1);
             assertThat(stepRepository.findByPlanIdOrderByPositionAsc(dropped.getId()))
@@ -1555,9 +1570,8 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     void anOpenCheckpointIsThePlansNextStepOnceEveryLessonOfTheLevelIsDone() throws Exception {
         String email = uniqueEmail("plan-checkpoint");
         String token = api.registerStudent(email);
-        Map<String, Object> goal = goal("TRAVEL", List.of("ORDER_FOOD"), "HOURS_1_TO_2", List.of());
         // Units of Level 1 only: ordering food matches Unit 3.
-        assertThat(learnUnitNumbers(api.startPlan(token, goal, SKIPPED_CHECK))).isNotEmpty().allSatisfy(unit ->
+        assertThat(learnUnitNumbers(api.startTravelPlan(token))).isNotEmpty().allSatisfy(unit ->
                 assertThat(unit).isLessThanOrEqualTo(4));
         JsonNode levelOne = learnPath(token).path("levels").get(0);
         long checkpointId = levelOne.path("checkpoint").path("id").asLong();
@@ -1584,7 +1598,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         assertThat(home.path("stops").valueStream().map(stop -> stop.path("position").asInt())).containsExactly(1, 2, 3, 4);
         assertThat(home.path("stops").valueStream().map(stop -> stop.path("state").asText())).containsOnly("DONE");
 
-        JsonNode rebuilt = updateGoal(token, goal, 200);
+        JsonNode rebuilt = updateGoal(token, TRAVEL_GOAL);
         JsonNode current = learnSteps(rebuilt).findFirst().orElseThrow();
         assertThat(current.path("unitNumber").asInt()).isEqualTo(5);
         assertThat(current.path("status").asText()).isEqualTo("NEXT");
@@ -1613,7 +1627,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         // It leads to the plan's units, as the plan page shows it, but only a rebuilt plan counts its lessons.
         assertThat(home(token).path("next").path("inPlan").asBoolean()).isTrue();
         assertThat(restored.path("progress").path("lessonsAdded").asBoolean()).isTrue();
-        JsonNode rebuilt = updateGoal(token, goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of()), 200);
+        JsonNode rebuilt = updateGoal(token, goal("TRAVEL", List.of(), "HOURS_1_TO_2", List.of()));
         assertThat(learnUnitNumbers(rebuilt)).startsWith(1);
         assertThat(rebuilt.path("progress").path("lessonsAdded").asBoolean(true)).isFalse();
     }
@@ -1750,11 +1764,11 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
         // The day itself has passed for a goal; the day after it is the earliest one.
         Map<String, Object> today = goal("TRAVEL", List.of(), "UNDER_30_MIN", List.of());
         today.put("deadline", clock.today().toString());
-        assertThat(updateGoal(token, today, 400).path("message").asText())
+        assertThat(rejectedGoalMessage(token, today))
                 .isEqualTo("Pick a date in the future, within 2 years.");
         Map<String, Object> tomorrow = new HashMap<>(today);
         tomorrow.put("deadline", clock.today().plusDays(1).toString());
-        updateGoal(token, tomorrow, 200);
+        updateGoal(token, tomorrow);
     }
 
     /** Home's next lesson says whether its unit is one of the plan's: past the plan's last unit, it is on the path. */
@@ -1786,14 +1800,11 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
 
     /** "Build my plan" with the level check skipped: the draft the setup shows, not started yet. */
     private JsonNode buildDraft(String token, Map<String, Object> goal) throws Exception {
-        return api.data(mockMvc.perform(api.jsonPost(PLAN, token, Map.of("goal", goal, "levelCheck", SKIPPED_CHECK)))
-                .andExpect(status().isOk())
-                .andReturn());
+        return api.okData(api.jsonPost(PLAN, token, Map.of("goal", goal, "levelCheck", SKIPPED_CHECK)));
     }
 
     private JsonNode confirmDraft(String token, long id) throws Exception {
-        return api.data(mockMvc.perform(api.authPost(PLAN + "/confirm", token).param("basePlanId", Long.toString(id)))
-                .andExpect(status().isOk()).andReturn());
+        return api.okData(api.authPost(PLAN + "/confirm", token).param("basePlanId", Long.toString(id)));
     }
 
     private JsonNode plan(String token) throws Exception {
@@ -1817,9 +1828,7 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     private JsonNode retake(String token, Map<String, Object> body) throws Exception {
-        return api.data(mockMvc.perform(api.jsonPost(PLAN + "/level-check", token, body))
-                .andExpect(status().isOk())
-                .andReturn());
+        return api.okData(api.jsonPost(PLAN + "/level-check", token, body));
     }
 
     private List<Long> requiredLessonIds(String token, JsonNode plan) throws Exception {
@@ -1914,6 +1923,9 @@ class LearningPlanIntegrationTests extends ApiIntegrationTest {
     }
 
     private record FinishedCheck(List<Map<String, Object>> answers, String runToken) {
+        Map<String, Object> placement() {
+            return Map.of("selfLevel", "NOT_SURE", "skipped", false, "answers", answers, "runToken", runToken);
+        }
     }
 
     /** Answers the adaptive check to the end, every answer right. */

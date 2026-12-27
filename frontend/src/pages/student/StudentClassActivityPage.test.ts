@@ -1,5 +1,7 @@
-import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import type { studentClassesApi } from '@/api/classes'
 import { setAccessToken } from '@/api/http'
@@ -8,6 +10,7 @@ import ClassMatching from '@/components/classes/ClassMatching.vue'
 import ClassTracing from '@/components/classes/ClassTracing.vue'
 import { onDataChange } from '@/composables/dataChanges'
 import { i18n } from '@/plugins/i18n'
+import { routes } from '@/router/routes'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { apiStatusError, buttonNamed, deferred, withSetup } from '@/test/helpers'
 import { hintSettings } from '@/test/learnFixtures'
@@ -25,6 +28,7 @@ vi.mock('@/api/classes', () => ({
 }))
 vi.mock('@/api/learn', () => ({
   hintApi: { settings: vi.fn<typeof hintApi.settings>(async () => hintSettings({ mode: 'OFF' })) },
+  xpApi: { rewards: vi.fn() },
 }))
 vi.mock('@/composables/useClassNotice', () => ({ queueClassNoticeOnPlainClick }))
 
@@ -172,6 +176,20 @@ describe('StudentClassActivityPage', () => {
     expect(router.currentRoute.value.fullPath).toBe('/student/classes/1/lessons/1')
   })
 
+  it('keeps the current card when the dashboard corrects the parent ids of a saved link', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    await router.push(PATH)
+    const wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [createPinia(), router] } })
+    await flushPromises()
+    await wrapper.get('[data-testid="flashcard-next"]').trigger('click')
+
+    await router.push('/student/classes/9/lessons/8/activities/flashcards/6?from=saved')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(`${PATH}?from=saved`)
+    expect(wrapper.text()).toContain('Card 2 of 2')
+    expect(api.activity).toHaveBeenCalledExactlyOnceWith(play.type, play.id)
+  })
+
   it('does not mark cards reviewed for a different login', async () => {
     const { wrapper } = await mountActivity()
     setAccessToken('other-session')
@@ -295,6 +313,7 @@ describe('StudentClassActivityPage', () => {
   ])('leads out of an activity that was withdrawn meanwhile (%i: %s)', async (status, message, label, href) => {
     const refused = apiStatusError(status, message)
     function expectWayOut(wrapper: VueWrapper) {
+      expect(wrapper.get('h1').text()).toBe('Classes')
       const panel = wrapper.get('.state-panel')
       expect(panel.text()).toContain(message.slice(0, message.indexOf('.')))
       expect(panel.find('button').exists()).toBe(false)

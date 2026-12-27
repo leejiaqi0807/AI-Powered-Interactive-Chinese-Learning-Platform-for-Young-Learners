@@ -253,10 +253,13 @@ interface SavedAnswer {
   answerText: string | null
 }
 
-/** A save returns the current attempt version for the next write. */
-export interface SavedAnswerReceipt extends SavedAnswer {
+/** A repeated write from an older version also returns the state that version would acknowledge. */
+export interface QuizWriteReceipt {
   updatedAt: string
+  replayState?: SavedAnswer[]
 }
+
+export type SavedAnswerReceipt = SavedAnswer & QuizWriteReceipt
 
 export interface QuizSession {
   attemptId: number

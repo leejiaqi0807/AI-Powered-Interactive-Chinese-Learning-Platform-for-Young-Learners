@@ -184,17 +184,9 @@ public class XpService {
         return REVIEW_PREFIX + day.toEpochDay();
     }
 
-    private boolean reviewsAvailable(StudentProfile student, LocalDate day) {
-        return pointsTransactionRepository.countByStudentIdAndSourceType(student.getId(), reviewSource(day))
-                < RewardRules.DAILY_REVIEW_LIMIT;
-    }
-
     private TodayResponse.Review dailyReview(StudentProfile student, LocalDate day) {
-        if (!reviewsAvailable(student, day)) {
-            return null;
-        }
         return lessonCompletionRepository.nextReview(student.getId(), clock.startOf(day),
-                        LearnLessonKind.COUNTED_AS_LESSONS, reviewSource(day))
+                        LearnLessonKind.COUNTED_AS_LESSONS, reviewSource(day), RewardRules.DAILY_REVIEW_LIMIT)
                 .map(lesson -> new TodayResponse.Review(lesson.getId(), lesson.getTitle(),
                         RewardRules.DAILY_REVIEW_XP, RewardRules.DAILY_REVIEW_LIMIT))
                 .orElse(null);
@@ -287,17 +279,22 @@ public class XpService {
          * simultaneous finishes of different lessons.
          */
         DailyReview review(Long lessonId, LocalDateTime firstCompletedAt, String title, boolean perfect) {
-            String source = reviewSource(sessionDay);
-            if (!firstCompletedAt.isBefore(clock.startOf(sessionDay))
-                    || pointsTransactionRepository.existsByStudentIdAndSourceTypeAndSourceId(student.getId(), source, lessonId)) {
+            if (!firstCompletedAt.isBefore(clock.startOf(sessionDay))) {
                 return null;
             }
-            DailyReview.Outcome outcome = DailyReview.Outcome.LIMIT_REACHED;
-            if (reviewsAvailable(student, sessionDay)) {
-                outcome = perfect ? DailyReview.Outcome.EARNED : DailyReview.Outcome.OPEN;
+            String source = reviewSource(sessionDay);
+            List<Long> reviewed = pointsTransactionRepository.findReviewedLessonIds(student.getId(), source);
+            if (reviewed.contains(lessonId)) {
+                return null;
             }
-            if (outcome == DailyReview.Outcome.EARNED) {
-                award(source, lessonId, RewardRules.DAILY_REVIEW_XP, title);
+            DailyReview.Outcome outcome;
+            if (reviewed.size() >= RewardRules.DAILY_REVIEW_LIMIT) {
+                outcome = DailyReview.Outcome.LIMIT_REACHED;
+            } else if (perfect) {
+                xpEarned += recordAward(source, lessonId, RewardRules.DAILY_REVIEW_XP, title);
+                outcome = DailyReview.Outcome.EARNED;
+            } else {
+                outcome = DailyReview.Outcome.OPEN;
             }
             return new DailyReview(outcome, RewardRules.DAILY_REVIEW_XP, RewardRules.DAILY_REVIEW_LIMIT);
         }
@@ -375,6 +372,10 @@ public class XpService {
                     student.getId(), sourceType, sourceId)) {
                 return 0;
             }
+            return recordAward(sourceType, sourceId, xp, title);
+        }
+
+        private int recordAward(String sourceType, Long sourceId, int xp, String title) {
             PointsTransaction transaction = new PointsTransaction();
             transaction.setStudent(student);
             transaction.setPointsDelta(xp);

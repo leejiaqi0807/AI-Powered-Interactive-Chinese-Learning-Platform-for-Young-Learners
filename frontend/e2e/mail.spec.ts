@@ -5,11 +5,10 @@ import type { Page } from '@playwright/test'
 import type { AdminInvite, AdminInviteStatus } from '../src/types/ops'
 import { E2E_ACCOUNTS, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { inbox, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
+import { inbox, localLink, mailbox, nextLink, nextMail, startMailbox } from './localMailbox'
 import {
   API_BASE_URL,
   apiAuthHeaders,
-  observeAudit,
   CONNECTION_RESET,
   expect,
   failedWith,
@@ -17,6 +16,7 @@ import {
   newStudent,
   registerStudent,
   requireFixture,
+  resetNextRequest,
   resultOf,
   signIn,
   signOut,
@@ -82,14 +82,14 @@ test('signup confirmation, email replacement, password reset and account deletio
   }
   const cancelled = await changeEmail()
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(/\/users\/me\/email-change\?/, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/users\/me\/email-change\?/)
   await page.getByTestId('account-email-cancel').click()
   await expect(page.getByTestId('account-email-pending-error')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('account-email-pending')).toContainText(replacement)
   await page.getByTestId('account-email-cancel').click()
   await expect(page.getByTestId('account-email-pending')).toBeHidden()
   const superseded = await changeEmail()
-  await page.route(/\/users\/me\/email-change\/resend\?/, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/users\/me\/email-change\/resend\?/)
   await page.getByTestId('account-email-resend').click()
   await expect(page.getByTestId('account-email-pending-error')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('account-email-pending')).toContainText(replacement)
@@ -181,7 +181,7 @@ test('the email link of another learner leads to their account, before and after
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
   const { owner, link } = await linkOfAnotherLearner(page)
-  await page.route('**/api/v1/auth/confirm-email', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/auth/confirm-email')
   await page.goto(link)
   await expect(page.getByTestId('confirm-email-retry')).toBeVisible()
   await page.getByTestId('confirm-email-switch-account').click()
@@ -206,7 +206,7 @@ test('the email link of another learner leads to sign-in when the session check 
     async (route) => {
       const response = await route.fetch()
       await resultOf(response)
-      await page.route('**/api/v1/auth/refresh', (pending) => pending.abort('connectionreset'), { times: 1 })
+      await resetNextRequest(page, '**/api/v1/auth/refresh')
       await route.fulfill({ response })
     },
     { times: 1 },
@@ -249,7 +249,7 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
   const status = () => resultOf<AdminInviteStatus>(request.get(path + '/' + id, { headers }))
   expect((await status()).state).toBe('PENDING')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(/\/admin\/admin-invites\/\d+\?/, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/admin\/admin-invites\/\d+\?/)
   await invite.getByTestId('admin-users-cancel-invite').click()
   await expect(page.getByTestId('admin-users-invite-error')).toBeVisible({ timeout: 30_000 })
   await expect(invite).toBeVisible()
@@ -266,7 +266,7 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
   await page.goto(original)
   await expect(page.getByTestId('link-invalid')).toBeVisible()
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/auth/admin-invite/check', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/auth/admin-invite/check')
   await page.goto(current)
   await page.getByTestId('link-retry').click()
   await expect(page.getByTestId('link-email')).toContainText(email)
@@ -347,7 +347,7 @@ test('a lost reset confirmation and a spent link allow a replacement request or 
   const learner = await registerStudent(page, 'Reset Recovery', 'reset-recovery')
   const { email } = learner
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/auth/confirm-signup-email', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/auth/confirm-signup-email')
   await page.goto(await nextLink(email, 'confirm-email'))
   await page.getByTestId('confirm-email-retry').click()
   await expect(page.getByTestId('confirm-email-done')).toBeVisible()
@@ -416,12 +416,12 @@ test('an interrupted reset before delivery keeps the link usable until a retry r
   await page.locator('#reset-password').fill(password)
   await page.locator('#reset-confirm').fill(password)
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/auth/reset-password', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/auth/reset-password')
   const save = page.locator('form button[type=submit]')
   await save.click()
   await expect(page.getByTestId('link-recheck')).toBeVisible()
   expect(openLinks()).toBe(1)
-  await page.route('**/api/v1/auth/reset-password/check', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/auth/reset-password/check')
   await page.getByTestId('link-recheck').click()
   await expect(page.locator('.auth-form .field-error[role="alert"]')).toBeVisible({ timeout: 30_000 })
   expect(openLinks()).toBe(1)
@@ -567,8 +567,8 @@ test('a visitor receives the staff reply for the request submitted from Help', a
   await signOut(page, E2E_ACCOUNTS.admin)
 
   // The link in the e-mail opens the form on this request, so the follow-up says what it is about.
-  const link = body.match(/https?:\S*\/help\?request=\d+#contact/)?.[0]
-  if (!link) throw new Error('Missing contact link')
+  const link = localLink(body, 'help')
+  expect(link).toContain('/help?request=' + number.slice(1) + '#contact')
   await page.goto(link)
   const message = page.locator('#help-message')
   await expect(message).toHaveValue(`About request ${number}: `)
@@ -631,7 +631,7 @@ test('an answer whose email cannot be sent still reaches the learner in Support'
 
 test('an email change confirmed on another device does not leave the old address on the sign-in page', async ({
   page,
-  browser,
+  otherDevice,
 }) => {
   const { email } = await registerStudent(page, 'Two Devices', 'two-devices')
   await nextMail(email)
@@ -639,18 +639,37 @@ test('an email change confirmed on another device does not leave the old address
   const replacement = 'updated.' + email
   await requestEmailChange(page, replacement)
   const link = await nextLink(replacement, 'confirm-email')
-  const other = await browser.newPage()
-  await observeAudit(other.context())
-  try {
-    await other.goto(link)
-    await expect(other.getByTestId('confirm-email-done')).toContainText(replacement)
-  } finally {
-    await other.close()
-  }
+  const other = otherDevice.page
+  await other.goto(link)
+  await expect(other.getByTestId('confirm-email-done')).toContainText(replacement)
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Learn', exact: true }).click()
   await expect(page).toHaveURL(/\/auth\?/)
   await expect(page.getByLabel(/^Email address/)).toHaveValue('')
   await submitSignIn(page, { email: replacement, password: NEW_STUDENT_PASSWORD })
   await expect(page).toHaveURL(/\/student\//)
+})
+
+test('the confirmation page follows the changed account signing in and out in a sibling tab', async ({
+  page,
+  context,
+}) => {
+  const { owner, link } = await linkOfAnotherLearner(page)
+  await signOut(page, E2E_ACCOUNTS.student)
+  await page.goto(link)
+  const receipt = page.getByTestId('confirm-email-done')
+  const next = page.locator('.confirm-email a')
+  await expect(receipt).toContainText(owner.email)
+  await expect(next).toHaveText('Sign in')
+
+  const sibling = await context.newPage()
+  await signIn(sibling, owner, '/student/account')
+  await page.bringToFront()
+  await expect(next).toHaveAttribute('href', '/student/home')
+  await expect(receipt).toContainText('You’re signed in with this address.')
+  await expect(page.getByTestId('confirm-email-switch-account')).toHaveCount(0)
+
+  await signOut(sibling, owner)
+  await expect(next).toHaveText('Sign in')
+  await expect(receipt).toContainText('sign in with the new address')
 })

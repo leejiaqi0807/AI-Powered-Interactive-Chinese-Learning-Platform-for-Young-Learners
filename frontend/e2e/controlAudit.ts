@@ -4,57 +4,51 @@ import type { Plugin } from 'vite'
 // A repeated row or option shares one source location. Never include entered text or bound IDs.
 const controls = new Set(['a', 'button', 'canvas', 'form', 'input', 'RouterLink', 'select', 'summary', 'textarea'])
 
-export function controlLocations(code: string, includeListeners = false) {
+const predicates = new Set(['v-if', 'v-else-if', 'v-show', ':disabled', ':readonly', ':aria-disabled'])
+
+/** The inventory and the instrumented builds use positions in the same unmodified template. */
+export function templateLocations(code: string, includeDetails = true) {
   const ast = parse(code).descriptor.template?.ast
-  const locations: { line: number; column: number; offset: number; listeners?: string[] }[] = []
-  if (!ast) return locations
-  function visit(children: NonNullable<typeof ast>['children']) {
+  type Children = NonNullable<typeof ast>['children']
+  type Element = Extract<Children[number], { type: 1 }>
+  const locations: { line: number; column: number; offset: number; node: Element; listeners?: string[] }[] = []
+  const branches: { line: number; column: number; start: number; end: number; kind: string; expression: string }[] = []
+  const tags = new Set<string>()
+
+  function visit(children: Children) {
     for (const node of children) {
       if (node.type !== 1) continue
       const tag = node.tag
+      if (node.tagType === 1) tags.add(tag)
       const start = node.loc.start
       const opening = code.slice(start.offset, node.props.at(-1)?.loc.end.offset ?? start.offset + tag.length + 1)
-      const position = { line: start.line, column: start.column, offset: start.offset + 1 + tag.length }
+      const position = { node, line: start.line, column: start.column, offset: start.offset + 1 + tag.length }
       if (
         controls.has(tag) ||
         (tag === 'component' && /RouterLink|'button'/.test(opening)) ||
         (node.tagType === 0 && /@(click|drop|dragstart|pointerdown)\b|@mousedown\.self|role="button"/.test(opening))
       ) {
         locations.push(position)
-      } else if (includeListeners && node.tagType === 0) {
+      } else if (includeDetails && node.tagType === 0) {
         // Event containers, playback and fallback handling are separate from user-operable controls.
         const listeners = [...opening.matchAll(/\s@(\w+(?:\.esc)?)\b/g)].map((match) => match[1]!)
         if (listeners.length) locations.push({ ...position, listeners })
       }
-      visit(node.children)
-    }
-  }
-  visit(ast.children)
-  return locations
-}
-
-// A rendered button alone cannot tell us whether both the allowed and the blocked action occurred.
-// Index the predicates in the original SFC, before adding any audit attributes.
-export function branchLocations(code: string) {
-  const ast = parse(code).descriptor.template?.ast
-  const branches: { line: number; column: number; start: number; end: number; kind: string; expression: string }[] = []
-  if (!ast) return branches
-  function visit(children: NonNullable<typeof ast>['children']) {
-    for (const node of children) {
-      if (node.type !== 1) continue
-      for (const prop of node.props) {
-        if (prop.type !== 7 || !prop.exp) continue
-        const kind = prop.name === 'bind' ? ':' + prop.arg?.loc.source : 'v-' + prop.name
-        if (!['v-if', 'v-else-if', 'v-show', ':disabled', ':readonly', ':aria-disabled'].includes(kind)) continue
-        const { line, column } = prop.loc.start
-        const { start, end, source } = prop.exp.loc
-        branches.push({ line, column, kind, start: start.offset, end: end.offset, expression: source })
+      if (includeDetails) {
+        for (const prop of node.props) {
+          if (prop.type !== 7 || !prop.exp) continue
+          const kind = prop.name === 'bind' ? ':' + prop.arg?.loc.source : 'v-' + prop.name
+          if (!predicates.has(kind)) continue
+          const { line, column } = prop.loc.start
+          const { start, end, source } = prop.exp.loc
+          branches.push({ line, column, kind, start: start.offset, end: end.offset, expression: source })
+        }
       }
       visit(node.children)
     }
   }
-  visit(ast.children)
-  return branches
+  if (ast) visit(ast.children)
+  return { locations, branches, tags }
 }
 
 /** Used exclusively in opt-in instrumented builds. Preserve template line numbers and reactivity. */
@@ -67,10 +61,13 @@ export function controlAudit(): Plugin {
       browserBuild = config.command === 'build'
     },
     transform(code, id) {
-      const file = id.replaceAll('\\', '/').split('/src/').at(-1)
-      if (!file?.endsWith('.vue') || !id.includes('/src/')) return
+      const path = id.replaceAll('\\', '/')
+      const src = path.lastIndexOf('/src/')
+      if (src < 0 || !path.endsWith('.vue')) return
+      const file = path.slice(src + '/src/'.length)
+      const { locations, branches } = templateLocations(code, browserBuild)
       const edits: { offset: number; text: string }[] = []
-      for (const { line, column, offset, listeners } of controlLocations(code, browserBuild)) {
+      for (const { line, column, offset, listeners } of locations) {
         const position = file + ':' + line + ':' + column
         const marker = listeners
           ? ' data-audit-watch="' + position + ' ' + listeners.join(' ') + '"'
@@ -78,7 +75,7 @@ export function controlAudit(): Plugin {
         edits.push({ offset, text: marker })
       }
       if (browserBuild) {
-        for (const { line, column, start, end } of branchLocations(code)) {
+        for (const { line, column, start, end } of branches) {
           edits.push({ offset: start, text: `auditBranch('${file}:${line}:${column}', (` }, { offset: end, text: '))' })
         }
       }

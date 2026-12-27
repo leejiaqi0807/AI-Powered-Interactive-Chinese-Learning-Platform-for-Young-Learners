@@ -49,7 +49,20 @@ public class PracticeSetDirectory {
     private final JdbcClient jdbc;
     private final LearningPlanRepository plans;
 
-    private record Source(Class<? extends PracticeActivityContent> entity, String table, String itemCount) {
+    private record Source(Class<? extends PracticeActivityContent> entity, String table, String itemCount, String hasItems) {
+        static Source children(Class<? extends PracticeActivityContent> entity, String table, String child, String parent) {
+            String rows = " from " + child + " i where i." + parent + " = a.id";
+            return new Source(entity, table, "(select count(*)" + rows + ")", "exists (select 1" + rows + ")");
+        }
+
+        static Source payload(Class<? extends PracticeActivityContent> entity, String table,
+                String column, String key, String answerField) {
+            // Look for an actual item without extracting the array. JSON_LENGTH also counts nulls and placeholders.
+            String hasAnswer = "json_contains_path(a." + column + ", 'one', '$." + key + "[*]." + answerField + "')";
+            return new Source(entity, table, "json_length(a." + column + ", '$." + key + "')",
+                    "if(json_valid(a." + column + "), " + hasAnswer + ", false)");
+        }
+
         String from() {
             return " from " + table + " a";
         }
@@ -62,38 +75,46 @@ public class PracticeSetDirectory {
             }
             return clauses.isEmpty() ? "" : " where " + String.join(" and ", clauses);
         }
+
+        /** Older sets may predate publication checks. Never offer an empty run or grade it as 0/0. */
+        String published() {
+            return where("a.content_status = 'PUBLISHED'", hasItems);
+        }
     }
 
     private static final Map<PracticeType, Source> SOURCES = Map.of(
-            PracticeType.FLASHCARDS, new Source(Flashcard.class, "flashcards", childCount("flashcard_items", "flashcard_id")),
-            PracticeType.LISTENING, new Source(ListeningExercise.class, "listening_exercises",
-                    "json_length(a.question_payload, '$.questions')"),
-            PracticeType.TRACING, new Source(TracingExercise.class, "tracing_exercises", "1"),
-            PracticeType.DRAG_DROP, new Source(DragDropActivity.class, "drag_drop_activities",
-                    childCount("drag_drop_items", "drag_drop_activity_id")),
-            PracticeType.MATCHING, new Source(MatchingGame.class, "matching_games",
-                    childCount("matching_game_items", "matching_game_id")),
-            PracticeType.TYPING, new Source(TypingExercise.class, "typing_exercises", "json_length(a.word_payload, '$.words')"));
+            PracticeType.FLASHCARDS, Source.children(Flashcard.class, "flashcards", "flashcard_items", "flashcard_id"),
+            PracticeType.LISTENING, Source.payload(ListeningExercise.class, "listening_exercises",
+                    "question_payload", "questions", "answer"),
+            // Match TextUtils.tracingCharacterCount: at least one base character to draw.
+            PracticeType.TRACING, new Source(TracingExercise.class, "tracing_exercises", "1",
+                    "a.stroke_count > 0 and regexp_like(a.target_character,"
+                            + " '[^[:Z:][:Cc:][:Cf:][:Cs:][:M:][:Default_Ignorable_Code_Point:]]')"),
+            PracticeType.DRAG_DROP, Source.children(DragDropActivity.class, "drag_drop_activities",
+                    "drag_drop_items", "drag_drop_activity_id"),
+            PracticeType.MATCHING, Source.children(MatchingGame.class, "matching_games", "matching_game_items", "matching_game_id"),
+            PracticeType.TYPING, Source.payload(TypingExercise.class, "typing_exercises", "word_payload", "words", "hanzi"));
 
     private static final String STATUS_FILTER = "(:status is null or a.content_status = :status)";
     private static final String TITLE_FILTER = "(:keyword is null or locate(:keyword, lower(a.title)) > 0)";
 
-    private static String childCount(String table, String parent) {
-        return "(select count(*) from " + table + " i where i." + parent + " = a.id)";
+    /** Grading and publication notices share the parent row the editor locks before changing the set. */
+    Optional<PracticeActivityContent> findPublished(PracticeType type, Long id, boolean lockForRead) {
+        Source source = SOURCES.get(type);
+        return find(source, id, source.published() + " and a.id = :id" + (lockForRead ? " for share" : ""));
     }
 
-    /** Grading and publication notices share the parent row the editor locks before changing the set. */
-    Optional<PracticeActivityContent> find(PracticeType type, Long id, boolean lockForRead) {
-        Source source = SOURCES.get(type);
-        String sql = "select a.*" + source.from() + source.where("a.id = :id") + (lockForRead ? " for share" : "");
+    private Optional<PracticeActivityContent> find(Source source, Long id, String where) {
         return entityManager.unwrap(Session.class)
-                .createNativeQuery(sql, source.entity)
+                .createNativeQuery("select a.*" + source.from() + where, source.entity)
                 .addSynchronizedEntityClass(source.entity)
                 .setParameter("id", id).uniqueResultOptional().map(PracticeActivityContent.class::cast);
     }
 
     PracticeActivityContent require(PracticeType type, Long id) {
-        return find(type, id, false).orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Practice set not found."));
+        Source source = SOURCES.get(type);
+        return find(source, id, source.where("a.id = :id"))
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Practice set not found."));
     }
 
     /** Platform sets for the demo fixtures, oldest first. */
@@ -160,7 +181,7 @@ public class PracticeSetDirectory {
                      from practice_completions where student_id = :student and practice_type = '%s'
                      group by activity_id
                  ) p on p.activity_id = a.id
-                """.formatted(type.name()) + source.where("a.content_status = 'PUBLISHED'");
+                """.formatted(type.name()) + source.published();
     }
 
     /** Check all six types at startup without counting every set or including class activities. */

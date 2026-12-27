@@ -1,4 +1,5 @@
 import { isRecord } from './isRecord'
+import { isRecordId } from './recordId'
 
 export const storageKeys = {
   language: 'mandarin-spark.language',
@@ -46,9 +47,7 @@ export function sessionOwner(announcement = safeGetItem(storageKeys.sessionOwner
     const data: unknown = JSON.parse(announcement)
     if (!isRecord(data)) return undefined
     const { userId } = data
-    return (typeof userId === 'number' && Number.isSafeInteger(userId) && userId > 0) || userId === null
-      ? userId
-      : undefined
+    return isRecordId(userId) || userId === null ? userId : undefined
   } catch {
     return undefined
   }
@@ -58,4 +57,10 @@ export function sessionOwner(announcement = safeGetItem(storageKeys.sessionOwner
 export function announceSessionOwner(userId: number | null): void {
   // The time makes every announcement a change, so the other tabs hear a second sign-in of the same account too.
   safeSetItem(storageKeys.sessionOwner, JSON.stringify({ userId, at: Date.now() }))
+}
+
+/** Another tab can receive its sign-in cookie before it announces the account that now owns it. */
+export function watchSignIns(): () => boolean {
+  const latest = safeGetItem(storageKeys.signInMarker)
+  return () => safeGetItem(storageKeys.signInMarker) !== latest
 }

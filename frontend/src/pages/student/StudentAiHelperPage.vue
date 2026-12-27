@@ -146,10 +146,10 @@ onDataChange(['ai', 'day', 'resume'], statusResource.reload)
 const status = statusResource.data
 const reportRevision = ref(0)
 // The chat with Xiaomei lives on this page only, whichever tab is open: leaving AI Helper ends it without a summary.
-const chatting = ref(false)
+const unsavedChat = ref(false)
 const { leaveDialog } = useEditorLeaveGuard(
   (target) => target.name === 'student-ai',
-  chatting,
+  unsavedChat,
   undefined,
   () => t('aiHelper.leaveChatTitle'),
 )
@@ -244,8 +244,8 @@ const sharedListeners = {
 }
 const talkListeners = {
   ...sharedListeners,
-  chatting: (unfinished: boolean) => {
-    chatting.value = unfinished
+  chatting: (unfinished: boolean, hasDraft: boolean) => {
+    unsavedChat.value = unfinished || hasDraft
   },
 }
 const askListeners = {

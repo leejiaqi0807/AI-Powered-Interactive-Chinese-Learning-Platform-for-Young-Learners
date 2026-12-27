@@ -16,24 +16,14 @@
 
     <template v-else-if="state === 'done'">
       <h1 id="confirm-email-title">{{ t(signup ? 'recovery.signupConfirmedTitle' : 'recovery.confirmedTitle') }}</h1>
-      <p role="status" data-testid="confirm-email-done">
-        {{
-          t(
-            signup
-              ? 'recovery.signupConfirmedCopy'
-              : otherAccountSignedIn
-                ? 'recovery.confirmedOtherAccountCopy'
-                : 'recovery.confirmedCopy',
-            { email: newEmail },
-          )
-        }}
-      </p>
-      <div v-if="homePath && otherAccountSignedIn" class="btn-group">
+      <p role="status" data-testid="confirm-email-done">{{ t(confirmationKey, { email: newEmail }) }}</p>
+      <div v-if="homePath" class="btn-group">
         <RouterLink class="btn btn-primary btn-lg" :to="homePath">
           {{ homeCtaLabel }}
           <IconGlyph name="chevronRight" :size="18" />
         </RouterLink>
         <button
+          v-if="otherAccountSignedIn"
           type="button"
           class="btn btn-secondary btn-lg"
           :disabled="signingOut"
@@ -41,13 +31,9 @@
           data-testid="confirm-email-switch-account"
           @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
         >
-          {{ t('common.signIn') }}
+          {{ t('recovery.signOutToSignIn') }}
         </button>
       </div>
-      <RouterLink v-else-if="homePath && signup" class="btn btn-primary btn-lg" :to="homePath">
-        {{ homeCtaLabel }}
-        <IconGlyph name="chevronRight" :size="18" />
-      </RouterLink>
       <button
         v-else-if="!signup && auth.isAuthenticated && unconfirmedSession"
         type="button"
@@ -57,7 +43,7 @@
         data-testid="confirm-email-sign-in"
         @click="signOutTo(EMAIL_CHANGED_AUTH_ROUTE)"
       >
-        {{ t('common.signIn') }}
+        {{ t('recovery.signOutToSignIn') }}
         <IconGlyph name="chevronRight" :size="18" />
       </button>
       <RouterLink v-else class="btn btn-primary btn-lg" :to="signup ? '/auth' : EMAIL_CHANGED_AUTH_ROUTE">
@@ -145,7 +131,6 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import { authApi } from '@/api/services'
 import IconGlyph from '@/components/common/IconGlyph.vue'
@@ -214,11 +199,16 @@ const errorMessage = computed(() => {
 })
 
 const accountPath = computed(() => accountPathForRole(auth.activeRole))
-const homePath = computed(() => (auth.activeRole ? defaultRouteForRole(auth.activeRole) : null))
-/** Not the changed account itself: it can have signed in again in another tab, with its new address. */
-const otherAccountSignedIn = computed(
-  () => !signup && auth.isAuthenticated && !unconfirmedSession.value && auth.currentUser?.email !== newEmail.value,
+const homePath = computed(() =>
+  auth.activeRole && !unconfirmedSession.value ? defaultRouteForRole(auth.activeRole) : null,
 )
+/** The account may already have signed in again with its new address in another tab. */
+const otherAccountSignedIn = computed(() => !signup && !!homePath.value && auth.currentUser?.email !== newEmail.value)
+const confirmationKey = computed(() => {
+  if (signup) return 'recovery.signupConfirmedCopy'
+  if (!homePath.value) return 'recovery.confirmedCopy'
+  return otherAccountSignedIn.value ? 'recovery.confirmedOtherAccountCopy' : 'recovery.confirmedSignedInCopy'
+})
 const studentHomePath = computed(() => (auth.activeRole === 'STUDENT' ? homePath.value : null))
 const homeCtaLabel = computed(() => (auth.activeRole === 'ADMIN' ? t('nav.dashboard') : t('recovery.continueLearning')))
 const failedHint = computed(() => {
@@ -226,13 +216,13 @@ const failedHint = computed(() => {
   return studentHomePath.value ? t('recovery.signupFailedHintSignedIn') : t('recovery.signupFailedHint')
 })
 
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, guardRequest, captureSession } = useStaleGuard()
 
-async function checkChangedSession(version: number): Promise<void> {
+async function checkChangedSession(sessionEnded: () => boolean): Promise<void> {
   // A link may belong to another account. Only a definite refusal invalidates the current session.
-  if (!auth.isAuthenticated || version !== getAuthSessionVersion()) return
+  if (!auth.isAuthenticated || sessionEnded()) return
   const live = await auth.hasLiveSession().catch(() => undefined)
-  if (version !== getAuthSessionVersion()) return
+  if (sessionEnded()) return
   if (live === false) {
     auth.clearSessionInAllTabs()
     if (isUnmounted()) await finishSessionEndNavigation(router, EMAIL_CHANGED_AUTH_ROUTE, false)
@@ -247,12 +237,12 @@ async function confirmLink(): Promise<void> {
     return
   }
   if (state.value === 'checking' || signingOut.value) return
-  const version = getAuthSessionVersion()
+  const { sessionEnded } = captureSession()
   const hadRetryFocus = Boolean(retryButton.value && document.activeElement === retryButton.value)
   state.value = 'checking'
   try {
     const confirmed = await (signup ? authApi.confirmSignupEmail(token) : authApi.confirmEmail(token))
-    if (!signup) await checkChangedSession(version)
+    if (!signup) await checkChangedSession(sessionEnded)
     if (isUnmounted()) return
     newEmail.value = confirmed.email
     state.value = 'done'

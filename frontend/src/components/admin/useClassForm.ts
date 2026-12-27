@@ -28,8 +28,8 @@ export function useClassForm(missingTitle: () => string) {
   const form = ref(classDetailsForm())
   const payload = computed(() => classDetailsPayload(form.value))
   const title = useFieldCheck(
-    computed(() => form.value.title),
-    (value) => (value.trim() ? null : missingTitle()),
+    computed(() => payload.value.title),
+    (value) => (value ? null : missingTitle()),
   )
 
   function reset(current?: AdminClassPage): void {

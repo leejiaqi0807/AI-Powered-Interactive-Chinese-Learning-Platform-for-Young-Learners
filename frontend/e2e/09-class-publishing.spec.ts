@@ -1,5 +1,5 @@
 import { E2E_ACCOUNTS } from './accounts'
-import { CONNECTION_RESET, expect, signIn, signOut, test } from './support'
+import { CONNECTION_RESET, expect, resetNextRequest, signIn, signOut, test } from './support'
 
 test('class and unit edits, lesson revisions, withdrawal and restoration preserve historical results', async ({
   page,
@@ -74,7 +74,7 @@ test('class and unit edits, lesson revisions, withdrawal and restoration preserv
   await page.goto(learner + '/lessons/1')
   await expect(page.locator('h1')).toHaveText(published)
   const results = page.getByRole('region', { name: 'Lesson quiz' })
-  await page.route('**/students/classes/quizzes/1/attempts?*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/students/classes/quizzes/1/attempts?*')
   await results.getByTestId('quiz-history').click()
   await expect(results.getByRole('button', { name: 'Try again' })).toBeVisible()
   await results.getByRole('button', { name: 'Try again' }).click()

@@ -146,7 +146,6 @@ import '@/styles/plan-setup.css'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { planApi } from '@/api/plan'
 import AppToast from '@/components/common/AppToast.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -196,7 +195,6 @@ type RetakePhase =
       reason: unknown
       restart: boolean
       unconfirmed: boolean
-      session: number
     }
   | { kind: 'done'; result: RetakeResult }
 
@@ -207,7 +205,7 @@ const stageRef = ref<HTMLElement | null>(null)
 const doneHeading = ref<HTMLElement | null>(null)
 const retake = planSubmission<AppLanguage>()
 const saveError = computed(() => (phase.value.kind === 'error' ? resolveApiError(phase.value.reason) : ''))
-const { isUnmounted, captureSession } = useStaleGuard()
+const { session, sessionEnded, isStale } = useStaleGuard().captureSession()
 const runner = ref<InstanceType<typeof LevelCheckRunner> | null>(null)
 
 /** This try ends unsaved when the learner leaves now: at its questions, or after a save that did not get through. */
@@ -217,7 +215,7 @@ const unsaved = computed(() => {
 })
 const { leaveDialog, askToLeave } = useEditorLeaveGuard(
   (route) => route.name === 'student-level-check',
-  computed(() => unsaved.value && (phase.value.kind !== 'checking' || !!runner.value?.hasAnswers)),
+  computed(() => unsaved.value && (phase.value.kind !== 'checking' || !!runner.value?.hasProgress)),
   computed(() => phase.value.kind === 'saving'),
   () => t('plan.retake.leaveTitle'),
 )
@@ -269,13 +267,15 @@ watch(
     if (kind === 'checking' || kind === 'saving') return
     void restoreFocusIfDropped(
       () => (kind === 'error' ? stageRef.value?.querySelector<HTMLElement>('.state-panel button') : doneHeading.value),
-      () => !isUnmounted(),
+      () => !isStale(),
     )
   },
   { flush: 'post' },
 )
 
 function restartCheck(): void {
+  if (isStale()) return
+  refreshUnconfirmedPlacement()
   retake.reset()
   phase.value = { kind: 'checking' }
   checkQuestion.value = null
@@ -294,21 +294,22 @@ function finishCheck(answers: LevelCheckAnswer[], result: LevelCheckResult, runT
 }
 
 /** Skills can change even at the same level. A new or uncertain placement also invalidates hint rules. */
-function refreshPlacement(session: number, levelMayHaveChanged: boolean): void {
-  if (session !== getAuthSessionVersion()) return
+function refreshPlacement(levelMayHaveChanged: boolean): void {
+  if (sessionEnded()) return
   if (levelMayHaveChanged) invalidateHintSettings()
-  notifyDataChanged('study', session, { current: !isUnmounted() })
+  notifyDataChanged('study', session, { current: !isStale() })
 }
 
-onBeforeUnmount(() => {
+function refreshUnconfirmedPlacement(): void {
   const state = phase.value
-  if (state.kind === 'error' && state.unconfirmed) refreshPlacement(state.session, true)
-})
+  if (state.kind === 'error' && state.unconfirmed) refreshPlacement(true)
+}
+
+onBeforeUnmount(refreshUnconfirmedPlacement)
 
 async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
   const base = planSummary.value?.id
-  if (base === undefined || phase.value.kind === 'saving') return
-  const { session, isStale } = captureSession()
+  if (base === undefined || phase.value.kind === 'saving' || isStale()) return
   leaveDialog.value.onCancel()
   const previouslyUnconfirmed = phase.value.kind === 'error' && phase.value.unconfirmed
   phase.value = { kind: 'saving' }
@@ -316,7 +317,7 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
     const saved = await retake.send([base, sent, token], locale.value, (language, id) =>
       planApi.retake(sent, language, token, base, id),
     )
-    refreshPlacement(session, saved.changed || saved.level !== planSummary.value?.level)
+    refreshPlacement(saved.changed || saved.level !== planSummary.value?.level)
     if (isStale()) return
     phase.value = { kind: 'done', result: saved }
   } catch (reason) {
@@ -325,7 +326,7 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
     const pending = status === 409 && hasServerMessage(reason, SERVER_MESSAGE.PLAN_IN_PROGRESS)
     const unconfirmed = previouslyUnconfirmed || isWriteOutcomeUnknown(reason) || pending
     if (isStale()) {
-      if (unconfirmed) refreshPlacement(session, true)
+      if (unconfirmed) refreshPlacement(true)
       return
     }
     phase.value = {
@@ -333,7 +334,6 @@ async function save(sent: LevelCheckAnswer[], token: string): Promise<void> {
       answers: sent,
       runToken: token,
       reason,
-      session,
       restart: status === 400 || (status === 409 && !pending),
       unconfirmed,
     }

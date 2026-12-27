@@ -227,6 +227,15 @@ describe('AiTalkTab (Talk with Xiaomei)', () => {
     )
   })
 
+  it('uses the connection fallback for unknown video errors, including inherited property names', async () => {
+    const wrapper = await mountLiveCall()
+    const video = wrapper.get('tavus-embed').element
+    video.dispatchEvent(new CustomEvent('tavus:error', { detail: { code: 'constructor' } }))
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Couldn’t connect')
+    expect(wrapper.find('.ai-talk-type input').exists()).toBe(true)
+  })
+
   /** The embed as it behaves when a start leads nowhere: the promise resolves and only events tell why. */
   async function startLiveCall(during: (video: Element) => void = () => undefined) {
     vi.useFakeTimers()
@@ -1480,6 +1489,22 @@ describe('AiTalkTab voice replies', () => {
       await flushPromises()
       expect(wrapper.get('[data-testid="confirm-dialog"]').text()).toContain('Start a new conversation?')
       expect(FakeRecognition.last).toBeNull()
+    })
+
+    it('does not start listening after a typed reply supersedes a delayed microphone request', async () => {
+      const permission = deferred<{ state: PermissionState }>()
+      stubMicPermission(permission.promise)
+      const wrapper = mountTalk()
+      await wrapper.get('[data-testid="ai-talk-type-instead"]').trigger('click')
+      await wrapper.get('.ai-talk-type input').setValue('我想喝茶')
+      await buttonNamed(wrapper, 'Use the microphone').trigger('click')
+      await wrapper.get('.ai-talk-type').trigger('submit')
+      await flushPromises()
+      expect(api.xiaomeiReply).toHaveBeenCalledOnce()
+      permission.resolve({ state: 'granted' })
+      await flushPromises()
+      expect(FakeRecognition.last).toBeNull()
+      expect(wrapper.find('.ai-talk-type input').exists()).toBe(true)
     })
 
     it('asks in its own dialog before the browser does, then listens', async () => {

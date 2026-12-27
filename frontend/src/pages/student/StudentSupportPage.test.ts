@@ -145,6 +145,17 @@ describe('My requests', () => {
     expect(router.currentRoute.value.path).toBe('/student/home')
   })
 
+  it('does not send the previous learner’s draft after a session change', async () => {
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path)
+    await wrapper.get('#ticket-subject').setValue('Profile')
+    await wrapper.get('#ticket-body').setValue('My contact details')
+    setAccessToken('replacement-session')
+    onTestFinished(() => setAccessToken(null))
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.create).not.toHaveBeenCalled()
+  })
+
   it.each([true, false])('waits for a message on its way before leaving (sent: %s)', async (succeeds) => {
     const sending = deferred<LearnerConversation>()
     api.followUp.mockReturnValueOnce(sending.promise)
@@ -248,6 +259,35 @@ describe('My requests', () => {
     expect(api.get).toHaveBeenCalledTimes(2)
   })
 
+  it('updates a late list when the conversation already shows the answer', async () => {
+    const list = deferred<Awaited<ReturnType<typeof supportApi.list>>>()
+    const answered = thread(101)
+    answered.request.updatedAt = '2026-10-01T00:00:01Z'
+    api.get.mockResolvedValue(answered)
+    api.list.mockReturnValueOnce(list.promise).mockResolvedValue(pageOf([answered.request]))
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    list.resolve(pageOf([thread(101, 'OPEN').request]))
+    await flushPromises()
+    expect(wrapper.get('.support-link').text()).toContain('Answered')
+    expect(api.list).toHaveBeenCalledTimes(2)
+    expect(api.get).toHaveBeenCalledOnce()
+  })
+
+  it('catches up a late conversation when the list has a newer answer in the same millisecond', async () => {
+    const first = deferred<LearnerConversation>()
+    const latest = thread(101)
+    latest.request.updatedAt = '2026-10-01T00:00:00.000001Z'
+    latest.messages.push({ id: 105, fromSupport: true, hasScreenshot: false, body: 'Updated answer', createdAt })
+    api.list.mockResolvedValue(pageOf([latest.request]))
+    api.get.mockReturnValueOnce(first.promise).mockResolvedValue(latest)
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    first.resolve(thread(101))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Updated answer')
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(api.list).toHaveBeenCalledOnce()
+  })
+
   it('reads the list again when the opened request was answered since', async () => {
     api.list
       .mockResolvedValueOnce(pageOf([thread(101, 'OPEN').request]))
@@ -259,6 +299,32 @@ describe('My requests', () => {
     await flushPromises()
     expect(api.list).toHaveBeenCalledTimes(2)
     expect(wrapper.get('.support-link[aria-current="true"]').text()).toContain('Answered')
+  })
+
+  it('honours automatic closure in a newer read even before the server writes a new version', async () => {
+    const closed = thread(101, 'SOLVED')
+    api.list.mockResolvedValue(pageOf([closed.request]))
+    api.get.mockResolvedValueOnce(thread(101)).mockResolvedValue(closed)
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    expect(wrapper.text()).toContain('This request is closed.')
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(api.list).toHaveBeenCalledOnce()
+  })
+
+  it('reconciles a stale background list when the thread already received a newer status', async () => {
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    const list = deferred<Awaited<ReturnType<typeof supportApi.list>>>()
+    const closed = thread(101, 'SOLVED')
+    closed.request.updatedAt = '2026-10-01T00:00:01Z'
+    api.list.mockReturnValueOnce(list.promise).mockResolvedValue(pageOf([closed.request]))
+    api.get.mockResolvedValue(closed)
+    receiveDataChange('support:closed')
+    await flushPromises()
+    list.resolve(pageOf([thread(101).request]))
+    await flushPromises()
+    expect(wrapper.get('.support-link').text()).toContain('Solved')
+    expect(api.list).toHaveBeenCalledTimes(3)
+    expect(api.get).toHaveBeenCalledTimes(2)
   })
 
   it.each(['late', 'offline'])('checks the screenshot limit before sending when settings were %s', async (state) => {

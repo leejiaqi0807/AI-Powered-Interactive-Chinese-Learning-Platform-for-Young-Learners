@@ -168,7 +168,7 @@
                   ref="saveProfileButton"
                   class="btn btn-primary"
                   type="submit"
-                  :disabled="changingPassword || savingProfile || !profile.name.trim() || !profileChanged"
+                  :disabled="changingPassword || savingProfile || !displayName || !profileChanged"
                   :aria-busy="savingProfile"
                   data-testid="account-save"
                   @mousedown.prevent
@@ -227,6 +227,7 @@
             ref="passwordCard"
             :signing-out="signingOut"
             :disabled="savingProfile || savingSummary || pendingBusy || !!hintCard?.saving"
+            @saving="trackSave"
             @changed="onPasswordChanged"
             @sign-in="signOut('/auth')"
           />
@@ -312,10 +313,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, shallowRef, toRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { xpApi } from '@/api/learn'
 import { accountOpsApi } from '@/api/ops'
 import AccountDeleteDialog from '@/components/account/AccountDeleteDialog.vue'
@@ -347,6 +347,7 @@ import type { AccountSettingsResponse, EmailChangeResponse } from '@/types/ops'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatShortDate } from '@/utils/format'
+import { normalizeDisplayName } from '@/utils/formText'
 import { defaultRouteForRole } from '@/utils/role'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 import { safeGetItem, storageKeys } from '@/utils/storage'
@@ -473,8 +474,9 @@ function fieldResult(
   return { status: unconfirmed ? 'unconfirmed' : 'refused', reason: result.reason }
 }
 
+const displayName = computed(() => normalizeDisplayName(profile.name))
 const nameToSave = computed(() => {
-  const name = profile.name.trim()
+  const name = displayName.value
   return settings.value && (name !== settings.value.fullName || profileResult.value.name?.status === 'unconfirmed')
     ? name
     : null
@@ -530,19 +532,19 @@ const profileFeedback = computed(() => {
         })
   })
 })
-const { error: nameError, validate: checkName } = useFieldCheck(toRef(profile, 'name'), (name) =>
-  name.trim() ? null : 'account.nameRequired',
+const { error: nameError, validate: checkName } = useFieldCheck(displayName, (name) =>
+  name ? null : 'account.nameRequired',
 )
 
 async function saveDisplayName(name: string): Promise<void> {
-  const session = getAuthSessionVersion()
+  const { session, sessionEnded } = captureSession()
   const user = await accountOpsApi.updateProfile({ displayName: name })
-  if (session !== getAuthSessionVersion()) return
+  if (sessionEnded()) return
   // The header still needs the saved name if the user has left this page.
   auth.applySavedName(user, session)
   if (isUnmounted() || !settings.value) return
   settings.value = { ...settings.value, fullName: user.fullName }
-  if (profile.name.trim() === name) profile.name = user.fullName
+  if (displayName.value === name) profile.name = user.fullName
 }
 
 async function saveProfileGoal(requested: number): Promise<DailyGoalChange | undefined> {
@@ -684,7 +686,7 @@ function onPasswordChanged(): void {
 async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
   const changeId = settings.value?.pendingChangeId
   if (emailBusy.value || !changeId || (action === 'resend' && mailPaused.value)) return
-  const { session, isStale } = captureSession()
+  const { sessionEnded, isStale } = captureSession()
   pendingBusy.value = true
   hideConfirmation()
   pendingFailure.value = null
@@ -693,17 +695,17 @@ async function changePendingEmail(action: 'resend' | 'cancel'): Promise<void> {
       action === 'resend'
         ? await accountOpsApi.resendEmailChange(changeId)
         : await accountOpsApi.cancelEmailChange(changeId)
-    if (session !== getAuthSessionVersion()) return
+    if (sessionEnded()) return
     setPendingChange(change)
     if (!isUnmounted())
       showToast(t(action === 'resend' ? 'account.emailLinkSentAgain' : 'account.emailChangeCancelled'))
   } catch (reason) {
-    if (session !== getAuthSessionVersion()) return
+    if (sessionEnded()) return
     const latest =
       apiErrorStatus(reason) === 409 || isWriteOutcomeUnknown(reason)
         ? await accountOpsApi.settings().catch(() => null)
         : null
-    if (session !== getAuthSessionVersion()) return
+    if (sessionEnded()) return
     if (latest) setPendingChange(latest)
     else if (action === 'resend' && hasServerMessage(reason, SERVER_MESSAGE.NO_PENDING_EMAIL_CHANGE)) {
       setPendingChange(null)

@@ -88,10 +88,11 @@ class LessonRevisionDiff {
      * published quiz since. They are no unpublished changes, but they are kept: a copy of the lesson can use them.
      */
     boolean correctionsWaiting(Lesson revision) {
-        return content.quiz(revision.getId())
-                .filter(quiz -> quiz.getRevisionSourceId() != null && questionsLocked(quiz))
-                .map(quiz -> questionVersions(quiz).changed())
-                .orElse(false);
+        return content.quiz(revision.getId()).map(this::correctionsWaiting).orElse(false);
+    }
+
+    boolean correctionsWaiting(Quiz quiz) {
+        return quiz.getRevisionSourceId() != null && questionsLocked(quiz) && questionVersions(quiz).changed();
     }
 
     record QuestionVersions(List<QuizQuestion> published, List<QuizQuestion> revised,

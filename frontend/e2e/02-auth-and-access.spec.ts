@@ -8,6 +8,7 @@ import {
   expect,
   failedWith,
   registerStudent,
+  resetNextRequest,
   resultOf,
   sidebar,
   signIn,
@@ -29,7 +30,7 @@ test('a failed first page import offers a retry at the same sign-in destination'
   expectedConsoleErrors,
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(/\/assets\/PublicLayout-[^/]+\.css$/, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/assets\/PublicLayout-[^/]+\.css$/)
   const destination = '/auth?redirect=%2Fstudent%2Fclasses%2Ffind'
   await page.goto(destination)
   const notice = page.getByRole('alert')
@@ -58,7 +59,7 @@ test('a missing reset-request response offers inbox guidance without revealing a
   expectedConsoleErrors.push(CONNECTION_RESET)
   await vary(page, 'public/platform-settings', { emailDeliveryAvailable: true })
   await page.goto('/forgot-password')
-  await page.route('**/api/v1/auth/forgot-password', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/auth/forgot-password')
   await page.getByLabel(/^Email address/).fill('reset-receipt@example.test')
   await page.getByRole('button', { name: 'Send reset link' }).click()
   const alert = page.getByRole('alert')

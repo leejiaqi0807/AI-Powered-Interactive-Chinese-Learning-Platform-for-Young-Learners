@@ -96,6 +96,7 @@ import { useLocalMessages } from '@/composables/useLocalMessages'
 import { useToast } from '@/composables/useToast'
 import { landingMessages } from '@/plugins/landingMessages'
 import { useAuthStore } from '@/stores/auth'
+import '@/styles/landing.css'
 import { withoutQueryKeys } from '@/utils/routeQuery'
 import { defaultRouteForRole } from '@/utils/role'
 

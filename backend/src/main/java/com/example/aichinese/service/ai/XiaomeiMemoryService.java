@@ -211,18 +211,19 @@ public class XiaomeiMemoryService {
     String usableFact(String fact, String learnerName) {
         String text = TextUtils.collapseWhitespaceToNull(
                 AiInputSanitizer.sanitizeShort(fact));
-        if (text == null) {
+        if (text == null || text.length() > XiaomeiMemoryNote.MAX_TEXT_LENGTH
+                || !text.equals(PersonalDataRedactor.redact(text))) {
             return null;
         }
-        String normalizedText = Normalizer.normalize(text, Normalizer.Form.NFKC);
-        boolean unsafe = text.length() > XiaomeiMemoryNote.MAX_TEXT_LENGTH
-                || !LETTER_OR_DIGIT.matcher(normalizedText).find()
-                || !text.equals(PersonalDataRedactor.redact(text))
-                || (!normalizedText.equals(text) && !normalizedText.equals(PersonalDataRedactor.redact(normalizedText)))
-                || CONTACT_DETAIL.matcher(normalizedText).find()
-                || contentSafetyService.containsSensitiveContent(text)
-                || namesTheLearner(normalizedText, learnerName);
-        return unsafe ? null : text;
+        List<String> names = TextUtils.screeningForms(learnerName);
+        for (String form : TextUtils.screeningForms(text)) {
+            if (!LETTER_OR_DIGIT.matcher(form).find() || CONTACT_DETAIL.matcher(form).find()
+                    || (!form.equals(text) && !form.equals(PersonalDataRedactor.redact(form)))
+                    || names.stream().anyMatch(name -> namesTheLearner(form, name))) {
+                return null;
+            }
+        }
+        return contentSafetyService.containsSensitiveContent(text) ? null : text;
     }
 
     /**
@@ -395,8 +396,8 @@ public class XiaomeiMemoryService {
      * True when the text holds a part of the learner's name of two letters or more: a whole word of a name in letters,
      * and for a Chinese name also the given name without the family name ("小明" of "李小明").
      */
-    private static boolean namesTheLearner(String normalizedText, String learnerName) {
-        Matcher tokens = NAME_TOKENS.matcher(Normalizer.normalize(learnerName, Normalizer.Form.NFKC));
+    private static boolean namesTheLearner(String text, String learnerName) {
+        Matcher tokens = NAME_TOKENS.matcher(learnerName);
         while (tokens.find()) {
             String part = tokens.group();
             int letters = part.codePointCount(0, part.length());
@@ -405,11 +406,11 @@ public class XiaomeiMemoryService {
             }
             if (Character.UnicodeScript.of(part.codePointAt(0)) == Character.UnicodeScript.HAN) {
                 String givenName = letters > 2 ? part.substring(part.offsetByCodePoints(0, 1)) : part;
-                if (normalizedText.contains(givenName)) {
+                if (text.contains(givenName)) {
                     return true;
                 }
             } else {
-                Matcher words = NON_HAN_WORD.matcher(normalizedText);
+                Matcher words = NON_HAN_WORD.matcher(text);
                 while (words.find()) {
                     if (part.equalsIgnoreCase(words.group())) {
                         return true;

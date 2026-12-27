@@ -22,6 +22,7 @@ export const SERVER_MESSAGE = {
   // The learning plan
   BUILD_PLAN_FIRST: 'Build your learning plan first.',
   PLAN_CHANGED: 'Your learning plan changed while this request was running. Reload it and try again.',
+  PATH_FINISHED: 'You have finished every lesson on your path. Set a new goal when more lessons are published.',
   PLAN_IN_PROGRESS: 'This plan update is in progress. Please try again shortly.',
   FINISH_LEVEL_CHECK_FIRST: 'Finish the level check first.',
   GOAL_DATE_PASSED: "This plan's goal date has passed. Build it again.",
@@ -35,6 +36,7 @@ export const SERVER_MESSAGE = {
   LESSON_UNAVAILABLE: 'This lesson is no longer available. Your progress is kept.',
   CLASS_ARCHIVED: 'This class is archived. You can still open its lessons and your results.',
   QUIZ_ATTEMPT_GONE: 'Quiz attempt was not found.',
+  QUIZ_ATTEMPT_CHANGED: 'This quiz or your saved answers changed. Reload to review them.',
   QUIZ_QUESTIONS_LOCKED: 'Quiz questions cannot be changed after learners have submitted attempts.',
   // Learn, the level check
   LESSON_INCOMPLETE: 'Answer or skip every question before you finish the lesson.',

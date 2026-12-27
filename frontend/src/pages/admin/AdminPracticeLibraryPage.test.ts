@@ -565,6 +565,19 @@ describe('AdminPracticeLibraryPage', () => {
     },
   )
 
+  it('refreshes the library after discarding a draft that another editor archived', async () => {
+    const wrapper = await openFirstSet()
+    await wrapper.get('[data-testid="set-edit"]').trigger('click')
+    api.savePracticeSet.mockRejectedValueOnce({ response: { status: 409 } })
+    api.practiceSets.mockResolvedValue(pageOf([archivedRow]))
+    await saveTitle(wrapper, 'My draft')
+    await buttonNamed(wrapper.get('[data-testid="set-editor"]'), 'Cancel').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="library-row"] .status-pill').text()).toBe('Archived')
+    expect(listLoads()).toBe(2)
+  })
+
   it('keeps the local draft on a stale revision until the editor chooses to view the saved version', async () => {
     api.savePracticeSet.mockRejectedValue({ response: { status: 409 } })
     const wrapper = await openFirstSet()

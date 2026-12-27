@@ -382,7 +382,7 @@ public class LearningPlanService {
     public PlanResponses.Overview overview(SecurityUserDetails currentUser) {
         StudentProfile student = accessService.requireStudent(currentUser);
         return new PlanResponses.Overview(active(student)
-                .map(plan -> assembler.summary(student, plan, assembler.live(student, plan)))
+                .map(plan -> assembler.summary(student, plan))
                 .orElse(null));
     }
 
@@ -395,7 +395,7 @@ public class LearningPlanService {
     private PlanResponses.RetakeResult retakeResult(SecurityUserDetails currentUser, Long id, Long baseId) {
         return readSavedPlan(currentUser, id, (student, plan) ->
                 new PlanResponses.RetakeResult(plan.getPlacedLevel(), !id.equals(baseId),
-                        assembler.pathFinished(student, plan, assembler.live(student, plan))));
+                        assembler.pathFinished(student, plan)));
     }
 
     /** A concurrent discard, replacement or logout can follow the commit. Read the whole response in one snapshot. */

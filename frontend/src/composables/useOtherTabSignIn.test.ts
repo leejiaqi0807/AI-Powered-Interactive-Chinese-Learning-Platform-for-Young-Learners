@@ -109,6 +109,20 @@ describe('a tab that hears of a sign-in in another tab', () => {
     expect(tab.at()).toBe('/classes/4')
   })
 
+  it('follows a newer sign-in when the previous profile arrives after the new announcement', async () => {
+    const tab = await openTab('/classes/4')
+    const previous = deferred<CurrentUserResponse>()
+    mocks.me.mockReturnValueOnce(previous.promise)
+    await tab.otherTabHas(mei)
+    await tab.otherTabHas(lin)
+    expect(tab.auth.currentUser).toBeNull()
+    previous.resolve(mei)
+    await flushPromises()
+    expect(tab.auth.currentUser).toEqual(lin)
+    expect(tab.auth.signedInElsewhere).toBeNull()
+    expect(mocks.refresh).toHaveBeenCalledTimes(2)
+  })
+
   it('opens the page a visitor’s link leads to for that account, also while the session is being restored', async () => {
     const tab = await openTab('/classes/4')
     const restoring = deferred<string>()

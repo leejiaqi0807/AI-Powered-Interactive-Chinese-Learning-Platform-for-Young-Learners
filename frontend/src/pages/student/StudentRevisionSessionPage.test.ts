@@ -453,6 +453,19 @@ describe('StudentRevisionSessionPage (focus mode review)', () => {
     expect(wrapper.get('[data-testid="option-0"]').attributes('disabled')).toBeDefined()
   })
 
+  it('replaces an earlier check error when a hint confirms the mistake has changed', async () => {
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
+    api.check.mockRejectedValueOnce(apiStatusError(503, 'Check unavailable'))
+    api.hint.mockRejectedValueOnce(apiStatusError(409, 'This item changed. Reload Revision to continue.'))
+    const wrapper = await mountPage()
+    await checkChoice(wrapper, 0)
+    await wrapper.get('[data-testid="hint-show"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="review-reload"]').text()).toBe('Reload Revision')
+    expect(wrapper.get('[role="alert"]').text()).toContain('This item changed')
+    expect(wrapper.find('[data-testid="check"]').exists()).toBe(false)
+  })
+
   it('says there is nothing to review when no mistake is waiting', async () => {
     api.review.mockResolvedValue(NOTHING_TO_REVIEW)
     const wrapper = await mountPage()

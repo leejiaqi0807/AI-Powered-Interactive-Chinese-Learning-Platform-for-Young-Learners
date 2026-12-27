@@ -43,11 +43,9 @@ function fetchSettings(targetSession: number, allowRetry = true): Promise<void> 
     .catch(() => null)
     .then(async (loaded) => {
       if (pending !== request) return
-      pending = null
       const current = getAuthSessionVersion()
       if (current === targetSession) {
-        settings.value = loaded
-        failed.value = loaded === null
+        rememberSettings(loaded)
         return
       }
       // Drop any cached rules from the previous account. Retry only once for a new sign-in.
@@ -64,12 +62,12 @@ export function reloadHintSettings(): Promise<void> {
   return fetchSettings(getAuthSessionVersion())
 }
 
-function rememberSettings(changed: HintSettings): void {
+function rememberSettings(loaded: HintSettings | null): void {
   if (requestedVersion === null) return
-  // A saved setting supersedes an earlier GET even if its response is still in flight.
+  // A save supersedes earlier reads even when we cannot confirm which mode is now active.
   pending = null
-  failed.value = false
-  settings.value = changed
+  failed.value = loaded === null
+  settings.value = loaded
 }
 
 // Account can unmount and reopen during a write. Keep both the lock and reconciliation with the shared settings.
@@ -89,9 +87,11 @@ async function saveMode(mode: HintMode): Promise<HintSettings | null> {
     if (!current()) return null
     const confirmed = await hintApi.settings().catch(() => null)
     if (!current()) return null
-    if (confirmed) rememberSettings(confirmed)
-    if (confirmed?.mode !== mode || !isWriteOutcomeUnknown(reason)) throw reason
+    const uncertain = isWriteOutcomeUnknown(reason)
+    if (confirmed || uncertain) rememberSettings(confirmed)
+    if (!uncertain) throw reason
     notifyOtherTabs('study')
+    if (confirmed?.mode !== mode) throw reason
     return confirmed
   } finally {
     if (activeSave.value === request) {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
 import type { ActivityOutcome, ActivityPlay, ClassActivityType, MatchHint } from '../src/types/classes'
 import type { LearnPath } from '../src/types/learn'
@@ -378,37 +378,67 @@ test('a rule-built plan is named after the learner’s own reason and lists only
   await expect(page.getByTestId('plan-result-learn')).toContainText('Planning a team project')
 })
 
-test('a slow sign-out in one tab does not end the sign-in that follows it in another', async ({ page }) => {
-  // A second tab that was left on the sign-in form. With an address typed in, it does not go on with the first sign-in.
-  const other = await page.context().newPage()
-  await other.goto('/auth')
-  await other.getByLabel(/^Email address/).fill(E2E_ACCOUNTS.admin.email)
-  await signIn(page, E2E_ACCOUNTS.student, '/student/account')
+for (const [action, endpoint] of [
+  ['sign-out', 'auth/logout'],
+  ['password change', 'users/me/password'],
+  ['account deletion', 'users/me/delete'],
+] as const) {
+  test(`a slow ${action} in one tab does not end the sign-in that follows it in another`, async ({ page }) => {
+    // A second tab that was left on the sign-in form. With an address typed in, it does not go on with the first sign-in.
+    const other = await page.context().newPage()
+    await other.goto('/auth')
+    await other.getByLabel(/^Email address/).fill(E2E_ACCOUNTS.admin.email)
 
-  // The server ends the session at once. Only its answer, which clears the cookie the tabs share, is late.
-  const release = Promise.withResolvers<void>()
-  const logout = '**/api/v1/auth/logout'
-  await page.route(logout, async (route) => {
-    const response = await route.fetch()
-    await release.promise
-    await route.fulfill({ response })
+    let submit: Locator
+    if (action === 'sign-out') {
+      await signIn(page, E2E_ACCOUNTS.student, '/student/account')
+      submit = page.getByRole('button', { name: 'Sign out' })
+    } else {
+      const learner = await registerStudent(page, 'Cookie rotation', 'rotation')
+      await page.goto('/student/account')
+      if (action === 'password change') {
+        await page.locator('#account-currentPassword').fill(learner.password)
+        await page.locator('#account-newPassword').fill('New-Password-2026!')
+        await page.locator('#account-confirmPassword').fill('New-Password-2026!')
+        submit = page.getByTestId('account-change-password')
+      } else {
+        await page.getByTestId('account-delete').click()
+        await page.locator('#account-delete-confirm').fill(learner.email)
+        submit = page.getByTestId('account-delete-confirm')
+      }
+    }
+
+    // Hold the response that sets or clears the shared cookie until the second tab is trying to sign in.
+    const release = Promise.withResolvers<void>()
+    const write = '**/api/v1/' + endpoint
+    const order: string[] = []
+    other.on('request', (request) => {
+      if (request.url().endsWith('/auth/login')) order.push('login')
+    })
+    await page.route(write, async (route) => {
+      const response = await route.fetch()
+      await release.promise
+      order.push(action)
+      await route.fulfill({ response })
+    })
+    const answered = page.waitForResponse(write)
+    try {
+      await Promise.all([page.waitForRequest(write), submit.click()])
+      await submitSignIn(other, E2E_ACCOUNTS.admin)
+      await expect(other.getByTestId('login-submit')).toHaveAttribute('aria-busy', 'true')
+    } finally {
+      release.resolve()
+    }
+    expect((await answered).status()).toBe(200)
+    await expect(other).toHaveURL('/admin/dashboard')
+    await expect(page).not.toHaveURL((url) => url.pathname.startsWith('/student'))
+
+    expect(order).toEqual([action, 'login'])
+    await other.reload()
+    await expect(other).toHaveURL('/admin/dashboard')
+    await expect(other.getByRole('banner').getByRole('link', { name: 'Account: Platform Administrator' })).toBeVisible()
   })
-  const answered = page.waitForResponse(logout)
-  try {
-    await Promise.all([page.waitForRequest(logout), page.getByRole('button', { name: 'Sign out' }).click()])
-    await submitSignIn(other, E2E_ACCOUNTS.admin)
-    await expect(other.getByTestId('login-submit')).toHaveAttribute('aria-busy', 'true')
-  } finally {
-    release.resolve()
-  }
-  expect((await answered).status()).toBe(200)
-  await expect(other).toHaveURL('/admin/dashboard')
-  await expect(page).not.toHaveURL((url) => url.pathname.startsWith('/student'))
-
-  await other.reload()
-  await expect(other).toHaveURL('/admin/dashboard')
-  await expect(other.getByRole('banner').getByRole('link', { name: 'Account: Platform Administrator' })).toBeVisible()
-})
+}
 
 test('a page opened before signing up shows the new account without a reload', async ({ page }) => {
   const other = await page.context().newPage()
@@ -485,4 +515,37 @@ test('a lesson withdrawn while its quiz and an activity are open leads out of bo
   } finally {
     await bestEffortApi(request, E2E_ACCOUNTS.admin, (auth) => request.post(editor + '/restore', { headers: auth }))
   }
+})
+
+test('matching a choice in a stale tab cannot discard an unseen second answer', async ({
+  page,
+  request,
+  expectedConsoleErrors,
+}) => {
+  const { quiz } = await openLesson(page, request, 'Same Choice', 'same-choice')
+  const url = '/student/quiz/' + quiz.id
+  await page.goto(url)
+  const choice = page.getByRole('radio').first()
+  await expect(choice).toBeVisible()
+  const other = await page.context().newPage()
+  await other.goto(url)
+  for (const number of [1, 2]) {
+    await expect(other.getByTestId('quiz-position')).toContainText(`Question ${number} of`)
+    await other.getByRole('radio').first().click()
+    await other.getByTestId('quiz-next').click()
+  }
+  await other.close()
+
+  await choice.click()
+  const reload = page.getByTestId('quiz-reload')
+  await expect(reload).toBeVisible()
+  expectedConsoleErrors.push(CONFLICT)
+  await page.getByTestId('focus-close').click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await expect(page.getByTestId('confirm-dialog')).toBeHidden()
+  await reload.click()
+  await expect(choice).toBeChecked()
+  await page.getByTestId('quiz-next').click()
+  await expect(page.getByTestId('quiz-position')).toContainText('Question 2 of')
+  await expect(choice).toBeChecked()
 })

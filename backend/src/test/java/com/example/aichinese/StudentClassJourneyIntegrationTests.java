@@ -314,6 +314,25 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void theLastUnfinishedActivityLeadsBackToTheLessonEvenIfTheQuizIsDone() throws Exception {
+        PublishedClass course = api.publishedClass(api.adminToken(), "Out of order " + uniqueSuffix());
+        String token = api.registerStudent(uniqueEmail("last-activity"));
+        api.submitQuiz(token, course.quizId(), true, "hǎo");
+        var ids = activityIds(api.read(STUDENT + "/lessons/" + course.lessonId(), token));
+        String cards = STUDENT + "/activities/flashcards/" + ids.get("FLASHCARDS");
+        String matching = STUDENT + "/activities/matching/" + ids.get("MATCHING");
+        JsonNode board = api.read(matching, token);
+        var pairs = List.of(new ChosenPair(wordId(board, "你好"), "hello"), new ChosenPair(wordId(board, "再见"), "goodbye"));
+        mockMvc.perform(api.jsonPost(matching + "/check", token, Map.of("pairs", pairs)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.done").value(true));
+        mockMvc.perform(api.authPost(STUDENT + "/activities/tracing/" + ids.get("TRACING") + "/complete", token))
+                .andExpect(status().isOk());
+        mockMvc.perform(api.authGet(cards, token)).andExpect(status().isOk()).andExpect(jsonPath("$.data.next").doesNotExist());
+        mockMvc.perform(api.authPost(cards + "/complete", token)).andExpect(status().isOk());
+        mockMvc.perform(api.authGet(cards, token)).andExpect(status().isOk()).andExpect(jsonPath("$.data.next.type").value("TRACING"));
+    }
+
+    @Test
     void activitiesAndTheLessonQuizDriveLessonAndClassProgress() throws Exception {
         PublishedClass published = api.publishedClass(api.adminToken(), "Progress class " + uniqueSuffix(), "Family");
         long classId = published.classId();
@@ -473,8 +492,8 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         JsonNode question = session.required("questions").get(1);
         long questionId = question.required("id").asLong();
         var answer = Map.of("questionId", questionId, "answerText", "newer");
-        String saved = api.data(mockMvc.perform(api.saveAnswer(learner, id, answer).param("expectedUpdatedAt", before))
-                .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
+        String saved = api.okData(api.saveAnswer(learner, id, answer).param("expectedUpdatedAt", before))
+                .required("updatedAt").asText();
         assertThat(saved).isNotEqualTo(before);
         // The same save again, as after a lost response: the page then still knows the version before it.
         for (String known : List.of(saved, before)) {
@@ -496,11 +515,14 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.submittedAt").doesNotExist()).andReturn());
         assertThat(resumed.required("answers").get(0).required("answerText").asText()).isEqualTo("newer");
         assertThat(resumed.required("updatedAt").asText()).isEqualTo(saved);
-        String cleared = api.data(mockMvc.perform(api.authDelete(clear, learner).param("expectedUpdatedAt", saved))
-                .andExpect(status().isOk()).andReturn()).required("updatedAt").asText();
+        String cleared = api.okData(api.authDelete(clear, learner).param("expectedUpdatedAt", saved))
+                .required("updatedAt").asText();
         assertThat(cleared).isNotEqualTo(saved);
         mockMvc.perform(api.authDelete(clear, learner).param("expectedUpdatedAt", saved))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.replayState.length()").value(5))
+                .andExpect(jsonPath("$.data.replayState[1].questionId").value(questionId))
+                .andExpect(jsonPath("$.data.replayState[1].answerText").doesNotExist())
                 .andExpect(jsonPath("$.data.updatedAt").value(cleared));
         mockMvc.perform(api.authDelete(path, learner).param("expectedUpdatedAt", cleared)).andExpect(status().isOk());
         mockMvc.perform(api.authGet(path + "/state", learner)).andExpect(status().isNotFound());
@@ -529,8 +551,7 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
                         Map.of("questionId", first.path("id").asLong())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.hint").value("It starts with 你."));
-        JsonNode choice = api.data(mockMvc.perform(api.saveAnswer(studentToken, attemptId, firstAnswer))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode choice = api.okData(api.saveAnswer(studentToken, attemptId, firstAnswer));
         assertThat(choice.required("questionId").asLong()).isEqualTo(firstAnswer.get("questionId"));
         assertThat(choice.required("optionId").asLong()).isEqualTo(firstAnswer.get("optionId"));
         assertThat(choice.required("answerText").isNull()).isTrue();
@@ -543,19 +564,32 @@ class StudentClassJourneyIntegrationTests extends ApiIntegrationTest {
         assertThat(choice.required("updatedAt").asText()).isEqualTo(version);
         mockMvc.perform(api.saveAnswer(studentToken, attemptId, firstAnswer).param("expectedUpdatedAt", version))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.replayState").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data.updatedAt").value(version));
 
         long typedQuestionId = questions.get(1).path("id").asLong();
         String typedAnswerPath = STUDENT + "/quiz-attempts/" + attemptId + "/answers/" + typedQuestionId;
-        JsonNode typed = api.data(mockMvc.perform(api.saveAnswer(studentToken, attemptId,
-                        Map.of("questionId", typedQuestionId, "answerText", "\u200B  nǐ\u2060 hǎo  \u200B")))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode typed = api.okData(api.saveAnswer(studentToken, attemptId,
+                Map.of("questionId", typedQuestionId, "answerText", "\u200B  nǐ\u2060 hǎo  \u200B")));
         assertThat(typed.required("questionId").asLong()).isEqualTo(typedQuestionId);
         assertThat(typed.required("optionId").isNull()).isTrue();
         assertThat(typed.required("answerText").asText()).isEqualTo("nǐ hǎo");
         JsonNode withDraft = api.startQuiz(studentToken, hintedQuiz);
         assertThat(withDraft.required("answers")).hasSize(2);
         assertThat(typed.required("updatedAt")).isEqualTo(withDraft.required("updatedAt"));
+
+        // The first choice matches, but a tab still at 'version' has never seen the newly typed answer.
+        JsonNode replay = api.okData(api.saveAnswer(studentToken, attemptId, firstAnswer).param("expectedUpdatedAt", version));
+        assertThat(replay.required("updatedAt")).isEqualTo(withDraft.required("updatedAt"));
+        JsonNode state = replay.required("replayState");
+        assertThat(state).hasSize(questions.size());
+        for (int i = 0; i < questions.size(); i++) {
+            assertThat(state.required(i).required("questionId")).isEqualTo(questions.required(i).required("id"));
+        }
+        assertThat(state.required(0).required("optionId").asLong()).isEqualTo(firstAnswer.get("optionId"));
+        assertThat(state.required(1).required("answerText").asText()).isEqualTo("nǐ hǎo");
+        assertThat(state.required(2).required("optionId").isNull()).isTrue();
+        assertThat(state.required(2).required("answerText").isNull()).isTrue();
         mockMvc.perform(api.authDelete(typedAnswerPath, studentToken)).andExpect(status().isOk());
         mockMvc.perform(api.authDelete(typedAnswerPath, studentToken)).andExpect(status().isOk());
         JsonNode remainingAnswers = api.startQuiz(studentToken, hintedQuiz).path("answers");

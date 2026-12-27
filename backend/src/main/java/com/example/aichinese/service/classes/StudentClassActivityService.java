@@ -140,8 +140,11 @@ public class StudentClassActivityService {
                 return Optional.of(candidate);
             }
         }
-        return index + 1 < rows.size() && progress.lessonState(open.student(), open.lesson()).completed()
-                ? Optional.of(index + 1) : Optional.empty();
+        if (index + 1 == rows.size() || rows.get(index).completionId() == null
+                || progress.hasUnfinishedQuiz(open.student(), open.lesson())) {
+            return Optional.empty();
+        }
+        return Optional.of(index + 1);
     }
 
     private Material material(OpenActivity open) {

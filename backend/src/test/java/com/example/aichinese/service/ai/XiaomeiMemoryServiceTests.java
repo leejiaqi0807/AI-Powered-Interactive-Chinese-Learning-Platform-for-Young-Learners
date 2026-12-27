@@ -102,6 +102,22 @@ class XiaomeiMemoryServiceTests {
     }
 
     @Test
+    void recognizesTheLearnersNameWithOrWithoutAnIdeographicVariationSelector() {
+        String variant = "小\uDB40\uDD00明";
+        assertThat(service.usableFact(variant + "喜欢喝茶", "李小明")).isNull();
+        assertThat(service.usableFact("小明喜欢喝茶", "李" + variant)).isNull();
+        assertThat(service.usableFact("Amira\uFE0FLikes tea", LEARNER)).isNull();
+        assertThat(service.usableFact("正在练习" + variant, LEARNER)).isEqualTo("正在练习" + variant);
+    }
+
+    @Test
+    void preservesNameBoundariesWhenComparingWidthAndGlyphVariants() {
+        assertThat(service.usableFact("Ａｍｉｒａ\uFE0FLikes tea", LEARNER)).isNull();
+        assertThat(service.usableFact("Amira likes tea", "Amira\uFE0FHassan")).isNull();
+        assertThat(service.usableFact("Am\uFE0Fira likes tea", "Amira\uFE0FHassan")).isNull();
+    }
+
+    @Test
     void aChatIsToldThePlanGoalAndTheFactsXiaomeiStillRemembers() {
         activePlan("Travel to Shanghai", PlanReason.TRAVEL);
         storedNotes(

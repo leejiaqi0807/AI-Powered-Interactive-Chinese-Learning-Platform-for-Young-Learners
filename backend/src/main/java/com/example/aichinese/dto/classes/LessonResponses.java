@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.example.aichinese.entity.enums.RewardBadge;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -169,8 +170,11 @@ public final class LessonResponses {
             boolean revised) implements AttemptState {
     }
 
-    /** The attempt timestamp also covers changes to its answers. */
-    public record AnswerChange(@JsonUnwrapped SavedAnswer answer, LocalDateTime updatedAt) {
+    /** A retry from an older version includes the learner's answers in question order, with empty slots for blanks. */
+    public record AnswerChange(
+            @JsonUnwrapped SavedAnswer answer,
+            LocalDateTime updatedAt,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<SavedAnswer> replayState) {
     }
 
     public record AttemptSummary(Long attemptId, LocalDateTime submittedAt, int percent) {

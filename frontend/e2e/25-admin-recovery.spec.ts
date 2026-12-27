@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
-import { CONFLICT, CONNECTION_RESET, expect, requireFixture, signIn, test } from './support'
+import { CONFLICT, CONNECTION_RESET, expect, requireFixture, resetNextRequest, signIn, test } from './support'
 
 test('concurrent AI edits reject stale settings and hint rules, with independent audit refresh recovery', async ({
   page,
@@ -51,7 +51,7 @@ test('concurrent AI edits reject stale settings and hint rules, with independent
   await expect(delay(other)).toHaveValue(concurrent)
   await notice(page).fill('Keep the draft when the history cannot refresh.')
   await delay(page).selectOption(alternative)
-  await page.route('**/api/v1/admin/ai/settings', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/admin/ai/settings')
   await write(page, 'hints', 200)
   await page.locator('.admin-ai-settings-foot .admin-meta button').click()
   await expect(notice(page)).toHaveValue('Keep the draft when the history cannot refresh.')

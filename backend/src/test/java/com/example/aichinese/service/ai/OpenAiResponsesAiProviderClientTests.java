@@ -1,7 +1,6 @@
 package com.example.aichinese.service.ai;
 
 import static com.example.aichinese.service.ai.AiTestSupport.generate;
-import static com.example.aichinese.support.StubHttpServer.requestBody;
 import static com.example.aichinese.support.StubHttpServer.respond;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -11,7 +10,6 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -50,20 +48,15 @@ class OpenAiResponsesAiProviderClientTests {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void completedResponseBuildsResponsesPayloadAndExtractsOutputText(boolean expectJson) throws Exception {
-        AtomicReference<String> sentBody = new AtomicReference<>();
-        AtomicReference<String> authorization = new AtomicReference<>();
-        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> {
-            authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            sentBody.set(requestBody(exchange));
-            respondJson(exchange, COMPLETED_RESPONSE);
-        })) {
+        var response = new StubHttpServer.JsonReply(COMPLETED_RESPONSE);
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, response)) {
             AiProviderResult result = generate(properties(server), prompt(expectJson));
 
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("你好 (nǐ hǎo) means hello.");
             assertThat(result.tokenCount()).isEqualTo(32);
-            assertThat(authorization.get()).isEqualTo("Bearer " + API_KEY);
-            JsonNode body = JSON.readTree(sentBody.get());
+            assertThat(response.requestHeader("Authorization")).isEqualTo("Bearer " + API_KEY);
+            JsonNode body = JSON.readTree(response.requestBody());
             assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
             assertThat(body.path("instructions").textValue()).isEqualTo("Bounded beginner tutor instruction");
             // The default model thinks first, and its thinking counts as output.
@@ -190,25 +183,19 @@ class OpenAiResponsesAiProviderClientTests {
     @ParameterizedTest
     @CsvSource({"gpt-4.1-mini, 64", "gpt-35-turbo, 64", "gpt-5-mini, 4160", "o4-mini, 4160"})
     void onlyModelsThatThinkGetRoomForIt(String model, int limit) throws Exception {
-        AtomicReference<String> sentBody = new AtomicReference<>();
-        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> {
-            sentBody.set(requestBody(exchange));
-            respondJson(exchange, COMPLETED_RESPONSE);
-        })) {
+        var response = new StubHttpServer.JsonReply(COMPLETED_RESPONSE);
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, response)) {
             AiProperties properties = properties(server);
             properties.setModelName(model);
             assertThat(generate(properties, prompt(false)).success()).isTrue();
-            assertThat(JSON.readTree(sentBody.get()).path("max_output_tokens").intValue()).isEqualTo(limit);
+            assertThat(JSON.readTree(response.requestBody()).path("max_output_tokens").intValue()).isEqualTo(limit);
         }
     }
 
     @Test
     void imagePromptIsSentAsInputTextPlusInputImageDataUrl() throws Exception {
-        AtomicReference<String> sentBody = new AtomicReference<>();
-        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, exchange -> {
-            sentBody.set(requestBody(exchange));
-            respondJson(exchange, COMPLETED_RESPONSE);
-        })) {
+        var response = new StubHttpServer.JsonReply(COMPLETED_RESPONSE);
+        try (StubHttpServer server = StubHttpServer.start(RESPONSES_PATH, response)) {
             byte[] imageBytes = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
             AiProviderPrompt prompt = new AiProviderPrompt(
                     "WRITING_FEEDBACK",
@@ -222,7 +209,7 @@ class OpenAiResponsesAiProviderClientTests {
 
             assertThat(result.success()).isTrue();
             String expectedDataUrl = "data:image/png;base64," + Base64.getEncoder().encodeToString(imageBytes);
-            JsonNode body = JSON.readTree(sentBody.get());
+            JsonNode body = JSON.readTree(response.requestBody());
             assertThat(body.at("/input/0/role").asText()).isEqualTo("developer");
             assertThat(body.at("/input/0/content").asText()).contains("JSON");
             assertThat(body.at("/input/1/role").asText()).isEqualTo("user");

@@ -14,6 +14,7 @@ import { AI_RESULT_STATUSES, type AppLanguage } from '@/types/api'
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { ApiEnvelopeError, httpStatusMessage } from '@/utils/apiError'
 import { isRecord } from '@/utils/isRecord'
+import { isRecordId } from '@/utils/recordId'
 import { cleanServerMessage } from '@/utils/serverMessages'
 
 import { JSON_CONTENT_TYPE_PATTERN } from './request'
@@ -64,15 +65,13 @@ function incompleteStream(): ApiEnvelopeError {
 }
 
 function isChatResponse(value: unknown): value is AiChatResponse {
-  if (!isRecord(value)) return false
-  const validId = (id: unknown) => id == null || (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
-  return (
-    typeof value.aiResponse === 'string' &&
-    value.aiResponse.trim().length > 0 &&
-    AI_RESULT_STATUSES.some((status) => status === value.status) &&
-    validId(value.sessionId) &&
-    validId(value.chatMessageId)
-  )
+  if (!isRecord(value) || typeof value.aiResponse !== 'string' || !value.aiResponse.trim()) return false
+  const { status, sessionId, chatMessageId } = value
+  if (!AI_RESULT_STATUSES.some((known) => known === status)) return false
+  // A completed answer is always stored. A refusal can refer to an existing thread but never creates a message.
+  return status === 'SUCCESS'
+    ? isRecordId(sessionId) && isRecordId(chatMessageId)
+    : (sessionId === null || isRecordId(sessionId)) && chatMessageId === null
 }
 
 function parseCompletion(data: string): AiChatResponse {

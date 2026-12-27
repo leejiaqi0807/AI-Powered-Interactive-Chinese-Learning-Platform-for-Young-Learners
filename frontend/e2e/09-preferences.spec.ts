@@ -1,5 +1,5 @@
 import { E2E_ACCOUNTS } from './accounts'
-import { expect, requiredAttribute, signIn, test } from './support'
+import { expect, requiredAttribute, saveAndWait, signIn, test } from './support'
 
 test('learner preferences persist, daily XP is shared with Practice and unit guidebooks open from Learn', async ({
   page,
@@ -7,8 +7,7 @@ test('learner preferences persist, daily XP is shared with Practice and unit gui
   await signIn(page, E2E_ACCOUNTS.student, '/student/account')
   const goal = page.getByTestId('account-goal-10')
   await goal.click()
-  await page.getByTestId('account-save').click()
-  await expect(page.getByTestId('account-save')).toBeDisabled()
+  await saveAndWait(page.getByTestId('account-save'))
   const hints = page.getByTestId('account-hints')
   const original = await hints.locator('[aria-pressed=true]').innerText()
   const alternative = hints.locator('[aria-pressed=false]').first()
@@ -83,9 +82,7 @@ test('administrator preferences, public AI notice and hint rules are saved indep
   const select = page.locator('tr[data-testid^=hint-rule-] select').nth(1)
   const limit = (await select.inputValue()) === '3' ? '4' : '3'
   await select.selectOption(limit)
-  const rules = page.getByTestId('save-hint-rules')
-  await rules.click()
-  await expect(rules).toBeDisabled()
+  await saveAndWait(page.getByTestId('save-hint-rules'))
   await page.reload()
   await expect(select).toHaveValue(limit)
   await expect(notice).toHaveValue(text)

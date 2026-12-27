@@ -82,8 +82,8 @@ public class SupportService {
     private static final String SOLVED_REQUEST = "This request is solved. Reopen it first if you need to reply.";
     /** Whoever has waited longest for an answer comes first. */
     private static final Sort OPEN_ORDER = Sort.by(Sort.Order.asc("waitingSince"), Sort.Order.asc("id"));
-    /** Answered requests wait for their requesters: the one left longest, which closes first, leads. */
-    private static final Sort ANSWERED_ORDER = Sort.by(Sort.Order.asc("updatedAt"), Sort.Order.asc("id"));
+    /** Reopening a request can change its version while keeping its original closing deadline. */
+    private static final Sort ANSWERED_ORDER = Sort.by(Sort.Order.asc("closesAt"), Sort.Order.asc("id"));
     private static final Sort SOLVED_ORDER = Sort.by(Sort.Order.desc("solvedAt"), Sort.Order.desc("id"));
 
     private final SupportRequestRepository requestRepository;
@@ -390,6 +390,10 @@ public class SupportService {
                     "Email transport accepted the reply to request #" + request.getNumber() + ".");
             if (Objects.equals(messageId, messageRepository.latestMessageId(requestId))) {
                 publishAnswer(request, messageId);
+            } else {
+                // The reply just became visible earlier in the thread. Keep the newer message's queue state,
+                // but invalidate readers who saw only that message and would still pass the last-id check.
+                request.touch();
             }
         }
     }

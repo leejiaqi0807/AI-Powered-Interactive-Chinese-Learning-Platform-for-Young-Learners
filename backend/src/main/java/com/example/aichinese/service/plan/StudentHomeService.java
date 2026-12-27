@@ -57,13 +57,14 @@ public class StudentHomeService {
         User user = student.getUser();
         Optional<LearningPlan> plan = planRepository.findFirstByStudentIdAndActiveTrueOrderByVersionDesc(student.getId());
         PlanViewAssembler.Live live = assembler.live(student, plan.orElse(null));
-        PlanResponses.Summary summary = plan.map(found -> assembler.summary(student, found, live)).orElse(null);
         TodayResponse today = xpService.dailyProgress(student, live.goalWeek());
         // The plan's own class first, as "This week" on its page names it.
         HomeResponse.ClassLesson nextClass = PlanViewAssembler.nextClass(live)
                 .map(card -> new HomeResponse.ClassLesson(card.summary().id(), card.summary().title(),
                         card.nextStep().lessonId(), card.nextStep().lessonTitle()))
                 .or(() -> enrolments.nextClassLesson(student.getId())).orElse(null);
+        PlanResponses.Summary summary = plan.map(found -> assembler.summary(found, live,
+                nextClass == null && PlanViewAssembler.learnFinished(found, live.path()))).orElse(null);
         boolean firstTime = student.getTotalPoints() == 0 && live.path().completedLessons() == 0
                 && today.mistakesWaiting() == 0 && nextClass == null && enrolments.countVisibleClasses(student.getId()) == 0
                 // Work in a class gives no XP and stays after the learner has left it.

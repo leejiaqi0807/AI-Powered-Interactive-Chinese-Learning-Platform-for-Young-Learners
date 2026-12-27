@@ -3,7 +3,17 @@ import type { Page } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
-import { CONFLICT, CONNECTION_RESET, expect, requireFixture, signIn, signOut, test } from './support'
+import {
+  CONFLICT,
+  CONNECTION_RESET,
+  expect,
+  requireFixture,
+  resetNextRequest,
+  saveAndWait,
+  signIn,
+  signOut,
+  test,
+} from './support'
 
 const videoLimit = 200 * 1024 * 1024
 
@@ -94,9 +104,7 @@ test('a full draft enforces class and lesson limits, previews a MOV and the larg
   }
   await expect(rows).toHaveCount(30)
   await expect(add).toHaveCount(0)
-  const save = page.getByTestId('save-draft')
-  await save.click()
-  await expect(save).toBeDisabled()
+  await saveAndWait(page.getByTestId('save-draft'))
   await page.reload()
   await expect(rows).toHaveCount(30)
   await expect(rows.last().locator('input').nth(1)).toHaveValue('30 hào')
@@ -213,7 +221,7 @@ test('a failed reorder keeps the class intact and taking down every lesson excep
   const edit = (id: number) => top.getByTestId('edit-lesson-' + id)
   await expect(edit(first)).toBeVisible()
   expectedConsoleErrors.push(CONNECTION_RESET, CONFLICT)
-  await page.route(/\/lessons\/\d+\/move-earlier(?:\?|$)/, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/lessons\/\d+\/move-earlier(?:\?|$)/)
   await up(second).click()
   await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 30_000 })
   await expect(edit(first)).toBeVisible()
@@ -268,14 +276,9 @@ test('a new class survives a failed editor download, reopens once and is removed
   await form.getByTestId('class-title').fill(name)
   expectedConsoleErrors.push(CONNECTION_RESET)
   let interruptions = 0
-  await page.route(
-    '**/assets/AdminClassPage-*.js',
-    async (route) => {
-      interruptions++
-      await route.abort('connectionreset')
-    },
-    { times: 1 },
-  )
+  await resetNextRequest(page, '**/assets/AdminClassPage-*.js', () => {
+    interruptions++
+  })
   await form.getByTestId('new-class-create').click()
   await expect(form).toBeHidden()
   const retry = page.getByRole('button', { name: 'Try again', exact: true })
@@ -317,7 +320,7 @@ test('a submitted quiz keeps its live hint rule through a failed copy, overlappi
   await expect(hints).toBeChecked()
   expect(setting(1)).toBe('PUBLISHED\t1')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/admin/lessons/1/copy*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/admin/lessons/1/copy*')
   await copy.click()
   await expect(retry).toBeEnabled()
   expect(copies()).toBe(count)

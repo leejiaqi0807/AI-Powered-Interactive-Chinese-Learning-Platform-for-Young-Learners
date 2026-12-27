@@ -70,6 +70,16 @@ describe('AdminQuizDraftPanel', () => {
     expect(api.draft).toHaveBeenCalledWith(expect.objectContaining({ numberOfQuestions: 1 }))
   })
 
+  it('uses the same visible topic for validation and generation', async () => {
+    api.draft.mockResolvedValue(quizDraft)
+    const wrapper = await mountPanel()
+    await askFor(wrapper, ' \u200b\u2060 ')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Add a topic for the questions.')
+    expect(api.draft).not.toHaveBeenCalled()
+    await askFor(wrapper, 'Daily \u200blife')
+    expect(api.draft).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ topic: 'Daily life' }))
+  })
+
   it('stops drafting when the quiz is full and says why', async () => {
     const wrapper = await mountPanel({ remaining: 0 })
 

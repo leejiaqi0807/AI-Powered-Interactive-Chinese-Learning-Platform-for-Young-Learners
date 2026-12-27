@@ -157,6 +157,29 @@ describe('useHintSettings', () => {
     expect(hints.settings.value).toBeNull()
   })
 
+  it('drops stale hints even if a read started before an unconfirmed save responds last', async () => {
+    const earlier = deferred<HintSettings>()
+    hintApi.settings
+      .mockResolvedValueOnce(hintSettings())
+      .mockReturnValueOnce(earlier.promise)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    const hints = withSetup(useHintSettings).result
+    await flushPromises()
+    const reload = hints.reload()
+    hintApi.setMode.mockRejectedValueOnce({ request: {} })
+    await expect(hints.saveMode('OFF')).rejects.toEqual({ request: {} })
+    earlier.resolve(hintSettings())
+    await reload
+    expect(hints.settings.value).toBeNull()
+    expect(hints.failed.value).toBe(true)
+
+    const player = withSetup(useHintSettings).result
+    expect(player.settings.value).toBeNull()
+    await flushPromises()
+    expect(player.settings.value?.mode).toBe('OFF')
+  })
+
   it('keeps a saved setting when an earlier reload answers later', async () => {
     const earlier = deferred<HintSettings>()
     hintApi.settings.mockResolvedValueOnce(hintSettings()).mockReturnValueOnce(earlier.promise)

@@ -8,16 +8,19 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 
+import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.plan.LearningPlanService;
 import com.example.aichinese.service.plan.PlanAdvisor;
 
 /** A remote AI call (up to the provider timeout) must never hold a database connection and row locks open. */
 class AiServiceTransactionBoundaryTests {
 
-    /** Every service method that waits for a provider's answer, and the preparation of a chat turn. */
+    /** Provider requests, chat preparation and public status lookups that may wait for DNS. */
     private static final Map<Class<?>, List<String>> AI_REQUESTS = Map.of(
+            PlatformSettingsService.class, List.of("getPublicPlatformSettings"),
+            AiHelperStatusService.class, List.of("forStudent"),
             AiGateway.class, List.of("execute", "assessPronunciation"),
-            AiProviderSettingsService.class, List.of("test"),
+            AiProviderSettingsService.class, List.of("test", "overview", "update", "applyToAll"),
             AiService.class, List.of("prepareChat", "completeChat", "quizGenerator", "quizDraft", "storyGenerator"),
             XiaomeiService.class, List.of("reply", "summary"),
             AiPracticeCheckService.class, List.of("check"),

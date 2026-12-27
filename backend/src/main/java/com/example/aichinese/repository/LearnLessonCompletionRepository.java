@@ -21,17 +21,20 @@ import com.example.aichinese.repository.projection.IdCountProjection;
 
 public interface LearnLessonCompletionRepository extends JpaRepository<LearnLessonCompletion, Long> {
 
-    /** The least recently studied lesson. Exclude drafts, newly finished lessons and today's credited reviews. */
+    /** The least recently studied eligible lesson, if the student still has review XP available today. */
     @Query("""
             select l from LearnLessonCompletion c join c.lesson l
             where c.student.id = :studentId and c.firstCompletedAt < :dayStart
               and l.lessonKind in :kinds and l.unit.publishStatus = PUBLISHED
               and exists (select q.id from LearnQuestion q where q.lesson = l)
+              and (select count(p) from PointsTransaction p
+                  where p.student.id = :studentId and p.sourceType = :source) < :dailyLimit
               and not exists (select p.id from PointsTransaction p
                   where p.student = c.student and p.sourceType = :source and p.sourceId = l.id)
             order by c.lastCompletedAt, l.id limit 1
             """)
-    Optional<LearnLesson> nextReview(Long studentId, LocalDateTime dayStart, Collection<LearnLessonKind> kinds, String source);
+    Optional<LearnLesson> nextReview(Long studentId, LocalDateTime dayStart, Collection<LearnLessonKind> kinds,
+            String source, int dailyLimit);
 
     /** The student's stops of the given kinds first finished since {@code since}, the latest first. */
     @Query("""

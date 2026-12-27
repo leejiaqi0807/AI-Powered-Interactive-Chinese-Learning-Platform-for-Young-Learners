@@ -1,7 +1,16 @@
 import { E2E_ACCOUNTS } from './accounts'
 import { finishCourse } from './courseJourney'
 import { fixtureSql } from './localDatabase'
-import { CONNECTION_RESET, expect, failedWith, registerStudent, signIn, signOut, test } from './support'
+import {
+  CONNECTION_RESET,
+  expect,
+  failedWith,
+  registerStudent,
+  resetNextRequest,
+  signIn,
+  signOut,
+  test,
+} from './support'
 
 // The local profile seeds this separate content library, with embedded videos and fill-in questions.
 const library = [
@@ -78,7 +87,7 @@ test('an installed library with no demo queues shows real empty states and retur
   await signIn(page, E2E_ACCOUNTS.admin, path)
   await expect(support.locator('.count-badge')).toHaveText('1')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(/\/admin\/support\/\d+(?:\?.*)?$/, (r) => r.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/admin\/support\/\d+(?:\?.*)?$/)
   await support.getByRole('link').filter({ hasText: topic }).click()
   const panel = page.getByTestId('admin-support-detail')
   const retry = page.locator('.admin-detail-slot').getByRole('button', { name: 'Try again' })

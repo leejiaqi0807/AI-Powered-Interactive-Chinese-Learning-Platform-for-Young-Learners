@@ -16,8 +16,8 @@ vi.mock('@/api/learn', () => ({ hintApi }))
 
 import HintSettingsCard from './HintSettingsCard.vue'
 
-async function mountCard() {
-  const wrapper = mount(HintSettingsCard)
+async function mountCard(attachTo?: HTMLElement) {
+  const wrapper = mount(HintSettingsCard, { attachTo })
   await flushPromises()
   return wrapper
 }
@@ -120,6 +120,28 @@ describe('HintSettingsCard', () => {
     await wrapper.get('[data-testid="hints-retry"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="hint-mode-on-request"]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('offers a fresh read when neither a save nor the read back can be confirmed', async () => {
+    const wrapper = await mountCard(document.body)
+    hintApi.setMode.mockRejectedValueOnce(new Error('offline'))
+    hintApi.settings.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(hintSettings({ mode: 'OFF' }))
+    const off = wrapper.get<HTMLButtonElement>('[data-testid="hint-mode-off"]')
+    off.element.focus()
+    await off.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('Could not confirm your hint setting. Please try again.')
+    expect(wrapper.find('[data-testid="hint-mode-automatic"]').exists()).toBe(false)
+    const retry = wrapper.get('[data-testid="hints-retry"]')
+    expect(document.activeElement).toBe(retry.element)
+    await retry.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="hint-mode-off"]').attributes('aria-pressed')).toBe('true')
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="hint-mode-off"]').element)
+    expect(hintApi.setMode).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('saved')).toBeUndefined()
   })
 
   it('keeps the saved mode and says so when saving fails', async () => {

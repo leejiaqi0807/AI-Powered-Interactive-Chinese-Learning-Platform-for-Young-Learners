@@ -6,6 +6,7 @@ import { setAccessToken } from '@/api/http'
 import type { publicApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
 import { deferred, EXPANDING_EMAIL, publicSettings, toastMessageStub } from '@/test/helpers'
+import { mountAtRoute } from '@/test/routes'
 
 const mocks = vi.hoisted(() => ({
   sendHelpMessage: vi.fn<typeof publicApi.sendHelpMessage>(),
@@ -317,8 +318,13 @@ describe('HelpPage (FRSUP01)', () => {
     })
   })
 
-  it('ignores a request that is not a number', () => {
-    router.route.query = { request: '<b>1</b>' }
+  it('recognises the full range of numbers issued by the support queue', () => {
+    router.route.query = { request: '2147483647' }
+    expect(mountPage().get<HTMLTextAreaElement>('#help-message').element.value).toBe('About request #2147483647: ')
+  })
+
+  it.each(['<b>1</b>', '0', '2147483648'])('ignores an invalid request number %s', (request) => {
+    router.route.query = { request }
     expect(mountPage().get<HTMLTextAreaElement>('#help-message').element.value).toBe('')
   })
 
@@ -527,6 +533,28 @@ describe('HelpPage (FRSUP01)', () => {
     expect(document.activeElement).toBe(search)
   })
 
+  it.each([true, false])('waits for an in-flight message before leaving Help (recorded = %s)', async (recorded) => {
+    const pending = deferred<typeof CREATED>()
+    mocks.sendHelpMessage.mockReturnValueOnce(pending.promise)
+    const { wrapper, router: navigation } = await mountAtRoute(HelpPage, '/help')
+    await fillForm(wrapper)
+    await wrapper.get('form.help-form').trigger('submit')
+    const leaving = navigation.push('/classes')
+    await flushPromises()
+    expect(navigation.currentRoute.value.path).toBe('/help')
+    expect(wrapper.find('[data-testid="confirm-dialog"]').exists()).toBe(false)
+    if (recorded) pending.resolve(CREATED)
+    else pending.reject(NETWORK_FAILURE)
+    await leaving
+    await flushPromises()
+    expect(navigation.currentRoute.value.path).toBe(recorded ? '/classes' : '/help')
+    if (!recorded) {
+      expect(wrapper.get('#help-send-error').text()).toContain('couldn’t confirm')
+      expect(wrapper.get<HTMLTextAreaElement>('#help-message').element.value).toContain('I cannot open my lesson.')
+    }
+    expect(mocks.sendHelpMessage).toHaveBeenCalledOnce()
+  })
+
   it('prevents mousedown on Send from blurring an active field before submit runs', () => {
     const wrapper = mountPage()
     const event = new MouseEvent('mousedown', { cancelable: true })
@@ -613,6 +641,21 @@ describe('HelpPage search', () => {
     expect(wrapper.get(`${RESULTS} p`).text()).toContain(`“${'x'.repeat(40)}…”`)
     await wrapper.get('#help-search').setValue(`${'字'.repeat(39)}𠀀内容`)
     expect(wrapper.get(`${RESULTS} p`).text()).toContain(`“${'字'.repeat(39)}…”`)
+  })
+
+  it('tracks the topic in view when a language switch moves the questions without a scroll', async () => {
+    let learningTop = 100
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.id === 'getting-started' ? -200 : this.id === 'learning' ? learningTop : 300
+      return new DOMRect(0, top, 100, 200)
+    })
+    const wrapper = mountPage(document.body)
+    await flushPromises()
+    expect(wrapper.get('a[href="#getting-started"]').attributes('aria-current')).toBe('location')
+    learningTop = -10
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('a[href="#learning"]').attributes('aria-current')).toBe('location')
   })
 
   it('re-evaluates the active rail topic after clearing a search and follows same-page router hash updates', async () => {

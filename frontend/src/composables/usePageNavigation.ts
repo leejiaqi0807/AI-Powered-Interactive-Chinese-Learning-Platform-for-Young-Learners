@@ -140,6 +140,16 @@ function isFailedPageLoad(error: unknown): boolean {
   return error instanceof Error && failedPageLoads.has(error)
 }
 
+/** A router path (including a catch-all match) is not necessarily a same-origin browser URL. */
+export function sameOriginPageUrl(href: string): URL | null {
+  try {
+    const url = new URL(href, window.location.origin)
+    return url.origin === window.location.origin ? url : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * The browser does not fetch code that failed to load a second time for the same document. Whoever tries the page again
  * gets it as a fresh document, which can fetch what is missing. That needs a connection: without one, this page stays.
@@ -151,7 +161,9 @@ export function reopenFailedPages(router: Router): void {
   })
   const reopen = (to: RouteLocationNormalized) => {
     if (!failed.has(to.name) || !navigator.onLine) return true
-    window.location.assign(router.resolve(to.fullPath).href)
+    const href = router.resolve(to.fullPath).href
+    if (!sameOriginPageUrl(href)) return false
+    window.location.assign(href)
     // This document is on its way out: whoever waits for the page has nothing more to do.
     return new Promise<boolean>(() => {})
   }
@@ -169,8 +181,8 @@ export async function openSessionDestination(router: Router, target: RouteLocati
   } catch (error) {
     if (!isFailedPageLoad(error)) throw error
     if (window.location.href !== start || getAuthSessionVersion() !== sessionVersion) return
-    const destination = new URL(router.resolve(target).href, start)
-    if (destination.origin !== window.location.origin) throw error
+    const destination = sameOriginPageUrl(router.resolve(target).href)
+    if (!destination) throw error
     if (replace) window.location.replace(destination.href)
     else window.location.assign(destination.href)
   }

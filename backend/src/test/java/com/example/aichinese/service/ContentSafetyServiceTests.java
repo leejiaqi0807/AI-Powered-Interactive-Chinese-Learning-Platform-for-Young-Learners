@@ -95,6 +95,15 @@ class ContentSafetyServiceTests {
     }
 
     @Test
+    void ideographicVariantsCompareAsTheSameCharacterWithoutChangingDisplayedText() {
+        String variant = Character.toString(0xE0100);
+        String word = "学" + variant + "习";
+        assertThat(requireSafeText(service, word)).isEqualTo(word);
+        assertThat(service.containsSensitiveContent("毒" + variant + "品")).isTrue();
+        assertThat(service.containsSensitiveContent("porn" + variant + "text")).isTrue();
+    }
+
+    @Test
     void sensitiveFilterRejectsChineseUnsafeTerms() {
         assertHttpErrorContaining(() -> requireSafeText(service, "这个故事包含毒品内容"), 400, SAFETY_MESSAGE);
     }

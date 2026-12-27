@@ -1,7 +1,9 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.LearningApiTestClient.NEW_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
+import static com.example.aichinese.support.LearningApiTestClient.issuedRefreshCookie;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,7 +45,6 @@ import jakarta.servlet.http.Cookie;
 @WithEmailDelivery
 class AccountSecurityIntegrationTests extends ApiIntegrationTest {
 
-    private static final String NEW_PASSWORD = "NewPassword456!";
     private static final String NO_STORE = "no-store";
     private static final String BCRYPT_PATTERN = "^\\$2[aby]\\$(1[0-9]|[2-3][0-9])\\$[./A-Za-z0-9]{53}$";
     private static final String PROFILE_PATH = "/api/v1/users/me/profile";
@@ -108,8 +109,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         String secondSession = api.data(secondLogin).path("token").asText();
-        Cookie secondRefreshCookie = secondLogin.getResponse().getCookie("mandarin_spark_refresh");
-        assertThat(secondRefreshCookie).isNotNull();
+        Cookie secondRefreshCookie = issuedRefreshCookie(secondLogin);
         User user = user(email);
         // Proposal Table 6.2 "bcrypt": BCrypt format with the configured cost and a matching raw password.
         assertThat(user.getPasswordHash()).matches(BCRYPT_PATTERN).startsWith("$2a$12$");

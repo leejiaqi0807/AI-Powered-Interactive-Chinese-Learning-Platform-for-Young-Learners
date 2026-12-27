@@ -69,11 +69,15 @@ function verifyTestInstance() {
   if (!path.isAbsolute(expected) || !dir || path.relative(fs.realpathSync(expected), fs.realpathSync(dir)) !== '') {
     throw new Error('This MySQL instance does not use the dedicated test data directory')
   }
-  if (
-    selected.includes('library') &&
-    sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='ai_chinese_learning_e2e_library'") !== '0'
-  ) {
-    throw new Error('The local course library run requires a new empty ai_chinese_learning_e2e_library schema')
+  if (selected.includes('library')) {
+    // Unlike the demo profile, the local profile cannot create a missing schema.
+    const schema = 'ai_chinese_learning_e2e_library'
+    if (sql(`SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='${schema}'`) !== '1') {
+      throw new Error(`Create an empty ${schema} schema and grant the test account access before running the library`)
+    }
+    if (sql(`SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${schema}'`) !== '0') {
+      throw new Error(`The local course library run requires a new empty ${schema} schema`)
+    }
   }
   sql('SELECT COUNT(*) FROM performance_schema.table_io_waits_summary_by_table')
 }

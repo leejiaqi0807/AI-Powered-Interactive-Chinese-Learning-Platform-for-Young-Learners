@@ -25,6 +25,7 @@ import com.example.aichinese.entity.enums.ClassActivityType;
 import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.QuizQuestionType;
 import com.example.aichinese.repository.QuizOptionRepository;
+import com.example.aichinese.service.classes.ClassContentSupport.LessonSteps;
 import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -59,7 +60,7 @@ class LessonEditorAssembler {
     /** Overload used when the caller has already resolved {@code shown} and whether it has unpublished changes. */
     AdminClassResponses.LessonEditor view(
             CoursePackage coursePackage, Lesson lesson, Lesson shown, boolean hasUnpublishedChanges) {
-        return view(coursePackage, lesson, shown, hasUnpublishedChanges, readEditorContent(shown));
+        return view(coursePackage, lesson, shown, hasUnpublishedChanges, readEditorContent(content.steps(shown)));
     }
 
     AdminClassResponses.LessonEditor view(CoursePackage coursePackage, Lesson lesson, Lesson shown,
@@ -90,8 +91,8 @@ class LessonEditorAssembler {
     }
 
     /** The publish checks, on the version the editor shows (the working copy of a published lesson). */
-    EditorContent requireComplete(Lesson shown) {
-        EditorContent parts = readEditorContent(shown);
+    EditorContent requireComplete(LessonSteps steps) {
+        EditorContent parts = readEditorContent(steps);
         AdminClassResponses.Checklist checklist = parts.checklist();
         if (!checklist.videoAdded() || !checklist.keyPhrasesAdded()
                 || !checklist.activitiesComplete() || !checklist.quizReady()) {
@@ -108,14 +109,14 @@ class LessonEditorAssembler {
         return parts;
     }
 
-    private EditorContent readEditorContent(Lesson lesson) {
-        Long lessonId = lesson.getId();
+    private EditorContent readEditorContent(LessonSteps steps) {
+        Long lessonId = steps.lesson().getId();
         AdminClassResponses.Video video = content.video(lessonId)
-                .map(found -> videoView(lesson, found))
+                .map(found -> videoView(steps.lesson(), found))
                 .orElse(null);
         List<LessonResponses.KeyPhrase> keyPhrases = content.keyPhraseViews(lessonId);
-        List<AdminClassResponses.Activity> activities = content.activities(lessonId).stream().map(this::activityView).toList();
-        AdminClassResponses.Quiz quiz = content.quiz(lessonId).map(this::quizView).orElse(null);
+        List<AdminClassResponses.Activity> activities = steps.activities().stream().map(this::activityView).toList();
+        AdminClassResponses.Quiz quiz = steps.quiz().map(this::quizView).orElse(null);
         return new EditorContent(video, keyPhrases, activities, quiz);
     }
 

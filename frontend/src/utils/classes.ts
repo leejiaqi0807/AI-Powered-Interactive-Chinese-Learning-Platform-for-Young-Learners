@@ -3,6 +3,7 @@ import type { AdminClassPage, ClassDetailsForm, ClassDetailsPayload } from '@/ty
 import type { QuizQuestionType } from '@/types/api'
 import type { ClassActivityType, ClassCard, QuizIntro, QuizResult, QuizSession } from '@/types/classes'
 import { apiErrorStatus, hasServerMessage } from '@/utils/apiError'
+import { formText } from '@/utils/formText'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -72,7 +73,7 @@ export function classDetailsPayload({
   categoryId,
   bestAfterUnit,
 }: ClassDetailsForm): ClassDetailsPayload {
-  return { title: title.trim(), description: description.trim() || null, categoryId, bestAfterUnit }
+  return { title: formText(title), description: formText(description) || null, categoryId, bestAfterUnit }
 }
 
 export const ACTIVITY_ICONS: Readonly<Record<ClassActivityType, IconName>> = {
@@ -118,20 +119,6 @@ export function classInitials(title: string): string {
     return (first + second).toUpperCase()
   }
   return first.toLowerCase() !== first.toUpperCase() ? first.toUpperCase() : first + next
-}
-
-/** True for a safe web link the browser may open (http or https with a host, no embedded credentials or control chars). */
-export function isWebLink(value: string): boolean {
-  // Check the original authority before URL normalizes extra slashes, backslashes or empty credentials.
-  if (!/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value)) return false
-  // eslint-disable-next-line no-control-regex
-  if (/[\\\s\u0000-\u001f\u007f]/.test(value)) return false
-  try {
-    const url = new URL(value)
-    return Boolean(url.hostname) && url.port !== '0'
-  } catch {
-    return false
-  }
 }
 
 /** A lesson read can refuse access, report a withdrawal or require enrolment. Drop any cached actions. */

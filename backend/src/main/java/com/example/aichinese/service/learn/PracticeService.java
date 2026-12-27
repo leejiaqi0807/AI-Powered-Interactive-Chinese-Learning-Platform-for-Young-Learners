@@ -32,7 +32,6 @@ import com.example.aichinese.entity.PracticeCompletion;
 import com.example.aichinese.entity.StudentProfile;
 import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.AnswerConfidence;
-import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.MistakeSource;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.PracticeAnswerRepository;
@@ -318,8 +317,7 @@ public class PracticeService {
     }
 
     private PublishedSet published(PracticeType type, Long id, String expectedRevision, boolean lockForGrading) {
-        PracticeActivityContent set = directory.find(type, id, lockForGrading)
-                .filter(found -> found.getContentStatus() == ContentStatus.PUBLISHED)
+        PracticeActivityContent set = directory.findPublished(type, id, lockForGrading)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This practice set is not available."));
         SetContent content = catalog.content(set);
         if (expectedRevision != null && !revision(content).equals(expectedRevision)) {

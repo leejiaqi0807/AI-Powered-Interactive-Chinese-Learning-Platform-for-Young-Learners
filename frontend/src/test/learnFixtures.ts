@@ -1,4 +1,5 @@
 /** Shared fixtures of the Learn module tests: API responses shaped like the backend's (dto/learn). */
+import type { RewardSummaryResponse } from '@/types/api'
 import type {
   AdminLearningPath,
   AdminPracticeSetDetail,
@@ -20,6 +21,10 @@ import type {
   TodaySummary,
   XpResult,
 } from '@/types/learn'
+
+export function rewardSummary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
+  return { totalPoints, currentStreak, bestStreak: 0, platformDay: '2026-12-31', nextDayInMillis: 3_600_000 }
+}
 
 export function xpResult(overrides: Partial<XpResult> = {}): XpResult {
   return {

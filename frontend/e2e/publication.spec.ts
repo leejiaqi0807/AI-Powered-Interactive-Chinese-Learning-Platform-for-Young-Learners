@@ -1,15 +1,17 @@
 import type { Locator, Page } from '@playwright/test'
 
+import type { QuizResult } from '../src/types/classes'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
 import { drawClassStroke } from './studentSupport'
 import {
   CONFLICT,
   CONNECTION_RESET,
-  loseNextReply,
   expect,
+  loseNextReply,
   registerStudent,
   requireFixture,
+  resetNextRequest,
   signIn,
   signOut,
   test,
@@ -28,11 +30,7 @@ async function fillWord(row: Locator, word: (typeof words)[number]) {
 }
 
 async function interruptWrite(page: Page, endpoint: RegExp, button: Locator, error: Locator) {
-  await page.route(
-    (url) => endpoint.test(url.pathname),
-    (route) => route.abort('connectionreset'),
-    { times: 1 },
-  )
+  await resetNextRequest(page, (url) => endpoint.test(url.pathname))
   await button.click()
   await expect(error).toBeVisible({ timeout: 30_000 })
 }
@@ -168,6 +166,42 @@ async function addLesson(page: Page, index: number) {
   await expect(page.getByTestId('class-lesson')).toHaveCount(index + 1)
 }
 
+async function submitQuiz(page: Page, lessonIndex: number, expectedConsoleErrors: RegExp[]) {
+  const submit = page.getByTestId('quiz-submit')
+  if (lessonIndex > 1) return submit.click()
+
+  const endpoint = /\/quiz-attempts\/\d+\/submit(?:\?|$)/
+  const waitForResult = () =>
+    page.waitForResponse(
+      (r) => r.request().method() === 'GET' && /\/quiz-attempts\/\d+$/.test(new URL(r.url()).pathname),
+      { timeout: 45_000 },
+    )
+
+  if (lessonIndex === 0) {
+    // The POST never reaches the server. Check the failed lookup and the retained answer before retrying.
+    expectedConsoleErrors.push(CONFLICT)
+    const [result] = await Promise.all([
+      waitForResult(),
+      interruptWrite(page, endpoint, submit, page.getByTestId('quiz-submit-error')),
+    ])
+    expect(result.status()).toBe(409)
+    const attempt = Number(new URL(result.url()).pathname.split('/').at(-1))
+    expect(fixtureSql('SELECT submitted+0 FROM quiz_attempts WHERE id=' + attempt).trim()).toBe('0')
+    await expect(page.getByRole('radio', { name: 'True', exact: true })).toBeChecked()
+    expectedConsoleErrors.splice(expectedConsoleErrors.indexOf(CONFLICT), 1)
+    return submit.click()
+  }
+
+  // Only the reply is lost. The app should recover the result of the same attempt without resubmitting.
+  let savedAttempt: number | undefined
+  await loseNextReply<QuizResult>(page, endpoint, ({ attemptId }) => {
+    savedAttempt = attemptId
+  })
+  const [result] = await Promise.all([waitForResult(), submit.click()])
+  expect(result.status()).toBe(200)
+  expect(Number(new URL(result.url()).pathname.split('/').at(-1))).toBe(savedAttempt)
+}
+
 test('a new class stays private until publication, then its first learner finishes all four lessons', async ({
   page,
   context,
@@ -287,34 +321,12 @@ test('a new class stays private until publication, then its first learner finish
     }
     await page.getByTestId('finish-lesson').click()
     await page.getByTestId('lesson-next').click()
-    for (const [question, correct] of [true, false, false, true, true].entries()) {
+    const answers = [true, false, false, true, true]
+    for (const [question, correct] of answers.entries()) {
       await page.getByRole('radio', { name: correct ? 'True' : 'False', exact: true }).click()
-      if (index === 0 && question === 4) {
-        // This POST never reached the server. The app checks the result first, before it offers to retry.
-        expectedConsoleErrors.push(CONFLICT)
-        const lookup = page.waitForResponse(
-          (r) => r.request().method() === 'GET' && /\/quiz-attempts\/\d+$/.test(new URL(r.url()).pathname),
-          { timeout: 45_000 },
-        )
-        await interruptWrite(
-          page,
-          /\/quiz-attempts\/\d+\/submit(?:\?|$)/,
-          page.getByTestId('quiz-submit'),
-          page.getByTestId('quiz-submit-error'),
-        )
-        const result = await lookup
-        expect(result.status()).toBe(409)
-        const attempt = Number(new URL(result.url()).pathname.split('/').at(-1))
-        expect(fixtureSql(`SELECT submitted+0 FROM quiz_attempts WHERE id=${attempt}`).trim()).toBe('0')
-        await expect(page.getByRole('radio', { name: 'True', exact: true })).toBeChecked()
-        expectedConsoleErrors.splice(expectedConsoleErrors.indexOf(CONFLICT), 1)
-      }
-      if (index === 1 && question === 4) {
-        // Here the POST succeeds but only its reply is lost. Reading back the submitted result should be enough.
-        await loseNextReply(page, /\/quiz-attempts\/\d+\/submit(?:\?|$)/)
-      }
-      await page.getByTestId(question === 4 ? 'quiz-submit' : 'quiz-next').click()
+      if (question < answers.length - 1) await page.getByTestId('quiz-next').click()
     }
+    await submitQuiz(page, index, expectedConsoleErrors)
     await expect(page.getByTestId('quiz-result')).toContainText('100%', { timeout: 35_000 })
     await page.getByTestId('quiz-result-next').click()
     await expect(page.locator('.student-lesson-best-figure')).toHaveText('100%')

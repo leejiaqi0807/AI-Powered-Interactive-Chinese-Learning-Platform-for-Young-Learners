@@ -47,13 +47,13 @@ async function submit(page: Page, timeout = 30_000) {
   return resultOf<PracticeCheckResult>(sent)
 }
 
-async function verifiedScore(page: Page, result: PracticeCheckResult, expected = target) {
+async function verifiedScore(page: Page, result: PracticeCheckResult) {
   expect(result.status).toBe('SUCCESS')
   const saved = requireFixture(result.check, 'saved recording')
   expect(saved).toMatchObject({
     type: 'RECORDING',
     score: 79,
-    targetText: expected,
+    targetText: target,
     pronunciation: { accuracy: 84, fluency: 80, completeness: 75 },
   })
   const score = page.getByTestId('ai-check-result')
@@ -62,7 +62,7 @@ async function verifiedScore(page: Page, result: PracticeCheckResult, expected =
   const fromDatabase = fixtureSql(
     `SELECT target_text,score,check_type,pronunciation IS NOT NULL FROM ai_practice_checks WHERE id=${saved.id} AND deleted_at IS NULL`,
   )
-  expect(fromDatabase.trim()).toBe(expected + '\t79\tRECORDING\t1')
+  expect(fromDatabase.trim()).toBe(target + '\t79\tRECORDING\t1')
   return saved
 }
 

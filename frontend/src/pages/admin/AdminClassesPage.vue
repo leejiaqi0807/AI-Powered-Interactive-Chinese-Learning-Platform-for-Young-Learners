@@ -197,7 +197,6 @@ import { computed, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 
 import { adminClassesApi } from '@/api/adminClasses'
-import { getAuthSessionVersion } from '@/api/http'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
 import AdminSearchField from '@/components/admin/AdminSearchField.vue'
 import { contentStatusTone } from '@/components/admin/adminDisplay'
@@ -214,10 +213,10 @@ import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useEditorLeaveGuard } from '@/composables/useEditorLeaveGuard'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { usePageNavigation, useQuerySync } from '@/composables/usePageNavigation'
 import { useRequestFailure } from '@/composables/useResource'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminContentRow, AdminContentType } from '@/types/adminClasses'
 import { CONTENT_STATUSES } from '@/types/api'
@@ -236,7 +235,7 @@ const route = useRoute()
 const router = useRouter()
 const syncQuery = useQuerySync()
 const { toast, showToast, openPage } = usePageNavigation()
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, captureSession } = useStaleGuard()
 
 // The list, kept in the address (q, type, status and page) so that Back from a class or a reload keeps it.
 const {
@@ -341,15 +340,14 @@ async function createClass(): Promise<void> {
     return
   }
   const payload = detailsPayload.value
-  const authSession = getAuthSessionVersion()
-  const sameSession = () => authSession === getAuthSessionVersion()
+  const { sessionEnded, isStale } = captureSession()
   creating.value = true
   createFailure.value = null
   let created
   try {
     created = await submission.send(payload, (id) => adminClassesApi.create(payload, id))
   } catch (reason) {
-    if (!sameSession()) return
+    if (sessionEnded()) return
     if (isWriteOutcomeUnknown(reason)) unconfirmed = true
     if (isUnmounted()) {
       if (unconfirmed) void reloadAfterCreation()
@@ -360,14 +358,14 @@ async function createClass(): Promise<void> {
   } finally {
     if (!isUnmounted()) creating.value = false
   }
-  if (!sameSession()) return
+  if (sessionEnded()) return
   if (isUnmounted()) {
     void reloadAfterCreation()
     return
   }
   newClassOpen.value = false
   const failed = await router.push(classRoute(created.id)).catch(() => true)
-  if (!failed || isUnmounted() || !sameSession()) return
+  if (!failed || isStale()) return
   unopenedClass.value = { id: created.id, title: created.title }
   await reloadAfterCreation()
 }

@@ -88,7 +88,7 @@
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="requestClose">
         {{ t('common.cancel') }}
       </button>
-      <button type="submit" class="btn btn-primary" :form="formId" :disabled="busy || !title.trim()" :aria-busy="busy">
+      <button type="submit" class="btn btn-primary" :form="formId" :disabled="busy || !activityTitle" :aria-busy="busy">
         {{ t('lessonEditor.activities.save') }}
       </button>
     </template>
@@ -103,6 +103,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
+import { formText } from '@/utils/formText'
 import type { ActivityPayload, EditorActivity } from '@/types/adminClasses'
 import { CLASS_ACTIVITY_TYPES, type ClassActivityType, type KeyPhrase } from '@/types/classes'
 import { ACTIVITY_ICONS } from '@/utils/classes'
@@ -182,6 +183,7 @@ const typeName = computed(() => t(`practiceType.${props.type}`))
 /** The slot's place: activity 1, 2 or 3. */
 const number = computed(() => CLASS_ACTIVITY_TYPES.indexOf(props.type) + 1)
 const title = ref(props.activity?.title ?? '')
+const activityTitle = computed(() => formText(title.value))
 const rowSet = computed(() => ROW_SETS[props.type])
 const columns = computed(() => {
   const { lengths } = rowSet.value
@@ -200,7 +202,7 @@ const rows = ref<DraftRow[]>(
   props.activity ? savedRows(props.activity) : Array.from({ length: Math.max(1, rowSet.value.min) }, blankRow),
 )
 const requestClose = useLessonDrawerClose(
-  () => [title.value.trim(), normalizeKeyPhrases(rows.value)],
+  () => [activityTitle.value, normalizeKeyPhrases(rows.value)],
   () => emit('close'),
 )
 const addRowButton = ref<HTMLButtonElement | null>(null)
@@ -217,7 +219,7 @@ function removeRow(index: number): void {
 }
 
 function save(): void {
-  const name = title.value.trim()
+  const name = activityTitle.value
   if (props.busy || !name) return
   // Keep partial rows for validation. An empty cards array selects the lesson’s key phrases.
   const typed = normalizeKeyPhrases(rows.value)

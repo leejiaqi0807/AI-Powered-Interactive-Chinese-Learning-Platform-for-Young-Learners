@@ -5,6 +5,7 @@ import {
   expect,
   newStudent,
   registerStudent,
+  resetNextRequest,
   resultOf,
   signIn,
   signOut,
@@ -87,7 +88,7 @@ test('a lost join response from a locked lesson recovers the membership without 
     await route.abort('connectionreset')
   })
   await expect(page.getByTestId('system-join')).toBeVisible()
-  await page.route('**/api/v1/students/classes/1', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/students/classes/1')
   await page.getByTestId('system-join').click()
   await expect(page.getByTestId('system-join-error')).toBeVisible()
   expect(joins).toBe(1)

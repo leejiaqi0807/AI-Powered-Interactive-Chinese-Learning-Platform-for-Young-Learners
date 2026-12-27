@@ -114,6 +114,7 @@ B287 使用 20 个独立会话，登录、读取课时、答题、读取进度�
 先通过专用进程环境设置 `DB_HOST=127.0.0.1`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD` 及 `MS_TEST_DATADIR`。最后一项应为本机测试实例实际使用的绝对数据目录。验证脚本会和 MySQL 返回的目录核对。选用新的输出目录，避免覆盖历史证据。
 
 ```powershell
+node --test audit/instrumentation.test.mjs
 node audit/run-desktop.cjs --list
 $run = Join-Path $env:TEMP ("mandarinspark-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $run | Out-Null

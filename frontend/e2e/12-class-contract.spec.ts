@@ -1,10 +1,8 @@
-import { readFile } from 'node:fs/promises'
-
 import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { AdminAiProviders } from '../src/types/ai'
 import type { QuizSession } from '../src/types/classes'
 import { E2E_ACCOUNTS } from './accounts'
-import { API_BASE_URL, apiAuthHeaders, expect, requireFixture, resultOf, signIn, test } from './support'
+import { API_BASE_URL, apiAuthHeaders, expect, playbackVideo, requireFixture, resultOf, signIn, test } from './support'
 
 test('an incomplete class stays private until four full lessons are published and a member can resume a cleared answer', async ({
   request,
@@ -21,7 +19,7 @@ test('an incomplete class stays private until four full lessons are published an
     categoryId: 1,
   })
   const root = '/classes/' + course.id
-  const video = { name: 'Playback.webm', mimeType: 'video/webm', buffer: await readFile('e2e/fixtures/Playback.webm') }
+  const video = await playbackVideo()
   const words = [
     ['你好', 'hello'],
     ['谢谢', 'thank you'],

@@ -7,7 +7,7 @@ import type { planApi } from '@/api/plan'
 import { studyVersion } from '@/composables/dataChanges'
 import { storageKeys } from '@/utils/storage'
 import { mountAtRoute } from '@/test/routes'
-import { apiStatusError, deferred } from '@/test/helpers'
+import { apiStatusError, canUnload, deferred } from '@/test/helpers'
 import { checkDone, checkStep, planSummary } from '@/test/planFixtures'
 import type { RetakeResult } from '@/types/plan'
 
@@ -231,6 +231,22 @@ describe('StudentLevelCheckPage', () => {
     expect(api.retake).not.toHaveBeenCalled()
   })
 
+  it.each(['chosen', 'submitted'])('protects the first answer before feedback arrives (%s)', async (stage) => {
+    const feedback = deferred<ReturnType<typeof checkDone>>()
+    api.next.mockReset().mockResolvedValueOnce(checkStep()).mockReturnValueOnce(feedback.promise)
+    const { wrapper, router } = await mountPage()
+    expect(canUnload()).toBe(true)
+    if (stage === 'chosen') await wrapper.get('[data-testid="option-1"]').trigger('click')
+    else await wrapper.get('[data-testid="skip"]').trigger('click')
+    expect(canUnload()).toBe(false)
+    await router.push({ name: 'student-home' })
+    expect(router.currentRoute.value.name).toBe('student-level-check')
+    feedback.resolve(checkDone({ feedback: SKIPPED }))
+    await flushPromises()
+    await wrapper.get('[data-testid="confirm-dialog-cancel"]').trigger('click')
+    expect(wrapper.find(stage === 'chosen' ? '[aria-pressed="true"]' : '[data-testid="continue"]').exists()).toBe(true)
+  })
+
   it('protects the first answer while feedback is still on screen', async () => {
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="skip"]').trigger('click')
@@ -345,6 +361,30 @@ describe('StudentLevelCheckPage', () => {
     expect(api.retake).toHaveBeenCalledTimes(2)
     expect(api.retake.mock.calls[1]).toEqual(api.retake.mock.calls[0])
     expect(api.next).toHaveBeenCalledTimes(2)
+  })
+
+  it('never submits the previous account’s placement after changing accounts on the review screen', async () => {
+    api.overview.mockResolvedValue({ plan: planSummary({ level: 'BEGINNER_2' }) })
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+    setAccessToken('another-account')
+    await wrapper.get('[data-testid="apply-placement"]').trigger('click')
+    expect(api.retake).not.toHaveBeenCalled()
+  })
+
+  it('refreshes hint rules before restarting a retake after a lost receipt and a later conflict', async () => {
+    api.retake.mockRejectedValueOnce(new Error('Response lost')).mockRejectedValueOnce(apiStatusError(409, 'Changed'))
+    const { wrapper } = await mountPage()
+    await answerOnce(wrapper)
+    await wrapper.get('.state-panel button').trigger('click')
+    await flushPromises()
+    expect(invalidateHintSettings).not.toHaveBeenCalled()
+    api.next.mockResolvedValueOnce(checkStep())
+    await wrapper.get('[data-testid="retake-restart"]').trigger('click')
+    await flushPromises()
+    expect(invalidateHintSettings).toHaveBeenCalledOnce()
+    expect(localStorage.getItem(storageKeys.changeMarker)).toMatch(/^study:/)
+    expect(api.overview).toHaveBeenCalledTimes(2)
   })
 
   it('refreshes hint rules when the learner leaves an unconfirmed retake without retrying', async () => {

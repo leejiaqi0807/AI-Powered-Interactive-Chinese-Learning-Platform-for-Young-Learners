@@ -273,6 +273,22 @@ describe('LessonQuizPanel', () => {
     expect(draftPanel(wrapper).props('disabled')).toBe(false)
   })
 
+  it('uses the working quiz id for the next AI question and its retry', async () => {
+    const wrapper = mountPanel(lesson({ id: 3 }, { status: 'PUBLISHED' }))
+    const working = lesson({ id: 9, questions: questions(1) }, { updatedAt: 'after-first' })
+    const saved = lesson({ id: 9, questions: questions(2) }, { updatedAt: 'after-second' })
+    api.addQuestion.mockResolvedValueOnce(working).mockRejectedValueOnce(LOST).mockResolvedValueOnce(saved)
+    await receiveDraft(wrapper, 2)
+    await wrapper.setProps({ editor: working })
+    await buttonNamed(wrapper, 'Try again').trigger('click')
+    await flushPromises()
+
+    const calls = api.addQuestion.mock.calls
+    expect(calls.map(([, quizId]) => quizId)).toEqual([3, 9, 9])
+    expect(calls[2]).toEqual(calls[1])
+    expect(wrapper.emitted('updated')).toEqual([[working], [saved]])
+  })
+
   it('discards only the remaining draft after the first question has been saved', async () => {
     const wrapper = mountPanel()
     const first = lesson({ questions: questions(1) }, { updatedAt: 'after-first' })

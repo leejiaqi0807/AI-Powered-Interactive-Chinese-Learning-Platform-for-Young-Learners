@@ -185,6 +185,28 @@ describe('usePageActive', () => {
 })
 
 describe('reopenFailedPages', () => {
+  it('keeps recovery in the app when a missing route resolves outside this origin', async () => {
+    const failure = new TypeError('Route asset failed')
+    const router = await createTestRouter([
+      {
+        path: '/:pathMatch(.*)*',
+        name: 'not-found',
+        component: () => {
+          reportMissingCode(failure)
+          return Promise.reject(failure)
+        },
+      },
+    ])
+    reopenFailedPages(router)
+    const assign = vi.fn()
+    vi.stubGlobal('location', { origin: window.location.origin, assign })
+    await expect(router.push('/missing')).rejects.toBe(failure)
+    void router.push('/\\other.invalid/missing')
+    await flushPromises()
+    expect(assign).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.name).toBe('page-a')
+  })
+
   it('opens a page that failed to load as a fresh document on the next try, once there is a connection', async () => {
     const failure = new TypeError('Failed to fetch dynamically imported module')
     const router = await createTestRouter([
@@ -198,7 +220,7 @@ describe('reopenFailedPages', () => {
       },
     ])
     reopenFailedPages(router)
-    const address = { assign: vi.fn() }
+    const address = { origin: window.location.origin, assign: vi.fn() }
     vi.stubGlobal('location', address)
 
     // The first failure is said where the button was pressed, and offline there is nothing to fetch yet.

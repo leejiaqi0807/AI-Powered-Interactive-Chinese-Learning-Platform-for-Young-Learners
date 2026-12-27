@@ -23,11 +23,16 @@ import {
   safeSetItem,
   sessionOwner,
   storageKeys,
+  watchSignIns,
 } from '@/utils/storage'
 
 interface LanguageQueue {
   next: AppLanguage | null
   saving: Promise<void> | null
+}
+
+interface SignInAnnouncement {
+  userId: number
 }
 
 /**
@@ -55,12 +60,12 @@ export const useAuthStore = defineStore('auth', () => {
    * The account another tab signed in while this tab shows none: the browser has a session this tab has not taken over
    * yet. The page on screen does so by itself (composables/useOtherTabSignIn.ts), or else the next page opened here.
    */
-  const pendingSignIn = shallowRef<{ userId: number } | null>(null)
+  const pendingSignIn = shallowRef<SignInAnnouncement | null>(null)
   const signedInElsewhere = computed(() => pendingSignIn.value?.userId ?? null)
 
   // Scoped to the Pinia store instance so separate apps or test runs never share in-flight promises.
   let bootstrapped = false
-  let restoreInFlight: Promise<void> | null = null
+  let restoreInFlight: { announcement: SignInAnnouncement | null; promise: Promise<void> } | null = null
   let languageQueue: LanguageQueue = { next: null, saving: null }
   const unconfirmedLanguage = ref<AppLanguage | null>(null)
   // Increments only on actual session boundaries (clear/login/restore), never on in-place token rotation.
@@ -110,9 +115,8 @@ export const useAuthStore = defineStore('auth', () => {
     if (owner === undefined || owner === userId) announceSessionOwner(null)
   }
 
-  async function runRestore(): Promise<void> {
+  async function runRestore(followed: SignInAnnouncement | null): Promise<void> {
     // Keep the announcement through transport failures. A later sign-in can be for the very same account.
-    const followed = pendingSignIn.value
     const version = getAuthSessionVersion()
     const token = await refreshAccessToken()
     if (version !== getAuthSessionVersion()) return
@@ -137,6 +141,8 @@ export const useAuthStore = defineStore('auth', () => {
       if (owner === null) forgetEndedSession()
       return
     }
+    // A visitor adopting a cookie starts a new session. A late account recovery must not log it out.
+    if (!currentUser.value) setAccessToken(token)
     currentUser.value = user
     pendingSignIn.value = null
     sessionGeneration += 1
@@ -146,30 +152,27 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function restoreSession(): Promise<void> {
+    const announcement = pendingSignIn.value
+    // An older profile read may still be finishing. Only follow the newest sign-in that remains unconfirmed.
+    if (announcement && restoreInFlight && restoreInFlight.announcement !== announcement) {
+      await restoreInFlight.promise.catch(() => undefined)
+      if (pendingSignIn.value !== announcement || loading.value) return
+    }
     // Concurrent navigations or maintenance retries share one refresh and one /auth/me hydration.
     if (!restoreInFlight) {
-      const pending = runRestore().finally(() => {
-        if (restoreInFlight === pending) restoreInFlight = null
+      const promise = runRestore(announcement).finally(() => {
+        if (restoreInFlight?.promise === promise) restoreInFlight = null
       })
-      restoreInFlight = pending
+      restoreInFlight = { announcement, promise }
     }
-    return restoreInFlight
+    return restoreInFlight.promise
   }
 
   /** Restores the browser's session once per tab, and again when another tab has signed in since (`followOtherTab`). */
   async function bootstrap(followOtherTab = true): Promise<void> {
     // A failed follow must not turn a switch between sign-in forms into a fresh session check.
     const shouldRestore = pendingSignIn.value ? followOtherTab && !loading.value : !bootstrapped
-    if (shouldRestore || restoreInFlight) return restoreSession()
-  }
-
-  /**
-   * Tells whether another tab signed in after this call: the shared cookie is then that session's, and the server's
-   * answer to a sign-out would clear it.
-   */
-  function watchSignIns(): () => boolean {
-    const latest = safeGetItem(storageKeys.signInMarker)
-    return () => safeGetItem(storageKeys.signInMarker) !== latest
+    return shouldRestore ? restoreSession() : restoreInFlight?.promise
   }
 
   async function login(email: string, password: string, keepSignedIn: boolean): Promise<void> {

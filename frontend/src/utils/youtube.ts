@@ -1,24 +1,21 @@
+import { parseWebUrl } from './webUrl'
+
 /** Only pass a validated video id to the player. Search results and other sites remain ordinary links. */
 export function youtubeVideoId(value?: string | null): string | null {
-  if (!value) return null
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:' || url.port || url.username || url.password) return null
-    let id: string | null
-    if (url.hostname === 'youtu.be') {
-      id = url.pathname.slice(1)
-    } else if (['www.youtube.com', 'youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com'].includes(url.hostname)) {
-      id =
-        url.pathname === '/watch'
-          ? url.searchParams.get('v')
-          : (url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)$/)?.[1] ?? null)
-    } else {
-      return null
-    }
-    return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null
-  } catch {
+  const url = value && parseWebUrl(value)
+  if (!url || url.protocol !== 'https:' || url.port) return null
+  let id: string | null
+  if (url.hostname === 'youtu.be') {
+    id = url.pathname.slice(1)
+  } else if (['www.youtube.com', 'youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com'].includes(url.hostname)) {
+    id =
+      url.pathname === '/watch'
+        ? url.searchParams.get('v')
+        : (url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)$/)?.[1] ?? null)
+  } else {
     return null
   }
+  return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null
 }
 
 interface Player {

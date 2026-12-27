@@ -590,6 +590,44 @@ describe('AdminUsersPage', () => {
     expect(usersApi.invite).not.toHaveBeenCalled()
   })
 
+  it('preserves an open invite when a late mail check pauses sending, then waits for explicit submission', async () => {
+    const check = deferred<ReturnType<typeof publicSettings>>()
+    platformSettings.mockReturnValueOnce(check.promise)
+    usersApi.invite.mockResolvedValue(inviteForMei)
+    const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users')
+    await fillInvite(wrapper)
+    check.resolve(publicSettings({ emailDeliveryAvailable: false }))
+    await flushPromises()
+    const dialog = () => wrapper.get('[data-testid="admin-users-invite-dialog"]')
+    const send = () => dialog().get<HTMLButtonElement>('[data-testid="admin-users-send-invite"]')
+    expect(send().element.disabled).toBe(true)
+    await dialog().get('form').trigger('submit')
+    expect(usersApi.invite).not.toHaveBeenCalled()
+
+    await dialog().get('[role="status"] button').trigger('click')
+    await flushPromises()
+    expect(platformSettings).toHaveBeenCalledTimes(2)
+    expect(dialog().get<HTMLInputElement>('#admin-users-invite-email').element.value).toBe(inviteForMei.email)
+    expect(send().element.disabled).toBe(false)
+    expect(usersApi.invite).not.toHaveBeenCalled()
+    await dialog().get('form').trigger('submit')
+    expect(usersApi.invite).toHaveBeenCalledExactlyOnceWith(inviteForMei.email, expect.any(String))
+  })
+
+  it('still shows a confirmed invitation if a mail pause arrives after submission', async () => {
+    const check = deferred<ReturnType<typeof publicSettings>>()
+    platformSettings.mockReturnValueOnce(check.promise)
+    const { wrapper, invite } = await startInvite()
+    check.resolve(publicSettings({ emailDeliveryAvailable: false }))
+    await flushPromises()
+    usersApi.invites.mockResolvedValue([inviteForMei])
+    invite.resolve(inviteForMei)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain(inviteForMei.email)
+    expect(wrapper.get('[data-testid="admin-users-resend-invite"]').attributes('disabled')).toBeDefined()
+    expect(usersApi.invite).toHaveBeenCalledOnce()
+  })
+
   it('refreshes a changed account and requires a fresh decision without replaying the old one', async () => {
     const { wrapper } = await mountAtRoute(AdminUsersPage, '/admin/users?user=7')
     const message = 'This account changed. Review the latest details before changing access.'

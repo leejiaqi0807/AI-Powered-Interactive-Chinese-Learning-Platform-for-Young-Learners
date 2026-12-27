@@ -137,7 +137,7 @@
               @update:model-value="setDailyGoal"
             />
             <p v-if="goalError" class="field-error" role="alert">{{ goalError }}</p>
-            <HomeTimeline :items="firstWeekWithoutPlan" :label="t('studentHome.firstWeek')" />
+            <HomeTimeline :items="timeline" :label="t('studentHome.firstWeek')" />
           </section>
 
           <!-- Every other day, and the first day with a plan: today, against the daily goal. -->
@@ -155,7 +155,7 @@
               :label="t('studentHome.todayXp')"
               :tone="home.today.goalReached ? 'success' : 'primary'"
             />
-            <HomeTimeline :items="todayItems" :label="todayTitle" />
+            <HomeTimeline :items="timeline" :label="todayTitle" />
           </section>
         </div>
       </div>
@@ -181,9 +181,10 @@ import ProgressBar from '@/components/common/ProgressBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import HomeNextTile from '@/components/home/HomeNextTile.vue'
 import HomeSkeleton from '@/components/home/HomeSkeleton.vue'
-import HomeTimeline, { type TimelineItem } from '@/components/home/HomeTimeline.vue'
+import HomeTimeline from '@/components/home/HomeTimeline.vue'
+import { timelineItems } from '@/components/home/timelineItems'
 import { latestDeadline } from '@/components/plan/goalDraft'
-import { goalTitle, planExpired, practiceSetTitle } from '@/components/plan/planFormat'
+import { goalTitle, planExpired } from '@/components/plan/planFormat'
 import { REASON_ICONS } from '@/components/plan/planLabels'
 import { onDataChange } from '@/composables/dataChanges'
 import { usePageRedirect } from '@/composables/usePageNavigation'
@@ -196,12 +197,10 @@ import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
 import { useToast } from '@/composables/useToast'
-import { revisionSessionInfo, practiceSetRoute } from '@/config/practiceActivities'
 import { planSummaryMessages } from '@/plugins/planSummaryMessages'
 import { studentHomeMessages } from '@/plugins/studentHomeMessages'
-import type { HomeView, PlanSummary } from '@/types/plan'
+import type { HomeView } from '@/types/plan'
 import { hasServerMessage } from '@/utils/apiError'
-import { classLessonRoute } from '@/utils/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { formatPlanDate, ratioPercent, shiftDay } from '@/utils/format'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
@@ -219,7 +218,7 @@ const MOVE_DATE_DAYS = 7
 const { t, locale } = useLocalMessages({ studentHome: studentHomeMessages, plan: planSummaryMessages })
 const resource = useResource(loadHome)
 onDataChange(['progress', 'study', 'ai', 'day', 'resume'], resource.reload)
-const { isUnmounted, guardRequest } = useStaleGuard()
+const isStale = useStaleGuard().guardRequest()
 const { toast, showToast } = useToast()
 const withRewards = useGoalRewardText()
 // Xiaomei is offered when she can reply in text or the server names a live video deployment.
@@ -228,7 +227,6 @@ const { liveVideoDeploymentId } = usePublicPlatformSettings()
 let reconnect = 0
 const { online } = useOnlineStatus(async () => {
   const request = ++reconnect
-  const isStale = guardRequest()
   await resource.reload()
   if (request === reconnect && !isStale() && online.value && !resource.pending.value && !resource.error.value) {
     showToast(t('studentHome.backOnline'))
@@ -237,9 +235,6 @@ const { online } = useOnlineStatus(async () => {
 
 const home = resource.data
 const plan = computed(() => home.value?.plan ?? null)
-const xiaomeiAvailable = computed(() =>
-  Boolean(home.value && canTalkWithXiaomei(home.value.textConversationAvailable, liveVideoDeploymentId.value)),
-)
 const redirectingToSetup = computed(() => home.value?.setupState === 'NOT_STARTED')
 const retrying = resource.pending
 const { sending, sendFailure, sendError } = useEmailLinkState(t, 'studentHome.sendError')
@@ -251,7 +246,7 @@ async function retryLoad(): Promise<void> {
   await resource.reload()
   await restoreFocusIfDropped(
     () => retryButton.value,
-    () => !isUnmounted(),
+    () => !isStale(),
   )
 }
 
@@ -334,134 +329,15 @@ const planNotice = computed(() => {
 
 const todayTitle = computed(() => (planRunning.value ? t('common.dailyGoal') : t('studentHome.today')))
 
-function xiaomeiItem(first: boolean): TimelineItem {
-  return {
-    key: 'xiaomei',
-    when: t('studentHome.anytime'),
-    title: first ? t('studentHome.sayHi') : t('plan.page.xiaomei'),
-    meta: t('plan.page.xiaomeiMeta'),
-    action: { label: t('studentHome.startTalking'), to: { name: 'student-ai', params: { tab: 'talk' } } },
-  }
-}
-
-/** The practice set the plan suggests from the learner's focus. */
-function focusPracticeItem(practice: NonNullable<PlanSummary['practice']>): TimelineItem {
-  return {
-    key: 'practice',
-    when: t('studentHome.then'),
-    title: practiceSetTitle(t, practice.type, practice.title),
-    meta: t('plan.page.practice'),
-    action: { label: t('studentHome.practise'), to: practiceSetRoute(practice.type, practice.setId) },
-  }
-}
-
-/** A class of the plan that the learner has not joined. */
-function optionalClassItem(optional: NonNullable<PlanSummary['optionalClass']>): TimelineItem {
-  return {
-    key: 'class',
-    when: t('studentHome.optional'),
-    title: optional.title,
-    meta: optional.bestAfterUnit
-      ? t('studentHome.classBestAfter', { unit: optional.bestAfterUnit })
-      : t('studentHome.classFromWeek', { week: optional.weekFrom }),
-    action: {
-      label: t('studentHome.viewClass'),
-      to: { name: 'student-class', params: { classId: optional.classId } },
-    },
-  }
-}
-
-/**
- * The plan's class is due once its unit is done (the next stop is past it: a checkpoint has the number of the unit
- * before it), or from its week on. When the rest of the plan is done, only the class is left of it.
- */
-const dueClass = computed(() => {
-  const summary = plan.value
-  const optional = summary?.optionalClass
-  if (!summary || !optional || ended.value) return null
-  const next = home.value?.next
-  const unitsDone = next ? next.unitNumber - (next.kind === 'CHECKPOINT' ? 0 : 1) : Infinity
-  const due = optional.bestAfterUnit ? unitsDone >= optional.bestAfterUnit : summary.week >= optional.weekFrom
-  return due || summary.status === 'COMPLETE' ? optional : null
-})
-
-/**
- * The first day with a plan: Then · a practice set of the focus, Anytime · Xiaomei, Optional · the plan's class.
- * Any other day: Then · Revision, Later · the next class lesson, Anytime · Xiaomei, and without a class to go on with,
- * Optional · the plan's class once it is due. The next lesson is the big card. When the plan has only class lessons left
- * (that card then shows a lesson outside it), the class comes first. With nothing else to do, a practice set.
- */
-const todayItems = computed<TimelineItem[]>(() => {
+const timeline = computed(() => {
   const value = home.value
   if (!value) return []
-  const items: TimelineItem[] = []
-  const summary = plan.value
-  if (value.firstTime && planRunning.value && summary) {
-    if (summary.practice) items.push(focusPracticeItem(summary.practice))
-    if (xiaomeiAvailable.value) items.push(xiaomeiItem(true))
-    if (summary.optionalClass) items.push(optionalClassItem(summary.optionalClass))
-  } else {
-    const steps: Omit<TimelineItem, 'when'>[] = []
-    const waiting = value.today.mistakesWaiting
-    if (waiting > 0) {
-      const review = revisionSessionInfo(waiting)
-      steps.push({
-        key: 'revision',
-        title: t('studentHome.reviewItems', review.count),
-        // S3.01: where the review is, what it takes and pays, as the Practice tab's Revision footer says it.
-        meta: t('studentHome.reviewItemsMeta', {
-          minutes: review.minutes,
-          reward: t('common.revisionReward', { xp: review.xp }),
-        }),
-        action: { label: t('studentHome.startReview'), to: { name: 'student-practice-review' } },
-      })
-    }
-    if (value.nextClass) {
-      const lesson = value.nextClass
-      const classStep: Omit<TimelineItem, 'when'> = {
-        key: 'class',
-        title: lesson.lessonTitle,
-        meta: t('studentHome.joinedClass', { title: lesson.classTitle }),
-        action: { label: t('common.openLesson'), to: classLessonRoute(lesson.classId, lesson.lessonId) },
-      }
-      if (planRunning.value && !value.next?.inPlan) steps.unshift(classStep)
-      else steps.push(classStep)
-    }
-    items.push(
-      ...steps.map((step, position) => ({ ...step, when: t(position ? 'studentHome.later' : 'studentHome.then') })),
-    )
-    if (xiaomeiAvailable.value) items.push(xiaomeiItem(false))
-    if (!value.nextClass && dueClass.value) items.push(optionalClassItem(dueClass.value))
-    const practice = planRunning.value ? summary?.practice : null
-    if (!steps.length && practice) items.unshift(focusPracticeItem(practice))
-  }
-  if (!items.length) items.push(practiceItem())
-  return items
+  return timelineItems(t, value, {
+    planRunning: planRunning.value,
+    ended: ended.value,
+    xiaomeiAvailable: canTalkWithXiaomei(value.textConversationAvailable, liveVideoDeploymentId.value),
+  })
 })
-
-/** Then · try a practice set: the step when nothing else is planned for today. */
-function practiceItem(): TimelineItem {
-  return {
-    key: 'practice',
-    when: t('studentHome.then'),
-    title: t('studentHome.tryPractice'),
-    meta: t('studentHome.tryPracticeMeta'),
-    action: { label: t('common.openPractice'), to: '/student/practice' },
-  }
-}
-
-/** The first day without a plan: Then · a practice set, Later · a class, Anytime · Xiaomei. */
-const firstWeekWithoutPlan = computed<TimelineItem[]>(() => [
-  practiceItem(),
-  {
-    key: 'class',
-    when: t('studentHome.later'),
-    title: t('studentHome.joinClass'),
-    meta: t('studentHome.joinClassMeta'),
-    action: { label: t('studentHome.findClass'), to: { name: 'student-classes-find' } },
-  },
-  ...(xiaomeiAvailable.value ? [xiaomeiItem(true)] : []),
-])
 
 // A resend can finish while Home is refreshing. Keep a newer link without discarding the
 // rest of the refresh. A confirmed or changed address always takes precedence.
@@ -487,8 +363,7 @@ watch(resendAddress, () => {
 
 async function sendAgain(): Promise<void> {
   const address = resendAddress.value
-  if (sending.value || !address) return
-  const isStale = guardRequest()
+  if (sending.value || !address || isStale()) return
   sending.value = true
   sendFailure.value = null
   try {
@@ -505,11 +380,11 @@ async function sendAgain(): Promise<void> {
       sendFailure.value = { reason }
     }
   } finally {
-    if (!isUnmounted()) sending.value = false
+    if (!isStale()) sending.value = false
   }
   await restoreFocusIfDropped(
     () => sendAgainButton.value ?? document.getElementById('main-content'),
-    () => !isUnmounted(),
+    () => !isStale(),
   )
 }
 
@@ -520,7 +395,6 @@ const {
   choose: setDailyGoal,
 } = useDailyGoalPicker(t, async (saved) => {
   if (!home.value) return
-  const isStale = guardRequest()
   const { dailyGoalXp } = saved
   const { today } = home.value
   resource.replace({ ...home.value, today: { ...today, dailyGoalXp, goalReached: today.todayXp >= dailyGoalXp } })

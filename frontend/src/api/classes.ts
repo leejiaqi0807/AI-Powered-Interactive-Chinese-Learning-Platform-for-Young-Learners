@@ -15,6 +15,7 @@ import type {
   QuizAnswer,
   QuizResult,
   QuizSession,
+  QuizWriteReceipt,
   SavedAnswerReceipt,
   StudentClass,
   StudentLesson,
@@ -130,7 +131,7 @@ export const studentClassesApi = {
     )
   },
   clearAnswer(attemptId: number, questionId: number, expectedUpdatedAt: string) {
-    return apiDelete<{ updatedAt: string }>(
+    return apiDelete<QuizWriteReceipt>(
       `${STUDENT}/quiz-attempts/${attemptId}/answers/${questionId}`,
       withUpdatedAt(expectedUpdatedAt),
     )

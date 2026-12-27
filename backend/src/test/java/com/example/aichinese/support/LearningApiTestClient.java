@@ -35,6 +35,8 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import jakarta.servlet.http.Cookie;
+
 /**
  * Small MockMvc client shared by the integration tests: accounts, classes with published lessons and quizzes (made
  * through the admin's class authoring), joining and taking quizzes, the Ask SparkBot stream, support requests and JSON
@@ -45,6 +47,8 @@ public final class LearningApiTestClient {
     public static final String ADMIN_EMAIL = "admin@example.com";
     public static final String ADMIN_PASSWORD = "SuperSecure123!";
     public static final String USER_PASSWORD = "Password123!";
+    public static final String NEW_PASSWORD = "NewPassword456!";
+    public static final String REFRESH_COOKIE_NAME = "mandarin_spark_refresh";
     /** The largest page the list endpoints return, whatever size is requested. */
     public static final int MAX_PAGE_SIZE = 100;
     public static final String PLAN = "/api/v1/students/plan";
@@ -125,7 +129,7 @@ public final class LearningApiTestClient {
     public JsonNode startPlan(String token, Map<String, Object> goal, Map<String, Object> levelCheck) throws Exception {
         mockMvc.perform(jsonPost(PLAN, token, Map.of("goal", goal, "levelCheck", levelCheck)))
                 .andExpect(status().isOk());
-        return data(mockMvc.perform(authPost(PLAN + "/confirm", token)).andExpect(status().isOk()).andReturn());
+        return okData(authPost(PLAN + "/confirm", token));
     }
 
     /**
@@ -142,19 +146,25 @@ public final class LearningApiTestClient {
         if (runToken != null) {
             body.put("runToken", runToken);
         }
-        return data(mockMvc.perform(jsonPost("/api/v1/students/level-check/next", token, body))
-                .andExpect(status().isOk())
-                .andReturn());
+        return okData(jsonPost("/api/v1/students/level-check/next", token, body));
     }
 
     public String login(String email, String password) throws Exception {
-        return data(mockMvc.perform(loginRequest(email, password))
-                .andExpect(status().isOk())
-                .andReturn()).required("token").asText();
+        return okData(loginRequest(email, password)).required("token").asText();
     }
 
     public MockHttpServletRequestBuilder loginRequest(String email, String password) throws Exception {
         return jsonPost("/api/v1/auth/login", null, Map.of("email", email, "password", password));
+    }
+
+    public MockHttpServletRequestBuilder forgotPasswordRequest(String email) throws Exception {
+        return jsonPost("/api/v1/auth/forgot-password", null, Map.of("email", email));
+    }
+
+    public static Cookie issuedRefreshCookie(MvcResult result) {
+        Cookie cookie = result.getResponse().getCookie(REFRESH_COOKIE_NAME);
+        assertThat(cookie).as("refresh cookie").isNotNull();
+        return cookie;
     }
 
     public MockHttpServletRequestBuilder changePasswordRequest(
@@ -173,21 +183,19 @@ public final class LearningApiTestClient {
 
     /** A draft class in the first category. */
     public Long draftClass(String adminToken, String title) throws Exception {
-        return data(mockMvc.perform(jsonPost("/api/v1/admin/classes", adminToken, Map.of(
+        return id(mockMvc.perform(jsonPost("/api/v1/admin/classes", adminToken, Map.of(
                         "title", title,
                         "description", "A class for adult beginners",
                         "categoryId", CATEGORY_ID)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DRAFT"))
-                .andReturn()).required("id").asLong();
+                .andReturn());
     }
 
     /** Adds a unit to the class and returns its id. */
     public Long unit(String adminToken, Long classId, String title) throws Exception {
-        JsonNode units = data(mockMvc.perform(jsonPost("/api/v1/admin/classes/" + classId + "/units", adminToken,
-                        Map.of("title", title)))
-                .andExpect(status().isOk())
-                .andReturn()).path("units");
+        JsonNode units = okData(jsonPost("/api/v1/admin/classes/" + classId + "/units", adminToken,
+                Map.of("title", title))).path("units");
         JsonNode created = units.required(units.size() - 1);
         assertThat(created.required("title").asText()).isEqualTo(title);
         return created.required("id").asLong();
@@ -212,8 +220,7 @@ public final class LearningApiTestClient {
      * and "sorry") with "Allow SparkBot hints" on. Returns the editor.
      */
     public JsonNode readyLesson(String adminToken, Long lessonId) throws Exception {
-        String title = data(mockMvc.perform(authGet("/api/v1/admin/lessons/" + lessonId, adminToken))
-                .andExpect(status().isOk()).andReturn()).path("title").asText();
+        String title = read("/api/v1/admin/lessons/" + lessonId, adminToken).path("title").asText();
         return fillLesson(adminToken, lessonId, title, true, null);
     }
 
@@ -238,15 +245,11 @@ public final class LearningApiTestClient {
                                 Map.of("chinese", "你好", "pinyin", "nǐ hǎo", "meaning", "hello"),
                                 Map.of("chinese", "再见", "pinyin", "zàijiàn", "meaning", "goodbye")))))
                 .andExpect(status().isOk());
-        JsonNode editor = data(mockMvc.perform(jsonPost(base + "/quizzes", adminToken,
-                        Map.of("title", "Lesson quiz", "hintsAllowed", hintsAllowed)))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode editor = okData(jsonPost(base + "/quizzes", adminToken,
+                Map.of("title", "Lesson quiz", "hintsAllowed", hintsAllowed)));
         long quizId = editor.required("quiz").required("id").asLong();
         for (Map<String, ?> question : quizQuestions(hint)) {
-            editor = data(mockMvc.perform(jsonPost(base + "/quizzes/" + quizId + "/questions", adminToken, question))
-                    .andExpect(status().isOk())
-                    .andReturn());
+            editor = okData(jsonPost(base + "/quizzes/" + quizId + "/questions", adminToken, question));
         }
         return editor;
     }
@@ -376,9 +379,7 @@ public final class LearningApiTestClient {
     /** Starts (or resumes) the learner's attempt at a quiz of {@link #publishedClass}; the learner joins its class first. */
     public JsonNode startQuiz(String studentToken, Long quizId) throws Exception {
         join(studentToken, classOfQuiz.get(quizId));
-        return data(mockMvc.perform(authPost("/api/v1/students/classes/quizzes/" + quizId + "/attempts", studentToken))
-                .andExpect(status().isOk())
-                .andReturn());
+        return okData(authPost("/api/v1/students/classes/quizzes/" + quizId + "/attempts", studentToken));
     }
 
     /** Saves one answer of the attempt: an option id or a typed answer. */
@@ -389,9 +390,7 @@ public final class LearningApiTestClient {
     /** Takes the quiz of {@link #readyLesson} as {@link #answerQuiz} answers it, then submits. */
     public JsonNode submitQuiz(String studentToken, Long quizId, boolean optionCorrect, String fillBlank) throws Exception {
         long attemptId = answerQuiz(studentToken, quizId, optionCorrect, fillBlank);
-        return data(mockMvc.perform(authPost("/api/v1/students/classes/quiz-attempts/" + attemptId + "/submit", studentToken))
-                .andExpect(status().isOk())
-                .andReturn());
+        return okData(authPost("/api/v1/students/classes/quiz-attempts/" + attemptId + "/submit", studentToken));
     }
 
     /**
@@ -450,9 +449,7 @@ public final class LearningApiTestClient {
 
     /** Reports an AI answer in a new submission and returns the report's id. */
     public Long report(String studentToken, Map<String, ?> request) throws Exception {
-        return id(mockMvc.perform(jsonPost("/api/v1/ai/reports?operationId=" + UUID.randomUUID(), studentToken, request))
-                .andExpect(status().isOk())
-                .andReturn());
+        return create("/api/v1/ai/reports?operationId=" + UUID.randomUUID(), studentToken, request);
     }
 
     // Support
@@ -470,7 +467,7 @@ public final class LearningApiTestClient {
     }
 
     private int sentRequestNumber(RequestBuilder request) throws Exception {
-        return data(mockMvc.perform(request).andExpect(status().isOk()).andReturn()).required("number").asInt();
+        return okData(request).required("number").asInt();
     }
 
     /** A learner's follow-up in Support: a form, like a new request, so a screenshot can come with it. */
@@ -551,13 +548,23 @@ public final class LearningApiTestClient {
         return objectMapper.readTree(result.getResponse().getContentAsByteArray()).path("data");
     }
 
+    /** Execute a request that must return HTTP 200 and read its response data. */
+    public JsonNode okData(RequestBuilder request) throws Exception {
+        return data(mockMvc.perform(request).andExpect(status().isOk()).andReturn());
+    }
+
     public Long id(MvcResult result) throws Exception {
         return data(result).required("id").asLong();
     }
 
+    /** Creates a resource with a JSON body and returns the new id. */
+    public Long create(String path, String token, Object body) throws Exception {
+        return okData(jsonPost(path, token, body)).required("id").asLong();
+    }
+
     /** What {@code path} shows the signed-in user: the data of a successful GET. */
     public JsonNode read(String path, String token) throws Exception {
-        return data(mockMvc.perform(authGet(path, token)).andExpect(status().isOk()).andReturn());
+        return okData(authGet(path, token));
     }
 
     private static String bearer(String token) {

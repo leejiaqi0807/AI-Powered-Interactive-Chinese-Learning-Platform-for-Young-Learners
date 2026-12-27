@@ -13,6 +13,7 @@ import {
   failedWith,
   numberIn,
   registerStudent,
+  resetNextRequest,
   resultOf,
   signIn,
   signOut,
@@ -261,7 +262,7 @@ test('every public topic filters to the right published classes and survives the
   const selected = new URL(page.url()).searchParams.get('theme')
   expect(selected).toBeTruthy()
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/public/categories', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/public/categories')
   await page.reload()
   await expect(list.getByRole('link')).toHaveCount(items.filter((card) => card.topicName === selected).length)
   await page.getByTestId('catalogue-see-all').click()
@@ -311,7 +312,7 @@ test('an audit link outside the current results can recover its detail without l
   expect(entry).toMatch(/^\d+$/)
   address.searchParams.set('q', 'UnrelatedAuditSearch')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/admin/audit-logs/' + entry, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/admin/audit-logs/' + entry)
   await page.goto(address.href)
   await expect(row).toHaveCount(0)
   await drawer.getByRole('alert').getByRole('button').click()

@@ -82,7 +82,7 @@
       />
 
       <!-- Items of every other type -->
-      <fieldset v-else-if="itemKeys" ref="itemsFieldset" class="field-set" :disabled="saving">
+      <fieldset v-else-if="itemKeys.add" ref="itemsFieldset" class="field-set" :disabled="saving">
         <legend>{{ t(itemKeys.label) }} · {{ form.items.length }}</legend>
         <p v-if="type === 'DRAG_DROP' || type === 'TYPING'" class="field-hint">
           {{ t(type === 'DRAG_DROP' ? 'adminLearning.extraTiles' : 'adminLearning.lookAlike') }}
@@ -295,6 +295,7 @@ import {
 import { apiErrorStatus, resolveApiError } from '@/utils/apiError'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatNumber } from '@/utils/format'
+import { PRACTICE_ITEM_KEYS } from '@/utils/learnLabels'
 import {
   CARD_REQUIRED_MESSAGE,
   LISTENING_TEXT_REQUIRED_MESSAGE,
@@ -405,14 +406,7 @@ const authorLine = computed(() => {
   return t('adminLearning.createdByPlayed', { author, count: formatNumber(set.playedBy) }, set.playedBy)
 })
 
-const ITEM_KEYS: Readonly<Record<Exclude<PracticeType, 'TRACING'>, { label: string; add: string }>> = {
-  FLASHCARDS: { label: 'adminLearning.itemsCards', add: 'adminLearning.addCard' },
-  LISTENING: { label: 'adminLearning.itemsQuestions', add: 'adminLearning.addQuestion' },
-  DRAG_DROP: { label: 'adminLearning.itemsSentences', add: 'adminLearning.addSentence' },
-  MATCHING: { label: 'adminLearning.itemsPairs', add: 'adminLearning.addPair' },
-  TYPING: { label: 'adminLearning.itemsWords', add: 'adminLearning.addWord' },
-}
-const itemKeys = computed(() => (type.value === 'TRACING' ? null : ITEM_KEYS[type.value]))
+const itemKeys = computed(() => PRACTICE_ITEM_KEYS[type.value])
 
 function emptyItem(forType: PracticeType): PracticeItemData {
   const choice = forType === 'LISTENING'

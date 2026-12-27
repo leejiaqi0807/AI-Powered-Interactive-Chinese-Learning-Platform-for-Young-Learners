@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { AdminPracticeSetDetail, PracticeResult } from '../src/types/learn'
@@ -13,9 +12,10 @@ import {
   CONNECTION_RESET,
   expect,
   failedWith,
-  observeAudit,
+  playbackVideo,
   postponeSetup,
   registerStudent,
+  resetNextRequest,
   resultOf,
   signIn,
   signOut,
@@ -34,7 +34,7 @@ test('publishing an edited six-choice placement item reaches a new learner throu
   await page.getByTestId('open-unit-1').click()
   await unit.getByTestId('unit-unpublish').click()
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/admin/learning-path/units/1/unpublish*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/admin/learning-path/units/1/unpublish*')
   await page.getByTestId('confirm-dialog-confirm').click()
   await expect(unit.getByRole('alert')).toBeVisible()
   expect(fixtureSql('SELECT publish_status FROM learn_units WHERE id=1').trim()).toBe('PUBLISHED')
@@ -136,7 +136,7 @@ test('publishing an edited six-choice placement item reaches a new learner throu
   const student = await registerStudent(page, 'Market Learner', 'market-level')
   const next = await reachLevelPicker(page, 'STUDY')
   await page.locator('[data-value="NOT_SURE"]').click()
-  await page.route('**/students/level-check/next', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/students/level-check/next')
   await next.click()
   const again = page.getByRole('button', { name: 'Try again' })
   await expect(again).toBeVisible()
@@ -220,11 +220,11 @@ test('a complete thirty-card set recovers failed preview and publication before 
   await expect(row).toContainText('Draft')
   const path = '/admin/practice-sets/flashcards/' + set.id
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**' + path, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**' + path)
   await row.getByRole('button').click()
   await details.getByRole('button', { name: 'Try again' }).click()
   await expect(details).toContainText(title)
-  await page.route('**' + path + '/publish*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**' + path + '/publish*')
   const publish = page.getByTestId('set-publish')
   await publish.click()
   await expect(details.getByRole('alert')).toBeVisible()
@@ -270,7 +270,7 @@ async function growCatalogue(request: APIRequestContext) {
   const headers = await apiAuthHeaders(request, E2E_ACCOUNTS.admin)
   const base = API_BASE_URL + '/admin'
   const post = <T>(path: string, data?: object) => resultOf<T>(request.post(base + path, { headers, data }))
-  const clip = { name: 'Playback.webm', mimeType: 'video/webm', buffer: await readFile('e2e/fixtures/Playback.webm') }
+  const clip = await playbackVideo()
   const hello = { chinese: '你好', pinyin: 'nǐ hǎo', meaning: 'hello' }
   const goodbye = { chinese: '再见', pinyin: 'zàijiàn', meaning: 'goodbye' }
   const words = [
@@ -719,13 +719,12 @@ test('temporary withdrawal of the entire path and practice library keeps the adv
 
 test('class withdrawal and joining in opposite orders reject late admission and retain the earlier member as read-only', async ({
   page,
-  browser,
+  otherDevice,
   expectedConsoleErrors,
 }) => {
   const student = await registerStudent(page, 'Waiting Learner', 'join-archive')
   await postponeSetup(page)
-  const admin = await browser.newPage({ baseURL: new URL(page.url()).origin })
-  await observeAudit(admin.context())
+  const admin = otherDevice.page
   const course = '/student/classes/2'
   const members = () =>
     fixtureSql(
@@ -737,98 +736,94 @@ test('class withdrawal and joining in opposite orders reject late admission and 
   const confirm = admin.getByTestId('confirm-dialog-confirm')
   const entering = '**/students/classes/2/join*'
   const closing = '**/admin/classes/2/archive*'
-  try {
-    await page.goto(course)
-    await expect(join).toBeEnabled()
-    await signIn(admin, E2E_ACCOUNTS.admin, '/admin/content/classes/2')
-    expect(members()).toBe('0')
-    const gate = Promise.withResolvers<void>()
-    await page.route(
-      entering,
-      async (route) => {
-        await gate.promise
-        await route.continue()
-      },
-      { times: 1 },
-    )
-    expectedConsoleErrors.push(failedWith(404))
-    const refused = page.waitForResponse(entering)
-    try {
-      await Promise.all([page.waitForRequest(entering), join.click()])
-      await expect(join).toBeDisabled()
-      await archive.click()
-      await confirm.click()
-      await expect(restore).toBeVisible()
-      expect(members()).toBe('0')
-    } finally {
-      gate.resolve()
-    }
-    expect((await refused).status()).toBe(404)
-    await expect(join).toHaveCount(0)
-    await expect(page.locator('main a[href="/student/classes"]').first()).toBeVisible()
-    expect(members()).toBe('0')
-    await restore.click()
-    await expect(archive).toBeVisible()
-    await page.reload()
-    await expect(join).toBeEnabled()
-
-    const pause = Promise.withResolvers<void>()
-    await admin.route(closing, async (route) => {
-      await pause.promise
+  await page.goto(course)
+  await expect(join).toBeEnabled()
+  await signIn(admin, E2E_ACCOUNTS.admin, '/admin/content/classes/2')
+  expect(members()).toBe('0')
+  const gate = Promise.withResolvers<void>()
+  await page.route(
+    entering,
+    async (route) => {
+      await gate.promise
       await route.continue()
-    })
-    const withdrawn = admin.waitForResponse(closing)
-    try {
-      await archive.click()
-      await Promise.all([admin.waitForRequest(closing), confirm.click()])
-      const joined = page.waitForResponse(entering)
-      await join.click()
-      expect((await joined).ok()).toBe(true)
-      await expect(page).toHaveURL('/student/classes')
-      expect(members()).toBe('1')
-    } finally {
-      pause.resolve()
-    }
-    expect((await withdrawn).ok()).toBe(true)
+    },
+    { times: 1 },
+  )
+  expectedConsoleErrors.push(failedWith(404))
+  const refused = page.waitForResponse(entering)
+  try {
+    await Promise.all([page.waitForRequest(entering), join.click()])
+    await expect(join).toBeDisabled()
+    await archive.click()
+    await confirm.click()
     await expect(restore).toBeVisible()
-    await page.goto(course)
-    await expect(page.getByTestId('class-archived')).toBeVisible()
-    await expect(join).toHaveCount(0)
-    const leave = page.getByTestId('leave-class')
-    await expect(leave).toHaveCount(0)
-    expect(members()).toBe('1')
-    const attempts = () =>
-      fixtureSql(
-        `SELECT COUNT(a.id), MAX(s.total_points) FROM student_profiles s JOIN users u ON u.id=s.user_id LEFT JOIN quiz_attempts a ON a.student_id=s.id WHERE u.email='${student.email}'`,
-      ).trim()
-    await page.locator('a.student-class-lesson').first().click()
-    const quiz = page.getByTestId('quiz-start')
-    await expect(quiz).toBeDisabled()
-    await expect(quiz).toHaveText('Start quiz')
-    await expect(page.locator('.student-lesson-best-figure')).toHaveCount(0)
-    await expect(page.locator('a.student-lesson-activity')).toHaveCount(0)
-    expect(attempts()).toBe('0\t0')
-    await restore.click()
-    await expect(archive).toBeVisible()
-    await page.reload()
-    await expect(quiz).toHaveAttribute('href', /quiz/)
-    await expect(page.locator('a.student-lesson-activity')).toHaveCount(3)
-    expect(attempts()).toBe('0\t0')
-    await page.goto(course)
-    await leave.click()
-    await page.getByTestId('confirm-dialog-confirm').click()
-    await expect(page).toHaveURL('/student/classes')
     expect(members()).toBe('0')
-    await page.goto(course)
-    await expect(join).toBeEnabled()
   } finally {
-    await admin.close()
+    gate.resolve()
   }
+  expect((await refused).status()).toBe(404)
+  await expect(join).toHaveCount(0)
+  await expect(page.locator('main a[href="/student/classes"]').first()).toBeVisible()
+  expect(members()).toBe('0')
+  await restore.click()
+  await expect(archive).toBeVisible()
+  await page.reload()
+  await expect(join).toBeEnabled()
+
+  const pause = Promise.withResolvers<void>()
+  await admin.route(closing, async (route) => {
+    await pause.promise
+    await route.continue()
+  })
+  const withdrawn = admin.waitForResponse(closing)
+  try {
+    await archive.click()
+    await Promise.all([admin.waitForRequest(closing), confirm.click()])
+    const joined = page.waitForResponse(entering)
+    await join.click()
+    expect((await joined).ok()).toBe(true)
+    await expect(page).toHaveURL('/student/classes')
+    expect(members()).toBe('1')
+  } finally {
+    pause.resolve()
+  }
+  expect((await withdrawn).ok()).toBe(true)
+  await expect(restore).toBeVisible()
+  await page.goto(course)
+  await expect(page.getByTestId('class-archived')).toBeVisible()
+  await expect(join).toHaveCount(0)
+  const leave = page.getByTestId('leave-class')
+  await expect(leave).toHaveCount(0)
+  expect(members()).toBe('1')
+  const attempts = () =>
+    fixtureSql(
+      `SELECT COUNT(a.id), MAX(s.total_points) FROM student_profiles s JOIN users u ON u.id=s.user_id LEFT JOIN quiz_attempts a ON a.student_id=s.id WHERE u.email='${student.email}'`,
+    ).trim()
+  await page.locator('a.student-class-lesson').first().click()
+  const quiz = page.getByTestId('quiz-start')
+  await expect(quiz).toBeDisabled()
+  await expect(quiz).toHaveText('Start quiz')
+  await expect(page.locator('.student-lesson-best-figure')).toHaveCount(0)
+  await expect(page.locator('a.student-lesson-activity')).toHaveCount(0)
+  expect(attempts()).toBe('0\t0')
+  await restore.click()
+  await expect(archive).toBeVisible()
+  await page.reload()
+  await expect(quiz).toHaveAttribute('href', /quiz/)
+  await expect(page.locator('a.student-lesson-activity')).toHaveCount(3)
+  expect(attempts()).toBe('0\t0')
+  await page.goto(course)
+  await leave.click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await expect(page).toHaveURL('/student/classes')
+  expect(members()).toBe('0')
+  await page.goto(course)
+  await expect(join).toBeEnabled()
 })
 
 test('withdrawal between the result and a replay preserves the receipt, next set and original award', async ({
   page,
-  browser,
+  otherDevice,
   expectedConsoleErrors,
 }) => {
   const student = await registerStudent(page, 'Returning Learner', 'withdraw-replay')
@@ -838,60 +833,55 @@ test('withdrawal between the result and a replay preserves the receipt, next set
   const original = page.getByTestId('set-1')
   await expect(original).toContainText('Campus Words')
   await original.click()
-  const admin = await browser.newPage({ baseURL: new URL(page.url()).origin })
-  await observeAudit(admin.context())
+  const admin = otherDevice.page
   const saved = () =>
     fixtureSql(
       `SELECT COUNT(c.id), MAX(c.correct_count), MAX(s.total_points) FROM student_profiles s JOIN users u ON u.id=s.user_id LEFT JOIN practice_completions c ON c.student_id=s.id WHERE u.email='${student.email}'`,
     ).trim()
-  try {
-    await signIn(admin, E2E_ACCOUNTS.admin, '/admin/content/practice')
-    await admin.getByTestId('library-search').fill('Campus Words')
-    const row = admin.getByTestId('library-row').filter({ hasText: 'Campus Words' })
-    await expect(row).toHaveCount(1)
-    await row.click()
-    const receipt = page.waitForResponse('**/practice/flashcards/sets/1/complete?*')
-    for (let index = 0; index < 6; index++) {
-      await page.getByTestId('flip').click()
-      await page.getByTestId('rate-known').click()
-    }
-    const result = await resultOf<PracticeResult>(receipt)
-    expect(result).toMatchObject({ correctCount: 6, allCorrect: true, xp: { xpEarned: 10 } })
-    const next = page.getByTestId('next-set')
-    const again = page.getByTestId('practise-again')
-    const done = page.getByTestId('set-done')
-    await expect(done).toContainText('+10 XP')
-    await expect(next).toHaveAttribute('href', practice + '?set=' + result.nextSet!.id)
-    await expect(original).toContainText('Completed')
-    expect(saved()).toBe('1\t6\t10')
-    await admin.getByTestId('set-unpublish').click()
-    await expect(row).toContainText('Draft')
-    expectedConsoleErrors.push(failedWith(404))
-    await again.click()
-    await expect(done).toContainText('This practice set is unavailable')
-    await expect(done).toContainText('+10 XP')
-    await expect(again).toHaveCount(0)
-    await expect(original).toHaveCount(0)
-    await next.click()
-    await expect(page).toHaveURL(practice + '?set=' + result.nextSet!.id)
-    await expect(page.getByTestId('flashcards-player')).toBeVisible()
-    expect(saved()).toBe('1\t6\t10')
-    await row.click()
-    await admin.getByTestId('set-publish').click()
-    await expect(row).toContainText('Published')
-    await page.reload()
-    await expect(original).toContainText('Completed')
-    await original.click()
-    await expect(page.getByTestId('flashcards-player')).toBeVisible()
-    expect(saved()).toBe('1\t6\t10')
-  } finally {
-    await admin.close()
+  await signIn(admin, E2E_ACCOUNTS.admin, '/admin/content/practice')
+  await admin.getByTestId('library-search').fill('Campus Words')
+  const row = admin.getByTestId('library-row').filter({ hasText: 'Campus Words' })
+  await expect(row).toHaveCount(1)
+  await row.click()
+  const receipt = page.waitForResponse('**/practice/flashcards/sets/1/complete?*')
+  for (let index = 0; index < 6; index++) {
+    await page.getByTestId('flip').click()
+    await page.getByTestId('rate-known').click()
   }
+  const result = await resultOf<PracticeResult>(receipt)
+  expect(result).toMatchObject({ correctCount: 6, allCorrect: true, xp: { xpEarned: 10 } })
+  const next = page.getByTestId('next-set')
+  const again = page.getByTestId('practise-again')
+  const done = page.getByTestId('set-done')
+  await expect(done).toContainText('+10 XP')
+  await expect(next).toHaveAttribute('href', practice + '?set=' + result.nextSet!.id)
+  await expect(original).toContainText('Completed')
+  expect(saved()).toBe('1\t6\t10')
+  await admin.getByTestId('set-unpublish').click()
+  await expect(row).toContainText('Draft')
+  expectedConsoleErrors.push(failedWith(404))
+  await again.click()
+  await expect(done).toContainText('This practice set is unavailable')
+  await expect(done).toContainText('+10 XP')
+  await expect(again).toHaveCount(0)
+  await expect(original).toHaveCount(0)
+  await next.click()
+  await expect(page).toHaveURL(practice + '?set=' + result.nextSet!.id)
+  await expect(page.getByTestId('flashcards-player')).toBeVisible()
+  expect(saved()).toBe('1\t6\t10')
+  await row.click()
+  await admin.getByTestId('set-publish').click()
+  await expect(row).toContainText('Published')
+  await page.reload()
+  await expect(original).toContainText('Completed')
+  await original.click()
+  await expect(page.getByTestId('flashcards-player')).toBeVisible()
+  expect(saved()).toBe('1\t6\t10')
 })
 
 test('no classes, every class joined and another newly restored class show distinct catalogue outcomes', async ({
   page,
-  browser,
+  otherDevice,
   expectedConsoleErrors,
 }) => {
   test.setTimeout(150_000)
@@ -901,8 +891,7 @@ test('no classes, every class joined and another newly restored class show disti
   const ids = snapshot.split(/\s+/).map(Number)
   expect(ids.length).toBeGreaterThan(1)
   await page.goto('/')
-  const admin = await browser.newPage({ baseURL: new URL(page.url()).origin })
-  await observeAudit(admin.context())
+  const admin = otherDevice.page
   const path = '/admin/content/classes/'
   const archive = admin.getByTestId('archive-class')
   const restore = admin.getByTestId('restore-class')
@@ -911,52 +900,46 @@ test('no classes, every class joined and another newly restored class show disti
     await restore.click()
     await expect(archive).toBeVisible()
   }
-  try {
-    await signIn(admin, E2E_ACCOUNTS.admin, path + ids[0])
-    for (const id of ids) {
-      if (id !== ids[0]) await admin.goto(path + id)
-      await archive.click()
-      await admin.getByTestId('confirm-dialog-confirm').click()
-      await expect(restore).toBeVisible()
-    }
-    expect(available()).toBe('')
-    await page.getByRole('main').getByRole('link', { name: 'Explore classes' }).click()
-    const panel = page.locator('main .state-panel')
-    await expect(panel).toContainText('No classes yet')
-    const student = await registerStudent(page, 'New Member', 'catalogue-empty')
-    const find = '/student/classes/find'
-    await page.route('**/api/v1/students/classes/catalogue/membership', (route) => route.abort('connectionreset'), {
-      times: 1,
-    })
-    expectedConsoleErrors.push(CONNECTION_RESET)
-    await page.goto(find)
-    await panel.getByRole('button', { name: 'Try again' }).click()
-    await expect(panel).toContainText('No classes yet')
-    await expect(panel.getByRole('link')).toHaveCount(0)
-    const first = ids[0]!
-    await reopen(first)
-    await page.reload()
-    const link = (id: number) => page.locator(`main a[href="/student/classes/${id}"]`)
-    await link(first).click()
-    await page.getByTestId('join-class').click()
-    await expect(page).toHaveURL('/student/classes')
-    await page.goto(find)
-    await expect(panel).toContainText('You have joined every class')
-    await panel.locator('a[href="/student/classes"]').click()
-    await expect(link(first)).toBeVisible()
-    for (const id of ids.slice(1)) await reopen(id)
-    expect(available()).toBe(snapshot)
-    await page.goto(find)
-    await expect(link(first)).toHaveCount(0)
-    await expect(link(ids[1]!)).toBeVisible()
-    await link(ids[1]!).click()
-    await expect(page.getByTestId('join-class')).toBeEnabled()
-    expect(
-      fixtureSql(
-        `SELECT e.course_package_id FROM class_enrolments e JOIN student_profiles s ON s.id=e.student_id JOIN users u ON u.id=s.user_id WHERE u.email='${student.email}'`,
-      ).trim(),
-    ).toBe(String(first))
-  } finally {
-    await admin.close()
+  await signIn(admin, E2E_ACCOUNTS.admin, path + ids[0])
+  for (const id of ids) {
+    if (id !== ids[0]) await admin.goto(path + id)
+    await archive.click()
+    await admin.getByTestId('confirm-dialog-confirm').click()
+    await expect(restore).toBeVisible()
   }
+  expect(available()).toBe('')
+  await page.getByRole('main').getByRole('link', { name: 'Explore classes' }).click()
+  const panel = page.locator('main .state-panel')
+  await expect(panel).toContainText('No classes yet')
+  const student = await registerStudent(page, 'New Member', 'catalogue-empty')
+  const find = '/student/classes/find'
+  await resetNextRequest(page, '**/api/v1/students/classes/catalogue/membership')
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await page.goto(find)
+  await panel.getByRole('button', { name: 'Try again' }).click()
+  await expect(panel).toContainText('No classes yet')
+  await expect(panel.getByRole('link')).toHaveCount(0)
+  const first = ids[0]!
+  await reopen(first)
+  await page.reload()
+  const link = (id: number) => page.locator(`main a[href="/student/classes/${id}"]`)
+  await link(first).click()
+  await page.getByTestId('join-class').click()
+  await expect(page).toHaveURL('/student/classes')
+  await page.goto(find)
+  await expect(panel).toContainText('You have joined every class')
+  await panel.locator('a[href="/student/classes"]').click()
+  await expect(link(first)).toBeVisible()
+  for (const id of ids.slice(1)) await reopen(id)
+  expect(available()).toBe(snapshot)
+  await page.goto(find)
+  await expect(link(first)).toHaveCount(0)
+  await expect(link(ids[1]!)).toBeVisible()
+  await link(ids[1]!).click()
+  await expect(page.getByTestId('join-class')).toBeEnabled()
+  expect(
+    fixtureSql(
+      `SELECT e.course_package_id FROM class_enrolments e JOIN student_profiles s ON s.id=e.student_id JOIN users u ON u.id=s.user_id WHERE u.email='${student.email}'`,
+    ).trim(),
+  ).toBe(String(first))
 })

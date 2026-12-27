@@ -191,6 +191,7 @@ import { adminClassesMessages } from '@/plugins/adminClassesMessages'
 import type { AdminClassPage, AdminUnit } from '@/types/adminClasses'
 import { apiErrorStatus, isWriteOutcomeUnknown } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { formText } from '@/utils/formText'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { holdsFields, versionedSave } from '@/utils/versionedSave'
 
@@ -260,6 +261,7 @@ const writePending = computed(() => props.classSaving || busy.value)
 defineExpose({ busy })
 const textDialog = ref<TextDialog | null>(null)
 const textValue = ref('')
+const dialogTitle = computed(() => formText(textValue.value))
 const textField = ref<HTMLInputElement | null>(null)
 const { failure, error: dialogError } = useRequestFailure()
 const { isUnmounted, guardRequest } = useStaleGuard()
@@ -270,7 +272,7 @@ const {
   error: textError,
   validate: validateText,
   reset: resetTextError,
-} = useFieldCheck(textValue, (value) => (value.trim() ? null : t(dialogKeys.value.missing)))
+} = useFieldCheck(dialogTitle, (value) => (value ? null : t(dialogKeys.value.missing)))
 
 watch(textValue, () => {
   failure.value = null
@@ -341,7 +343,7 @@ async function confirmText(): Promise<void> {
     textField.value?.focus()
     return
   }
-  const title = textValue.value.trim()
+  const title = dialogTitle.value
   const isStale = guardRequest()
   busy.value = true
   failure.value = null

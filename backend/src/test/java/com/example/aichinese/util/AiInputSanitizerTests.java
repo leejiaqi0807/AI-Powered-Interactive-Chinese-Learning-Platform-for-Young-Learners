@@ -69,6 +69,13 @@ class AiInputSanitizerTests {
     }
 
     @Test
+    void requiresVisibleTextAfterCleaningAndTruncating() {
+        assertThat(AiInputSanitizer.sanitizeUnbounded("\uFE0F[INST]\uDB40\uDD00")).isNull();
+        assertThat(AiInputSanitizer.sanitize("\u3164好", 1)).isNull();
+        assertThat(AiInputSanitizer.sanitizeLong(" 葛\uDB40\uDD00 ")).isEqualTo("葛\uDB40\uDD00");
+    }
+
+    @Test
     void longPlainTextPassesThroughUnchanged() {
         assertThat(AiInputSanitizer.sanitizeLong("Please help me practise greetings."))
                 .isEqualTo("Please help me practise greetings.");

@@ -54,7 +54,7 @@
       :label="t('classCatalogue.pagination')"
       @update:page="changePage"
     />
-    <div v-if="showAllLink && theme !== null" class="class-catalogue-more">
+    <div v-if="audience === 'public' && theme !== null" class="class-catalogue-more">
       <p>{{ t('classCatalogue.lookingElse') }}</p>
       <button class="btn btn-secondary" type="button" data-testid="catalogue-see-all" @click="seeAllClasses">
         {{ t('classCatalogue.seeAll') }}
@@ -72,26 +72,18 @@ import FilterChips, { type FilterChipsHandle } from '@/components/common/FilterC
 import PaginationBar from '@/components/common/PaginationBar.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { pauseDuringNavigation, useQuerySync } from '@/composables/usePageNavigation'
-import { useClassCatalogue } from './useClassCatalogue'
 import { onDataChange } from '@/composables/dataChanges'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { classCatalogueMessages } from '@/plugins/classCatalogueMessages'
 import { classesMessages } from '@/plugins/classesMessages'
-import type { PageResponse } from '@/types/api'
-import type { CatalogueQuery, ClassCard } from '@/types/classes'
+import type { ClassCard } from '@/types/classes'
 import { classThemeLabel } from '@/utils/classThemes'
 import { pageFromQuery, pageQuery } from '@/utils/routeQuery'
+
+import { useClassCatalogue, type CatalogueAudience } from './useClassCatalogue'
 import '@/styles/classes.css'
 
-const props = withDefaults(
-  defineProps<{
-    load: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>
-    showAllLink?: boolean
-    /** "All · 8": off where a tab above already counts the classes (the learner's Find classes). */
-    countAll?: boolean
-  }>(),
-  { countAll: true },
-)
+const props = defineProps<{ audience: CatalogueAudience }>()
 defineSlots<{
   header?(props: { catalogueCount: number | null }): unknown
   card(props: { card: ClassCard; query: { theme?: string; page?: string } }): unknown
@@ -100,13 +92,18 @@ defineSlots<{
 
 const { t } = useLocalMessages({ classCatalogue: classCatalogueMessages, classes: classesMessages })
 const { resource, allCards, themes, theme, selectTheme, page, items, totalItems, totalPages } = useClassCatalogue(
-  (query) => props.load(query),
+  props.audience,
 )
 onDataChange(['study', 'resume'], resource.reload)
 const headingId = useId()
 const themeChips = useTemplateRef<FilterChipsHandle>('themeChips')
 const themeOptions = computed(() => [
-  { value: null, label: t('classCatalogue.filters.all'), count: props.countAll ? allCards.value.length : undefined },
+  // Find classes already counts the classes on its tab.
+  {
+    value: null,
+    label: t('classCatalogue.filters.all'),
+    count: props.audience === 'public' ? allCards.value.length : undefined,
+  },
   ...themes.value.map(({ name, count }) => ({ value: name, label: classThemeLabel(name), count })),
 ])
 const route = useRoute()

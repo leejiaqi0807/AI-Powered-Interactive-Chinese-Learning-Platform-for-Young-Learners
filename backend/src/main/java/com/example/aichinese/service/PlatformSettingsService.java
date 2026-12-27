@@ -125,7 +125,7 @@ public class PlatformSettingsService {
         return stringSetting(AI_DISCLAIMER_TEXT);
     }
 
-    @Transactional(readOnly = true)
+    /** Resolve the provider snapshot (including DNS and key-file reads) outside the independent notice lookup. */
     public PublicPlatformSettingsResponse getPublicPlatformSettings() {
         Map<AiFeature, AiRoute> routes = aiAvailabilityService.resolveAll();
         List<String> providers = routes.values().stream()

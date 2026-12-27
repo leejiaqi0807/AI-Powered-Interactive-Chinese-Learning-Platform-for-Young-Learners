@@ -37,15 +37,13 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         String pinyin = "zhongwen".repeat(25);
         var word = Map.of("hanzi", hanzi, "pinyin", pinyin, "meaning", "Chinese repeated", "distractors", "中闻 众文");
         var exercise = Map.of("title", "Long spelling " + uniqueSuffix(), "hskLevel", 1, "items", List.of(word));
-        long id = api.id(mockMvc.perform(api.jsonPost(library, admin, exercise))
-                .andExpect(status().isOk()).andReturn());
+        long id = api.create(library, admin, exercise);
         try {
             mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
             JsonNode set = api.read(TYPING + id, student);
             String key = set.path("items").get(0).path("key").asText();
             String candidates = TYPING + id + "/candidates";
-            JsonNode response = api.data(mockMvc.perform(api.jsonPost(candidates, student, Map.of("itemKey", key, "pinyin", pinyin)))
-                    .andExpect(status().isOk()).andReturn());
+            JsonNode response = api.okData(api.jsonPost(candidates, student, Map.of("itemKey", key, "pinyin", pinyin)));
             assertThat(response.path("words")).extracting(JsonNode::asText).containsExactlyInAnyOrder(hanzi, "中闻", "众文");
             mockMvc.perform(api.jsonPost(candidates, student, Map.of("itemKey", key, "pinyin", pinyin + "a")))
                     .andExpect(status().isBadRequest())
@@ -237,8 +235,8 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         assertThat(first.path("options").size()).isZero();
         String key = first.path("key").asText();
 
-        JsonNode words = api.data(mockMvc.perform(api.jsonPost(path + "/candidates", token,
-                Map.of("itemKey", key, "pinyin", "Xiè xie"))).andExpect(status().isOk()).andReturn());
+        JsonNode words = api.okData(api.jsonPost(path + "/candidates", token,
+                Map.of("itemKey", key, "pinyin", "Xiè xie")));
         assertThat(words.path("words")).extracting(JsonNode::asText).hasSize(5).contains("谢谢", "写写", "歇歇");
         assertThat(words.toString()).doesNotContain("pinyin").doesNotContain("correct");
 
@@ -289,16 +287,14 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         JsonNode run = api.read(LISTENING + set.getId(), token);
 
         // A listening ladder leads with the sound to listen for, then rules an answer out: HSK 1 gets both.
-        JsonNode hint = api.data(mockMvc.perform(api.jsonPost(path, token, practiceHint(item, run)))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode hint = api.okData(api.jsonPost(path, token, practiceHint(item, run)));
         assertThat(hint.path("kind").asText()).isEqualTo("FIRST_SOUND");
         assertThat(hint.path("text").asText()).isNotBlank();
         assertThat(hint.path("ruledOut").size()).isEqualTo(1);
         assertThat(hint.path("ruledOut").get(0).asText()).isNotEqualTo(answer);
 
         // Asked again, the item gets the same hint.
-        JsonNode again = api.data(mockMvc.perform(api.jsonPost(path, token, practiceHint(item, run)))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode again = api.okData(api.jsonPost(path, token, practiceHint(item, run)));
         assertThat(again).isEqualTo(hint);
 
         mockMvc.perform(api.jsonPut("/api/v1/students/hint-settings", token, Map.of("mode", "OFF")))
@@ -428,8 +424,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
             rules.setHsk1(0);
             JsonNode run = api.read(path, student);
             JsonNode otherTab = api.read(path, student);
-            JsonNode first = api.data(mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(words.get(0), run)))
-                    .andExpect(status().isOk()).andReturn());
+            JsonNode first = api.okData(api.jsonPost(path + "/hint", student, practiceHint(words.get(0), run)));
             assertThat(first.path("kind").asText()).isEqualTo("PAIR");
             assertThat(first.path("words").get(0).asText()).isEqualTo(words.get(0).data().hanzi());
             mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(words.get(1), run)))

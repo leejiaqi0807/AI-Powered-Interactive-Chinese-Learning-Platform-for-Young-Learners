@@ -8,7 +8,12 @@ import type { CatalogueQuery, ClassCard } from '@/types/classes'
 
 import { useClassCatalogue } from './useClassCatalogue'
 
-vi.mock('@/api/classes', () => ({ publicClassesApi: { topics: vi.fn() } }))
+vi.mock('@/api/classes', () => ({ publicClassesApi: { search: vi.fn(), topics: vi.fn() } }))
+
+function mountCatalogue(loader: typeof publicClassesApi.search) {
+  vi.mocked(publicClassesApi.search).mockImplementation(loader)
+  return withSetup(() => useClassCatalogue('public'))
+}
 
 function card(id: number, topicName = 'Daily life'): ClassCard {
   return classCard(id, `Class ${id}`, topicName)
@@ -27,7 +32,7 @@ describe('useClassCatalogue', () => {
     const loader = vi.fn(async ({ page, size }: CatalogueQuery) =>
       pageOf(cards.slice(page * size, (page + 1) * size), page, cards.length, size),
     )
-    const { result } = withSetup(() => useClassCatalogue(loader))
+    const { result } = mountCatalogue(loader)
     await flushPromises()
 
     expect(loader.mock.calls).toEqual([[{ page: 0, size: 100 }], [{ page: 1, size: 100 }]])
@@ -49,7 +54,7 @@ describe('useClassCatalogue', () => {
       .fn<typeof publicClassesApi.search>()
       .mockResolvedValueOnce(pageOf([]))
       .mockResolvedValueOnce(pageOf([card(1)]))
-    const { result } = withSetup(() => useClassCatalogue(loader))
+    const { result } = mountCatalogue(loader)
     await flushPromises()
     expect(loader).toHaveBeenCalledTimes(1)
     expect(result.items.value).toEqual([])
@@ -64,7 +69,7 @@ describe('useClassCatalogue', () => {
     const loader = vi.fn(async ({ page }: CatalogueQuery) =>
       page ? nextPage.promise : pageOf([card(1)], 0, 1200, 100),
     )
-    const { wrapper } = withSetup(() => useClassCatalogue(loader))
+    const { wrapper } = mountCatalogue(loader)
     await flushPromises()
     expect(loader).toHaveBeenCalledTimes(5)
     wrapper.unmount()
@@ -78,7 +83,7 @@ describe('useClassCatalogue', () => {
     const loader = vi.fn(async ({ page }: CatalogueQuery) =>
       page === 1 ? delayed.promise : pageOf([card(page + 1)], page, 600, 100),
     )
-    const { result } = withSetup(() => useClassCatalogue(loader))
+    const { result } = mountCatalogue(loader)
     await flushPromises()
     expect(result.allCards.value).toEqual([])
     delayed.resolve(pageOf([card(2)], 1, 600, 100))
@@ -93,7 +98,7 @@ describe('useClassCatalogue', () => {
       .fn<typeof publicClassesApi.search>()
       .mockRejectedValueOnce(new Error())
       .mockResolvedValueOnce(pageOf([card(1, 'New'), card(2, 'Travel'), { ...card(3), topicName: null }]))
-    const { result } = withSetup(() => useClassCatalogue(loader))
+    const { result } = mountCatalogue(loader)
     await flushPromises()
     await result.resource.reload()
     expect(publicClassesApi.topics).toHaveBeenCalledOnce()
@@ -115,7 +120,7 @@ describe('useClassCatalogue', () => {
       .fn<typeof publicClassesApi.search>()
       .mockResolvedValueOnce(pageOf(first, 0, 101, 100))
       .mockResolvedValueOnce(pageOf([card(2), card(1, 'Travel')], 1, 102, 100))
-    const { result } = withSetup(() => useClassCatalogue(loader))
+    const { result } = mountCatalogue(loader)
     await flushPromises()
 
     expect(result.totalItems.value).toBe(101)
@@ -137,7 +142,7 @@ describe('useClassCatalogue', () => {
       .mockRejectedValueOnce({ response: { status: 500, data: {} } })
       .mockResolvedValueOnce(firstPage)
       .mockResolvedValueOnce(pageOf([card(101)], 1, 101, 100))
-    const { result } = withSetup(() => useClassCatalogue(loader))
+    const { result } = mountCatalogue(loader)
     await flushPromises()
 
     expect(result.resource.error.value).toBeTruthy()

@@ -38,11 +38,12 @@ app:
       refresh-token-cookie-secure: false
       refresh-token-same-site: Strict
   upload:
-    directory: ./target/test-uploads
+    # Concurrent builds use separate output directories as well as separate test databases.
+    directory: ${mandarinspark.build.directory:./target}/test-uploads
     support-screenshot-max-file-size: 1KB
     ai-audio-max-file-size: 1KB
     ai-image-max-file-size: 2KB
-    recorded-video-directory: ./target/test-recorded-videos
+    recorded-video-directory: ${mandarinspark.build.directory:./target}/test-recorded-videos
     max-video-file-size: 3KB
   # Pinned off so a developer shell with AI_ENABLE_REAL_PROVIDER or SMTP_ENABLED set never makes the test suite call
   # the paid AI provider or send real e-mail; app.cors.allowed-origins is also pinned in Maven Surefire so shell

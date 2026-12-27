@@ -2,12 +2,11 @@ import { performance } from 'node:perf_hooks'
 
 import type { Page, Response } from '@playwright/test'
 
-import { E2E_FRONTEND_PORT, type E2eAccount } from './accounts'
+import { E2E_FRONTEND_URL, type E2eAccount } from './accounts'
 import { fixtureSql } from './localDatabase'
 import { expect, observeAudit, postponeSetup, registerStudent, sidebar, signOut, test } from './support'
 
 const users = 20
-const baseURL = 'http://127.0.0.1:' + E2E_FRONTEND_PORT
 type Learner = { page: Page; account: E2eAccount; index: number }
 type Sample = { index: number; name: string; ms: number; uiMs: number; start: number; status: number }
 
@@ -53,7 +52,7 @@ test('twenty separate learners sign in, open a lesson, submit different answers 
       await Promise.all(
         Array.from({ length: 4 }, async (_, offset) => {
           const index = start + offset
-          const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 800 } })
+          const page = await browser.newPage({ baseURL: E2E_FRONTEND_URL, viewport: { width: 1280, height: 800 } })
           pages.push(page)
           if (process.env.E2E_CONTROL_AUDIT === '1') await observeAudit(page.context())
           page.on('pageerror', (e) => failures.push(e.name))

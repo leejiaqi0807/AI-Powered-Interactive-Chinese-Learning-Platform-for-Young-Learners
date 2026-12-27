@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -37,6 +38,32 @@ public final class StubHttpServer implements AutoCloseable {
     /** Starts a server that answers requests to {@code path} with {@code handler}. */
     public static StubHttpServer start(String path, HttpHandler handler) throws IOException {
         return new StubHttpServer(path, handler);
+    }
+
+    /** A single request to inspect on the test thread after the client receives a fixed JSON reply. */
+    public static final class JsonReply implements HttpHandler {
+        private final String json;
+        private volatile Headers headers;
+        private volatile String body;
+
+        public JsonReply(String json) {
+            this.json = json;
+        }
+
+        @Override
+        public void handle(HttpExchange exchange) throws IOException {
+            headers = exchange.getRequestHeaders();
+            body = StubHttpServer.requestBody(exchange);
+            respondJson(exchange, json);
+        }
+
+        public String requestHeader(String name) {
+            return headers.getFirst(name);
+        }
+
+        public String requestBody() {
+            return body;
+        }
     }
 
     /** Hold the response open until the test closes the server and interrupts its handlers. */

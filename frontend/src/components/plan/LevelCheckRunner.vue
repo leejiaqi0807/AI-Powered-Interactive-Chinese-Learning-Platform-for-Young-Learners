@@ -103,13 +103,16 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ plan: planSetupMessages, learn: learnSharedMessages })
 
 const answers = shallowRef<LevelCheckAnswer[]>([])
-// The first answer is already at risk while the progress bar still shows question one.
-defineExpose({ hasAnswers: computed(() => answers.value.length > 0) })
 const audioFailed = ref(false)
 const current = shallowRef<LevelCheckStep | null>(null)
 const after = shallowRef<LevelCheckStep | null>(null)
 const choice = ref<string | null>(null)
 const pending = ref(false)
+// Protect a first selection or a submitted skip even before the server returns feedback.
+const hasProgress = computed(
+  () => answers.value.length > 0 || choice.value !== null || (pending.value && !!current.value),
+)
+defineExpose({ hasProgress })
 const { error, errorStatus, failure } = useRequestFailure((reason, fallback) =>
   hasServerMessage(reason, SERVER_MESSAGE.RESTART_LEVEL_CHECK)
     ? t('plan.check.outdated')

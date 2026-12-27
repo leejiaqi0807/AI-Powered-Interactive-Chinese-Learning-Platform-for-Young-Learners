@@ -3,6 +3,7 @@
 // No form values, HTTP bodies, headers, account details, tokens or error text are recorded.
 import fs from 'node:fs'
 import path from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 import { fixtureSql } from '../frontend/e2e/localDatabase.ts'
 
 function query(sql) {
@@ -23,6 +24,9 @@ function counters() {
 }
 
 export default class AuditReporter {
+  decoder = new StringDecoder('utf8')
+  partial = ''
+
   onBegin(config, suite) {
     this.file = process.env.AUDIT_PATH
     if (
@@ -49,9 +53,13 @@ export default class AuditReporter {
   }
 
   onStdOut(chunk) {
-    for (const line of chunk.toString().split(/\r?\n/)) {
+    if (!this.info) return
+    // A worker can split a record (or a UTF-8 character) across writes. Keep only complete lines.
+    const lines = (this.partial + this.decoder.write(chunk)).split(/\r?\n/)
+    this.partial = lines.pop()
+    for (const line of lines) {
       if (/^(?:VIEW|API|UI|CONTROL|EVENT|BRANCH|DESKTOP|CURRICULUM|CHECKPOINT|COURSE|GUIDE|SET|FILTER|RESPONSE)_AUDIT /.test(line)) {
-        this.info?.audit.push(line)
+        this.info.audit.push(line)
       }
     }
   }
@@ -73,6 +81,9 @@ export default class AuditReporter {
     fs.appendFileSync(this.file, JSON.stringify({ ...this.info, db, status, ms, start }) + '\n')
     if (status === 'passed') this.passed++
     else console.error(status, this.info.spec, this.info.line)
+    this.info = undefined
+    this.partial = ''
+    this.decoder.end()
   }
 
   onError(error) {

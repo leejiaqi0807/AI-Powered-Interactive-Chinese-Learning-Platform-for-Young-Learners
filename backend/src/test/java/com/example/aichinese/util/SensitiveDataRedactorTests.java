@@ -34,6 +34,19 @@ class SensitiveDataRedactorTests {
     }
 
     @Test
+    void redactsHintSignaturesAndSignedPronunciationParameters() {
+        String text = """
+                {"runSignature":"signed-hint","runStartedAt":123}
+                ?ref_text=%E4%BD%A0%E5%A5%BD&secretid=provider-id&signature=signed%2Bvalue%3D&rec_mode=1
+                """;
+        assertThat(SensitiveDataRedactor.redactText(text))
+                .contains("\"runSignature\":\"" + TEXT_REDACTED + "\",\"runStartedAt\":123",
+                        "ref_text=" + TEXT_REDACTED + "&secretid=" + TEXT_REDACTED,
+                        "signature=" + TEXT_REDACTED + "&rec_mode=1")
+                .doesNotContain("signed-hint", "%E4%BD%A0", "provider-id", "signed%2Bvalue");
+    }
+
+    @Test
     void removesStoredMailboxSpellingsFromDiagnosticText() {
         assertThat(SensitiveDataRedactor.redactText("Delivery to \"mei..li@school\"@localhost or o'neil@school."))
                 .isEqualTo("Delivery to " + TEXT_REDACTED + " or " + TEXT_REDACTED + ".");

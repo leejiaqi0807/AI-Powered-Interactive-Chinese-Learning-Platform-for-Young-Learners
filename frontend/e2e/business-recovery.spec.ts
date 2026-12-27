@@ -1,5 +1,5 @@
 import { E2E_ACCOUNTS } from './accounts'
-import { CONNECTION_RESET, expect, signIn, test } from './support'
+import { CONNECTION_RESET, expect, resetNextRequest, signIn, test } from './support'
 
 // Fail only the first download. The user resumes the same page with the original role and server data.
 const entries = [
@@ -34,13 +34,12 @@ for (const [role, entry, path, selector] of entries) {
     const endpoint = '/api/v1/' + path
     let failures = 0
     expectedConsoleErrors.push(CONNECTION_RESET)
-    await page.route(
+    await resetNextRequest(
+      page,
       (url) => url.pathname === endpoint,
-      async (route) => {
+      () => {
         failures++
-        await route.abort('connectionreset')
       },
-      { times: 1 },
     )
     if (role === 'public') await page.goto(entry)
     else await signIn(page, E2E_ACCOUNTS[role], entry)

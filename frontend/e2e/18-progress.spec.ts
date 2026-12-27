@@ -1,5 +1,5 @@
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, registerStudent, requiredAttribute, test } from './support'
+import { CONNECTION_RESET, expect, registerStudent, resetNextRequest, requiredAttribute, test } from './support'
 
 const plan = '/student/progress/plan'
 
@@ -9,7 +9,7 @@ test('learners without a plan can reach setup from progress, plan and placement,
 }) => {
   await registerStudent(page, 'Plan Starter', 'empty-plan')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/students/plan/overview', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/students/plan/overview')
   await page.goto('/student/progress')
   const card = page.getByTestId('plan-card')
   await card.getByRole('button', { name: 'Try again' }).click()

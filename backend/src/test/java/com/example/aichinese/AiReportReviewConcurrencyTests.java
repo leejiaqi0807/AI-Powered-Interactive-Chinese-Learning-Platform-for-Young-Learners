@@ -6,6 +6,7 @@ import static com.example.aichinese.support.ConcurrentTransactions.withRowLock;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import com.example.aichinese.entity.AiResponseReport;
 import com.example.aichinese.entity.enums.AiResponseReportStatus;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.security.SecurityUserDetails;
+import com.example.aichinese.service.account.AccountDeletionService;
 import com.example.aichinese.service.account.RefreshTokenService;
 import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.support.ApiIntegrationTest;
@@ -29,6 +31,9 @@ class AiReportReviewConcurrencyTests extends ApiIntegrationTest {
 
     @Autowired
     private AiResponseReportRepository reportRepository;
+
+    @Autowired
+    private AccountDeletionService deletion;
 
     @Test
     void delayedAdminNoticeCannotRestoreATaskAfterReview() throws Exception {
@@ -67,6 +72,28 @@ class AiReportReviewConcurrencyTests extends ApiIntegrationTest {
         assertThat(rotated.get().user().getEmail()).isEqualTo(learner.getUsername());
         assertThat(reportRepository.findById(reportId).orElseThrow().getStatus())
                 .isEqualTo(AiResponseReportStatus.RESOLVED);
+    }
+
+    @Test
+    void deletionWaitsForTheReportBeforeRemovingItsNotices() throws Exception {
+        var learner = registerLearner("report-deletion").principal();
+        var admin = principalFor(ADMIN_EMAIL);
+        Long id = reports.createReport(learner, hintReport("Incorrect hint."), null).id();
+        assertThat(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, List.of(id))).isNotEmpty();
+
+        withRowLock(jdbc, "ai_response_reports",
+                pause -> withAfterMethod(reportRepository, "findLockedById", pause,
+                        () -> reports.reviewReport(admin, id, new ReviewAiResponseReportRequest("RESOLVED", "Corrected."))),
+                () -> {
+                    deletion.delete(learner, learner.getUsername());
+                    return null;
+                });
+
+        AiResponseReport report = reportRepository.findById(id).orElseThrow();
+        assertThat(report.getStatus()).isEqualTo(AiResponseReportStatus.RESOLVED);
+        assertThat(report.getDescription()).isNull();
+        assertThat(report.getStudentUser().getDeletedAt()).isNotNull();
+        assertThat(notificationRepository.findIdsByTarget(AiResponseReportService.TARGET_TYPE, List.of(id))).isEmpty();
     }
 
     /** The second report waits for the decision. Its note, written into the report that is being decided, would reopen it. */

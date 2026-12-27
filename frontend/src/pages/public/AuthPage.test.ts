@@ -8,6 +8,7 @@ import type { authApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
 import { apiStatusError, deferred } from '@/test/helpers'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
+import { storageKeys } from '@/utils/storage'
 import type { UserRole } from '@/types/api'
 
 const { router, registerStudent } = vi.hoisted(() => ({
@@ -824,6 +825,19 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     expect(wrapper.get(REGISTER_SUBMIT).attributes('disabled')).toBeUndefined()
   })
 
+  it('requires a visible name and treats a pasted tab between names as a space', async () => {
+    const wrapper = mountPage()
+    await fillRegistration(wrapper)
+    const field = wrapper.get('#register-full-name')
+    await field.setValue('\u200B\u{E0100}')
+    await submitRegistration(wrapper)
+    expect(registerStudent).not.toHaveBeenCalled()
+    expect(field.attributes('aria-invalid')).toBe('true')
+    await field.setValue(' Tan\u200B\tMei ')
+    await submitRegistration(wrapper)
+    expect(registerStudent).toHaveBeenCalledWith(expect.objectContaining({ fullName: 'Tan Mei' }))
+  })
+
   it('creates a learner in the interface language, signs in and opens the first-time setup', async () => {
     i18n.global.locale.value = 'ms'
     const wrapper = mountPage()
@@ -1061,6 +1075,35 @@ describe('AuthPage create account (FRAUTH01, FRAUTH02)', () => {
     await flushPromises()
     expect(auth.login).not.toHaveBeenCalled()
     expect(router.enter).not.toHaveBeenCalled()
+  })
+
+  it('does not replace a new sign-in cookie while its owner is still being loaded in another tab', async () => {
+    const { wrapper, registration } = await startRegistration()
+    localStorage.setItem(storageKeys.signInMarker, 'new-login')
+    registration.resolve({ email: 'mei@example.com' })
+    await flushPromises()
+    expect(auth.login).not.toHaveBeenCalled()
+    expect(router.enter).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="auth-notice"]').text()).toBe('Your account is ready. Sign in to continue.')
+  })
+
+  it('keeps the account created here separate from a different account followed on duplicate registration', async () => {
+    router.enter.mockRejectedValue(new Error('Page offline'))
+    const wrapper = mountPage()
+    await fillRegistration(wrapper)
+    await submitRegistration(wrapper)
+    setAccessToken('new-session')
+    registerStudent.mockRejectedValueOnce(EMAIL_TAKEN)
+    auth.currentUser = { email: 'other@example.com' }
+    await wrapper.get('#register-email').setValue('other@example.com')
+    await submitRegistration(wrapper)
+    expect(router.enter).toHaveBeenCalledTimes(2)
+
+    await wrapper.get('#register-email').setValue('mei@example.com')
+    await submitRegistration(wrapper)
+    expect(router.enter).toHaveBeenCalledTimes(2)
+    expect(registerStudent).toHaveBeenCalledTimes(2)
+    expect(wrapper.get<HTMLInputElement>('#login-email').element.value).toBe('mei@example.com')
   })
 
   it('keeps what was typed after a look at Sign in', async () => {

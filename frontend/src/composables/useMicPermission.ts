@@ -1,4 +1,6 @@
-import { onDeactivated, onScopeDispose, readonly, ref } from 'vue'
+import { onDeactivated, readonly, ref } from 'vue'
+
+import { useStaleGuard } from '@/composables/useStaleGuard'
 
 interface Options {
   /**
@@ -23,6 +25,8 @@ async function queryPermission(): Promise<PermissionStatus | null> {
  * tabs), unless `checkOnRequest`.
  */
 export function useMicPermission(start: () => void | Promise<void>, { checkOnRequest = false }: Options = {}) {
+  // A delayed permission result or confirmation belongs to the account that opened the activity.
+  const isStale = useStaleGuard().guardRequest()
   const asking = ref(false)
   /** Allowed in our step (or reported granted on a `checkOnRequest` check): our step is not shown again. */
   let allowed = false
@@ -41,14 +45,14 @@ export function useMicPermission(start: () => void | Promise<void>, { checkOnReq
     requestVersion++
   }
   onDeactivated(invalidateRequest)
-  onScopeDispose(invalidateRequest)
 
   async function request(): Promise<void> {
+    if (isStale()) return
     if (!allowed) {
       const version = ++requestVersion
       if (initialCheck) await initialCheck
       const permission = checkOnRequest ? await queryPermission() : cached
-      if (version !== requestVersion) return
+      if (version !== requestVersion || isStale()) return
       if (permission?.state === 'prompt' || (!permission && checkOnRequest)) {
         asking.value = true
         return
@@ -59,7 +63,9 @@ export function useMicPermission(start: () => void | Promise<void>, { checkOnReq
   }
 
   function confirm(): void {
+    if (!asking.value) return
     cancel()
+    if (isStale()) return
     allowed = true
     void start()
   }

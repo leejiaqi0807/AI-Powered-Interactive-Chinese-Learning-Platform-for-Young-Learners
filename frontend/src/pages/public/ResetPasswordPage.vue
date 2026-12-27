@@ -226,6 +226,7 @@ import { useAuthStore } from '@/stores/auth'
 import { appLocale } from '@/plugins/i18n'
 import { apiErrorStatus, hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { normalizeDisplayName } from '@/utils/formText'
 import { meetsPasswordMinimum, passwordEncodingIssue } from '@/utils/password'
 import { accountPathForRole } from '@/utils/role'
 import { firstQueryText } from '@/utils/routeQuery'
@@ -260,9 +261,10 @@ const checkFailure = shallowRef<unknown>()
 /** Why the link could not be checked (state `unchecked`): the server's or the connection's message. */
 const checkError = computed(() => resolveApiError(checkFailure.value, t('recovery.checkFailed')))
 const fullName = ref('')
+const displayName = computed(() => normalizeDisplayName(fullName.value))
 // The name is checked on blur and on submit; typing one clears the message.
-const { error: nameError, validate: validateName } = useFieldCheck(fullName, (name) =>
-  name.trim() ? null : 'common.nameRequired',
+const { error: nameError, validate: validateName } = useFieldCheck(displayName, (name) =>
+  name ? null : 'common.nameRequired',
 )
 const password = ref('')
 const confirmPassword = ref('')
@@ -391,7 +393,7 @@ async function submitPassword(session: number): Promise<boolean> {
     if (isInvite) {
       await authApi.acceptAdminInvite({
         ...request,
-        fullName: fullName.value.trim(),
+        fullName: displayName.value,
         preferredLanguage: appLocale.value,
       })
     } else {

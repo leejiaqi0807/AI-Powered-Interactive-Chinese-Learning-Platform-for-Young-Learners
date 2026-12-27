@@ -37,14 +37,10 @@ import NotificationsPage from '@/pages/shared/NotificationsPage.vue'
 import StudentLessonPlayerPage from '@/pages/student/StudentLessonPlayerPage.vue'
 import { useAuthStore } from '@/stores/auth'
 import { accountOf, deferred, notification, pageOf } from '@/test/helpers'
-import { answerCheck, hintSettings, lessonPlay } from '@/test/learnFixtures'
-import type { HealthStatusResponse, NotificationReadResult, RewardSummaryResponse, UserRole } from '@/types/api'
+import { answerCheck, hintSettings, lessonPlay, rewardSummary } from '@/test/learnFixtures'
+import type { HealthStatusResponse, NotificationReadResult, UserRole } from '@/types/api'
 
 import DashboardLayout from './DashboardLayout.vue'
-
-function summary(totalPoints: number, currentStreak: number): RewardSummaryResponse {
-  return { totalPoints, currentStreak, bestStreak: 0, platformDay: '2026-12-31', nextDayInMillis: 3_600_000 }
-}
 
 async function mountSignedIn(role: UserRole = 'STUDENT', page = 'home', roles: UserRole[] = [role]) {
   const rootPath = role === 'ADMIN' ? '/admin' : '/student'
@@ -90,7 +86,7 @@ const statusText = (wrapper: Awaited<ReturnType<typeof mountSignedIn>>['wrapper'
 
 describe('DashboardLayout', () => {
   beforeEach(() => {
-    mocks.rewards.mockResolvedValue(summary(0, 0))
+    mocks.rewards.mockResolvedValue(rewardSummary(0, 0))
     mocks.unreadCount.mockResolvedValue({ unreadCount: 0 })
     mocks.navCounts.mockResolvedValue({ mistakes: 2 })
     mocks.health.mockResolvedValue({ status: 'UP', ai: 'AVAILABLE' })
@@ -121,7 +117,7 @@ describe('DashboardLayout', () => {
   )
 
   it('re-reads XP and streak after a navigation, so the sidebar stays current', async () => {
-    mocks.rewards.mockResolvedValueOnce(summary(0, 0)).mockResolvedValueOnce(summary(45, 1))
+    mocks.rewards.mockResolvedValueOnce(rewardSummary(0, 0)).mockResolvedValueOnce(rewardSummary(45, 1))
     const { router, wrapper } = await mountSignedIn()
     expect(statusText(wrapper)).toContain('0 XP · no streak yet')
 
@@ -134,7 +130,7 @@ describe('DashboardLayout', () => {
   })
 
   it('shows the learner sidebar, links and rewards to an account that can also open the admin dashboard', async () => {
-    mocks.rewards.mockResolvedValue(summary(45, 1))
+    mocks.rewards.mockResolvedValue(rewardSummary(45, 1))
     const { wrapper } = await mountSignedIn('STUDENT', 'home', ['ADMIN', 'STUDENT'])
     expect(wrapper.get('[data-testid="sidebar-role"]').text()).toBe('Learner')
     expect(wrapper.get('[data-testid="topbar-account"]').attributes('href')).toBe('/student/account')
@@ -173,7 +169,7 @@ describe('DashboardLayout', () => {
   })
 
   it('re-reads once when a page reports progress without navigating', async () => {
-    mocks.rewards.mockResolvedValueOnce(summary(20, 0)).mockResolvedValueOnce(summary(65, 1))
+    mocks.rewards.mockResolvedValueOnce(rewardSummary(20, 0)).mockResolvedValueOnce(rewardSummary(65, 1))
     const { wrapper } = await mountSignedIn()
     expect(mocks.rewards).toHaveBeenCalledTimes(1)
 
@@ -321,8 +317,8 @@ describe('DashboardLayout', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
     mocks.rewards
-      .mockResolvedValueOnce({ ...summary(130, 2), nextDayInMillis: 1000 })
-      .mockResolvedValue({ ...summary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
+      .mockResolvedValueOnce({ ...rewardSummary(130, 2), nextDayInMillis: 1000 })
+      .mockResolvedValue({ ...rewardSummary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
     const { wrapper } = await mountSignedIn()
     await vi.advanceTimersByTimeAsync(65000)
     expect(mocks.rewards).toHaveBeenCalledTimes(1)
@@ -339,12 +335,59 @@ describe('DashboardLayout', () => {
     expect(mocks.rewards).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['online', 'timer'])('recovers the day clock after the very first summary fails (%s)', async (trigger) => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    mocks.rewards
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...rewardSummary(130, 2), nextDayInMillis: 500 })
+      .mockResolvedValue({ ...rewardSummary(130, 0), platformDay: '2027-01-01' })
+    const { wrapper } = await mountSignedIn()
+    await vi.advanceTimersByTimeAsync(59000)
+    expect(mocks.rewards).toHaveBeenCalledOnce()
+    if (trigger === 'online') window.dispatchEvent(new Event('online'))
+    else await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect(statusText(wrapper)).toContain('130 XP · 2-day streak')
+    expect(mocks.navCounts).toHaveBeenCalledOnce()
+
+    await vi.advanceTimersByTimeAsync(500)
+    expect(mocks.rewards).toHaveBeenCalledTimes(3)
+    expect(statusText(wrapper)).not.toContain('2-day streak')
+    expect(mocks.navCounts).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([false, true])(
+    'resumes the reward clock after its deadline passed in a lesson (loaded=%s)',
+    async (loaded) => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      if (loaded) mocks.rewards.mockResolvedValueOnce({ ...rewardSummary(15, 1), nextDayInMillis: 30_000 })
+      else mocks.rewards.mockRejectedValueOnce(new Error('offline'))
+      mocks.rewards
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue({ ...rewardSummary(45, 2), platformDay: '2027-01-01' })
+      const { router, wrapper } = await mountSignedIn()
+      await router.push('/student/learn/lessons/3')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(65_000)
+      expect(mocks.rewards).toHaveBeenCalledOnce()
+
+      await router.push('/student/home')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(59_000)
+      expect(mocks.rewards).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(mocks.rewards).toHaveBeenCalledTimes(3)
+      expect(statusText(wrapper)).toContain('45 XP · 2-day streak')
+      expect(mocks.navCounts).toHaveBeenCalledTimes(loaded ? 3 : 2)
+    },
+  )
+
   it('retries a failed day change on reconnect without waiting a second day', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     mocks.rewards
-      .mockResolvedValueOnce({ ...summary(130, 2), nextDayInMillis: 500 })
+      .mockResolvedValueOnce({ ...rewardSummary(130, 2), nextDayInMillis: 500 })
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue({ ...summary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
+      .mockResolvedValue({ ...rewardSummary(130, 0), platformDay: '2027-01-01', nextDayInMillis: 3600000 })
     const { wrapper } = await mountSignedIn()
     await vi.advanceTimersByTimeAsync(500)
     expect(mocks.rewards).toHaveBeenCalledTimes(2)
@@ -355,7 +398,7 @@ describe('DashboardLayout', () => {
   })
 
   it('keeps the last summary when a re-read fails', async () => {
-    mocks.rewards.mockResolvedValueOnce(summary(130, 2)).mockRejectedValueOnce(new Error('offline'))
+    mocks.rewards.mockResolvedValueOnce(rewardSummary(130, 2)).mockRejectedValueOnce(new Error('offline'))
     const { wrapper } = await mountSignedIn()
 
     notifyProgressChanged()
@@ -377,7 +420,7 @@ describe('DashboardLayout', () => {
   })
 
   it('loads sidebar data when leaving a directly opened focus-mode task', async () => {
-    mocks.rewards.mockResolvedValue(summary(45, 1))
+    mocks.rewards.mockResolvedValue(rewardSummary(45, 1))
     const { router, wrapper } = await mountSignedIn('STUDENT', 'learn/lessons/3')
     expect(mocks.rewards).not.toHaveBeenCalled()
     expect(mocks.navCounts).not.toHaveBeenCalled()
@@ -412,13 +455,13 @@ describe('DashboardLayout', () => {
     expect(wrapper.get('[data-testid="check"]').attributes('disabled')).toBeDefined()
   })
 
-  it('keeps the current answer when only a query or hash changes', async () => {
+  it.each(['13', '013/'])('keeps the current answer at another URL for the same lesson (%s)', async (id) => {
     const { router, wrapper } = await mountSignedIn()
     await router.push('/student/learn/lessons/13')
     await flushPromises()
     await wrapper.get('[data-testid="option-0"]').trigger('click')
 
-    await router.push('/student/learn/lessons/13?from=path#question')
+    await router.push(`/student/learn/lessons/${id}?from=path#question`)
     await flushPromises()
     expect(mocks.lesson).toHaveBeenCalledTimes(1)
     expect(wrapper.get('[data-testid="option-0"]').attributes('aria-pressed')).toBe('true')

@@ -24,7 +24,14 @@ public final class TextUtils {
 
     /** ISO control characters and Unicode format/BiDi controls that must not survive answer normalization. */
     private static final Pattern CONTROL_AND_FORMAT_CHARS = Pattern.compile("[\\p{Cc}\\p{Cf}]+");
-    private static final Pattern TRACING_BASE = Pattern.compile("[^\\p{Z}\\p{Cc}\\p{Cf}\\p{Cs}\\p{M}]");
+    /** Format controls and the remaining Unicode Default_Ignorable_Code_Point ranges, including glyph selectors. */
+    private static final String IGNORABLE = "\\p{Cf}\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u2065"
+            + "\\u3164\\uFE00-\\uFE0F\\uFFA0\\uFFF0-\\uFFF8\\x{E0000}-\\x{E0FFF}";
+    private static final String NON_CONTENT = "\\p{Z}\\p{Cc}\\p{Cs}" + IGNORABLE;
+    private static final Pattern VISIBLE_TEXT = Pattern.compile("[^" + NON_CONTENT + "]");
+    private static final Pattern TRACING_BASE = Pattern.compile("[^" + NON_CONTENT + "\\p{M}]");
+    private static final Pattern INVISIBLE_CHARACTERS = Pattern.compile(
+            "[" + IGNORABLE + "[\\p{Cc}&&[^\\r\\n\\t\\x{85}]]]+");
 
     /** U+FEFF, the byte-order mark: not a space for Java, but the browser's {@code trim()} removes it. */
     private static final int ZERO_WIDTH_NO_BREAK_SPACE = 0xFEFF;
@@ -41,6 +48,23 @@ public final class TextUtils {
         return value == null ? null : CONTROL_AND_FORMAT_CHARS.matcher(value).replaceAll("");
     }
 
+    /** Keep a glyph selector with its character, but never accept it alone as a name, answer or exercise. */
+    public static boolean hasVisibleText(String text) {
+        return text != null && VISIBLE_TEXT.matcher(text).find();
+    }
+
+    /** Like {@link #trimToNull}, with a visible-content check for text that will be shown to a learner. */
+    public static String trimVisibleToNull(String value) {
+        return hasVisibleText(value) ? stripFormSpaces(value) : null;
+    }
+
+    /** A selector can split one word or separate two. Check both readings without changing the displayed text. */
+    public static List<String> screeningForms(String value) {
+        String folded = Normalizer.normalize(value, Normalizer.Form.NFKC);
+        String joined = INVISIBLE_CHARACTERS.matcher(folded).replaceAll("");
+        return joined.equals(folded) ? List.of(folded) : List.of(folded, joined);
+    }
+
     /** One tracing cell per base character. Separators, controls and combining marks have no cell of their own. */
     public static int tracingCharacterCount(String text) {
         return text == null ? 0 : (int) TRACING_BASE.matcher(text).results().count();
@@ -48,6 +72,9 @@ public final class TextUtils {
 
     /** Choice labels are selected by id. Preserve case, width, word boundaries and tones when comparing them. */
     public static String optionLabelKey(String value) {
+        if (!hasVisibleText(value)) {
+            return "";
+        }
         String visible = stripFormSpaces(stripControlAndFormat(value));
         return Normalizer.normalize(visible, Normalizer.Form.NFC);
     }
@@ -66,7 +93,7 @@ public final class TextUtils {
 
     /** Quiz, matching and Learn answer keys ignore case, width, spacing and invisible controls. Pinyin tones stay. */
     public static String normalizeAnswerText(String value) {
-        if (value == null) {
+        if (!hasVisibleText(value)) {
             return "";
         }
         String folded = Normalizer.normalize(stripControlAndFormat(value), Normalizer.Form.NFKC);
@@ -145,10 +172,10 @@ public final class TextUtils {
         return trimToNull(UNICODE_SPACES.matcher(value).replaceAll(" "));
     }
 
-    /** Non-empty tokens separated by Unicode or Java whitespace (including {@code U+FEFF}); empty for blank input. */
+    /** Visible tokens separated by Unicode or Java whitespace (including {@code U+FEFF}). */
     public static List<String> splitSpaces(String value) {
         return value == null ? List.of()
-                : UNICODE_SPACES.splitAsStream(value).filter(part -> !part.isEmpty()).toList();
+                : UNICODE_SPACES.splitAsStream(value).filter(TextUtils::hasVisibleText).toList();
     }
 
     /** At most {@code maxLength} UTF-16 code units, never splitting a surrogate pair; {@code null} stays {@code null}. */

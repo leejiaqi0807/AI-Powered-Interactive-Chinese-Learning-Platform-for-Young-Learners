@@ -315,7 +315,6 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, type LocationQueryRaw } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { adminSupportApi } from '@/api/ops'
 import { adminSupportTone } from '@/components/admin/adminDisplay'
 import { focusRecordPanel, useSelectedRecord } from '@/components/admin/useSelectedRecord'
@@ -337,6 +336,7 @@ import { usePublicPlatformSettings } from '@/composables/usePublicPlatformSettin
 import { useRecordDrafts } from '@/composables/useRecordDrafts'
 import { useDeferredReload, useRequestFailure, useResource, useServerPage } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
+import { useSupportSync } from '@/composables/useSupportSync'
 import { useToast } from '@/composables/useToast'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { adminSupportMessages } from '@/plugins/adminSupportMessages'
@@ -541,7 +541,7 @@ function reuseReply(body: string) {
 }
 
 const pendingActions = reactive(new Map<number, SupportAction>())
-const { isUnmounted, captureSession } = useStaleGuard()
+const { captureSession } = useStaleGuard()
 let selectionVersion = 0
 
 const current = detail.data
@@ -579,28 +579,13 @@ const messages = computed(() =>
   })),
 )
 
-/** Queue and detail can arrive in either order. Date.parse drops the server's sub-millisecond precision. */
-function isNewerVersion(candidate: string, loaded: string): boolean {
-  const difference = Date.parse(candidate) - Date.parse(loaded)
-  if (difference !== 0) return difference > 0
-  const fraction = (time: string) => Number(time.match(/\.\d+/)?.[0] ?? 0)
-  return fraction(candidate) > fraction(loaded)
-}
-
-// A repeated response with the same versions must not make the two reads trigger one another.
-const listed = computed(() => requests.value.find((request) => request.id === selectedId.value))
-watch(
-  [() => listed.value?.updatedAt, () => current.value?.request.updatedAt],
-  ([queued, opened]) => {
-    const row = listed.value
-    const loaded = current.value?.request
-    if (!queued || !opened || !row || row.id !== loaded?.id) return
-    if (isNewerVersion(queued, opened)) refreshDetail()
-    else if (row.status !== loaded.status && !changingRequest.value) void queue.reload()
-  },
-  // A local status change refreshes its own queue. Check while its action is still pending.
-  { flush: 'sync' },
-)
+useSupportSync({
+  listed: () => requests.value.find((request) => request.id === selectedId.value),
+  opened: () => current.value?.request,
+  writing: changingRequest,
+  reloadList: queue.reload,
+  refreshThread: refreshDetail,
+})
 
 const refreshButton = ref<HTMLButtonElement | null>(null)
 
@@ -879,14 +864,13 @@ const openingAttachments = reactive(new Set<number>())
 async function openAttachment(messageId: number): Promise<void> {
   if (openingAttachments.has(messageId)) return
   openingAttachments.add(messageId)
-  const session = getAuthSessionVersion()
-  const sessionEnded = () => session !== getAuthSessionVersion()
+  const { sessionEnded, isStale } = captureSession()
   const version = selectionVersion
   actionFailure.value = null
   try {
     await openFileDownload(() => adminSupportApi.attachment(messageId), 'screenshot', sessionEnded)
   } catch (failure) {
-    if (!sessionEnded() && !isUnmounted() && version === selectionVersion)
+    if (!isStale() && version === selectionVersion)
       actionFailure.value = { reason: failure, fallback: () => t('adminSupport.attachmentFailed') }
   } finally {
     openingAttachments.delete(messageId)

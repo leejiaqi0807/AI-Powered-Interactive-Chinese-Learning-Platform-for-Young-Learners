@@ -112,6 +112,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="confirm-email-done"]').text()).toContain('new@example.com')
     expect(wrapper.get('a').attributes('href')).toBe('/admin/dashboard')
+    expect(wrapper.get('[data-testid="confirm-email-switch-account"]').text()).toBe('Sign out and go to sign in')
   })
 
   it('does not call the changed account another one once it has signed in again in another tab', async () => {
@@ -126,6 +127,19 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
 
     expect(wrapper.get('[data-testid="confirm-email-done"]').text()).toContain('Your email address is now')
     expect(wrapper.find('[data-testid="confirm-email-switch-account"]').exists()).toBe(false)
+    expect(wrapper.get('a').attributes('href')).toBe('/student/home')
+    expect(wrapper.text()).not.toContain('sign in with the new address')
+    i18n.global.locale.value = 'zh-CN'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('你已使用新邮箱登录')
+
+    i18n.global.locale.value = 'en'
+    authStore.currentUser = null
+    authStore.activeRole = null
+    authStore.isAuthenticated = false
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('sign in with the new address')
+    expect(wrapper.get('a').attributes('href')).toBe(JSON.stringify({ name: 'auth', query: { email: 'changed' } }))
   })
 
   it('shows the server reason and the Account page for a signed-in user when the link fails', async () => {
@@ -153,6 +167,7 @@ describe('ConfirmEmailPage (FRAUTH08)', () => {
     expect(mocks.clearSessionInAllTabs).not.toHaveBeenCalled()
     expect(wrapper.find('a').exists()).toBe(false)
 
+    expect(wrapper.get('[data-testid="confirm-email-sign-in"]').text()).toBe('Sign out and go to sign in')
     await wrapper.get('[data-testid="confirm-email-sign-in"]').trigger('click')
     await flushPromises()
     expect(mocks.logout).toHaveBeenCalledOnce()

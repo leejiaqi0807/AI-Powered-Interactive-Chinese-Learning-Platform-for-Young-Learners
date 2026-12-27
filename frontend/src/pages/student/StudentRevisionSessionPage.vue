@@ -280,21 +280,23 @@ const { leaveDialog, askToLeave } = useEditorLeaveGuard(
   savingResult,
   () => t('learn.leaveReviewTitle'),
 )
-const reviewOutdated = computed(() => {
-  if (finishingEarlierAnswers.value) return true
-  // A failed completion can still be retried with its receipt. Only lock a stale question.
-  if (check.value) return false
-  const status = actionErrorStatus.value ?? hint.errorStatus.value
+function itemUnavailable(status: number | null): boolean {
   return status === 404 || status === 409
-})
+}
+// Either request can reveal a stale question. A failed completion can still be retried with its receipt.
+const reviewOutdated = computed(
+  () =>
+    finishingEarlierAnswers.value ||
+    (!check.value && (itemUnavailable(actionErrorStatus.value) || itemUnavailable(hint.errorStatus.value))),
+)
 watch(reloadButton, (button) => {
   if (button && focusStayedOrDropped(null)) button.focus()
 })
 const reviewError = computed(() => {
-  if (reviewOutdated.value && index.value > 0 && (!finishingEarlierAnswers.value || !actionError.value)) {
-    return t('learn.reviewUnavailable')
-  }
-  return actionError.value || (reviewOutdated.value && hint.refusal.value)
+  if (!reviewOutdated.value) return actionError.value
+  if (finishingEarlierAnswers.value && actionError.value) return actionError.value
+  if (index.value > 0) return t('learn.reviewUnavailable')
+  return itemUnavailable(hint.errorStatus.value) ? hint.refusal.value : actionError.value
 })
 
 function recoverReview(): void {

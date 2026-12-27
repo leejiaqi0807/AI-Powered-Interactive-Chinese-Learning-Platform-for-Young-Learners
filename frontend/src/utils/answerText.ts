@@ -1,3 +1,4 @@
+import { hasVisibleText } from './formText'
 import { ANSWER_REPEATED_MESSAGE, ANSWER_TEXT_REQUIRED_MESSAGE } from './serverMessageRows/learn'
 
 const invisibleControls = /[\p{Cc}\p{Cf}]/gu
@@ -8,7 +9,7 @@ export const MAX_ANSWERS = 6
 
 /** Match DtoNormalization.stripAnswer without changing word boundaries, width or tone marks. */
 export function quizAnswerText(value: string): string {
-  return value.replace(invisibleControls, '').trim()
+  return hasVisibleText(value) ? value.replace(invisibleControls, '').trim() : ''
 }
 
 /** Choice labels keep their case, width, spacing and tones, as in TextUtils.optionLabelKey. */
@@ -27,7 +28,8 @@ const ignoredPunctuation = /(?!(?<=\p{Nd})[.:/]\p{Nd}|(?<!\p{L})-\p{Nd})\p{P}/gu
 
 /** Match LearnAnswers.normalize when grading Learn and Practice answers. */
 export function learnAnswerKey(value: string): string {
-  return normalizeAnswerText(value).replace(ignoredPunctuation, '')
+  const key = normalizeAnswerText(value).replace(ignoredPunctuation, '')
+  return hasVisibleText(key) ? key : ''
 }
 
 /** Count the letters accepted by Pinyin.typed, including the textbook forms of a and g. */
@@ -41,7 +43,7 @@ export function pinyinLetterCount(value: string): number {
 
 export function practiceTiles(text: string | null): string[] {
   // eslint-disable-next-line no-control-regex -- Match TextUtils.splitSpaces, including Java's four extra separators.
-  return (text ?? '').split(/[\s\u001c-\u001f\u0085]+/u).filter(Boolean)
+  return (text ?? '').split(/[\s\u001c-\u001f\u0085]+/u).filter(hasVisibleText)
 }
 
 /** Keep the first spelling of each distinct choice, as PracticeCatalog.distinctTiles does. */
@@ -67,5 +69,5 @@ function labelProblem(labels: readonly (string | null)[]) {
 
 /** Matches TextUtils.normalizeAnswerText on the server. Pinyin tones and punctuation stay significant. */
 export function normalizeAnswerText(value: string): string {
-  return value.replace(invisibleControls, '').normalize('NFKC').replace(/\s+/gu, '').toLowerCase()
+  return quizAnswerText(value).normalize('NFKC').replace(/\s+/gu, '').toLowerCase()
 }

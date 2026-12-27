@@ -129,14 +129,15 @@ public class AccountDeletionService {
         List<Long> requestIds = removeSupportRequests(userId, addresses);
         addresses.forEach(address -> adminInviteRepository.deleteUnacceptedByEmail(
                 address.email(), address.since(), address.until()));
+        // As in an admin review, lock the reports before their notifications. Keep ids of deleted plan reports too.
         List<Long> reportIds = aiResponseReportRepository.findIdsByStudentUserId(userId);
-        notificationService.deleteForAccount(userId, Map.of(
-                SupportService.TARGET_TYPE, requestIds,
-                AiResponseReportService.TARGET_TYPE, reportIds));
         if (!reportIds.isEmpty()) {
             aiResponseReportRepository.deleteByStudentUserIdAndFeatureKey(userId, AiFeatureKey.LEARNING_PLAN);
             aiResponseReportRepository.clearPersonalTextByStudentUserId(userId, identifiers);
         }
+        notificationService.deleteForAccount(userId, Map.of(
+                SupportService.TARGET_TYPE, requestIds,
+                AiResponseReportService.TARGET_TYPE, reportIds));
         emailChangeTokenRepository.deleteByUserId(userId);
         emailConfirmationTokenRepository.deleteByUserId(userId);
         operationReceiptRepository.eraseForAccount(userId);

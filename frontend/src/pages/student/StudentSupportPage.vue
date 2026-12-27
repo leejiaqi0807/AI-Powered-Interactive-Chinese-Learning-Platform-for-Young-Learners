@@ -163,7 +163,7 @@
                 ref="upload"
                 labelled-by="ticket-file-label"
                 :file-label="screenshot?.name"
-                accept="image/png,image/jpeg"
+                :accept="uploadAccept('image')"
                 :disabled="sending"
                 :invalid="!!fileError"
                 :aria-describedby="fileError ? 'ticket-file-error' : undefined"
@@ -252,6 +252,7 @@ import {
   useServerPage,
 } from '@/composables/useResource'
 import { useRecordGuard, useStaleGuard } from '@/composables/useStaleGuard'
+import { useSupportSync } from '@/composables/useSupportSync'
 import { opsLabelMessages } from '@/plugins/opsLabelMessages'
 import { studentSupportMessages } from '@/plugins/studentSupportMessages'
 import type { LearnerConversation, SupportStatus, SupportTopic } from '@/types/ops'
@@ -264,13 +265,13 @@ import { vHoldHeight } from '@/utils/holdHeight'
 import { QUEUE_STATUS_KEYS, SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
 import { parseRecordId } from '@/utils/recordId'
 import { retryableSubmission } from '@/utils/retryableSubmission'
-import { uploadFileIssue } from '@/utils/uploadFormat'
+import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
 
 const { t, locale } = useLocalMessages({ inbox: studentSupportMessages, opsLabels: opsLabelMessages })
 const route = useRoute()
 const active = usePageActive()
 const { toast, showToast, openPage } = usePageNavigation()
-const { captureSession } = useStaleGuard()
+const { session, isStale } = useStaleGuard().captureSession()
 const page = ref(0)
 const list = useResource(() => supportApi.list(page.value))
 const { items, displayedPage, totalPages, goToPage } = useServerPage(list, page)
@@ -394,16 +395,13 @@ watch(conversation, (current) => {
   // The page says that the request is closed, which is why a message to it was refused.
   failure.value = null
 })
-// Support can answer or close a request after the list was read: its row follows what the request says. Synchronous, so a
-// message sent here, which reads the list itself, still counts as being sent.
-watch(
-  conversation,
-  (current) => {
-    const row = items.value.find((ticket) => ticket.number === current?.request.number)
-    if (current && row && row.status !== current.request.status && !sending.value) void list.reload()
-  },
-  { flush: 'sync' },
-)
+useSupportSync({
+  listed: () => items.value.find((ticket) => ticket.number === selected.value),
+  opened: () => conversation.value?.request,
+  writing: sending,
+  reloadList: list.reload,
+  refreshThread,
+})
 
 function tone(status: SupportStatus) {
   return status === 'SOLVED' ? 'neutral' : status === 'ANSWERED' ? 'success' : 'info'
@@ -421,7 +419,7 @@ function refreshAll() {
 
 async function openScreenshot(messageId: number) {
   const target = selected.value
-  if (!target || opening.has(messageId)) return
+  if (isStale() || !target || opening.has(messageId)) return
   const current = guardSelection()
   opening.add(messageId)
   screenshotError.value = null
@@ -446,21 +444,20 @@ function applyReceipt(updated: LearnerConversation, current: () => boolean) {
 
 /** The list and unread count follow the write even if the learner opens another ticket before it settles. */
 function captureInboxWrite(target: number | null) {
-  const { session, isStale } = captureSession()
   const current = guardSelection()
   function refreshInbox() {
     notifyDataChanged('support', session, { current: !isStale(), notificationsChanged: target !== null })
     if (!isStale()) void list.reload()
   }
-  return { isStale, current, refreshInbox }
+  return { current, refreshInbox }
 }
 
 async function closeRequest() {
   const target = selected.value
   const messageId = lastMessageId.value
   const version = conversation.value?.request.updatedAt
-  if (!target || !messageId || !version || !canReply.value || busy.value) return
-  const { isStale, current, refreshInbox } = captureInboxWrite(target)
+  if (isStale() || !target || !messageId || !version || !canReply.value || busy.value) return
+  const { current, refreshInbox } = captureInboxWrite(target)
   sending.value = true
   failure.value = null
   try {
@@ -509,8 +506,8 @@ const submit = () => trackSend(draftKey.value, send())
 async function send(): Promise<boolean> {
   const target = selected.value
   const message = cleanBody.value
-  if (sending.value || !message || (target ? !canReply.value : !cleanSubject.value)) return false
-  const { isStale, current, refreshInbox } = captureInboxWrite(target)
+  if (isStale() || sending.value || !message || (target ? !canReply.value : !cleanSubject.value)) return false
+  const { current, refreshInbox } = captureInboxWrite(target)
   sending.value = true
   nextFocus = () => messageField.value
   failure.value = null

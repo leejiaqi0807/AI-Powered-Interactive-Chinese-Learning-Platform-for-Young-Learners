@@ -1,9 +1,11 @@
 package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
+import static com.example.aichinese.support.LearningApiTestClient.NEW_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
+import static com.example.aichinese.support.LearningApiTestClient.issuedRefreshCookie;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
@@ -57,8 +59,6 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     private static final String EMAIL_CHANGE = "/api/v1/users/me/email-change";
     private static final String DELETE = "/api/v1/users/me/delete";
     private static final String ADMIN_SUPPORT = "/api/v1/admin/support/";
-    private static final String REFRESH_COOKIE = "mandarin_spark_refresh";
-    private static final String NEW_PASSWORD = "NewPassword456!";
 
     @Autowired
     private SupportRequestRepository supportRequestRepository;
@@ -190,13 +190,12 @@ class AccountIntegrationTests extends ApiIntegrationTest {
     void aStaleAccountPageCannotCancelOrReplaceANewerEmailLink() throws Exception {
         String token = api.registerStudent(uniqueEmail("account-email-stale"));
         String newEmail = uniqueEmail("account-email-destination");
-        long original = api.data(mockMvc.perform(emailChangeRequest(token, newEmail).with(fromNewClient()))
-                .andExpect(status().isOk()).andReturn()).path("pendingChangeId").asLong();
+        long original = api.okData(emailChangeRequest(token, newEmail).with(fromNewClient()))
+                .path("pendingChangeId").asLong();
         assertThat(original).isPositive();
         String staleId = Long.toString(original);
-        long current = api.data(mockMvc.perform(api.authPost(EMAIL_CHANGE + "/resend", token)
-                        .param("expectedChangeId", staleId).with(fromNewClient()))
-                .andExpect(status().isOk()).andReturn()).path("pendingChangeId").asLong();
+        long current = api.okData(api.authPost(EMAIL_CHANGE + "/resend", token)
+                .param("expectedChangeId", staleId).with(fromNewClient())).path("pendingChangeId").asLong();
         assertThat(current).isGreaterThan(original);
 
         mockMvc.perform(api.authPost(EMAIL_CHANGE + "/resend", token)
@@ -227,7 +226,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.changePasswordRequest(token, USER_PASSWORD, NEW_PASSWORD, NEW_PASSWORD))
                     .andExpect(status().isOk());
         } else {
-            mockMvc.perform(forgotPassword(email).with(fromNewClient())).andExpect(status().isOk());
+            mockMvc.perform(api.forgotPasswordRequest(email).with(fromNewClient())).andExpect(status().isOk());
             mockMvc.perform(api.jsonPost("/api/v1/auth/reset-password", null, Map.of(
                             "token", knownToken("password_reset_tokens", userId),
                             "password", NEW_PASSWORD, "confirmPassword", NEW_PASSWORD)).with(fromNewClient()))
@@ -248,7 +247,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         String clientIp = nextClientIp();
         mockMvc.perform(emailChangeRequest(token, uniqueEmail("account-email-reset-new")).with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isOk());
-        mockMvc.perform(forgotPassword(email).with(fromRemoteAddress(clientIp))).andExpect(status().isOk());
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromRemoteAddress(clientIp))).andExpect(status().isOk());
 
         mockMvc.perform(openEmailChangeLink(knownEmailChangeToken(userId)).with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isOk());
@@ -282,11 +281,11 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         }
 
         // Even if created_at sits ahead of wall-clock now (clock step-back / multi-node skew), retirement clamps used_at >= created_at.
-        mockMvc.perform(forgotPassword(email).with(fromRemoteAddress(clientIp))).andExpect(status().isOk());
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromRemoteAddress(clientIp))).andExpect(status().isOk());
         LocalDateTime ahead = LocalDateTime.now().plusMinutes(5).withNano(0);
         jdbc.update("update password_reset_tokens set created_at = ? where user_id = ? and used_at is null",
                 Timestamp.valueOf(ahead), userId);
-        mockMvc.perform(forgotPassword(email).with(fromRemoteAddress(clientIp))).andExpect(status().isOk());
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromRemoteAddress(clientIp))).andExpect(status().isOk());
         assertThat(jdbc.queryForList(
                 "select used_at >= created_at and updated_at = used_at from password_reset_tokens where user_id = ? and used_at is not null",
                 Boolean.class, userId)).containsOnly(true);
@@ -555,10 +554,6 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         return api.jsonPost("/api/v1/auth/confirm-email", null, Map.of("token", rawToken));
     }
 
-    private MockHttpServletRequestBuilder forgotPassword(String email) throws Exception {
-        return api.jsonPost("/api/v1/auth/forgot-password", null, Map.of("email", email));
-    }
-
     /** Opens the link mailed to {@code newEmail}, which signs every session out, and signs in with it. */
     private String changeEmail(String token, Long userId, String newEmail) throws Exception {
         mockMvc.perform(emailChangeRequest(token, newEmail).with(fromNewClient())).andExpect(status().isOk());
@@ -688,7 +683,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         MvcResult refreshed = mockMvc.perform(post("/api/v1/auth/refresh")
-                        .cookie(browserSession.getResponse().getCookie(REFRESH_COOKIE)))
+                        .cookie(issuedRefreshCookie(browserSession)))
                 .andExpect(status().isOk())
                 .andReturn();
         mockMvc.perform(api.changePasswordRequest(api.data(refreshed).path("token").asText(),
@@ -696,9 +691,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(refreshCookieEndsWithTheBrowser());
 
-        String keptSession = api.data(mockMvc.perform(login(email, NEW_PASSWORD, true))
-                .andExpect(status().isOk())
-                .andReturn()).path("token").asText();
+        String keptSession = api.okData(login(email, NEW_PASSWORD, true)).path("token").asText();
         String nextPassword = "OtherPassword789!";
         mockMvc.perform(api.changePasswordRequest(keptSession, NEW_PASSWORD, nextPassword, nextPassword))
                 .andExpect(status().isOk())
@@ -817,7 +810,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("account-reset-check");
         api.registerStudentAccount(email);
         String clientIp = nextClientIp();
-        mockMvc.perform(forgotPassword(email).with(fromRemoteAddress(clientIp))).andExpect(status().isOk());
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromRemoteAddress(clientIp))).andExpect(status().isOk());
         String rawToken = knownToken("password_reset_tokens", user(email).getId());
 
         mockMvc.perform(api.jsonPost("/api/v1/auth/reset-password/check", null, Map.of("token", rawToken))
@@ -838,7 +831,7 @@ class AccountIntegrationTests extends ApiIntegrationTest {
         Long userId = user(email).getId();
         mockMvc.perform(api.jsonPost(DELETE, token, Map.of("confirmEmail", email))).andExpect(status().isOk());
 
-        mockMvc.perform(forgotPassword(AccountGuards.deletedAccountEmail(userId)).with(fromNewClient()))
+        mockMvc.perform(api.forgotPasswordRequest(AccountGuards.deletedAccountEmail(userId)).with(fromNewClient()))
                 .andExpect(status().isOk());
 
         assertThat(jdbc.queryForObject("select count(*) from password_reset_tokens where user_id = ?", Long.class, userId))

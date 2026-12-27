@@ -2,12 +2,17 @@ package com.example.aichinese;
 
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_EMAIL;
 import static com.example.aichinese.support.LearningApiTestClient.ADMIN_PASSWORD;
+import static com.example.aichinese.support.LearningApiTestClient.NEW_PASSWORD;
+import static com.example.aichinese.support.LearningApiTestClient.REFRESH_COOKIE_NAME;
 import static com.example.aichinese.support.LearningApiTestClient.USER_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
+import static com.example.aichinese.support.LearningApiTestClient.issuedRefreshCookie;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.noStore;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static com.example.aichinese.support.MailAssertions.linkIn;
+import static com.example.aichinese.support.MailAssertions.linkToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.hamcrest.Matchers.containsString;
@@ -23,15 +28,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockCookie;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MvcResult;
@@ -78,16 +80,12 @@ import jakarta.servlet.http.Cookie;
 @WithEmailDelivery
 class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
-    private static final Pattern RESET_TOKEN_PATTERN = Pattern.compile("[?&]token=([A-Za-z0-9]+)");
-    private static final String REFRESH_COOKIE_NAME = "mandarin_spark_refresh";
     private static final String REFRESH_COOKIE_PREFIX = REFRESH_COOKIE_NAME + "=";
     private static final String SET_COOKIE_HEADER = "Set-Cookie";
     private static final String REFRESH_PATH = "/api/v1/auth/refresh";
     private static final String LOGOUT_PATH = "/api/v1/auth/logout";
     private static final String ME_PATH = "/api/v1/auth/me";
-    private static final String FORGOT_PASSWORD_PATH = "/api/v1/auth/forgot-password";
     private static final String RESET_PASSWORD_PATH = "/api/v1/auth/reset-password";
-    private static final String NEW_PASSWORD = "NewPassword456!";
     private static final String WRONG_PASSWORD = "WrongPassword!";
 
     @Autowired
@@ -194,7 +192,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .andExpect(header().string(SET_COOKIE_HEADER, containsString(cookiePath)))
                 .andReturn();
         MvcResult refresh = mockMvc.perform(post(context + REFRESH_PATH).contextPath(context)
-                        .cookie(refreshCookie(refreshCookieValue(login))))
+                        .cookie(issuedRefreshCookie(login)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(SET_COOKIE_HEADER, containsString(cookiePath)))
                 .andReturn();
@@ -211,18 +209,18 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
         MvcResult loginResult = login(email);
         String initialAccessToken = accessToken(loginResult);
-        String initialRefreshToken = refreshCookieValue(loginResult);
+        Cookie initialRefreshCookie = issuedRefreshCookie(loginResult);
 
-        MvcResult refreshResult = mockMvc.perform(refresh(initialRefreshToken))
+        MvcResult refreshResult = mockMvc.perform(refresh(initialRefreshCookie))
                 .andExpect(status().isOk())
                 .andExpect(noStore())
                 .andExpect(jsonPath("$.data.token").isString())
                 .andReturn();
 
         String rotatedAccessToken = accessToken(refreshResult);
-        String rotatedRefreshToken = refreshCookieValue(refreshResult);
+        Cookie rotatedRefreshCookie = issuedRefreshCookie(refreshResult);
         assertThat(rotatedAccessToken).isNotEqualTo(initialAccessToken);
-        assertThat(rotatedRefreshToken).isNotEqualTo(initialRefreshToken);
+        assertThat(rotatedRefreshCookie.getValue()).isNotEqualTo(initialRefreshCookie.getValue());
         assertRefreshCookieIssued(refreshResult);
 
         mockMvc.perform(api.authGet(ME_PATH, rotatedAccessToken))
@@ -231,8 +229,9 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
         // The same cookie again right after the rotation (a reload before the answer arrived, or a second tab) gets
         // another cookie of the same sign-in, and the first one keeps working.
-        MvcResult repeated = mockMvc.perform(refresh(initialRefreshToken)).andExpect(status().isOk()).andReturn();
-        assertThat(refreshCookieValue(repeated)).isNotIn(initialRefreshToken, rotatedRefreshToken);
+        MvcResult repeated = mockMvc.perform(refresh(initialRefreshCookie)).andExpect(status().isOk()).andReturn();
+        assertThat(issuedRefreshCookie(repeated).getValue())
+                .isNotIn(initialRefreshCookie.getValue(), rotatedRefreshCookie.getValue());
         mockMvc.perform(api.authGet(ME_PATH, rotatedAccessToken))
                 .andExpect(status().isOk());
         // Writes recheck the session under lock. Both replacements belong to the same active family.
@@ -254,14 +253,14 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 user(email).getId());
         assertThat(aged).isEqualTo(1);
 
-        mockMvc.perform(refresh(initialRefreshToken))
+        mockMvc.perform(refresh(initialRefreshCookie))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
 
         mockMvc.perform(api.authGet(ME_PATH, rotatedAccessToken))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
-        mockMvc.perform(refresh(rotatedRefreshToken))
+        mockMvc.perform(refresh(rotatedRefreshCookie))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -276,14 +275,14 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     })
     void shouldRejectUntrustedBrowserRefreshWithoutConsumingRefreshToken(String headerName, String headerValue)
             throws Exception {
-        String refreshToken = signedInRefreshToken("refresh-untrusted");
+        Cookie refreshCookie = signedInRefreshCookie("refresh-untrusted");
 
-        mockMvc.perform(refresh(refreshToken).header(headerName, headerValue))
+        mockMvc.perform(refresh(refreshCookie).header(headerName, headerValue))
                 .andExpect(status().isForbidden())
                 .andExpect(noStore())
                 .andExpect(jsonPath("$.success").value(false));
 
-        mockMvc.perform(refresh(refreshToken))
+        mockMvc.perform(refresh(refreshCookie))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.token").isString());
     }
@@ -292,7 +291,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     @CsvSource({"Sec-Fetch-Site, same-origin", "Origin, http://localhost:5175", "Referer, http://localhost:5175/sign-in"})
     void shouldAllowBrowserRefreshFromSameOriginOrConfiguredFrontend(String headerName, String headerValue)
             throws Exception {
-        mockMvc.perform(refresh(signedInRefreshToken("refresh-allowed")).header(headerName, headerValue))
+        mockMvc.perform(refresh(signedInRefreshCookie("refresh-allowed")).header(headerName, headerValue))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.token").isString());
     }
@@ -303,13 +302,13 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
 
         MvcResult loginResult = login(email);
-        String refreshToken = refreshCookieValue(loginResult);
+        Cookie refreshCookie = issuedRefreshCookie(loginResult);
         User user = user(email);
         RefreshToken issuedRefreshToken = refreshTokenRepository.findById(activeRefreshTokenIds(user).getFirst()).orElseThrow();
         assertThat(issuedRefreshToken.getUpdatedAt()).isNotNull();
 
         MvcResult logoutResult = mockMvc.perform(api.authPost(LOGOUT_PATH, accessToken(loginResult))
-                        .cookie(refreshCookie(refreshToken)))
+                        .cookie(refreshCookie))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -320,7 +319,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         assertThat(revokedRefreshToken.getUpdatedAt()).isEqualTo(revokedRefreshToken.getRevokedAt());
         assertThat(activeRefreshTokenIds(user)).isEmpty();
 
-        mockMvc.perform(refresh(refreshToken))
+        mockMvc.perform(refresh(refreshCookie))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
     }
@@ -331,7 +330,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         String requestId = "req-forgot-" + UUID.randomUUID();
 
-        mockMvc.perform(forgotPassword(email).with(fromNewClient()).header("X-Request-Id", requestId))
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromNewClient()).header("X-Request-Id", requestId))
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Request-Id", requestId))
                 .andExpect(jsonPath("$.success").value(true));
@@ -367,10 +366,10 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         String emailAtLimit = UUID.randomUUID().toString().replace("-", "") + "x".repeat(31) + "@" + domain;
         assertThat(emailAtLimit).hasSize(150);
         String limitIp = nextClientIp();
-        mockMvc.perform(forgotPassword(emailAtLimit).with(fromRemoteAddress(limitIp)))
+        mockMvc.perform(api.forgotPasswordRequest(emailAtLimit).with(fromRemoteAddress(limitIp)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
-        mockMvc.perform(forgotPassword("y" + emailAtLimit).with(fromRemoteAddress(limitIp)))
+        mockMvc.perform(api.forgotPasswordRequest("y" + emailAtLimit).with(fromRemoteAddress(limitIp)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
 
@@ -443,9 +442,9 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(ME_PATH, laptopToken))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
-        mockMvc.perform(refresh(refreshCookieValue(laptop))).andExpect(status().isUnauthorized());
+        mockMvc.perform(refresh(issuedRefreshCookie(laptop))).andExpect(status().isUnauthorized());
         mockMvc.perform(api.authGet(ME_PATH, accessToken(phone))).andExpect(status().isOk());
-        mockMvc.perform(refresh(refreshCookieValue(phone)))
+        mockMvc.perform(refresh(issuedRefreshCookie(phone)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.token").isString());
         assertThat(activeRefreshTokenIds(user(email))).hasSize(1);
@@ -559,7 +558,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("reset-flow");
         api.registerStudentAccount(email);
         String originalToken = api.login(email, USER_PASSWORD);
-        String originalRefreshToken = refreshCookieValue(login(email));
+        Cookie originalRefreshCookie = issuedRefreshCookie(login(email));
 
         String rawResetToken = issueResetToken(email);
 
@@ -575,7 +574,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
         assertThat(activeRefreshTokenIds(user)).isEmpty();
 
-        mockMvc.perform(refresh(originalRefreshToken))
+        mockMvc.perform(refresh(originalRefreshCookie))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
 
@@ -669,11 +668,11 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         String registeredEmail = uniqueEmail("forgot-existing");
         api.registerStudentAccount(registeredEmail);
 
-        MvcResult existingResult = mockMvc.perform(forgotPassword(registeredEmail).with(fromNewClient()))
+        MvcResult existingResult = mockMvc.perform(api.forgotPasswordRequest(registeredEmail).with(fromNewClient()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andReturn();
-        MvcResult missingResult = mockMvc.perform(forgotPassword(uniqueEmail("definitely-not-registered"))
+        MvcResult missingResult = mockMvc.perform(api.forgotPasswordRequest(uniqueEmail("definitely-not-registered"))
                         .with(fromNewClient()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -692,12 +691,12 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         String forwardedIp = nextClientIp();
 
         for (int i = 0; i < 10; i++) {
-            mockMvc.perform(forgotPassword(uniqueEmail("forgot-limit")).header("X-Forwarded-For", forwardedIp))
+            mockMvc.perform(api.forgotPasswordRequest(uniqueEmail("forgot-limit")).header("X-Forwarded-For", forwardedIp))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true));
         }
 
-        mockMvc.perform(forgotPassword(uniqueEmail("forgot-limit")).header("X-Forwarded-For", forwardedIp))
+        mockMvc.perform(api.forgotPasswordRequest(uniqueEmail("forgot-limit")).header("X-Forwarded-For", forwardedIp))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.success").value(false));
     }
@@ -710,14 +709,14 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
         String spoofedForwardedIp = nextClientIp();
 
         for (int i = 0; i < 10; i++) {
-            mockMvc.perform(forgotPassword(uniqueEmail("forgot-untrusted"))
+            mockMvc.perform(api.forgotPasswordRequest(uniqueEmail("forgot-untrusted"))
                             .with(fromRemoteAddress(actualRemoteIp))
                             .header("X-Forwarded-For", spoofedForwardedIp))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success").value(true));
         }
 
-        mockMvc.perform(forgotPassword(uniqueEmail("forgot-untrusted")).with(fromRemoteAddress(actualRemoteIp)))
+        mockMvc.perform(api.forgotPasswordRequest(uniqueEmail("forgot-untrusted")).with(fromRemoteAddress(actualRemoteIp)))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.success").value(false));
     }
@@ -812,19 +811,15 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .andReturn();
     }
 
-    /** Registers a student, signs in and returns the refresh-cookie value of that sign-in. */
-    private String signedInRefreshToken(String emailPrefix) throws Exception {
+    /** Registers a student, signs in and returns the refresh cookie of that sign-in. */
+    private Cookie signedInRefreshCookie(String emailPrefix) throws Exception {
         String email = uniqueEmail(emailPrefix);
         api.registerStudentAccount(email);
-        return refreshCookieValue(login(email));
+        return issuedRefreshCookie(login(email));
     }
 
-    private MockHttpServletRequestBuilder refresh(String refreshToken) {
-        return post(REFRESH_PATH).cookie(refreshCookie(refreshToken));
-    }
-
-    private MockHttpServletRequestBuilder forgotPassword(String email) throws Exception {
-        return api.jsonPost(FORGOT_PASSWORD_PATH, null, Map.of("email", email));
+    private MockHttpServletRequestBuilder refresh(Cookie refreshCookie) {
+        return post(REFRESH_PATH).cookie(refreshCookie);
     }
 
     private MockHttpServletRequestBuilder resetPassword(String token, String password) throws Exception {
@@ -846,12 +841,6 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
     private String accessToken(MvcResult result) throws Exception {
         return api.data(result).path("token").asText();
-    }
-
-    private String refreshCookieValue(MvcResult result) {
-        Cookie cookie = result.getResponse().getCookie(REFRESH_COOKIE_NAME);
-        assertThat(cookie).as("refresh cookie").isNotNull();
-        return cookie.getValue();
     }
 
     private void assertRefreshCookieIssued(MvcResult result) {
@@ -891,7 +880,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     /** Asks for a reset link from {@code clientIp} and returns the token of the link e-mailed to {@code email}. */
     private String issueResetToken(String email, String clientIp) throws Exception {
         int before = resetEmailsTo(email).size();
-        mockMvc.perform(forgotPassword(email).with(fromRemoteAddress(clientIp)))
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromRemoteAddress(clientIp)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
@@ -900,18 +889,12 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
                 .as("a new password reset email event should be published for %s", email)
                 .hasSize(before + 1);
 
-        Matcher matcher = RESET_TOKEN_PATTERN.matcher(resetEmails.getLast().body());
-        assertThat(matcher.find()).as("the email body should hold the reset link").isTrue();
-        return matcher.group(1);
+        return linkToken(linkIn(resetEmails.getLast()), "token");
     }
 
     private List<EmailDeliveryRequested> resetEmailsTo(String email) {
         return events.stream(EmailDeliveryRequested.class)
                 .filter(event -> email.equals(event.email()) && "Password reset request".equals(event.subject()))
                 .toList();
-    }
-
-    private static MockCookie refreshCookie(String token) {
-        return new MockCookie(REFRESH_COOKIE_NAME, token);
     }
 }

@@ -344,8 +344,7 @@ public class PracticeLibraryService {
 
     /** A live edit changes the title to announce. A later publication is responsible for its own announcement. */
     private Optional<String> publishedTitle(PracticeType type, Long id, long publicationId) {
-        return directory.find(type, id, true)
-                .filter(set -> set.getContentStatus() == ContentStatus.PUBLISHED)
+        return directory.findPublished(type, id, true)
                 .filter(set -> statusChanges(type, id, Pageable.ofSize(1)).stream()
                         .anyMatch(latest -> latest.id() == publicationId))
                 .map(PracticeActivityContent::getTitle);

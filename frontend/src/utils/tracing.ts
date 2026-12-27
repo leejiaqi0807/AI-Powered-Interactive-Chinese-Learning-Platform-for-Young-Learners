@@ -1,6 +1,6 @@
 /** Keep variation selectors and other marks with the base glyph counted by TextUtils.tracingCharacterCount. */
 export function tracingGlyphs(text: string): string[] {
-  return text.match(/[^\p{Z}\p{Cc}\p{Cf}\p{Cs}\p{M}]\p{M}*/gu) ?? []
+  return text.match(/[^\p{Z}\p{Cc}\p{Cf}\p{Cs}\p{M}\p{Default_Ignorable_Code_Point}]\p{M}*/gu) ?? []
 }
 
 /** A point in the tracing canvas's coordinate system. */

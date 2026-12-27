@@ -6,6 +6,12 @@
     test-id="admin-users-invite-dialog"
     @close="emit('close')"
   >
+    <EmailPausedNotice
+      v-if="mailPaused && !inviting"
+      :checking="checkingMail"
+      :message="t('adminUsers.invitesPaused')"
+      @check="emit('checkMail')"
+    />
     <form id="admin-users-invite-form" class="form-grid" novalidate @submit.prevent="sendInvite">
       <div class="field">
         <label class="field-label" for="admin-users-invite-email">
@@ -45,7 +51,7 @@
         class="btn btn-primary"
         type="submit"
         form="admin-users-invite-form"
-        :disabled="inviting || Boolean(inviteError)"
+        :disabled="inviting || mailPaused || Boolean(inviteError)"
         :aria-busy="inviting"
         data-testid="admin-users-send-invite"
         @mousedown.prevent
@@ -62,6 +68,7 @@ import { computed, ref, watch } from 'vue'
 
 import { adminUsersApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
+import EmailPausedNotice from '@/components/common/EmailPausedNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
 import { useLocalMessages } from '@/composables/useLocalMessages'
@@ -70,13 +77,15 @@ import { useStaleGuard } from '@/composables/useStaleGuard'
 import { adminUsersMessages } from '@/plugins/adminUsersMessages'
 import { apiErrorStatus, isWriteOutcomeUnknown, resolveApiError } from '@/utils/apiError'
 import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
+import { restoreFocusIfDropped } from '@/utils/focus'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 
 /**
  * Invite admin (A2.07): the e-mail address to invite, checked when the field is left and when the invite is sent;
  * `sent` names the address the invite went to. The page mounts it for one opening, so each opening starts empty.
  */
-const emit = defineEmits<{ close: []; sent: [email: string]; conflict: [] }>()
+const props = defineProps<{ mailPaused: boolean; checkingMail: boolean }>()
+const emit = defineEmits<{ close: []; sent: [email: string]; conflict: []; checkMail: [] }>()
 
 /** The field's placeholder, and the shape its error asks for ("@" cannot be written in a message). */
 const EMAIL_EXAMPLE = 'name@example.com'
@@ -105,9 +114,15 @@ const { isUnmounted, guardRequest } = useStaleGuard()
 watch(inviteEmail, () => {
   inviteFailure.value = null
 })
+watch(
+  () => props.mailPaused,
+  (paused) => {
+    if (!paused) void restoreFocusIfDropped(() => inviteField.value)
+  },
+)
 
 async function sendInvite(): Promise<void> {
-  if (inviting.value) return
+  if (inviting.value || props.mailPaused) return
   inviteFailure.value = null
   if (!validateInvite()) {
     inviteField.value?.focus()

@@ -1,7 +1,7 @@
 <template>
   <div class="practice-workspace">
     <PracticeSetList
-      v-if="setList.length || sets.loading.value"
+      v-if="setList.length || (sets.loading.value && !completion)"
       :sets="setList"
       :selected-id="selectedId"
       :loading="sets.loading.value && !setList.length"
@@ -15,9 +15,14 @@
     </PracticeSetList>
 
     <section class="panel practice-stage" :aria-labelledby="selected ? `${baseId}-title` : undefined">
-      <!-- Only without a list: a list read again after a finished set keeps the last one, its result and run. -->
+      <!-- A catalogue refresh must not replace the receipt, even if the last set was withdrawn. -->
+      <DataNotice
+        v-if="completion && !setList.length && sets.error.value"
+        :error="t('practice.setsRefreshError')"
+        @retry="sets.reload"
+      />
       <ResourcePanel
-        v-if="(sets.loading.value || sets.error.value) && !setList.length"
+        v-if="!completion && !setList.length && (sets.loading.value || sets.error.value)"
         class="practice-stage-state"
         heading-tag="h2"
         :resource="sets"
@@ -103,6 +108,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { practiceApi } from '@/api/learn'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import DataNotice from '@/components/common/DataNotice.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import ResourcePanel from '@/components/common/ResourcePanel.vue'
 import StatePanel from '@/components/common/StatePanel.vue'

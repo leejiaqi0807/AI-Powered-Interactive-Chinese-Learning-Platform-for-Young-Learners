@@ -3,7 +3,18 @@ import type { Page } from '@playwright/test'
 import type { SupportMessage, SupportRequestDetail } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
 import { skipUntil } from './studentSupport'
-import { CONFLICT, CONNECTION_RESET, expect, failedWith, requiredAttribute, signIn, test, vary } from './support'
+import {
+  CONFLICT,
+  CONNECTION_RESET,
+  expect,
+  failedWith,
+  resetNextRequest,
+  requiredAttribute,
+  saveAndWait,
+  signIn,
+  test,
+  vary,
+} from './support'
 
 test('reviewing a newer class keeps non-overlapping edits and restores the original details after verification', async ({
   page,
@@ -31,8 +42,7 @@ test('reviewing a newer class keeps non-overlapping edits and restores the origi
   await peer.locator('.data-notice button').click()
   await expect(title(peer)).toHaveValue(revised)
   await expect(description(peer)).toHaveValue(detail)
-  await peer.getByTestId('save-details').click()
-  await expect(peer.getByTestId('save-details')).toBeDisabled()
+  await saveAndWait(peer.getByTestId('save-details'))
   await expect(peer.locator('.data-notice')).toHaveCount(0)
   await page.reload()
   await expect(description(page)).toHaveValue(detail)
@@ -82,8 +92,7 @@ test('stale AI provider settings can load the saved source without retaining a l
   await expect(card(peer).getByLabel(/^API key/)).toHaveValue('')
   await peer.close()
   await card(page).getByTestId('ai-provider-source-DEFAULT').check()
-  await save(page).click()
-  await expect(save(page)).toBeDisabled()
+  await saveAndWait(save(page))
   await expect(card(page).getByTestId('ai-provider-source-DEFAULT')).toBeChecked()
   await page.reload()
   await expect(card(page).getByTestId('ai-provider-source-DEFAULT')).toBeChecked()
@@ -112,9 +121,7 @@ test('the external lesson link opens separately, and a failed watched marker can
   await external.close()
   const marker = video.getByRole('button')
   await expect(marker).toBeEnabled()
-  await page.route('**/api/v1/students/classes/lessons/3/video/watched*', (r) => r.abort('connectionreset'), {
-    times: 1,
-  })
+  await resetNextRequest(page, '**/api/v1/students/classes/lessons/3/video/watched*')
   await marker.click()
   await page.locator('.data-notice button').click()
   await expect(marker).toBeDisabled()

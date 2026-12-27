@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import type { xpApi } from '@/api/learn'
 import type { accountOpsApi } from '@/api/ops'
 import type { planApi } from '@/api/plan'
@@ -656,6 +657,18 @@ describe('StudentHomePage', () => {
     latest.reject(new Error('offline'))
     await flushPromises()
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
+  })
+
+  it('does not apply the previous learner’s Home actions to a new session', async () => {
+    api.home.mockResolvedValue({ ...FIRST_VISIT_WITHOUT_PLAN, email: UNCONFIRMED })
+    const { wrapper } = await mountPage()
+    setAccessToken('replacement-session')
+    onTestFinished(() => setAccessToken(null))
+
+    await wrapper.get('[data-testid="send-again"]').trigger('click')
+    await wrapper.get('.filter-chips button:nth-child(3)').trigger('click')
+    expect(api.resend).not.toHaveBeenCalled()
+    expect(api.setDailyGoal).not.toHaveBeenCalled()
   })
 
   it('allows a learner to restore the displayed goal after an unconfirmed save', async () => {

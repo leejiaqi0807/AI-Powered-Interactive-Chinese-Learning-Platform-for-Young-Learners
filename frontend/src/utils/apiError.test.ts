@@ -74,6 +74,8 @@ describe('resolveApiError', () => {
 
   it('recognises genuine network errors without misclassifying responses, cancellations, or timeouts', () => {
     expect(isNetworkError({ request: {} })).toBe(true)
+    expect(isNetworkError({ code: 'ERR_NETWORK' })).toBe(true)
+    expect(isNetworkError({ code: 'ERR_NETWORK', response: { status: 503 } })).toBe(false)
     expect(isNetworkError({ request: {}, response: { status: 500 } })).toBe(false)
     expect(isNetworkError({ request: {}, code: 'ERR_CANCELED' })).toBe(false)
     expect(isNetworkError({ request: {}, __CANCEL__: true })).toBe(false)

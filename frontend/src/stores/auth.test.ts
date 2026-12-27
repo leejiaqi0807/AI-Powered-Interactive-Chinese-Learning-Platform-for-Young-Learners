@@ -600,6 +600,25 @@ describe('auth operation ownership', () => {
       expect(i18n.global.locale.value).toBe('ms')
     })
 
+    it('invalidates visitor actions only when the new account has been confirmed', async () => {
+      const auth = await visitorTab()
+      const visitorVersion = getAuthSessionVersion()
+      const hydration = deferred<CurrentUserResponse>()
+      mocks.me.mockReturnValueOnce(hydration.promise)
+      hear(studentUser.id)
+      const restoring = auth.bootstrap()
+      await flushPromises()
+      expect(getAuthSessionVersion()).toBe(visitorVersion)
+      hydration.resolve(studentUser)
+      await restoring
+
+      // A pending reset or invite must not sign this account out when its receipt arrives.
+      const signedInVersion = getAuthSessionVersion()
+      expect(signedInVersion).not.toBe(visitorVersion)
+      await auth.bootstrap()
+      expect(getAuthSessionVersion()).toBe(signedInVersion)
+    })
+
     it('stays signed out when that sign-in has ended again, and asks the server about it once at most', async () => {
       const auth = await visitorTab()
       hear(studentUser.id)
@@ -672,6 +691,38 @@ describe('auth operation ownership', () => {
       expect(auth.isAuthenticated).toBe(false)
       await auth.bootstrap()
       expect(auth.currentUser).toEqual(studentUser)
+    })
+
+    it('shares one new refresh for the latest announcement after a failed session check', async () => {
+      const auth = await visitorTab()
+      const earlier = deferred<null>()
+      mocks.refresh.mockReturnValueOnce(earlier.promise)
+      hear(studentUser.id)
+      const first = expect(auth.bootstrap()).rejects.toThrow('offline')
+      hear(2, 2)
+      const overtaken = auth.bootstrap()
+      hear(studentUser.id, 3)
+      const latest = Promise.all([auth.bootstrap(), auth.bootstrap()])
+      earlier.reject(new Error('offline'))
+      await Promise.all([first, overtaken, latest])
+      expect(mocks.refresh).toHaveBeenCalledTimes(2)
+      expect(mocks.me).toHaveBeenCalledOnce()
+      expect(auth.currentUser).toEqual(studentUser)
+    })
+
+    it('does not follow a queued sign-in after the other tab signs out', async () => {
+      const auth = await visitorTab()
+      const earlier = deferred<null>()
+      mocks.refresh.mockReturnValueOnce(earlier.promise)
+      hear(studentUser.id)
+      const first = auth.bootstrap()
+      hear(2, 2)
+      const second = auth.bootstrap()
+      hear(null, 3)
+      earlier.resolve(null)
+      await Promise.all([first, second])
+      expect(mocks.refresh).toHaveBeenCalledOnce()
+      expect(auth.currentUser).toBeNull()
     })
 
     it.each([

@@ -185,7 +185,10 @@
     />
 
     <AdminInviteDialog
-      v-if="inviteOpen && !mailPaused"
+      v-if="inviteOpen"
+      :mail-paused="mailPaused"
+      :checking-mail="checkingMail"
+      @check-mail="checkMail"
       @close="inviteOpen = false"
       @sent="onInviteSent"
       @conflict="invitesStripRef?.reloadAfterInvite()"
@@ -445,9 +448,6 @@ async function changeAccess(reason?: string): Promise<void> {
 // Admin invites
 
 const inviteOpen = ref(false)
-watch(mailPaused, (paused) => {
-  if (paused) inviteOpen.value = false
-})
 
 function onInviteSent(email: string): void {
   showToast(t('adminUsers.inviteSent', { email }))

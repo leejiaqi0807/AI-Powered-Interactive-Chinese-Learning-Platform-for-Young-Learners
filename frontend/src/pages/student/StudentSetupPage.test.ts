@@ -1165,6 +1165,21 @@ describe('StudentSetupPage', () => {
     expect(api.plan).not.toHaveBeenCalled()
   })
 
+  it('does not submit the previous learner’s goal or defer setup in a replacement session', async () => {
+    const { wrapper } = await mountPage()
+    await answerTheGoal(wrapper)
+    await pick(wrapper, 'self-level-choices', 'NEW')
+    await primary(wrapper)
+    setAccessToken('replacement-session')
+    onTestFinished(() => setAccessToken(null))
+    await primary(wrapper)
+    await wrapper.get('[data-testid="focus-close"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-dialog-confirm"]').trigger('click')
+    await flushPromises()
+    expect(api.build).not.toHaveBeenCalled()
+    expect(api.skip).not.toHaveBeenCalled()
+  })
+
   it.each(['saved', 'unknown', 'refused'])(
     'leaves the destination in place when a previous setup skip settles (%s)',
     async (result) => {

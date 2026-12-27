@@ -17,7 +17,7 @@
       <p v-if="saveError" class="field-error" role="alert">{{ saveError }}</p>
     </template>
     <template v-else-if="loadFailed">
-      <p class="field-error" role="alert">{{ t('account.hintsLoadFailed') }}</p>
+      <p class="field-error" role="alert">{{ saveError || t('account.hintsLoadFailed') }}</p>
       <div class="btn-group">
         <button
           ref="retryButton"
@@ -67,15 +67,16 @@ const retryButton = ref<HTMLButtonElement | null>(null)
 const { failure: saveFailure, error: saveError } = useRequestFailure()
 const { isUnmounted, guardRequest } = useStaleGuard()
 
+function focusTarget() {
+  return settings.value ? () => chipsRef.value?.focusSelected() : retryButton.value
+}
+
 async function retryLoad(): Promise<void> {
   const hadFocus = document.activeElement === retryButton.value
+  saveFailure.value = null
   await reload()
   if (!hadFocus) return
-  await restoreFocusIfDropped(
-    () => (settings.value ? () => chipsRef.value?.focusSelected() : retryButton.value),
-    () => !isUnmounted(),
-    { preventScroll: true },
-  )
+  await restoreFocusIfDropped(focusTarget, () => !isUnmounted(), { preventScroll: true })
 }
 
 const modes = computed<FilterChipOption<HintMode>[]>(() => [
@@ -127,12 +128,7 @@ async function change(mode: HintMode, undoable = true): Promise<void> {
   } catch (reason) {
     if (!isStale()) saveFailure.value = { reason, fallback: () => t('account.hintsSaveFailed') }
   } finally {
-    if (hadChipFocus) {
-      await restoreFocusIfDropped(
-        () => () => chipsRef.value?.focusSelected(),
-        () => !isStale(),
-      )
-    }
+    if (hadChipFocus) await restoreFocusIfDropped(focusTarget, () => !isStale())
   }
 }
 </script>

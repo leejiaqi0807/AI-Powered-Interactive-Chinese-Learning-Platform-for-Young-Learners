@@ -133,7 +133,14 @@ public class AiAvailabilityService {
     }
 
     /** {@code saved} is the feature's row, or null when it was never saved. */
-    AiRoute route(AiFeature feature, AiFeatureConfig saved, Lazy<AiTextTarget> defaults) {
+    private AiRoute route(AiFeature feature, AiFeatureConfig saved, Lazy<AiTextTarget> defaults) {
+        String secret = masterSwitchOn() && saved != null && saved.getSource() == AiFeatureSource.CUSTOM
+                ? cipher.decrypt(saved.getSecretCiphertext()) : null;
+        return route(feature, saved, defaults, secret);
+    }
+
+    /** The admin overview also needs to check a saved key while a feature is off or using the server default. */
+    AiRoute route(AiFeature feature, AiFeatureConfig saved, Lazy<AiTextTarget> defaults, String savedSecret) {
         AiFeatureSource source = saved == null ? AiFeatureSource.DEFAULT : saved.getSource();
         if (source == AiFeatureSource.OFF) {
             return AiRoute.unavailable(feature, masterSwitchOn() ? AiFeatureProblem.OFF : AiFeatureProblem.MASTER_SWITCH_OFF,
@@ -151,7 +158,7 @@ public class AiAvailabilityService {
                 case VIDEO -> AiRoute.unavailable(feature, off, VIDEO_PROVIDER, null);
             };
         }
-        return custom ? customRoute(feature, saved) : serverRoute(feature, defaults);
+        return custom ? customRoute(feature, saved, savedSecret) : serverRoute(feature, defaults);
     }
 
     /** Resolve the server URL and key file at most once per lookup, including misses. */
@@ -187,8 +194,7 @@ public class AiAvailabilityService {
         };
     }
 
-    private AiRoute customRoute(AiFeature feature, AiFeatureConfig saved) {
-        String secret = cipher.decrypt(saved.getSecretCiphertext());
+    private AiRoute customRoute(AiFeature feature, AiFeatureConfig saved, String secret) {
         boolean unreadable = saved.getSecretCiphertext() != null && secret == null;
         return switch (feature.kind()) {
             case TEXT, IMAGE -> {

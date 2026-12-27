@@ -38,6 +38,7 @@ import com.example.aichinese.entity.enums.PlanStepKind;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.repository.AiResponseReportRepository;
 import com.example.aichinese.repository.AiUsageLogRepository;
+import com.example.aichinese.repository.ClassEnrolmentRepository;
 import com.example.aichinese.repository.CoursePackageRepository;
 import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearningPlanStepRepository;
@@ -69,7 +70,7 @@ class PlanViewAssembler {
 
     private final LearningPlanStepRepository stepRepository;
     private final LearnPathService learnPath;
-    private final PlanCatalogue planCatalogue;
+    private final ClassEnrolmentRepository enrolments;
     private final CoursePackageRepository classes;
     private final StudentClassService studentClassService;
     private final PracticeSetDirectory practiceSets;
@@ -117,8 +118,7 @@ class PlanViewAssembler {
         var optional = classIds.isEmpty() ? List.<CoursePackageRepository.OptionalClass>of()
                 : classes.findOptionalClasses(student.getId(), classIds);
         LearnPathResponse path = learnPath.path(student, plan == null ? 1 : plan.getPathStartLevel());
-        var units = path.levels().stream().flatMap(level -> level.units().stream())
-                .filter(unit -> unit.lessonCount() > 0)
+        var units = unitsFrom(path, 1)
                 .collect(Collectors.toMap(LearnPathResponse.Unit::id, Function.identity()));
         return new Live(planSteps, path, units, optional.stream()
                 .collect(Collectors.toMap(CoursePackageRepository.OptionalClass::id, Function.identity())),
@@ -132,7 +132,7 @@ class PlanViewAssembler {
         List<PlanResponses.Step> steps = steps(live);
         PlanComposer.Goal goal = PlanCodec.goal(plan);
         Long userId = student.getUser().getId();
-        boolean pathFinished = pathFinished(student, plan, live);
+        boolean pathFinished = pathFinished(student, plan, live.path());
         return new PlanResponses.Plan(
                 plan.getId(),
                 plan.isAiAssisted(),
@@ -168,17 +168,26 @@ class PlanViewAssembler {
                 && !contentSafety.blocksAiRequest(goal.reasonText()) && !contentSafety.blocksAiRequest(goal.ownWords());
     }
 
-    /**
-     * Whether a new goal would find no lesson ({@link PlanComposer#pathFinished}). Only asked once the path is done; the
-     * levels before the plan's start are optional review and may still have lessons.
-     */
-    boolean pathFinished(StudentProfile student, LearningPlan plan, Live live) {
-        if (live.requiredUnits().anyMatch(unit -> unit.state() != UnitState.DONE)) {
-            return false;
-        }
-        PlanCatalogue.Catalogue catalogue = planCatalogue.forNewPlan(student);
-        return PlanComposer.pathFinished(plan.getPathStartLevel(), catalogue,
-                PlanComposer.candidates(PlanCodec.goal(plan), PlanCodec.placement(plan), catalogue));
+    private static Stream<LearnPathResponse.Unit> unitsFrom(LearnPathResponse path, int startLevel) {
+        return path.levels().stream().filter(level -> level.level() >= startLevel)
+                .flatMap(level -> level.units().stream()).filter(unit -> unit.lessonCount() > 0);
+    }
+
+    /** The read side of {@link PlanComposer#pathFinished}. A retake can put a new goal below the old path's start. */
+    static boolean learnFinished(LearningPlan plan, LearnPathResponse path) {
+        int start = plan.getPathStartLevel();
+        int earliest = Math.min(start, plan.getPlacedLevel().pathLevel());
+        return unitsFrom(path, start).findAny().isPresent()
+                && unitsFrom(path, earliest).allMatch(unit -> unit.state() == UnitState.DONE);
+    }
+
+    private boolean pathFinished(StudentProfile student, LearningPlan plan, LearnPathResponse path) {
+        // A learner may have joined another class since the plan was built.
+        return learnFinished(plan, path) && enrolments.nextClassLesson(student.getId()).isEmpty();
+    }
+
+    boolean pathFinished(StudentProfile student, LearningPlan plan) {
+        return pathFinished(student, plan, learnPath.path(student, plan.getPathStartLevel()));
     }
 
     /**
@@ -204,7 +213,12 @@ class PlanViewAssembler {
 
     // At a glance
 
-    PlanResponses.Summary summary(StudentProfile student, LearningPlan plan, Live live) {
+    PlanResponses.Summary summary(StudentProfile student, LearningPlan plan) {
+        Live live = live(student, plan);
+        return summary(plan, live, pathFinished(student, plan, live.path()));
+    }
+
+    PlanResponses.Summary summary(LearningPlan plan, Live live, boolean pathFinished) {
         List<PlanResponses.Step> steps = steps(live);
         PlanResponses.Weeks weeks = weeks(plan, live.today());
         PlanResponses.Progress progress = progress(plan, steps, live);
@@ -232,7 +246,7 @@ class PlanViewAssembler {
                 optionalClass,
                 practice(plan, PlanCodec.focus(plan)).findFirst().orElse(null),
                 live.today(),
-                pathFinished(student, plan, live));
+                pathFinished);
     }
 
     // Steps

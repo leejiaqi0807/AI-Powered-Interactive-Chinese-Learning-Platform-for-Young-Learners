@@ -87,6 +87,7 @@ import { lessonEditorMessages } from '@/plugins/lessonEditorMessages'
 import { appLocale } from '@/plugins/i18n'
 import type { AiQuizGeneratorResponse } from '@/types/api'
 import { restoreFocusIfDropped } from '@/utils/focus'
+import { formText } from '@/utils/formText'
 import { QUIZ_SIZE } from '@/utils/lessonEditor'
 import { serverMessageOr } from '@/utils/serverMessages'
 
@@ -131,7 +132,7 @@ watch(
 )
 
 const { error: topicError, validate: validateTopic } = useFieldCheck(topic, (value) =>
-  value.trim() ? null : t('lessonEditor.aiDraft.topicMissing'),
+  formText(value) ? null : t('lessonEditor.aiDraft.topicMissing'),
 )
 
 const { signal, isCurrent } = useLessonPanelGuard(generating, (busy) => emit('generating', busy))
@@ -169,7 +170,7 @@ async function generate(): Promise<void> {
   try {
     const draft = await adminQuizDraftApi.draft({
       lessonId: props.lessonId,
-      topic: topic.value.trim(),
+      topic: formText(topic.value),
       level: DRAFT_LEVEL,
       numberOfQuestions: count,
       languagePreference: appLocale.value,

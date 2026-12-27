@@ -589,7 +589,9 @@ describe('ResetPasswordPage admin invite (FRADM01)', () => {
     expect(wrapper.get('#invite-name-error').text()).toBe('Masukkan nama penuh anda.')
     i18n.global.locale.value = 'en'
 
-    await wrapper.get('#invite-full-name').setValue('  Aisyah Rahman ')
+    await wrapper.get('#invite-full-name').setValue('\u200B\uFE0F')
+    expect(wrapper.get('#invite-full-name').attributes('aria-invalid')).toBe('true')
+    await wrapper.get('#invite-full-name').setValue('  Aisyah\u200B\tRahman ')
     // The message goes as soon as there is a name.
     expect(wrapper.find('#invite-name-error').exists()).toBe(false)
     expect(wrapper.get('#invite-full-name').attributes('aria-invalid')).toBe('false')

@@ -20,8 +20,8 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.FileSystemResource;
 
 /**
- * The profiles packaged in the jar hold no AI provider credentials: they come from the environment or from the
- * private, unpackaged {@code backend/config/application-local.yml} (README), never from a file every build ships.
+ * AI credentials and SMTP passwords belong in the environment or the private, unpackaged
+ * {@code backend/config/application-local.yml}.
  */
 class PackagedCredentialsTests {
 
@@ -35,7 +35,7 @@ class PackagedCredentialsTests {
     private final PropertiesPropertySourceLoader propertiesLoader = new PropertiesPropertySourceLoader();
 
     @Test
-    void packagedProfilesTakeAiCredentialsFromTheEnvironmentOnly() throws IOException {
+    void packagedProfilesTakeAiCredentialsAndSmtpPasswordsFromTheEnvironmentOnly() throws IOException {
         List<Path> profiles;
         try (Stream<Path> files = Files.walk(RESOURCES)) {
             profiles = files
@@ -70,6 +70,7 @@ class PackagedCredentialsTests {
 
     private static boolean isCredential(String key) {
         String leaf = key.substring(key.lastIndexOf('.') + 1);
-        return CANONICAL_CREDENTIAL_KEYS.contains(leaf.replace("-", "").replace("_", "").toLowerCase(Locale.ROOT));
+        return key.equalsIgnoreCase("spring.mail.password")
+                || CANONICAL_CREDENTIAL_KEYS.contains(leaf.replace("-", "").replace("_", "").toLowerCase(Locale.ROOT));
     }
 }

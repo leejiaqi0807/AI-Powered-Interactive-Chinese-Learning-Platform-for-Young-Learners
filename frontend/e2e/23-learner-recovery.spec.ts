@@ -2,11 +2,11 @@ import type { Page } from '@playwright/test'
 
 import { useLocalSpeech } from './localSpeech'
 import { CLASSMATES_QUIZ, signInAmira } from './studentSupport'
-import { CONNECTION_RESET, deliverTwice, expect, numberIn, requiredAttribute, test } from './support'
+import { CONNECTION_RESET, deliverTwice, expect, numberIn, resetNextRequest, requiredAttribute, test } from './support'
 
 const lesson = '/student/classes/1/lessons/1'
 async function abortOnce(page: Page, path: string) {
-  await page.route('**/api/v1/students/' + path, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/students/' + path)
 }
 
 test('independent hint and XP requests recover on Account and agree with Practice', async ({

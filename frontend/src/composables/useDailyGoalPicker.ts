@@ -36,10 +36,10 @@ export function useDailyGoalPicker(t: Translate, apply: (goal: DailyGoalChange) 
   const saving = ref(false)
   const { failure, error } = useRequestFailure()
   const { captureSession, isUnmounted } = useStaleGuard()
+  const { session, isStale } = captureSession()
 
   async function choose(xp: number | null): Promise<void> {
-    if (xp === null || saving.value) return
-    const { session, isStale } = captureSession()
+    if (xp === null || saving.value || isStale()) return
     const hadFocus = chips.value?.$el?.contains(document.activeElement)
     saving.value = true
     failure.value = null

@@ -422,6 +422,25 @@ describe('AdminLearningPathPage', () => {
     expect(api.questions).toHaveBeenCalledTimes(loads + 1)
   })
 
+  it('refreshes the draft row after reopening a question published by another editor', async () => {
+    const updated = { ...storedDraft, status: 'PUBLISHED' as const, revision: 'published' }
+    api.questions.mockResolvedValueOnce(pageOf([draftQuestion])).mockResolvedValue(pageOf([updated]))
+    api.question.mockResolvedValueOnce(storedDraft).mockResolvedValue(updated)
+    api.saveQuestion.mockRejectedValueOnce({ response: { status: 409 } })
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="question-row"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="question-prompt"]').setValue('My draft')
+    await wrapper.get('[data-testid="question-drawer"] form').trigger('submit')
+    await flushPromises()
+    await buttonNamed(wrapper, 'Discard my edits and reopen question').trigger('click')
+    await flushPromises()
+    await buttonNamed(wrapper.get('[data-testid="question-drawer"]'), 'Cancel').trigger('click')
+    await flushPromises()
+    expect(questionButtons(wrapper)).toEqual([['Open']])
+    expect(api.questions).toHaveBeenCalledTimes(2)
+  })
+
   it('says a new question published from its drawer is published', async () => {
     api.saveQuestion.mockResolvedValue({ ...storedDraft, id: 9, status: 'PUBLISHED' })
     const wrapper = await mountPage()

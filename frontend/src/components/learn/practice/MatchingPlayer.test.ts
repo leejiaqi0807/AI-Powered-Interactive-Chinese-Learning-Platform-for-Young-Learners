@@ -338,6 +338,31 @@ describe('MatchingPlayer', () => {
     expect(tile(wrapper, 'word-1').attributes('aria-pressed')).toBe('true')
   })
 
+  it('releases a wrong meaning when a lost hint switches back to the previous word', async () => {
+    hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST' }))
+    api.hint
+      .mockRejectedValueOnce({ request: {} })
+      .mockResolvedValueOnce(hintStep({ kind: 'PAIR', words: ['妈妈', 'mum'], ruledOut: [] }))
+    const wrapper = await mountPlayer(MatchingPlayer, matchingSet)
+    await wrapper.get('[data-testid="hint-show"]').trigger('click')
+    await flushPromises()
+
+    api.check.mockResolvedValueOnce(answerCheck({ correct: false, correctAnswer: 'dad' }))
+    await pair(wrapper, '2', 'mum')
+    expect(tile(wrapper, 'meaning-mum').element.disabled).toBe(true)
+    await wrapper.get('[data-testid="hint-show"]').trigger('click')
+    await flushPromises()
+
+    expect(tile(wrapper, 'word-1').attributes('aria-pressed')).toBe('true')
+    expect(tile(wrapper, 'meaning-mum').element.disabled).toBe(false)
+    expect(wrapper.find('[data-testid="check-bar"]').exists()).toBe(false)
+    await tile(wrapper, 'meaning-mum').trigger('click')
+    await flushPromises()
+    expect(tile(wrapper, 'word-1').classes()).toContain('is-correct')
+    await tile(wrapper, 'word-2').trigger('click')
+    expect(wrapper.text()).toContain('爸爸 · 2 tries left')
+  })
+
   it('offers one hint for the first unmatched word and waits for a pending hint before checking', async () => {
     hintApi.settings.mockResolvedValue(hintSettings({ mode: 'ON_REQUEST', perSet: 3 }))
     const step = deferred<ReturnType<typeof hintStep>>()

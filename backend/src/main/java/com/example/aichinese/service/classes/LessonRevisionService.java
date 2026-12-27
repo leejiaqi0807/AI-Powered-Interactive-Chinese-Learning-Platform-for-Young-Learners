@@ -31,6 +31,7 @@ import com.example.aichinese.repository.QuizRepository;
 import com.example.aichinese.repository.RecordedLessonVideoRepository;
 import com.example.aichinese.repository.VideoProgressRepository;
 import com.example.aichinese.service.FileStorageService;
+import com.example.aichinese.service.classes.ClassContentSupport.LessonSteps;
 
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -163,16 +164,6 @@ public class LessonRevisionService {
         entityManager.persist(copy);
     }
 
-    /** A lesson published for the first time: it and its parts go live. */
-    @Transactional
-    public void publishNewLesson(Lesson lesson) {
-        lesson.setContentStatus(ContentStatus.PUBLISHED);
-        for (LessonActivity activity : content.activities(lesson.getId())) {
-            activity.setContentStatus(ContentStatus.PUBLISHED);
-        }
-        content.quiz(lesson.getId()).ifPresent(quiz -> quiz.setContentStatus(ContentStatus.PUBLISHED));
-    }
-
     /** What publishing the changes did: new content for the learners, or only the quiz's hint setting. */
     public record Applied(boolean content, boolean setting) {
     }
@@ -182,7 +173,8 @@ public class LessonRevisionService {
      * holds question corrections that cannot go live.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Applied applyRevision(Lesson revision) {
+    Applied applyRevision(LessonSteps steps) {
+        Lesson revision = steps.lesson();
         Lesson lesson = revision.getRevisionOf();
         boolean changed = LessonRevisionDiff.detailsChanged(lesson, revision);
         lesson.setTitle(revision.getTitle());
@@ -193,10 +185,11 @@ public class LessonRevisionService {
             keyPhraseRepository.deleteByLessonId(lesson.getId());
             keyPhraseRepository.copyTo(revision.getId(), lesson.getId(), LocalDateTime.now());
         }
-        boolean keepRevision = diff.correctionsWaiting(revision);
+        Quiz copy = steps.quiz().orElseThrow();
+        boolean keepRevision = diff.correctionsWaiting(copy);
         changed |= applyVideo(revision, lesson, keepRevision);
-        changed |= applyActivities(revision, lesson, keepRevision);
-        Applied quiz = applyQuiz(revision, lesson);
+        changed |= applyActivities(steps, lesson, keepRevision);
+        Applied quiz = applyQuiz(copy, lesson);
         entityManager.flush();
 
         if (!keepRevision) {
@@ -247,9 +240,9 @@ public class LessonRevisionService {
         return true;
     }
 
-    private boolean applyActivities(Lesson revision, Lesson lesson, boolean keepRevision) {
+    private boolean applyActivities(LessonSteps steps, Lesson lesson, boolean keepRevision) {
         boolean changed = false;
-        for (LessonActivity copy : content.activities(revision.getId())) {
+        for (LessonActivity copy : steps.activities()) {
             LessonActivity source = copy.getRevisionSource();
             if (source != null) {
                 changed |= LessonRevisionDiff.activityMetaOrTracingChanged(source, copy);
@@ -265,7 +258,7 @@ public class LessonRevisionService {
                 if (keepRevision) {
                     // Free this activity's slot before giving the working copy its own rows again.
                     entityManager.flush();
-                    copyActivityTo(copy, revision);
+                    copyActivityTo(copy, steps.lesson());
                 }
                 changed = true;
             }
@@ -293,13 +286,8 @@ public class LessonRevisionService {
         return true;
     }
 
-    private Applied applyQuiz(Lesson revision, Lesson lesson) {
-        var quizzes = content.quizByLesson(List.of(lesson.getId(), revision.getId()));
-        Quiz source = quizzes.get(lesson.getId());
-        Quiz copy = quizzes.get(revision.getId());
-        if (copy == null) {
-            return new Applied(false, false);
-        }
+    private Applied applyQuiz(Quiz copy, Lesson lesson) {
+        Quiz source = content.quiz(lesson.getId()).orElse(null);
         if (source == null) {
             copy.setLesson(lesson);
             copy.setContentStatus(ContentStatus.PUBLISHED);

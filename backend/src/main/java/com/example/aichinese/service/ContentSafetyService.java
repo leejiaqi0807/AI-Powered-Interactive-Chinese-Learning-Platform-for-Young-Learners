@@ -2,7 +2,6 @@ package com.example.aichinese.service;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
-import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
@@ -15,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.service.ai.AiJson;
 import com.example.aichinese.util.AiInputSanitizer;
+import com.example.aichinese.util.TextUtils;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,21 +33,15 @@ public class ContentSafetyService {
      * Separators that cannot hide a word: Unicode spaces and line/paragraph separators (\p{Z}, which NFKC keeps for
      * U+1680, U+2028 and U+2029), ASCII whitespace including line breaks and tabs (\s), the next-line control U+0085,
      * Unicode punctuation (\p{P}, covering Chinese/CJK punctuation like 、 。 — · as well as ASCII punctuation),
-     * symbols (\p{S}) and underscores.
+     * symbols (\p{S}) and underscores (included in \p{P}).
      */
-    private static final String SEPARATOR_CLASS = "[\\p{Z}\\s\\x{85}\\p{P}\\p{S}_]";
+    private static final String SEPARATORS = "\\p{Z}\\s\\x{85}\\p{P}\\p{S}";
+    private static final String SEPARATOR_CLASS = "[" + SEPARATORS + "]";
     private static final String REQUIRED_SEPARATOR = SEPARATOR_CLASS + "+";
     /** Non-space obfuscation separators (punctuation, symbols, underscores, line breaks, tabs) within a Latin word. */
-    private static final String LATIN_OBFUSCATOR_CLASS = "[\\p{P}\\p{S}_\\r\\n\\t\\x{85}\\u2028\\u2029]";
+    private static final String LATIN_OBFUSCATOR_CLASS = "[\\p{P}\\p{S}\\r\\n\\t\\x{85}\\u2028\\u2029]";
     /** Non-clause separators that always flag obfuscated Chinese terms even between surrounding Han characters. */
-    private static final String CHINESE_NON_CLAUSE_SEP = "[\\p{Z}\\s\\x{85}\\p{P}\\p{S}_&&[^,;:]]";
-    /**
-     * Invisible Unicode format characters (zero-width spaces, BOM, bidi controls), combining grapheme joiner (U+034F),
-     * variation selectors (U+FE00–U+FE0F), Hangul filler characters, and non-whitespace control characters cannot split
-     * blocked words.
-     */
-    private static final Pattern INVISIBLE_CHARACTERS = Pattern.compile(
-            "[\\p{Cf}\\u034F\\uFE00-\\uFE0F\\u115F\\u1160\\u3164\\uFFA0[\\p{Cc}&&[^\\r\\n\\t\\x{85}]]]+");
+    private static final String CHINESE_NON_CLAUSE_SEP = "[" + SEPARATORS + "&&[^,;:]]";
     private static final Pattern LATIN_TERMS = Pattern.compile(Stream.of(
                     "fuck", "shit", "bitch", "asshole", "porn", "porno", "nude", "naked", "rape", "rapist", "suicide",
                     "self harm", "kill yourself", "cocaine", "heroin", "meth", "lucah", "bogel", "dadah", "bunuh diri")
@@ -118,17 +112,16 @@ public class ContentSafetyService {
         if (value == null || value.isBlank()) {
             return false;
         }
-        String normalized = normalize(value);
-        return CHINESE_TERMS.matcher(normalized).find() || LATIN_TERMS.matcher(normalized).find();
-    }
-
-    private static String normalize(String value) {
-        String nfkc = Normalizer.normalize(value, Normalizer.Form.NFKC);
-        return INVISIBLE_CHARACTERS.matcher(nfkc).replaceAll("").toLowerCase(Locale.ROOT);
+        for (String form : TextUtils.screeningForms(value)) {
+            if (CHINESE_TERMS.matcher(form).find() || LATIN_TERMS.matcher(form.toLowerCase(Locale.ROOT)).find()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String latinSensitivePattern(String term) {
-        return Arrays.stream(normalize(term).split("\\s+"))
+        return Arrays.stream(term.split("\\s+"))
                 .map(ContentSafetyService::latinWordAlternation)
                 .collect(Collectors.joining(REQUIRED_SEPARATOR));
     }
@@ -151,9 +144,8 @@ public class ContentSafetyService {
      * positives like "红色，情况" or "角色，情绪" while still blocking standalone "色，情").
      */
     private static String chineseSensitivePattern(String term) {
-        String normalizedTerm = normalize(term);
-        String nonClause = joinCharacters(normalizedTerm, CHINESE_NON_CLAUSE_SEP + "*");
-        String withClause = joinCharacters(normalizedTerm, SEPARATOR_CLASS + "*");
+        String nonClause = joinCharacters(term, CHINESE_NON_CLAUSE_SEP + "*");
+        String withClause = joinCharacters(term, SEPARATOR_CLASS + "*");
         // Clause-punctuation match is allowed unless flanked on both sides by Han characters (two benign multi-char words).
         String clauseGuard = "(?:(?<!\\p{IsHan})" + withClause + "|" + withClause + "(?!\\p{IsHan}))";
         return nonClause + "|" + clauseGuard;

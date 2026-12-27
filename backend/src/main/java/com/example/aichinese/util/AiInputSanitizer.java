@@ -66,7 +66,9 @@ public final class AiInputSanitizer {
         if (maxLength < 1) {
             throw new IllegalArgumentException("maxLength must be positive.");
         }
-        return TextUtils.trimToNull(TextUtils.safeTruncate(sanitizeUnbounded(input), maxLength));
+        String clean = sanitizeUnbounded(input);
+        return clean == null || clean.length() <= maxLength
+                ? clean : TextUtils.trimVisibleToNull(TextUtils.safeTruncate(clean, maxLength));
     }
 
     /**
@@ -97,7 +99,7 @@ public final class AiInputSanitizer {
                 }
             }
         }
-        return TextUtils.trimToNull(out == null ? input : out.toString());
+        return TextUtils.trimVisibleToNull(out == null ? input : out.toString());
     }
 
     private static boolean isUnsafeCodePoint(int codePoint) {

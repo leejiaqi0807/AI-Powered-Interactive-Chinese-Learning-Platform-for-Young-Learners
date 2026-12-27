@@ -334,10 +334,19 @@ describe('AdminAiProvidersPage', () => {
     await baseUrl.setValue('http://example.com/v1')
     expect(card(wrapper, 'CHAT_TUTOR').text()).toContain('Enter an https:// address without a user name, query or #.')
     expect(baseUrl.attributes('aria-describedby')).toContain(`${baseUrl.attributes('id')}-error`)
-    for (const invalid of ['https:example.com', 'https://example.com:0', 'https://example.com/bad path']) {
+    for (const invalid of [
+      'https:example.com',
+      'https://example.com:0',
+      'https://example.com/bad path',
+      'https://@example.com',
+      'https://example.com/?',
+      'https://example.com/#',
+      'https://example.com/' + 'x'.repeat(500),
+    ]) {
       await baseUrl.setValue(invalid)
       expect(baseUrl.attributes('aria-invalid'), invalid).toBe('true')
     }
+    expect(card(wrapper, 'CHAT_TUTOR').text()).toContain('Enter an API base URL of up to 500 characters.')
     await baseUrl.setValue('http://localhost:11434/v1')
     expect(card(wrapper, 'CHAT_TUTOR').text()).not.toContain('Enter an https:// address')
     expect(card(wrapper, 'CHAT_TUTOR').text()).toContain('Enter the model name.')

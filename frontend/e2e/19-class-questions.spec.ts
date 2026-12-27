@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises'
-
 import type { Page } from '@playwright/test'
 
 import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
@@ -10,6 +8,7 @@ import {
   API_BASE_URL,
   apiAuthHeaders,
   expect,
+  playbackVideo,
   registerStudent,
   requireFixture,
   resultOf,
@@ -83,7 +82,7 @@ test('all ten question formats are saved, five per quiz, with a deletion undone 
   expect(course.units).toHaveLength(2)
   expect(QUIZ_QUESTION_TYPES).toHaveLength(course.units.length * questionsPerQuiz)
   const lessons: { lessonId: number; types: QuizQuestionType[] }[] = []
-  const recording = await readFile('e2e/fixtures/Playback.webm')
+  const recording = await playbackVideo()
   const rows = page.getByTestId('quiz-question')
   const editor = page.getByRole('dialog')
   const save = page.getByTestId('question-save')
@@ -117,7 +116,7 @@ test('all ten question formats are saved, five per quiz, with a deletion undone 
         headers,
         multipart: {
           title: 'Tea',
-          file: { name: 'Playback.webm', mimeType: 'video/webm', buffer: recording },
+          file: recording,
           durationSeconds: 1,
         },
       }),

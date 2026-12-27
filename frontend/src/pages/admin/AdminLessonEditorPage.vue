@@ -99,7 +99,7 @@
         :write-pending="writePending"
         :inert="pendingAction === 'copy'"
         @blur-title="validateTitle"
-        @updated="applyEditor"
+        @updated="applyPanelUpdate"
         @notice="showToast"
         @saving="panelSaving = $event"
       />
@@ -107,7 +107,7 @@
         v-else-if="tab === 'activities'"
         :editor="editor"
         :inert="saving"
-        @updated="applyEditor"
+        @updated="applyPanelUpdate"
         @notice="showToast"
         @saving="panelSaving = $event"
       />
@@ -115,7 +115,7 @@
         v-else-if="tab === 'quiz'"
         :editor="editor"
         :inert="saving"
-        @updated="applyEditor"
+        @updated="applyPanelUpdate"
         @notice="showToast"
         @error="onQuizError"
         @deleted="offerQuestionUndo"
@@ -153,7 +153,7 @@
               ref="saveDraftButton"
               type="button"
               class="btn btn-secondary"
-              :disabled="writePending || !dirty || !content.title.trim()"
+              :disabled="writePending || !dirty || !draft.title"
               :aria-busy="pendingAction === 'save'"
               data-testid="save-draft"
               @click="saveContent()"
@@ -417,20 +417,25 @@ const readOnlyReason = computed(() =>
 // Content form (saved with Save draft)
 
 const content = ref<LessonContentPayload>({ title: '', unitId: null, keyPhrases: [] })
+// Only unanswered attempts against the current version can explain a later conflict.
+const unconfirmedContents = new Set<string>()
 const draft = computed(() => lessonDraftFields(content.value))
-const formSnapshot = computed(() => contentSnapshot(content.value))
+const savedDraft = computed(() => editor.value && JSON.stringify(lessonDraftFields(editor.value)))
 const publishableContentDirty = computed(
-  () =>
-    editor.value?.editable === true && JSON.stringify(draft.value) !== JSON.stringify(lessonDraftFields(editor.value)),
+  () => editor.value?.editable === true && JSON.stringify(draft.value) !== savedDraft.value,
 )
-const contentTitle = computed(() => content.value.title)
+// Moving a lesson is saved immediately. Only the title and phrases need publishing.
+const dirty = computed(
+  () =>
+    editor.value?.editable === true && (content.value.unitId !== editor.value.unitId || publishableContentDirty.value),
+)
+const formSnapshot = computed(() => contentSnapshot(content.value))
+const contentTitle = computed(() => draft.value.title)
 const {
   error: titleError,
   validate: validateTitle,
   reset: resetTitleError,
-} = useFieldCheck(contentTitle, (value) => (value.trim() ? null : t('lessonEditor.details.titleMissing')))
-
-const dirty = computed(() => editor.value?.editable === true && formSnapshot.value !== contentSnapshot(editor.value))
+} = useFieldCheck(contentTitle, (value) => (value ? null : t('lessonEditor.details.titleMissing')))
 
 const livePreview = computed<LessonEditor | null>(() =>
   editor.value
@@ -467,6 +472,7 @@ function applyEditor(next: LessonEditor, keepEdits?: boolean): void {
     return
   }
   const preserve = keepEdits ?? dirty.value
+  unconfirmedContents.clear()
   resource.replace(next)
   failure.value = null
   if (next.hasUnpublishedChanges || next.status !== 'PUBLISHED') justPublished.value = false
@@ -532,24 +538,39 @@ function showLatest(reason: unknown): (() => string) | null {
   return failure.value?.message ?? (() => t('lessonEditor.changedElsewhere'))
 }
 
+/** The class can be archived and quiz questions can lock without a write to the lesson itself. */
+function sameLessonVersion(current: LessonEditor, latest: LessonEditor): boolean {
+  return (
+    current.updatedAt === latest.updatedAt &&
+    current.classStatus === latest.classStatus &&
+    current.quiz?.questionsLocked === latest.quiz?.questionsLocked
+  )
+}
+
+/** An open confirmation belongs to the version the admin reviewed before the background read. */
+function reviewRefresh(latest: LessonEditor): void {
+  dialog.value = null
+  applyEditor(latest)
+  failure.value ??= { message: () => t('lessonEditor.changedElsewhere') }
+}
+
+function applyPanelUpdate(latest: LessonEditor): void {
+  // Closing a drawer can start a readback. Never let it replace a pending page action's snapshot.
+  const current = editor.value
+  if (saving.value || !current || current.lessonId !== latest.lessonId) return
+  if (dialog.value && !sameLessonVersion(current, latest)) reviewRefresh(latest)
+  else applyEditor(latest)
+}
+
 /** The first change made elsewhere, or publishing it there, gives the recording another id: Play needs that version. */
 async function showCurrentVideo(): Promise<void> {
   const current = editor.value
   if (!current || writePending.value) return
   const stillOpen = guardLesson()
   const latest = await lessonEditorApi.get(current.lessonId).catch(() => null)
-  if (
-    !latest ||
-    !stillOpen() ||
-    editor.value !== current ||
-    writePending.value ||
-    latest.updatedAt === current.updatedAt
-  )
+  if (!latest || !stillOpen() || editor.value !== current || writePending.value || sameLessonVersion(current, latest))
     return
-  // An outstanding confirmation belongs to the lesson as it was before this background refresh.
-  dialog.value = null
-  const message = showLatest(new LessonOvertakenError(latest))
-  if (message) failure.value = { message }
+  reviewRefresh(latest)
 }
 
 function isCurrentLessonRoute(target: RouteLocationNormalized): boolean {
@@ -596,9 +617,6 @@ async function runPageAction(
   }
 }
 
-/** Contents sent without an answer. A lesson that holds one of them was saved from here, not changed elsewhere. */
-const unconfirmedContents = new Set<string>()
-
 async function persistContent(
   current: LessonEditor,
   isCurrent: () => boolean,
@@ -627,7 +645,6 @@ async function persistContent(
     throw reason
   })
   if (!isCurrent()) return false
-  unconfirmedContents.clear()
   applyEditor(next, formSnapshot.value !== submittedSnapshot)
   return readBack ? 'readBack' : 'saved'
 }

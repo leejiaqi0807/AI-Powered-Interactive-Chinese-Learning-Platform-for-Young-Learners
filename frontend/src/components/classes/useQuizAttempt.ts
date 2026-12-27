@@ -2,9 +2,9 @@ import { computed, reactive, ref, shallowReactive, shallowRef, type ComputedRef 
 
 import { studentClassesApi } from '@/api/classes'
 import type { RequestFailure } from '@/composables/useResource'
-import type { QuizAnswer, QuizSession } from '@/types/classes'
+import type { QuizAnswer, QuizSession, QuizWriteReceipt } from '@/types/classes'
 import { quizAnswerText } from '@/utils/answerText'
-import { hasServerMessage } from '@/utils/apiError'
+import { ApiEnvelopeError, hasServerMessage } from '@/utils/apiError'
 import { isTypedQuestion, lessonClosed } from '@/utils/classes'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
@@ -54,9 +54,22 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
 
   const { session } = options
   let version = session.updatedAt
-  function acknowledge(change: { updatedAt: string }): void {
+  function acknowledge(change: QuizWriteReceipt, questionId: number, answerText: string | null): void {
     if (!options.ownsAttempt()) return
     if (typeof change.updatedAt !== 'string' || !change.updatedAt.trim()) throw new Error('Missing quiz version.')
+    // An identical retry can also match another tab's choice. Never adopt a version that would allow
+    // discarding unseen edits. Compare the text sent, even if the learner has typed more since then.
+    const replay = change.replayState
+    if (replay) {
+      const matches =
+        replay.length === session.questions.length &&
+        session.questions.every(({ id }, index) => {
+          const saved = replay[index]
+          const text = id === questionId ? answerText : savedTyped[id] || null
+          return saved?.questionId === id && saved.optionId === (chosen.value[id] ?? null) && saved.answerText === text
+        })
+      if (!matches) throw new ApiEnvelopeError(SERVER_MESSAGE.QUIZ_ATTEMPT_CHANGED, 409)
+    }
     version = change.updatedAt
     options.onSaved(version)
   }
@@ -70,7 +83,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
     ) {
       throw new Error('The saved quiz answer did not match the request.')
     }
-    acknowledge(saved)
+    acknowledge(saved, answer.questionId, saved.answerText)
   }
 
   const textOf = (id: number) => quizAnswerText(typed.value[id] ?? '')
@@ -144,7 +157,7 @@ export function useQuizAttempt(options: UseQuizAttemptOptions) {
   async function persistTyped(questionId: number, value: string): Promise<TypedSaveResult> {
     try {
       if (value) await saveAnswer({ questionId, answerText: value })
-      else acknowledge(await studentClassesApi.clearAnswer(session.attemptId, questionId, version))
+      else acknowledge(await studentClassesApi.clearAnswer(session.attemptId, questionId, version), questionId, null)
       // A concurrent discard may fail. Keep the acknowledged value for the resumed attempt.
       savedTyped[questionId] = value
       if (!canPersist()) return { ok: false, failure: null }

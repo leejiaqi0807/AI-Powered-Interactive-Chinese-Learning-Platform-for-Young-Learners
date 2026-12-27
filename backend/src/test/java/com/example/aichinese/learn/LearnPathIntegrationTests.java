@@ -97,6 +97,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         assertThat(fourth.path("xp").path("xpEarned").asInt()).isZero();
         assertThat(fourth.at("/dailyReview/outcome").asText()).isEqualTo("LIMIT_REACHED");
         assertThat(fourth.at("/dailyReview/dailyLimit").asInt()).isEqualTo(3);
+        // A paid lesson stays paid even at the cap. Only a different lesson should show LIMIT_REACHED.
+        assertThat(complete(token, first).required("dailyReview").isNull()).isTrue();
         mockMvc.perform(api.authGet(today, token)).andExpect(jsonPath("$.data.dailyReview").doesNotExist())
                 .andExpect(jsonPath("$.data.todayXp").value(35));
         mockMvc.perform(api.authGet(PATH, token)).andExpect(jsonPath("$.data.completedLessons").value(4));
@@ -424,8 +426,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         JsonNode earned = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(first.getXpReward())).andReturn());
         try (var ignored = hideLearnUnits(first.getUnit()::equals)) {
-            JsonNode replay = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
-                    .andExpect(status().isOk()).andReturn());
+            JsonNode replay = api.okData(api.jsonPost(url, token, submitted).param("operationId", key));
             assertThat(replay).isEqualTo(earned);
             mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", UUID.randomUUID().toString()))
                     .andExpect(status().isNotFound());
@@ -451,8 +452,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         String key = UUID.randomUUID().toString();
         JsonNode earned = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.cleared").value(1)).andReturn());
-        JsonNode replay = api.data(mockMvc.perform(api.jsonPost(url, token, submitted).param("operationId", key))
-                .andExpect(status().isOk()).andReturn());
+        JsonNode replay = api.okData(api.jsonPost(url, token, submitted).param("operationId", key));
         assertThat(replay).isEqualTo(earned);
     }
 
@@ -881,10 +881,8 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
     }
 
     private JsonNode complete(String token, LearnLesson lesson) throws Exception {
-        return api.data(mockMvc.perform(api.jsonPost(LESSONS + lesson.getId() + "/complete",
-                        token, Map.of("answers", rightAnswers(lesson))))
-                .andExpect(status().isOk())
-                .andReturn());
+        return api.okData(api.jsonPost(LESSONS + lesson.getId() + "/complete",
+                token, Map.of("answers", rightAnswers(lesson))));
     }
 
     /** Every question of the lesson skipped, as the player sends a "Skip" (an entry without an answer). */

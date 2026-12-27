@@ -1,7 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { computed, ref } from 'vue'
 
+import { setAccessToken } from '@/api/http'
 import { stubSpeech } from '@/test/fakeSpeech'
 import { deferred } from '@/test/helpers'
 
@@ -79,6 +80,23 @@ describe('SayStep (say a phrase from the lesson)', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="mic-ask"]').exists()).toBe(false)
     expect(recorder.current!.start).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['checking', 'confirming'])('drops the previous login’s microphone request while %s', async (phase) => {
+    const permission = deferred<PermissionState>()
+    setPermission(permission.promise)
+    const wrapper = mountStep()
+    await wrapper.get('[data-testid="say-record"]').trigger('click')
+    if (phase === 'confirming') {
+      permission.resolve('prompt')
+      await flushPromises()
+    }
+    onTestFinished(() => setAccessToken(null))
+    setAccessToken('another-account')
+    if (phase === 'checking') permission.resolve('granted')
+    else await wrapper.get('[data-testid="mic-allow"]').trigger('click')
+    await flushPromises()
+    expect(recorder.current!.start).not.toHaveBeenCalled()
   })
 
   it('does not ask again when the browser already allowed the microphone', async () => {

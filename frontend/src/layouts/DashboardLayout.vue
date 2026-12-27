@@ -2,7 +2,8 @@
   <a v-if="!route.meta.focus" href="#main-content" class="skip-to-main">{{ t('chrome.skipToMain') }}</a>
   <!-- Focus mode: a learning task fills the screen; the page draws its own top bar. -->
   <main v-if="route.meta.focus" id="main-content" class="focus-main" tabindex="-1">
-    <RouterView :key="route.path" />
+    <!-- Players reset when their record changes. Correcting the URL alone must keep the current answer. -->
+    <RouterView />
   </main>
   <div v-else class="dashboard-shell">
     <DashboardSidebar v-if="!navigationOpen" class="sidebar-docked" v-bind="sidebarProps" />
@@ -66,10 +67,10 @@ onBeforeUnmount(
 // The sidebar's rank, XP and streak change after lessons, practice and reviews, and this layout stays mounted across
 // pages, so a signed-in learner's reward summary is read on opening and again after each navigation and each progress
 // report (the watcher below).
-const { data: rewardSummary, reload: reloadRewardSummary } = useResource(xpApi.rewards, false)
+const rewards = useResource(xpApi.rewards, false)
 const needsDay = () =>
   role.value === 'STUDENT' && auth.isAuthenticated && (!route.meta.focus || route.name === 'student-setup')
-usePlatformDay(rewardSummary, needsDay)
+usePlatformDay(rewards, needsDay)
 useDashboardResume(() => auth.isAuthenticated && !route.meta.focus)
 // Sidebar badges (Revision items, open AI reports and support requests) follow the same rhythm.
 const navCountsResource = useResource(shellApi.navCounts, false)
@@ -90,7 +91,7 @@ const { data: healthCheck, reload: reloadHealth } = useResource(
   false,
 )
 const sidebarProps = computed(() => ({
-  rewardSummary: rewardSummary.value,
+  rewardSummary: rewards.data.value,
   navCounts: navCountsResource.data.value,
   health: healthCheck.value?.health,
 }))
@@ -98,7 +99,7 @@ const sidebarProps = computed(() => ({
 watch(
   [() => route.path, progressVersion],
   () => {
-    if (needsDay()) void reloadRewardSummary()
+    if (needsDay()) void rewards.reload()
     if (route.meta.focus || !auth.isAuthenticated) return
     void navCountsResource.reload()
     // The feed already includes the account-wide unread count when it opens.

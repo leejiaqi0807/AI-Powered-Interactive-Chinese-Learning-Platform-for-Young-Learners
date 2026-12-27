@@ -1,5 +1,5 @@
 import type { ContentStatus } from '@/types/api'
-import type { Difficulty, LevelCheckLevel, LevelCheckSkill } from '@/types/learn'
+import type { Difficulty, LevelCheckLevel, LevelCheckSkill, PracticeType } from '@/types/learn'
 
 /** Full message keys (of the `adminLearning` bundle) for the Learn module's admin labels. */
 
@@ -34,3 +34,13 @@ export const STATUS_KEYS: Readonly<Record<ContentStatus, string>> = {
   DRAFT: 'adminLearning.draft',
   ARCHIVED: 'adminLearning.archived',
 }
+
+/** The editor and preview name the same items. Tracing has one field for the whole word. */
+export const PRACTICE_ITEM_KEYS = {
+  FLASHCARDS: { label: 'adminLearning.itemsCards', add: 'adminLearning.addCard' },
+  LISTENING: { label: 'adminLearning.itemsQuestions', add: 'adminLearning.addQuestion' },
+  TRACING: { label: 'adminLearning.strokes', add: null },
+  DRAG_DROP: { label: 'adminLearning.itemsSentences', add: 'adminLearning.addSentence' },
+  MATCHING: { label: 'adminLearning.itemsPairs', add: 'adminLearning.addPair' },
+  TYPING: { label: 'adminLearning.itemsWords', add: 'adminLearning.addWord' },
+} as const satisfies Record<PracticeType, { label: string; add: string | null }>

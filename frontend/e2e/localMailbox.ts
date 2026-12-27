@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 
-import { E2E_FRONTEND_PORT, E2E_SMTP_PORT } from './accounts'
+import { E2E_FRONTEND_URL, E2E_SMTP_PORT } from './accounts'
 import { expect, requireFixture } from './support'
 
 // A receiving mailbox for the application's SimpleMailMessage transport. No forwarding or disk storage.
@@ -61,10 +61,15 @@ export async function nextMail(to: string) {
   return requireFixture(mail, 'local email').body
 }
 
-export async function nextLink(to: string, path: string) {
-  const body = await nextMail(to)
-  const prefix = 'http://127.0.0.1:' + E2E_FRONTEND_PORT + '/' + path + '?'
-  const link = body.split(/\s+/).find((word) => word.startsWith(prefix))
-  if (!link) throw new Error('Missing local ' + path + ' link')
-  return link
+type AccountPath = 'confirm-email' | 'reset-password'
+
+export function localLink(body: string, path: AccountPath | 'help') {
+  const prefix = E2E_FRONTEND_URL + '/' + path + '?'
+  const links = body.split(/\s+/).filter((word) => word.startsWith(prefix))
+  if (links.length !== 1) throw new Error('Expected one local ' + path + ' link')
+  return links[0]!
+}
+
+export async function nextLink(to: string, path: AccountPath) {
+  return localLink(await nextMail(to), path)
 }

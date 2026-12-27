@@ -596,6 +596,53 @@ describe('AdminAiReportsPage', () => {
     expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved.')
   })
 
+  it.each(['external change', 'manual retry'])(
+    'refreshes a linked receipt moved off the page after a failed queue read (%s)',
+    async (trigger) => {
+      const saved = { ...RESOLVED_REPORT, id: OPEN_REPORT.id }
+      api.reviewReport.mockResolvedValue(saved)
+      const wrapper = await mountPage('/admin/ai?report=7')
+      api.reports.mockRejectedValueOnce(new Error('offline'))
+      await resolveWith(wrapper, saved.reviewerNote!)
+      expect(wrapper.text()).toContain(OPEN_REPORT.studentEmail)
+
+      api.reports.mockResolvedValue(pageOf([{ ...BENS_REPORT, studentEmail: 'ben@example.com' }], 0, 11))
+      api.report.mockResolvedValue(ANONYMISED_REPORT)
+      if (trigger === 'manual retry') await wrapper.get('.data-notice button').trigger('click')
+      else receiveDataChange('progress:removed')
+      await flushPromises()
+      expect(api.report).toHaveBeenCalledExactlyOnceWith(OPEN_REPORT.id)
+      expect(wrapper.text()).not.toContain(OPEN_REPORT.studentEmail)
+      expect(wrapper.text()).not.toContain(OPEN_REPORT.studentName)
+      expect(wrapper.get('[data-testid="admin-ai-report-detail"]').text()).toContain(saved.reviewerNote)
+    },
+  )
+
+  it('removes the learner’s name from a background decision notice when the queue is anonymised', async () => {
+    const { wrapper, decision } = await switchWhileResolvingReport()
+    api.reports.mockResolvedValue(pageOf([BENS_REPORT, ANONYMISED_REPORT]))
+    decision.resolve({ ...OPEN_REPORT, status: 'RESOLVED', reviewerNote: 'Checked.' })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="admin-ai-report-8"]').attributes('aria-current')).toBe('true')
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved.')
+    expect(wrapper.text()).not.toContain(OPEN_REPORT.studentName)
+  })
+
+  it('removes the learner’s name when a closed report is updated again after the first readback', async () => {
+    const saved = { ...OPEN_REPORT, status: 'RESOLVED' as const, reviewerNote: 'Corrected.' }
+    api.reviewReport.mockResolvedValue(saved)
+    const wrapper = await mountPage()
+    api.reports.mockResolvedValue(pageOf([{ ...saved }]))
+    await resolveWith(wrapper, saved.reviewerNote)
+    expect(wrapper.get('[data-testid="toast"]').text()).toContain(OPEN_REPORT.studentName)
+
+    api.reports.mockResolvedValue(pageOf([ANONYMISED_REPORT]))
+    receiveDataChange('progress:removed')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="toast"]').text()).toBe('Report resolved.')
+  })
+
   it.each(['tab refresh', 'page link'])('forgets a superseded receipt when following a %s', async (next) => {
     const saved = { ...RESOLVED_REPORT, id: OPEN_REPORT.id }
     api.reviewReport.mockResolvedValue(saved)

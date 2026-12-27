@@ -237,8 +237,8 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         String path = USERS + "/" + user(email).getId();
         String admin = api.adminToken();
         String original = api.read(path, admin).required("updatedAt").asText();
-        String disabled = api.data(mockMvc.perform(api.jsonPost(path + "/deactivate", admin, REASON)
-                .param("expectedUpdatedAt", original)).andExpect(status().isOk()).andReturn())
+        String disabled = api.okData(api.jsonPost(path + "/deactivate", admin, REASON)
+                .param("expectedUpdatedAt", original))
                 .required("updatedAt").asText();
         mockMvc.perform(api.authPost(path + "/reactivate", admin).param("expectedUpdatedAt", disabled))
                 .andExpect(status().isOk());
@@ -500,8 +500,8 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         backdateInvite(email, 1);
         String oldTime = pendingInvite(admin, email).required("sentAt").asText();
         String resend = INVITES + "?operationId=" + UUID.randomUUID();
-        JsonNode updated = api.data(mockMvc.perform(api.jsonPost(resend, admin, Map.of("email", email))
-                .param("expectedSentAt", oldTime)).andExpect(status().isOk()).andReturn());
+        JsonNode updated = api.okData(api.jsonPost(resend, admin, Map.of("email", email))
+                .param("expectedSentAt", oldTime));
         String currentTime = updated.required("sentAt").asText();
         assertThat(currentTime).isNotEqualTo(oldTime);
         // A retry after losing the response can recover the replacement with the original precondition.
@@ -535,8 +535,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         String key = UUID.randomUUID().toString();
         String path = INVITES + "?operationId=" + key;
         var body = Map.of("email", email);
-        long id = api.data(mockMvc.perform(api.jsonPost(path, admin, body))
-                .andExpect(status().isOk()).andReturn()).required("id").asLong();
+        long id = api.okData(api.jsonPost(path, admin, body)).required("id").asLong();
         switch (change) {
             case "cancel" -> mockMvc.perform(api.authDelete(INVITES + "/" + id, admin)).andExpect(status().isOk());
             case "replace" -> sendInvite(admin, email);

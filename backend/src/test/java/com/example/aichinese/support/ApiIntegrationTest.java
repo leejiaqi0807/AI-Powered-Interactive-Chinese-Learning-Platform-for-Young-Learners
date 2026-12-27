@@ -153,6 +153,11 @@ public abstract class ApiIntegrationTest {
                 user(email).getId(), null, Pageable.unpaged(PaginationUtils.NEWEST_FIRST));
     }
 
+    protected void markOnlyNotificationRead(String email) {
+        assertThat(jdbc.update("update notifications set notification_status = 'READ', read_at = now(6) where user_id = ?",
+                user(email).getId())).isOne();
+    }
+
     protected List<AuditLog> auditEntriesAbout(String targetType, long targetId) {
         AuditLog probe = new AuditLog();
         probe.setTargetType(targetType);

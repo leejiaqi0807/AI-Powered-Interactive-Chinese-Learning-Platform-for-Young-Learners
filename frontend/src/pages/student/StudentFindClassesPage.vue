@@ -1,7 +1,7 @@
 <template>
   <div class="page-stack">
     <h1 class="sr-only">{{ t('classCatalogue.tabs.find') }}</h1>
-    <ClassCatalogueList :load="studentClassesApi.catalogue" :count-all="false">
+    <ClassCatalogueList audience="student">
       <template #header="{ catalogueCount }">
         <StudentClassesTabs :joined-count="joinedCount" :catalogue-count="catalogueCount" />
         <DataNotice v-if="catalogueCount" :error="membershipError" @retry="reloadMembership" />

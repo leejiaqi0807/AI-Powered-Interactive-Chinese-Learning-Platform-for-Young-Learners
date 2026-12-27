@@ -19,6 +19,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.AiProperties;
@@ -34,7 +35,9 @@ import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.DatabaseHealthProbe;
+import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.account.CurrentAccount;
+import com.example.aichinese.support.TestTransactions;
 
 /**
  * The production rules of the admin AI providers page without a database: a saved base URL must be HTTPS to a host
@@ -59,6 +62,23 @@ class AiProviderSettingsServiceTests {
     private final AuditLogService auditLogService = mock(AuditLogService.class);
     private final PublicAuthRequestLimiter limiter = mock(PublicAuthRequestLimiter.class);
     private final SecurityUserDetails admin = new SecurityUserDetails(userWithRoles(1L, RoleName.ADMIN), true, "session-1");
+
+    @Test
+    void savingSnapshotsTheSettingsUnderLockAndResolvesHostsOutsideTheTransaction() {
+        var row = customRow("https://api.example.test/v1");
+        var service = service(List.of(row), true);
+        when(configs.findLocked(AiFeature.CHAT_TUTOR)).thenReturn(Optional.empty());
+        when(configs.findAllWithEditor()).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
+            return List.of(row);
+        });
+
+        var response = service.update(admin, AiFeature.CHAT_TUTOR, customOpenAi(row.getApiBaseUrl()), 0L);
+
+        assertThat(response.features().getFirst().status().available()).isTrue();
+        verify(configs).saveAndFlush(any());
+        verify(currentAccount).lock(admin);
+    }
 
     @Test
     void endedSessionsCannotSaveOrCopySettings() {
@@ -145,9 +165,13 @@ class AiProviderSettingsServiceTests {
     private AiProviderSettingsService service(List<AiFeatureConfig> rows, boolean production) {
         AiProperties properties = new AiProperties();
         properties.setEnableRealProvider(true);
-        return new AiProviderSettingsService(configs, AiTestSupport.availability(properties, rows, production, DNS),
-                AiTestSupport.cipher(), providerClient, auditLogService, currentAccount,
-                mock(SystemSettingRepository.class), limiter, mock(DatabaseHealthProbe.class));
+        var availability = AiTestSupport.availability(properties, rows, production, host -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return DNS.resolve(host);
+        });
+        return new AiProviderSettingsService(configs, availability, AiTestSupport.cipher(), providerClient,
+                auditLogService, currentAccount, mock(SystemSettingRepository.class), limiter,
+                mock(DatabaseHealthProbe.class), new TransactionRunner(TestTransactions.manager()));
     }
 
     private static AdminAiProvidersDto.UpdateRequest customOpenAi(String url) {

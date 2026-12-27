@@ -84,15 +84,18 @@ class LessonEditorServiceTests {
             safety);
     private final LessonQuizEditor quizEditor = new LessonQuizEditor(content, revisionDiff, quizRepository,
             quizQuestionRepository, quizOptionRepository, safety);
-    private final LessonEditorService editor = new LessonEditorService(access, content, revisions, revisionDiff,
-            mock(LessonEditorAssembler.class), activityEditor, quizEditor,
-            mock(LessonKeyPhraseRepository.class), mock(RecordedLessonVideoRepository.class), fileStorage, safety,
-            mock(LearnerNotifications.class), new TransactionRunner(mock(PlatformTransactionManager.class)),
-            new OperationReceipts(mock(OperationReceiptRepository.class), new ObjectMapper()));
+    private final LessonEditorService editor = editorWith(mock(LessonEditorAssembler.class));
     private final LessonEditorAssembler realAssembler = new LessonEditorAssembler(
             content, revisionDiff, quizOptionRepository, new UploadProperties());
     private final User adminUser = userWithRoles(9L, RoleName.ADMIN);
     private final SecurityUserDetails admin = new SecurityUserDetails(adminUser, true, "session-1");
+
+    private LessonEditorService editorWith(LessonEditorAssembler assembler) {
+        return new LessonEditorService(access, content, revisions, revisionDiff, assembler, activityEditor, quizEditor,
+                mock(LessonKeyPhraseRepository.class), mock(RecordedLessonVideoRepository.class), fileStorage, safety,
+                mock(LearnerNotifications.class), new TransactionRunner(mock(PlatformTransactionManager.class)),
+                new OperationReceipts(mock(OperationReceiptRepository.class), new ObjectMapper()));
+    }
 
     /** Checks that an invalid title is rejected before locking or touching storage. */
     @Test
@@ -411,7 +414,27 @@ class LessonEditorServiceTests {
     void assemblerAllowsPublishingACompleteLesson() {
         Lesson draft = stubCompleteDraftLesson().draft();
 
-        assertThat(realAssembler.requireComplete(draft).checklist().missing()).isEmpty();
+        assertThat(realAssembler.requireComplete(content.steps(draft)).checklist().missing()).isEmpty();
+    }
+
+    @Test
+    void firstPublicationUsesTheStepsCheckedUnderTheClassLock() {
+        CompleteLesson complete = stubCompleteDraftLesson();
+        Lesson draft = complete.draft();
+        draft.setModule(new LearningModule());
+        when(access.lockLesson(LESSON_ID)).thenReturn(new ClassAuthoringAccess.LockedLesson(
+                classWith(ContentStatus.DRAFT), draft));
+
+        var published = editorWith(realAssembler).publish(admin, LESSON_ID, null);
+
+        assertThat(published.status()).isEqualTo(ContentStatus.PUBLISHED);
+        assertThat(published.checklist().missing()).isEmpty();
+        assertThat(complete.flashcard().getContentStatus()).isEqualTo(ContentStatus.PUBLISHED);
+        assertThat(complete.tracing().getContentStatus()).isEqualTo(ContentStatus.PUBLISHED);
+        assertThat(complete.matching().getContentStatus()).isEqualTo(ContentStatus.PUBLISHED);
+        assertThat(complete.quiz().getContentStatus()).isEqualTo(ContentStatus.PUBLISHED);
+        verify(content).activities(LESSON_ID);
+        verify(content).quiz(LESSON_ID);
     }
 
     /** Publishing is blocked when any key phrase or activity word is missing pinyin. */
@@ -475,7 +498,7 @@ class LessonEditorServiceTests {
                 new LessonResponses.KeyPhrase("您好", "nín hǎo", "Hello"));
         when(content.matchPairs(complete.matching().getId())).thenReturn(pairs.subList(0, count));
 
-        assertHttpError(() -> realAssembler.requireComplete(complete.draft()), 400,
+        assertHttpError(() -> realAssembler.requireComplete(content.steps(complete.draft())), 400,
                 "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
     }
 
@@ -486,15 +509,16 @@ class LessonEditorServiceTests {
         complete.tracing().setPinyin("");
         complete.tracing().setMeaning("");
 
-        assertHttpError(() -> realAssembler.requireComplete(complete.draft()), 400,
+        assertHttpError(() -> realAssembler.requireComplete(content.steps(complete.draft())), 400,
                 "To publish, add a video, key phrases, all 3 activities and a 5-question quiz.");
     }
 
-    private record CompleteLesson(Lesson draft, Flashcard flashcard, TracingExercise tracing, MatchingGame matching) {
+    private record CompleteLesson(Lesson draft, Flashcard flashcard, TracingExercise tracing, MatchingGame matching, Quiz quiz) {
     }
 
     private CompleteLesson stubCompleteDraftLesson() {
         Lesson draft = lesson(ContentStatus.DRAFT);
+        when(content.steps(draft)).thenCallRealMethod();
         when(content.video(LESSON_ID)).thenReturn(Optional.of(new RecordedLessonVideo()));
 
         Flashcard flashcard = new Flashcard();
@@ -516,7 +540,7 @@ class LessonEditorServiceTests {
         when(content.cardViews(flashcard.getId())).thenReturn(List.of(validPhrase));
         when(content.matchPairs(matching.getId())).thenReturn(List.of(validPhrase,
                 new LessonResponses.KeyPhrase("再见", "zàijiàn", "goodbye")));
-        return new CompleteLesson(draft, flashcard, tracing, matching);
+        return new CompleteLesson(draft, flashcard, tracing, matching, quiz);
     }
 
     private Lesson stubPublishedLesson() {
@@ -535,7 +559,8 @@ class LessonEditorServiceTests {
     }
 
     private void assertMissingPinyinRejected(Lesson draft) {
-        assertHttpError(() -> realAssembler.requireComplete(draft), 400, "Add pinyin to every new word before you publish.");
+        assertHttpError(() -> realAssembler.requireComplete(content.steps(draft)), 400,
+                "Add pinyin to every new word before you publish.");
     }
 
     private static Lesson lesson(ContentStatus status) {

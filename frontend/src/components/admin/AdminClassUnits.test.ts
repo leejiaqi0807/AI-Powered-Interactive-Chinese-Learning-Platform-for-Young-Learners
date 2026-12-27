@@ -201,6 +201,10 @@ describe('AdminClassUnits', () => {
     expect(wrapper.get('[data-testid="unit-dialog"] [role="alert"]').text()).toBe('Add a unit title.')
     expect(wrapper.get<HTMLButtonElement>('[data-testid="unit-dialog-confirm"]').element.disabled).toBe(true)
 
+    await field.setValue('\u200b\u2060')
+    await wrapper.get('[data-testid="unit-dialog"] form').trigger('submit')
+    expect(api.addUnit).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="unit-dialog"] [role="alert"]').text()).toBe('Add a unit title.')
     await field.setValue('Campus Life')
     expect(wrapper.find('[data-testid="unit-dialog"] [role="alert"]').exists()).toBe(false)
     expect(wrapper.get<HTMLButtonElement>('[data-testid="unit-dialog-confirm"]').element.disabled).toBe(false)

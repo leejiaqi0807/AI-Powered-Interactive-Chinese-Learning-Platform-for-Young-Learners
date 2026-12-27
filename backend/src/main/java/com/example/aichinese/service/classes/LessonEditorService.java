@@ -458,9 +458,12 @@ public class LessonEditorService {
         Lesson lesson = locked.lesson();
         return switch (lesson.getContentStatus()) {
             case DRAFT -> {
-                var parts = assembler.requireComplete(lesson);
+                var steps = content.steps(lesson);
+                var parts = assembler.requireComplete(steps);
                 requirePublishedCapacity(locked.coursePackage());
-                revisions.publishNewLesson(lesson);
+                lesson.setContentStatus(ContentStatus.PUBLISHED);
+                steps.activities().forEach(activity -> activity.setContentStatus(ContentStatus.PUBLISHED));
+                steps.quiz().orElseThrow().setContentStatus(ContentStatus.PUBLISHED);
                 access.audit(admin, "ADMIN_LESSON_PUBLISH", lesson, "Admin published a lesson.");
                 access.recordLessonChange(locked.coursePackage(), lesson);
                 // Whoever joined the class before has one more lesson to finish, even after completing the others.
@@ -472,8 +475,9 @@ public class LessonEditorService {
             case PUBLISHED -> {
                 Lesson revision = content.revisionOf(lesson)
                         .orElseThrow(() -> new ResponseStatusException(BAD_REQUEST, "There are no unpublished changes to publish."));
-                assembler.requireComplete(revision);
-                LessonRevisionService.Applied applied = revisions.applyRevision(revision);
+                var steps = content.steps(revision);
+                assembler.requireComplete(steps);
+                LessonRevisionService.Applied applied = revisions.applyRevision(steps);
                 if (applied.content() || applied.setting()) {
                     access.audit(admin, "ADMIN_LESSON_EDIT", lesson, "Admin published changes to a lesson.");
                 }

@@ -109,9 +109,7 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data").isEmpty());
         api.startTravelPlan(token);
 
-        JsonNode summary = api.data(mockMvc.perform(api.jsonPost("/api/v1/ai/conversation/summary", token, conversation()))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode summary = api.okData(api.jsonPost("/api/v1/ai/conversation/summary", token, conversation()));
         assertThat(summary.path("status").asText()).isEqualTo("UNAVAILABLE");
         // A plan built from rules has no goal title: the page names its reason, as the plan pages do.
         assertThat(summary.path("memory")).singleElement().satisfies(note -> {

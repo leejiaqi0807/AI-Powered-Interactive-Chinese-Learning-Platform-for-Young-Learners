@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, readonly, ref, watch } from 'vue'
 
 import { publicApi } from '@/api/services'
+import { onDataChange } from '@/composables/dataChanges'
 import { useResource } from '@/composables/useResource'
 
 /**
@@ -37,6 +38,8 @@ export function usePublicPlatformSettings() {
       return publicApi.platformSettings()
     }
   })
+  // A long dashboard absence may outlast an active video deployment or a mail outage.
+  onDataChange(['resume'], reload)
   watch(
     pending,
     () => {

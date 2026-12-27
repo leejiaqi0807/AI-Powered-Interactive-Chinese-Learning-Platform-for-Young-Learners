@@ -1,5 +1,6 @@
 package com.example.aichinese.support;
 
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
@@ -12,7 +13,11 @@ public final class TestTransactions {
     }
 
     public static TransactionTemplate synchronizingTemplate() {
-        return new TransactionTemplate(new AbstractPlatformTransactionManager() {
+        return new TransactionTemplate(manager());
+    }
+
+    public static PlatformTransactionManager manager() {
+        return new AbstractPlatformTransactionManager() {
             @Override
             protected Object doGetTransaction() {
                 return new Object();
@@ -29,6 +34,6 @@ public final class TestTransactions {
             @Override
             protected void doRollback(DefaultTransactionStatus status) {
             }
-        });
+        };
     }
 }

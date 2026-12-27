@@ -285,10 +285,12 @@ test.describe('Classes', () => {
     const choices = page.getByRole('radio')
     // A chosen option is displayed before its save returns. Navigation must wait for that acknowledgement.
     const release = Promise.withResolvers<void>()
+    let holdingReceipt = false
     await page.route(
-      /\/quiz-attempts\/\d+\/answers$/,
+      (url) => /\/quiz-attempts\/\d+\/answers$/.test(url.pathname) && url.searchParams.has('expectedUpdatedAt'),
       async (route) => {
         const response = await route.fetch()
+        holdingReceipt = response.ok()
         await release.promise
         await route.fulfill({ response })
       },
@@ -296,6 +298,7 @@ test.describe('Classes', () => {
     )
     try {
       await choices.first().press('ArrowUp')
+      await expect.poll(() => holdingReceipt).toBe(true)
       await expect(choices.last()).toBeFocused()
       await expect(choices.last()).toBeChecked()
       await expect(choices.last()).toBeDisabled()

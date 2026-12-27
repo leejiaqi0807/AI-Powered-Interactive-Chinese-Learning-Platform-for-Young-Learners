@@ -5,6 +5,8 @@ import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.fromRemoteAddress;
 import static com.example.aichinese.support.LearningApiTestClient.nextClientIp;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static com.example.aichinese.support.MailAssertions.linkIn;
+import static com.example.aichinese.support.MailAssertions.linkToken;
 import static com.example.aichinese.support.MailAssertions.supportReplies;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,8 +16,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +40,6 @@ import com.example.aichinese.support.WithEmailDelivery;
 class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
 
     private static final String PROFILE = "/api/v1/users/me/profile";
-    private static final Pattern INVITE_TOKEN = Pattern.compile("[?&]invite=([A-Za-z0-9]+)");
 
     @Autowired
     private ApplicationEvents events;
@@ -82,12 +81,10 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         assertThat(sentTo(email)).extracting(EmailDeliveryRequested::subject).containsExactly("Confirm your email address");
 
         String forgotIp = nextClientIp();
-        mockMvc.perform(api.jsonPost("/api/v1/auth/forgot-password", null, Map.of("email", email))
-                        .with(fromRemoteAddress(forgotIp)))
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromRemoteAddress(forgotIp)))
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPut(PROFILE, token, Map.of("preferredLanguage", "zh-CN"))).andExpect(status().isOk());
-        mockMvc.perform(api.jsonPost("/api/v1/auth/forgot-password", null, Map.of("email", email))
-                        .with(fromRemoteAddress(forgotIp)))
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromRemoteAddress(forgotIp)))
                 .andExpect(status().isOk());
 
         assertThat(sentTo(email)).extracting(EmailDeliveryRequested::subject).containsExactly(
@@ -194,10 +191,8 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         String path = "/api/v1/admin/admin-invites";
         String key = UUID.randomUUID().toString();
         Map<String, String> body = Map.of("email", email);
-        var first = api.data(mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key))
-                .andExpect(status().isOk()).andReturn());
-        var repeated = api.data(mockMvc.perform(api.jsonPost(path, admin, body).param("operationId", key))
-                .andExpect(status().isOk()).andReturn());
+        var first = api.okData(api.jsonPost(path, admin, body).param("operationId", key));
+        var repeated = api.okData(api.jsonPost(path, admin, body).param("operationId", key));
         assertThat(repeated).isEqualTo(first);
         single(sentTo(email));
         String item = path + "/" + first.required("id").asLong();
@@ -220,9 +215,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
     private String invite(String adminToken, String email) throws Exception {
         mockMvc.perform(api.jsonPost("/api/v1/admin/admin-invites", adminToken, Map.of("email", email)))
                 .andExpect(status().isOk());
-        Matcher link = INVITE_TOKEN.matcher(single(sentTo(email)).body());
-        assertThat(link.find()).as("the invite e-mail holds its link").isTrue();
-        return link.group(1);
+        return linkToken(linkIn(single(sentTo(email))), "invite");
     }
 
     private void accept(String inviteToken, String fullName, String language) throws Exception {

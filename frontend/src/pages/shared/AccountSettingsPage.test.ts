@@ -235,6 +235,19 @@ describe('AccountSettingsPage', () => {
     expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeUndefined()
   })
 
+  it('ignores formatting-only edits and preserves the glyph variant in a new name', async () => {
+    const wrapper = await mountPage()
+    const field = wrapper.get('#account-name')
+    await field.setValue('\u200BAmira\tHassan\u202C')
+    expect(wrapper.get('[data-testid="account-save"]').attributes('disabled')).toBeDefined()
+    await field.setValue('\u3164\u034F\uFE0F')
+    await field.trigger('blur')
+    expect(wrapper.get('#account-name-error').text()).toBe('Enter your name.')
+    await field.setValue(' 葛\u{E0100}\u200B ')
+    await wrapper.get('#account-profile-form').trigger('submit')
+    expect(accountOpsApi.updateProfile).toHaveBeenCalledWith({ displayName: '葛\u{E0100}' })
+  })
+
   it('keeps Save off for a blank name even with a changed goal before blur', async () => {
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="account-goal-30"]').trigger('click')
@@ -896,6 +909,38 @@ describe('AccountSettingsPage', () => {
     expect(auth.applySavedName).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="toast"]').exists()).toBe(false)
   })
+
+  it.each(['saved', 'refused'])(
+    'settles a password change before opening the next private page (%s)',
+    async (result) => {
+      const guarded = await testRouter('/student/account')
+      currentRoute.value = { name: 'student-account', meta: {} }
+      const response = deferred<{ token: string }>()
+      accountOpsApi.changePassword.mockReturnValueOnce(response.promise)
+      auth.replaceAccessToken.mockImplementationOnce((token: string) => {
+        setAccessToken(token)
+        return true
+      })
+      const wrapper = await mountPage(undefined, { [routerKey]: guarded })
+      await submitPasswordChange(wrapper)
+      const version = getAuthSessionVersion()
+      const leaving = guarded.push('/student/home')
+      await flushPromises()
+      expect(guarded.currentRoute.value.name).toBe('student-account')
+
+      if (result === 'saved') {
+        response.resolve({ token: 'password-token' })
+        expect(await leaving).toBeUndefined()
+        expect(getAuthSessionVersion()).toBeGreaterThan(version)
+        expect(guarded.currentRoute.value.name).toBe('student-home')
+      } else {
+        response.reject(apiStatusError(400, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD))
+        expect(await leaving).toMatchObject({ type: NavigationFailureType.aborted })
+        expect(guarded.currentRoute.value.name).toBe('student-account')
+        expect(wrapper.get('#account-currentPassword-error').isVisible()).toBe(true)
+      }
+    },
+  )
 
   it('rotates the access token when a password change finishes after leaving the page', async () => {
     const response = deferred<{ token: string }>()

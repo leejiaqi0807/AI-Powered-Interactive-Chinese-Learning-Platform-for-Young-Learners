@@ -1,7 +1,10 @@
 package com.example.aichinese;
 
+import static com.example.aichinese.support.LearningApiTestClient.NEW_PASSWORD;
 import static com.example.aichinese.support.LearningApiTestClient.fromNewClient;
 import static com.example.aichinese.support.LearningApiTestClient.uniqueEmail;
+import static com.example.aichinese.support.MailAssertions.linkIn;
+import static com.example.aichinese.support.MailAssertions.linkToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -16,7 +19,6 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.web.util.UriComponents;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import com.example.aichinese.entity.AuditLog;
 import com.example.aichinese.entity.User;
@@ -31,7 +33,6 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
 
     private static final String CONFIRM = "/api/v1/auth/confirm-signup-email";
     private static final String RESEND = "/api/v1/users/me/email-confirmation";
-    private static final String NEW_PASSWORD = "NewPassword456!";
 
     @Autowired
     private ApplicationEvents events;
@@ -70,9 +71,9 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
         String email = uniqueEmail("confirm-reset");
         api.registerStudentAccount(email);
         String confirmation = latestConfirmationToken(email);
-        mockMvc.perform(api.jsonPost("/api/v1/auth/forgot-password", null, Map.of("email", email)).with(fromNewClient()))
+        mockMvc.perform(api.forgotPasswordRequest(email).with(fromNewClient()))
                 .andExpect(status().isOk());
-        String reset = tokenOf(latestLink(email));
+        String reset = linkToken(latestLink(email), "token");
         mockMvc.perform(resetPassword(reset, "AnotherPassword123!"))
                 .andExpect(status().isBadRequest());
         assertThat(user(email).getEmailVerifiedAt()).isNull();
@@ -163,23 +164,14 @@ class EmailConfirmationIntegrationTests extends ApiIntegrationTest {
         UriComponents url = latestLink(email);
         assertThat(url.getPath()).endsWith("/confirm-email");
         assertThat(url.getQueryParams().getFirst("kind")).isEqualTo("signup");
-        return tokenOf(url);
+        return linkToken(url, "token");
     }
 
     /** The link of the last e-mail sent to {@code email}. */
     private UriComponents latestLink(String email) {
-        String body = events.stream(EmailDeliveryRequested.class)
+        return linkIn(events.stream(EmailDeliveryRequested.class)
                 .filter(message -> email.equals(message.email()))
-                .map(EmailDeliveryRequested::body)
-                .toList().getLast();
-        String link = body.lines().filter(line -> line.startsWith("http")).findFirst().orElseThrow();
-        return UriComponentsBuilder.fromUriString(link).build();
-    }
-
-    private static String tokenOf(UriComponents url) {
-        String token = url.getQueryParams().getFirst("token");
-        assertThat(token).isNotBlank();
-        return token;
+                .toList().getLast());
     }
 
     /** A new password typed twice; the second time always as {@link #NEW_PASSWORD}. */

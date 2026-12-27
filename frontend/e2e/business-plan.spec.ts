@@ -8,6 +8,7 @@ import {
   CONNECTION_RESET,
   expect,
   registerStudent,
+  resetNextRequest,
   requiredAttribute,
   signIn,
   signOut,
@@ -327,7 +328,7 @@ test('optional class choice survives an interrupted save, plan rebuild and a new
   await update.click()
   const pace = drawer.locator('[data-value="MINUTES_30_TO_60"]')
   await pace.click()
-  await page.route('**/students/plan/goal*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/students/plan/goal*')
   await rebuild.click()
   await expect(page.getByTestId('rebuild-error')).toBeFocused()
   await expect(pace).toHaveAttribute('aria-pressed', 'true')
@@ -427,14 +428,9 @@ test('failed automatic redirects reopen setup and the activated plan in fresh do
   expectedConsoleErrors.push(CONNECTION_RESET)
   async function interrupt(source: string, bundle: string, destination: string) {
     let blocked = 0
-    await page.route(
-      '**/assets/' + bundle + '-*.js',
-      async (route) => {
-        blocked++
-        await route.abort('connectionreset')
-      },
-      { times: 1 },
-    )
+    await resetNextRequest(page, '**/assets/' + bundle + '-*.js', () => {
+      blocked++
+    })
     await page.goto(source)
     const retry = page.getByRole('button', { name: 'Try again', exact: true })
     await expect(retry).toBeVisible()
@@ -527,5 +523,44 @@ test('reopening an expired draft and choosing the last permitted day respects th
   await page.goto('/student/progress/plan')
   await expect(page.getByTestId('plan-path')).toBeVisible()
   expect(latest(owner, 'deadline,active+0,confirmed+0')).toBe(limit + '\t1\t1')
+  expect(active(owner)).toBe(1)
+})
+
+test('two tabs keep different goal edits until the learner explicitly replaces the other goal', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  const learner = await registerStudent(page, 'Plan Editor', 'goal-conflict')
+  const owner = studentId(learner.email)
+  const next = await buildSetupDraft(page)
+  await next.click()
+  await expect(page).toHaveURL('/student/home')
+  await page.getByTestId('home-goal-action').click()
+  await page.getByTestId('update-goal').click()
+  const words = 'Visit family in Chengdu'
+  const otherWords = 'Buy a train ticket to Shanghai'
+  const goal = 'textarea[id$="-own-words"]'
+  await page.locator(goal).fill(words)
+
+  const other = await page.context().newPage()
+  await other.goto('/student/progress/plan')
+  await other.getByTestId('update-goal').click()
+  await other.locator(goal).fill(otherWords)
+  await other.getByTestId('rebuild').click()
+  await expect(other.getByTestId('update-goal-drawer')).toBeHidden()
+  expect(latest(owner, 'goal_text')).toBe(otherWords)
+
+  await page.bringToFront()
+  expectedConsoleErrors.push(CONFLICT)
+  const rebuild = page.getByTestId('rebuild')
+  await rebuild.click()
+  const notice = page.getByTestId('rebuild-error')
+  await expect(notice).toContainText('Your edits are still here')
+  await expect(notice).toBeFocused()
+  await expect(page.locator(goal)).toHaveValue(words)
+  expect(latest(owner, 'goal_text')).toBe(otherWords)
+  await rebuild.click()
+  await expect(page.getByTestId('update-goal-drawer')).toBeHidden()
+  expect(latest(owner, 'goal_text')).toBe(words)
   expect(active(owner)).toBe(1)
 })

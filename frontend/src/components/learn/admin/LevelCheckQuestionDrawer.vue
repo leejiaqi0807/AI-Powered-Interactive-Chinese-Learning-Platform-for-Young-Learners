@@ -251,8 +251,8 @@ import { holdsFields, versionedSave } from '@/utils/versionedSave'
  */
 const props = defineProps<{ questionId: number | null }>()
 const emit = defineEmits<{
-  /** `unconfirmed`: the answer to a save was lost, which may be stored all the same. */
-  close: [unconfirmed: boolean]
+  /** A conflict or lost receipt means the list may be out of date even after reopening the question. */
+  close: [refreshList: boolean]
   saved: [question: LevelCheckQuestionDetail, previousStatus: PublishStatus | null]
 }>()
 
@@ -265,7 +265,7 @@ const update = versionedSave<LevelCheckQuestionDetail, LevelCheckQuestionPayload
   () => adminLearningApi.question(props.questionId!),
   holdsFields,
 )
-let unconfirmed = false
+let refreshList = false
 
 interface FormOption {
   text: string
@@ -310,8 +310,8 @@ const { leaveDialog, askToLeave } = useEditorLeaveGuard((route) => route.name ==
 
 function requestClose(): void {
   if (saving.value) return
-  if (dirty.value) askToLeave(() => emit('close', unconfirmed))
-  else emit('close', unconfirmed)
+  if (dirty.value) askToLeave(() => emit('close', refreshList))
+  else emit('close', refreshList)
 }
 
 watch(existing.data, (question) => {
@@ -418,9 +418,9 @@ async function save(): Promise<void> {
     if (!isStale()) emit('saved', saved, original?.status ?? null)
   } catch (reason) {
     if (isStale()) return
-    if (isWriteOutcomeUnknown(reason)) unconfirmed = true
-    if (props.questionId !== null && apiErrorStatus(reason) === 409) conflict.value = true
-    else formError.value = { message: () => resolveApiError(reason, t('adminLearning.saveFailed')) }
+    conflict.value = props.questionId !== null && apiErrorStatus(reason) === 409
+    if (conflict.value || isWriteOutcomeUnknown(reason)) refreshList = true
+    if (!conflict.value) formError.value = { message: () => resolveApiError(reason, t('adminLearning.saveFailed')) }
   } finally {
     if (!isUnmounted()) saving.value = false
   }

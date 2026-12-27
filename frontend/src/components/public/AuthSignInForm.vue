@@ -128,7 +128,7 @@ import { focusStayedOrDropped } from '@/utils/focus'
 import { isBlankPassword, passwordEncodingIssue } from '@/utils/password'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
 
-import { setRecoveryEmail, takeRecoveryEmail } from './recoveryEmail'
+import { setRecoveryEmail } from './recoveryEmail'
 import { useAuthForm } from './useAuthForm'
 
 /** The sign-in lockout lasts 15 minutes; the server's Retry-After header says how much of it is left. */
@@ -143,6 +143,7 @@ const NOTICES = {
 } as const
 
 const props = defineProps<{
+  initialEmail: string
   registration: { email: string; created: boolean } | null
 }>()
 
@@ -150,7 +151,7 @@ const auth = useAuthStore()
 const route = useRoute()
 const { t } = useLocalMessages({ auth: authMessages })
 
-const form = reactive({ email: takeRecoveryEmail(), password: '', keepSignedIn: false })
+const form = reactive({ email: props.initialEmail, password: '', keepSignedIn: false })
 const address = computed(() => normalizeEmail(form.email))
 const addressValid = computed(() => isPlausibleAccountEmail(address.value))
 const {

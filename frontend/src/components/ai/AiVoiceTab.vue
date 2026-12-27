@@ -292,6 +292,8 @@ const emit = defineEmits<{
 const { t } = useLocalMessages({ aiHelper: aiVoiceBundle })
 const baseId = useId()
 const { isUnmounted, captureSession } = useStaleGuard()
+// Both an unsent file and a delayed microphone request belong to the account that opened this form.
+const { session, isStale } = captureSession()
 const recorder = useAudioRecorder()
 const mic = useMicPermission(startRecording)
 
@@ -365,7 +367,7 @@ const locked = computed(() => checking.value || recorder.isBusy.value)
 
 const lessonDropped = ref(false)
 // An invalid file can temporarily hide a recording. Keep its retry until the take is discarded or scored.
-const retries = shallowReactive(new WeakMap<File, { session: number; request: PracticeCheckUpload }>())
+const retries = shallowReactive(new WeakMap<File, PracticeCheckUpload>())
 const unconfirmed = computed(() => {
   const file = recorder.recording.value ?? chosenFile.value
   return file !== null && retries.has(file)
@@ -520,14 +522,11 @@ function togglePreview(): void {
 }
 
 /** The server matches all fields, including the language when the check was first sent. */
-function checkRequest(file: File, session: number): PracticeCheckUpload {
+function checkRequest(file: File): PracticeCheckUpload {
   const previous = retries.get(file)
   const targetText = cleanTarget.value
-  if (previous?.session === session) {
-    const { request } = previous
-    if (request.type === type.value && request.targetText === targetText && request.lessonId === lessonId.value) {
-      return request
-    }
+  if (previous?.type === type.value && previous.targetText === targetText && previous.lessonId === lessonId.value) {
+    return previous
   }
   return {
     type: type.value,
@@ -541,9 +540,8 @@ function checkRequest(file: File, session: number): PracticeCheckUpload {
 
 async function submit(): Promise<void> {
   const chosen = upload.value
-  if (!canCheck.value || !chosen) return
-  const { session, isStale } = captureSession()
-  const request = checkRequest(chosen, session)
+  if (isStale() || !canCheck.value || !chosen) return
+  const request = checkRequest(chosen)
   mic.cancel()
   pausePreview()
   const fileName = chosenFile.value?.name ?? null
@@ -574,7 +572,7 @@ async function submit(): Promise<void> {
       return
     }
     if (unknown || hasServerMessage(reason, SERVER_MESSAGE.CHECK_IN_PROGRESS)) {
-      retries.set(chosen, { session, request })
+      retries.set(chosen, request)
     }
     failure.value = { reason, fallback: () => t('aiHelper.checkError') }
     historyRef.value?.showNewest()

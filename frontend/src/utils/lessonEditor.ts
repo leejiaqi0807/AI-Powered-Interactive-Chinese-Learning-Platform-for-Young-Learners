@@ -10,6 +10,8 @@ import type { AiQuizGeneratorResponse } from '@/types/api'
 import { CLASS_ACTIVITY_TYPES, type KeyPhrase } from '@/types/classes'
 import { normalizeAnswerText } from '@/utils/answerText'
 import { isTypedQuestion } from '@/utils/classes'
+import { formText } from '@/utils/formText'
+import { parseWebUrl } from '@/utils/webUrl'
 
 /** A lesson quiz has exactly this many questions: at this many, adding and AI drafts stop until one is deleted. */
 export const QUIZ_SIZE = 5
@@ -21,9 +23,9 @@ export const DEFAULT_QUESTION_POINTS = 2
 export function normalizeKeyPhrases(phrases: readonly KeyPhrase[]): KeyPhrase[] {
   return phrases
     .map((phrase) => ({
-      chinese: phrase.chinese.trim(),
-      pinyin: phrase.pinyin.trim(),
-      meaning: phrase.meaning.trim(),
+      chinese: formText(phrase.chinese),
+      pinyin: formText(phrase.pinyin),
+      meaning: formText(phrase.meaning),
     }))
     .filter((phrase) => phrase.chinese || phrase.pinyin || phrase.meaning)
 }
@@ -39,7 +41,7 @@ export function savedLessonContent(lesson: LessonEditor): LessonContentPayload {
 /** Moving a unit takes effect immediately. Only the title and phrases belong to the publishable draft. */
 export function lessonDraftFields(form: Pick<LessonContentPayload, 'title' | 'keyPhrases'>) {
   return {
-    title: form.title.trim(),
+    title: formText(form.title),
     keyPhrases: normalizeKeyPhrases(form.keyPhrases),
   }
 }
@@ -138,12 +140,12 @@ export function lessonPublishBlocker(
     const count = quiz?.questions.length ?? 0
     if (count > 0 && count < QUIZ_SIZE) return { kind: 'questionsShort', missing: QUIZ_SIZE - count }
     if (count > QUIZ_SIZE) return { kind: 'questionsOver', extra: count - QUIZ_SIZE }
-    const missingMedia = quiz?.questions.filter(
+    const invalidMedia = quiz?.questions.filter(
       (question) =>
-        (question.type === 'LISTEN_CHOOSE' && !question.audioUrl?.trim()) ||
-        (question.type === 'MATCH_WORD_IMAGE' && !question.imageUrl?.trim()),
+        (question.type === 'LISTEN_CHOOSE' && !parseWebUrl(question.audioUrl ?? '')) ||
+        (question.type === 'MATCH_WORD_IMAGE' && !parseWebUrl(question.imageUrl ?? '')),
     )
-    if (missingMedia?.length) return { kind: 'questionMedia', numbers: missingMedia.map((question) => question.number) }
+    if (invalidMedia?.length) return { kind: 'questionMedia', numbers: invalidMedia.map((question) => question.number) }
     return { kind: 'missingParts', parts: ['quiz'] }
   }
   const drafts = uncheckedAiDraftQuestionNumbers(quiz)

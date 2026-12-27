@@ -361,9 +361,9 @@ function openQuestion(id: number | null): void {
   questionId.value = id
 }
 
-function closeQuestion(unconfirmed: boolean): void {
+function closeQuestion(refreshList: boolean): void {
   questionId.value = undefined
-  if (unconfirmed) void questions.reload()
+  if (refreshList) void questions.reload()
 }
 
 /**

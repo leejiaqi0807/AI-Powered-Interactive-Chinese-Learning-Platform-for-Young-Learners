@@ -1,6 +1,11 @@
 import { SERVER_MESSAGE } from './matched'
 import type { MessageRow } from './types'
 
+export const AUDIO_LINK_MESSAGE =
+  'Audio link must be a full http:// or https:// web address without a user name or password.'
+export const PICTURE_LINK_MESSAGE =
+  'Picture link must be a full http:// or https:// web address without a user name or password.'
+
 /** Backend messages of the classes module, translated like the rows in utils/serverMessages.ts. */
 export const CLASSES_MESSAGES: readonly MessageRow[] = [
   [
@@ -252,7 +257,7 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ['This quiz attempt has not been submitted yet.', 'Cubaan kuiz ini belum dihantar.', '该测验作答尚未提交。'],
   ['This quiz attempt has already been submitted.', 'Cubaan kuiz ini sudah dihantar.', '该测验作答已提交。'],
   [
-    'This quiz or your saved answers changed. Reload to review them.',
+    SERVER_MESSAGE.QUIZ_ATTEMPT_CHANGED,
     'Kuiz ini atau jawapan tersimpan anda telah berubah. Muat semula untuk menyemaknya.',
     '这个测验或你已保存的答案有变化，请重新加载后核对。',
   ],
@@ -260,12 +265,12 @@ export const CLASSES_MESSAGES: readonly MessageRow[] = [
   ['Question does not belong to this quiz.', 'Soalan ini bukan daripada kuiz ini.', '该题目不属于这个测验。'],
   // The media link of a question: the backend builds the message with the word "Audio" or "Picture".
   [
-    'Audio link must be a full http:// or https:// web address without a user name or password.',
+    AUDIO_LINK_MESSAGE,
     'Pautan audio mestilah alamat web penuh yang bermula dengan http:// atau https://, tanpa nama pengguna atau kata laluan.',
     '音频链接必须是以 http:// 或 https:// 开头的完整网址，且不能包含用户名或密码。',
   ],
   [
-    'Picture link must be a full http:// or https:// web address without a user name or password.',
+    PICTURE_LINK_MESSAGE,
     'Pautan gambar mestilah alamat web penuh yang bermula dengan http:// atau https://, tanpa nama pengguna atau kata laluan.',
     '图片链接必须是以 http:// 或 https:// 开头的完整网址，且不能包含用户名或密码。',
   ],

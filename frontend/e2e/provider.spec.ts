@@ -1,6 +1,3 @@
-import { once } from 'node:events'
-import { createServer } from 'node:http'
-
 import type { APIRequestContext, Page } from '@playwright/test'
 
 import type { LessonEditor } from '../src/types/adminClasses'
@@ -16,9 +13,10 @@ import type {
 } from '../src/types/ai'
 import type { PageResponse } from '../src/types/api'
 import type { AuditEntry } from '../src/types/ops'
-import { E2E_ACCOUNTS, E2E_FRONTEND_PORT, E2E_PROVIDER_PORT } from './accounts'
+import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql, studentId, userId } from './localDatabase'
 import { mailbox, nextLink, startMailbox } from './localMailbox'
+import { cafeOrders, firstMilestone, model, planSummary, startProvider, stopProvider } from './localProvider'
 import { useLocalSpeech } from './localSpeech'
 import { buildPlanPreview, checkMilestone, CLASSMATES_QUIZ, skipUntil } from './studentSupport'
 import {
@@ -30,11 +28,12 @@ import {
   expect,
   failedWith,
   loseNextReply,
-  observeAudit,
   postponeSetup,
   registerStudent,
   requireFixture,
+  resetNextRequest,
   resultOf,
+  saveAndWait,
   switchLanguage,
   signIn,
   signOut,
@@ -42,174 +41,22 @@ import {
   vary,
 } from './support'
 
-// Only the model is simulated. The provider client, SSE, storage, reports and notifications use the real stack.
-const slowQuestion = 'Please wait before explaining the second tone.'
-const failed = 'Please explain the first tone.'
 const question = 'Which greeting is used in the morning?'
-const answer = '早上好 means good morning.'
-const requests: string[] = []
-const abandoned = 'Is this answer still wanted?'
-const lateAnswer = Promise.withResolvers<void>()
-const cafeOrders = ['红茶', '绿茶', '奶茶', '白茶', '花茶', '凉茶']
-const planSummary = 'You want to ask for directions and order a drink on your next trip.'
-let failProbe = false
-const firstMilestone = 'Start by ordering tea and asking the price in Mandarin.'
-const provider = createServer((req, res) => {
-  let body = ''
-  req.setEncoding('utf8')
-  req.on('data', (chunk: string) => (body += chunk))
-  req.on('end', async () => {
-    if (req.url !== '/v1/responses' || req.method !== 'POST') {
-      res.writeHead(404).end()
-      return
-    }
-    requests.push(body)
-    if (failProbe && body.includes('connection test from the MandarinSpark admin page')) {
-      res.writeHead(503).end()
-      return
-    }
-    // No reply for this question. The actual Java client must enforce its deadline.
-    if (body.includes(slowQuestion)) return
-    if (body.includes(failed)) {
-      res.writeHead(503).end()
-      return
-    }
-    // The cancellation test releases this answer after the server records that the learner left.
-    if (body.includes(abandoned)) {
-      await lateAnswer.promise
-      if (res.destroyed) return
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' })
-    let text = answer
-    if (body.includes('Help plan the Mandarin learning path')) {
-      // Only use the actual candidate list supplied to the model, even in the local provider.
-      const choices = Array.from(body.matchAll(/- ([UC]\d+):/gu), (match) => match[1])
-      text = JSON.stringify({
-        goalTitle: 'Travel and order drinks',
-        summary: planSummary,
-        workOn: ['Directions', 'Drinks'],
-        targetLevel: 'BEGINNER_1',
-        unrealistic: body.includes('Master Mandarin in a week'),
-        milestone: firstMilestone,
-        outcomes: ['Read a station name', 'Order a drink', 'Ask for help', 'Thank the waiter'],
-        steps: choices.map((id) => ({ id, reason: 'Learn useful travel phrases.' })),
-      })
-    }
-    if (body.includes('literal reference text'))
-      text = JSON.stringify({
-        status: 'READABLE',
-        score: 88,
-        headline: 'Check the proportions',
-        feedback: 'The left side is wide.',
-        tip: 'Leave space for 子.',
-      })
-    if (body.includes('literal reference text') && body.includes('重拍'))
-      text = JSON.stringify({ status: 'UNREADABLE' })
-    if (body.includes('Generate a short beginner Mandarin quiz'))
-      text = JSON.stringify({
-        title: 'Greetings',
-        questions: [
-          {
-            questionText: 'Which word means hello?',
-            questionType: 'MULTIPLE_CHOICE',
-            options: ['你好', '谢谢', '明天'],
-            correctAnswer: '你好',
-          },
-        ],
-      })
-    if (body.includes('Generate a short beginner Mandarin quiz') && body.includes('Topic: Review tea')) {
-      const count = Number(/Number of questions: (\d+)/.exec(body)?.[1])
-      const options = ['茶', '水', '菜']
-      const labels = ['tea', 'water', 'vegetables', 'tea in a café', 'drinking water']
-      const questions = Array.from({ length: count }, (_, index) => ({
-        questionText: 'Which word means ' + labels[index] + '?',
-        questionType: 'MULTIPLE_CHOICE',
-        options: body.includes('Review tea duplicate') && index === count - 1 ? ['茶', '水', '茶'] : options,
-        correctAnswer: options[index % 3],
-        explanation: 'Read each Chinese word before choosing.',
-      }))
-      if (body.includes('Review tea short')) questions.pop()
-      text = JSON.stringify({ title: 'Practice at the café', questions })
-    }
-    if (body.includes('Write a short beginner Mandarin story'))
-      text = JSON.stringify({
-        title: '喝茶',
-        titleTranslation: body.includes('喝茶时间') ? '喝茶' : 'Drinking tea',
-        lines: [
-          { chinese: '早上好！', pinyin: 'Zǎoshang hǎo!', translation: 'Good morning!' },
-          { chinese: '我喝茶。', pinyin: 'Wǒ hē chá.', translation: 'I drink tea.' },
-          { chinese: '你喝水。', pinyin: 'Nǐ hē shuǐ.', translation: 'You drink water.' },
-          ...(body.includes('Six lines about tea')
-            ? [
-                { chinese: '谢谢！', pinyin: 'Xièxie!', translation: 'Thank you!' },
-                { chinese: '不客气。', pinyin: 'Bú kèqi.', translation: 'You are welcome.' },
-              ]
-            : []),
-          ...(body.includes('Three lines about tea')
-            ? []
-            : [{ chinese: '再见！', pinyin: 'Zàijiàn!', translation: 'Goodbye!' }]),
-        ],
-        vocabularyList: [
-          ['喝', 'hē', 'drink', 'minum'],
-          ['茶', 'chá', 'tea', 'teh'],
-          ['水', 'shuǐ', 'water', 'air'],
-          ['我', 'wǒ', 'I', 'saya'],
-        ].map(([chineseWord, pinyin, englishMeaning, bahasaMelayuMeaning]) => ({
-          chineseWord,
-          pinyin,
-          englishMeaning,
-          bahasaMelayuMeaning,
-        })),
-        comprehensionQuestions: [
-          { question: 'When is it?', options: ['Morning', 'Noon', 'Evening'], answer: 'Morning' },
-          { question: 'What do I drink?', options: ['Coffee', 'Tea', 'Milk'], answer: 'Tea' },
-        ],
-      })
-    const order = cafeOrders.find((drink) => body.includes('给我' + drink))
-    if (body.includes('Reply as Xiaomei.'))
-      text = JSON.stringify({
-        ...(order ? { naturalVersion: '请给我一杯' + order + '。', tip: 'Use 请 to make a polite request.' } : {}),
-        ...(body.includes('给水我') ? { naturalVersion: '请给我一杯水。' } : {}),
-        reply: body.includes('我喝茶')
-          ? { chinese: '好喝吗？', pinyin: 'Hǎo hē ma?', translation: 'Is it good?' }
-          : { chinese: '你喝什么？', pinyin: 'Nǐ hē shénme?', translation: 'What do you drink?' },
-      })
-    if (body.includes('The learner has ended the conversation.'))
-      text = JSON.stringify({
-        goodbye: { chinese: '再见！', pinyin: 'Zàijiàn!', translation: 'Goodbye!' },
-        feedback: 'You used a complete sentence about tea.',
-        newExpressions: [{ chinese: '你喝什么？', pinyin: 'Nǐ hē shénme?', translation: 'What do you drink?' }],
-        wordsUsed: [{ chinese: '茶', pinyin: 'chá', translation: 'Tea' }],
-        remember: order
-          ? [
-              'private@example.test',
-              'https://example.test',
-              'Talk Learner',
-              'I enjoy ' + order + '.',
-              'I order ' + order + ' in Mandarin.',
-            ]
-          : ['I drink tea.'],
-      })
-    res.end(completed(text))
-  })
-})
+const { answer, requests, failedQuestion, slowQuestion, cancelledQuestion } = model
 
-function completed(text: string): string {
-  return JSON.stringify({
-    status: 'completed',
-    output: [{ type: 'message', content: [{ type: 'output_text', text }] }],
-    usage: { total_tokens: 25 },
-  })
+test.beforeAll(startProvider)
+test.afterAll(stopProvider)
+
+async function sendReport(page: Page): Promise<number> {
+  const sent = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/ai/reports',
+  )
+  await page.getByTestId('ai-report-send').click()
+  const { id } = await resultOf<StudentAiResponseReportResponse>(sent)
+  expect(id).toBeGreaterThan(0)
+  await expect(page.getByTestId('ai-report-dialog')).toBeHidden()
+  return id
 }
-
-test.beforeAll(async () => {
-  provider.listen(E2E_PROVIDER_PORT, '127.0.0.1')
-  await once(provider, 'listening')
-})
-test.afterAll(() => {
-  provider.close()
-  provider.closeAllConnections()
-})
 
 test('a failed turn stays out of history and a saved answer can be reviewed after clearing the chat', async ({
   page,
@@ -222,27 +69,27 @@ test('a failed turn stays out of history and a saved answer can be reviewed afte
   await page.locator('.ai-topics button').first().click()
   await expect(input).toBeFocused()
   await expect(input).not.toHaveValue('')
-  await input.fill(failed)
+  await input.fill(failedQuestion)
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/ai/chat/stream', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/ai/chat/stream')
   await input.press('Enter')
   await expect(page.locator('.ai-ask-composer [role=alert]')).toBeVisible()
-  await expect(input).toHaveValue(failed)
-  expect(requests.some((body) => body.includes(failed))).toBe(false)
+  await expect(input).toHaveValue(failedQuestion)
+  expect(requests.some((body) => body.includes(failedQuestion))).toBe(false)
   await input.press('Enter')
   await expect(page.locator('.ai-answer.is-problem')).toBeVisible()
-  await expect(input).toHaveValue(failed)
+  await expect(input).toHaveValue(failedQuestion)
   await input.fill(question)
   await page.locator('.ai-ask-bar [type=submit]').click()
   await expect(page.locator('.ai-thread .ai-answer').last()).toHaveText(answer)
-  expect(requests.some((body) => body.includes(failed))).toBeTruthy()
+  expect(requests.some((body) => body.includes(failedQuestion))).toBeTruthy()
   expect(requests.at(-1)).toContain(question)
-  expect(requests.at(-1)).not.toContain(failed)
+  expect(requests.at(-1)).not.toContain(failedQuestion)
   await page.reload()
   await page.getByTestId('open-chat-history').click()
   const history = page.getByTestId('chat-history')
   await history.locator('summary').filter({ hasText: question }).click()
-  await expect(history).not.toContainText(failed)
+  await expect(history).not.toContainText(failedQuestion)
   await expect(history.locator('.ai-answer').filter({ hasText: answer })).toBeVisible()
   await history.locator('details[open] button').click()
   await page.getByTestId('ai-report-dialog').getByRole('textbox').fill(note)
@@ -361,7 +208,7 @@ test('a browser without speech recognition can complete a conversation and start
   await input.press('Enter')
   await expect(page.getByTestId('ai-talk-line')).toHaveText('好喝吗？')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/ai/conversation/summary*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/ai/conversation/summary*')
   await end.click()
   const summary = page.getByTestId('ai-talk-summary')
   await summary.getByRole('button', { name: 'Try again' }).click()
@@ -481,7 +328,7 @@ test('a learner can stop a pending question, report a later reply once and see a
 }) => {
   const learner = await registerStudent(page, 'Report Recovery', 'chat-receipt')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/ai/reports?*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/ai/reports?*')
   await page.goto('/student/ai/ask')
   const reports = page.getByTestId('ai-my-reports')
   await reports.getByRole('button', { name: 'Try again' }).click()
@@ -577,8 +424,8 @@ test('the lesson-linked handwriting score can be reported from history and resto
   const target = await phrase.innerText()
   const photo = { name: 'practice.png', mimeType: 'image/png', buffer: await phrase.screenshot() }
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/ai/practice-checks/lessons', (route) => route.abort('connectionreset'), { times: 1 })
-  await page.route('**/ai/practice-checks?*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/ai/practice-checks/lessons')
+  await resetNextRequest(page, '**/ai/practice-checks?*')
   await page.goto('/student/ai/voice')
   const form = page.locator('.ai-check-form')
   const checks = page.locator('.ai-checks')
@@ -690,7 +537,7 @@ test('discarding the pending quiz batch reconciles a draft question already save
   expect(actual).toHaveLength(1)
   const draft = requireFixture(actual[0], 'saved draft question')
   expect(draft.aiDraft).toBe(true)
-  await page.route('**/api/v1/admin' + path, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/admin' + path)
   await discard.click()
   await expect(page.getByRole('alert')).toContainText('Your draft is still here.')
   await expect(page.getByRole('button', { name: 'Retry saving' })).toBeEnabled()
@@ -757,12 +604,12 @@ test('an answer stopped after it reached the model is not saved, and the next qu
   const input = page.locator('.ai-ask-bar textarea')
   const sent = requests.length
   try {
-    await input.fill(abandoned)
+    await input.fill(cancelledQuestion)
     await input.press('Enter')
     await expect.poll(() => requests.length).toBe(sent + 1)
-    expect(requests.at(-1)).toContain(abandoned)
+    expect(requests.at(-1)).toContain(cancelledQuestion)
     await page.getByTestId('ai-ask-stop').click()
-    await expect(input).toHaveValue(abandoned)
+    await expect(input).toHaveValue(cancelledQuestion)
     await expect(page.locator('.ai-message')).toHaveCount(0)
 
     // The browser can show the composer again before the server detects the closed stream.
@@ -774,7 +621,7 @@ test('an answer stopped after it reached the model is not saved, and the next qu
         expect.objectContaining({ userName: learner.name, errorSummary: 'Stopped before the answer arrived.' }),
       )
   } finally {
-    lateAnswer.resolve()
+    model.lateAnswer.resolve()
   }
 
   await input.fill(question)
@@ -810,11 +657,7 @@ test('a report pushed off the first page still opens from its link and the decis
         .getByTestId('ai-report-dialog')
         .getByRole('textbox')
         .fill('Please review example ' + sequence + '.')
-      const submitted = page.waitForResponse(
-        (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/ai/reports'),
-      )
-      await page.getByTestId('ai-report-send').click()
-      ids.push((await resultOf<StudentAiResponseReportResponse>(submitted)).id)
+      ids.push(await sendReport(page))
       await expect(page.locator('.ai-thread .ai-reported')).toHaveCount(turn)
     }
     await signOut(page, learner)
@@ -1020,12 +863,7 @@ if (process.env.E2E_LOCAL_AI === '1' && process.env.E2E_LOCAL_MAIL === '1') {
       await page.locator('.ai-message-actions button').click()
       const note = 'This greeting does not explain how to introduce myself.'
       await page.getByTestId('ai-report-dialog').getByRole('textbox').fill(note)
-      const report = page.waitForResponse(
-        (r) => new URL(r.url()).pathname.endsWith('/ai/reports') && r.request().method() === 'POST',
-      )
-      await page.getByTestId('ai-report-send').click()
-      const { id } = await resultOf<StudentAiResponseReportResponse>(report)
-      expect(id).toBeGreaterThan(0)
+      const id = await sendReport(page)
       await expect(page.locator('.ai-thread .ai-reported')).toBeVisible()
       await signOut(page, learner)
 
@@ -1117,11 +955,7 @@ test('an AI-assisted draft keeps a single report, recovers the class choice and 
   const text = 'The plan needs more speaking practice. '.padEnd(1000, '试')
   await note.fill(text + '!')
   await expect(note).toHaveValue(text)
-  const posted = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/ai/reports'),
-  )
-  await page.getByTestId('ai-report-send').click()
-  const { id } = await resultOf<StudentAiResponseReportResponse>(posted)
+  const id = await sendReport(page)
   const badge = page.getByTestId('plan-reported')
   await expect(badge).toBeVisible()
   await next.click()
@@ -1134,7 +968,7 @@ test('an AI-assisted draft keeps a single report, recovers the class choice and 
   const state = () =>
     fixtureSql(`SELECT confirmed+0,IFNULL(picked_class_id,0) FROM learning_plans WHERE id=${plan}`).trim()
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(/\/students\/plan\/class-pick(?:\?|$)/, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/students\/plan\/class-pick(?:\?|$)/)
   await same.click()
   await expect(page.getByTestId('pick-error')).toBeVisible({ timeout: 30_000 })
   expect(state()).toBe('0\t0')
@@ -1449,7 +1283,7 @@ test('an actual provider timeout and a second tab adding a new answer cannot era
   expectedConsoleErrors.push(CONNECTION_RESET, CONFLICT)
   const history = page.getByTestId('chat-history')
   const turns = history.locator('details')
-  await page.route('**/ai/chat/history?*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/ai/chat/history?*')
   await page.getByTestId('open-chat-history').click()
   await history.getByRole('button', { name: 'Try again' }).click({ timeout: 30_000 })
   await expect(turns).toHaveCount(5)
@@ -1488,96 +1322,91 @@ test('an actual provider timeout and a second tab adding a new answer cannot era
 
 test('a withdrawn lesson drops its link before handwriting assessment and a lost score response is recovered exactly once', async ({
   page,
-  browser,
+  otherDevice,
   expectedConsoleErrors,
 }) => {
   test.setTimeout(155_000)
-  const admin = await browser.newPage({ baseURL: 'http://127.0.0.1:' + E2E_FRONTEND_PORT })
-  await observeAudit(admin.context())
-  try {
-    const user = await registerStudent(page, 'Photo Check', 'photo-check')
-    const uid = userId(user.email)
-    const saved = () => Number(fixtureSql(`SELECT COUNT(*) FROM ai_practice_checks WHERE student_user_id=${uid}`))
-    await page.goto('/student/classes/1')
-    await page.getByTestId('join-class').click()
-    await expect(page.getByTestId('my-class-next')).toContainText('Meeting Classmates')
-    await page.locator('.student-classes-actions a.btn-primary').click()
-    await expect(page).toHaveURL('/student/classes/1/lessons/1')
-    const phrase = page.locator('.key-phrase-chinese').first()
-    const png = { name: 'text.png', mimeType: 'image/png', buffer: await phrase.screenshot() }
-    const jpeg = { name: 'text.jpg', mimeType: 'image/jpeg', buffer: await phrase.screenshot({ type: 'jpeg' }) }
-    await page.goto('/student/ai/voice')
-    const form = page.locator('.ai-check-form')
-    const field = form.locator('input.cjk-text')
-    const file = form.locator('input[type=file]')
-    const selected = form.locator('select')
-    const button = form.locator('button[type=submit]')
-    await selected.selectOption('1')
-    await form.getByRole('button', { name: 'Handwriting' }).click()
-    await field.fill('重拍')
-    await file.setInputFiles(png)
-    await expect(form.locator('.ai-photo-preview')).toBeVisible()
-    await signIn(admin, E2E_ACCOUNTS.admin, '/admin/content/classes/1/lessons/1')
-    await admin.getByTestId('archive-lesson').click()
-    await admin.getByTestId('confirm-dialog-confirm').click()
-    await expect(admin.getByTestId('restore-lesson')).toBeVisible()
-    const posted = () =>
-      page.waitForResponse(
-        (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/ai/practice-checks'),
-      )
-    const before = requests.length
-    expectedConsoleErrors.push(failedWith(404), CONNECTION_RESET)
-    const stale = posted()
-    await button.click()
-    expect((await stale).status()).toBe(404)
-    await expect(page.getByTestId('ai-lesson-dropped')).toBeVisible()
-    await expect(selected).not.toHaveValue('1')
-    await expect(field).toHaveValue('重拍')
-    await expect(form.locator('.ai-photo-preview')).toBeVisible()
-    expect(saved()).toBe(0)
-    expect(requests).toHaveLength(before)
-    const retake = posted()
-    await button.click()
-    const rejected = await resultOf<PracticeCheckResult>(retake)
-    expect(rejected.status).toBe('FAILED')
-    expect(rejected.check).toBeNull()
-    await expect(form.getByRole('alert')).toContainText(/retake the photo/i)
-    expect(saved()).toBe(0)
-    await admin.getByTestId('restore-lesson').click()
-    await expect(admin.getByTestId('archive-lesson')).toBeVisible()
-    await page.reload()
-    await selected.selectOption('1')
-    await form.getByRole('button', { name: 'Handwriting' }).click()
-    const characters = '好'.repeat(100)
-    await field.fill(characters + '新')
-    await expect(field).toHaveValue(characters)
-    await file.setInputFiles(jpeg)
-    const modelCalls = requests.length
-    const path = /\/ai\/practice-checks(?:\?|$)/
-    let prior: number | undefined
-    await loseNextReply<PracticeCheckResult>(page, path, (reply) => {
-      prior = reply.check?.id
-    })
-    await button.click()
-    await expect(form.getByRole('alert')).toBeVisible({ timeout: 35_000 })
-    expect(saved()).toBe(1)
-    expect(prior).toBeGreaterThan(0)
-    await expect(field).toHaveValue(characters)
-    const retry = posted()
-    await button.click()
-    const delivered = await resultOf<PracticeCheckResult>(retry)
-    expect(delivered.check).toMatchObject({ id: prior, lessonTitle: 'Meeting Classmates', score: 88 })
-    await expect(page.getByTestId('ai-check-result')).toContainText('88')
-    expect(requests).toHaveLength(modelCalls + 1)
-    expect(saved()).toBe(1)
-    await page.reload()
-    await expect(page.locator('.ai-check-item')).toHaveCount(1)
-    expect(
-      fixtureSql(`SELECT CHAR_LENGTH(target_text),lesson_id,score FROM ai_practice_checks WHERE id=${prior}`).trim(),
-    ).toBe('100\t1\t88')
-  } finally {
-    await admin.close()
-  }
+  const admin = otherDevice.page
+  const user = await registerStudent(page, 'Photo Check', 'photo-check')
+  const uid = userId(user.email)
+  const saved = () => Number(fixtureSql(`SELECT COUNT(*) FROM ai_practice_checks WHERE student_user_id=${uid}`))
+  await page.goto('/student/classes/1')
+  await page.getByTestId('join-class').click()
+  await expect(page.getByTestId('my-class-next')).toContainText('Meeting Classmates')
+  await page.locator('.student-classes-actions a.btn-primary').click()
+  await expect(page).toHaveURL('/student/classes/1/lessons/1')
+  const phrase = page.locator('.key-phrase-chinese').first()
+  const png = { name: 'text.png', mimeType: 'image/png', buffer: await phrase.screenshot() }
+  const jpeg = { name: 'text.jpg', mimeType: 'image/jpeg', buffer: await phrase.screenshot({ type: 'jpeg' }) }
+  await page.goto('/student/ai/voice')
+  const form = page.locator('.ai-check-form')
+  const field = form.locator('input.cjk-text')
+  const file = form.locator('input[type=file]')
+  const selected = form.locator('select')
+  const button = form.locator('button[type=submit]')
+  await selected.selectOption('1')
+  await form.getByRole('button', { name: 'Handwriting' }).click()
+  await field.fill('重拍')
+  await file.setInputFiles(png)
+  await expect(form.locator('.ai-photo-preview')).toBeVisible()
+  await signIn(admin, E2E_ACCOUNTS.admin, '/admin/content/classes/1/lessons/1')
+  await admin.getByTestId('archive-lesson').click()
+  await admin.getByTestId('confirm-dialog-confirm').click()
+  await expect(admin.getByTestId('restore-lesson')).toBeVisible()
+  const posted = () =>
+    page.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/ai/practice-checks'),
+    )
+  const before = requests.length
+  expectedConsoleErrors.push(failedWith(404), CONNECTION_RESET)
+  const stale = posted()
+  await button.click()
+  expect((await stale).status()).toBe(404)
+  await expect(page.getByTestId('ai-lesson-dropped')).toBeVisible()
+  await expect(selected).not.toHaveValue('1')
+  await expect(field).toHaveValue('重拍')
+  await expect(form.locator('.ai-photo-preview')).toBeVisible()
+  expect(saved()).toBe(0)
+  expect(requests).toHaveLength(before)
+  const retake = posted()
+  await button.click()
+  const rejected = await resultOf<PracticeCheckResult>(retake)
+  expect(rejected.status).toBe('FAILED')
+  expect(rejected.check).toBeNull()
+  await expect(form.getByRole('alert')).toContainText(/retake the photo/i)
+  expect(saved()).toBe(0)
+  await admin.getByTestId('restore-lesson').click()
+  await expect(admin.getByTestId('archive-lesson')).toBeVisible()
+  await page.reload()
+  await selected.selectOption('1')
+  await form.getByRole('button', { name: 'Handwriting' }).click()
+  const characters = '好'.repeat(100)
+  await field.fill(characters + '新')
+  await expect(field).toHaveValue(characters)
+  await file.setInputFiles(jpeg)
+  const modelCalls = requests.length
+  const path = /\/ai\/practice-checks(?:\?|$)/
+  let prior: number | undefined
+  await loseNextReply<PracticeCheckResult>(page, path, (reply) => {
+    prior = reply.check?.id
+  })
+  await button.click()
+  await expect(form.getByRole('alert')).toBeVisible({ timeout: 35_000 })
+  expect(saved()).toBe(1)
+  expect(prior).toBeGreaterThan(0)
+  await expect(field).toHaveValue(characters)
+  const retry = posted()
+  await button.click()
+  const delivered = await resultOf<PracticeCheckResult>(retry)
+  expect(delivered.check).toMatchObject({ id: prior, lessonTitle: 'Meeting Classmates', score: 88 })
+  await expect(page.getByTestId('ai-check-result')).toContainText('88')
+  expect(requests).toHaveLength(modelCalls + 1)
+  expect(saved()).toBe(1)
+  await page.reload()
+  await expect(page.locator('.ai-check-item')).toHaveCount(1)
+  expect(
+    fixtureSql(`SELECT CHAR_LENGTH(target_text),lesson_id,score FROM ai_practice_checks WHERE id=${prior}`).trim(),
+  ).toBe('100\t1\t88')
 })
 
 test('reporting a Xiaomei reply and summary tracks both decisions even after forgetting the memory', async ({
@@ -1593,13 +1422,7 @@ test('reporting a Xiaomei reply and summary tracks both decisions even after for
     const form = page.getByTestId('ai-report-dialog')
     await form.locator('select').selectOption(reason)
     await form.getByRole('textbox').fill(description)
-    const sent = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/ai/reports'),
-    )
-    await page.getByTestId('ai-report-send').click()
-    const result = await resultOf<StudentAiResponseReportResponse>(sent)
-    await expect(form).toBeHidden()
-    return result.id
+    return sendReport(page)
   }
   const input = page.locator('.ai-talk-type input')
   await input.fill('你好')
@@ -1625,7 +1448,7 @@ test('reporting a Xiaomei reply and summary tracks both decisions even after for
     )
   await expect(note).toHaveCount(1)
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(/\/ai\/conversation\/memory\/\d+$/, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/ai\/conversation\/memory\/\d+$/)
   await note.getByRole('button').click()
   await expect(page.getByText(/whether Xiaomei forgot this/)).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
@@ -1689,11 +1512,7 @@ test('notice, hint and provider failures preserve edits and a failed quiz draft 
   const { get, headers } = await quizDraftAdmin(request)
   const disconnect = async (path: string) => {
     expectedConsoleErrors.push(CONNECTION_RESET)
-    await page.route(
-      (url) => url.pathname.endsWith('/admin/ai/' + path),
-      (route) => route.abort('connectionreset'),
-      { times: 1 },
-    )
+    await resetNextRequest(page, (url) => url.pathname.endsWith('/admin/ai/' + path))
   }
   const { path, editor } = await createDraftLesson(request, headers, {
     categoryId: 1,
@@ -1728,7 +1547,7 @@ test('notice, hint and provider failures preserve edits and a failed quiz draft 
   await expect(image.getByTestId('ai-provider-save')).toBeDisabled()
   const probe = chat.getByTestId('ai-provider-test')
   try {
-    failProbe = true
+    model.failProbe = true
     const failedResponse = page.waitForResponse((r) => r.url().endsWith('/admin/ai/providers/CHAT_TUTOR/test'))
     await probe.click()
     expect((await resultOf<AdminAiProviderTestResult>(failedResponse)).ok).toBe(false)
@@ -1736,7 +1555,7 @@ test('notice, hint and provider failures preserve edits and a failed quiz draft 
     await expect(detail).toBeVisible()
     await expect(detail).not.toContainText(/127\.0\.0\.1|stacktrace|java\./i)
   } finally {
-    failProbe = false
+    model.failProbe = false
   }
   const passedResponse = page.waitForResponse((r) => r.url().endsWith('/admin/ai/providers/CHAT_TUTOR/test'))
   await probe.click()
@@ -1747,13 +1566,11 @@ test('notice, hint and provider failures preserve edits and a failed quiz draft 
   await saveProvider.click()
   await expect(chat.getByTestId('ai-provider-error')).toBeVisible()
   await expect(off).toBeChecked()
-  await saveProvider.click()
-  await expect(saveProvider).toBeDisabled()
+  await saveAndWait(saveProvider)
   await page.reload()
   await expect(off).toBeChecked()
   await defaultSource.check()
-  await saveProvider.click()
-  await expect(saveProvider).toBeDisabled()
+  await saveAndWait(saveProvider)
   await page.reload()
   await expect(defaultSource).toBeChecked()
   await page.goto('/admin/ai/settings')
@@ -1775,8 +1592,7 @@ test('notice, hint and provider failures preserve edits and a failed quiz draft 
   await saveHints.click()
   await expect(page.locator('.field-error[role=alert]')).toBeVisible()
   await expect(limit).toHaveValue(newLimit)
-  await saveHints.click()
-  await expect(saveHints).toBeDisabled()
+  await saveAndWait(saveHints)
   await page.reload()
   await expect(notice).toHaveValue(text)
   await expect(limit).toHaveValue(newLimit)
@@ -1818,8 +1634,7 @@ test('notice, hint and provider failures preserve edits and a failed quiz draft 
   await page.locator('.admin-ai-save').click()
   await expect(page.locator('.admin-ai-save')).toHaveAttribute('aria-busy', 'false')
   await limit.selectOption(oldLimit)
-  await saveHints.click()
-  await expect(saveHints).toBeDisabled()
+  await saveAndWait(saveHints)
   await page.reload()
   await expect(notice).toHaveValue(previous)
   await expect(limit).toHaveValue(oldLimit)
@@ -1919,24 +1734,19 @@ test('quiz, story and immediate score reports keep their own snapshots and retur
   test.setTimeout(140_000)
   const student = await registerStudent(page, 'Learning Reviewer', 'result-report')
   const owner = userId(student.email)
-  const reports: { id: number; feature: string; detail: string; answer: string }[] = []
+  const reports: { id: number; detail: string; answer: string }[] = []
   async function report(feature: string, detail: string, answer: string, excerpt: string) {
     const dialog = page.getByTestId('ai-report-dialog')
     const category = feature === 'PRACTICE_CHECK' ? 'SCORE_SEEMS_WRONG' : 'UNCLEAR_EXPLANATION'
     await expect(dialog.locator('option[value="' + category + '"]')).toHaveCount(1)
     await dialog.locator('select').selectOption(category)
     await dialog.getByRole('textbox').fill(detail)
-    const send = page.waitForResponse(
-      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/ai/reports'),
-    )
-    await page.getByTestId('ai-report-send').click()
-    const { id } = await resultOf<StudentAiResponseReportResponse>(send)
-    await expect(dialog).toBeHidden()
+    const id = await sendReport(page)
     const stored = fixtureSql(
       `SELECT feature_key,status,LOCATE('${excerpt}',ai_response_snapshot)>0 FROM ai_response_reports WHERE id=${id} AND student_user_id=${owner}`,
     ).trim()
     expect(stored).toBe(feature + '\tPENDING_REVIEW\t1')
-    reports.push({ id, feature, detail, answer })
+    reports.push({ id, detail, answer })
   }
   await page.goto('/student/ai/quiz')
   const form = page.locator('.ai-maker-form')

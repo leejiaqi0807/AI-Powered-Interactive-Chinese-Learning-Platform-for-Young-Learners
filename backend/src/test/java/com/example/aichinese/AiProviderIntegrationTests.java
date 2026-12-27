@@ -136,7 +136,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     private String healthAi(String expected, Duration within) throws Exception {
         long deadline = System.nanoTime() + within.toNanos();
         while (true) {
-            String ai = api.data(mockMvc.perform(get("/api/v1/health")).andExpect(status().isOk()).andReturn())
+            String ai = api.okData(get("/api/v1/health"))
                     .path("ai").asText();
             if (ai.equals(expected) || System.nanoTime() - deadline > 0) {
                 return ai;
@@ -521,7 +521,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("provider-check-retry"));
         String key = UUID.randomUUID().toString();
         var request = handwritingCheck(token, "好").param("operationId", key);
-        long id = api.data(mockMvc.perform(request).andExpect(status().isOk()).andReturn()).path("check").path("id").asLong();
+        long id = api.okData(request).path("check").path("id").asLong();
         assertThat(id).isPositive();
         mockMvc.perform(request).andExpect(status().isOk()).andExpect(jsonPath("$.data.check.id").value(id));
         assertThat(REQUESTS).hasSize(1);
@@ -579,8 +579,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
 
     /** "Rebuild my plan" with the goal {@code startTravelPlan} built it for. */
     private JsonNode rebuildWithTheSameGoal(String token) throws Exception {
-        return api.data(mockMvc.perform(api.jsonPut(PLAN + "/goal", token, Map.of("goal", TRAVEL_GOAL)))
-                .andExpect(status().isOk()).andReturn());
+        return api.okData(api.jsonPut(PLAN + "/goal", token, Map.of("goal", TRAVEL_GOAL)));
     }
 
     /** A photo of the character {@code targetText}, sent for a handwriting check. */

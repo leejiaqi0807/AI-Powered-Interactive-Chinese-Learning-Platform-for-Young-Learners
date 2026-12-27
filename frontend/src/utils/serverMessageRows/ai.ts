@@ -2,6 +2,7 @@ import { SERVER_MESSAGE } from './matched'
 import type { MessageRow } from './types'
 
 export const INVALID_SECRET_ID = 'Enter a SecretId of up to 200 characters without spaces.'
+export const BASE_URL_TOO_LONG = 'Enter an API base URL of up to 500 characters.'
 
 /** Backend messages of the ai module, translated like the rows in utils/serverMessages.ts. */
 export const AI_MESSAGES: readonly MessageRow[] = [
@@ -47,14 +48,13 @@ export const AI_MESSAGES: readonly MessageRow[] = [
     '照片里的手写字看不清。请在光线充足的地方重拍，让整个字完整入镜。',
   ],
 
-  // Pronunciation and handwriting checks (AiPracticeCheckService, FileStorageService)
+  // Pronunciation and handwriting checks (AiPracticeCheckService)
   [
     'Check type must be RECORDING or HANDWRITING.',
     'Jenis semakan tidak sah. Pilih rakaman atau tulisan tangan.',
     '评分类型无效。请选择录音或手写。',
   ],
   ['Practice check was not found.', 'Semakan latihan tidak ditemui.', '找不到这次练习的评分记录。'],
-  ['Uploaded file could not be read.', 'Fail yang dimuat naik tidak dapat dibaca.', '无法读取上传的文件。'],
 
   // What Xiaomei remembers: "Forget" and its Undo (XiaomeiMemoryService), and conversation summary (XiaomeiService)
   [SERVER_MESSAGE.MEMORY_NOTE_GONE, 'Xiaomei tidak lagi mengingat perkara ini.', '小美已经不记得这一条了。'],
@@ -134,11 +134,7 @@ export const AI_MESSAGES: readonly MessageRow[] = [
     'Semakan tulisan tangan memerlukan OpenAI atau Anthropic, yang boleh membaca imej.',
     '书写评测需要能读取图片的 OpenAI 或 Anthropic。',
   ],
-  [
-    'Enter an API base URL of up to 500 characters.',
-    'Masukkan URL asas API sehingga 500 aksara.',
-    '请输入不超过 500 个字符的 API 基础地址。',
-  ],
+  [BASE_URL_TOO_LONG, 'Masukkan URL asas API sehingga 500 aksara.', '请输入不超过 500 个字符的 API 基础地址。'],
   [
     'Enter an HTTPS address without a user name, password, query or fragment. Plain HTTP is allowed for this computer (localhost) only.',
     'Masukkan alamat HTTPS tanpa nama pengguna, kata laluan, pertanyaan atau serpihan. HTTP biasa hanya dibenarkan untuk komputer ini (localhost).',

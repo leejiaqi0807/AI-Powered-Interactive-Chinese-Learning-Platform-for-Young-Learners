@@ -30,7 +30,11 @@ public final class DtoNormalization {
      * The tab between two cells of a table is a space.
      */
     public static String stripName(String value) {
-        return value == null ? null : TextUtils.stripFormSpaces(value.replaceAll("\\p{Cf}", "").replace('\t', ' '));
+        if (value == null) {
+            return null;
+        }
+        String name = TextUtils.stripFormSpaces(value.replaceAll("\\p{Cf}", "").replace('\t', ' '));
+        return TextUtils.hasVisibleText(name) ? name : "";
     }
 
     /** Normalise CRLF/CR line breaks to LF and strip unsafe controls, chat tokens and outer form spaces. */
@@ -43,7 +47,7 @@ public final class DtoNormalization {
 
     /** Strip invisible control/BiDi format characters and outer form whitespace, converting blank answers to {@code null}. */
     public static String stripAnswer(String value) {
-        return TextUtils.trimToNull(TextUtils.stripControlAndFormat(value));
+        return TextUtils.trimVisibleToNull(TextUtils.stripControlAndFormat(value));
     }
 
     /** Leaves null elements for Bean Validation to report at their actual list positions. */

@@ -44,10 +44,13 @@
           :disabled="busy"
           class="input"
           type="url"
+          :aria-invalid="mediaError ? true : undefined"
+          :aria-describedby="mediaError ? `${formId}-media-error` : undefined"
           maxlength="500"
           required
           placeholder="https://…"
         />
+        <p v-if="mediaError" :id="`${formId}-media-error`" class="field-error" role="alert">{{ mediaError }}</p>
       </div>
       <div v-if="isTypedQuestion(type)" class="field">
         <label class="field-label" :for="`${formId}-answer`">
@@ -222,8 +225,11 @@ import { QUIZ_QUESTION_TYPES, type QuizQuestionType } from '@/types/api'
 import { MAX_ANSWERS, MIN_ANSWERS, normalizeAnswerText, optionLabelProblem } from '@/utils/answerText'
 import { isTypedQuestion, questionTypeKey } from '@/utils/classes'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
+import { formText } from '@/utils/formText'
 import { DEFAULT_QUESTION_POINTS } from '@/utils/lessonEditor'
+import { AUDIO_LINK_MESSAGE, PICTURE_LINK_MESSAGE } from '@/utils/serverMessageRows/classes'
 import { localizeServerMessage } from '@/utils/serverMessages'
+import { parseWebUrl } from '@/utils/webUrl'
 import { useLessonDrawerClose } from './useLessonPanelGuard'
 
 /**
@@ -285,18 +291,25 @@ const mediaFields = reactive({
     id: 'audio',
     label: 'lessonEditor.question.audioUrl',
     key: 'audioUrl',
+    invalid: AUDIO_LINK_MESSAGE,
     url: props.question?.audioUrl ?? '',
   },
   MATCH_WORD_IMAGE: {
     id: 'image',
     label: 'lessonEditor.question.imageUrl',
     key: 'imageUrl',
+    invalid: PICTURE_LINK_MESSAGE,
     url: props.question?.imageUrl ?? '',
   },
 })
 const mediaField = computed(() =>
   type.value === 'LISTEN_CHOOSE' || type.value === 'MATCH_WORD_IMAGE' ? mediaFields[type.value] : null,
 )
+const mediaError = computed(() => {
+  const field = mediaField.value
+  const url = field?.url.trim()
+  return field && url && !parseWebUrl(url) ? localizeServerMessage(field.invalid, locale.value) : null
+})
 const requestClose = useLessonDrawerClose(
   () => [
     type.value,
@@ -312,7 +325,7 @@ const requestClose = useLessonDrawerClose(
 )
 
 function requiresAnswerText(option: DraftOption): boolean {
-  return option === activeDraft.value.right || Boolean(option.feedback.trim())
+  return option === activeDraft.value.right || Boolean(formText(option.feedback))
 }
 
 const optionIssue = computed(() =>
@@ -321,7 +334,7 @@ const optionIssue = computed(() =>
 
 const missingRequired = computed(() => {
   if (!normalizeAnswerText(text.value) || optionIssue.value) return true
-  if (mediaField.value && !mediaField.value.url.trim()) return true
+  if (mediaField.value && (!mediaField.value.url.trim() || mediaError.value)) return true
   if (isTypedQuestion(type.value)) return !normalizeAnswerText(correctAnswerText.value)
   const { options, right } = activeDraft.value
   if (options.filter((option) => option.text.trim()).length < MIN_ANSWERS) return true
@@ -346,19 +359,19 @@ function save(): void {
   const { options, right } = activeDraft.value
   emit('save', {
     questionType: type.value,
-    questionText: text.value.trim(),
+    questionText: formText(text.value),
     points: props.question?.points ?? DEFAULT_QUESTION_POINTS,
-    correctAnswerText: typed ? correctAnswerText.value.trim() : null,
-    explanation: explanation.value.trim() || null,
-    hint: hint.value.trim() || null,
+    correctAnswerText: typed ? formText(correctAnswerText.value) : null,
+    explanation: formText(explanation.value) || null,
+    hint: formText(hint.value) || null,
     ...(mediaField.value ? { [mediaField.value.key]: mediaField.value.url.trim() } : {}),
     options: typed
       ? []
       : options
           .map((option) => ({
-            optionText: option.text.trim(),
+            optionText: formText(option.text),
             correctOption: option === right,
-            feedback: option.feedback.trim() || null,
+            feedback: formText(option.feedback) || null,
           }))
           .filter((option) => option.optionText),
   })

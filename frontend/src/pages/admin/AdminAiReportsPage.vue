@@ -7,7 +7,7 @@
       v-if="reportsResource.data.value"
       :error="reportsResource.error.value"
       :error-title="t('adminAi.reportsError')"
-      @retry="reportsResource.reload"
+      @retry="refreshQueue"
     />
 
     <ResourcePanel
@@ -300,17 +300,20 @@ const offPageId = computed(() => {
   return linkedId.value
 })
 const detail = useRecordById(offPageId, adminAiApi.report)
-// A receipt bridges the first readback. External changes must still reach off-page reports.
-onDataChange(['progress', 'resume'], reportsResource.reload, () => {
+// A receipt bridges the first readback only. A later refresh can move the closed row off the page.
+function refreshQueue(): void {
+  if (selectedRow.value?.status !== 'PENDING_REVIEW') decisionReceipt.value = null
+  void reportsResource.reload()
+}
+onDataChange(['progress', 'resume'], () => {
   if (offPageId.value !== null) void detail.reload()
-  if (!selectedRow.value) decisionReceipt.value = null
+  refreshQueue()
 })
 watch(selectedRow, (row) => {
   const receipt = decisionReceipt.value
   if (!receipt || !row || row === receipt || row.status === 'PENDING_REVIEW') return
   // The queue has caught up. Never fall back to an earlier identity if the row moves to another page.
   decisionReceipt.value = null
-  if (toast.value && row.studentDeleted && !receipt.studentDeleted) announceDecision(row)
 })
 const selected = computed(() => {
   const row = selectedRow.value
@@ -476,10 +479,21 @@ async function storeDecision(id: number, decision: Decision, isStale: () => bool
   }
 }
 
-function announceDecision(report: AdminAiResponseReportResponse): void {
+function decisionMessage(report: AdminAiResponseReportResponse): string {
   const notice = `adminAi.${report.status === 'RESOLVED' ? 'resolvedNotice' : 'dismissedNotice'}`
-  showToast(report.studentDeleted ? t(`${notice}Deleted`) : t(notice, { name: report.studentName }))
+  return report.studentDeleted ? t(`${notice}Deleted`) : t(notice, { name: report.studentName })
 }
+
+// The notice can outlive the selection and its receipt. Remove the name without restarting the timer.
+let announcedId: number | null = null
+watch([items, detail.data], ([rows, linked]) => {
+  if (!toast.value || announcedId === null) return
+  const report = rows.find((row) => row.id === announcedId) ?? (linked?.id === announcedId ? linked : null)
+  if (report?.studentDeleted) {
+    toast.value = decisionMessage(report)
+    announcedId = null
+  }
+})
 
 /** A closed report cannot be reopened. A more recent read may already have anonymised the account. */
 function applyDecision(report: AdminAiResponseReportResponse, confirmed: boolean): void {
@@ -492,7 +506,8 @@ function applyDecision(report: AdminAiResponseReportResponse, confirmed: boolean
 
   if (confirmed) {
     clearDraft(id)
-    announceDecision(latest)
+    announcedId = latest.studentDeleted ? null : id
+    showToast(decisionMessage(latest))
     if (selectedId.value === id) decisionReceipt.value = latest
   } else if (offPageId.value === id) {
     detail.replace(latest)

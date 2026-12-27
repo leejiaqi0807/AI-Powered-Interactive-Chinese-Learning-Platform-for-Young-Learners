@@ -187,6 +187,14 @@ public class ClassContentSupport {
                 .collect(Collectors.toMap(video -> video.getLesson().getId(), video -> video));
     }
 
+    /** The managed steps of one lesson version. Publication uses the same rows as the checklist. */
+    record LessonSteps(Lesson lesson, List<LessonActivity> activities, Optional<Quiz> quiz) {
+    }
+
+    LessonSteps steps(Lesson lesson) {
+        return new LessonSteps(lesson, activities(lesson.getId()), quiz(lesson.getId()));
+    }
+
     /** Every activity of the lesson, in lesson order. */
     List<LessonActivity> activities(Long lessonId) {
         return activitiesByLesson(List.of(lessonId)).getOrDefault(lessonId, List.of());

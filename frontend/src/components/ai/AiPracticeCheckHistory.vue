@@ -205,8 +205,9 @@ function removeFromList(checkId: number): void {
   const index = checks.value.filter((item) => item.id !== props.viewingCheckId).findIndex((item) => item.id === checkId)
   const remaining = checks.value.filter((item) => item.id !== checkId)
   openCheck.value = null
-  if (!remaining.length && checksPage.value > 0) {
-    checksPage.value -= 1
+  // A pending page change can already point to the previous page while the last row is still visible.
+  if (!remaining.length && displayedPage.value > 0) {
+    checksPage.value = displayedPage.value - 1
     void checksResource.clearAndReload()
   } else {
     if (loaded && remaining.length < loaded.items.length) {

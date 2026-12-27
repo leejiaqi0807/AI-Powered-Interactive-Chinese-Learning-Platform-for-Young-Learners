@@ -193,6 +193,7 @@ import type { KeyPhrase } from '@/types/classes'
 import { restoreFocusIfDropped } from '@/utils/focus'
 import { focusAfterRowEdit } from '@/utils/focusRowList'
 import { formatClock, formatFileSize } from '@/utils/format'
+import { formText, hasVisibleText } from '@/utils/formText'
 import { operationId } from '@/utils/retryableSubmission'
 import { truncateText } from '@/utils/truncateText'
 import { uploadAccept, uploadFileIssue } from '@/utils/uploadFormat'
@@ -247,6 +248,7 @@ const { failure, error: videoError } = useRequestFailure()
 /** A file that was looked into; its length is null when the browser cannot tell. */
 interface VideoUpload {
   file: File
+  title: string
   durationSeconds: number | null
 }
 const pendingVideo = ref<VideoUpload | null>(null)
@@ -294,11 +296,10 @@ function videoChange(current: LessonEditor, upload: VideoUpload | undefined, sig
     return { send: lessonEditorApi.removeVideo, applied: (latest) => latest.video === null, stillApplies }
   }
 
-  const { file, durationSeconds } = upload
-  const title = truncateText(file.name.replace(/\.[^.]+$/, '') || file.name, VIDEO_TITLE_MAX_LENGTH)
+  const { title, durationSeconds } = upload
   const receipt = operationId()
   return {
-    send: (version) => lessonEditorApi.saveVideo(version, { title, file, durationSeconds }, signal, receipt),
+    send: (version) => lessonEditorApi.saveVideo(version, upload, signal, receipt),
     readAfterLoss: () => lessonEditorApi.get(current.lessonId, receipt),
     applied: ({ video }, refused) =>
       !refused &&
@@ -326,9 +327,16 @@ async function writeVideo(chosen?: File | VideoUpload): Promise<void> {
   try {
     let upload: VideoUpload | undefined
     if (chosen instanceof File) {
+      // The extension is already checked. Keep the stored title for confirmation and readback.
+      const stem = formText(chosen.name.slice(0, chosen.name.lastIndexOf('.')))
+      const title = truncateText(stem, VIDEO_TITLE_MAX_LENGTH).trimEnd()
+      if (!hasVisibleText(title)) {
+        failure.value = { reason: null, fallback: () => t('lessonEditor.video.missingTitle') }
+        return
+      }
       const metadata = await probeVideoMetadata(chosen, signal)
       if (!isCurrent()) return
-      upload = { file: chosen, durationSeconds: metadata?.durationSeconds ?? null }
+      upload = { file: chosen, title, durationSeconds: metadata?.durationSeconds ?? null }
       if (metadata && !metadata.hasPicture) {
         pendingVideo.value = upload
         return

@@ -92,7 +92,7 @@ function isTimeoutCode(code: unknown): boolean {
 export function isNetworkError(reason: unknown): boolean {
   if (!isRecord(reason) || isCancel(reason)) return false
   if (reason.code === 'ERR_CANCELED' || isTimeoutCode(reason.code)) return false
-  return Boolean(reason.request) && !reason.response
+  return !reason.response && (reason.code === 'ERR_NETWORK' || Boolean(reason.request))
 }
 
 /** HTTP status of a failed request, or null for network errors and non-HTTP failures. */

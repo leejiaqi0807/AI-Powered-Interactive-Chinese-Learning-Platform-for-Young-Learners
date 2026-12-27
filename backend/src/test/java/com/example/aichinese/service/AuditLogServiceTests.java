@@ -97,8 +97,7 @@ class AuditLogServiceTests {
         service.record(
                 new SecurityUserDetails(actor(), true, "session-1"),
                 ACTION_TYPE,
-                TARGET_TYPE,
-                TARGET_ID,
+                AuditLogService.AuditTarget.of(TARGET_TYPE, TARGET_ID),
                 "Principal-backed audit");
 
         verify(userRepository).getReferenceById(ACTOR_ID);

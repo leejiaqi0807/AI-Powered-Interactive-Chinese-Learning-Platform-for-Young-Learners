@@ -1,13 +1,13 @@
 // Run from the repository root with Node 22.18+ and the frontend dependencies installed. Output is a source index, not proof of runtime coverage.
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
+import { templateLocations } from '../frontend/e2e/controlAudit.ts'
+
 const root = process.cwd()
 const require = createRequire(path.join(root, 'frontend/package.json'))
-const { parse } = require('vue/compiler-sfc')
+const { runnerImport } = require('vite')
 const ts = require('typescript')
-const { branchLocations, controlLocations } = await import(pathToFileURL(path.join(root, 'frontend/e2e/controlAudit.ts')))
 const read = (file) => fs.readFileSync(file, 'utf8')
 const all = (dir) =>
   fs
@@ -21,103 +21,100 @@ const files = all('frontend/src').filter((x) => x.endsWith('.vue')),
   extras = []
 for (const file of files) {
   const code = read('frontend/src/' + file)
-  const locations = controlLocations(code, true)
-  for (const { line, column, kind, expression } of branchLocations(code)) {
+  const { locations, branches: conditions, tags } = templateLocations(code)
+  for (const { line, column, kind, expression } of conditions) {
     branches.push({ at: file + ':' + line + ':' + column, kind, expression })
   }
-  const ast = parse(code).descriptor.template?.ast
-  const tags = new Set()
-  function scan(nodes) {
-    for (const n of nodes) {
-      if (n.type !== 1) continue
-      const tag = n.tag,
-        s = n.loc.start
-      const attrs = Object.fromEntries(
-        n.props.map((x) =>
-          x.type === 6
-            ? [x.name, x.value?.content]
-            : [
-                (x.name === 'bind' ? ':' : x.name === 'on' ? '@' : x.name === 'model' ? 'model' : 'v-' + x.name) +
-                  (x.arg?.content || ''),
-                x.exp?.content,
-              ],
-        ),
-      )
-      const at = file + ':' + s.line + ':' + s.column
-      if (n.tagType === 1) tags.add(tag)
-      const place = locations.find((l) => l.line === s.line && l.column === s.column)
-      if (place && !place.listeners) {
-        controls.push({
-          at,
-          tag,
-          action:
-            attrs['@click'] ||
-            attrs['@submit'] ||
-            attrs[':to'] ||
-            attrs.to ||
-            attrs.href ||
-            attrs[':href'] ||
-            attrs[':onClick'] ||
-            attrs.model ||
-            attrs['@change'] ||
-            attrs['@input'] ||
-            attrs['@pointerdown'] ||
-            attrs['@drop'] ||
-            attrs['@dragstart'] ||
-            attrs['data-testid'] ||
-            attrs[':data-testid'] ||
-            attrs['@keydown'] ||
-            attrs['@mousedown'] ||
-            (tag === 'summary' && 'details.toggle') ||
-            (attrs.role === 'search' && 'search') ||
-            attrs.type ||
-            attrs.class ||
-            '',
-          cond: attrs['v-if'] || attrs['v-else-if'] || attrs['v-for'] || attrs['v-show'] || '',
-          disabled: Object.hasOwn(attrs, 'disabled') ? 'static' : attrs[':disabled'] || attrs[':aria-disabled'] || '',
-          handlers: Object.fromEntries(
-            Object.entries(attrs).filter(([name]) => name.startsWith('@') || name === 'model'),
-          ),
-          label: attrs['data-testid'] || attrs[':data-testid'] || attrs[':aria-label'] || attrs.id || attrs.class || '',
-        })
-      } else if (place?.listeners) extras.push({ at, tag, listeners: place.listeners })
-      scan(n.children)
+  for (const { line, column, node, listeners } of locations) {
+    const at = file + ':' + line + ':' + column
+    const tag = node.tag
+    if (listeners) {
+      extras.push({ at, tag, listeners })
+      continue
     }
+    const attrs = Object.fromEntries(
+      node.props.map((x) =>
+        x.type === 6
+          ? [x.name, x.value?.content]
+          : [
+              (x.name === 'bind' ? ':' : x.name === 'on' ? '@' : x.name === 'model' ? 'model' : 'v-' + x.name) +
+                (x.arg?.content || ''),
+              x.exp?.content,
+            ],
+      ),
+    )
+    controls.push({
+      at,
+      tag,
+      action:
+        attrs['@click'] ||
+        attrs['@submit'] ||
+        attrs[':to'] ||
+        attrs.to ||
+        attrs.href ||
+        attrs[':href'] ||
+        attrs[':onClick'] ||
+        attrs.model ||
+        attrs['@change'] ||
+        attrs['@input'] ||
+        attrs['@pointerdown'] ||
+        attrs['@drop'] ||
+        attrs['@dragstart'] ||
+        attrs['data-testid'] ||
+        attrs[':data-testid'] ||
+        attrs['@keydown'] ||
+        attrs['@mousedown'] ||
+        (tag === 'summary' && 'details.toggle') ||
+        (attrs.role === 'search' && 'search') ||
+        attrs.type ||
+        attrs.class ||
+        '',
+      cond: attrs['v-if'] || attrs['v-else-if'] || attrs['v-for'] || attrs['v-show'] || '',
+      disabled: Object.hasOwn(attrs, 'disabled') ? 'static' : attrs[':disabled'] || attrs[':aria-disabled'] || '',
+      handlers: Object.fromEntries(
+        Object.entries(attrs).filter(([name]) => name.startsWith('@') || name === 'model'),
+      ),
+      label: attrs['data-testid'] || attrs[':data-testid'] || attrs[':aria-label'] || attrs.id || attrs.class || '',
+    })
   }
-  if (ast) scan(ast.children)
   pages.push({ file, tags: [...tags] })
 }
 for (const item of pages) {
   item.parents = pages.filter((x) => x.tags.includes(path.basename(item.file, '.vue'))).map((x) => x.file)
 }
-const src = read('frontend/src/router/routes.ts')
+// Keep source lines and lazy component names from TypeScript. Resolve computed paths from the
+// actual route table, including the activity slugs. No app entry point or Vite config is loaded.
+const frontend = path.join(root, 'frontend')
+const routesFile = path.join(frontend, 'src/router/routes.ts')
+const { module: router } = await runnerImport(routesFile, {
+  root: frontend,
+  configFile: false,
+  envDir: false,
+  resolve: { alias: { '@': path.join(frontend, 'src') } },
+})
+const src = read(routesFile)
 const source = ts.createSourceFile('routes.ts', src, ts.ScriptTarget.Latest, true)
 const routes = []
-function visit(n, prefix = '') {
-  if (ts.isObjectLiteralExpression(n)) {
-    const fields = Object.fromEntries(
-      n.properties
-        .filter((x) => x.name && x.initializer)
-        .map((x) => [x.name.getText(source), x.initializer.getText(source)]),
-    )
-    if (fields.path) {
-      let r = fields.path
-        .slice(1, -1)
-        .replaceAll('\\\\', '\\')
-        .replace(/\$\{practiceSlugPattern\}/, 'flashcards|listening|tracing|drag-drop|matching|typing')
-        .replace(/\$\{classActivitySlugPattern\}/, 'flashcards|tracing|matching')
-      r = r.startsWith('/') ? r : prefix + (r ? '/' + r : '')
-      prefix = r === '/' ? '' : r
-      const rawComponent = fields.component?.match(/@\/([\w/]+\.vue)/)?.[1] || fields.component
-      const component = files.find((f) => path.basename(f, '.vue') === rawComponent) ?? rawComponent
-      const name = fields.name?.slice(1, -1) || (fields.redirect ? 'redirect' : 'layout')
-      const line = source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1
-      routes.push({ path: r || '/', name, component, line, redirect: fields.redirect?.match(/name: '([^']+)'/)?.[1] })
-    }
+function indexRoutes(nodes, records, prefix = '') {
+  if (nodes.length !== records.length) throw new Error('Route definitions do not match the loaded router')
+  for (const [index, n] of nodes.entries()) {
+    const record = records[index]
+    const fields = Object.fromEntries(n.properties.map((x) => [x.name.getText(source), x.initializer]))
+    const route = record.path.startsWith('/') ? record.path : prefix + (record.path ? '/' + record.path : '')
+    const raw = fields.component?.getText(source)
+    const component = raw?.match(/@\/([\w/]+\.vue)/)?.[1] ?? files.find((f) => path.basename(f, '.vue') === raw) ?? raw
+    const name = record.name || (record.redirect ? 'redirect' : 'layout')
+    const line = source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1
+    const redirect = fields.redirect?.getText(source).match(/name: '([^']+)'/)?.[1]
+    routes.push({ path: route || '/', name, component, line, redirect })
+    if (record.children) indexRoutes(fields.children.elements, record.children, route === '/' ? '' : route)
   }
-  n.forEachChild((x) => visit(x, prefix))
 }
-visit(source)
+const table = source.statements
+  .filter(ts.isVariableStatement)
+  .flatMap((statement) => statement.declarationList.declarations)
+  .find((decl) => decl.name.getText(source) === 'routes')
+indexRoutes(table.initializer.elements, router.routes)
 const dir = 'backend/src/main/java/com/example/aichinese'
 const controllers = all(dir + '/controller').filter((x) => x.endsWith('Controller.java')),
   apis = []

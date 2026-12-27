@@ -1,4 +1,4 @@
-import { E2E_ACCOUNTS, E2E_FRONTEND_PORT } from './accounts'
+import { E2E_ACCOUNTS, E2E_FRONTEND_URL } from './accounts'
 import { fixtureSql } from './localDatabase'
 import { inbox, mailbox, nextMail, startMailbox } from './localMailbox'
 import { expect, signIn, signOut, submitSignIn, test } from './support'
@@ -31,8 +31,7 @@ test('scheduled reminders reach the right learner and the daily email links to b
   expect(summary).toContain('AI reports: ' + counts[0])
   expect(summary).toContain('Support requests: ' + counts[1])
   const links = summary.split(/\s+/).filter((part) => part.startsWith('http'))
-  const origin = 'http://127.0.0.1:' + E2E_FRONTEND_PORT
-  expect(links).toEqual([origin + '/admin/ai', origin + '/admin/support'])
+  expect(links).toEqual([E2E_FRONTEND_URL + '/admin/ai', E2E_FRONTEND_URL + '/admin/support'])
   await page.goto(links[0]!)
   await expect(page.getByTestId('login-submit')).toBeVisible()
   await submitSignIn(page, admin)

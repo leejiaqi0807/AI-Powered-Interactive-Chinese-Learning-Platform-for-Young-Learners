@@ -1,8 +1,6 @@
-import { readFile } from 'node:fs/promises'
-
 import { E2E_ACCOUNTS } from './accounts'
 import { useLocalSpeech } from './localSpeech'
-import { expect, requiredAttribute, signIn, test } from './support'
+import { downloadCsvRows, expect, requiredAttribute, signIn, test } from './support'
 
 test('a visitor can stop and explore the postcard, listen to the greeting and return to all class themes', async ({
   page,
@@ -98,11 +96,9 @@ test('usage filters persist, failed request details match the log and exported C
   await expect(error).toHaveText(reason)
   await toggle.click()
   await expect(error).toHaveCount(0)
-  const downloading = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export CSV' }).click()
-  const csv = await readFile(await (await downloading).path(), 'utf8')
-  expect(csv).toContain(`QUIZ_DRAFT,FAILED,${reason}`)
-  expect(csv).not.toContain('SUCCESS')
+  const rows = await downloadCsvRows(page)
+  expect(rows).toContainEqual(expect.stringContaining(`QUIZ_DRAFT,FAILED,${reason}`))
+  expect(rows).not.toContainEqual(expect.stringContaining('SUCCESS'))
   await role.selectOption('STUDENT')
   await page.getByTestId('admin-ai-usage-clear').click()
   await expect(page).toHaveURL('/admin/ai/usage')

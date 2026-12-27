@@ -121,6 +121,8 @@ class PracticeCatalogTests {
     void tracingCountsOnlyBaseCharactersAndKeepsTheAuthoredForms() {
         assertHttpError(() -> catalog.update(new TracingExercise(), tracing("\u200B\u202E\uFE0F", 1)),
                 400, "Add the characters to write.");
+        assertHttpError(() -> catalog.update(new TracingExercise(), tracing("\u3164", 1)),
+                400, "Add the characters to write.");
 
         String characters = "中\uFE0F\u200B𠀀\uDB40\uDD00 文";
         var set = new TracingExercise();
@@ -161,6 +163,24 @@ class PracticeCatalogTests {
             return LearnAnswers.indexOf(question.options(), question.answer());
         });
         assertThat(positions).containsOnly(0, 1);
+    }
+
+    @Test
+    void anInvisibleTileDoesNotCountTowardsTheMinimumOrChangeTheRightAnswer() {
+        var invalid = PracticeItemDto.word("茶 \u200B", null, "Tea");
+        assertHttpError(() -> catalog.update(new DragDropActivity(), request(invalid)),
+                400, "Every sentence needs at least 2 tiles and a meaning.");
+
+        var activity = new DragDropActivity();
+        activity.setId(9L);
+        var sentence = new DragDropItem();
+        sentence.setId(3L);
+        sentence.setDragText("喝 \u3164 茶");
+        sentence.setDistractors("\u200B 吃");
+        when(dragItems.findInDisplayOrder(9L)).thenReturn(List.of(sentence));
+        var question = catalog.content(activity).items().getFirst().gradable();
+        assertThat(question.tiles()).containsExactlyInAnyOrder("喝", "茶", "吃");
+        assertThat(question.answer()).isEqualTo("喝 茶");
     }
 
     @Test

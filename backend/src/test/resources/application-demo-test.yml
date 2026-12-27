@@ -7,5 +7,5 @@ app:
   demo:
     student-password: DemoStudent123!
   upload:
-    directory: ./target/test-demo-uploads
-    recorded-video-directory: ./target/test-demo-uploads/recorded-videos
+    directory: ${mandarinspark.build.directory:./target}/test-demo-uploads
+    recorded-video-directory: ${app.upload.directory}/recorded-videos

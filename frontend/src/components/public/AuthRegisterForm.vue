@@ -180,9 +180,11 @@ import { hasServerMessage, isWriteOutcomeUnknown, resolveApiError } from '@/util
 import { focusStayedOrDropped } from '@/utils/focus'
 import { signedInDestination } from '@/utils/appRoute'
 import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
+import { normalizeDisplayName } from '@/utils/formText'
 import { isBlankPassword, meetsPasswordMinimum, passwordEncodingIssue } from '@/utils/password'
 import { defaultRouteForRole } from '@/utils/role'
 import { SERVER_MESSAGE } from '@/utils/serverMessages'
+import { watchSignIns } from '@/utils/storage'
 
 import { useAuthForm } from './useAuthForm'
 
@@ -200,18 +202,19 @@ const route = useRoute()
 const { t } = useLocalMessages({ auth: authMessages })
 
 const form = reactive({ fullName: '', email: '', password: '', confirmPassword: '', consent: false })
+const displayName = computed(() => normalizeDisplayName(form.fullName))
 const address = computed(() => normalizeEmail(form.email))
 const errors = reactive<Partial<Record<RegisterField, string>>>({})
 const takenEmails = new Set<string>()
-const { submitting, submitButton, failure: registerFailure, isShown, sameSession, enter, finishSubmit } = useAuthForm()
+const { submitting, submitButton, failure: registerFailure, isShown, enter, finishSubmit } = useAuthForm()
 const registerError = computed(() => {
   const failure = registerFailure.value
   if (!failure) return null
   if (failure.email) return t('auth.registerUnconfirmed', { email: failure.email })
   return resolveApiError(failure.reason, failure.navigation ? t('common.errorTitle') : t('auth.registerFailed'))
 })
-/** Address of an account already created and signed in here if the post-login navigation failed. */
-let signedInEmail: string | null = null
+/** Keep the session that created this account, even if navigation is retried for a different address. */
+let createdAccount: { email: string; session: number } | null = null
 
 const summaryRef = ref<HTMLElement | null>(null)
 const summaryShown = ref(false)
@@ -234,7 +237,7 @@ function learnerStartAfterRegister(): RouteLocationRaw {
 function fieldIssue(field: RegisterField): string | undefined {
   switch (field) {
     case 'fullName':
-      return form.fullName.trim() ? undefined : 'common.nameRequired'
+      return displayName.value ? undefined : 'common.nameRequired'
     case 'email': {
       const email = address.value
       if (!isValidEmail(email)) return 'common.emailInvalid'
@@ -306,8 +309,9 @@ async function handleDuplicate(email: string, focusAtSubmit: Element | null): Pr
 
 async function registerAndSignIn(email: string, focusAtSubmit: Element | null): Promise<boolean> {
   const sessionVersion = getAuthSessionVersion()
+  const signedInElsewhere = watchSignIns()
   const account = {
-    fullName: form.fullName.trim(),
+    fullName: displayName.value,
     email,
     password: form.password,
     confirmPassword: form.confirmPassword,
@@ -327,10 +331,14 @@ async function registerAndSignIn(email: string, focusAtSubmit: Element | null): 
   }
 
   if (!isShown() || sessionVersion !== getAuthSessionVersion()) return false
+  if (signedInElsewhere()) {
+    emit('fallbackSignIn', email, true)
+    return false
+  }
   try {
     // Like a sign-in with "Keep me signed in" left off: closing the browser ends the session on a shared computer.
     await auth.login(email, account.password, false)
-    signedInEmail = email
+    createdAccount = { email, session: getAuthSessionVersion() }
     return true
   } catch (reason) {
     if (isShown() && !isCancel(reason)) emit('fallbackSignIn', email, true)
@@ -348,9 +356,10 @@ async function submit(): Promise<void> {
   submitting.value = true
   const email = address.value
   try {
-    if (signedInEmail === email) {
+    if (createdAccount?.email === email) {
       // Registration succeeded. Never re-create the account or enter setup under a replacement session.
-      if (!auth.isAuthenticated || !sameSession()) return emit('fallbackSignIn', email, true)
+      if (!auth.isAuthenticated || createdAccount.session !== getAuthSessionVersion())
+        return emit('fallbackSignIn', email, true)
     } else if (!(await registerAndSignIn(email, focusAtSubmit))) {
       return
     }

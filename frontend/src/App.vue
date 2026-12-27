@@ -31,6 +31,7 @@ import AppToast from '@/components/common/AppToast.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import StatePanel from '@/components/common/StatePanel.vue'
 import { onOtherTabSignIn } from '@/composables/useOtherTabSignIn'
+import { sameOriginPageUrl } from '@/composables/usePageNavigation'
 import { useToast } from '@/composables/useToast'
 import { applyDocumentTitle } from '@/router/pageTitle'
 import { useAuthStore } from '@/stores/auth'
@@ -63,8 +64,8 @@ onBeforeUnmount(
       return
     }
     // A link only navigates, so nobody else says that its page could not be loaded (buttons use openPage).
-    const href = new URL(router.resolve(to.redirectedFrom?.fullPath ?? to.fullPath).href, window.location.origin).href
-    if (href !== clickedLink) return
+    const href = sameOriginPageUrl(router.resolve(to.redirectedFrom?.fullPath ?? to.fullPath).href)?.href
+    if (!href || href !== clickedLink) return
     clickedLink = undefined
     showToast(
       { text: t('common.openPageError'), tone: 'error' },
@@ -76,9 +77,9 @@ onBeforeUnmount(
 
 const { toast, toastAction, showToast, hideToast } = useToast()
 let clickedLink: string | undefined
-/** What the last two presses were on. A button that is still disabled gets a press, but no click. */
-let pressed: Element | null = null
-let pressedBefore: Element | null = null
+// A disabled button gets a press but no click. Track identity without keeping detached forms and files alive.
+let pressed: WeakRef<Element> | null = null
+let pressedBefore: WeakRef<Element> | null = null
 function controlOf(target: EventTarget | null): Element | null {
   const control =
     target instanceof Element ? target.closest('a[href], button, input, label, select, summary, [role="button"]') : null
@@ -87,7 +88,8 @@ function controlOf(target: EventTarget | null): Element | null {
 }
 function rememberPress(event: Event): void {
   pressedBefore = pressed
-  pressed = controlOf(event.target)
+  const control = controlOf(event.target)
+  pressed = control && new WeakRef(control)
 }
 /**
  * The second half of a double click must not press what the first half has put in the button's place: the next step's
@@ -97,7 +99,8 @@ function rememberPress(event: Event): void {
 function rememberClick(event: MouseEvent): void {
   const control = controlOf(event.target)
   // Behind a row that was removed, the next one moves up to the same button.
-  const replaced = control !== pressedBefore || control?.hasAttribute('data-row-remove')
+  const previous = pressedBefore && pressedBefore.deref()
+  const replaced = control !== previous || control?.hasAttribute('data-row-remove')
   if (event.detail === 2 && replaced) {
     event.preventDefault()
     event.stopImmediatePropagation()

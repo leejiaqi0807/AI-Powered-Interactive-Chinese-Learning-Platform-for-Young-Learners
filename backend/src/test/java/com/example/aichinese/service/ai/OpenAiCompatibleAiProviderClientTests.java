@@ -1,7 +1,6 @@
 package com.example.aichinese.service.ai;
 
 import static com.example.aichinese.service.ai.AiTestSupport.generate;
-import static com.example.aichinese.support.StubHttpServer.requestBody;
 import static com.example.aichinese.support.StubHttpServer.respondJson;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,7 +8,6 @@ import static org.junit.jupiter.api.Named.named;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -69,15 +67,10 @@ class OpenAiCompatibleAiProviderClientTests {
     @ValueSource(strings = {"9223372036854775807", "3.5"})
     void successfulLoopbackRequestBuildsOpenAiCompatiblePayloadAndIgnoresInvalidTokenCount(String tokenCount)
             throws Exception {
-        AtomicReference<String> sentBody = new AtomicReference<>();
-        AtomicReference<String> authorizationHeader = new AtomicReference<>();
-        try (StubHttpServer server = StubHttpServer.start(CHAT_COMPLETIONS_PATH, exchange -> {
-            authorizationHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            sentBody.set(requestBody(exchange));
-            respondJson(exchange, """
-                    {"choices":[{"message":{"content":"你好！"}}],"usage":{"total_tokens":%s}}
-                    """.formatted(tokenCount));
-        })) {
+        var response = new StubHttpServer.JsonReply("""
+                {"choices":[{"message":{"content":"你好！"}}],"usage":{"total_tokens":%s}}
+                """.formatted(tokenCount));
+        try (StubHttpServer server = StubHttpServer.start(CHAT_COMPLETIONS_PATH, response)) {
             AiProperties properties = configuredProperties();
             properties.setApiBaseUrl(server.baseUrl());
             properties.setProvider(PROVIDER_OPENAI_COMPATIBLE);
@@ -93,9 +86,9 @@ class OpenAiCompatibleAiProviderClientTests {
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("你好！");
             assertThat(result.tokenCount()).isNull();
-            assertThat(authorizationHeader.get()).isEqualTo("Bearer " + API_KEY);
+            assertThat(response.requestHeader("Authorization")).isEqualTo("Bearer " + API_KEY);
             ObjectMapper json = new ObjectMapper();
-            JsonNode body = json.readTree(sentBody.get());
+            JsonNode body = json.readTree(response.requestBody());
             assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
             assertThat(body.path("messages")).isEqualTo(json.readTree("""
                     [{"role":"system","content":"System instruction"},

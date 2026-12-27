@@ -123,6 +123,17 @@ class TextUtilsTests {
     }
 
     @Test
+    void aSelectorOrFillerAloneCannotSupplyAnAnswerOrChoiceLabel() {
+        for (String blank : new String[]{"\uFE0F", " \u034F\u3164", "\uDB40\uDD00\u202E"}) {
+            assertThat(TextUtils.normalizeAnswerText(blank)).isEmpty();
+            assertThat(TextUtils.optionLabelKey(blank)).isEmpty();
+        }
+        String variant = "葛\uDB40\uDD00";
+        assertThat(TextUtils.normalizeAnswerText(variant)).isEqualTo(variant);
+        assertThat(TextUtils.optionLabelKey(variant)).isEqualTo(variant);
+    }
+
+    @Test
     void splitSpacesHandlesUnicodeAndJavaWhitespaceWithoutEmptyTokens() {
         assertThat(TextUtils.splitSpaces(null)).isEmpty();
         assertThat(TextUtils.splitSpaces(" \u00A0\uFEFF\u3000 ")).isEmpty();

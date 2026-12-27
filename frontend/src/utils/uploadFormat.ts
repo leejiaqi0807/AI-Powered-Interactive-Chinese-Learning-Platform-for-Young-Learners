@@ -40,8 +40,7 @@ function matchesUploadFormat(file: Pick<File, 'name' | 'type'>, kind: UploadKind
   const dotIndex = file.name.lastIndexOf('.')
   if (dotIndex <= 0) return false
   // Match backend FileNames.sanitize: reject stems made solely of dots and whitespace such as "..mp4" or ". ..mp4".
-  const stem = file.name.slice(0, dotIndex).trim()
-  if (!/[^.\s]/.test(stem)) return false
+  if (!/[^.\s]/.test(file.name.slice(0, dotIndex))) return false
   const extension = file.name.slice(dotIndex).toLowerCase()
   return formats[kind].some((format) => format.extensions.includes(extension) && format.mediaTypes.includes(mediaType))
 }

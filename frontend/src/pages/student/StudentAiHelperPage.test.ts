@@ -6,14 +6,15 @@ import { routerKey } from 'vue-router'
 import type { aiHelperApi } from '@/api/ai'
 import type { publicApi as publicSettingsApi } from '@/api/services'
 import { i18n } from '@/plugins/i18n'
-import { receiveDataChange, refreshPlatformDay } from '@/composables/dataChanges'
+import { receiveDataChange, refreshPlatformDay, useDashboardResume } from '@/composables/dataChanges'
 import { formatDateTime } from '@/utils/format'
-import { aiStatus, deferred, pageOf, publicSettings, studentReport } from '@/test/helpers'
+import { aiStatus, deferred, pageOf, publicSettings, studentReport, withSetup } from '@/test/helpers'
 import type { AiHelperStatus } from '@/types/ai'
 import type { PublicPlatformSettingsResponse } from '@/types/api'
 
 const api = vi.hoisted(() => ({
   status: vi.fn<typeof aiHelperApi.status>(),
+  xiaomeiReply: vi.fn<typeof aiHelperApi.xiaomeiReply>(),
   reports: vi.fn<typeof aiHelperApi.reports>(),
   getReport: vi.fn<typeof aiHelperApi.getReport>(),
 }))
@@ -176,6 +177,28 @@ describe('StudentAiHelperPage', () => {
 
     api.status.mockResolvedValue(aiStatus({ features: TEXT_OFF, usedToday: 0 }))
     expect(blockedLine(await mountPage())).toBe(`${all} ${message}`)
+  })
+
+  it('rechecks a withdrawn live deployment after a long absence without polling it on every AI request', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    withSetup(() => useDashboardResume(() => true))
+    publicApi.platformSettings.mockResolvedValueOnce(publicSettings({ liveVideoDeploymentId: 'old' }))
+    const wrapper = await mountPage()
+    const deployment = () => wrapper.get('[data-testid="talk-tab"]').attributes('data-deployment-id')
+    expect(deployment()).toBe('old')
+    receiveDataChange('ai')
+    await flushPromises()
+    expect(publicApi.platformSettings).toHaveBeenCalledOnce()
+
+    hidden.mockReturnValue(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    vi.setSystemTime(Date.now() + 61_000)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(deployment()).toBe('')
+    expect(publicApi.platformSettings).toHaveBeenCalledTimes(2)
   })
 
   it('does not retry a failed settings request after leaving AI Helper', async () => {
@@ -649,6 +672,24 @@ describe('StudentAiHelperPage', () => {
     router.route.params.tab = 'story'
     await flushPromises()
     expect(topic().element.value).toBe('A rainy day')
+  })
+
+  it('protects the first unsent reply, including text restored after a failed send, until cleared', async () => {
+    api.xiaomeiReply.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountPage({ AiTalkTab: false })
+    const draft = wrapper.get<HTMLInputElement>('.ai-talk-type input')
+    const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    await draft.setValue('  \u200b')
+    expect(warns()).toBe(false)
+    await draft.setValue('我在学中文')
+    expect(warns()).toBe(true)
+    await wrapper.get('.ai-talk-type').trigger('submit')
+    await flushPromises()
+    expect(api.xiaomeiReply).toHaveBeenCalledOnce()
+    expect(draft.element.value).toBe('我在学中文')
+    expect(warns()).toBe(true)
+    await draft.setValue('')
+    expect(warns()).toBe(false)
   })
 
   it('asks before leaving in the middle of a chat with Xiaomei, from any of its tabs', async () => {

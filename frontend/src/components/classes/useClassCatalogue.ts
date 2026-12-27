@@ -1,10 +1,11 @@
 import { computed, ref } from 'vue'
 
-import { publicClassesApi } from '@/api/classes'
+import { publicClassesApi, studentClassesApi } from '@/api/classes'
 import { useResource } from '@/composables/useResource'
 import { useStaleGuard } from '@/composables/useStaleGuard'
-import type { PageResponse } from '@/types/api'
-import type { CatalogueQuery, ClassCard } from '@/types/classes'
+import type { ClassCard } from '@/types/classes'
+
+export type CatalogueAudience = 'public' | 'student'
 
 const PAGE_SIZE = 12
 /** The catalogue is small, so it is loaded whole: the theme chips count it and filter it without a round trip. */
@@ -15,12 +16,14 @@ const MAX_PARALLEL_PAGES = 4
  * A class catalogue page (public Classes, Find classes): the whole catalogue, the themes in it with their counts (in
  * the order the API lists them), the selected theme (null is All) and the page of matching cards.
  */
-export function useClassCatalogue(loader: (query: CatalogueQuery) => Promise<PageResponse<ClassCard>>) {
+export function useClassCatalogue(audience: CatalogueAudience) {
+  const loader = audience === 'public' ? publicClassesApi.search : studentClassesApi.catalogue
   const topics = useResource(publicClassesApi.topics, false)
-  const { guardRequest } = useStaleGuard()
+  const { guardRequest, isUnmounted } = useStaleGuard()
   let latestLoad = 0
   const resource = useResource(async () => {
-    const isStale = guardRequest()
+    // The public catalogue stays mounted when another tab signs in. Only Find classes is account-specific.
+    const isStale = audience === 'public' ? isUnmounted : guardRequest()
     const load = ++latestLoad
     // Topic order is optional. Never block browsing or refetch it during a retry in flight.
     if (!topics.data.value && !topics.loading.value) void topics.reload()

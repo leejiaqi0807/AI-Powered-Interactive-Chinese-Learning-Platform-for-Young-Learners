@@ -324,6 +324,10 @@ describe('AdminClassesPage', () => {
     expect(dialog(wrapper).get('[role="alert"]').text()).toBe('Add a class title.')
     expect(wrapper.get<HTMLButtonElement>('[data-testid="new-class-create"]').element.disabled).toBe(true)
 
+    await dialog(wrapper).get('[data-testid="class-title"]').setValue('\u200b\u2060')
+    await dialog(wrapper).get('form').trigger('submit')
+    expect(api.create).not.toHaveBeenCalled()
+    expect(dialog(wrapper).get('[role="alert"]').text()).toBe('Add a class title.')
     await dialog(wrapper).get('[data-testid="class-title"]').setValue('Hawker Food Mandarin')
     expect(dialog(wrapper).find('[role="alert"]').exists()).toBe(false)
     expect(wrapper.get<HTMLButtonElement>('[data-testid="new-class-create"]').element.disabled).toBe(false)

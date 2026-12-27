@@ -51,6 +51,12 @@ public class ClassProgressService {
         return new QuizHistory(best.getSubmittedCount(), best.getAttemptId(), best.getPercentScore());
     }
 
+    /** Activity navigation already knows which activities are done. Only the quiz can still block a replay. */
+    boolean hasUnfinishedQuiz(StudentProfile student, Lesson lesson) {
+        return quizAttemptRepository.findLessonQuizzes(student.getId(), List.of(lesson.getId())).stream()
+                .anyMatch(quiz -> !quiz.submitted());
+    }
+
     /** Live activities and the lesson quiz. A video can start a lesson but never counts as a step. */
     record LessonState(
             List<ActivityStep> activities,

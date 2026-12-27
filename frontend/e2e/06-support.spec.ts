@@ -1,6 +1,16 @@
 import { E2E_ACCOUNTS } from './accounts'
 import { AMIRA, signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, expectLeaveStep, registerStudent, sidebar, signIn, signOut, test } from './support'
+import {
+  CONNECTION_RESET,
+  expect,
+  expectLeaveStep,
+  registerStudent,
+  sidebar,
+  resetNextRequest,
+  signIn,
+  signOut,
+  test,
+} from './support'
 
 test('a visitor can keep an unfinished support message or discard it to sign in', async ({ page }) => {
   await page.goto('/help#contact')
@@ -17,6 +27,19 @@ test('a visitor can keep an unfinished support message or discard it to sign in'
   await signInLink.click()
   await dialog.getByTestId('confirm-dialog-confirm').click()
   await expect(page).toHaveURL(/\/auth$/)
+})
+
+test('keyboard focus on the screenshot picker is visible in normal and forced colors', async ({ page }) => {
+  await signInAmira(page, '/student/support')
+  const picker = page.locator('.file-field')
+  const unfocused = await picker.evaluate((node) => node.ownerDocument.defaultView!.getComputedStyle(node).boxShadow)
+
+  await page.locator('#ticket-body').press('Tab')
+  await expect(page.locator('#ticket-file')).toBeFocused()
+  // The input is visually hidden. Its label must show focus, even in the minified production stylesheet.
+  await expect(picker).not.toHaveCSS('box-shadow', unfocused)
+  await page.emulateMedia({ forcedColors: 'active' })
+  await expect(picker).toHaveCSS('outline-style', 'solid')
 })
 
 test('a learner and support exchange messages in the same ticket with email turned off', async ({
@@ -95,7 +118,7 @@ test('a learner and support exchange messages in the same ticket with email turn
   await expect(page.getByTestId('ticket-close')).toHaveCount(0)
   await expect(page.getByTestId('ticket-screenshot')).toHaveCount(2)
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/users/me/support/*/attachments/*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/users/me/support/*/attachments/*')
   await page.getByTestId('ticket-screenshot').last().click()
   const failure = page.locator('.support-messages [role=alert]')
   await expect(failure).toBeVisible()

@@ -10,8 +10,9 @@ export function useStaleGuard() {
   /** A save can still refresh its original account after its view has gone away. */
   function captureSession() {
     const session = getAuthSessionVersion()
-    const isStale = () => isUnmounted() || session !== getAuthSessionVersion()
-    return { session, isStale }
+    const sessionEnded = () => session !== getAuthSessionVersion()
+    const isStale = () => isUnmounted() || sessionEnded()
+    return { session, sessionEnded, isStale }
   }
 
   return { isUnmounted, captureSession, guardRequest: () => captureSession().isStale }

@@ -15,6 +15,7 @@ import {
   expect,
   registerStudent,
   requireFixture,
+  resetNextRequest,
   resultOf,
   signIn,
   signOut,
@@ -169,7 +170,7 @@ test('a page that could not be loaded once opens when its button is pressed agai
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
   await registerStudent(page, 'Second Try', 'second-try')
-  await page.route(/\/assets\/StudentHomePage-[^/]+\.js$/, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, /\/assets\/StudentHomePage-[^/]+\.js$/)
   await page.getByTestId('setup-secondary').click()
   await page.getByTestId('confirm-dialog-confirm').click()
   const home = page.getByTestId('setup-primary')

@@ -2,7 +2,14 @@ import path from 'node:path'
 
 import { defineConfig, devices } from '@playwright/test'
 
-import { E2E_ACCOUNTS, E2E_BACKEND_PORT, E2E_FRONTEND_PORT, E2E_PROVIDER_PORT, E2E_SMTP_PORT } from './e2e/accounts'
+import {
+  E2E_ACCOUNTS,
+  E2E_BACKEND_PORT,
+  E2E_FRONTEND_PORT,
+  E2E_FRONTEND_URL,
+  E2E_PROVIDER_PORT,
+  E2E_SMTP_PORT,
+} from './e2e/accounts'
 import { E2E_DATABASE } from './e2e/localDatabase'
 
 /**
@@ -13,7 +20,6 @@ import { E2E_DATABASE } from './e2e/localDatabase'
  */
 const isWindows = process.platform === 'win32'
 const backendUrl = `http://127.0.0.1:${E2E_BACKEND_PORT}`
-const frontendUrl = `http://127.0.0.1:${E2E_FRONTEND_PORT}`
 const backendBuildDir = 'target-e2e'
 const localLibrary = process.env.E2E_LOCAL_LIBRARY === '1'
 const localJobs = process.env.E2E_LOCAL_JOBS === '1'
@@ -21,26 +27,26 @@ const lifecycleMail = process.env.E2E_LOCAL_MAIL_LIFECYCLE === '1'
 const localMail = process.env.E2E_LOCAL_MAIL === '1' || localJobs || lifecycleMail
 const localVoice = process.env.E2E_LOCAL_VOICE === '1'
 const localAi = process.env.E2E_LOCAL_AI === '1'
-const mailTests = '**/mail.spec.ts'
-const lifecycleTests = '**/mail-lifecycle.spec.ts'
-const jobTests = '**/jobs.spec.ts'
-const voiceTests = '**/voice.spec.ts'
-const aiTests = '**/provider.spec.ts'
-const roleTests = '**/workspaces.spec.ts'
-const businessTests = '**/business-*.spec.ts'
-const concurrencyTests = '**/concurrency.spec.ts'
-const curriculumTests = ['**/curriculum.spec.ts', '**/publication.spec.ts']
-const libraryTests = '**/library-courses.spec.ts'
-const localTests = [
-  ...(localLibrary ? [libraryTests] : []),
-  ...(localJobs ? [jobTests] : lifecycleMail ? [lifecycleTests] : localMail ? [mailTests] : []),
-  ...(localVoice ? [voiceTests] : []),
-  ...(localAi ? [aiTests] : []),
-  ...(process.env.E2E_LOCAL_ROLES === '1' ? [roleTests] : []),
-  ...(process.env.E2E_LOCAL_BUSINESS === '1' ? [businessTests] : []),
-  ...(process.env.E2E_LOCAL_CONCURRENCY === '1' ? [concurrencyTests] : []),
-  ...(process.env.E2E_LOCAL_CURRICULUM === '1' ? curriculumTests : []),
-]
+const localCurriculum = process.env.E2E_LOCAL_CURRICULUM === '1'
+
+// Exclude the same suites from the default run that we opt into on a dedicated stack.
+// The three SMTP suites use separate server windows and cannot share the mailbox.
+const localSuites = {
+  '**/library-courses.spec.ts': localLibrary,
+  '**/jobs.spec.ts': localJobs,
+  '**/mail-lifecycle.spec.ts': lifecycleMail && !localJobs,
+  '**/mail.spec.ts': localMail && !lifecycleMail && !localJobs,
+  '**/voice.spec.ts': localVoice,
+  '**/provider.spec.ts': localAi,
+  '**/workspaces.spec.ts': process.env.E2E_LOCAL_ROLES === '1',
+  '**/business-*.spec.ts': process.env.E2E_LOCAL_BUSINESS === '1',
+  '**/concurrency.spec.ts': process.env.E2E_LOCAL_CONCURRENCY === '1',
+  '**/curriculum.spec.ts': localCurriculum,
+  '**/publication.spec.ts': localCurriculum,
+}
+const localTests = Object.entries(localSuites)
+  .filter(([, enabled]) => enabled)
+  .map(([pattern]) => pattern)
 if (localLibrary && localTests.length !== 1) {
   throw new Error('Run the local course library on its own disposable schema, separately from demo tests.')
 }
@@ -64,22 +70,7 @@ const bootCommand = localVoice
 export default defineConfig({
   testDir: './e2e',
   forbidOnly: process.env.E2E_AUDIT === '1',
-  ...(localTests.length
-    ? { testMatch: localTests }
-    : {
-        testIgnore: [
-          libraryTests,
-          mailTests,
-          lifecycleTests,
-          jobTests,
-          aiTests,
-          voiceTests,
-          roleTests,
-          businessTests,
-          concurrencyTests,
-          ...curriculumTests,
-        ],
-      }),
+  ...(localTests.length ? { testMatch: localTests } : { testIgnore: Object.keys(localSuites) }),
   expect: { timeout: 15_000 },
   timeout: 90_000,
   // The tests share one seeded backend and some of them change its data, so they run one at a time, in file order.
@@ -90,7 +81,7 @@ export default defineConfig({
     ...(process.env.E2E_DESKTOP_EDGE === '1'
       ? { ...devices['Desktop Edge'], channel: 'msedge' }
       : devices['Desktop Chrome']),
-    baseURL: frontendUrl,
+    baseURL: E2E_FRONTEND_URL,
     // No retries are configured, so keep the trace of every failing test.
     trace: 'retain-on-failure',
   },
@@ -114,7 +105,7 @@ export default defineConfig({
         REGISTER_REQUESTS_PER_WINDOW: '200',
         UPLOAD_DIR: `${backendBuildDir}/uploads`,
         RECORDED_VIDEO_UPLOAD_DIR: `${backendBuildDir}/uploads/recorded-videos`,
-        APP_CORS_ALLOWED_ORIGINS: frontendUrl,
+        APP_CORS_ALLOWED_ORIGINS: E2E_FRONTEND_URL,
         // Never leak real external AI/SMTP calls if the host shell has credentials or flags exported.
         AI_ENABLE_REAL_PROVIDER: String(localAi || localVoice),
         APP_AI_ENABLE_REAL_PROVIDER: String(localAi || localVoice),
@@ -141,7 +132,7 @@ export default defineConfig({
         SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: 'false',
         SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: 'false',
         APP_EMAIL_FROM: 'test@example.test',
-        APP_EMAIL_PASSWORD_RESET_BASE_URL: frontendUrl + '/reset-password',
+        APP_EMAIL_PASSWORD_RESET_BASE_URL: E2E_FRONTEND_URL + '/reset-password',
         // Run the real scheduler only in its own profile. Choose a platform zone where both jobs are due.
         APP_SCHEDULING_ENABLED: String(localJobs),
         ...(localJobs ? { APP_DEFAULT_TIME_ZONE: eveningZone() } : {}),
@@ -150,7 +141,7 @@ export default defineConfig({
     {
       // Each fresh browser context loads production chunks instead of hundreds of individual dev modules.
       command: `npm run preview:e2e -- --host 127.0.0.1 --port ${E2E_FRONTEND_PORT} --strictPort`,
-      url: `${frontendUrl}/`,
+      url: `${E2E_FRONTEND_URL}/`,
       env: {
         VITE_API_BASE_URL: '/api/v1',
         VITE_API_PROXY_TARGET: backendUrl,

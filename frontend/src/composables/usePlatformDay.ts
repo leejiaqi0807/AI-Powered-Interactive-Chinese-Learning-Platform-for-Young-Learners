@@ -1,10 +1,13 @@
-import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 
 import { refreshPlatformDay } from '@/composables/dataChanges'
+import type { ResourceState } from '@/composables/useResource'
 import type { RewardSummaryResponse } from '@/types/api'
 
+const RETRY_MS = 60_000
+
 /** A server-supplied interval handles time-zone differences, clock skew and days of 23 or 25 hours. */
-export function usePlatformDay(summary: Readonly<Ref<RewardSummaryResponse | null>>, active: () => boolean) {
+export function usePlatformDay(summary: ResourceState<RewardSummaryResponse>, active: () => boolean) {
   let deadline = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastDay: string | undefined
@@ -17,14 +20,28 @@ export function usePlatformDay(summary: Readonly<Ref<RewardSummaryResponse | nul
       timer = setTimeout(check, remaining)
       return
     }
+    if (!summary.data.value) {
+      // No clock yet. Retry just the initial summary without announcing a change of day.
+      deadline = 0
+      if (!summary.pending.value) void summary.reload()
+      return
+    }
     lastDay = undefined
     // If the summary refresh fails, retry after a delay or when connectivity returns.
-    deadline = Date.now() + 60_000
-    timer = setTimeout(check, 60_000)
+    deadline = Date.now() + RETRY_MS
+    timer = setTimeout(check, RETRY_MS)
     refreshPlatformDay()
   }
 
-  watch(summary, (value) => {
+  watch(summary.error, (error) => {
+    if (!error) return
+    // The timer may have expired in a lesson. A failed read on return must still schedule the next check.
+    const now = Date.now()
+    if (deadline <= now) deadline = now + RETRY_MS
+    check()
+  })
+
+  watch(summary.data, (value) => {
     if (!value) return
     const changed = lastDay && lastDay !== value.platformDay
     lastDay = value.platformDay

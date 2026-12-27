@@ -12,7 +12,6 @@ import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -369,9 +368,7 @@ class AiIntegrationTests extends ApiIntegrationTest {
                 .extracting(log -> log.getActionType())
                 // The decision names itself (A5.08): resolved or dismissed.
                 .containsExactlyInAnyOrder("AI_RESPONSE_REPORT_CREATE", "AI_RESPONSE_REPORT_RESOLVED");
-        Long nextReport = api.id(mockMvc.perform(api.jsonPost(
-                        REPORTS_PATH + "?operationId=" + UUID.randomUUID(), studentToken, report))
-                .andExpect(status().isOk()).andReturn());
+        Long nextReport = api.report(studentToken, report);
         assertThat(nextReport).isNotEqualTo(reportId);
         String learnerUrl = REPORTS_PATH + "/" + reportId;
         mockMvc.perform(api.authGet(learnerUrl, studentToken))

@@ -6,7 +6,6 @@ import { AMIRA, MY_CLASS, rankName, sidebarStatus, signInAmira } from './student
 import {
   API_BASE_URL,
   apiAuthHeaders,
-  observeAudit,
   bestEffortApi,
   expect,
   numberIn,
@@ -68,13 +67,12 @@ test('the AI endpoints say the AI is unavailable instead of making up an answer'
 test.describe('Notifications, AI Helper, and Progress', () => {
   test('a stale browser reconciles the notification counts and cannot undo another session’s read', async ({
     page,
-    browser,
+    otherDevice,
     request,
   }) => {
     await signInAmira(page, '/student/notifications')
     // Separate browsers do not receive each other's storage events.
-    const second = await browser.newPage({ baseURL: new URL(page.url()).origin })
-    await observeAudit(second.context())
+    const second = otherDevice.page
     let changedId: number | undefined
     try {
       await signInAmira(second, '/student/notifications')
@@ -103,7 +101,6 @@ test.describe('Notifications, AI Helper, and Progress', () => {
       await expect(unreadFilter).toBeFocused()
       await expect(second.getByRole('button', { name: 'Undo' })).toHaveCount(0)
     } finally {
-      await second.close()
       if (changedId !== undefined) {
         await bestEffortApi(request, AMIRA, (headers) =>
           request.patch(`${API_BASE_URL}/notifications/unread`, { headers, data: { ids: [changedId] } }),

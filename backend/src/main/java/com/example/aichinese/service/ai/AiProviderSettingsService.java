@@ -12,11 +12,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import org.springframework.data.util.Lazy;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.example.aichinese.config.AiProperties;
@@ -32,6 +32,7 @@ import com.example.aichinese.security.PublicAuthRequestLimiter;
 import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.AuditLogService;
 import com.example.aichinese.service.DatabaseHealthProbe;
+import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.account.CurrentAccount;
 import com.example.aichinese.util.AfterCommit;
 import com.example.aichinese.util.AiInputSanitizer;
@@ -82,6 +83,7 @@ public class AiProviderSettingsService {
     private final SystemSettingRepository systemSettings;
     private final PublicAuthRequestLimiter limiter;
     private final DatabaseHealthProbe healthProbe;
+    private final TransactionRunner transactions;
 
     /** The feature a path or query names; an unknown name is 404. */
     public static AiFeature feature(String name) {
@@ -91,21 +93,26 @@ public class AiProviderSettingsService {
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Unknown AI feature."));
     }
 
-    @Transactional(readOnly = true)
     public AdminAiProvidersDto.Response overview() {
-        var rows = AiAvailabilityService.byFeature(configs.findAllWithEditor());
+        return overview(configs.findAllWithEditor());
+    }
+
+    private AdminAiProvidersDto.Response overview(List<AiFeatureConfig> snapshot) {
+        var rows = AiAvailabilityService.byFeature(snapshot);
         var defaults = availability.serverText();
         List<AdminAiProvidersDto.Feature> features = Arrays.stream(AiFeature.values())
                 .map(feature -> rows.computeIfAbsent(feature, AiProviderSettingsService::newRow))
-                .map(row -> featureResponse(row, availability.route(row.getFeature(), row, defaults)))
+                .map(row -> featureResponse(row, defaults))
                 .toList();
         return new AdminAiProvidersDto.Response(availability.masterSwitchOn(), availability.serverDefaults(defaults), features);
     }
 
-    private AdminAiProvidersDto.Feature featureResponse(AiFeatureConfig row, AiRoute route) {
+    private AdminAiProvidersDto.Feature featureResponse(AiFeatureConfig row, Lazy<AiTextTarget> defaults) {
         AiFeature feature = row.getFeature();
         boolean text = feature.kind().textProvider();
         boolean secretSet = row.getSecretCiphertext() != null;
+        String secret = cipher.decrypt(row.getSecretCiphertext());
+        AiRoute route = availability.route(feature, row, defaults, secret);
         AdminAiProvidersDto.Status status = new AdminAiProvidersDto.Status(
                 route.available(), route.provider(), route.model(),
                 route.problem() == null ? null : route.problem().name());
@@ -125,7 +132,7 @@ public class AiProviderSettingsService {
                 !text && secretSet,
                 !text && secretSet ? row.getSecretHint() : null,
                 row.getDeploymentId(),
-                secretSet && cipher.decrypt(row.getSecretCiphertext()) == null,
+                secretSet && secret == null,
                 status,
                 row.getUpdatedAt(),
                 row.getUpdatedByUser() == null ? null : row.getUpdatedByUser().getDisplayName());
@@ -136,17 +143,21 @@ public class AiProviderSettingsService {
         return row == null || row.getVersion() == null ? 0 : row.getVersion() + 1;
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminAiProvidersDto.Response update(SecurityUserDetails admin, AiFeature feature,
             AdminAiProvidersDto.UpdateRequest request, Long expectedRevision) {
-        User editor = lockWrites(admin);
-        AiFeatureConfig row = configs.findLocked(feature).orElseGet(() -> newRow(feature));
+        // Validation can wait for DNS. Check the session before it and lock it again when saving.
+        currentAccount.require(admin);
         Errors errors = new Errors();
-        Wanted wanted = validate(feature, request, row, errors);
+        Wanted wanted = validate(feature, request, errors);
+        return save(admin, editor -> updateFeature(editor, feature, wanted, expectedRevision, errors));
+    }
+
+    private void updateFeature(User editor, AiFeature feature, Wanted wanted, Long expectedRevision, Errors errors) {
+        AiFeatureConfig row = configs.findLocked(feature).orElseGet(() -> newRow(feature));
         boolean needsSecret = wanted.source() == AiFeatureSource.CUSTOM && feature.kind() != AiFeature.Kind.VIDEO;
         String savedSecret = needsSecret ? cipher.decrypt(row.getSecretCiphertext()) : null;
         if (errors.isEmpty() && wanted.matches(row, needsSecret, savedSecret)) {
-            return overview();
+            return;
         }
         if (!isCurrent(expectedRevision, row)) {
             // Report only problems in the submitted values until the editor sees the current revision.
@@ -163,7 +174,6 @@ public class AiProviderSettingsService {
         AfterCommit.run(healthProbe::expire);
         auditLogService.record(editor, UPDATE_ACTION,
                 new AuditLogService.AuditTarget(TARGET_TYPE, null, feature.name()), null, describe(feature, wanted));
-        return overview();
     }
 
     /**
@@ -172,14 +182,16 @@ public class AiProviderSettingsService {
      * Verify the source and every target that would change against the confirmation snapshot. Older clients send
      * only the source revision. Already matching settings make a retry safe even after a successful first copy.
      */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminAiProvidersDto.Response applyToAll(SecurityUserDetails admin, AiFeature from, Long expectedRevision,
             Map<AiFeature, Long> targetRevisions) {
         if (!from.kind().textProvider()) {
             throw new ResponseStatusException(BAD_REQUEST,
                     "Only the settings of a text or handwriting feature can be used for all text features.");
         }
-        User editor = lockWrites(admin);
+        return save(admin, editor -> copySettings(editor, from, expectedRevision, targetRevisions));
+    }
+
+    private void copySettings(User editor, AiFeature from, Long expectedRevision, Map<AiFeature, Long> targetRevisions) {
         var rows = AiAvailabilityService.byFeature(configs.findLockedIn(TEXT_FEATURES));
         AiFeatureConfig source = rows.get(from);
         if (!isCurrent(expectedRevision, source)) {
@@ -223,7 +235,6 @@ public class AiProviderSettingsService {
                     "Admin used the " + from.name() + " AI provider settings (" + source.getProvider() + ") for "
                             + names + ".");
         }
-        return overview();
     }
 
     /**
@@ -271,11 +282,15 @@ public class AiProviderSettingsService {
         return expectedRevision != null && expectedRevision == revision(row);
     }
 
-    /** As for other platform settings, lock and revalidate the editor before taking the settings lock. */
-    private User lockWrites(SecurityUserDetails admin) {
-        User editor = currentAccount.lock(admin);
-        systemSettings.lockOrCreateEmpty(WRITE_LOCK_KEY, LocalDateTime.now());
-        return editor;
+    /** Snapshot this edit before releasing the lock. Resolve hosts and read the server key file after commit. */
+    private AdminAiProvidersDto.Response save(SecurityUserDetails admin, Consumer<User> edit) {
+        var snapshot = transactions.writeReadCommitted(() -> {
+            User editor = currentAccount.lock(admin);
+            systemSettings.lockOrCreateEmpty(WRITE_LOCK_KEY, LocalDateTime.now());
+            edit.accept(editor);
+            return configs.findAllWithEditor();
+        });
+        return overview(snapshot);
     }
 
     private static AiFeatureConfig newRow(AiFeature feature) {
@@ -310,9 +325,8 @@ public class AiProviderSettingsService {
             String deploymentId,
             String newSecret) {
 
-        static Wanted keeping(AiFeatureSource source, AiFeatureConfig row) {
-            return new Wanted(source, row.getProvider(), row.getApiBaseUrl(), row.getModelName(), row.getEffort(),
-                    row.getAccessId(), row.getAppId(), row.getDeploymentId(), null);
+        static Wanted sourceOnly(AiFeatureSource source) {
+            return new Wanted(source, null, null, null, null, null, null, null, null);
         }
 
         static Wanted text(String provider, String apiBaseUrl, String modelName, String effort, String apiKey) {
@@ -324,8 +338,13 @@ public class AiProviderSettingsService {
          * save without a new secret never matches a row whose secret it needs but cannot read: that save is refused.
          */
         boolean matches(AiFeatureConfig row, boolean needsSecret, String savedSecret) {
-            return source == row.getSource()
-                    && Objects.equals(provider, row.getProvider())
+            if (source != row.getSource()) {
+                return false;
+            }
+            if (source != AiFeatureSource.CUSTOM) {
+                return true;
+            }
+            return Objects.equals(provider, row.getProvider())
                     && Objects.equals(apiBaseUrl, row.getApiBaseUrl())
                     && Objects.equals(modelName, row.getModelName())
                     && Objects.equals(effort, row.getEffort())
@@ -337,6 +356,9 @@ public class AiProviderSettingsService {
 
         void applyTo(AiFeatureConfig row, AiCredentialCipher cipher) {
             row.setSource(source);
+            if (source != AiFeatureSource.CUSTOM) {
+                return;
+            }
             row.setProvider(provider);
             row.setApiBaseUrl(apiBaseUrl);
             row.setModelName(modelName);
@@ -365,11 +387,9 @@ public class AiProviderSettingsService {
 
     /**
      * Checks the request on its own: a field of another kind or a missing source is refused at once, the CUSTOM values
-     * add their errors to {@code errors}. {@code row} only supplies the values that DEFAULT and OFF keep; the checks
-     * against it are {@link #checkSavedSecret}.
+     * add their errors to {@code errors}. Checks against stored settings follow under the write lock.
      */
-    private Wanted validate(AiFeature feature, AdminAiProvidersDto.UpdateRequest request, AiFeatureConfig row,
-            Errors errors) {
+    private Wanted validate(AiFeature feature, AdminAiProvidersDto.UpdateRequest request, Errors errors) {
         AiFeature.Kind kind = feature.kind();
         if (!kind.textProvider()) {
             errors.rejectIfPresent("provider", request.provider());
@@ -391,7 +411,7 @@ public class AiProviderSettingsService {
         }
         errors.throwIfAny();
         if (request.source() != AiFeatureSource.CUSTOM) {
-            return Wanted.keeping(request.source(), row);
+            return Wanted.sourceOnly(request.source());
         }
         return switch (kind) {
             case TEXT, IMAGE -> validateText(kind, request, errors);

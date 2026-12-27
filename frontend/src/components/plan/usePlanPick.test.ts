@@ -1,6 +1,7 @@
 import { effectScope, ref } from 'vue'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { setAccessToken } from '@/api/http'
 import type { planApi } from '@/api/plan'
 import { studyVersion } from '@/composables/dataChanges'
 import { apiStatusError, deferred } from '@/test/helpers'
@@ -74,6 +75,14 @@ describe('usePlanPick', () => {
     expect(mocks.plan).not.toHaveBeenCalled()
     expect(state.pickError.value).toBe('The plan changed.')
     expect(state.picked.value).toBe(10)
+  })
+
+  it('keeps a plan’s class choices in the session that loaded them', async () => {
+    const { state } = setupPicker()
+    setAccessToken('another-session')
+    onTestFinished(() => setAccessToken(null))
+    await expect(state.togglePick(10)).resolves.toBe(false)
+    expect(mocks.pickClass).not.toHaveBeenCalled()
   })
 
   it('recovers the persisted class choice from the active plan or setup draft when a response is lost', async () => {

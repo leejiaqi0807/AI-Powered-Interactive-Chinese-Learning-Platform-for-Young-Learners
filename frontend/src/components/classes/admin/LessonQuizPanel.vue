@@ -630,10 +630,12 @@ async function saveDraftQuestions(): Promise<void> {
   await runBusyAction(
     async () => {
       const initial = await ensureQuiz(current)
-      if (!initial?.quiz || !isCurrent()) return
-      const quizId = initial.quiz.id
+      if (!initial || !isCurrent()) return
       let target = initial
       while (batch.length) {
+        // The first question can create a working copy. Its quiz id must also identify subsequent retries.
+        const quizId = target.quiz?.id
+        if (quizId === undefined) throw new LessonOvertakenError(target)
         const payload = batch[0]!
         try {
           target = await draftQuestion.send([current.lessonId, quizId, payload], (key) =>

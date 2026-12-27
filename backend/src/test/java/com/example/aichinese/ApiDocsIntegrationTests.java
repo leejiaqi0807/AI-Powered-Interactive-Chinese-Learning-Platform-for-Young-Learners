@@ -171,7 +171,18 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertTrue(enrolment.required("properties").has("requestId"));
         assertTrue(hasQueryParam(paths.required(classes + "/{classId}/leave").requiredAt("/post/parameters"),
                 "expectedEnrolmentId"));
-        JsonNode submit = paths.required(classes + "/quiz-attempts/{attemptId}/submit").required("post");
+        String attempt = classes + "/quiz-attempts/{attemptId}";
+        JsonNode save = paths.required(attempt + "/answers").required("put");
+        JsonNode clear = paths.required(attempt + "/answers/{questionId}").required("delete");
+        for (JsonNode operation : List.of(save, clear)) {
+            assertTrue(hasQueryParam(operation.required("parameters"), "expectedUpdatedAt"));
+            JsonNode change = responseData(document, operation);
+            assertTrue(change.required("properties").has("questionId"));
+            JsonNode slot = component(document, change.requiredAt("/properties/replayState/items"));
+            assertTrue(slot.required("properties").has("answerText"));
+            assertFalse(slot.required("properties").has("correctAnswer"));
+        }
+        JsonNode submit = paths.required(attempt + "/submit").required("post");
         assertFalse(submit.required("requestBody").path("required").asBoolean());
         JsonNode answers = jsonRequest(document, submit).requiredAt("/properties/expectedAnswers/items");
         assertTrue(component(document, answers).required("properties").has("questionId"));

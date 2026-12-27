@@ -296,6 +296,19 @@ describe('lessonPublishBlocker', () => {
     })
   })
 
+  it('points to malformed links in older drafts even when all five questions are present', () => {
+    const editor = readyLesson()
+    editor.checklist.quizReady = false
+    const questions = editor.quiz!.questions
+    Object.assign(itemAt(questions, 0), { type: 'LISTEN_CHOOSE', audioUrl: 'broken link' })
+    Object.assign(itemAt(questions, 1), { type: 'MATCH_WORD_IMAGE', imageUrl: 'https://name@example.com/file' })
+    Object.assign(itemAt(questions, 2), { type: 'LISTEN_CHOOSE', audioUrl: 'https://example.com/file?to=a@b' })
+    expect(lessonPublishBlocker(editor, { title: editor.title, keyPhrases: editor.keyPhrases }, false)).toEqual({
+      kind: 'questionMedia',
+      numbers: [1, 2],
+    })
+  })
+
   it('requires real tracing and matching material when publishable content is dirty', () => {
     const emptyTracing = readyLesson({
       status: 'DRAFT',

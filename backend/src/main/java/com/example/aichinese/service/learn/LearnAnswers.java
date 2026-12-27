@@ -168,7 +168,8 @@ public final class LearnAnswers {
 
     public static String normalize(String value) {
         String text = TextUtils.normalizeAnswerText(value);
-        return PUNCTUATION.matcher(text).replaceAll(mark -> isNumericMark(text, mark) ? mark.group() : "");
+        String key = PUNCTUATION.matcher(text).replaceAll(mark -> isNumericMark(text, mark) ? mark.group() : "");
+        return TextUtils.hasVisibleText(key) ? key : "";
     }
 
     /** Keep 3.5, 8:30, 1/2 and -5 distinct. A hyphen after a letter (room-5) is a separator. */

@@ -29,6 +29,12 @@ class LearnAnswersTests {
     }
 
     @Test
+    void ignoresEmptyTilesAndRequiresContentOncePunctuationIsRemoved() {
+        assertThat(LearnAnswers.tiles("我 \u200B 喜欢 \u3164 茶\uFE00 ！")).containsExactly("我", "喜欢", "茶\uFE00", "！");
+        assertThat(LearnAnswers.matches("！\uFE0F", "！\uFE0F")).isFalse();
+    }
+
+    @Test
     void aSupplementaryLatinLetterKeepsTheSpaceOnBothSides() {
         String transcription = "读 " + Character.toString(0x10780) + " 音";
         assertThat(LearnAnswers.joinTiles(transcription)).isEqualTo(transcription);

@@ -10,6 +10,7 @@ import {
   registerStudent,
   submitRegistration,
   submitSignIn,
+  resetNextRequest,
   test,
 } from './support'
 
@@ -80,12 +81,12 @@ test('custom goals survive calendar cancellation, build retries and an expired d
   await expect(field).toContainText('15')
   await next.click()
   await next.click()
-  await page.route(buildUrl, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, buildUrl)
   await next.click()
   const retry = page.getByRole('button', { name: 'Try again', exact: true })
   await expect(retry).toBeVisible()
   await retry.locator('..').locator('button').first().click()
-  await page.route(buildUrl, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, buildUrl)
   await next.click()
   await retry.click()
   const result = page.getByTestId('plan-result')

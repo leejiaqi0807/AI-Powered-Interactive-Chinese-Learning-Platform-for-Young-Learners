@@ -3,12 +3,19 @@
  * Rejected credentials end the session. Service failures leave it available for retry.
  * Browser tabs share the refresh cookie and use Web Locks, when available, to take turns rotating it.
  */
-import axios, { CanceledError, type AxiosError, type GenericAbortSignal, type InternalAxiosRequestConfig } from 'axios'
+import axios, {
+  AxiosHeaders,
+  CanceledError,
+  type AxiosError,
+  type AxiosRequestConfig,
+  type GenericAbortSignal,
+  type InternalAxiosRequestConfig,
+} from 'axios'
 
 import { apiClientMessage } from '@/plugins/apiClientMessages'
 import { ApiEnvelopeError, apiErrorStatus } from '@/utils/apiError'
 import { isRecord } from '@/utils/isRecord'
-import { safeSetItem, sessionOwner, storageKeys } from '@/utils/storage'
+import { safeSetItem, sessionOwner, storageKeys, watchSignIns } from '@/utils/storage'
 import type { ApiResponse, AuthResponse } from '@/types/api'
 
 /** Build-time `VITE_API_BASE_URL` (`.env`); the API is same-origin unless set otherwise. */
@@ -54,7 +61,7 @@ export const http = axios.create({
   baseURL: API_BASE_URL,
   timeout: 20_000,
   withCredentials: true,
-  // Only error serialization is redacted. A 401 retry still needs the original body and parameters.
+  // Redact serialization even while a 401 retry still needs the original request.
   redact: ['headers', 'auth', 'data', 'params', 'url'],
 })
 
@@ -219,6 +226,30 @@ export async function withSessionCookie<T>(task: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * Password changes and account deletions also set or clear the cookie. Lock only the network attempt so a
+ * 401 releases the lock before the interceptor acquires it for refresh. The retry keeps the original guard.
+ */
+export function sessionCookieWrite(): AxiosRequestConfig {
+  const version = authSessionVersion
+  const superseded = watchSignIns()
+  return {
+    adapter: (config) =>
+      withSessionCookie(() => {
+        requireCurrentSession(version)
+        const owner = sessionOwner()
+        if (
+          superseded() ||
+          owner === null ||
+          (owner !== undefined && sessionIdentity && sessionIdentity.uid !== String(owner))
+        ) {
+          throw new CanceledError('The browser session has changed.')
+        }
+        return axios.getAdapter(http.defaults.adapter)(config)
+      }),
+  }
+}
+
+/**
  * Trades the refresh cookie for a new access token. A 401 caller supplies the Authorization it sent so a late
  * rejection can reuse a token already rotated in this session. Calls in one tab share a request, and tabs take turns
  * (Web Locks), so the next tab presents the cookie the previous one has just received. An ended session returns null.
@@ -351,3 +382,18 @@ http.interceptors.response.use(
     throw error
   },
 )
+
+// Only after the last retry. Views keep failures for translation, but the config and XHR callbacks
+// can retain credentials, form contents or an entire uploaded video for the life of the view.
+http.interceptors.response.use(undefined, (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    delete error.config
+    delete error.request
+    delete error.event
+    if (error.response) {
+      delete error.response.request
+      error.response.config = { headers: new AxiosHeaders() }
+    }
+  }
+  throw error
+})

@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { publicClassesApi, studentClassesApi } from '@/api/classes'
+import { setAccessToken } from '@/api/http'
 import { receiveDataChange } from '@/composables/dataChanges'
 import { classCard, deferred, pageOf } from '@/test/helpers'
 import { mountAtRoute } from '@/test/routes'
@@ -78,6 +79,17 @@ describe('StudentFindClassesPage', () => {
     await wrapper.get('.state-panel a.btn-primary').trigger('click')
     await flushPromises()
     expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/student/classes')
+  })
+
+  it('stops fetching personal catalogue pages when the account changes', async () => {
+    const pending = deferred<PageResponse<ClassCard>>()
+    api.catalogue.mockReturnValueOnce(pending.promise)
+    const wrapper = await mountPage()
+    setAccessToken('other-session')
+    pending.resolve(pageOf(catalogue, 0, 101, 100))
+    await flushPromises()
+    expect(api.catalogue).toHaveBeenCalledOnce()
+    expect(wrapper.find('.class-catalogue-card').exists()).toBe(false)
   })
 
   it('rechecks membership before declaring the empty catalogue complete', async () => {

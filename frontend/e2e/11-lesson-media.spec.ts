@@ -1,6 +1,6 @@
 import type { SupportRequestCreated } from '../src/types/ops'
 import { E2E_ACCOUNTS } from './accounts'
-import { CONNECTION_RESET, expect, loseNextReply, resultOf, signIn, signOut, test } from './support'
+import { CONNECTION_RESET, expect, loseNextReply, resetNextRequest, resultOf, signIn, signOut, test } from './support'
 
 test('a published recording plays to the end and removing it from a draft leaves the live copy intact', async ({
   page,
@@ -100,7 +100,7 @@ test('a failed recording can be reported once after a lost receipt and answered 
   expectedConsoleErrors.push(CONNECTION_RESET)
   const lesson = '/student/classes/1/lessons/1'
   await signIn(page, E2E_ACCOUNTS.student, lesson + '?source=private-marker')
-  await page.route('**/stream*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/stream*')
   await page.getByTestId('video-play').click()
   await expect(page.getByTestId('video-error')).toBeVisible()
   const dialog = page.getByTestId('report-problem')

@@ -23,6 +23,14 @@ function mountDrawer({ type = 'MATCHING', activity = null, busy = false, error =
 }
 
 describe('LessonActivityDrawer', () => {
+  it('requires a visible title even when flashcards use the lesson phrases', async () => {
+    const wrapper = mountDrawer({ type: 'FLASHCARDS' })
+    await wrapper.get('[data-testid="activity-title"]').setValue('\u200b \u2060')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('save')).toBeUndefined()
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+  })
+
   it('adds the activity of its slot, with the type fixed and the rows the type needs', async () => {
     const wrapper = mountDrawer()
 

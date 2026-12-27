@@ -66,6 +66,7 @@ export const recoveryMessages = {
     confirming: 'Confirming your new email address…',
     confirmedTitle: 'Email address changed',
     confirmedCopy: 'Your email address is now {email}. You were signed out everywhere; sign in with the new address.',
+    confirmedSignedInCopy: 'Your email address is now {email}. You’re signed in with this address.',
     confirmedOtherAccountCopy:
       '{email} is confirmed and that account was signed out everywhere. You are still signed in to another account in this browser.',
     confirmFailedTitle: 'This link did not work',
@@ -149,6 +150,7 @@ export const recoveryMessages = {
     confirmedTitle: 'Alamat e-mel ditukar',
     confirmedCopy:
       'Alamat e-mel anda kini {email}. Anda telah dilog keluar di semua tempat; log masuk dengan alamat baharu.',
+    confirmedSignedInCopy: 'Alamat e-mel anda kini {email}. Anda sudah log masuk dengan alamat ini.',
     confirmedOtherAccountCopy:
       '{email} telah disahkan dan akaun itu dilog keluar di semua tempat. Anda masih log masuk ke akaun lain dalam pelayar ini.',
     confirmFailedTitle: 'Pautan ini tidak berfungsi',
@@ -225,6 +227,7 @@ export const recoveryMessages = {
     confirming: '正在确认你的新邮箱地址…',
     confirmedTitle: '邮箱地址已更改',
     confirmedCopy: '你的邮箱地址现在是 {email}。你已在所有设备上退出登录，请使用新地址登录。',
+    confirmedSignedInCopy: '你的邮箱地址已更改为 {email}。你已使用新邮箱登录。',
     confirmedOtherAccountCopy: '{email} 已确认，该账号已在所有设备上退出登录。此浏览器中仍登录着另一个账号。',
     confirmFailedTitle: '此链接无效',
     confirmFailedFallback: '无法验证此确认链接，请重新申请新链接。',

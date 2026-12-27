@@ -1,6 +1,6 @@
 import { E2E_ACCOUNTS } from './accounts'
 import { signInAmira } from './studentSupport'
-import { CONNECTION_RESET, expect, requiredAttribute, signIn, test } from './support'
+import { CONNECTION_RESET, expect, resetNextRequest, requiredAttribute, signIn, test } from './support'
 
 test('visitors and learners can leave denied and missing pages, an unavailable AI feature and a failed lesson', async ({
   page,
@@ -25,7 +25,7 @@ test('visitors and learners can leave denied and missing pages, an unavailable A
   await page.getByTestId('ai-blocked').getByRole('link').click()
   await expect(page).toHaveURL('/student/practice/flashcards')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route('**/api/v1/students/classes/lessons/1', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/api/v1/students/classes/lessons/1')
   await page.goto('/student/classes/1/lessons/1')
   await page.locator('main a[href="/student/classes/1"]').click()
   await expect(page.getByTestId('leave-class')).toBeVisible()

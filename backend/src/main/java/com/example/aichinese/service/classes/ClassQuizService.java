@@ -127,7 +127,7 @@ public class ClassQuizService {
         QuizQuestion question = requireQuestion(attempt, request.questionId(), expectedUpdatedAt);
         QuizAttemptAnswer answer = answerRepository.findByQuizAttemptAndQuestion(attempt, question).orElse(null);
         if (answer != null && savedAnswer(answer).equals(savedAnswer(request))) {
-            return new LessonResponses.AnswerChange(savedAnswer(answer), attempt.getUpdatedAt());
+            return unchanged(attempt, savedAnswer(answer), expectedUpdatedAt);
         }
         requireCurrent(attempt, expectedUpdatedAt);
         List<QuizOption> options = question.getQuestionType().isOptionBased()
@@ -151,7 +151,7 @@ public class ClassQuizService {
         QuizQuestion question = requireQuestion(attempt, questionId, expectedUpdatedAt);
         var answer = answerRepository.findByQuizAttemptAndQuestion(attempt, question);
         if (answer.isEmpty()) {
-            return new LessonResponses.AnswerChange(null, attempt.getUpdatedAt());
+            return unchanged(attempt, null, expectedUpdatedAt);
         }
         requireCurrent(attempt, expectedUpdatedAt);
         answerRepository.delete(answer.get());
@@ -164,10 +164,24 @@ public class ClassQuizService {
         }
     }
 
+    /** A matching answer alone cannot tell a stale tab whether other questions or answers have changed. */
+    private LessonResponses.AnswerChange unchanged(QuizAttempt attempt, LessonResponses.SavedAnswer answer,
+            Instant expectedUpdatedAt) {
+        List<LessonResponses.SavedAnswer> replayState = null;
+        if (!attempt.isUnchangedSince(expectedUpdatedAt)) {
+            var answers = answersByQuestion(attempt);
+            replayState = content.questions(attempt.getQuiz().getId()).stream().map(question -> {
+                var saved = answers.get(question.getId());
+                return saved == null ? new LessonResponses.SavedAnswer(question.getId(), null, null) : savedAnswer(saved);
+            }).toList();
+        }
+        return new LessonResponses.AnswerChange(answer, attempt.getUpdatedAt(), replayState);
+    }
+
     private LessonResponses.AnswerChange changed(QuizAttempt attempt, LessonResponses.SavedAnswer answer) {
         attempt.touch();
         attemptRepository.flush();
-        return new LessonResponses.AnswerChange(answer, attempt.getUpdatedAt());
+        return new LessonResponses.AnswerChange(answer, attempt.getUpdatedAt(), null);
     }
 
     /** Shows the hint of a question, in a quiz that allows hints. */

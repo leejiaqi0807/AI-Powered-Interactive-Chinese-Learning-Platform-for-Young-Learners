@@ -194,7 +194,6 @@
 <script setup lang="ts">
 import { nextTick, reactive, ref, shallowRef } from 'vue'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { adminLearningApi } from '@/api/learn'
 import AdminContentTabs from '@/components/admin/AdminContentTabs.vue'
 import AdminSearchField from '@/components/admin/AdminSearchField.vue'
@@ -322,10 +321,10 @@ function openDetails(set: SetKey, loaded: AdminPracticeSetDetail | null = null):
 
 // The editor
 
-const { isUnmounted, guardRequest } = useStaleGuard()
+const { isUnmounted, captureSession, guardRequest } = useStaleGuard()
 type EditorSession = {
-  /** A save with a missing receipt requires refreshing the library when the editor closes. */
-  unconfirmed: boolean
+  /** A conflict or lost receipt means the library may be out of date when the editor closes. */
+  refreshList: boolean
 } & (
   | { existing: null; creation: ReturnType<typeof retryableSubmission> }
   | {
@@ -360,15 +359,15 @@ function openEditor(existing: AdminPracticeSetDetail | null): void {
       () => adminLearningApi.practiceSet(type, id),
       (stored, sent: PracticeSetPayload) => holdsFields(stored, { type, id, status, ...storedPayload(type, sent) }),
     )
-    editor.value = { existing, update, unconfirmed: false }
+    editor.value = { existing, update, refreshList: false }
   } else {
-    editor.value = { existing, creation: retryableSubmission(), unconfirmed: false }
+    editor.value = { existing, creation: retryableSubmission(), refreshList: false }
   }
   closeDetails()
 }
 
 function closeEditor(): void {
-  if (editor.value?.unconfirmed) {
+  if (editor.value?.refreshList) {
     if (editor.value.existing) void library.reload()
     else void reloadAfterCreation()
   }
@@ -384,7 +383,7 @@ function inspectSavedVersion(set: AdminPracticeSetDetail): void {
 const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payload) => {
   const session = editor.value
   if (!session) throw new Error('The practice editor is closed.')
-  const authSession = getAuthSessionVersion()
+  const { sessionEnded } = captureSession()
   const key = id === null ? null : setKeyString({ type, id })
   if (key !== null) busyKeys.add(key)
   try {
@@ -398,14 +397,15 @@ const saveSet: typeof adminLearningApi.savePracticeSet = async (type, id, payloa
               expectedRevision: (own ?? session.existing).revision,
             }),
           )
-    if (authSession !== getAuthSessionVersion()) return set
+    if (sessionEnded()) return set
     if (id === null) void reloadAfterCreation()
     else void library.reload()
     if (!isUnmounted() && inDrawer(set)) details.replace(set)
     return set
   } catch (reason) {
-    if (authSession === getAuthSessionVersion() && isWriteOutcomeUnknown(reason)) {
-      session.unconfirmed = true
+    const conflict = id !== null && apiErrorStatus(reason) === 409
+    if (!sessionEnded() && (conflict || isWriteOutcomeUnknown(reason))) {
+      session.refreshList = true
       if (id === null && isUnmounted()) void reloadAfterCreation()
     }
     throw reason

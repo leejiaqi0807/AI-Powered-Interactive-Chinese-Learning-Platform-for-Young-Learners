@@ -199,7 +199,11 @@ const hint = useStuckHint({
       selected.value ??
       unpaired.value!
     hintWordKey.value = word.key
-    if (selected.value) selected.value = word
+    if (selected.value && selected.value.key !== word.key) {
+      // A meaning ruled out on the other word can be the right one here.
+      selected.value = word
+      attempt.value = null
+    }
     return practiceApi.hint('MATCHING', props.set.id, word.key, props.set)
   },
 })

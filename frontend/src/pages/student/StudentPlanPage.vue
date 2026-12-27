@@ -349,7 +349,7 @@ const errorNotice = ref<HTMLElement | null>(null)
 const draft = ref<GoalDraft>(emptyDraft())
 
 const { picked, picking, togglePick, pickError, whenSaved } = usePlanPick(data, () => t('plan.path.pickError'))
-const { isUnmounted, captureSession } = useStaleGuard()
+const { session, isStale } = useStaleGuard().captureSession()
 
 // A background read must not replace the edit base or reset an optimistic class pick.
 const editing = computed(() => updating.value || rebuilding.value || picking.value)
@@ -387,6 +387,9 @@ const otherGoalMissing = computed(
 )
 const canRebuild = computed(() =>
   Boolean(
+    data.value &&
+    !data.value.pathFinished &&
+    !hasServerMessage(actionFailure.value?.reason, SERVER_MESSAGE.PATH_FINISHED) &&
     options.data.value &&
     !options.busy.value &&
     (goalChanged.value || canStartAgain.value) &&
@@ -488,9 +491,9 @@ function openUpdate(): void {
   }
 }
 
-// The setup options can arrive with a newer platform day, on which the draft's date has passed.
-watch(options.data, (loaded) => {
-  if (updating.value && loaded) draft.value = withoutPassedDeadline(draft.value, effectiveToday.value)
+// Either the options or a conflicting plan can bring a newer platform day.
+watch(effectiveToday, (today) => {
+  if (updating.value) draft.value = withoutPassedDeadline(draft.value, today)
 })
 
 /** Cancel, × and Escape: changes to the goal are lost on close, so the learner confirms that first (X2.31). */
@@ -503,7 +506,7 @@ function closeUpdate(): void {
 async function discardChanges(): Promise<void> {
   discarding.value = false
   await nextTick()
-  if (isUnmounted()) return
+  if (isStale()) return
   if (unconfirmed.value) {
     // Drop the uncertain version and share the single refresh queued for the end of editing.
     resource.replace(null)
@@ -524,10 +527,9 @@ function updatedText(updated: LearningPlan, sparkBotOffered: boolean): string {
 }
 
 async function saveGoal(): Promise<boolean> {
-  if (!data.value) return false
+  if (!data.value || isStale()) return false
   rebuilding.value = true
   actionFailure.value = null
-  const { session, isStale } = captureSession()
   const target = draft.value
   const { id: base, sparkBotCanHelp: sparkBotOffered } = data.value
   const language = locale.value
@@ -542,21 +544,37 @@ async function saveGoal(): Promise<boolean> {
     showToast(updatedText(updated, sparkBotOffered))
     return true
   } catch (reason) {
-    const needsCheck =
-      unconfirmed.value || isWriteOutcomeUnknown(reason) || hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)
+    const changed = hasServerMessage(reason, SERVER_MESSAGE.PLAN_CHANGED)
+    const finished = hasServerMessage(reason, SERVER_MESSAGE.PATH_FINISHED)
+    const needsCheck = unconfirmed.value || isWriteOutcomeUnknown(reason) || changed || finished
     const latest = needsCheck && !isStale() ? await planApi.plan().catch(() => undefined) : undefined
     if (needsCheck) notifyDataChanged('study', session, { current: !isStale() })
     if (isStale()) return false
-    if (latest !== undefined && latest?.id !== base) {
+    if (latest && (latest.id !== base || changed || finished)) {
+      // A different goal belongs to another update. Keep local edits until the learner cancels or submits again.
+      const edited = goalChanged.value
+      const goalMatches = latest.id !== base && sameGoal(target, draftFromPlan(latest))
       resource.replace(latest)
-      updating.value = false
-      const goalMatches = latest && sameGoal(target, draftFromPlan(latest))
-      showToast(goalMatches ? updatedText(latest, sparkBotOffered) : t('plan.page.planReloaded'))
-      return Boolean(goalMatches)
+      if (goalMatches || !edited) {
+        updating.value = false
+        showToast(goalMatches ? updatedText(latest, sparkBotOffered) : t('plan.page.planReloaded'))
+        return goalMatches
+      }
+      unconfirmed.value = false
+      actionFailure.value = {
+        reason: null,
+        fallback: () =>
+          latest.pathFinished
+            ? t('plan.page.pathFinished')
+            : t('plan.page.goalConflict', { goal: goalTitle(t, latest.goal.title, latest.goal.reason) }),
+      }
+    } else {
+      unconfirmed.value = needsCheck && !finished
+      // The server confirmed completion even though the readback failed. Refresh once the draft closes.
+      if (finished) refreshPlan()
+      else if (apiErrorStatus(reason) === 400) void options.refresh()
+      actionFailure.value = { reason, fallback: () => t('plan.page.rebuildError') }
     }
-    unconfirmed.value = needsCheck
-    if (apiErrorStatus(reason) === 400) void options.refresh()
-    actionFailure.value = { reason, fallback: () => t('plan.page.rebuildError') }
     await nextTick()
     errorNotice.value?.focus()
     return false

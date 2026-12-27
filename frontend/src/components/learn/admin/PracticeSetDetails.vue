@@ -29,7 +29,7 @@
         <dl class="kv-list">
           <dt>{{ t('adminLearning.level') }}</dt>
           <dd>{{ set.hskLevel ? t('hsk.number', { level: set.hskLevel }) : '—' }}</dd>
-          <dt>{{ t(ITEM_LABEL_KEYS[set.type]) }}</dt>
+          <dt>{{ t(PRACTICE_ITEM_KEYS[set.type].label) }}</dt>
           <dd>{{ set.type === 'TRACING' ? (set.strokeCount ?? 0) : set.items.length }}</dd>
           <template v-if="set.type === 'TRACING'">
             <dt>{{ t('adminLearning.faintCharacter') }}</dt>
@@ -98,9 +98,9 @@ import StatePanel from '@/components/common/StatePanel.vue'
 import StatusPill from '@/components/common/StatusPill.vue'
 import { useLocalMessages } from '@/composables/useLocalMessages'
 import { adminPracticeLibraryBundle } from '@/plugins/adminPracticeLibraryMessages'
-import type { AdminPracticeSetDetail, PracticeHistoryAction, PracticeSetAction, PracticeType } from '@/types/learn'
+import type { AdminPracticeSetDetail, PracticeHistoryAction, PracticeSetAction } from '@/types/learn'
 import { formatDateTime, formatNumber } from '@/utils/format'
-import { STATUS_KEYS } from '@/utils/learnLabels'
+import { PRACTICE_ITEM_KEYS, STATUS_KEYS } from '@/utils/learnLabels'
 
 /**
  * A Practice set's details (A4.10, A4.17): its level and size, who played it once it was published, its history (what
@@ -150,15 +150,5 @@ const HISTORY_KEYS: Readonly<Record<PracticeHistoryAction, string>> = {
   UNPUBLISHED: 'adminLearning.historyUnpublished',
   ARCHIVED: 'adminLearning.archived',
   RESTORED: 'adminLearning.historyRestored',
-}
-
-/** What a set's items are called in its facts. */
-const ITEM_LABEL_KEYS: Readonly<Record<PracticeType, string>> = {
-  FLASHCARDS: 'adminLearning.itemsCards',
-  LISTENING: 'adminLearning.itemsQuestions',
-  TRACING: 'adminLearning.strokes',
-  DRAG_DROP: 'adminLearning.itemsSentences',
-  MATCHING: 'adminLearning.itemsPairs',
-  TYPING: 'adminLearning.itemsWords',
 }
 </script>

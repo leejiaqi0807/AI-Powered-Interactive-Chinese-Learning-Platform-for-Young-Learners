@@ -37,7 +37,7 @@
                 @click.exact="pinSection(topic.id)"
               >
                 <IconGlyph :name="topic.icon" :size="16" />
-                <span>{{ t(topic.title) }}</span>
+                <span>{{ topic.title }}</span>
               </a>
             </li>
           </ul>
@@ -232,6 +232,7 @@ import { EMAIL_MAX_LENGTH, isValidEmail, normalizeEmail } from '@/utils/email'
 import { focusStayedOrDropped, restoreFocusIfDropped } from '@/utils/focus'
 import { formText } from '@/utils/formText'
 import { SUPPORT_TOPICS, SUPPORT_TOPIC_KEYS } from '@/utils/opsLabels'
+import { parseRecordId } from '@/utils/recordId'
 import { retryableSubmission } from '@/utils/retryableSubmission'
 import { firstQueryText, queryOption } from '@/utils/routeQuery'
 import { truncateText } from '@/utils/truncateText'
@@ -250,8 +251,6 @@ const TOPICS = [
   { id: 'ai-and-safety', icon: 'ai', title: 'help.aiAndSafety', items: ['sparkBot', 'aiWrong', 'aiData'] },
 ] as const
 
-/** The topics, then the message form. */
-const railTopics = [...TOPICS, { id: 'contact', icon: 'mail', title: 'shell.footerContact' }]
 const auth = useAuthStore()
 const route = useRoute()
 
@@ -262,11 +261,6 @@ const { toast, showToast, hideToast } = useToast()
 
 const search = ref('')
 const query = computed(() => search.value.trim())
-const { activeId, pinSection } = usePublicSectionNav(
-  () => (query.value ? [] : railTopics),
-  useTemplateRef<HTMLElement>('rail'),
-  () => route.hash,
-)
 const { settings, liveVideoDeploymentId, mailPaused } = usePublicPlatformSettings()
 const mailAvailable = computed(() => settings.value?.emailDeliveryAvailable === true)
 
@@ -285,6 +279,7 @@ function itemAnswer(item: (typeof TOPICS)[number]['items'][number]): string {
 const localizedTopics = computed(() =>
   TOPICS.map((topic) => ({
     id: topic.id,
+    icon: topic.icon,
     title: t(topic.title),
     items: topic.items.map((item) => ({
       id: item,
@@ -293,6 +288,17 @@ const localizedTopics = computed(() =>
       guidanceLink: item === 'aiData' ? t('help.aiDataLink') : undefined,
     })),
   })),
+)
+
+// The rail follows the rendered topics so translations and provider updates also refresh the reading position.
+const railTopics = computed(() => [
+  ...localizedTopics.value,
+  { id: 'contact', icon: 'mail', title: t('shell.footerContact') },
+])
+const { activeId, pinSection } = usePublicSectionNav(
+  () => (query.value ? [] : railTopics.value),
+  useTemplateRef<HTMLElement>('rail'),
+  () => route.hash,
 )
 
 /**
@@ -364,8 +370,8 @@ watch(
  * what it is about. That line alone is neither a message nor a draft.
  */
 const aboutRequest = computed(() => {
-  const number = firstQueryText(route.query.request)
-  return /^\d{1,9}$/.test(number) ? t('help.aboutRequest', { number }) : ''
+  const number = parseRecordId(firstQueryText(route.query.request))
+  return number !== null && number <= 2_147_483_647 ? t('help.aboutRequest', { number }) : ''
 })
 const cleanMessage = computed(() => formText(form.message))
 watch(
@@ -396,7 +402,7 @@ const sendFailure = shallowRef<{ reason: unknown; payload: VisitorSupportMessage
 )
 const sendFailureAttempt = ref(0)
 const receipt = ref<SupportRequestCreated | null>(null)
-const { leaveDialog } = useEditorLeaveGuard(
+const { leaveDialog, trackSave } = useEditorLeaveGuard(
   (route) => route.name === 'help',
   computed(() => receipt.value === null && hasMessage.value),
 )
@@ -433,12 +439,17 @@ async function submit(): Promise<void> {
     void nextTick(() => (emailOk ? messageInput.value : emailInput.value)?.focus())
     return
   }
-  const payload: VisitorSupportMessage = {
-    email: normalizedEmail.value,
-    topic: form.topic,
-    message: cleanMessage.value,
-    language: appLocale.value,
-  }
+  await trackSave(
+    sendMessage({
+      email: normalizedEmail.value,
+      topic: form.topic,
+      message: cleanMessage.value,
+      language: appLocale.value,
+    }),
+  )
+}
+
+async function sendMessage(payload: VisitorSupportMessage): Promise<boolean> {
   const previous = sendFailure.value
   // A language switch translates the page. Retrying the same unconfirmed ticket must replay the original request.
   const retryingUnconfirmed =
@@ -472,11 +483,12 @@ async function submit(): Promise<void> {
     if (focusStayedOrDropped(null) || (active && contactSection.value?.contains(active))) {
       sendAnotherButton.value?.focus()
     }
-    return
+    return true
   }
   // The button is disabled while it sends, and the browser takes the focus from it: it gets the focus back (now
   // "Try again", in view where the visitor is). A visitor who sent the form from a field (Enter) stays there.
   await restoreFocusIfDropped(() => sendButton.value)
+  return false
 }
 
 /** Back to the form, in the same place: the address and topic stay, the message starts empty. */

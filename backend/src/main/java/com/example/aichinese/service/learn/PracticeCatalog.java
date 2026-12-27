@@ -2,7 +2,6 @@ package com.example.aichinese.service.learn;
 
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_STROKES_PER_CHARACTER;
 import static com.example.aichinese.dto.learn.PracticeSetRequest.MAX_TRACING_CHARACTERS;
-import static com.example.aichinese.util.TextUtils.collapseWhitespaceToNull;
 import static com.example.aichinese.util.TextUtils.normalizeAnswerText;
 import static com.example.aichinese.util.TextUtils.tracingCharacterCount;
 import static com.example.aichinese.util.TextUtils.trimToNull;
@@ -175,8 +174,8 @@ public class PracticeCatalog {
                     item.correctIndex(), item.explanation());
             case MATCHING, TRACING -> PracticeItemDto.word(item.hanzi(), item.pinyin(), item.meaning());
             case DRAG_DROP -> PracticeItemDto.withDistractors(
-                    collapseWhitespaceToNull(item.hanzi()), item.pinyin(), item.meaning(),
-                    collapseWhitespaceToNull(item.distractors()));
+                    String.join(" ", LearnAnswers.tiles(item.hanzi())), item.pinyin(), item.meaning(),
+                    String.join(" ", LearnAnswers.tiles(item.distractors())));
             case TYPING -> PracticeItemDto.withDistractors(item.hanzi(), item.pinyin(), item.meaning(),
                     String.join(" ", distinctTiles(item.distractors())));
         }).toList();
@@ -437,7 +436,8 @@ public class PracticeCatalog {
         if (entity.getCharacterStrokes() != null) {
             return Stream.of(entity.getCharacterStrokes().split(",")).map(Integer::valueOf).toList();
         }
-        return tracingCharacterCount(entity.getTargetCharacter()) == 1 ? List.of(entity.getStrokeCount()) : null;
+        return entity.getStrokeCount() != null && tracingCharacterCount(entity.getTargetCharacter()) == 1
+                ? List.of(entity.getStrokeCount()) : null;
     }
 
     private void writeTracing(TracingExercise entity, PracticeSetRequest request) {
@@ -481,11 +481,12 @@ public class PracticeCatalog {
     }
 
     private static GradableItem sentenceQuestion(DragDropItem sentence) {
-        List<String> tiles = LearnAnswers.mixedTiles(LearnAnswers.tiles(sentence.getDragText()),
-                LearnAnswers.tiles(sentence.getDistractors()), sentence.getId());
+        // A legacy row can contain a blank tile. Grade exactly the tiles the learner can choose.
+        List<String> answer = LearnAnswers.tiles(sentence.getDragText());
+        List<String> tiles = LearnAnswers.mixedTiles(answer, LearnAnswers.tiles(sentence.getDistractors()), sentence.getId());
         return new GradableItem(AnswerKind.BUILD, LearnQuestionType.TRANSLATE_BUILD,
                 null, LearnAnswers.joinTiles(sentence.getDragText()), sentence.getPinyin(),
-                sentence.getTargetZone(), null, List.of(), tiles, sentence.getDragText(), null);
+                sentence.getTargetZone(), null, List.of(), tiles, String.join(" ", answer), null);
     }
 
     private void writeDragDrop(DragDropActivity saved, PracticeSetRequest request) {

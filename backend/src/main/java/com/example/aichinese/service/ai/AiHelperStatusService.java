@@ -38,7 +38,7 @@ public class AiHelperStatusService {
     }
 
     private boolean canRequest(AiFeature feature, Long userId) {
-        return availabilityService.resolve(feature).available()
+        return availabilityService.masterSwitchOn() && availabilityService.resolve(feature).available()
                 && usage.dailyUsage(userId).used() < usage.requestsPerDay();
     }
 

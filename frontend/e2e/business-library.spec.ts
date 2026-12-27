@@ -4,7 +4,16 @@ import { PRACTICE_TYPES, type PracticeType, type PracticeResult } from '../src/t
 import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
 import { skipUntil } from './studentSupport'
-import { CONNECTION_RESET, expect, postponeSetup, registerStudent, requireFixture, resultOf, test } from './support'
+import {
+  CONNECTION_RESET,
+  expect,
+  postponeSetup,
+  registerStudent,
+  requireFixture,
+  resetNextRequest,
+  resultOf,
+  test,
+} from './support'
 
 // All answers used by the tester come from a separate read of the disposable seeds, never the learner endpoint.
 const sources = {
@@ -338,7 +347,7 @@ test('a 36-card revision queue crosses a page and a rank, clears in two sessions
     await expect(page).toHaveURL('/student/learn/lessons/' + lesson)
     if (lesson === 1) {
       expectedConsoleErrors.push(CONNECTION_RESET)
-      await page.route('**/students/learn/lessons/1/check*', (route) => route.abort('connectionreset'), { times: 1 })
+      await resetNextRequest(page, '**/students/learn/lessons/1/check*')
       await page.getByTestId('skip').click()
       await expect(page.locator('.callout.is-danger[role=alert]')).toBeVisible()
       expect(xp()).toBe(70)
@@ -358,7 +367,7 @@ test('a 36-card revision queue crosses a page and a rank, clears in two sessions
   expect(cards).toHaveLength(36)
   await page.goto('/student/practice/revision')
   await expect(page.getByTestId('revision-row').first()).toBeVisible()
-  await page.route('**/students/mistakes?*', (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, '**/students/mistakes?*')
   await page.getByTestId('filter-practice').click()
   const retry = page.getByRole('button', { name: 'Try again' })
   await expect(retry).toBeVisible()

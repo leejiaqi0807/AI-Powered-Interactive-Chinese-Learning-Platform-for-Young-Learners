@@ -1,6 +1,6 @@
-import { chromium, type Browser, type Page } from '@playwright/test'
+import { chromium, type Page } from '@playwright/test'
 
-import { E2E_ACCOUNTS, E2E_FRONTEND_PORT } from './accounts'
+import { E2E_ACCOUNTS, E2E_FRONTEND_URL } from './accounts'
 import { fixtureSql, userId } from './localDatabase'
 import {
   CONNECTION_RESET,
@@ -11,20 +11,13 @@ import {
   postponeSetup,
   registerStudent,
   sidebar,
+  resetNextRequest,
   signIn,
   signOut,
   submitSignIn,
   switchLanguage,
   test,
 } from './support'
-
-const origin = 'http://127.0.0.1:' + E2E_FRONTEND_PORT
-
-async function anotherBrowser(browser: Browser) {
-  const page = await browser.newPage({ baseURL: origin })
-  await observeAudit(page.context())
-  return page
-}
 
 async function accountHome(page: Page, label: string) {
   const learner = await registerStudent(page, 'Learner ' + label, label)
@@ -89,7 +82,7 @@ test('a real browser restart remembers only the selected session and sign out cl
   const directory = info.outputPath('disposable-profile')
   const restart = async () => {
     const device = await chromium.launchPersistentContext(directory, {
-      baseURL: origin,
+      baseURL: E2E_FRONTEND_URL,
       headless: true,
       ...(process.env.E2E_DESKTOP_EDGE === '1' ? { channel: 'msedge' } : {}),
     })
@@ -150,147 +143,136 @@ test('a real browser restart remembers only the selected session and sign out cl
 
 test('password correction keeps the current device and expires the other device with its original return path', async ({
   page,
-  browser,
+  otherDevice,
   expectedConsoleErrors,
 }) => {
   const learner = await accountHome(page, 'credential')
-  const other = await anotherBrowser(browser)
-  try {
-    await signIn(other, learner, '/student/progress')
-    await page.goto('/student/account')
-    const current = page.locator('#account-currentPassword')
-    const next = page.locator('#account-newPassword')
-    const repeat = page.locator('#account-confirmPassword')
-    const change = page.getByTestId('account-change-password')
-    await current.fill(learner.password)
-    for (const invalid of ['1234567', 'abc123𠮷', learner.password, '文'.repeat(25)]) {
-      await next.fill(invalid)
-      await repeat.fill(invalid)
-      await change.click()
-      await expect(next).toBeFocused()
-      await expect(page.locator('#account-newPassword-error')).toBeVisible()
-    }
-    const password = '文'.repeat(7) + '𠮷'
-    await next.fill(password)
+  const other = otherDevice.page
+  await signIn(other, learner, '/student/progress')
+  await page.goto('/student/account')
+  const current = page.locator('#account-currentPassword')
+  const next = page.locator('#account-newPassword')
+  const repeat = page.locator('#account-confirmPassword')
+  const change = page.getByTestId('account-change-password')
+  await current.fill(learner.password)
+  for (const invalid of ['1234567', 'abc123𠮷', learner.password, '文'.repeat(25)]) {
+    await next.fill(invalid)
+    await repeat.fill(invalid)
     await change.click()
-    await expect(repeat).toBeFocused()
-    await expect(page.locator('#account-confirmPassword-error')).toBeVisible()
-    await repeat.fill(password)
-    expectedConsoleErrors.push(failedWith(400))
-    await current.fill('Wrong old password')
-    await change.click()
-    await expect(page.locator('#account-currentPassword-error')).toBeVisible()
-    await expect(change).toBeDisabled()
-    await current.fill(learner.password)
-    await change.click()
-    await expect(page.getByText('Password changed.', { exact: true })).toBeVisible()
-    await expect(current).toHaveValue('')
-    await expect(next).toHaveValue('')
-    await expect(repeat).toHaveValue('')
-    await page.reload()
-    await expect(page.locator('#account-email')).toHaveValue(learner.email)
-    await sidebar(other).getByRole('link', { name: 'Learn', exact: true }).click()
-    await expect(other.getByTestId('auth-notice')).toContainText('session ended')
-    await expect(other).toHaveURL((url) => url.searchParams.get('redirect') === '/student/learn')
-    await submitSignIn(other, learner)
-    await expect(other.getByTestId('auth-error')).toContainText('incorrect')
-    await submitSignIn(other, { ...learner, password })
-    await expect(other).toHaveURL('/student/learn')
-    await expect(other.getByRole('link', { name: 'Account: ' + learner.name })).toBeVisible()
-    await signOut(other, learner)
-    await page.reload()
-    await expect(page.locator('#account-email')).toHaveValue(learner.email)
-  } finally {
-    await other.close()
+    await expect(next).toBeFocused()
+    await expect(page.locator('#account-newPassword-error')).toBeVisible()
   }
+  const password = '文'.repeat(7) + '𠮷'
+  await next.fill(password)
+  await change.click()
+  await expect(repeat).toBeFocused()
+  await expect(page.locator('#account-confirmPassword-error')).toBeVisible()
+  await repeat.fill(password)
+  expectedConsoleErrors.push(failedWith(400))
+  await current.fill('Wrong old password')
+  await change.click()
+  await expect(page.locator('#account-currentPassword-error')).toBeVisible()
+  await expect(change).toBeDisabled()
+  await current.fill(learner.password)
+  await change.click()
+  await expect(page.getByText('Password changed.', { exact: true })).toBeVisible()
+  await expect(current).toHaveValue('')
+  await expect(next).toHaveValue('')
+  await expect(repeat).toHaveValue('')
+  await page.reload()
+  await expect(page.locator('#account-email')).toHaveValue(learner.email)
+  await sidebar(other).getByRole('link', { name: 'Learn', exact: true }).click()
+  await expect(other.getByTestId('auth-notice')).toContainText('session ended')
+  await expect(other).toHaveURL((url) => url.searchParams.get('redirect') === '/student/learn')
+  await submitSignIn(other, learner)
+  await expect(other.getByTestId('auth-error')).toContainText('incorrect')
+  await submitSignIn(other, { ...learner, password })
+  await expect(other).toHaveURL('/student/learn')
+  await expect(other.getByRole('link', { name: 'Account: ' + learner.name })).toBeVisible()
+  await signOut(other, learner)
+  await page.reload()
+  await expect(page.locator('#account-email')).toHaveValue(learner.email)
 })
 
 test('a disabled learner can ask for help, then re-enter through the original class after reactivation', async ({
   page,
-  browser,
+  otherDevice,
   expectedConsoleErrors,
 }) => {
   const learner = await accountHome(page, 'reactivation')
-  const staff = await anotherBrowser(browser)
-  try {
-    await signIn(staff, E2E_ACCOUNTS.admin, '/admin/users')
-    const id = userId(learner.email)
-    const active = () => Number(fixtureSql(`SELECT active+0 FROM users WHERE id=${id}`))
-    await staff.route('**/admin/users/' + id, (route) => route.abort('connectionreset'), { times: 1 })
-    await staff.goto('/admin/users?user=' + id)
-    await staff
-      .locator('.admin-detail-slot')
-      .getByRole('button', { name: /try again|retry/i })
-      .click({ timeout: 30_000 })
-    await expect(staff.getByTestId('admin-users-detail')).toContainText(learner.email)
-    await staff.getByTestId('admin-users-deactivate').click()
-    const reason = staff.getByTestId('admin-users-reason')
-    await reason.fill('Review registration')
-    await staff.route(/\/admin\/users\/\d+\/deactivate(?:\?|$)/, (route) => route.abort('connectionreset'), {
-      times: 1,
-    })
-    await staff.getByTestId('admin-users-status-dialog-confirm').click()
-    await expect(staff.getByRole('alertdialog').getByRole('alert')).toBeVisible({ timeout: 30_000 })
-    await expect(reason).toHaveValue('Review registration')
-    expect(active()).toBe(1)
-    await staff.getByTestId('admin-users-status-dialog-confirm').click()
-    await expect(staff.getByTestId('admin-users-deactivation')).toContainText('Review registration')
-    await page.goto('/student/classes/1')
-    expectedConsoleErrors.push(failedWith(403))
-    await submitSignIn(page, learner)
-    await expect(page.getByTestId('auth-deactivated')).toBeVisible()
-    await expect(page.getByTestId('login-submit')).toBeDisabled()
-    await expect(page.locator('#login-password')).toHaveValue('')
-    await page.getByTestId('auth-deactivated-contact').click()
-    await expect(page).toHaveURL('/help#contact')
-    await page.locator('#help-email').fill(learner.email)
-    await page.locator('#help-message').fill('Please review this learner registration.')
-    await page.getByRole('button', { name: 'Send message' }).click()
-    const sent = page.getByTestId('help-sent')
-    await expect(sent).toContainText('Request #')
-    const number = (await sent.innerText()).match(/#\d+/)?.[0]
-    if (!number) throw new Error('Missing help request number')
-    await staff.goto('/admin/support')
-    const findTicket = staff.getByTestId('admin-support-search')
-    await findTicket.fill(learner.email)
-    await findTicket.press('Enter')
-    await expect(staff.getByTestId('admin-support-item')).toContainText(number)
-    await expect(staff.getByTestId('admin-support-detail')).toContainText('Please review this learner registration.')
-    const ticket = staff.url()
-    await staff.goto('/admin/users')
-    await staff.getByTestId('admin-users-search').fill(learner.email)
-    await staff.getByRole('button', { name: 'Open ' + learner.name }).click()
-    const reactivate = staff.getByTestId('admin-users-reactivate')
-    await staff.route(/\/admin\/users\/\d+\/reactivate(?:\?|$)/, (route) => route.abort('connectionreset'), {
-      times: 1,
-    })
-    await reactivate.click()
-    await expect(staff.getByTestId('admin-users-access-error')).toBeVisible({ timeout: 30_000 })
-    expect(active()).toBe(0)
-    await reactivate.click()
-    await expect(staff.getByTestId('admin-users-deactivate')).toBeVisible()
-    expect(active()).toBe(1)
-    await staff.goto(ticket)
-    await expect(staff.getByTestId('admin-support-detail')).toContainText(number)
-    await staff.getByTestId('admin-support-solve').click()
-    await expect(staff.getByTestId('admin-support-reopen')).toBeVisible()
-    await page.goto('/student/classes/1')
-    await submitSignIn(page, learner)
-    await expect(page.getByTestId('join-class')).toBeVisible()
-    await page.getByTestId('join-class').click()
-    await expect(page).toHaveURL('/student/classes')
-    await expect(page.getByTestId('my-class-next')).toContainText('Meeting Classmates')
-    await page.goto('/student/notifications')
-    await expect(page.getByTestId('notification-item').filter({ hasText: /reactivat/i })).toBeVisible()
-    await page.goto('/classes/1')
-    await page.locator('.pub-class-actions a').click()
-    await expect(page.getByTestId('leave-class')).toBeVisible()
-    await staff.goto('/classes/1')
-    await staff.locator('.pub-class-actions a').click()
-    await expect(staff).toHaveURL('/admin/content/classes/1')
-  } finally {
-    await staff.close()
-  }
+  const staff = otherDevice.page
+  await signIn(staff, E2E_ACCOUNTS.admin, '/admin/users')
+  const id = userId(learner.email)
+  const active = () => Number(fixtureSql(`SELECT active+0 FROM users WHERE id=${id}`))
+  otherDevice.expectedConsoleErrors.push(CONNECTION_RESET)
+  await resetNextRequest(staff, '**/admin/users/' + id)
+  await staff.goto('/admin/users?user=' + id)
+  await staff
+    .locator('.admin-detail-slot')
+    .getByRole('button', { name: /try again|retry/i })
+    .click({ timeout: 30_000 })
+  await expect(staff.getByTestId('admin-users-detail')).toContainText(learner.email)
+  await staff.getByTestId('admin-users-deactivate').click()
+  const reason = staff.getByTestId('admin-users-reason')
+  await reason.fill('Review registration')
+  await resetNextRequest(staff, /\/admin\/users\/\d+\/deactivate(?:\?|$)/)
+  await staff.getByTestId('admin-users-status-dialog-confirm').click()
+  await expect(staff.getByRole('alertdialog').getByRole('alert')).toBeVisible({ timeout: 30_000 })
+  await expect(reason).toHaveValue('Review registration')
+  expect(active()).toBe(1)
+  await staff.getByTestId('admin-users-status-dialog-confirm').click()
+  await expect(staff.getByTestId('admin-users-deactivation')).toContainText('Review registration')
+  await page.goto('/student/classes/1')
+  expectedConsoleErrors.push(failedWith(403))
+  await submitSignIn(page, learner)
+  await expect(page.getByTestId('auth-deactivated')).toBeVisible()
+  await expect(page.getByTestId('login-submit')).toBeDisabled()
+  await expect(page.locator('#login-password')).toHaveValue('')
+  await page.getByTestId('auth-deactivated-contact').click()
+  await expect(page).toHaveURL('/help#contact')
+  await page.locator('#help-email').fill(learner.email)
+  await page.locator('#help-message').fill('Please review this learner registration.')
+  await page.getByRole('button', { name: 'Send message' }).click()
+  const sent = page.getByTestId('help-sent')
+  await expect(sent).toContainText('Request #')
+  const number = (await sent.innerText()).match(/#\d+/)?.[0]
+  if (!number) throw new Error('Missing help request number')
+  await staff.goto('/admin/support')
+  const findTicket = staff.getByTestId('admin-support-search')
+  await findTicket.fill(learner.email)
+  await findTicket.press('Enter')
+  await expect(staff.getByTestId('admin-support-item')).toContainText(number)
+  await expect(staff.getByTestId('admin-support-detail')).toContainText('Please review this learner registration.')
+  const ticket = staff.url()
+  await staff.goto('/admin/users')
+  await staff.getByTestId('admin-users-search').fill(learner.email)
+  await staff.getByRole('button', { name: 'Open ' + learner.name }).click()
+  const reactivate = staff.getByTestId('admin-users-reactivate')
+  await resetNextRequest(staff, /\/admin\/users\/\d+\/reactivate(?:\?|$)/)
+  await reactivate.click()
+  await expect(staff.getByTestId('admin-users-access-error')).toBeVisible({ timeout: 30_000 })
+  expect(active()).toBe(0)
+  await reactivate.click()
+  await expect(staff.getByTestId('admin-users-deactivate')).toBeVisible()
+  expect(active()).toBe(1)
+  await staff.goto(ticket)
+  await expect(staff.getByTestId('admin-support-detail')).toContainText(number)
+  await staff.getByTestId('admin-support-solve').click()
+  await expect(staff.getByTestId('admin-support-reopen')).toBeVisible()
+  await page.goto('/student/classes/1')
+  await submitSignIn(page, learner)
+  await expect(page.getByTestId('join-class')).toBeVisible()
+  await page.getByTestId('join-class').click()
+  await expect(page).toHaveURL('/student/classes')
+  await expect(page.getByTestId('my-class-next')).toContainText('Meeting Classmates')
+  await page.goto('/student/notifications')
+  await expect(page.getByTestId('notification-item').filter({ hasText: /reactivat/i })).toBeVisible()
+  await page.goto('/classes/1')
+  await page.locator('.pub-class-actions a').click()
+  await expect(page.getByTestId('leave-class')).toBeVisible()
+  await staff.goto('/classes/1')
+  await staff.locator('.pub-class-actions a').click()
+  await expect(staff).toHaveURL('/admin/content/classes/1')
 })
 
 test('a failed language save can be confirmed, and an offline settings page supports retry and sign out', async ({
@@ -302,7 +284,7 @@ test('a failed language save can be confirmed, and an offline settings page supp
   const account = '**/api/v1/users/me/account'
   const lang = () => fixtureSql(`SELECT preferred_language FROM users WHERE email='${learner.email}'`).trim()
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(profile, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, profile)
   await switchLanguage(page, '中文')
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await expect(page.getByRole('alert').filter({ hasText: '账号偏好尚未确认' })).toBeVisible()
@@ -382,8 +364,7 @@ test('partial profile saves keep the rejected field editable without repeating a
   const homeGoal = page.getByTestId('daily-goal-' + a)
   await expect(homeGoal).toHaveAttribute('aria-pressed', 'false')
   expectedConsoleErrors.push(CONNECTION_RESET)
-  const reject = (url: string) => page.route(url, (route) => route.abort('connectionreset'), { times: 1 })
-  await reject(goalPath)
+  await resetNextRequest(page, goalPath)
   await homeGoal.click()
   await expect(page.getByTestId('home-week').getByRole('alert')).toBeVisible({ timeout: 30_000 })
   expect(stored()).toBe(learner.name + '\t' + start)
@@ -409,7 +390,7 @@ test('partial profile saves keep the rejected field editable without repeating a
   })
   await name.fill('   First Save   ')
   await choice(b).click()
-  await reject(goalPath)
+  await resetNextRequest(page, goalPath)
   await save.click()
   await expect(message.locator('p')).toHaveCount(2, { timeout: 30_000 })
   await expect(choice(b)).toHaveAttribute('aria-pressed', 'true')
@@ -423,7 +404,7 @@ test('partial profile saves keep the rejected field editable without repeating a
 
   await name.fill('Second Save')
   await choice(a).click()
-  await reject(namePath)
+  await resetNextRequest(page, namePath)
   await save.click()
   await expect(message.locator('p')).toHaveCount(2, { timeout: 30_000 })
   expect(stored()).toBe('First Save\t' + a)
@@ -463,7 +444,7 @@ test('a failed notification preference rereads the saved setting before retrying
   const stored = () => Boolean(Number(fixtureSql('SELECT notify_review_queues+0 FROM users WHERE id=1')))
   const path = '**/api/v1/users/me/notification-preferences'
   expectedConsoleErrors.push(CONNECTION_RESET)
-  await page.route(path, (route) => route.abort('connectionreset'), { times: 1 })
+  await resetNextRequest(page, path)
   const check = page.waitForResponse('**/api/v1/users/me/account')
   await control.click()
   expect((await check).ok()).toBe(true)
@@ -536,4 +517,41 @@ test('a disconnected sign out closes local access across tabs until an explicit 
   expect(liveSessions()).toBe(0)
   await page.goto(path)
   await expect(page.getByTestId('login-submit')).toBeVisible()
+})
+
+test('Home waits for a pending password change and saves the daily goal in the new session', async ({ page }) => {
+  const learner = await accountHome(page, 'password-navigation')
+  await page.getByRole('link', { name: 'Account: ' + learner.name }).click()
+  await page.locator('#account-currentPassword').fill(learner.password)
+  await page.locator('#account-newPassword').fill('New-Password-2026!')
+  await page.locator('#account-confirmPassword').fill('New-Password-2026!')
+
+  const password = '**/api/v1/users/me/password'
+  const release = Promise.withResolvers<void>()
+  await page.route(password, async (route) => {
+    await release.promise
+    await route.continue()
+  })
+  const order: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/students/home')) order.push('home')
+  })
+  const changed = page.waitForResponse(password).then((response) => {
+    order.push('changed')
+    return response.ok()
+  })
+  try {
+    await Promise.all([page.waitForRequest(password), page.getByTestId('account-change-password').click()])
+    await sidebar(page).getByRole('link', { name: 'Home' }).click()
+  } finally {
+    release.resolve()
+  }
+  expect(await changed).toBe(true)
+  const goal = page.getByTestId('daily-goal-30')
+  await expect(goal).toHaveAttribute('aria-pressed', 'false')
+  expect(order).toEqual(['changed', 'home'])
+  await goal.click()
+  await expect(goal).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(goal).toHaveAttribute('aria-pressed', 'true')
 })

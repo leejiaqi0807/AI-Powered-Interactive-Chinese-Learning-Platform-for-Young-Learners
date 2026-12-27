@@ -13,7 +13,6 @@ import static com.example.aichinese.support.LearningApiTestClient.uniqueSuffix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -387,9 +386,7 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         List<Long> ids = notify(user(email), 3);
         mockMvc.perform(api.authPatch(NOTIFICATIONS + "/" + ids.get(0) + "/read", token)).andExpect(status().isOk());
 
-        JsonNode marked = api.data(mockMvc.perform(api.authPatch(NOTIFICATIONS + "/read-all", token))
-                .andExpect(status().isOk())
-                .andReturn());
+        JsonNode marked = api.okData(api.authPatch(NOTIFICATIONS + "/read-all", token));
         List<Long> markedIds = marked.valueStream().map(JsonNode::asLong).toList();
         assertThat(markedIds).containsExactlyInAnyOrder(ids.get(1), ids.get(2));
         assertThat(notificationsOf(email)).extracting(Notification::getReadAt).doesNotContainNull();

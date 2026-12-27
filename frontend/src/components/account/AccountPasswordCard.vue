@@ -73,7 +73,6 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import { reloadHintSettings } from '@/composables/useHintSettings'
@@ -99,7 +98,7 @@ const PASSWORD_FIELDS = [
 ] as const satisfies readonly { key: keyof PasswordChangeForm; label: string; autocomplete: string }[]
 
 const props = defineProps<{ signingOut: boolean; disabled: boolean }>()
-const emit = defineEmits<{ changed: []; signIn: [] }>()
+const emit = defineEmits<{ saving: [result: Promise<boolean>]; changed: []; signIn: [] }>()
 
 const { t } = useLocalMessages({ account: accountMessages })
 const auth = useAuthStore()
@@ -167,23 +166,27 @@ async function changePassword(): Promise<void> {
     return
   }
 
+  // The next page must capture the replacement session, even if navigation starts during the write.
+  emit('saving', savePassword())
+}
+
+async function savePassword(): Promise<boolean> {
   changingPassword.value = true
-  const { session, isStale } = captureSession()
+  const { session, sessionEnded, isStale } = captureSession()
   try {
     const response = await accountOpsApi.changePassword({ ...password })
-    // A learner can already be on another page that uses the old session's cached hint rules.
-    if (session !== getAuthSessionVersion() || !auth.replaceAccessToken(response.token, session)) return
+    if (sessionEnded() || !auth.replaceAccessToken(response.token, session)) return true
     if (auth.roles.includes('STUDENT')) void reloadHintSettings()
     if (isUnmounted()) {
       // Account cannot handle the changed event, but the server still retired the old link.
       auth.setEmailChangePending(false)
-      return
+      return true
     }
     Object.assign(password, emptyPassword)
     showPasswords.value = false
     emit('changed')
   } catch (reason) {
-    if (isStale()) return
+    if (isStale()) return true
     if (hasServerMessage(reason, SERVER_MESSAGE.WRONG_CURRENT_PASSWORD)) {
       passwordErrors.value.currentPassword = 'account.currentPasswordWrong'
     } else {
@@ -205,5 +208,6 @@ async function changePassword(): Promise<void> {
       () => !isUnmounted(),
     )
   }
+  return !passwordErrors.value.currentPassword && !passwordFailure.value
 }
 </script>

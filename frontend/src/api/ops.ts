@@ -2,6 +2,7 @@
  * API of the ops module: the Account page, support requests, and the admin users, support queue, dashboard, analytics
  * and audit log.
  */
+import { sessionCookieWrite } from './http'
 import { apiDelete, apiDownload, apiGet, apiPost, apiPut, withUpdatedAt } from './request'
 import type {
   AccountSettingsResponse,
@@ -66,10 +67,10 @@ export const accountOpsApi = {
   },
   /** Returns a fresh access token; the server revokes every other session and sets a new refresh cookie (FRAUTH08). */
   changePassword(payload: PasswordChangeForm) {
-    return apiPost<AuthResponse>('/users/me/password', payload)
+    return apiPost<AuthResponse>('/users/me/password', payload, sessionCookieWrite())
   },
   deleteAccount(confirmEmail: string) {
-    return apiPost<null>('/users/me/delete', { confirmEmail })
+    return apiPost<null>('/users/me/delete', { confirmEmail }, sessionCookieWrite())
   },
 }
 

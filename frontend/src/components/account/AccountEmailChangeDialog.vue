@@ -71,14 +71,13 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import { getAuthSessionVersion } from '@/api/http'
 import { accountOpsApi } from '@/api/ops'
 import AppOverlay from '@/components/common/AppOverlay.vue'
 import IconGlyph from '@/components/common/IconGlyph.vue'
 import PasswordInput from '@/components/common/PasswordInput.vue'
 import { useFieldCheck } from '@/composables/useFieldCheck'
-import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { useLocalMessages } from '@/composables/useLocalMessages'
+import { useStaleGuard } from '@/composables/useStaleGuard'
 import { accountMessages } from '@/plugins/accountMessages'
 import { useAuthStore } from '@/stores/auth'
 import type { EmailChangeResponse } from '@/types/ops'
@@ -96,7 +95,7 @@ const emit = defineEmits<{ close: []; requested: [change: EmailChangeResponse] }
 const { t } = useLocalMessages({ account: accountMessages })
 
 const auth = useAuthStore()
-const isUnmounted = useIsUnmounted()
+const { isUnmounted, captureSession } = useStaleGuard()
 
 const sending = ref(false)
 const failure = shallowRef<{ message: () => string; target?: 'email' | 'password' } | null>(null)
@@ -119,9 +118,9 @@ watch(form, () => {
 })
 
 /** A request with no response is confirmed only by a new link for the submitted address. */
-async function reconcileRequest(requestedEmail: string, version: number): Promise<void> {
+async function reconcileRequest(requestedEmail: string, sessionEnded: () => boolean): Promise<void> {
   const latest = await accountOpsApi.settings().catch(() => null)
-  if (version !== getAuthSessionVersion()) return
+  if (sessionEnded()) return
   if (isUnmounted()) {
     if (latest?.pendingEmail) auth.setEmailChangePending(true)
     return
@@ -146,7 +145,7 @@ async function submit(): Promise<void> {
     failure.value = { message: () => t('account.currentPasswordWrong'), target: 'password' }
     return
   }
-  const version = getAuthSessionVersion()
+  const { sessionEnded } = captureSession()
   const requestedEmail = normalizedEmail.value
   sending.value = true
   failure.value = null
@@ -155,14 +154,14 @@ async function submit(): Promise<void> {
       newEmail: requestedEmail,
       currentPassword: form.password,
     })
-    if (version !== getAuthSessionVersion()) return
+    if (sessionEnded()) return
     // A link can still be confirmed after the owner has left Account.
     if (isUnmounted()) auth.setEmailChangePending(true)
     else emit('requested', result)
   } catch (reason) {
-    if (version !== getAuthSessionVersion()) return
+    if (sessionEnded()) return
     if (isWriteOutcomeUnknown(reason)) {
-      await reconcileRequest(requestedEmail, version)
+      await reconcileRequest(requestedEmail, sessionEnded)
     } else if (!isUnmounted()) {
       failure.value = { message: () => resolveApiError(reason, t('account.emailError')), target: rejectedField(reason) }
     }

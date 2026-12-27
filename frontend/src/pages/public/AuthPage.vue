@@ -28,7 +28,7 @@
     <!-- Each form is kept while the other tab is open: what was typed, and a sign-in pause, survive a look at it. -->
     <div id="auth-panel-signin" role="tabpanel" aria-labelledby="auth-tab-signin" :hidden="activeTab !== 'signin'">
       <KeepAlive>
-        <AuthSignInForm v-if="activeTab === 'signin'" :registration="registration" />
+        <AuthSignInForm v-if="activeTab === 'signin'" :initial-email="recoveryEmail" :registration="registration" />
       </KeepAlive>
     </div>
 
@@ -53,6 +53,7 @@ import IconGlyph from '@/components/common/IconGlyph.vue'
 import AuthRegisterForm from '@/components/public/AuthRegisterForm.vue'
 import AuthShell from '@/components/public/AuthShell.vue'
 import AuthSignInForm from '@/components/public/AuthSignInForm.vue'
+import { takeRecoveryEmail } from '@/components/public/recoveryEmail'
 import { useIsUnmounted } from '@/composables/useIsUnmounted'
 import { onOtherTabSignIn } from '@/composables/useOtherTabSignIn'
 import { openSessionDestination, useQuerySync } from '@/composables/usePageNavigation'
@@ -78,6 +79,8 @@ const syncQuery = useQuerySync()
 const { t } = useLocalMessages({ auth: authMessages })
 
 const activeTab = ref<AuthTab>('signin')
+// Consume the handoff for this visit, even if the registration tab opens first.
+const recoveryEmail = takeRecoveryEmail()
 /** The address submitted at registration and whether the server confirmed creating it. */
 const registration = ref<{ email: string; created: boolean } | null>(null)
 

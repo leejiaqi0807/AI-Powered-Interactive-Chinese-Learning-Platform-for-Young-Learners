@@ -420,7 +420,8 @@ const STEP_PROGRESS: Partial<Record<Step, number>> = {
 const router = useRouter()
 const { t, locale } = useLocalMessages({ plan: planPathBundle })
 const { toast, showToast } = useToast()
-const { isUnmounted, guardRequest, captureSession } = useStaleGuard()
+const setupSession = useStaleGuard().captureSession()
+const { isStale } = setupSession
 const options = usePlanOptions()
 /**
  * Whether the learner already has a plan. The setup builds a first plan; a learner who has one (back from the plan, a
@@ -428,7 +429,7 @@ const options = usePlanOptions()
  * second setup cannot replace its goal and level from a fresh start.
  */
 const existing = useResource(async () => {
-  const isStale = guardRequest()
+  if (isStale()) return null
   const { plan } = await planApi.overview()
   if (isStale()) return null
   // A plan that was built but not started waits on the server for a day: a reload goes on with it.
@@ -505,7 +506,7 @@ watch(
 watch(
   step,
   (nextStep) => {
-    if (isUnmounted() || leaving.value || editing.value || setupError.value) return
+    if (isStale() || leaving.value || editing.value || setupError.value) return
     window.scrollTo({ top: 0 })
     if (nextStep !== 'check') {
       setupRef.value?.querySelector<HTMLElement>('h2[tabindex="-1"]')?.focus({ preventScroll: true })
@@ -541,7 +542,7 @@ watch(
     if (error && step.value === 'building') {
       void restoreFocusIfDropped(
         () => setupRef.value?.querySelector<HTMLElement>('.state-panel button'),
-        () => !isUnmounted() && step.value === 'building',
+        () => !isStale() && step.value === 'building',
       )
     }
   },
@@ -713,9 +714,8 @@ function recoverFailedSkip(builtDuringSkip: LearningPlan | null): void {
 
 /** Save outstanding picks before confirming or discarding the draft, then open Home for the same session. */
 async function finishSetup(action: SetupAction): Promise<void> {
-  if (actionBusy.value || finished.value) return
+  if (isStale() || actionBusy.value || finished.value) return
   pendingAction.value = action
-  const { session, isStale } = captureSession()
   const hadPickError = pickError.value !== null
   setupError.value = null
   let builtDuringSkip: LearningPlan | null = null
@@ -727,7 +727,7 @@ async function finishSetup(action: SetupAction): Promise<void> {
     await whenSaved()
     if (isStale()) return
     if (action === 'confirm' && !hadPickError && pickError.value !== null) return
-    await saveSetup(action, builtDuringSkip?.id ?? plan.value?.id, { session, isStale })
+    await saveSetup(action, builtDuringSkip?.id ?? plan.value?.id, setupSession)
     if (isStale()) return
     leaving.value = false
     step.value = action === 'confirm' ? 'saved' : 'skipped'
@@ -750,8 +750,7 @@ async function finishSetup(action: SetupAction): Promise<void> {
 }
 
 async function openHome(): Promise<void> {
-  if (!pageActive.value) return
-  const isStale = guardRequest()
+  if (isStale() || !pageActive.value) return
   setupError.value = null
   const failed = await router.push({ name: 'student-home' }).catch(() => true)
   if (!failed || isStale() || !pageActive.value) return
@@ -801,12 +800,11 @@ function startErrorAction(reason: unknown): 'rebuild' | 'pickDate' | null {
  * waits for it, so the learner is still on the path afterwards.
  */
 async function buildAgain(): Promise<void> {
-  if (actionBusy.value) return
+  if (isStale() || actionBusy.value) return
   pendingAction.value = 'rebuild'
-  const isStale = guardRequest()
   await refreshOptions()
-  pendingAction.value = null
   if (isStale()) return
+  pendingAction.value = null
   if (deadlinePassed(originalDeadline.value, setupOptions.value?.today)) {
     setupError.value = null
     openGoalEditor(draft.value, { refresh: false })
@@ -903,14 +901,13 @@ async function requestPlan(
 
 // A concurrent skip needs the resulting draft ID even when it takes over the screen.
 async function build(): Promise<void> {
-  if (pendingBuild || actionBusy.value || finished.value) return
+  if (isStale() || pendingBuild || actionBusy.value || finished.value) return
   // A draft opened again after a reload keeps its placement on the server; the signed check itself is gone.
   const placement = currentLevelCheck()
   if (!placement && !plan.value) {
     step.value = 'level'
     return
   }
-  const isStale = guardRequest()
   const stillBuilding = () => !isStale() && step.value === 'building' && !actionBusy.value
   const target = editDraft.value ?? draft.value
   // A platform-day refresh can clear a deadline after the learner has left the calendar.

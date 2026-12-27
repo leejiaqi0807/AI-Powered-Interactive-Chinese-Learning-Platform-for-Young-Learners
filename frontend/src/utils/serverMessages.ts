@@ -152,6 +152,7 @@ const SHARED_REQUEST_MESSAGES: readonly MessageRow[] = [
 
   // Uploads and files
   ['Uploaded file is required.', 'Sila muat naik fail.', '请上传文件。'],
+  ['Uploaded file could not be read.', 'Fail yang dimuat naik tidak dapat dibaca.', '无法读取上传的文件。'],
   ['Uploaded file name is invalid.', 'Nama fail yang dimuat naik tidak sah.', '上传的文件名无效。'],
   ['Invalid upload target path.', 'Lokasi simpanan fail tidak sah.', '文件保存位置无效。'],
   [
