@@ -15,7 +15,7 @@ import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.util.RequestIdHolder;
 import com.example.aichinese.util.SensitiveDataRedactor;
 import com.example.aichinese.util.TextUtils;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

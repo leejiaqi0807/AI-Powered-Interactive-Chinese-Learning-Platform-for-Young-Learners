@@ -113,9 +113,30 @@ WHERE (m.from_support AND m.author_user_id IS NULL)
 UNION ALL
 SELECT 'notification_read_time', COUNT(*) FROM notifications WHERE (notification_status='READ')<>(read_at IS NOT NULL)
 UNION ALL
+SELECT 'notification_read_undo', COUNT(*) FROM notifications WHERE read_undoable AND (notification_status<>'READ' OR read_at IS NULL)
+UNION ALL
 SELECT 'notification_target', COUNT(*) FROM notifications n
 WHERE (n.target_type='SupportRequest' AND NOT EXISTS (SELECT 1 FROM support_requests r WHERE r.id=n.target_id))
    OR (n.target_type='AI_RESPONSE_REPORT' AND NOT EXISTS (SELECT 1 FROM ai_response_reports r WHERE r.id=n.target_id))
+UNION ALL
+SELECT 'pending_admin_notice', COUNT(*) FROM notifications n
+WHERE (n.notification_status='UNREAD' OR n.read_undoable) AND n.target_path LIKE '/admin/%' AND (
+ (n.target_type='SupportRequest' AND NOT EXISTS (SELECT 1 FROM support_requests r
+    WHERE r.id=n.target_id AND r.request_status='OPEN' AND r.waiting_since<=n.created_at))
+ OR (n.target_type='AI_RESPONSE_REPORT' AND NOT EXISTS (SELECT 1 FROM ai_response_reports a
+    WHERE a.id=n.target_id AND a.status='PENDING_REVIEW')))
+UNION ALL
+SELECT 'withdrawn_practice_notice', COUNT(*) FROM notifications n
+WHERE (n.notification_status='UNREAD' OR n.read_undoable) AND n.notification_type='NEW_PRACTICE_SET'
+AND NOT EXISTS (
+  SELECT 1 FROM (
+    SELECT 'PRACTICE_FLASHCARDS' AS kind,id FROM flashcards WHERE lesson_id IS NULL AND content_status='PUBLISHED'
+    UNION ALL SELECT 'PRACTICE_MATCHING',id FROM matching_games WHERE lesson_id IS NULL AND content_status='PUBLISHED'
+    UNION ALL SELECT 'PRACTICE_TRACING',id FROM tracing_exercises WHERE lesson_id IS NULL AND content_status='PUBLISHED'
+    UNION ALL SELECT 'PRACTICE_LISTENING',id FROM listening_exercises WHERE content_status='PUBLISHED'
+    UNION ALL SELECT 'PRACTICE_DRAG_DROP',id FROM drag_drop_activities WHERE content_status='PUBLISHED'
+    UNION ALL SELECT 'PRACTICE_TYPING',id FROM typing_exercises WHERE content_status='PUBLISHED'
+  ) s WHERE s.kind=n.target_type AND s.id=n.target_id)
 UNION ALL
 SELECT 'lesson_steps_and_result', COUNT(*) FROM lesson_progress lp JOIN lessons l ON l.id=lp.lesson_id
 WHERE l.content_status='PUBLISHED' AND lp.completed <> (

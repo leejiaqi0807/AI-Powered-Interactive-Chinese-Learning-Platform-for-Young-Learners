@@ -96,7 +96,11 @@ describe('App links', () => {
     await router.push('/help')
     await flushPromises()
     expect(wrapper.text()).toBe('Help')
-    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), failedImport)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '%s',
+      expect.stringContaining('Unexpected error when starting the router'),
+      failedImport,
+    )
   })
 })
 

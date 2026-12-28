@@ -106,9 +106,17 @@ test('browser microphone, WAV and MP3 use real decoding, retain lesson scores an
     { name: 'exact.wav', mimeType: 'audio/wav', buffer: wave(60, true, limit) },
     { name: 'short.mp3', mimeType: 'audio/mpeg', buffer: readFileSync(mp3) },
   ]) {
+    const linkLesson = file.name === 'exact.wav'
+    const lesson = form.locator('select')
+    await lesson.selectOption('1')
+    if (!linkLesson) await lesson.selectOption({ index: 0 })
     await form.locator('input.cjk-text').fill(target)
     await input.setInputFiles(file)
     const saved = await verifiedScore(page, await submit(page))
+    expect(saved.lessonTitle).toBe(linkLesson ? 'Meeting Classmates' : null)
+    expect(fixtureSql(`SELECT lesson_id FROM ai_practice_checks WHERE id=${saved.id}`).trim()).toBe(
+      linkLesson ? '1' : 'NULL',
+    )
     ids.push(saved.id)
     await result.getByRole('button', { name: 'Try again' }).click()
   }
@@ -116,8 +124,13 @@ test('browser microphone, WAV and MP3 use real decoding, retain lesson scores an
   await page.reload()
   const items = page.locator('.ai-check-item').filter({ hasText: target })
   await expect(items).toHaveCount(3)
-  await items.last().getByRole('button').click()
   const detail = page.locator('[role=dialog]').filter({ has: page.locator('.ai-check-detail') })
+  await items.first().getByRole('button').click()
+  await expect(detail).toContainText('Aim for tone 1.')
+  await expect(detail).not.toContainText('Meeting Classmates')
+  await page.keyboard.press('Escape')
+  await expect(detail).toBeHidden()
+  await items.last().getByRole('button').click()
   await expect(detail).toContainText('Meeting Classmates')
   await expect(detail).toContainText('Aim for tone 1.')
   await detail.locator('.overlay-footer .btn-danger-soft').click()

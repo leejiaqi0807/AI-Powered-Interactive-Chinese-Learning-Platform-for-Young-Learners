@@ -118,7 +118,7 @@ describe('apiChatStream', () => {
     const payload = chatPayload({
       aiResponse: 'line one\nline two',
     })
-    mockFetchResponse(sseResponse(`event:delta\ndata:line one\ndata:line two\n\n${completeEvent(payload)}`))
+    mockFetchResponse(sseResponse(`event:delta\ndata: line one\ndata:line two\n\n${completeEvent(payload)}`))
     const onDelta = vi.fn()
 
     await apiChatStream(chatRequest(), { onDelta })
@@ -153,9 +153,9 @@ describe('apiChatStream', () => {
     expect(body.locked).toBe(false)
   })
 
-  it('keeps the leading space of a streamed chunk (Spring writes data: without a separator)', async () => {
+  it('removes the SSE separator while keeping the leading space of a streamed chunk', async () => {
     const payload = chatPayload({ aiResponse: 'Hello world' })
-    mockFetchResponse(sseResponse(`event:delta\ndata:Hello\n\nevent:delta\ndata: world\n\n${completeEvent(payload)}`))
+    mockFetchResponse(sseResponse(`event:delta\ndata: Hello\n\nevent:delta\ndata:  world\n\n${completeEvent(payload)}`))
     const onDelta = vi.fn()
 
     await apiChatStream(chatRequest(), { onDelta })

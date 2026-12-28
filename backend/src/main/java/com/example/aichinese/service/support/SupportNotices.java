@@ -152,13 +152,12 @@ public class SupportNotices {
 
     /** Answered or closed, the request leaves the queue, and with it the admins' unread notices about it. */
     private void withdrawAdminNotices(SupportRequest request) {
-        User requester = request.getRequester();
-        notificationService.withdrawAdminTask(TARGET_TYPE, request.getId(), requester == null ? null : requester.getId());
+        notificationService.withdrawAdminTask(TARGET_TYPE, request.getId(), adminPath(request));
     }
 
     private void withdrawRequesterNotice(SupportRequest request, String title) {
         if (request.getRequester() != null) {
-            notificationRepository.deleteUnread(List.of(request.getRequester().getId()), TARGET_TYPE, request.getId(), title);
+            notificationService.withdrawForRecipient(request.getRequester().getId(), TARGET_TYPE, request.getId(), title);
         }
     }
 

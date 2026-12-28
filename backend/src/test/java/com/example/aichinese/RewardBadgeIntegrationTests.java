@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import com.example.aichinese.entity.enums.RewardBadge;
 import com.example.aichinese.repository.BadgeRepository;
@@ -40,7 +40,7 @@ class RewardBadgeIntegrationTests extends ApiIntegrationTest {
         String studentToken = api.registerStudent(email);
 
         JsonNode first = api.submitQuiz(studentToken, quizId, true, "hǎo");
-        assertThat(first.path("newBadges")).extracting(JsonNode::asText).containsExactly(RewardBadge.QUIZ_STAR.name());
+        assertThat(first.path("newBadges")).extracting(JsonNode::asString).containsExactly(RewardBadge.QUIZ_STAR.name());
         // Reading the result again, or doing as well again, earns nothing new.
         String result = "/api/v1/students/classes/quiz-attempts/" + first.path("attemptId").asLong();
         mockMvc.perform(api.authGet(result, studentToken)).andExpect(jsonPath("$.data.newBadges").isEmpty());
@@ -76,7 +76,7 @@ class RewardBadgeIntegrationTests extends ApiIntegrationTest {
         JsonNode progress = api.read("/api/v1/students/progress/overview", studentToken);
         return progress.path("badges").valueStream()
                 .filter(badge -> badge.path("earned").asBoolean())
-                .map(badge -> badge.path("key").asText())
+                .map(badge -> badge.path("key").asString())
                 .toList();
     }
 

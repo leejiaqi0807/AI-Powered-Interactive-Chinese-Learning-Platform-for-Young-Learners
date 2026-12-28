@@ -23,6 +23,7 @@ import {
   submitSignIn,
   submitRegistration,
   test,
+  vary,
 } from './support'
 
 test.beforeAll(startMailbox)
@@ -122,9 +123,21 @@ test('signup confirmation, email replacement, password reset and account deletio
   const save = page.locator('form button[type=submit]')
   await expect(save).toBeDisabled()
   await page.locator('#reset-confirm').fill(password)
+  let writes = 0
+  let interrupted = false
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/auth/reset-password')) writes++
+  })
+  // The password is changed already when the sign-in page's code fails to load.
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await resetNextRequest(page, '**/assets/AuthPage-*.js', () => {
+    interrupted = true
+  })
   await save.click()
   await expect(page).toHaveURL(/\/auth\?reset=done/)
   await submitSignIn(page, { email: replacement, password })
+  expect(interrupted).toBe(true)
+  expect(writes).toBe(1)
   // Choosing Set up later before the resend persists across address and password changes.
   await expect(page).toHaveURL(/\/student\/home/)
   await page.goto('/student/account')
@@ -231,11 +244,38 @@ test('an invitation can be cancelled, restored, reissued and accepted once', asy
   await expect(field).toBeHidden()
   await page.getByTestId('admin-users-invite').click()
   await expect(field).toHaveValue('')
-  await field.fill('invitation@')
-  await field.press('Tab')
-  await expect(page.locator('#admin-users-invite-error')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await expect(field).toBeHidden()
+  // The first status arrives late, while the invitation is being edited. The retry reads the real relay status.
+  const gate = Promise.withResolvers<void>()
+  await vary(page, 'public/platform-settings', { emailDeliveryAvailable: false }, { times: 1 })
+  await page.route(
+    '**/api/v1/public/platform-settings',
+    async (route) => {
+      await gate.promise
+      await route.fallback()
+    },
+    { times: 1 },
+  )
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.getByTestId('admin-users-invite').click()
+    await expect(field).toHaveValue('')
+    await field.fill('invitation@')
+    await field.press('Tab')
+    await expect(page.locator('#admin-users-invite-error')).toBeVisible()
+    await expect(page.getByTestId('admin-users-send-invite')).toBeDisabled()
+    await field.fill(email)
+    await expect(page.getByTestId('admin-users-send-invite')).toBeEnabled()
+  } finally {
+    gate.resolve()
+  }
+  const check = page.getByRole('dialog').getByRole('button', { name: 'Check status' })
+  await expect(check).toBeVisible()
   await expect(page.getByTestId('admin-users-send-invite')).toBeDisabled()
-  await field.fill(email)
+  await check.click()
+  await expect(check).toBeHidden()
+  await expect(field).toHaveValue(email)
   await page.getByTestId('admin-users-send-invite').click()
   const original = await nextLink(email, 'reset-password')
   const invite = page.locator('.admin-users-invite').filter({ hasText: email })
@@ -672,4 +712,98 @@ test('the confirmation page follows the changed account signing in and out in a 
   await signOut(sibling, owner)
   await expect(next).toHaveText('Sign in')
   await expect(receipt).toContainText('sign in with the new address')
+})
+
+test('reassigning a verified email keeps each owner’s tickets, delivery address and deletion separate', async ({
+  page,
+  otherDevice,
+}) => {
+  const original = newStudent('Original Learner', 'address-history')
+  const replacement = { ...original, email: 'moved.' + original.email }
+  const next = { ...original, name: 'Next Learner' }
+  async function guest(text: string) {
+    await page.goto('/help#contact')
+    await page.locator('#help-email').fill(original.email)
+    await page.locator('#help-message').fill(text)
+    await page.getByTestId('help-send').click()
+    const sent = page.getByTestId('help-sent')
+    await expect(sent).toBeVisible()
+    return requireFixture((await sent.innerText()).match(/#(\d+)/)?.[1], 'guest ticket')
+  }
+  async function accountTicket(owner: E2eAccount, subject: string) {
+    await page.goto('/auth?tab=register')
+    await submitRegistration(page, owner)
+    await expect(page).toHaveURL('/student/setup')
+    await page.goto(await nextLink(owner.email, 'confirm-email'))
+    await expect(page.getByTestId('confirm-email-done')).toContainText(owner.email)
+    await page.goto('/student/support')
+    await page.locator('#ticket-subject').fill(subject)
+    await page.locator('#ticket-body').fill('Can you explain how to start this activity?')
+    await page.getByTestId('ticket-send').click()
+    await expect(page.getByTestId('ticket-title')).toContainText(subject)
+    const number = new URL(page.url()).searchParams.get('request')
+    if (!number || !/^\d+$/.test(number)) throw new Error('Missing ticket number')
+    return number
+  }
+  async function remove(email: string) {
+    await page.goto('/student/account')
+    await page.getByTestId('account-delete').click()
+    await page.locator('#account-delete-confirm').fill(email)
+    await page.getByTestId('account-delete-confirm').click()
+    await expect(page.getByText('Your account was deleted.', { exact: true })).toBeVisible()
+  }
+  const before = await guest('I need help getting started with flashcards.')
+  const subject = 'First learner flashcards'
+  const first = await accountTicket(original, subject)
+  await page.goto('/student/account')
+  await requestEmailChange(page, replacement.email)
+  await page.goto(await nextLink(replacement.email, 'confirm-email'))
+  await expect(page.getByTestId('confirm-email-done')).toContainText(replacement.email)
+  await page.locator('.confirm-email a[href^="/auth"]').click()
+  await expect(page).toHaveURL(/\/auth\?/)
+  const after = await guest('I need help getting started with listening.')
+  const second = await accountTicket(next, 'Next learner listening')
+  const remaining = () =>
+    fixtureSql(
+      'SELECT request_number FROM support_requests WHERE request_number IN (' +
+        [before, first, after, second].join(',') +
+        ') ORDER BY request_number',
+    )
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+  expect(remaining()).toEqual([before, first, after, second])
+  const agent = otherDevice.page
+  await signIn(agent, E2E_ACCOUNTS.admin, '/admin/notifications')
+  await agent.getByTestId('notification-item').filter({ hasText: subject }).getByTestId('notification-open').click()
+  const detail = agent.getByTestId('admin-support-detail')
+  await expect(detail).toContainText(replacement.email)
+  const reply = 'Your flashcards are in Practice.'
+  await detail.getByTestId('admin-support-reply').fill(reply)
+  await detail.getByTestId('admin-support-send').click()
+  expect(await nextMail(replacement.email)).toContain(reply)
+  expect(inbox.some((entry) => entry.to === original.email)).toBe(false)
+  await page.reload()
+  await expect(page.getByTestId('ticket-title')).toContainText('Next learner listening')
+  await expect(page.locator('main')).not.toContainText(subject)
+  await expect(page.locator('main')).not.toContainText(reply)
+  await remove(next.email)
+  expect(remaining()).toEqual([before, first])
+  await signIn(page, replacement, '/student/notifications')
+  await page
+    .getByTestId('notification-item')
+    .filter({ hasText: 'Support replied' })
+    .getByTestId('notification-open')
+    .click()
+  await expect(page).toHaveURL('/student/support?request=' + first)
+  await expect(page.locator('.support-messages')).toContainText(reply)
+  await page.getByTestId('ticket-close').click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await expect(page.locator('.support-panel').last()).toContainText('This request is closed.')
+  await remove(replacement.email)
+  expect(remaining()).toEqual([])
+  await agent.goto('/admin/support')
+  await agent.getByTestId('admin-support-search').fill(subject)
+  await agent.getByTestId('admin-support-search').press('Enter')
+  await expect(agent.getByRole('main')).toContainText('No request matches')
 })

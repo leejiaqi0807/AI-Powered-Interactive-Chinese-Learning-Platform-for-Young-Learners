@@ -12,11 +12,11 @@ import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.entity.enums.LearnQuestionType;
@@ -278,7 +278,7 @@ public final class LearnAnswers {
     static List<ChoiceOptionDto> optionsOf(JsonNode array) {
         List<ChoiceOptionDto> options = new ArrayList<>();
         for (JsonNode node : array) {
-            options.add(new ChoiceOptionDto(node.path("text").asText(), node.path("pinyin").asText(null)));
+            options.add(new ChoiceOptionDto(node.path("text").asString(), node.path("pinyin").asString(null)));
         }
         return List.copyOf(options);
     }
@@ -286,7 +286,7 @@ public final class LearnAnswers {
     public static List<String> readTiles(String json) {
         List<String> tiles = new ArrayList<>();
         for (JsonNode node : read(json)) {
-            tiles.add(node.asText());
+            tiles.add(node.asString());
         }
         return List.copyOf(tiles);
     }
@@ -311,7 +311,7 @@ public final class LearnAnswers {
     static JsonNode read(String json) {
         try {
             return MAPPER.readTree(json);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("Stored choices or practice payload is not JSON", exception);
         }
     }

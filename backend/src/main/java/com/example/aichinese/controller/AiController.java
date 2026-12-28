@@ -84,15 +84,15 @@ public class AiController {
                     examples = {
                             @ExampleObject(name = "Completed", value = """
                                     event:delta
-                                    data:你好
+                                    data: 你好
 
                                     event:complete
-                                    data:{"sessionId":7,"chatMessageId":9,"aiResponse":"你好","status":"SUCCESS"}
+                                    data: {"sessionId":7,"chatMessageId":9,"aiResponse":"你好","status":"SUCCESS"}
 
                                     """),
                             @ExampleObject(name = "Failed", value = """
                                     event:error
-                                    data:AI chat stream failed. Please try again.
+                                    data: AI chat stream failed. Please try again.
 
                                     """)
                     }))

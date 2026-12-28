@@ -369,7 +369,7 @@ class GlobalExceptionHandlerTests {
     }
 
     private static void assertPayloadTooLarge(ResponseEntity<ApiResponse<Void>> response) {
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.PAYLOAD_TOO_LARGE);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
         assertThat(body(response).message()).isEqualTo(PAYLOAD_TOO_LARGE_MESSAGE);
     }
 

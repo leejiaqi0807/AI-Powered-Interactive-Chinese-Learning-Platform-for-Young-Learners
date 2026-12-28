@@ -243,8 +243,7 @@ interface QuizQuestion {
 }
 
 export type QuizAnswer = { questionId: number } & (
-  | { optionId: number; answerText?: never }
-  | { optionId?: never; answerText: string }
+  { optionId: number; answerText?: never } | { optionId?: never; answerText: string }
 )
 
 interface SavedAnswer {

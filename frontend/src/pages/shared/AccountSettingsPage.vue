@@ -459,8 +459,7 @@ const deviceLine = computed(() => {
 const savingProfile = ref(false)
 const saveProfileButton = ref<HTMLButtonElement | null>(null)
 type ProfileFieldResult =
-  | { status: 'saved'; change?: DailyGoalChange }
-  | { status: 'refused' | 'unconfirmed'; reason: unknown }
+  { status: 'saved'; change?: DailyGoalChange } | { status: 'refused' | 'unconfirmed'; reason: unknown }
 const profileResult = shallowRef<{ name?: ProfileFieldResult; goal?: ProfileFieldResult }>({})
 
 function fieldResult(

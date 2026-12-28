@@ -242,7 +242,11 @@ describe('StudentPracticePage', () => {
     expect(wrapper.text()).toContain('Card 2 of 2')
     expect(api.complete).not.toHaveBeenCalled()
 
-    api.sets.mockResolvedValue([summary(4, 'Numbers cards', true), summary(5, 'Greetings cards', true)])
+    api.sets.mockResolvedValue([
+      summary(4, 'Numbers cards', true),
+      summary(5, 'Greetings cards', true),
+      summary(6, 'Food cards'),
+    ])
     await rateFlashcard(wrapper, 'known')
     expect(api.complete).toHaveBeenCalledWith(
       'FLASHCARDS',
@@ -715,7 +719,29 @@ describe('StudentPracticePage', () => {
     await rateFlashcard(wrapper, 'known')
     expect(wrapper.get('[data-testid="set-done"]').text()).toContain('Set reviewed')
     expect(wrapper.find('[data-testid="practise-again"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="next-set"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="next-type"]').attributes('href')).toBe('/student/practice/listening')
     expect(wrapper.text()).toContain('This practice set is unavailable')
+  })
+
+  it('replaces a withdrawn suggestion with a published unfinished set and picks up a restored title', async () => {
+    const current = summary(5, 'Greetings cards')
+    const other = summary(7, 'Travel cards')
+    api.sets
+      .mockResolvedValueOnce([current, summary(6, 'Food cards'), other])
+      .mockResolvedValueOnce([current, summary(4, 'Numbers cards', true), other])
+      .mockResolvedValue([current, summary(6, 'Dining out'), other])
+    api.set.mockResolvedValue(oneCardSet())
+    const { wrapper } = await mountAt('/student/practice/flashcards')
+    await rateFlashcard(wrapper, 'known')
+    const next = () => wrapper.get('[data-testid="next-set"]')
+    expect(next().text()).toBe('Next set: Travel cards')
+    expect(next().attributes('href')).toBe('/student/practice/flashcards?set=7')
+    receiveDataChange()
+    await flushPromises()
+    expect(next().text()).toBe('Next set: Dining out')
+    expect(next().attributes('href')).toBe('/student/practice/flashcards?set=6')
+    expect(api.complete).toHaveBeenCalledOnce()
   })
 
   it('keeps the last receipt visible while an empty catalogue fails and retries', async () => {

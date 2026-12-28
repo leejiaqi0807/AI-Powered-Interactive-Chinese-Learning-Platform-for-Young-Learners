@@ -37,8 +37,8 @@ import com.example.aichinese.util.TextUtils;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -165,7 +165,7 @@ public class TencentPronunciationClient {
             return Assessment.failed(Failure.PROVIDER_FAILURE);
         } catch (ExecutionException exception) {
             return executionFailure(exception);
-        } catch (GeneralSecurityException | JsonProcessingException | TimeoutException exception) {
+        } catch (GeneralSecurityException | JacksonException | TimeoutException exception) {
             return providerFailure(exception);
         } finally {
             assessmentBulkhead.release();

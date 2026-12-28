@@ -1,4 +1,4 @@
-// Run from the repository root with Node 22.18+ and the frontend dependencies installed. Output is a source index, not proof of runtime coverage.
+// Run from the repository root with Node 26.15.1+ and the frontend dependencies installed. Output is a source index, not proof of runtime coverage.
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'

@@ -14,13 +14,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.web.client.RestClient;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.support.StubHttpServer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * {@link AnthropicMessages} against a stub of the Messages API: the request (system, turns, image, effort, fallbacks)
@@ -61,19 +61,19 @@ class AnthropicAiProviderClientTests {
             assertThat(response.requestHeader("anthropic-beta"))
                     .contains("server-side-fallback-2026-07-01");
             JsonNode body = JSON.readTree(response.requestBody());
-            assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
+            assertThat(body.path("model").stringValue(null)).isEqualTo(MODEL_NAME);
             assertThat(body.path("max_tokens").intValue())
                     .isEqualTo(64 + AiProtocol.THINKING_HEADROOM_TOKENS);
-            assertThat(body.path("system").textValue()).isEqualTo("Bounded beginner tutor instruction");
-            assertThat(body.at("/output_config/effort").textValue()).isEqualTo("low");
-            assertThat(body.path("fallbacks").textValue()).isEqualTo("default");
+            assertThat(body.path("system").stringValue(null)).isEqualTo("Bounded beginner tutor instruction");
+            assertThat(body.at("/output_config/effort").stringValue(null)).isEqualTo("low");
+            assertThat(body.path("fallbacks").stringValue(null)).isEqualTo("default");
             assertThat(body.has("thinking")).isFalse();
             // A remembered conversation that opens with Xiaomei gets a user turn first; the blank turn is left out.
             assertThat(roles(body)).containsExactly("user", "assistant", "user", "assistant", "user");
-            assertThat(body.at("/messages/0/content").textValue())
+            assertThat(body.at("/messages/0/content").stringValue(null))
                     .isEqualTo(AnthropicMessages.CONVERSATION_START);
-            assertThat(body.at("/messages/1/content").textValue()).isEqualTo("大家好！I am Xiaomei.");
-            assertThat(body.at("/messages/4/content").textValue()).isEqualTo("What does ni hao mean?");
+            assertThat(body.at("/messages/1/content").stringValue(null)).isEqualTo("大家好！I am Xiaomei.");
+            assertThat(body.at("/messages/4/content").stringValue(null)).isEqualTo("What does ni hao mean?");
         }
     }
 
@@ -86,7 +86,7 @@ class AnthropicAiProviderClientTests {
             assertThat(result.success()).isTrue();
             assertThat(result.text()).isEqualTo("{\"word\":\"你好\"}");
             JsonNode body = JSON.readTree(response.requestBody());
-            assertThat(body.path("system").textValue())
+            assertThat(body.path("system").stringValue(null))
                     .startsWith("Bounded beginner tutor instruction")
                     .endsWith(AnthropicMessages.JSON_INSTRUCTION);
             assertThat(roles(body)).containsExactly("user");
@@ -103,12 +103,12 @@ class AnthropicAiProviderClientTests {
 
             assertThat(result.success()).isTrue();
             JsonNode content = JSON.readTree(response.requestBody()).at("/messages/0/content");
-            assertThat(content.at("/0/type").textValue()).isEqualTo("image");
-            assertThat(content.at("/0/source/type").textValue()).isEqualTo("base64");
-            assertThat(content.at("/0/source/media_type").textValue()).isEqualTo("image/png");
-            assertThat(content.at("/0/source/data").textValue()).isEqualTo(Base64.getEncoder().encodeToString(photo));
-            assertThat(content.at("/1/type").textValue()).isEqualTo("text");
-            assertThat(content.at("/1/text").textValue()).isEqualTo("What does ni hao mean?");
+            assertThat(content.at("/0/type").stringValue(null)).isEqualTo("image");
+            assertThat(content.at("/0/source/type").stringValue(null)).isEqualTo("base64");
+            assertThat(content.at("/0/source/media_type").stringValue(null)).isEqualTo("image/png");
+            assertThat(content.at("/0/source/data").stringValue(null)).isEqualTo(Base64.getEncoder().encodeToString(photo));
+            assertThat(content.at("/1/type").stringValue(null)).isEqualTo("text");
+            assertThat(content.at("/1/text").stringValue(null)).isEqualTo("What does ni hao mean?");
         }
     }
 
@@ -212,7 +212,7 @@ class AnthropicAiProviderClientTests {
             AiProperties properties = properties(server);
             properties.setApiKey(null);
             properties.setApiKeyFile(keyFile);
-            try (var client = new AiProviderClient(properties, new RestTemplateBuilder())) {
+            try (var client = new AiProviderClient(properties, RestClient.builder())) {
                 for (String key : List.of("first-key\n", "second-key", "first-key")) {
                     Files.writeString(keyFile, key);
                     assertThat(client.generateText(AiTestSupport.target(properties), prompt(false)).success()).isTrue();
@@ -263,6 +263,6 @@ class AnthropicAiProviderClientTests {
     }
 
     private static List<String> roles(JsonNode body) {
-        return body.required("messages").valueStream().map(message -> message.required("role").textValue()).toList();
+        return body.required("messages").valueStream().map(message -> message.required("role").stringValue(null)).toList();
     }
 }

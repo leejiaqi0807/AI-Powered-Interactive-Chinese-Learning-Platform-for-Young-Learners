@@ -91,8 +91,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
             where u.deletedAt is null
               and (:roleName is null or exists (select 1 from u.roles role where role.name = :roleName))
               and (:keyword is null
-                   or locate(:keyword, lower(u.displayName)) > 0
-                   or locate(:keyword, collate(lower(u.email) as utf8mb4_0900_ai_ci)) > 0)
+                   or locate(:keyword, collate(lower(u.displayName) as utf8mb4_0900_bin)) > 0
+                   or locate(:keyword, collate(lower(u.email) as utf8mb4_0900_bin)) > 0)
               and (:active is null or u.active = :active)
             """)
     Page<AdminUserListItemResponse> findAdminUsers(

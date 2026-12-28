@@ -96,7 +96,9 @@ public class PracticeSetDirectory {
             PracticeType.TYPING, Source.payload(TypingExercise.class, "typing_exercises", "word_payload", "words", "hanzi"));
 
     private static final String STATUS_FILTER = "(:status is null or a.content_status = :status)";
-    private static final String TITLE_FILTER = "(:keyword is null or locate(:keyword, lower(a.title)) > 0)";
+    // Fold case, then match literally. The default MySQL collation also folds pinyin tones.
+    private static final String TITLE_FILTER =
+            "(:keyword is null or locate(:keyword, lower(a.title) collate utf8mb4_0900_bin) > 0)";
 
     /** Grading and publication notices share the parent row the editor locks before changing the set. */
     Optional<PracticeActivityContent> findPublished(PracticeType type, Long id, boolean lockForRead) {
@@ -197,7 +199,7 @@ public class PracticeSetDirectory {
             String keyword, PracticeType practiceType, ContentStatus status, int page, int size) {
         List<PracticeType> types = practiceType == null ? List.of(PracticeType.values()) : List.of(practiceType);
         String library = " from (" + types.stream().map(PracticeSetDirectory::adminRows).collect(Collectors.joining(" union all "))
-                + ") library";
+                + ") practice_sets";
         var request = PaginationUtils.pageRequest(page, size);
         var parameters = new MapSqlParameterSource()
                 .addValue("keyword", TextUtils.lowerCaseOrNull(keyword))
@@ -207,7 +209,7 @@ public class PracticeSetDirectory {
         long total = jdbc.sql("select count(*)" + library).paramSource(parameters).query(Long.class).single();
         List<AdminPracticeSetRowResponse> rows = List.of();
         if (request.getOffset() < total) {
-            rows = jdbc.sql("select library.*" + library
+            rows = jdbc.sql("select practice_sets.*" + library
                             + " order by updated_at desc, id desc, type_order limit :limit offset :offset")
                     .paramSource(parameters).query(AdminPracticeSetRowResponse.class).list();
         }

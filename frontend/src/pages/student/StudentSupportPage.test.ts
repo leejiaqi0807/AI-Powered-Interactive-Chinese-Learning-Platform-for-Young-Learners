@@ -609,7 +609,9 @@ describe('My requests', () => {
   })
 
   it('keeps a copyable draft when a follow-up loses a race with closure', async () => {
-    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101')
+    const { wrapper } = await mountAtRoute(StudentSupportPage, path + '?request=101', {
+      attachTo: document.body,
+    })
     api.followUp.mockRejectedValueOnce({ response: { status: 409 } })
     api.get.mockResolvedValueOnce(thread(101, 'SOLVED'))
     await sendMessage(wrapper, 'More information')

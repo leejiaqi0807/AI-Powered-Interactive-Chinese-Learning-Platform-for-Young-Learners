@@ -30,7 +30,7 @@ import com.example.aichinese.service.navigation.NavCountService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.ConcurrentTransactions;
 import com.example.aichinese.support.WithEmailDelivery;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The admins' daily summary e-mail against the database: from 8:00 platform time (Asia/Singapore in the tests), once

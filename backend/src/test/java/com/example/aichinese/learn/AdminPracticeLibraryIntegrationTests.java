@@ -39,7 +39,7 @@ import com.example.aichinese.repository.PointsTransactionRepository;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.PracticeLibraryService;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /** Admin practice library, including the effects of edits on active runs and missed items. */
 class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
@@ -115,7 +115,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items.length()").value(10));
         JsonNode listening = api.okData(api.authGet(LIBRARY, admin).param("type", "listening").param("size", "50"));
         assertThat(listening.path("items")).isNotEmpty();
-        listening.path("items").forEach(row -> assertThat(row.path("type").asText()).isEqualTo("LISTENING"));
+        listening.path("items").forEach(row -> assertThat(row.path("type").asString()).isEqualTo("LISTENING"));
         mockMvc.perform(api.authGet(LIBRARY, admin).param("type", "quizzes"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(api.authGet(LIBRARY, admin).param("q", "campus words"))
@@ -191,7 +191,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.authGet(path, admin))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.history[*].action", contains("CREATED")));
-            mockMvc.perform(api.jsonPut(path, admin, draft)).andExpect(status().isOk());
+            mockMvc.perform(api.editCurrent(path, admin, draft)).andExpect(status().isOk());
             mockMvc.perform(api.authPost(path + "/publish", admin))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.items[0].audioText").value("红色"));
@@ -299,7 +299,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
 
             // An edit of the draft is not audited: its History stays as it was.
             body.put("title", title + " (edited)");
-            mockMvc.perform(api.jsonPut(setPath, admin, body))
+            mockMvc.perform(api.editCurrent(setPath, admin, body))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.title").value(title + " (edited)"))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
@@ -335,21 +335,23 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         String play = "/api/v1/students/practice/listening/sets/" + id;
         try {
             mockMvc.perform(api.authPost(edit + "/publish", admin)).andExpect(status().isOk());
-            String revision = api.read(play, student).required("revision").asText();
-            // Even older clients that omit expectedRevision must not invalidate a run on an unchanged save.
+            String revision = api.read(play, student).required("revision").asString();
+            // An unchanged save needs no write and must not invalidate a run.
             mockMvc.perform(api.jsonPut(edit, admin, listeningSet(title))).andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.history", hasSize(2)));
             mockMvc.perform(api.authGet(play, student)).andExpect(jsonPath("$.data.revision").value(revision));
             // The questions are the same, so a run goes on after a new title, a new level or an undone unpublish.
             var renamed = new HashMap<>(listeningSet(title + " (fixed)"));
             renamed.put("hskLevel", 2);
-            mockMvc.perform(api.jsonPut(edit, admin, renamed)).andExpect(status().isOk());
+            mockMvc.perform(api.editCurrent(edit, admin, renamed)).andExpect(status().isOk());
             mockMvc.perform(api.authPost(edit + "/unpublish", admin)).andExpect(status().isOk());
             mockMvc.perform(api.authPost(edit + "/publish", admin)).andExpect(status().isOk());
             mockMvc.perform(api.authGet(play, student)).andExpect(jsonPath("$.data.revision").value(revision));
-            mockMvc.perform(api.jsonPut(edit, admin, listeningSet(title))).andExpect(status().isOk());
+            mockMvc.perform(api.editCurrent(edit, admin, listeningSet(title))).andExpect(status().isOk());
             var answer = Map.of("itemKey", "0", "answer", "red", "confidence", "SURE");
             var result = Map.of("answers", List.of(answer));
+            mockMvc.perform(api.jsonPost(play + "/check", student, answer)).andExpect(status().isConflict());
+            mockMvc.perform(api.jsonPost(play + "/complete", student, result)).andExpect(status().isConflict());
             String check = play + "/check?expectedRevision=" + revision;
             String finish = play + "/complete?expectedRevision=" + revision;
             String checkKey = UUID.randomUUID().toString();
@@ -359,7 +361,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             mockMvc.perform(api.jsonPost(finish, student, result).param("operationId", finishKey))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(3));
             // Keep the parent fields identical while correcting a child item.
-            mockMvc.perform(api.jsonPut(edit, admin, listeningSet(title, true))).andExpect(status().isOk());
+            mockMvc.perform(api.editCurrent(edit, admin, listeningSet(title, true))).andExpect(status().isOk());
             mockMvc.perform(api.jsonPost(check, student, answer)).andExpect(status().isConflict());
             mockMvc.perform(api.jsonPost(finish, student, result)).andExpect(status().isConflict());
             mockMvc.perform(api.authPost(edit + "/archive", admin)).andExpect(status().isOk());
@@ -388,7 +390,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             String query = "select question_payload from listening_exercises where id = ?";
             String original = jdbc.queryForObject(query, String.class, id);
             String title = "Renamed " + uniqueSuffix();
-            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, listeningSet(title)))
+            mockMvc.perform(api.editCurrent(LISTENING + "/" + id, admin, listeningSet(title)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.title").value(title))
                     .andExpect(jsonPath("$.data.items[0].correctIndex").value(0));
@@ -411,16 +413,16 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         try {
             String edit = url + "/" + id;
             body.put("hskLevel", 2);
-            mockMvc.perform(api.jsonPut(edit, admin, body))
+            mockMvc.perform(api.editCurrent(edit, admin, body))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.xpReward").value(15))
                     .andExpect(jsonPath("$.data.characterStrokes").value(contains(3, 5)));
             body.put("characterStrokes", List.of(4, 4));
-            mockMvc.perform(api.jsonPut(edit, admin, body)).andExpect(status().isOk());
+            mockMvc.perform(api.editCurrent(edit, admin, body)).andExpect(status().isOk());
             mockMvc.perform(api.authGet(edit, admin))
                     .andExpect(jsonPath("$.data.characterStrokes").value(contains(4, 4)));
             body.put("strokeCount", 9);
-            mockMvc.perform(api.jsonPut(edit, admin, body))
+            mockMvc.perform(api.editCurrent(edit, admin, body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Give the strokes of each character, adding up to the total."));
         } finally {
@@ -452,7 +454,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         try {
             var edit = new HashMap<>(body);
             edit.put("title", "New title " + uniqueSuffix());
-            String revision = created.required("revision").asText();
+            String revision = created.required("revision").asString();
             JsonNode saved = api.okData(api.jsonPut(url + "/" + id, admin, edit)
                     .param("expectedRevision", revision));
             JsonNode retry = api.okData(api.jsonPut(url + "/" + id, admin, edit)
@@ -471,12 +473,13 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         JsonNode created = api.okData(api.jsonPost(LISTENING, firstEditor, original));
         long id = created.path("id").asLong();
         String path = LISTENING + "/" + id;
-        String revision = created.path("revision").asText();
+        String revision = created.path("revision").asString();
         try {
             mockMvc.perform(api.authGet(path, secondEditor)).andExpect(jsonPath("$.data.revision").value(revision));
             var first = listeningSet("Saved by first editor");
+            mockMvc.perform(api.jsonPut(path, firstEditor, first)).andExpect(status().isConflict());
             JsonNode saved = api.okData(api.jsonPut(path, firstEditor, first).param("expectedRevision", revision));
-            String newRevision = saved.path("revision").asText();
+            String newRevision = saved.path("revision").asString();
             assertThat(newRevision).hasSize(64).isNotEqualTo(revision);
             mockMvc.perform(api.jsonPut(path, secondEditor, listeningSet("Second editor's draft")).param("expectedRevision", revision))
                     .andExpect(status().isConflict());
@@ -495,8 +498,8 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         long id = api.create(LISTENING, admin, listeningSet(title));
         String path = LISTENING + "/" + id;
         try {
-            String old = api.okData(api.authGet(LIBRARY, admin).param("q", title)).at("/items/0/updatedAt").asText();
-            JsonNode edited = api.okData(api.jsonPut(path, admin, listeningSet(title, true)));
+            String old = api.okData(api.authGet(LIBRARY, admin).param("q", title)).at("/items/0/updatedAt").asString();
+            JsonNode edited = api.okData(api.editCurrent(path, admin, listeningSet(title, true)));
             mockMvc.perform(api.authPost(path + "/publish", admin).param("expectedUpdatedAt", old))
                     .andExpect(status().isConflict());
             assertThat(auditEntriesAbout(PracticeType.LISTENING.referenceType(), id))
@@ -509,15 +512,15 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             for (String action : List.of("publish", "unpublish", "publish", "archive", "unarchive", "archive", "restore")) {
                 mockMvc.perform(api.authPost(path + "/" + action, admin).param("expectedUpdatedAt", old))
                         .andExpect(status().isConflict());
-                old = current.required("updatedAt").asText();
+                old = current.required("updatedAt").asString();
                 current = api.okData(api.authPost(path + "/" + action, admin)
                         .param("expectedUpdatedAt", old));
-                assertThat(current.required("updatedAt").asText()).isNotEqualTo(old);
+                assertThat(current.required("updatedAt").asString()).isNotEqualTo(old);
             }
-            assertThat(current.at("/history/0/action").asText()).isEqualTo("RESTORED");
+            assertThat(current.at("/history/0/action").asString()).isEqualTo("RESTORED");
             // Same state and fields as the first edited draft, after two trips through the archive.
             mockMvc.perform(api.authPost(path + "/publish", admin)
-                            .param("expectedUpdatedAt", edited.required("updatedAt").asText()))
+                            .param("expectedUpdatedAt", edited.required("updatedAt").asString()))
                     .andExpect(status().isConflict());
             mockMvc.perform(api.authGet(path, admin)).andExpect(jsonPath("$.data.status").value("DRAFT"));
         } finally {
@@ -562,12 +565,12 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         String studentPath = "/api/v1/students/practice/listening/sets/" + id;
         try {
             body.put("title", title + " (draft edit)");
-            mockMvc.perform(api.jsonPut(set, admin, body))
+            mockMvc.perform(api.editCurrent(set, admin, body))
                     .andExpect(jsonPath("$.data.history.length()").value(1))
                     .andExpect(jsonPath("$.data.history[0].action").value("CREATED"));
             mockMvc.perform(api.authPost(set + "/publish", admin)).andExpect(status().isOk());
             body.put("title", title + " (live edit)");
-            mockMvc.perform(api.jsonPut(set, admin, body))
+            mockMvc.perform(api.editCurrent(set, admin, body))
                     .andExpect(jsonPath("$.data.history[0].action").value("UPDATED"))
                     .andExpect(jsonPath("$.data.history.length()").value(3));
             mockMvc.perform(api.authPost(set + "/archive", admin))
@@ -601,7 +604,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             edit.save(List.of(corrected, heard("What does 饭 mean?", "饭", "rice", "tea")));
             JsonNode mistakes = revision.mistakes();
             assertThat(mistakes.required("practice").asInt()).isOne();
-            assertThat(mistakes.requiredAt("/page/items/0/prompt").asText()).isEqualTo("What does 茶 mean?");
+            assertThat(mistakes.requiredAt("/page/items/0/prompt").asString()).isEqualTo("What does 茶 mean?");
         });
     }
 
@@ -639,7 +642,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         for (PracticeType type : List.of(PracticeType.FLASHCARDS, PracticeType.MATCHING, PracticeType.TYPING)) {
             withMissedSet(type, List.of(word("谢谢", "xièxiè", "thank you"), word("水", "shuǐ", "water")), (edit, revision) -> {
                 edit.save(List.of(word("谢谢", "xièxie", "thank you"), word("水", "shuǐ", "water")));
-                assertThat(revision.verdict("thank you", type == PracticeType.TYPING ? "谢谢" : "thank you").path("pinyin").asText())
+                assertThat(revision.verdict("thank you", type == PracticeType.TYPING ? "谢谢" : "thank you").path("pinyin").asString())
                         .isEqualTo("xièxie");
                 assertThat(revision.questions()).hasSize(2);
             });
@@ -650,15 +653,15 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             edit.save(List.of(heard("What does it mean?", "谢谢", "thank you", "sorry"),
                     heard("What does 水 mean?", "水", "water", "milk")));
             JsonNode asked = revision.question("谢谢");
-            assertThat(asked.path("prompt").asText()).isEqualTo("What does it mean?");
-            assertThat(asked.path("options").findValuesAsText("text")).containsExactlyInAnyOrder("thank you", "sorry");
+            assertThat(asked.path("prompt").asString()).isEqualTo("What does it mean?");
+            assertThat(asked.path("options").findValuesAsString("text")).containsExactlyInAnyOrder("thank you", "sorry");
         });
         // The meanings of the other cards are the wrong answers of a card.
         for (PracticeType type : List.of(PracticeType.FLASHCARDS, PracticeType.MATCHING)) {
             withMissedSet(type, List.of(word("看", "kàn", "to look"), word("见", "jiàn", "to loook")), (edit, revision) -> {
                 edit.save(List.of(word("看", "kàn", "to look"), word("见", "jiàn", "to see")));
                 assertThat(revision.questions()).singleElement().satisfies(asked ->
-                        assertThat(asked.path("options").findValuesAsText("text")).containsExactlyInAnyOrder("to look", "to see"));
+                        assertThat(asked.path("options").findValuesAsString("text")).containsExactlyInAnyOrder("to look", "to see"));
             });
         }
     }
@@ -670,14 +673,14 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         withMissedSet(PracticeType.DRAG_DROP, List.of(word("我 九点 起床", "wǒ jiǔdiǎn qǐchuang", "I get up at nine."), tea),
                 (edit, revision) -> {
                     edit.save(List.of(word("我 九 点 起床", "wǒ jiǔ diǎn qǐchuáng", "I get up at nine."), tea));
-                    assertThat(revision.question("I get up at nine.").path("tiles").valueStream().map(JsonNode::asText))
+                    assertThat(revision.question("I get up at nine.").path("tiles").valueStream().map(JsonNode::asString))
                             .contains("九", "点").doesNotContain("九点");
-                    assertThat(revision.verdict("I get up at nine.", "我 九 点 起床").path("pinyin").asText())
+                    assertThat(revision.verdict("I get up at nine.", "我 九 点 起床").path("pinyin").asString())
                             .isEqualTo("wǒ jiǔ diǎn qǐchuáng");
 
                     edit.save(List.of(word("我 八 点 起床", "wǒ bā diǎn qǐchuáng", "I get up at nine."), tea));
                     assertThat(revision.questions()).singleElement().satisfies(asked ->
-                            assertThat(asked.path("meaning").asText()).isEqualTo("He drinks tea."));
+                            assertThat(asked.path("meaning").asString()).isEqualTo("He drinks tea."));
                 });
     }
 
@@ -711,8 +714,8 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         /** The item that shows this word, meaning or audio. */
         JsonNode question(String shown) throws Exception {
             return questions().stream().filter(asked -> Stream.of("hanzi", "meaning", "audioText")
-                    .anyMatch(field -> shown.equals(asked.path(field).asText()))
-                    || asked.path("options").findValuesAsText("text").contains(shown)).findFirst().orElseThrow();
+                    .anyMatch(field -> shown.equals(asked.path(field).asString()))
+                    || asked.path("options").findValuesAsString("text").contains(shown)).findFirst().orElseThrow();
         }
 
         JsonNode verdict(String shown, String answer) throws Exception {
@@ -733,7 +736,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         try {
             mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
             missEveryItem(type, title, id, student);
-            steps.run(edited -> mockMvc.perform(api.jsonPut(library + "/" + id, admin,
+            steps.run(edited -> mockMvc.perform(api.editCurrent(library + "/" + id, admin,
                     Map.of("title", title, "hskLevel", 1, "items", edited))).andExpect(status().isOk()), new Revision(student));
         } finally {
             deletePracticeSet(type, id);
@@ -761,7 +764,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
             edit.save(edited);
             JsonNode waiting = revision.mistakes().requiredAt("/page/items");
             assertThat(waiting).as(type.slug()).hasSize(1);
-            assertThat(waiting.get(0).required(type == PracticeType.LISTENING ? "prompt" : "hanzi").asText()).isEqualTo(left);
+            assertThat(waiting.get(0).required(type == PracticeType.LISTENING ? "prompt" : "hanzi").asString()).isEqualTo(left);
         });
     }
 
@@ -769,14 +772,14 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         String play = "/api/v1/students/practice/" + type.slug() + "/sets/" + id;
         var items = practiceCatalog.content(practiceSet(type, title)).items();
         if (type == PracticeType.FLASHCARDS) {
-            mockMvc.perform(api.jsonPost(play + "/complete", student, Map.of("answers", items.stream()
+            mockMvc.perform(api.playCurrent(play + "/complete", student, Map.of("answers", items.stream()
                             .map(card -> Map.of("itemKey", card.key(), "answer", "STILL_LEARNING")).toList())))
                     .andExpect(status().isOk());
             return;
         }
         for (var item : items) {
             String wrong = type == PracticeType.DRAG_DROP ? "我" : wrongOption(item);
-            mockMvc.perform(api.jsonPost(play + "/check", student, Map.of("itemKey", item.key(), "answer", wrong)))
+            mockMvc.perform(api.playCurrent(play + "/check", student, Map.of("itemKey", item.key(), "answer", wrong)))
                     .andExpect(jsonPath("$.data.correct").value(false));
         }
     }
@@ -803,7 +806,8 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
                         if (republish) {
                             library.unpublish(admin, PracticeType.LISTENING, id, null);
                         }
-                        library.update(admin, PracticeType.LISTENING, id, edit, null);
+                        library.update(admin, PracticeType.LISTENING, id, edit,
+                                library.detail(PracticeType.LISTENING, id).revision());
                         if (republish) {
                             library.publish(admin, PracticeType.LISTENING, id, null);
                             markOnlyNotificationRead(learner);
@@ -937,20 +941,20 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
         try {
             mockMvc.perform(api.authPost(LISTENING + "/" + id + "/publish", admin)).andExpect(status().isOk());
             JsonNode before = api.read(studentPath, student);
-            String firstKey = before.path("items").get(0).path("key").asText();
-            mockMvc.perform(api.jsonPost(studentPath + "/check", student, Map.of("itemKey", firstKey, "answer", "rice")))
+            String firstKey = before.path("items").get(0).path("key").asString();
+            mockMvc.perform(api.playCurrent(studentPath + "/check", student, Map.of("itemKey", firstKey, "answer", "rice")))
                     .andExpect(jsonPath("$.data.correct").value(false));
 
             // A typo fixed while the student is playing: the run goes on, and a second wrong answer is the same mistake.
             body.put("title", title + " (fixed)");
             body.put("items", List.of(tea, heard("What does 水 (shuǐ) mean?", "水", "water", "milk")));
-            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, body)).andExpect(status().isOk());
+            mockMvc.perform(api.editCurrent(LISTENING + "/" + id, admin, body)).andExpect(status().isOk());
             JsonNode after = api.read(studentPath, student);
-            assertThat(after.path("items").get(0).path("key").asText()).isEqualTo(firstKey);
-            assertThat(after.path("items").get(1).path("key").asText())
-                    .isEqualTo(before.path("items").get(1).path("key").asText());
-            assertThat(after.path("items").get(1).path("prompt").asText()).isEqualTo("What does 水 (shuǐ) mean?");
-            mockMvc.perform(api.jsonPost(studentPath + "/check", student, Map.of("itemKey", firstKey, "answer", "rice")))
+            assertThat(after.path("items").get(0).path("key").asString()).isEqualTo(firstKey);
+            assertThat(after.path("items").get(1).path("key").asString())
+                    .isEqualTo(before.path("items").get(1).path("key").asString());
+            assertThat(after.path("items").get(1).path("prompt").asString()).isEqualTo("What does 水 (shuǐ) mean?");
+            mockMvc.perform(api.playCurrent(studentPath + "/check", student, Map.of("itemKey", firstKey, "answer", "rice")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.correct").value(false));
             mockMvc.perform(api.authGet("/api/v1/students/mistakes", student).param("source", "practice"))
@@ -958,7 +962,7 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
 
             // A shorter set drops its last items only.
             body.put("items", List.of(tea));
-            mockMvc.perform(api.jsonPut(LISTENING + "/" + id, admin, body))
+            mockMvc.perform(api.editCurrent(LISTENING + "/" + id, admin, body))
                     .andExpect(jsonPath("$.data.items.length()").value(1));
             mockMvc.perform(api.authGet(studentPath, student))
                     .andExpect(jsonPath("$.data.items.length()").value(1))
@@ -996,24 +1000,24 @@ class AdminPracticeLibraryIntegrationTests extends ApiIntegrationTest {
                 }
                 mockMvc.perform(api.authPost(editor + "/publish", admin)).andExpect(status().isOk());
                 JsonNode original = api.read(path, student).required("items");
-                String teaKey = original.get(0).required("key").asText();
+                String teaKey = original.get(0).required("key").asString();
                 if (type == PracticeType.LISTENING) {
-                    mockMvc.perform(api.jsonPost(path + "/check", student, Map.of("itemKey", teaKey, "answer", "other")))
+                    mockMvc.perform(api.playCurrent(path + "/check", student, Map.of("itemKey", teaKey, "answer", "other")))
                             .andExpect(jsonPath("$.data.correct").value(false));
                 }
                 request.put("items", List.of(rice, water));
-                mockMvc.perform(api.jsonPut(editor, admin, request)).andExpect(status().isOk());
+                mockMvc.perform(api.editCurrent(editor, admin, request)).andExpect(status().isOk());
                 request.put("items", List.of(milk, rice, water));
-                mockMvc.perform(api.jsonPut(editor, admin, request)).andExpect(status().isOk());
+                mockMvc.perform(api.editCurrent(editor, admin, request)).andExpect(status().isOk());
                 JsonNode updated = api.read(path, student).required("items");
-                String milkKey = updated.get(0).required("key").asText();
-                assertThat(milkKey).as(slug).isNotIn(teaKey, original.get(1).get("key").asText(), original.get(2).get("key").asText());
+                String milkKey = updated.get(0).required("key").asString();
+                assertThat(milkKey).as(slug).isNotIn(teaKey, original.get(1).get("key").asString(), original.get(2).get("key").asString());
                 assertThat(updated.get(1).get("key")).as(slug).isEqualTo(original.get(2).get("key"));
                 assertThat(updated.get(2).get("key")).as(slug).isEqualTo(original.get(1).get("key"));
                 if (type == PracticeType.LISTENING) {
-                    mockMvc.perform(api.jsonPost(path + "/check", student, Map.of("itemKey", teaKey, "answer", "other")))
+                    mockMvc.perform(api.playCurrent(path + "/check", student, Map.of("itemKey", teaKey, "answer", "other")))
                             .andExpect(status().isNotFound());
-                    mockMvc.perform(api.jsonPost(path + "/check", student, Map.of("itemKey", milkKey, "answer", "other")))
+                    mockMvc.perform(api.playCurrent(path + "/check", student, Map.of("itemKey", milkKey, "answer", "other")))
                             .andExpect(jsonPath("$.data.correct").value(false));
                     mockMvc.perform(api.authGet("/api/v1/students/mistakes", student))
                             .andExpect(jsonPath("$.data.practice").value(2));

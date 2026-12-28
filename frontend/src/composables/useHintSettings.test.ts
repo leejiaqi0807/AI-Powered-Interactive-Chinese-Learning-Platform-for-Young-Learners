@@ -29,7 +29,7 @@ describe('useHintSettings', () => {
     session.token = 'token'
   })
 
-  it('loads the setting once per sign-in and shares it', async () => {
+  it('shares a single request and mode changes among concurrent readers', async () => {
     hintApi.settings.mockResolvedValueOnce(hintSettings())
     const first = withSetup(useHintSettings).result
     const second = withSetup(useHintSettings).result
@@ -61,6 +61,21 @@ describe('useHintSettings', () => {
     receiveDataChange('study')
     await flushPromises()
     expect(hints.settings.value?.mode).toBe('OFF')
+  })
+
+  it('checks for a new policy on the next visit even without a local change event', async () => {
+    const fresh = deferred<HintSettings>()
+    hintApi.settings.mockResolvedValueOnce(hintSettings()).mockReturnValueOnce(fresh.promise)
+    const first = withSetup(useHintSettings)
+    await flushPromises()
+    expect(first.result.settings.value?.delaySeconds).toBe(15)
+    first.wrapper.unmount()
+    const { result: player } = withSetup(useHintSettings)
+    expect(player.settings.value).toBeNull()
+    fresh.resolve(hintSettings({ delaySeconds: 10, perSet: 1 }))
+    await flushPromises()
+    expect(player.settings.value).toMatchObject({ delaySeconds: 10, perSet: 1 })
+    expect(hintApi.settings).toHaveBeenCalledTimes(2)
   })
 
   it('remembers changes received between two visits without reading in the background', async () => {

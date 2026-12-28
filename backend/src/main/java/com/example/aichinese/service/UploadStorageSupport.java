@@ -3,7 +3,7 @@ package com.example.aichinese.service;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
-import static org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE;
+import static org.springframework.http.HttpStatus.CONTENT_TOO_LARGE;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -81,7 +81,7 @@ final class UploadStorageSupport {
 
         long fileSize = multipartFile.getSize();
         if (fileSize > maxFileSize.toBytes()) {
-            throw new ResponseStatusException(PAYLOAD_TOO_LARGE, FriendlyErrorMessageResolver.UPLOAD_TOO_LARGE);
+            throw new ResponseStatusException(CONTENT_TOO_LARGE, FriendlyErrorMessageResolver.UPLOAD_TOO_LARGE);
         }
 
         String originalFileName = extractSafeOriginalFileName(multipartFile.getOriginalFilename());

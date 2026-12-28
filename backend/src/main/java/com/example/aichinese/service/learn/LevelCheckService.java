@@ -145,10 +145,7 @@ public class LevelCheckService {
             MandarinLevel startLevel,
             List<LevelCheckNextRequest.Answer> answers,
             String runToken) {
-        // A legacy empty-bank retake is a no-op. Initial setup always requires an explicit level or a real check.
-        if (answers.isEmpty() && runToken == null && !questionRepository.existsByPublishStatus(PublishStatus.PUBLISHED)) {
-            return placement(List.of(), startLevel);
-        }
+        // An unavailable bank issues no run. Only a completed check can be saved.
         if (answers.isEmpty()) {
             throw new ResponseStatusException(BAD_REQUEST, FINISH_FIRST_MESSAGE);
         }

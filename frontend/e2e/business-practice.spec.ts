@@ -14,6 +14,7 @@ import {
   resetNextRequest,
   resultOf,
   saveAndWait,
+  sidebar,
   signIn,
   signOut,
   test,
@@ -513,3 +514,75 @@ for (const [level, choice, delay, limit] of [
     await expect(page.getByText(/Most in Listening/i)).toBeVisible()
   })
 }
+
+test('a signed-in learner gets new hint rules on the next account visit and the next set', async ({
+  page,
+  otherDevice,
+}) => {
+  test.setTimeout(150_000)
+  const { id } = await learnerAtHome(page, 'revised-rule')
+  const account = page.getByTestId('topbar-account')
+  const rule = page.getByTestId('hint-rule')
+  await account.click()
+  await expect(rule).toContainText('15 seconds')
+  await sidebar(page).getByRole('link', { name: 'Home' }).click()
+  await expect(page.getByTestId('home-next')).toBeVisible()
+
+  const admin = otherDevice.page
+  await signIn(admin, E2E_ACCOUNTS.admin, '/admin/ai/settings')
+  const fields = admin.getByTestId('hint-rule-HSK1').getByRole('combobox')
+  const delay = fields.first()
+  const limit = fields.last()
+  const initial = [await delay.inputValue(), await limit.inputValue()] as const
+  async function setRule(seconds: string, count: string) {
+    await delay.selectOption(seconds)
+    await limit.selectOption(count)
+    await saveAndWait(admin.getByTestId('save-hint-rules'))
+    await admin.reload()
+    await expect(delay).toHaveValue(seconds)
+    await expect(limit).toHaveValue(count)
+  }
+  try {
+    // Check every suggested delay and budget. No reload, storage event or fresh sign-in on the learner's device.
+    for (const [offset, seconds] of [20, 30, 45, 60, 90, 120, 15, 30, 20].entries()) {
+      const count = offset + 2
+      await setRule(String(seconds), String(count))
+      await account.click()
+      await expect(rule).toContainText(seconds + ' seconds')
+      await expect(rule).toContainText('Up to ' + count + ' hints per set.')
+      if (count !== 10) {
+        await sidebar(page).getByRole('link', { name: 'Home' }).click()
+        await expect(page.getByTestId('home-next')).toBeVisible()
+      }
+    }
+    await setRule('10', '1')
+    await sidebar(page)
+      .getByRole('link', { name: /^Practice/ })
+      .click()
+    await page.getByRole('navigation', { name: 'Practice activities' }).getByRole('link', { name: 'Listening' }).click()
+    await openNumbers(page)
+    const show = await waitForOffer(page, 10)
+    await show.click()
+    await expect(page.getByTestId('hint-card')).toBeVisible()
+    for (const [i, word] of [...numberWords, '三'].entries()) {
+      if (i === numberWords.length) await expect(page.getByTestId('once-more')).toBeVisible()
+      await chooseWord(page, word)
+      if (!i) await expect(page.getByTestId('answer-sure')).toBeDisabled()
+      await page.getByTestId(i ? 'answer-sure' : 'answer-guess').click()
+      await expect(page.getByTestId('check-bar')).toContainText('Correct')
+      await page.getByTestId('continue').click()
+    }
+    await expect(page.getByTestId('set-done')).toContainText('5 of 5 correct')
+    expect(hintCount(id)).toBe(1)
+    await account.click()
+    await expect(rule).toContainText('10 seconds')
+    await expect(rule).toContainText('Up to 1 hint per set.')
+  } finally {
+    await setRule(...initial)
+  }
+  await sidebar(page).getByRole('link', { name: 'Home' }).click()
+  await expect(page.getByTestId('home-next')).toBeVisible()
+  await account.click()
+  await expect(rule).toContainText('15 seconds')
+  await expect(rule).not.toContainText('per set')
+})

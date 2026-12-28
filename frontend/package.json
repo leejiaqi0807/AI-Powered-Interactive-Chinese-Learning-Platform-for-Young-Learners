@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": ">=22.18 <23"
+    "node": ">=26.15.1 <27",
+    "npm": ">=12.2.3 <13"
   },
   "scripts": {
     "dev": "vite",
@@ -17,36 +18,37 @@
     "build": "vue-tsc -b && vite build"
   },
   "dependencies": {
-    "@lucide/vue": "^1.17.0",
-    "@tavus/embed": "0.26.1",
-    "axios": "^1.16.1",
-    "pinia": "^3.0.4",
-    "vue": "^3.5.42",
-    "vue-i18n": "^11.4.14",
-    "vue-router": "^5.0.7"
+    "@lucide/vue": "1.96.0",
+    "@tavus/embed": "0.29.0",
+    "axios": "1.23.0",
+    "pinia": "4.1.1",
+    "vue": "3.5.48",
+    "vue-i18n": "11.7.1",
+    "vue-router": "5.7.7"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.63.0",
-    "@types/node": "^22.19.19",
-    "@vitejs/plugin-vue": "^6.0.6",
-    "@vue/test-utils": "^2.4.10",
-    "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.4.0",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-vue": "^10.9.1",
-    "jsdom": "^29.1.1",
-    "prettier": "^3.8.3",
-    "typescript": "~6.0.2",
-    "typescript-eslint": "^8.59.4",
-    "vite": "^8.3.8",
-    "vitest": "^4.1.12",
-    "vue-tsc": "^3.2.8"
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@vitejs/plugin-vue": "6.1.2",
+    "@vue/test-utils": "2.6.0",
+    "@vue/tsconfig": "0.9.1",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-vue": "10.14.0",
+    "jsdom": "31.3.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.5"
   },
+  "packageManager": "npm@12.2.3",
   "overrides": {
-    "js-beautify@1": {
-      "editorconfig": "^4.0.1",
-      "glob": "^14.0.6"
+    "js-beautify@2": {
+      "editorconfig": "4.0.3",
+      "glob": "15.0.17"
     }
   }
 }

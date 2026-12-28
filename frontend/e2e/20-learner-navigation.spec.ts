@@ -1,6 +1,16 @@
 import type { AiHelperStatus } from '../src/types/ai'
 import { signInAmira } from './studentSupport'
-import { expect, failedWith, numberIn, registerStudent, requiredAttribute, requireFixture, test, vary } from './support'
+import {
+  expect,
+  failedWith,
+  numberIn,
+  registerStudent,
+  requiredAttribute,
+  requireFixture,
+  resultOf,
+  test,
+  vary,
+} from './support'
 
 test('a temporary session rate limit preserves the signed-in learner and the exact protected link', async ({
   page,
@@ -32,7 +42,10 @@ test('a historical wrong answer carries its question into Ask without submitting
   await vary<AiHelperStatus>(page, 'ai/status', ({ features }) => ({
     features: { ...features, CHAT_TUTOR: true },
   }))
-  await page.reload()
+  // Both screens render before their own availability check finishes.
+  const statusUrl = '**/api/v1/ai/status'
+  const [reviewStatus] = await Promise.all([page.waitForResponse(statusUrl), page.reload()])
+  expect((await resultOf<AiHelperStatus>(reviewStatus)).features.CHAT_TUTOR).toBe(true)
   const ask = page.locator('.quiz-review-ask').first()
   const link = new URL(await requiredAttribute(ask, 'href'), page.url())
   const prompt = requireFixture(link.searchParams.get('q'), 'review question in Ask link')
@@ -41,8 +54,11 @@ test('a historical wrong answer carries its question into Ask without submitting
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().includes('/api/v1/ai/')) sent = true
   })
-  await ask.click()
-  await expect(page.locator('.ai-ask-bar textarea')).toHaveValue(prompt)
+  const [helperStatus] = await Promise.all([page.waitForResponse(statusUrl), ask.click()])
+  expect((await resultOf<AiHelperStatus>(helperStatus)).features.CHAT_TUTOR).toBe(true)
+  const input = page.locator('.ai-ask-bar textarea')
+  await expect(input).toBeEnabled()
+  await expect(input).toHaveValue(prompt)
   expect(sent).toBe(false)
 })
 

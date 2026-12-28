@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test'
 
 import { E2E_ACCOUNTS } from './accounts'
+import { expectReadOnlyQuiz } from './studentSupport'
 import { expect, failedWith, registerStudent, requiredAttribute, signIn, signOut, submitSignIn, test } from './support'
 
 test('an administrator can follow a learner request through Users and Audit log, then reactivate the correct account', async ({
@@ -101,7 +102,7 @@ test('the class library applies combined filters and connects the lesson preview
     .first()
     .click()
   await expect(page).toHaveURL(lesson + '/preview')
-  await expect(page.getByRole('button', { name: 'Start quiz', exact: true })).toBeDisabled()
+  await expectReadOnlyQuiz(page.getByRole('button', { name: 'Start quiz', exact: true }))
   await page
     .locator('main a[href="' + lesson + '"]')
     .last()

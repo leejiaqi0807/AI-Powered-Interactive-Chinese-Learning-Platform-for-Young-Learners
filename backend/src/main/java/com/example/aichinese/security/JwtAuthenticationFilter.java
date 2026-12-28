@@ -5,7 +5,7 @@ import java.io.IOException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.lang.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.CannotCreateTransactionException;
@@ -16,7 +16,7 @@ import com.example.aichinese.config.ApiErrorResponseWriter;
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
 import com.example.aichinese.util.ExceptionLogUtils;
 import com.example.aichinese.util.RequestIdHolder;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;

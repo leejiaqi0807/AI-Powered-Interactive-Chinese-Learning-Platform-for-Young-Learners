@@ -133,7 +133,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MultipartException.class)
     public ResponseEntity<ApiResponse<Void>> handleMultipartException(MultipartException exception) {
         if (exception.contains(MaxUploadSizeExceededException.class)) {
-            return jsonError(HttpStatus.PAYLOAD_TOO_LARGE)
+            return jsonError(HttpStatus.CONTENT_TOO_LARGE)
                     .body(failure(FriendlyErrorMessageResolver.UPLOAD_TOO_LARGE));
         }
         log.warn("Multipart request rejected with HTTP 400 [requestId={}]: {}",

@@ -31,7 +31,7 @@ import com.example.aichinese.security.SecurityUserDetails;
 import com.example.aichinese.service.SecureTokens;
 import com.example.aichinese.service.ai.XiaomeiMemoryService;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * What Talk with Xiaomei remembers, through the API with the AI provider off (S7.14, S7.15): the summary lists the goal of
@@ -110,10 +110,10 @@ class XiaomeiMemoryIntegrationTests extends ApiIntegrationTest {
         api.startTravelPlan(token);
 
         JsonNode summary = api.okData(api.jsonPost("/api/v1/ai/conversation/summary", token, conversation()));
-        assertThat(summary.path("status").asText()).isEqualTo("UNAVAILABLE");
+        assertThat(summary.path("status").asString()).isEqualTo("UNAVAILABLE");
         // A plan built from rules has no goal title: the page names its reason, as the plan pages do.
         assertThat(summary.path("memory")).singleElement().satisfies(note -> {
-            assertThat(note.path("planReason").asText()).isEqualTo("TRAVEL");
+            assertThat(note.path("planReason").asString()).isEqualTo("TRAVEL");
             assertThat(note.path("text").isNull()).isTrue();
         });
         long goalId = summary.path("memory").get(0).path("id").asLong();

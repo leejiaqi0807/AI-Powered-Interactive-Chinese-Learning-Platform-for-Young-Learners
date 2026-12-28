@@ -41,7 +41,7 @@ import com.example.aichinese.service.PlatformSettingsService;
 import com.example.aichinese.service.account.AuthService;
 import com.example.aichinese.service.classes.LessonEditorService;
 import com.example.aichinese.service.learn.HintPolicyService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.persistence.EntityManager;
 import jakarta.validation.Validator;

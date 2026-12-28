@@ -15,7 +15,6 @@ import {
   expect,
   registerStudent,
   requireFixture,
-  resetNextRequest,
   resultOf,
   signIn,
   signOut,
@@ -170,13 +169,23 @@ test('a page that could not be loaded once opens when its button is pressed agai
 }) => {
   expectedConsoleErrors.push(CONNECTION_RESET)
   await registerStudent(page, 'Second Try', 'second-try')
-  await resetNextRequest(page, /\/assets\/StudentHomePage-[^/]+\.js$/)
+  const bundle = '**/assets/StudentHomePage-*.js'
+  // Keep the download offline through any automatic module retries.
+  await page.route(bundle, (route) => route.abort('connectionreset'))
+  let writes = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/students/plan/skip')) writes++
+  })
   await page.getByTestId('setup-secondary').click()
   await page.getByTestId('confirm-dialog-confirm').click()
   const home = page.getByTestId('setup-primary')
   await expect(home).toHaveText('Home')
   await expect(page.getByRole('alert')).toBeVisible()
+  await page.unroute(bundle)
   await home.click()
   await expect(page).toHaveURL('/student/home')
   await expect(page.getByTestId('home-next')).toBeVisible()
+  await page.reload()
+  await expect(page.getByTestId('home-next')).toBeVisible()
+  expect(writes).toBe(1)
 })

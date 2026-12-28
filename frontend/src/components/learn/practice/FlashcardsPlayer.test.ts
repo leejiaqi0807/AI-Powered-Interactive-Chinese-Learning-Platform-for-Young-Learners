@@ -28,6 +28,20 @@ describe('FlashcardsPlayer', () => {
     api.complete.mockResolvedValue(practiceResult())
   })
 
+  it.each([
+    [null, null, ''],
+    ['你好！', null, '你好！'],
+    [null, 'Hello!', 'Hello!'],
+    ['你好！', 'Hello!', '你好！ · Hello!'],
+  ])('shows the optional example %s and translation %s independently', async (example, exampleMeaning, text) => {
+    const set = { ...flashcardsSet, items: [practiceItem('1', { example, exampleMeaning })] }
+    const wrapper = await mountPlayer(FlashcardsPlayer, set)
+    await wrapper.get('[data-testid="flip"]').trigger('click')
+    const sentence = wrapper.find('.practice-card-example')
+    expect(sentence.exists()).toBe(Boolean(text))
+    if (text) expect(sentence.text()).toBe(text)
+  })
+
   it('shows the meaning from Show meaning or a click on the card, and rates only on the back', async () => {
     const speech = stubSpeech([{ lang: 'zh-CN' }])
     const wrapper = await mountPlayer(FlashcardsPlayer, flashcardsSet)

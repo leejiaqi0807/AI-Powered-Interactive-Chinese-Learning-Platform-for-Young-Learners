@@ -16,6 +16,7 @@ import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
 import type { ApiResponse, AuthResponse } from '../src/types/api'
 import type { AdminLearningPath } from '../src/types/learn'
 import { E2E_BACKEND_PORT, E2E_FRONTEND_URL, NEW_STUDENT_PASSWORD, type E2eAccount } from './accounts'
+import { responseInspector } from './responseAudit'
 
 export { expect }
 
@@ -156,6 +157,9 @@ export async function observeAudit(context: BrowserContext) {
   }
   // Only browser requests, separate from API setup and teardown. Never log form data, headers or query strings.
   if (process.env.E2E_AUDIT === '1') {
+    const inspect = process.env.AUDIT_OPENAPI
+      ? responseInspector(JSON.parse(await readFile(process.env.AUDIT_OPENAPI, 'utf8')))
+      : null
     function logRequest(method: string, url: string, status: number | 'failed', source: string) {
       const { origin, pathname } = new URL(url)
       if (origin === E2E_FRONTEND_URL && pathname.startsWith('/api/v1/')) {
@@ -167,6 +171,14 @@ export async function observeAudit(context: BrowserContext) {
       const headers = response.headers()
       const source = headers['x-audit-varied'] ? 'varied' : headers['x-request-id'] ? 'server' : 'unattributed'
       logRequest(response.request().method(), response.url(), response.status(), source)
+      if (inspect && source === 'server' && response.ok() && headers['content-type']?.startsWith('application/json')) {
+        const { origin, pathname } = new URL(response.url())
+        if (origin !== E2E_FRONTEND_URL || !pathname.startsWith('/api/v1/')) return
+        const method = response.request().method()
+        void inspect(response, pathname).then((result) => {
+          process.stdout.write(`SHAPE_AUDIT ${method} ${pathname} ${response.status()} ${result}\n`)
+        })
+      }
     })
     context.on('requestfailed', (request) => logRequest(request.method(), request.url(), 'failed', 'network'))
     function observePage(page: Page) {

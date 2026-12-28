@@ -32,6 +32,12 @@ class MySqlMigrationSmokeTests {
     void buildsTheSchemaWithItsReferenceData() {
         assertThat(Arrays.stream(flyway.info().applied()).map(migration -> migration.getVersion().getVersion()))
                 .containsExactly("1");
+        assertThat(flyway.info().pending()).isEmpty();
+        assertThat(count("""
+                select count(*) from information_schema.columns
+                where table_schema = database() and table_name = 'notifications'
+                  and column_name = 'read_undoable' and is_nullable = 'NO' and column_type = 'bit(1)'
+                """)).isOne();
         assertThat(count("select next_number from support_request_numbers where id = 1"))
                 .isGreaterThanOrEqualTo(1000L);
         // Learners and admins.
@@ -89,6 +95,8 @@ class MySqlMigrationSmokeTests {
                         "chk_course_packages_archived_at",
                         "chk_lessons_status_before_archive",
                         "chk_support_messages_delivery_status",
+                        "chk_notifications_read_state",
+                        "chk_notification_undo_read",
                         "chk_ai_practice_checks_pronunciation",
                         "chk_admin_invites_not_accepted_and_cancelled",
                         "chk_quiz_attempts_wide_score_bounds",
@@ -225,8 +233,15 @@ class MySqlMigrationSmokeTests {
         // "_schema_check" matches the database name provisioned for the least-privilege MySQL test user.
         try (MySqlSchema schema = MySqlSchema.recreate("_schema_check")) {
             JdbcTemplate jdbc = schema.jdbc();
-            Flyway.configure().dataSource(schema.dataSource()).load().migrate();
+            Flyway baseline = Flyway.configure().dataSource(schema.dataSource()).load();
+            assertThat(baseline.migrate().migrationsExecuted).isOne();
+            assertThat(jdbc.queryForObject("select @@session.foreign_key_checks", Integer.class)).isOne();
             seedLearner(jdbc, at);
+            assertNotificationConstraints(jdbc, at);
+            baseline.validate();
+            assertThat(baseline.migrate().migrationsExecuted).isZero();
+            assertThat(jdbc.queryForObject("select count(*) from notifications where read_undoable", Long.class))
+                    .isOne();
             assertColumnWidth(jdbc, "password_reset_tokens", "token_hash", 64);
             assertColumnWidth(jdbc, "tracing_exercises", "pinyin", 400);
             assertColumnWidth(jdbc, "tracing_exercises", "meaning", 700);
@@ -256,6 +271,23 @@ class MySqlMigrationSmokeTests {
                     plan_setup_state, plan_skip_revision)
                 values (1, 0, ?, ?, 1, 20, 'AUTOMATIC', 'COMPLETED', 0)
                 """, at, at);
+    }
+
+    private static void assertNotificationConstraints(JdbcTemplate jdbc, LocalDateTime at) {
+        jdbc.update("""
+                insert into notifications (id, user_id, created_at, updated_at, notification_type, notification_status,
+                    title, message)
+                values (1, 1, ?, ?, 'SYSTEM', 'UNREAD', 'Update', 'New lesson')
+                """, at, at);
+        assertThat(jdbc.queryForObject("select read_undoable from notifications where id = 1", Boolean.class))
+                .isFalse();
+        assertRejected(jdbc, "chk_notification_undo_read",
+                "update notifications set read_undoable = b'1' where id = 1");
+        assertRejected(jdbc, "chk_notifications_read_state",
+                "update notifications set notification_status = 'READ' where id = 1");
+        assertThat(jdbc.update("""
+                update notifications set notification_status = 'READ', read_at = ?, read_undoable = b'1' where id = 1
+                """, at)).isOne();
     }
 
     private static void assertAdminInviteConstraints(JdbcTemplate jdbc, LocalDateTime at, LocalDateTime expires) {
@@ -420,6 +452,11 @@ class MySqlMigrationSmokeTests {
                     (id, created_at, updated_at, student_user_id, check_type, target_text, score, headline, pronunciation)
                 values (1, ?, ?, 1, 'RECORDING', '你好', 88, 'Clear pronunciation', '{"overall":88}')
                 """, at, at);
+        // Exercise an UPDATE of the foreign key when the other, nullable parent is absent.
+        assertRejected(jdbc, "fk_ai_practice_checks_student_user",
+                "update ai_practice_checks set student_user_id = 999999 where id = 1");
+        assertThat(jdbc.queryForObject("select student_user_id from ai_practice_checks where id = 1", Long.class))
+                .isEqualTo(1L);
         assertRejected(jdbc, "check_type", """
                 insert into ai_practice_checks
                     (id, created_at, updated_at, student_user_id, check_type, target_text, score, headline)

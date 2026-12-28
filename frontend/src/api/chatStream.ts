@@ -89,10 +89,11 @@ function parseCompletion(data: string): AiChatResponse {
 function handleSseEvent(rawEvent: string, onDelta: AiStreamHandlers['onDelta']): AiChatResponse | undefined {
   let event = 'message'
   const dataLines: string[] = []
-  // Spring writes no separator after "data:". A leading space belongs to the streamed token.
+  // SSE consumes at most one separator space. Any further whitespace belongs to the reply.
   for (const line of rawEvent.split(/\r?\n/)) {
     if (line.startsWith('event:')) event = line.slice('event:'.length).trim()
-    else if (line.startsWith('data:')) dataLines.push(line.slice('data:'.length))
+    else if (line.startsWith('data:'))
+      dataLines.push(line.slice(line.startsWith('data: ') ? 'data: '.length : 'data:'.length))
   }
   if (!dataLines.length) return undefined
 

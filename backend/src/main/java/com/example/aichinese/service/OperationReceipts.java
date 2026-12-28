@@ -18,8 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 import com.example.aichinese.entity.OperationReceipt;
 import com.example.aichinese.entity.SupportRequest;
 import com.example.aichinese.repository.OperationReceiptRepository;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -43,7 +43,7 @@ public class OperationReceipts {
         }
         try {
             return stored.getResult() == null ? Optional.empty() : Optional.of(json.readValue(stored.getResult(), type));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Unreadable operation receipt", e);
         }
     }

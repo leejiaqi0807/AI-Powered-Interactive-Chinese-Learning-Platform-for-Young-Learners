@@ -349,7 +349,7 @@ public class LearningPlanService {
             return new RetakeSnapshot(expected, placement, rebuildInputs);
         });
         if (snapshot.placement().answered() == 0) {
-            // No published question, so nothing was asked: the plan and its earlier check stay as they are, skills too.
+            // A verified run with no gradable answers (audio failures) cannot replace an earlier result.
             return retakeResult(currentUser, snapshot.expected().id(), snapshot.expected().id());
         }
         Long applied;

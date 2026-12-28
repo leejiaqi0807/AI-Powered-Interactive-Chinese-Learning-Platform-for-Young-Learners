@@ -58,7 +58,7 @@ export default class AuditReporter {
     const lines = (this.partial + this.decoder.write(chunk)).split(/\r?\n/)
     this.partial = lines.pop()
     for (const line of lines) {
-      if (/^(?:VIEW|API|UI|CONTROL|EVENT|BRANCH|DESKTOP|CURRICULUM|CHECKPOINT|COURSE|GUIDE|SET|FILTER|RESPONSE)_AUDIT /.test(line)) {
+      if (/^(?:VIEW|API|SHAPE|UI|CONTROL|EVENT|BRANCH|DESKTOP|CURRICULUM|CHECKPOINT|COURSE|GUIDE|SET|FILTER|RESPONSE)_AUDIT /.test(line)) {
         this.info.audit.push(line)
       }
     }
@@ -67,7 +67,9 @@ export default class AuditReporter {
   onStepEnd(test, result, step) {
     if (!step.location || !['pw:api', 'expect', 'test.step'].includes(step.category)) return
     const { file, line } = step.location
-    this.info.steps.push([path.basename(file), line, step.category, step.error ? 'error' : 'ok'])
+    // The final number is the count of audit records received when this step finished.
+    // It locates nearby events without recording arguments. Worker output can arrive after a step ends.
+    this.info.steps.push([path.basename(file), line, step.category, step.error ? 'error' : 'ok', this.info.audit.length])
   }
 
   onTestEnd(test, result) {

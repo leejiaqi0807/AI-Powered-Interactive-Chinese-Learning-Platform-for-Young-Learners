@@ -54,7 +54,7 @@ import com.example.aichinese.entity.enums.LevelCheckSkill;
 import com.example.aichinese.entity.enums.PublishStatus;
 import com.example.aichinese.entity.enums.SupportTopic;
 import com.example.aichinese.entity.enums.XiaomeiScenario;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;

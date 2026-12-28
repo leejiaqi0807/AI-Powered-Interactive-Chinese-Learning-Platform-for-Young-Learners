@@ -122,7 +122,7 @@ public class PracticeLibraryService {
         if (current.equals(edited)) {
             return toDetail(type, set, content);
         }
-        if (expectedRevision != null && !expectedRevision.equals(revision(type, set, current))) {
+        if (!revision(type, set, current).equals(expectedRevision)) {
             throw new ResponseStatusException(CONFLICT, "This activity changed while you were editing it.");
         }
         if (current.sameExercises(edited)) {

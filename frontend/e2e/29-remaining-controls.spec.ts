@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import type { StudentAiResponseReportResponse } from '../src/types/ai'
 import type { QuizResult, StudentClass } from '../src/types/classes'
@@ -355,10 +355,10 @@ test('an account page without its settings can be read again or left, and recove
 
   await page.goto('/reset-password?token=not-a-link')
   await page.getByTestId('link-contact').getByRole('link').click()
-  await expect(page).toHaveURL('/help#contact')
+  await expectRecoveryContact(page)
 
   // Mail is off here, so the page is told that it works and that the request was taken.
-  await vary(page, 'public/platform-settings', { emailDeliveryAvailable: true })
+  await vary(page, 'public/platform-settings', { emailDeliveryAvailable: true }, { times: 1 })
   await page.route('**/api/v1/auth/forgot-password*', (route) =>
     route.fulfill({ json: { success: true, message: 'Sent.', data: null } }),
   )
@@ -366,7 +366,7 @@ test('an account page without its settings can be read again or left, and recove
   await page.locator('#forgot-email').fill(AMIRA.email)
   await page.getByTestId('forgot-submit').click()
   await page.getByTestId('forgot-contact').getByRole('link').click()
-  await expect(page).toHaveURL('/help#contact')
+  await expectRecoveryContact(page)
 })
 
 test('level check questions are found by their Chinese and by their status', async ({ page }) => {
@@ -390,3 +390,12 @@ test('level check questions are found by their Chinese and by their status', asy
   await expect(rows.first()).toContainText('Draft')
   await expect(rows.filter({ hasNotText: 'Draft' })).toHaveCount(0)
 })
+
+// Both contact links must finish loading the real support form after the reset page's one-off mail override.
+async function expectRecoveryContact(page: Page) {
+  await expect(page).toHaveURL('/help#contact')
+  const contact = page.locator('#contact')
+  await expect(contact).toBeInViewport()
+  await expect(contact.getByRole('status')).toContainText('Email replies are paused.')
+  await expect(page.getByTestId('help-send')).toBeVisible()
+}

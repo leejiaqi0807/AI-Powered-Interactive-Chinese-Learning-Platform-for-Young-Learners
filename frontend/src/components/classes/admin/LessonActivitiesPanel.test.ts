@@ -22,8 +22,8 @@ const LOST = { request: {} }
 /** The lesson was changed elsewhere since it was read. */
 const REFUSED = { response: { status: 409 } }
 
-function mountPanel(editor: LessonEditor) {
-  return mount(LessonActivitiesPanel, { props: { editor }, global: { stubs: { teleport: true } } })
+function mountPanel(editor: LessonEditor, onSaving?: (saving: boolean) => void) {
+  return mount(LessonActivitiesPanel, { props: { editor, onSaving }, global: { stubs: { teleport: true } } })
 }
 
 async function saveActivityTitle(wrapper: ReturnType<typeof mountPanel>, title: string) {
@@ -268,12 +268,13 @@ describe('LessonActivitiesPanel', () => {
 
   it('gives the editor its other controls back when it goes away mid-save', async () => {
     api.addActivity.mockReturnValueOnce(deferred<LessonEditor>().promise)
-    const wrapper = mountPanel(draftLesson())
+    const onSaving = vi.fn()
+    const wrapper = mountPanel(draftLesson(), onSaving)
     await wrapper.get('[data-testid="add-activity-1"]').trigger('click')
     await saveActivityTitle(wrapper, 'Hawker Food Words')
     expect(wrapper.emitted('saving')).toEqual([[true]])
 
     wrapper.unmount()
-    expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])
+    expect(onSaving.mock.calls).toEqual([[true], [false]])
   })
 })

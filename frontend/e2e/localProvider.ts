@@ -14,14 +14,28 @@ export const cafeOrders = ['红茶', '绿茶', '奶茶', '白茶', '花茶', '�
 export const planSummary = 'You want to ask for directions and order a drink on your next trip.'
 export const firstMilestone = 'Start by ordering tea and asking the price in Mandarin.'
 
-export const model = { failProbe: false, requests, lateAnswer, slowQuestion, failedQuestion, cancelledQuestion, answer }
+export const model = {
+  failProbe: false,
+  omitReplyField: null as 'pinyin' | 'translation' | null,
+  requests,
+  lateAnswer,
+  slowQuestion,
+  failedQuestion,
+  cancelledQuestion,
+  answer,
+}
 
 const provider = createServer((req, res) => {
   let body = ''
   req.setEncoding('utf8')
   req.on('data', (chunk: string) => (body += chunk))
   req.on('end', async () => {
-    if (req.url !== '/v1/responses' || req.method !== 'POST') {
+    const anthropic = req.url === '/anthropic/v1/messages'
+    const chat = req.url === '/deepseek/chat/completions' || req.url === '/openai-compatible/chat/completions'
+    if (
+      req.method !== 'POST' ||
+      (!anthropic && !chat && req.url !== '/v1/responses' && req.url !== '/openai/responses')
+    ) {
       res.writeHead(404).end()
       return
     }
@@ -42,7 +56,25 @@ const provider = createServer((req, res) => {
       if (res.destroyed) return
     }
     res.writeHead(200, { 'Content-Type': 'application/json' })
-    res.end(completed(modelText(body)))
+    const text = modelText(body)
+    if (anthropic) {
+      res.end(
+        JSON.stringify({
+          type: 'message',
+          role: 'assistant',
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text }],
+          usage: { input_tokens: 16, output_tokens: 12 },
+        }),
+      )
+    } else if (chat) {
+      res.end(
+        JSON.stringify({
+          choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: text } }],
+          usage: { total_tokens: 24 },
+        }),
+      )
+    } else res.end(completed(text))
   })
 })
 
@@ -64,6 +96,10 @@ function modelText(body: string): string {
           ]
         : ['I drink tea.'],
     })
+  if (body.includes('Reply as Xiaomei.') && model.omitReplyField) {
+    const reply = { chinese: '你喝什么？', pinyin: 'Nǐ hē shénme?', translation: 'What do you drink?' }
+    return JSON.stringify({ reply: { ...reply, [model.omitReplyField]: undefined } })
+  }
   if (body.includes('Reply as Xiaomei.'))
     return JSON.stringify({
       ...(order ? { naturalVersion: '请给我一杯' + order + '。', tip: 'Use 请 to make a polite request.' } : {}),

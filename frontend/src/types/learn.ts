@@ -454,14 +454,7 @@ export interface AdminUnitDetail {
 }
 
 export type LevelCheckSkill =
-  | 'VOCABULARY'
-  | 'LISTENING'
-  | 'CHARACTERS'
-  | 'NUMBERS'
-  | 'PINYIN'
-  | 'GRAMMAR'
-  | 'SENTENCES'
-  | 'IDIOMS'
+  'VOCABULARY' | 'LISTENING' | 'CHARACTERS' | 'NUMBERS' | 'PINYIN' | 'GRAMMAR' | 'SENTENCES' | 'IDIOMS'
 export type LevelCheckLevel = 'BEGINNER_1' | 'BEGINNER_2' | 'ELEMENTARY' | 'INTERMEDIATE'
 export type Difficulty = 'EASY' | 'MEDIUM' | 'HARD'
 

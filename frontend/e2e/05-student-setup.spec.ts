@@ -15,6 +15,7 @@ import {
   failedWith,
   registerStudent,
   requireFixture,
+  resetNextRequest,
   resultOf,
   sidebar,
   test,
@@ -106,8 +107,15 @@ test('replacing a setup draft in another tab preserves the new draft until its o
   await buildSetupDraft(page, 'TRAVEL')
   // Setup opened after that offers the draft that is waiting instead of asking everything again.
   const resumed = await context.newPage()
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await resetNextRequest(resumed, '**/students/plan?includeDraft=true')
   await resumed.goto('/student/setup')
+  const retry = resumed.locator('.data-notice').getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+  await expect(resumed.getByTestId('plan-result')).toHaveCount(0)
+  await retry.click()
   await expect(resumed.getByTestId('plan-result')).toBeVisible()
+  await expect(retry).toBeHidden()
   await resumed.close()
   await buildSetupDraft(replacement, 'STUDY')
 

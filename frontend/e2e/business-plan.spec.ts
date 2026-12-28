@@ -427,15 +427,13 @@ test('failed automatic redirects reopen setup and the activated plan in fresh do
   const owner = studentId(learner.email)
   expectedConsoleErrors.push(CONNECTION_RESET)
   async function interrupt(source: string, bundle: string, destination: string) {
-    let blocked = 0
-    await resetNextRequest(page, '**/assets/' + bundle + '-*.js', () => {
-      blocked++
-    })
+    const download = '**/assets/' + bundle + '-*.js'
+    await page.route(download, (route) => route.abort('connectionreset'))
     await page.goto(source)
     const retry = page.getByRole('button', { name: 'Try again', exact: true })
     await expect(retry).toBeVisible()
-    expect(blocked).toBe(1)
     await expect(page).toHaveURL(source)
+    await page.unroute(download)
     await retry.click()
     await expect(page).toHaveURL(destination)
     await expect(retry).toBeHidden()
@@ -562,5 +560,56 @@ test('two tabs keep different goal edits until the learner explicitly replaces t
   await rebuild.click()
   await expect(page.getByTestId('update-goal-drawer')).toBeHidden()
   expect(latest(owner, 'goal_text')).toBe(words)
+  expect(active(owner)).toBe(1)
+})
+
+test('an empty question bank returns the learner to the same active plan without submitting a retake', async ({
+  page,
+}) => {
+  const learner = await registerStudent(page, 'Returning Learner', 'empty-bank')
+  const owner = studentId(learner.email)
+  const confirm = await buildSetupDraft(page)
+  await confirm.click()
+  await expect(page).toHaveURL('/student/home')
+  await page.getByTestId('home-goal-action').click()
+  await expect(page.getByTestId('plan-stats')).toBeVisible()
+  const snapshot = () =>
+    latest(owner, 'id,version,placed_level,level_checked_at,level_check_answered,known_skills,new_skills')
+  const before = snapshot()
+  expect(active(owner)).toBe(1)
+  const published = fixtureSql("SELECT id FROM level_check_questions WHERE publish_status='PUBLISHED' ORDER BY id")
+    .trim()
+    .split(/\s+/)
+  expect(published.every((id) => /^\d+$/.test(id))).toBe(true)
+  const selection = ' WHERE id IN (' + published.join(',') + ')'
+  let saves = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/plan/level-check')) saves++
+  })
+  fixtureSql("UPDATE level_check_questions SET publish_status='DRAFT'" + selection)
+  try {
+    const first = page.waitForResponse('**/students/level-check/next')
+    await page.locator('a[href="/student/progress/plan/level-check"]').click()
+    expect(await (await first).json()).toMatchObject({ success: true, data: { done: true, answeredCount: 0 } })
+    await page.getByTestId('check-unavailable').getByRole('link').click()
+    await expect(page).toHaveURL('/student/progress/plan')
+    await page.reload()
+    await expect(page.getByTestId('plan-stats')).toBeVisible()
+    expect(saves).toBe(0)
+    expect(active(owner)).toBe(1)
+    expect(snapshot()).toBe(before)
+  } finally {
+    fixtureSql("UPDATE level_check_questions SET publish_status='PUBLISHED'" + selection)
+  }
+  await page.locator('a[href="/student/progress/plan/level-check"]').click()
+  await expect(page.getByTestId('skip')).toBeVisible()
+  expect(snapshot()).toBe(before)
+  const apply = page.getByTestId('apply-placement')
+  const done = page.getByTestId('level-check-done')
+  await skipUntil(page, apply.or(done))
+  if (await apply.isVisible()) await apply.click()
+  await expect(done).toBeVisible()
+  expect(saves).toBe(1)
+  expect(Number(latest(owner, 'level_check_answered'))).toBeGreaterThan(0)
   expect(active(owner)).toBe(1)
 })

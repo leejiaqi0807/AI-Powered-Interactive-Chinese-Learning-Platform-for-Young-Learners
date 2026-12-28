@@ -36,7 +36,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 import com.example.aichinese.entity.AiChatMessage;
 import com.example.aichinese.entity.value.PronunciationFeedback;
@@ -46,8 +46,8 @@ import com.example.aichinese.service.ai.TencentPronunciationClient;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.StubHttpServer;
 import com.example.aichinese.support.TestUploadFixtures;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.TextNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.StringNode;
 import com.sun.net.httpserver.HttpExchange;
 
 /**
@@ -137,7 +137,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         long deadline = System.nanoTime() + within.toNanos();
         while (true) {
             String ai = api.okData(get("/api/v1/health"))
-                    .path("ai").asText();
+                    .path("ai").asString();
             if (ai.equals(expected) || System.nanoTime() - deadline > 0) {
                 return ai;
             }
@@ -151,8 +151,8 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
 
         JsonNode first = api.chat(studentToken,
                 Map.of("message", "How do I say hello? My email is amy@example.com", "languagePreference", "en"));
-        assertThat(first.path("status").asText()).isEqualTo("SUCCESS");
-        assertThat(first.path("aiResponse").asText()).isEqualTo("你好 (nǐ hǎo) means hello.");
+        assertThat(first.path("status").asString()).isEqualTo("SUCCESS");
+        assertThat(first.path("aiResponse").asString()).isEqualTo("你好 (nǐ hǎo) means hello.");
         long sessionId = first.path("sessionId").asLong();
         long answerId = first.path("chatMessageId").asLong();
         assertThat(REQUESTS).noneMatch(body -> body.contains("amy@example.com"));
@@ -205,7 +205,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authGet(path, token).param("size", "1").param("page", "1"))
                 .andExpect(jsonPath("$.data.items[0].chatMessageId").value(firstId))
                 .andExpect(jsonPath("$.data.items[0].question").value("Hello [EMAIL]"))
-                .andExpect(jsonPath("$.data.items[0].answer").value(first.required("aiResponse").asText()))
+                .andExpect(jsonPath("$.data.items[0].answer").value(first.required("aiResponse").asString()))
                 .andExpect(jsonPath("$.data.items[0].sessionId").doesNotExist());
         mockMvc.perform(api.authDelete(path, token).param("latestAnswerId", Long.toString(firstId)))
                 .andExpect(status().isConflict());
@@ -257,7 +257,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         JsonNode rebuilt = rebuildWithTheSameGoal(token);
         assertThat(rebuilt.required("aiAssisted").asBoolean()).isTrue();
         assertThat(rebuilt.required("sparkBotCanHelp").asBoolean()).isFalse();
-        assertThat(rebuilt.path("goal").path("summary").asText()).isEqualTo("You want to order food on your trip.");
+        assertThat(rebuilt.path("goal").path("summary").asString()).isEqualTo("You want to order food on your trip.");
 
         // The safety check keeps these words from SparkBot, so asking again for the same goal would change nothing.
         JsonNode unsent = api.startPlan(api.registerStudent(uniqueEmail("provider-plan-words")), Map.of("reason", "WORK",
@@ -583,7 +583,7 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
     }
 
     /** A photo of the character {@code targetText}, sent for a handwriting check. */
-    private MockHttpServletRequestBuilder handwritingCheck(String token, String targetText) {
+    private MockMultipartHttpServletRequestBuilder handwritingCheck(String token, String targetText) {
         return api.authMultipart(PRACTICE_CHECKS, token)
                 .file(new MockMultipartFile("file", "character.png", "image/png", TestUploadFixtures.minimalPng()))
                 .param("type", "HANDWRITING")
@@ -700,6 +700,6 @@ class AiProviderIntegrationTests extends ApiIntegrationTest {
         return """
                 {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":%s}]}],
                  "usage":{"total_tokens":42}}
-                """.formatted(TextNode.valueOf(text));
+                """.formatted(StringNode.valueOf(text));
     }
 }

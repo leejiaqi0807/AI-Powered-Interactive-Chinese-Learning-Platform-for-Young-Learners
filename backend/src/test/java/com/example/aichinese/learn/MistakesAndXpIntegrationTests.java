@@ -33,7 +33,7 @@ import com.example.aichinese.repository.PracticeCompletionRepository;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.learn.XpService;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /** Revision, the daily goal, the streak and the Progress page. */
 class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
@@ -298,8 +298,8 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         // Chinese tiles close up.
         PracticeActivityContent sentences = practiceSet(PracticeType.DRAG_DROP, "Places on Campus");
         String path = "/api/v1/students/practice/drag-drop/sets/" + sentences.getId();
-        String itemKey = api.read(path, token).path("items").get(0).path("key").asText();
-        mockMvc.perform(api.jsonPost(path + "/check", token, Map.of("itemKey", itemKey, "answer", "图书馆 去 我")))
+        String itemKey = api.read(path, token).path("items").get(0).path("key").asString();
+        mockMvc.perform(api.playCurrent(path + "/check", token, Map.of("itemKey", itemKey, "answer", "图书馆 去 我")))
                 .andExpect(jsonPath("$.data.correct").value(false))
                 .andExpect(jsonPath("$.data.correctAnswer").value("我去图书馆"));
         mockMvc.perform(api.authGet(MISTAKES, token).param("source", "practice"))
@@ -309,7 +309,7 @@ class MistakesAndXpIntegrationTests extends ApiIntegrationTest {
         // The review's "you answered … last time" reads the same.
         JsonNode review = api.okData(api.authGet(REVIEW, token)
                 .param("source", "\u202fall\u00a0"));
-        assertThat(review.path("context").findValuesAsText("yourAnswer"))
+        assertThat(review.path("context").findValuesAsString("yourAnswer"))
                 .containsExactlyInAnyOrder("mā mà ma", "图书馆去我");
         JsonNode learn = api.read(REVIEW + "?source=LEARN", token);
         var corrected = Map.of("questionId", learn.required("questions").get(0).required("id").asLong(),

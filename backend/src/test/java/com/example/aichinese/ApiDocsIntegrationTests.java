@@ -20,7 +20,7 @@ import com.example.aichinese.config.SecurityProperties;
 import com.example.aichinese.entity.enums.AiRequestStatus;
 import com.example.aichinese.entity.enums.SupportDeliveryStatus;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 class ApiDocsIntegrationTests extends ApiIntegrationTest {
 
@@ -50,12 +50,12 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         JsonNode paths = document.required("paths");
 
         JsonNode login = document.requiredAt("/components/schemas/LoginRequest");
-        assertTrue(login.required("required").valueStream().anyMatch(field -> "email".equals(field.textValue())));
-        assertEquals("email", login.requiredAt("/properties/email/format").textValue());
+        assertTrue(login.required("required").valueStream().anyMatch(field -> "email".equals(field.stringValue(null))));
+        assertEquals("email", login.requiredAt("/properties/email/format").stringValue(null));
         assertEquals(150, login.requiredAt("/properties/email/maxLength").intValue());
 
         JsonNode registration = document.requiredAt("/components/schemas/RegisterStudentRequest");
-        assertTrue(registration.required("required").valueStream().anyMatch(field -> "consent".equals(field.textValue())));
+        assertTrue(registration.required("required").valueStream().anyMatch(field -> "consent".equals(field.stringValue(null))));
         assertEquals(objectMapper.valueToTree(true), registration.requiredAt("/properties/consent/const"));
 
         JsonNode check = responseData(document, paths.required("/api/v1/ai/practice-checks").required("post"));
@@ -78,11 +78,11 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         }
         JsonNode watch = paths.required("/api/v1/students/classes/lessons/{lessonId}/video/watched");
         assertTrue(watch.requiredAt("/post/parameters").valueStream()
-                .anyMatch(param -> "videoId".equals(param.path("name").textValue()) && param.path("required").asBoolean()));
+                .anyMatch(param -> "videoId".equals(param.path("name").stringValue(null)) && param.path("required").asBoolean()));
 
         JsonNode weekTask = document.requiredAt("/components/schemas/WeekTask");
         assertEquals(5, weekTask.required("oneOf").size());
-        assertEquals("kind", weekTask.requiredAt("/discriminator/propertyName").textValue());
+        assertEquals("kind", weekTask.requiredAt("/discriminator/propertyName").stringValue(null));
         assertEquals(5, weekTask.requiredAt("/discriminator/mapping").size());
         assertTrue(weekTask.requiredAt("/discriminator/mapping").has("CLASS_NEXT"));
 
@@ -102,18 +102,18 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         JsonNode kinds = week.requiredAt("/discriminator/mapping");
         for (JsonNode choice : week.required("oneOf")) {
             JsonNode variant = component(document, choice);
-            String kind = variant.requiredAt("/properties/kind/const").textValue();
+            String kind = variant.requiredAt("/properties/kind/const").stringValue(null);
             assertEquals(choice.required("$ref"), kinds.required(kind));
-            assertTrue(variant.required("required").valueStream().anyMatch(field -> "kind".equals(field.textValue())));
+            assertTrue(variant.required("required").valueStream().anyMatch(field -> "kind".equals(field.stringValue(null))));
             assertFalse(variant.path("allOf").valueStream()
-                    .anyMatch(base -> "#/components/schemas/WeekTask".equals(base.path("$ref").textValue())));
+                    .anyMatch(base -> "#/components/schemas/WeekTask".equals(base.path("$ref").stringValue(null))));
         }
 
         // These are the same fields the lesson player uses to distinguish a session from a result.
         assertTrue(schemas.requiredAt("/QuizSession/required").valueStream()
-                .anyMatch(field -> "answers".equals(field.textValue())));
+                .anyMatch(field -> "answers".equals(field.stringValue(null))));
         assertTrue(schemas.requiredAt("/QuizResult/required").valueStream()
-                .anyMatch(field -> "submittedAt".equals(field.textValue())));
+                .anyMatch(field -> "submittedAt".equals(field.stringValue(null))));
     }
 
     @Test
@@ -124,9 +124,9 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
                 "/ChangePasswordRequest/properties/newPassword")) {
             JsonNode password = schemas.requiredAt(path);
             assertEquals(8, password.path("minLength").asInt(), path);
-            assertEquals("password", password.path("format").asText(), path);
+            assertEquals("password", password.path("format").asString(), path);
             assertTrue(password.path("writeOnly").asBoolean(), path);
-            assertTrue(password.path("description").asText().contains("72 bytes in UTF-8"), path);
+            assertTrue(password.path("description").asString().contains("72 bytes in UTF-8"), path);
         }
         assertTrue(schemas.requiredAt("/LoginRequest/properties/password").path("minLength").asInt() < 8);
         assertTrue(schemas.requiredAt("/ChangePasswordRequest/properties/currentPassword").path("minLength").asInt() < 8);
@@ -136,20 +136,20 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
     void documentsMultipartRequirementsWithoutHidingTheGeneratedFields() throws Exception {
         JsonNode document = apiDocument();
         JsonNode video = multipartProperties(document, "/api/v1/admin/lessons/{lessonId}/video", "title", "file");
-        assertEquals("binary", video.requiredAt("/file/format").textValue());
-        assertEquals("date-time", video.requiredAt("/expectedUpdatedAt/format").textValue());
+        assertEquals("binary", video.requiredAt("/file/format").stringValue(null));
+        assertEquals("date-time", video.requiredAt("/expectedUpdatedAt/format").stringValue(null));
 
         JsonNode check = multipartProperties(document, "/api/v1/ai/practice-checks", "type", "targetText", "file");
-        assertEquals("binary", check.requiredAt("/file/format").textValue());
+        assertEquals("binary", check.requiredAt("/file/format").stringValue(null));
         assertEquals(100, check.requiredAt("/targetText/maxLength").intValue());
 
         String tickets = "/api/v1/users/me/support";
         JsonNode ticket = multipartProperties(document, tickets, "topic", "subject", "message");
-        assertEquals("binary", ticket.requiredAt("/screenshot/format").textValue());
+        assertEquals("binary", ticket.requiredAt("/screenshot/format").stringValue(null));
 
         JsonNode reply = multipartProperties(document, tickets + "/{number}/replies", "body", "operationId");
-        assertEquals("uuid", reply.requiredAt("/operationId/format").textValue());
-        assertEquals("binary", reply.requiredAt("/screenshot/format").textValue());
+        assertEquals("uuid", reply.requiredAt("/operationId/format").stringValue(null));
+        assertEquals("binary", reply.requiredAt("/screenshot/format").stringValue(null));
         assertEquals(4000, reply.requiredAt("/body/maxLength").intValue());
     }
 
@@ -195,6 +195,46 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
     }
 
     @Test
+    void documentsRequiredSubmissionVersionsAndConditionalEditorChecks() throws Exception {
+        JsonNode paths = apiDocument().required("paths");
+        int submissions = 0;
+        int editors = 0;
+        for (JsonNode path : paths) {
+            for (String method : List.of("post", "put")) {
+                JsonNode operation = path.path(method);
+                for (JsonNode param : operation.path("parameters")) {
+                    if (!"expectedRevision".equals(param.path("name").stringValue(null))) {
+                        continue;
+                    }
+                    boolean submission = method.equals("post");
+                    assertEquals(submission, param.required("required").asBoolean(),
+                            operation.required("operationId").asString());
+                    String description = param.required("description").asString();
+                    if (submission) {
+                        assertTrue(description.contains("revision"));
+                        submissions++;
+                    } else {
+                        assertTrue(description.contains("changed values"));
+                        editors++;
+                    }
+                    JsonNode conflict = operation.requiredAt("/responses/409/content")
+                            .required(MediaType.APPLICATION_JSON_VALUE).required("schema");
+                    assertEquals("#/components/schemas/ApiResponseVoid", conflict.required("$ref").asString());
+                }
+            }
+        }
+        assertEquals(8, submissions);
+        assertEquals(6, editors);
+        JsonNode classParams = paths.required("/api/v1/admin/classes/{classId}").requiredAt("/put/parameters");
+        assertTrue(classParams.valueStream().anyMatch(param ->
+                "expectedRevision".equals(param.path("name").stringValue(null))
+                        && param.path("description").asString("").contains("detailsRevision")));
+        JsonNode bulk = paths.required("/api/v1/admin/ai/providers/apply-to-all").required("post");
+        assertTrue(bulk.requiredAt("/requestBody/required").asBoolean());
+        assertTrue(bulk.requiredAt("/requestBody/description").asString().contains("every target"));
+    }
+
+    @Test
     void distinguishesNestedAdminRecordsWithTheSameJavaName() throws Exception {
         JsonNode document = apiDocument();
         JsonNode paths = document.required("paths");
@@ -212,7 +252,7 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         var provider = jsonRequest(document, feature.required("put")).required("properties");
         for (String key : List.of("apiKey", "secretKey")) {
             assertTrue(provider.required(key).required("writeOnly").asBoolean());
-            assertEquals("password", provider.required(key).required("format").textValue());
+            assertEquals("password", provider.required(key).required("format").stringValue(null));
         }
         assertEquals(3, jsonRequest(document, hints.required("put")).requiredAt("/properties/levels/maxItems").intValue());
     }
@@ -247,7 +287,7 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         JsonNode operation = document.required("paths").required(path).required("post");
         JsonNode fields = operation.required("requestBody").required("content")
                 .required(MediaType.MULTIPART_FORM_DATA_VALUE).required("schema").required("properties");
-        String description = operation.path("description").asText();
+        String description = operation.path("description").asString();
         for (String field : requiredFields) {
             assertTrue(fields.has(field), path + " missing " + field);
             assertTrue(description.contains("`" + field + "`"), path + " does not explain " + field);
@@ -257,7 +297,7 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
 
     private static boolean hasQueryParam(JsonNode parameters, String name) {
         for (JsonNode param : parameters) {
-            if ("query".equals(param.path("in").textValue()) && name.equals(param.path("name").textValue())) {
+            if ("query".equals(param.path("in").stringValue(null)) && name.equals(param.path("name").stringValue(null))) {
                 return true;
             }
         }
@@ -270,7 +310,7 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         String path = "/api/v1/ai/chat/stream";
         JsonNode responses = document.required("paths").required(path).requiredAt("/post/responses");
         JsonNode stream = responses.requiredAt("/200/content").required(MediaType.TEXT_EVENT_STREAM_VALUE);
-        assertEquals("string", stream.requiredAt("/schema/type").textValue());
+        assertEquals("string", stream.requiredAt("/schema/type").stringValue(null));
         JsonNode completion = document.requiredAt("/components/schemas/AiChatResponse/properties");
         assertTrue(completion.has("aiResponse"));
         assertEquals(objectMapper.valueToTree(AiRequestStatus.values()), completion.requiredAt("/status/enum"));
@@ -317,8 +357,8 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
         assertEquals(1, refresh.required("security").size());
         assertTrue(refresh.requiredAt("/security/0").has("refreshCookie"));
         JsonNode cookie = document.requiredAt("/components/securitySchemes/refreshCookie");
-        assertEquals("cookie", cookie.required("in").textValue());
-        assertEquals(security.refreshTokenCookieName(), cookie.required("name").textValue());
+        assertEquals("cookie", cookie.required("in").stringValue(null));
+        assertEquals(security.refreshTokenCookieName(), cookie.required("name").stringValue(null));
     }
 
     private JsonNode apiDocument() throws Exception {
@@ -334,10 +374,10 @@ class ApiDocsIntegrationTests extends ApiIntegrationTest {
 
     private static String downloadFormat(JsonNode paths, String path, String mediaType) {
         return paths.required(path).requiredAt("/get/responses/200/content").required(mediaType)
-                .requiredAt("/schema/format").textValue();
+                .requiredAt("/schema/format").stringValue(null);
     }
 
     private static JsonNode component(JsonNode document, JsonNode reference) {
-        return document.requiredAt(reference.required("$ref").textValue().substring(1));
+        return document.requiredAt(reference.required("$ref").stringValue(null).substring(1));
     }
 }

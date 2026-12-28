@@ -69,6 +69,15 @@ function verifyTestInstance() {
   if (!path.isAbsolute(expected) || !dir || path.relative(fs.realpathSync(expected), fs.realpathSync(dir)) !== '') {
     throw new Error('This MySQL instance does not use the dedicated test data directory')
   }
+  if (!sql('SELECT VERSION()').startsWith('26.10.')) {
+    throw new Error('The desktop suite requires its own MySQL 26.10.x server')
+  }
+  const checks = sql(
+    'SELECT @@global.innodb_native_foreign_keys AND @@global.foreign_key_checks AND @@session.foreign_key_checks AND @@global.unique_checks AND @@session.unique_checks',
+  )
+  if (checks !== '1') {
+    throw new Error('Enable innodb_native_foreign_keys, foreign_key_checks and unique_checks on the test server')
+  }
   if (selected.includes('library')) {
     // Unlike the demo profile, the local profile cannot create a missing schema.
     const schema = 'ai_chinese_learning_e2e_library'

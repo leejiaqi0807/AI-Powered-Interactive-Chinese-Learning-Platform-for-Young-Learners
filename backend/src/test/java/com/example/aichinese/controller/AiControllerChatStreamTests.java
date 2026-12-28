@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.StringHttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
@@ -39,7 +39,7 @@ import com.example.aichinese.service.ai.AiResponseReportService;
 import com.example.aichinese.service.ai.AiService;
 import com.example.aichinese.service.ai.XiaomeiService;
 import com.example.aichinese.support.LearningApiTestClient;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Pins {@code POST /ai/chat/stream}: synchronous pre-flight errors return JSON before SSE starts, while streaming
@@ -57,7 +57,7 @@ class AiControllerChatStreamTests {
                     mock(XiaomeiService.class), mock(AiPracticeCheckService.class), mock(AiResponseReportService.class)))
             .setMessageConverters(
                     new StringHttpMessageConverter(StandardCharsets.UTF_8),
-                    new MappingJackson2HttpMessageConverter())
+                    new JacksonJsonHttpMessageConverter())
             .setControllerAdvice(new GlobalExceptionHandler())
             .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
             .build();
@@ -150,7 +150,7 @@ class AiControllerChatStreamTests {
                 .filter(block -> block.startsWith("event:delta\n"))
                 .map(block -> block.lines()
                         .filter(line -> line.startsWith("data:"))
-                        .map(line -> line.substring("data:".length()))
+                        .map(line -> line.substring(line.startsWith("data: ") ? "data: ".length() : "data:".length()))
                         .collect(Collectors.joining("\n")))
                 .toList();
         assertThat(deltas).hasSize(3);

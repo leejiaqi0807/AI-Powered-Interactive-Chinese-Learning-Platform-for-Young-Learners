@@ -42,7 +42,7 @@ import com.example.aichinese.service.admin.AuditLogQueryService;
 import com.example.aichinese.service.ai.AiLogService;
 import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import jakarta.persistence.EntityManager;
 
@@ -93,11 +93,11 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
 
         JsonNode entry = api.read(AUDIT + "?actionType=ADMIN_USER_DEACTIVATE&actor="
                                 + ADMIN_EMAIL + "&from=" + from + "&to=" + today + "&keyword=" + email, adminToken).path("items").get(0);
-        assertThat(entry.path("actionType").asText()).isEqualTo("ADMIN_USER_DEACTIVATE");
-        assertThat(entry.path("category").asText()).isEqualTo("ACCOUNT");
-        assertThat(entry.path("targetLabel").asText()).isEqualTo("Student " + email);
+        assertThat(entry.path("actionType").asString()).isEqualTo("ADMIN_USER_DEACTIVATE");
+        assertThat(entry.path("category").asString()).isEqualTo("ACCOUNT");
+        assertThat(entry.path("targetLabel").asString()).isEqualTo("Student " + email);
         assertThat(entry.path("targetUserId").asLong()).isEqualTo(userId);
-        assertThat(entry.path("reason").asText()).isEqualTo("Shared the account with another person.");
+        assertThat(entry.path("reason").asString()).isEqualTo("Shared the account with another person.");
 
         mockMvc.perform(api.authGet(AUDIT + "/" + entry.path("id").asLong(), adminToken))
                 .andExpect(status().isOk())
@@ -345,15 +345,15 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalItems").value(expected.size()))
                 .andExpect(jsonPath("$.data.items[0].id").value(items.get(1).path("id").asLong()));
-        List<String> listed = items.findValuesAsText("id");
+        List<String> listed = items.findValuesAsString("id");
         assertThat(listed).containsExactlyInAnyOrderElementsOf(expected);
-        assertThat(items.findValuesAsText("actionType")).contains(
+        assertThat(items.findValuesAsString("actionType")).contains(
                 "ACCOUNT_CREATED", "AI_RESPONSE_REPORT_CREATE", "LOGOUT", "ADMIN_USER_DEACTIVATE", "EMAIL_CONFIRMED");
         assertThat(listed).contains(unlabelled.getId().toString()).doesNotContainAnyElementsOf(otherAccounts);
         // The newest first; the entry without a label is named after the account as it is now.
         JsonNode newest = items.get(0);
         assertThat(newest.path("id").asLong()).isEqualTo(unlabelled.getId());
-        assertThat(newest.path("targetLabel").asText()).isEqualTo("Mira " + suffix);
+        assertThat(newest.path("targetLabel").asString()).isEqualTo("Mira " + suffix);
         // With the other filters too; the decision keeps the name the account had then.
         mockMvc.perform(api.authGet(AUDIT + "?userId=" + userId + "&actionType=ADMIN_USER_DEACTIVATE", adminToken))
                 .andExpect(jsonPath("$.data.totalItems").value(1))
@@ -362,7 +362,7 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
         // The user drawer's recent entries are about the account only (excluding non-User targets such as AI reports).
         JsonNode recent = api.read("/api/v1/admin/users/" + userId, adminToken).path("recentAudit");
         assertThat(recent.get(0).path("id").asLong()).isEqualTo(unlabelled.getId());
-        assertThat(recent.findValuesAsText("actionType"))
+        assertThat(recent.findValuesAsString("actionType"))
                 .containsSubsequence("EMAIL_CONFIRMED", "ADMIN_USER_DEACTIVATE", "LOGOUT", "ACCOUNT_CREATED")
                 .doesNotContain("AI_RESPONSE_REPORT_CREATE");
 
@@ -407,8 +407,8 @@ class AdminAuditLogIntegrationTests extends ApiIntegrationTest {
 
         JsonNode found = api.okData(api.authGet(AUDIT, adminToken).param("keyword", email.toUpperCase(Locale.ROOT)))
                 .path("items");
-        assertThat(found.findValuesAsText("actionType")).containsExactlyInAnyOrder("ACCOUNT_CREATED", "ADMIN_USER_DEACTIVATE");
-        assertThat(found.findValuesAsText("targetEmail")).containsOnly(email);
+        assertThat(found.findValuesAsString("actionType")).containsExactlyInAnyOrder("ACCOUNT_CREATED", "ADMIN_USER_DEACTIVATE");
+        assertThat(found.findValuesAsString("targetEmail")).containsOnly(email);
 
         String csv = mockMvc.perform(api.authGet(AUDIT + "/export", adminToken)
                         .param("keyword", name).param("actionType", "ADMIN_USER_DEACTIVATE"))

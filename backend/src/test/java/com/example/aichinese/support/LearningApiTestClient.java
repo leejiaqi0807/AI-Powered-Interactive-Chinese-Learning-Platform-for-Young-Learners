@@ -32,8 +32,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.Cookie;
 
@@ -150,7 +150,7 @@ public final class LearningApiTestClient {
     }
 
     public String login(String email, String password) throws Exception {
-        return okData(loginRequest(email, password)).required("token").asText();
+        return okData(loginRequest(email, password)).required("token").asString();
     }
 
     public MockHttpServletRequestBuilder loginRequest(String email, String password) throws Exception {
@@ -197,7 +197,7 @@ public final class LearningApiTestClient {
         JsonNode units = okData(jsonPost("/api/v1/admin/classes/" + classId + "/units", adminToken,
                 Map.of("title", title))).path("units");
         JsonNode created = units.required(units.size() - 1);
-        assertThat(created.required("title").asText()).isEqualTo(title);
+        assertThat(created.required("title").asString()).isEqualTo(title);
         return created.required("id").asLong();
     }
 
@@ -220,7 +220,7 @@ public final class LearningApiTestClient {
      * and "sorry") with "Allow SparkBot hints" on. Returns the editor.
      */
     public JsonNode readyLesson(String adminToken, Long lessonId) throws Exception {
-        String title = read("/api/v1/admin/lessons/" + lessonId, adminToken).path("title").asText();
+        String title = read("/api/v1/admin/lessons/" + lessonId, adminToken).path("title").asString();
         return fillLesson(adminToken, lessonId, title, true, null);
     }
 
@@ -295,7 +295,7 @@ public final class LearningApiTestClient {
             String hint) throws Exception {
         JsonNode draft = createLesson(adminToken, unitId, title);
         long lessonId = draft.required("lessonId").asLong();
-        fillLesson(adminToken, lessonId, draft.path("title").asText(), hintsAllowed, hint);
+        fillLesson(adminToken, lessonId, draft.path("title").asString(), hintsAllowed, hint);
         return publishLesson(adminToken, lessonId);
     }
 
@@ -405,7 +405,7 @@ public final class LearningApiTestClient {
         for (int index = 0; index < questions.size(); index++) {
             JsonNode question = questions.get(index);
             Map<String, Object> answer = new HashMap<>(Map.of("questionId", question.required("id").asLong()));
-            if (question.required("type").asText().equals("FILL_BLANK")) {
+            if (question.required("type").asString().equals("FILL_BLANK")) {
                 answer.put("answerText", fillBlank);
             } else {
                 int optionIndex = index == 0 && !optionCorrect ? 1 : 0;
@@ -512,6 +512,20 @@ public final class LearningApiTestClient {
 
     public MockHttpServletRequestBuilder jsonPost(String path, String token, Object body) throws Exception {
         return json(post(path), token, body);
+    }
+
+    /** Start from the visible set or activity. A retry or stale-page test supplies the original revision itself. */
+    public MockHttpServletRequestBuilder playCurrent(String path, String token, Object body) throws Exception {
+        String play = path.substring(0, path.lastIndexOf('/'));
+        String revision = read(play, token).required("revision").stringValue();
+        var action = body == null ? authPost(path, token) : jsonPost(path, token, body);
+        return action.param("expectedRevision", revision);
+    }
+
+    /** Open the latest admin editor before a fresh save. Conflict and retry tests pass their original revision. */
+    public MockHttpServletRequestBuilder editCurrent(String path, String token, Object body) throws Exception {
+        String revision = read(path, token).required("revision").stringValue();
+        return jsonPut(path, token, body).param("expectedRevision", revision);
     }
 
     public MockHttpServletRequestBuilder jsonPut(String path, String token, Object body) throws Exception {

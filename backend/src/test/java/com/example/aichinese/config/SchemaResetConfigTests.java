@@ -63,6 +63,7 @@ class SchemaResetConfigTests {
     void allProfilesRequireFlywayAndNonDestructiveHibernateSettings() {
         for (String profile : List.of("default", "local", "demo", "test")) {
             String active = "spring.profiles.active=" + profile;
+            refuses("validate-on-migrate", active, "spring.flyway.validate-on-migrate=false");
             refuses("baseline-on-migrate", active, "spring.flyway.baseline-on-migrate=true");
             refuses("hbm2ddl.auto", active, "spring.jpa.properties.hibernate.hbm2ddl.auto=create");
             refuses("schema-generation.database.action", active,

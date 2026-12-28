@@ -67,8 +67,8 @@
           :message="t('practice.setLoadingHint')"
         />
         <SetDoneCard
-          v-else-if="completion"
-          v-bind="completion"
+          v-else-if="receipt"
+          v-bind="receipt"
           :set="{ ...detail.data.value, done: detail.data.value.done || selected.done }"
           :busy="restarting"
           :available="!!listed && !removedAfterCompletion"
@@ -202,6 +202,17 @@ onDataChange(['progress', 'resume'], () => {
 })
 
 const completion = shallowRef<PracticeCompletion | null>(null)
+// Keep the saved result, but resolve its onward link against the latest published catalogue.
+const receipt = computed<PracticeCompletion | null>(() => {
+  const saved = completion.value
+  const suggested = saved?.result.nextSet
+  if (!saved || !suggested) return saved
+  const nextSet =
+    setList.value.find((item) => item.id === suggested.id) ??
+    setList.value.find((item) => item.id !== selectedId.value && !item.done) ??
+    null
+  return { ...saved, result: { ...saved.result, nextSet } }
+})
 const removedAfterCompletion = computed(() => !!completion.value && detail.errorStatus.value === 404)
 const invalidated = useRequestFailure()
 provide(practiceInvalidated, (reason) => {

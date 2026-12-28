@@ -42,7 +42,7 @@ class SecurityHeadersIntegrationTests extends ApiIntegrationTest {
                         .header(HttpHeaders.ORIGIN, WEB_APP_ORIGIN)
                         .contentType("multipart/form-data; boundary=oversized")
                         .content(new byte[70 * 1024]))
-                .andExpect(status().isPayloadTooLarge())
+                .andExpect(status().isContentTooLarge())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, WEB_APP_ORIGIN))
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
 

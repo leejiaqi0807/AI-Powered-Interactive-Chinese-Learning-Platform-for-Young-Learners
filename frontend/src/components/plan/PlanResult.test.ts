@@ -263,6 +263,33 @@ describe('PlanResult', () => {
       }),
     )
     expect(wrapper.get('[data-testid="plan-result-skipped"]').text()).toContain('No lessons currently in this plan')
+    expect(wrapper.get('.plan-result-week-meta').text()).toBe('Review and practise for your goal')
+  })
+
+  it('updates the weekly guidance when a class is the only remaining work or the path is finished', async () => {
+    const plan = learningPlan()
+    const wrapper = mountResult({
+      ...plan,
+      steps: plan.steps.filter((step) => step.kind === 'CLASS'),
+      progress: { ...plan.progress, status: 'CLASSES_LEFT' },
+    })
+    const weekly = () => wrapper.get('.plan-result-week-meta').text()
+    expect(weekly()).toBe('Only class lessons left')
+    await wrapper.setProps({
+      plan: {
+        ...plan,
+        pathFinished: true,
+        steps: [],
+        progress: { ...plan.progress, status: 'COMPLETE', percent: 100 },
+      },
+    })
+    expect(weekly()).toBe('Review and practise for your goal')
+    i18n.global.locale.value = 'ms'
+    await wrapper.vm.$nextTick()
+    expect(weekly()).toBe('Ulang kaji dan berlatih untuk matlamat anda')
+    i18n.global.locale.value = 'zh-CN'
+    await wrapper.vm.$nextTick()
+    expect(weekly()).toBe('为目标复习和练习')
   })
 
   it('only recommends remaining units and classes when a draft is reopened', async () => {

@@ -14,11 +14,11 @@ import java.util.concurrent.TimeoutException;
 
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.ObjectReader;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
 
 import jakarta.annotation.PreDestroy;
 
@@ -229,13 +229,13 @@ class TencentSoeSocket implements AutoCloseable {
                     return;
                 }
                 ready.complete(null);
-                boolean finished = "1".equals(frame.path("final").asText());
+                boolean finished = "1".equals(frame.path("final").asString(null));
                 JsonNode latest = frame.path("result");
-                if (latest.isTextual()) {
-                    latest = frameReader.readTree(latest.textValue());
+                if (latest.isString()) {
+                    latest = frameReader.readTree(latest.stringValue());
                 }
                 if (latest.isObject() && !latest.isEmpty()
-                        && (finished || !latest.hasNonNull("SentenceId") || "-1".equals(latest.path("SentenceId").asText()))) {
+                        && (finished || !latest.hasNonNull("SentenceId") || "-1".equals(latest.path("SentenceId").asString(null)))) {
                     aggregate = latest;
                 }
                 if (finished) {
@@ -245,7 +245,7 @@ class TencentSoeSocket implements AutoCloseable {
                         result.complete(aggregate);
                     }
                 }
-            } catch (JsonProcessingException exception) {
+            } catch (JacksonException exception) {
                 failed(new ProtocolFailure("invalid_json"));
             }
         }

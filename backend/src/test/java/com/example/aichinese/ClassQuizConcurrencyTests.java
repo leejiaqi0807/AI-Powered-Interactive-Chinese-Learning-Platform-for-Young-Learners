@@ -178,7 +178,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         long attemptId = api.answerQuiz(learnerToken, published.quizId(), true, "hǎo");
         var before = api.startQuiz(learnerToken, published.quizId());
         assertThat(before.required("revised").asBoolean(true)).isFalse();
-        String staleVersion = before.required("updatedAt").asText();
+        String staleVersion = before.required("updatedAt").asString();
         SecurityUserDetails admin = principalFor(ADMIN_EMAIL);
         SecurityUserDetails learner = principalFor(email);
 
@@ -191,14 +191,14 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
                 .isZero();
         var after = api.startQuiz(learnerToken, published.quizId());
         assertThat(after.required("attemptId").asLong()).isEqualTo(attemptId);
-        assertThat(after.required("updatedAt").asText()).isNotEqualTo(staleVersion);
+        assertThat(after.required("updatedAt").asString()).isNotEqualTo(staleVersion);
         assertThat(after.required("answers")).hasSize(4);
         assertThat(after.required("revised").asBoolean()).isTrue();
         for (int index : new int[]{0, 1, 3, 4}) {
             assertThat(after.required("questions").get(index)).isEqualTo(before.required("questions").get(index));
         }
         var revised = after.required("questions").get(2);
-        assertThat(revised.required("text").asText()).isEqualTo("Which word means see you later?");
+        assertThat(revised.required("text").asString()).isEqualTo("Which word means see you later?");
         String path = "/api/v1/students/classes/quiz-attempts/" + attemptId;
         mockMvc.perform(api.authDelete(path, learnerToken).param("expectedUpdatedAt", staleVersion))
                 .andExpect(status().isConflict());
@@ -207,7 +207,7 @@ class ClassQuizConcurrencyTests extends ApiIntegrationTest {
         mockMvc.perform(api.saveAnswer(learnerToken, attemptId, answer).param("expectedUpdatedAt", staleVersion))
                 .andExpect(status().isConflict());
         mockMvc.perform(api.saveAnswer(learnerToken, attemptId, answer)
-                .param("expectedUpdatedAt", after.required("updatedAt").asText())).andExpect(status().isOk());
+                .param("expectedUpdatedAt", after.required("updatedAt").asString())).andExpect(status().isOk());
         assertThat(api.startQuiz(learnerToken, published.quizId()).required("revised").asBoolean(true)).isFalse();
         mockMvc.perform(api.authPost(path + "/submit", learnerToken))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.correctCount").value(5));

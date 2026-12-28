@@ -12,9 +12,9 @@ import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AbstractDependsOnBeanFactoryPostProcessor;
-import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
-import org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy;
-import org.springframework.boot.autoconfigure.orm.jpa.EntityManagerFactoryDependsOnPostProcessor;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationInitializer;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
+import org.springframework.boot.jpa.autoconfigure.EntityManagerFactoryDependsOnPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -80,6 +80,7 @@ public class SchemaResetConfig {
         void emptyDatabase() throws Exception {
             // One connection: FOREIGN_KEY_CHECKS is a session setting.
             try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+                DatasourceGuard.requireCurrentMySql(connection, statement);
                 verifyDatabase(connection, statement);
                 List<String> tables = new ArrayList<>();
                 try (ResultSet rows = connection.getMetaData().getTables(database, null, "%", new String[] { "TABLE" })) {

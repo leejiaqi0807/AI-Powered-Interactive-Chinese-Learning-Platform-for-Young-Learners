@@ -60,7 +60,7 @@ import com.example.aichinese.service.FileStorageService;
 import com.example.aichinese.service.OperationReceipts;
 import com.example.aichinese.service.TransactionRunner;
 import com.example.aichinese.service.learn.LearnerNotifications;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.persistence.EntityManager;
 

@@ -35,7 +35,7 @@ import com.example.aichinese.service.learn.LearnClock;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.LearningApiTestClient.PublishedClass;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import jakarta.persistence.EntityManager;
 
@@ -104,7 +104,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         assertThat(after.path("newRegistrations").asLong()).isEqualTo(baseline.path("newRegistrations").asLong() + 1L);
         JsonNode today = lastDay(after);
         // The platform day, like streaks and daily goals (AdminOverviewServiceTests covers another server zone).
-        assertThat(today.path("date").asText()).isEqualTo(learnClock.today().toString());
+        assertThat(today.path("date").asString()).isEqualTo(learnClock.today().toString());
         assertThat(today.path("count").asLong()).isPositive();
 
         Long id = user(email).getId();
@@ -142,7 +142,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
                 "update lesson_progress set completed_at = ?, updated_at = ?, last_accessed_at = ? where student_id = ? and lesson_id = ?",
                 backdated, backdated, backdated, studentId, published.lessonId());
         assertThat(updated).isEqualTo(1);
-        mockMvc.perform(api.authPost(flashcards, studentToken)).andExpect(status().isOk());
+        mockMvc.perform(api.playCurrent(flashcards, studentToken, null)).andExpect(status().isOk());
 
         LessonProgress revisited = lessonProgressRepository
                 .findByStudentIdAndLessonId(studentId, published.lessonId()).orElseThrow();
@@ -233,7 +233,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         long beforeSet = practice.countStudentsWhoPlayed(PracticeType.FLASHCARDS, cards.getId());
         mockMvc.perform(api.jsonPost("/api/v1/students/learn/lessons/" + first.getId() + "/complete", student,
                 Map.of("answers", rightAnswers(first)))).andExpect(status().isOk());
-        mockMvc.perform(api.jsonPost("/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete",
+        mockMvc.perform(api.playCurrent("/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete",
                 student, Map.of("answers", gotItRatings(cards)))).andExpect(status().isOk());
         assertThat(units.countStudentsInUnit(unitId)).isEqualTo(beforeUnit + 1);
         assertThat(practice.countStudentsWhoPlayed(PracticeType.FLASHCARDS, cards.getId())).isEqualTo(beforeSet + 1);
@@ -341,7 +341,7 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
                 .isEqualTo(registered.path("newRegistrations").asLong() - 1);
         JsonNode lastDayAfterDeletion = lastDay(afterDeletion);
         assertThat(lastDayAfterDeletion.path("count").asLong()).isEqualTo(lastDay(registered).path("count").asLong() - 1);
-        assertThat(lastDayAfterDeletion.path("date").asText()).isEqualTo(learnClock.today().toString());
+        assertThat(lastDayAfterDeletion.path("date").asString()).isEqualTo(learnClock.today().toString());
     }
 
     private static JsonNode lastDay(JsonNode analytics) {
@@ -358,20 +358,20 @@ class AnalyticsIntegrationTests extends ApiIntegrationTest {
         JsonNode lesson = api.read("/api/v1/students/classes/lessons/" + published.lessonId(), studentToken);
         String flashcards = null;
         for (JsonNode activity : lesson.path("activities")) {
-            String type = activity.path("type").asText();
+            String type = activity.path("type").asString();
             long id = activity.path("id").asLong();
             if (type.equals("MATCHING")) {
                 JsonNode play = api.read(activities + "MATCHING/" + id, studentToken);
                 var pairs = play.path("words").valueStream()
                         .map(word -> Map.of("wordId", word.path("id").asLong(),
-                                "meaning", word.path("chinese").asText().equals("你好") ? "hello" : "goodbye"))
+                                "meaning", word.path("chinese").asString().equals("你好") ? "hello" : "goodbye"))
                         .toList();
-                mockMvc.perform(api.jsonPost(activities + "matching/" + id + "/check", studentToken, Map.of("pairs", pairs)))
+                mockMvc.perform(api.playCurrent(activities + "matching/" + id + "/check", studentToken, Map.of("pairs", pairs)))
                         .andExpect(status().isOk())
                         .andExpect(jsonPath("$.data.done").value(true));
             } else {
                 String path = activities + type + "/" + id + "/complete";
-                mockMvc.perform(api.authPost(path, studentToken)).andExpect(status().isOk());
+                mockMvc.perform(api.playCurrent(path, studentToken, null)).andExpect(status().isOk());
                 if (type.equals("FLASHCARDS")) {
                     flashcards = path;
                 }

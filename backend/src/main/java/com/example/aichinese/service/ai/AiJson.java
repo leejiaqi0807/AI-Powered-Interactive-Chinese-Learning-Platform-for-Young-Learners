@@ -10,14 +10,14 @@ import java.util.function.Predicate;
 
 import com.example.aichinese.dto.ai.AiStoryLineResponse;
 import com.example.aichinese.util.AiInputSanitizer;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.StreamReadConstraints;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.json.JsonFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Reads the JSON objects AI features ask the provider for. Every value is sanitised like learner input, so a reply
@@ -27,10 +27,12 @@ public final class AiJson {
 
     // Both the HTTP envelope and the generated object must have one unambiguous root. Bound the tree before
     // decoding feature fields or recursively screening its leaves, including any fields the feature ignores.
-    private static final ObjectMapper MAPPER = new ObjectMapper(JsonFactory.builder()
+    private static final JsonMapper MAPPER = JsonMapper.builder(JsonFactory.builder()
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(64).maxTokenCount(50_000).build())
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-            .build()).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+            .build())
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {
     };
     private static final int MAX_STRING_ITEMS = 8;
@@ -47,7 +49,7 @@ public final class AiJson {
         try {
             Map<String, Object> value = MAPPER.readValue(text, MAP_TYPE);
             return value == null ? Map.of() : value;
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             return Map.of();
         }
     }

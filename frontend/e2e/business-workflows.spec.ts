@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { AdminClassPage, LessonEditor } from '../src/types/adminClasses'
+import type { NotificationPageResponse } from '../src/types/api'
 import type { AdminPracticeSetDetail, PracticeResult } from '../src/types/learn'
 import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql, studentId, userId } from './localDatabase'
@@ -360,9 +361,9 @@ test('both catalogues keep twelve per page and resolve stale page links through 
   const last = await lastCatalogueCard(page, total)
   const title = await last.innerText()
   await last.click()
-  await expect(page.getByRole('main')).toContainText(title)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
   await page.goBack()
-  await expect(page).toHaveURL(/page=2/)
+  await expect(page).toHaveURL(/\/classes\?page=2$/)
   await page.goto('/classes?page=9999')
   await expect(page).toHaveURL(/page=2$/)
   await expect(last).toHaveText(title)
@@ -467,14 +468,27 @@ test('a support case beyond the first page stays identifiable across the admin d
   await page.goto('/admin/notifications')
   const notes = page.getByTestId('notification-item')
   await expect(notes).toHaveCount(20)
+  // The previous page remains visible during pagination. Bind the click to a record from the new response.
+  const nextPage = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname.endsWith('/notifications') && url.searchParams.get('page') === '1'
+  })
   await pager.last().click()
-  const note = notes.filter({ hasText: tag }).first()
+  const feed = await resultOf<NotificationPageResponse>(nextPage)
+  expect(feed.page).toBe(1)
+  const received = requireFixture(
+    feed.items.find((item) => item.message.includes(tag)),
+    'page two support request',
+  )
+  const note = notes.filter({ hasText: received.message })
+  await expect(note).toHaveCount(1)
   await expect(note).toBeVisible()
   const linked = Number((await note.innerText()).match(/#(\d+)/)?.[1])
   expect(linked).toBeGreaterThan(0)
   const id = Number(
     fixtureSql(`SELECT id FROM support_requests WHERE request_number=${linked} AND requester_user_id=${owner}`),
   )
+  expect(received.targetPath).toBe('/admin/support?request=' + id)
   await note.getByTestId('notification-open').click()
   await expect(page).toHaveURL(
     (url) => url.pathname === '/admin/support' && url.searchParams.get('request') === String(id),

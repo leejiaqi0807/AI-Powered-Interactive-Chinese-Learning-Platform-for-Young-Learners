@@ -55,7 +55,7 @@ import com.example.aichinese.service.admin.AdminInviteService;
 import com.example.aichinese.service.admin.AdminUserService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.WithEmailDelivery;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The admin Users section: learners and admins, user search and detail with the account's own recent events,
@@ -236,10 +236,10 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         String path = USERS + "/" + user(email).getId();
         String admin = api.adminToken();
-        String original = api.read(path, admin).required("updatedAt").asText();
+        String original = api.read(path, admin).required("updatedAt").asString();
         String disabled = api.okData(api.jsonPost(path + "/deactivate", admin, REASON)
                 .param("expectedUpdatedAt", original))
-                .required("updatedAt").asText();
+                .required("updatedAt").asString();
         mockMvc.perform(api.authPost(path + "/reactivate", admin).param("expectedUpdatedAt", disabled))
                 .andExpect(status().isOk());
         mockMvc.perform(api.jsonPost(path + "/deactivate", admin, REASON).param("expectedUpdatedAt", original))
@@ -458,7 +458,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         long inviteId = sendInvite(adminToken, email).path("id").asLong();
         String rawToken = knownInviteToken(inviteId);
         backdateInvite(email, 1);
-        String sentAt = pendingInvite(adminToken, email).path("sentAt").asText();
+        String sentAt = pendingInvite(adminToken, email).path("sentAt").asString();
 
         mockMvc.perform(api.authDelete(INVITES + "/" + inviteId, adminToken))
                 .andExpect(status().isOk());
@@ -468,7 +468,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authPost(INVITES + "/" + inviteId + "/restore", adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(email));
-        assertThat(pendingInvite(adminToken, email).path("sentAt").asText()).isEqualTo(sentAt);
+        assertThat(pendingInvite(adminToken, email).path("sentAt").asString()).isEqualTo(sentAt);
         mockMvc.perform(inviteLink("check", Map.of("token", rawToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(email));
@@ -498,11 +498,11 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         long id = sendInvite(admin, email).required("id").asLong();
         String path = INVITES + "/" + id;
         backdateInvite(email, 1);
-        String oldTime = pendingInvite(admin, email).required("sentAt").asText();
+        String oldTime = pendingInvite(admin, email).required("sentAt").asString();
         String resend = INVITES + "?operationId=" + UUID.randomUUID();
         JsonNode updated = api.okData(api.jsonPost(resend, admin, Map.of("email", email))
                 .param("expectedSentAt", oldTime));
-        String currentTime = updated.required("sentAt").asText();
+        String currentTime = updated.required("sentAt").asString();
         assertThat(currentTime).isNotEqualTo(oldTime);
         // A retry after losing the response can recover the replacement with the original precondition.
         mockMvc.perform(api.jsonPost(resend, admin, Map.of("email", email)).param("expectedSentAt", oldTime))
@@ -549,7 +549,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(path, admin, body)).andExpect(status().isConflict());
         JsonNode statusAfterRetry = api.read(INVITES + "/" + id, admin);
         assertThat(statusAfterRetry.propertyStream().map(Map.Entry::getKey)).containsExactlyInAnyOrder("state", "sentAt");
-        assertThat(statusAfterRetry.required("state").asText()).isEqualTo(state);
+        assertThat(statusAfterRetry.required("state").asString()).isEqualTo(state);
         assertThat(auditEntriesAbout("AdminInvite", id))
                 .filteredOn(entry -> "ADMIN_INVITE_SENT".equals(entry.getActionType()))
                 .hasSize(change.equals("replace") ? 2 : 1);
@@ -750,7 +750,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This invite has expired. Send a new invite."));
         mockMvc.perform(api.jsonPost(INVITES, admin, Map.of("email", email))
-                        .param("expectedSentAt", sent.required("sentAt").asText()))
+                        .param("expectedSentAt", sent.required("sentAt").asString()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value("This invite has expired. Send a new invite."));
     }
@@ -769,7 +769,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
                     .andExpect(jsonPath(listed).value(hasSize(daysAgo == 1 ? 1 : 0)));
         }
         sendInvite(admin, email);
-        assertThat(Instant.parse(pendingInvite(admin, email).required("expiresAt").asText()))
+        assertThat(Instant.parse(pendingInvite(admin, email).required("expiresAt").asString()))
                 .isAfter(Instant.now().plus(6, ChronoUnit.DAYS));
     }
 
@@ -803,7 +803,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
     private JsonNode pendingInvite(String adminToken, String email) throws Exception {
         JsonNode pending = api.read(INVITES, adminToken);
         for (JsonNode invite : pending) {
-            if (email.equals(invite.path("email").asText())) {
+            if (email.equals(invite.path("email").asString())) {
                 return invite;
             }
         }
@@ -824,7 +824,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
         sendInvite(adminToken, first);
 
         JsonNode pending = api.read(INVITES, adminToken);
-        List<String> pendingEmails = pending.findValuesAsText("email");
+        List<String> pendingEmails = pending.findValuesAsString("email");
         assertThat(pendingEmails).containsSubsequence(first, second);
         assertThat(pendingEmails).filteredOn(first::equals).hasSize(1);
     }
@@ -840,7 +840,7 @@ class AdminUsersIntegrationTests extends ApiIntegrationTest {
 
         JsonNode resent = sendInvite(adminToken, email);
 
-        assertThat(OffsetDateTime.parse(resent.path("sentAt").asText()).toInstant()).isAfter(resentFrom);
+        assertThat(OffsetDateTime.parse(resent.path("sentAt").asString()).toInstant()).isAfter(resentFrom);
     }
 
     private void expireInvite(long inviteId) {

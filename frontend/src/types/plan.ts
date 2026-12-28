@@ -39,14 +39,7 @@ export type PlanSelfLevel = 'NEW_TO_MANDARIN' | 'A_LITTLE' | 'THE_BASICS' | 'ELE
 /** CLASSES_LEFT: every Learn lesson is done; lessons of joined classes remain, with no pace or date to miss. */
 export type PlanStatus = 'STARTS_TODAY' | 'ON_TRACK' | 'BEHIND' | 'CLASSES_LEFT' | 'COMPLETE' | 'NO_LESSONS'
 export type StepStatus =
-  | 'DONE'
-  | 'IN_PROGRESS'
-  | 'NEXT'
-  | 'LATER'
-  | 'IN_MY_CLASSES'
-  | 'OPTIONAL'
-  | 'ARCHIVED'
-  | 'UNAVAILABLE'
+  'DONE' | 'IN_PROGRESS' | 'NEXT' | 'LATER' | 'IN_MY_CLASSES' | 'OPTIONAL' | 'ARCHIVED' | 'UNAVAILABLE'
 
 /** A study-time band in minutes a day; the open-ended "2+ hours" has no maximum. */
 export interface PlanPaceBand {

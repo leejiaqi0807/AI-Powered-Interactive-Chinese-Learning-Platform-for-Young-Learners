@@ -23,10 +23,10 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 import com.example.aichinese.dto.learn.ChoiceOptionDto;
 import com.example.aichinese.dto.learn.PracticeItemDto;
@@ -240,7 +240,7 @@ public class PracticeCatalog {
     }
 
     private static String textOf(JsonNode node, String field) {
-        return trimToNull(node.path(field).asText(null));
+        return trimToNull(node.path(field).asString(null));
     }
 
     /**
@@ -348,7 +348,7 @@ public class PracticeCatalog {
             String explanation = textOf(node, "explanation");
             PracticeItemDto data = PracticeItemDto.listening(
                     prompt, audio, options, LearnAnswers.indexOf(options, answer), explanation);
-            items.add(new Item(node.path("key").asText(String.valueOf(items.size())), data,
+            items.add(new Item(node.path("key").asString(String.valueOf(items.size())), data,
                     () -> new GradableItem(AnswerKind.CHOICE, null, prompt, null, null, null, audio,
                             options, List.of(), answer, explanation)));
         }
@@ -576,7 +576,7 @@ public class PracticeCatalog {
             PracticeItemDto data = PracticeItemDto.withDistractors(textOf(node, "hanzi"), textOf(node, "pinyin"),
                     textOf(node, "meaning"), textOf(node, "decoys"));
             long seed = entity.getId() * 31 + items.size();
-            items.add(new Item(node.path("key").asText(String.valueOf(items.size())), data, () -> typingQuestion(data, seed)));
+            items.add(new Item(node.path("key").asString(String.valueOf(items.size())), data, () -> typingQuestion(data, seed)));
         }
         return List.copyOf(items);
     }

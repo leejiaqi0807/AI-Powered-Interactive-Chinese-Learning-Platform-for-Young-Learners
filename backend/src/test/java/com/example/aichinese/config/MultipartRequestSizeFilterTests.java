@@ -14,9 +14,9 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.util.unit.DataSize;
 
 import com.example.aichinese.util.RequestIdHolder;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.BooleanNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.BooleanNode;
 
 class MultipartRequestSizeFilterTests {
 
@@ -84,7 +84,7 @@ class MultipartRequestSizeFilterTests {
                 response, new MockFilterChain());
 
         JsonNode body = objectMapper.readTree(response.getContentAsString());
-        assertThat(body.path("requestId").asText()).isEqualTo("oversized-upload-request");
+        assertThat(body.path("requestId").asString()).isEqualTo("oversized-upload-request");
     }
 
     @Test
@@ -110,7 +110,7 @@ class MultipartRequestSizeFilterTests {
         assertThat(chain.getRequest()).isNull();
         JsonNode body = objectMapper.readTree(response.getContentAsString());
         assertThat(body.required("success")).isEqualTo(BooleanNode.FALSE);
-        assertThat(body.path("message").asText())
+        assertThat(body.path("message").asString())
                 .isEqualTo("The file upload did not work. Please check the file type and size, then try again.");
     }
 
@@ -156,7 +156,7 @@ class MultipartRequestSizeFilterTests {
         assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
         JsonNode body = objectMapper.readTree(response.getContentAsString());
         assertThat(body.required("success")).isEqualTo(BooleanNode.FALSE);
-        assertThat(body.path("message").asText())
+        assertThat(body.path("message").asString())
                 .isEqualTo("The file is too large. Please choose a smaller file and try again.");
         assertThat(chain.getRequest()).isNull();
     }

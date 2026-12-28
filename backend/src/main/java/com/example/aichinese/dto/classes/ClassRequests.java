@@ -115,8 +115,7 @@ public final class ClassRequests {
             Long unitId,
 
             @Size(max = 30, message = "A lesson can have at most 30 key phrases.")
-            @Valid
-            List<@NotNull(message = "Key phrase must not be null.") KeyPhrase> keyPhrases) {
+            List<@NotNull(message = "Key phrase must not be null.") @Valid KeyPhrase> keyPhrases) {
 
         public LessonContent {
             title = strip(title);
@@ -207,17 +206,14 @@ public final class ClassRequests {
             String title,
 
             @Size(max = 8, message = "An activity can have at most 8 characters to trace.")
-            @Valid
-            List<@NotNull(message = "Character must not be null.") TraceCharacter> characters,
+            List<@NotNull(message = "Character must not be null.") @Valid TraceCharacter> characters,
 
             @Size(max = 12, message = "A matching activity can have at most 12 pairs.")
-            @Valid
-            List<@NotNull(message = "Pair must not be null.") MatchPair> pairs,
+            List<@NotNull(message = "Pair must not be null.") @Valid MatchPair> pairs,
 
             @Schema(description = "Required for FLASHCARDS. An empty array selects the lesson's key phrases.")
             @Size(max = 20, message = "A flashcards activity can have at most 20 cards.")
-            @Valid
-            List<@NotNull(message = "Card must not be null.") Card> cards) {
+            List<@NotNull(message = "Card must not be null.") @Valid Card> cards) {
 
         public Activity {
             type = strip(type);
@@ -232,8 +228,7 @@ public final class ClassRequests {
     public record MatchingAnswer(
             @NotNull(message = "Pairs are required.")
             @Size(max = 50, message = "Too many pairs.")
-            @Valid
-            List<@NotNull(message = "Pair must not be null.") ChosenPair> pairs) {
+            List<@NotNull(message = "Pair must not be null.") @Valid ChosenPair> pairs) {
 
         public MatchingAnswer {
             pairs = immutableListOrNull(pairs);

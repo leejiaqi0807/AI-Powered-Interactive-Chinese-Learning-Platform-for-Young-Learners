@@ -2,6 +2,9 @@ package com.example.aichinese.config;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -12,8 +15,10 @@ import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.autoconfigure.AbstractDependsOnBeanFactoryPostProcessor;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
@@ -60,11 +65,58 @@ public class DatasourceGuard {
         validateConnectionOverrides(binder);
     }
 
+    /** Verify the actual server, including a separately configured migration connection, before applying SQL. */
+    @Bean
+    @Profile("!demo & !test")
+    FlywayMigrationStrategy persistentMigrations(DataSource application) {
+        return flyway -> {
+            requireCurrentMySql(application);
+            DataSource migrations = flyway.getConfiguration().getDataSource();
+            if (migrations != application) {
+                requireCurrentMySql(migrations);
+            }
+            flyway.migrate();
+        };
+    }
+
+    private static void requireCurrentMySql(DataSource source) {
+        try (Connection connection = source.getConnection(); Statement statement = connection.createStatement()) {
+            requireCurrentMySql(connection, statement);
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Could not verify the MySQL server before migration.", ex);
+        }
+    }
+
+    static void requireCurrentMySql(Connection connection, Statement statement) throws SQLException {
+        var metadata = connection.getMetaData();
+        if (!"MySQL".equals(metadata.getDatabaseProductName())
+                || metadata.getDatabaseMajorVersion() != 26 || metadata.getDatabaseMinorVersion() != 10) {
+            throw new IllegalStateException("MandarinSpark requires MySQL 26.10.x. Check the database server before startup.");
+        }
+        // In 26.10 the default SQL-layer checks can accept a missing parent on some composite child indexes.
+        // Check the running server as well as this session before either migration or a disposable schema reset.
+        try (var result = statement.executeQuery("""
+                select @@global.innodb_native_foreign_keys
+                   and @@global.foreign_key_checks and @@session.foreign_key_checks
+                   and @@global.unique_checks and @@session.unique_checks
+                """)) {
+            if (!result.next() || !result.getBoolean(1)) {
+                throw new IllegalStateException("Start MySQL with innodb_native_foreign_keys=ON "
+                        + "and enable foreign_key_checks and unique_checks.");
+            }
+        }
+    }
+
     /** Flyway owns the schema and Hibernate only validates it: no baseline, no generated or updated tables. */
     private static void requireMigrationsAndSchemaValidation(Binder binder) {
         if (!binder.bind("spring.flyway.enabled", Boolean.class).orElse(true)) {
             throw new IllegalStateException(
                     "spring.flyway.enabled must be true.");
+        }
+        // An older V1 can have the same version number but a different schema and checksum.
+        if (!binder.bind("spring.flyway.validate-on-migrate", Boolean.class).orElse(true)) {
+            throw new IllegalStateException(
+                    "spring.flyway.validate-on-migrate must be true.");
         }
         if (binder.bind("spring.flyway.baseline-on-migrate", Boolean.class).orElse(false)) {
             throw new IllegalStateException(

@@ -275,21 +275,25 @@ test('a new class survives a failed editor download, reopens once and is removed
   const form = page.getByTestId('new-class-dialog')
   await form.getByTestId('class-title').fill(name)
   expectedConsoleErrors.push(CONNECTION_RESET)
-  let interruptions = 0
-  await resetNextRequest(page, '**/assets/AdminClassPage-*.js', () => {
-    interruptions++
+  // A failed module preload may be retried immediately. Keep the editor offline until the administrator can retry.
+  const editor = '**/assets/AdminClassPage-*.js'
+  let writes = 0
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/admin/classes')) writes++
   })
+  await page.route(editor, (route) => route.abort('connectionreset'))
   await form.getByTestId('new-class-create').click()
   await expect(form).toBeHidden()
   const retry = page.getByRole('button', { name: 'Try again', exact: true })
   await expect(retry).toBeVisible()
-  expect(interruptions).toBe(1)
+  await page.unroute(editor)
   expect(entries()).toBe('1')
   const row = page.getByTestId('admin-classes-row').filter({ hasText: name })
   await expect(row).toContainText('Draft')
   await retry.click()
   await expect(page.locator('h1')).toHaveText(name)
   const id = routeId(page)
+  expect(writes).toBe(1)
   expect(fixtureSql(`SELECT id FROM course_packages WHERE title='${name}'`).trim()).toBe(String(id))
   await page.reload()
   await expect(page.locator('h1')).toHaveText(name)
@@ -426,3 +430,53 @@ async function fillActivityLimits(page: Page, lesson: number) {
   }
   expect(activityCounts(lesson)).toBe('20\t8\t12')
 }
+
+test('class search folds case but preserves pinyin tones and literal percent and underscore after reload', async ({
+  page,
+}) => {
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/content')
+  const tag = 'Tone' + Date.now()
+  const titles = ['sā%_', 'sa%_', 'sá%_', 'sāXY', 'sā%Z'].map((part) => tag + part)
+  const stored = () => fixtureSql("SELECT COUNT(*) FROM course_packages WHERE title LIKE '" + tag + "%'").trim()
+  expect(stored()).toBe('0')
+  for (const title of titles) {
+    await page.getByTestId('admin-classes-new').click()
+    const form = page.getByTestId('new-class-dialog')
+    await form.getByTestId('class-title').fill(title)
+    await form.getByTestId('new-class-create').click()
+    await expect(page.locator('h1')).toHaveText(title)
+    const id = routeId(page)
+    const hex = fixtureSql('SELECT HEX(title) FROM course_packages WHERE id=' + id).trim()
+    expect(hex).toBe(Buffer.from(title).toString('hex').toUpperCase())
+    await page.goto('/admin/content')
+  }
+  expect(stored()).toBe(String(titles.length))
+  const search = page.locator('#admin-classes-search')
+  const rows = page.getByTestId('admin-classes-row')
+  for (const title of titles) {
+    const keyword = title.toUpperCase()
+    const query = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return url.pathname.endsWith('/admin/classes') && url.searchParams.get('keyword') === keyword
+    })
+    await search.fill(keyword)
+    const response = await query
+    expect(response.ok()).toBe(true)
+    expect(await response.json()).toMatchObject({ data: { totalItems: 1, items: [{ title }] } })
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText(title)
+    await expect(page).toHaveURL((url) => url.searchParams.get('q') === keyword)
+    await page.reload()
+    await expect(search).toHaveValue(keyword)
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText(title)
+    await rows.getByRole('link', { name: 'Open ' + title, exact: true }).click()
+    await expect(page.locator('h1')).toHaveText(title)
+    await page.getByTestId('delete-class').click()
+    await page.getByTestId('confirm-dialog-confirm').click()
+    await expect(page).toHaveURL(/\/admin\/content(?:\?|$)/)
+    await search.fill(keyword)
+    await expect(page.getByRole('heading', { name: 'No classes or lessons match “' + keyword + '”' })).toBeVisible()
+  }
+  expect(stored()).toBe('0')
+})

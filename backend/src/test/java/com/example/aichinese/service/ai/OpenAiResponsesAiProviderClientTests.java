@@ -20,9 +20,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.support.StubHttpServer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.BooleanNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.BooleanNode;
 
 /**
  * Unit coverage for Responses, the default provider named in the
@@ -57,15 +57,15 @@ class OpenAiResponsesAiProviderClientTests {
             assertThat(result.tokenCount()).isEqualTo(32);
             assertThat(response.requestHeader("Authorization")).isEqualTo("Bearer " + API_KEY);
             JsonNode body = JSON.readTree(response.requestBody());
-            assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
-            assertThat(body.path("instructions").textValue()).isEqualTo("Bounded beginner tutor instruction");
+            assertThat(body.path("model").stringValue(null)).isEqualTo(MODEL_NAME);
+            assertThat(body.path("instructions").stringValue(null)).isEqualTo("Bounded beginner tutor instruction");
             // The default model thinks first, and its thinking counts as output.
             assertThat(body.path("max_output_tokens").numberValue()).isEqualTo(64 + 4096);
             assertThat(body.path("store")).isEqualTo(BooleanNode.FALSE);
             var expectedInput = JSON.createArrayNode();
             if (expectJson) {
                 expectedInput.addObject().put("role", "developer").put("content", "Return a JSON object.");
-                assertThat(body.at("/text/format/type").asText()).isEqualTo("json_object");
+                assertThat(body.at("/text/format/type").asString()).isEqualTo("json_object");
             } else {
                 assertThat(body.has("text")).isFalse();
             }
@@ -210,16 +210,16 @@ class OpenAiResponsesAiProviderClientTests {
             assertThat(result.success()).isTrue();
             String expectedDataUrl = "data:image/png;base64," + Base64.getEncoder().encodeToString(imageBytes);
             JsonNode body = JSON.readTree(response.requestBody());
-            assertThat(body.at("/input/0/role").asText()).isEqualTo("developer");
-            assertThat(body.at("/input/0/content").asText()).contains("JSON");
-            assertThat(body.at("/input/1/role").asText()).isEqualTo("user");
+            assertThat(body.at("/input/0/role").asString()).isEqualTo("developer");
+            assertThat(body.at("/input/0/content").asString()).contains("JSON");
+            assertThat(body.at("/input/1/role").asString()).isEqualTo("user");
             JsonNode content = body.at("/input/1/content");
             assertThat(body.path("store")).isEqualTo(BooleanNode.FALSE);
             assertThat(content.isArray()).isTrue();
-            assertThat(content.get(0).path("type").asText()).isEqualTo("input_text");
-            assertThat(content.get(0).path("text").asText()).isEqualTo("Give short handwriting practice feedback in JSON.");
-            assertThat(content.get(1).path("type").asText()).isEqualTo("input_image");
-            assertThat(content.get(1).path("image_url").asText()).isEqualTo(expectedDataUrl);
+            assertThat(content.get(0).path("type").asString()).isEqualTo("input_text");
+            assertThat(content.get(0).path("text").asString()).isEqualTo("Give short handwriting practice feedback in JSON.");
+            assertThat(content.get(1).path("type").asString()).isEqualTo("input_image");
+            assertThat(content.get(1).path("image_url").asString()).isEqualTo(expectedDataUrl);
         }
     }
 

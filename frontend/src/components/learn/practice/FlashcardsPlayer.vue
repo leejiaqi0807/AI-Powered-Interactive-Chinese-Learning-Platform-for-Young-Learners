@@ -20,9 +20,9 @@
                 <span class="hanzi" lang="zh-CN">{{ card.hanzi }}</span>
                 <span v-if="card.pinyin">{{ card.pinyin }}</span>
               </p>
-              <p v-if="card.example" class="practice-card-example">
-                <span class="cjk-text" lang="zh-CN">{{ card.example }}</span>
-                <template v-if="card.exampleMeaning"> · {{ card.exampleMeaning }}</template>
+              <p v-if="card.example || card.exampleMeaning" class="practice-card-example">
+                <span v-if="card.example" class="cjk-text" lang="zh-CN">{{ card.example }}</span>
+                <template v-if="card.example && card.exampleMeaning"> · </template>{{ card.exampleMeaning }}
               </p>
             </template>
           </div>

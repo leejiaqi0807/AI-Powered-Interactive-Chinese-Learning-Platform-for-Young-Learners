@@ -16,10 +16,14 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.info.License;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import jakarta.validation.constraints.AssertTrue;
@@ -88,6 +92,43 @@ public class OpenApiConfig {
                         ? List.of(new SecurityRequirement().addList(REFRESH_COOKIE)) : List.of());
             }
         });
+    }
+
+    /**
+     * Controllers let the service check the version against the current data and return 409. Binding it as
+     * a mandatory Spring request parameter would return 400 first, including on unchanged editor retries.
+     */
+    @Bean
+    public OpenApiCustomizer revisionChecks() {
+        return api -> api.getPaths().forEach((path, operations) -> {
+            String field = path.equals("/api/v1/admin/classes/{classId}") ? "detailsRevision" : "revision";
+            describeRevision(operations.getPut(), false, "Send the saved " + field
+                    + " when submitting changed values. Repeating the saved values makes no further edit.");
+            if (path.equals("/api/v1/admin/ai/providers/apply-to-all")) {
+                Operation copy = operations.getPost();
+                describeRevision(copy, true, "Send the revision of the source feature selected by from.");
+                copy.getRequestBody().setDescription("Map every target feature that will change to its saved revision."
+                        + " A missing or stale entry prevents the entire copy.");
+            } else {
+                describeRevision(operations.getPost(), true,
+                        "Send the revision returned when opening this activity or practice set.");
+            }
+        });
+    }
+
+    private static void describeRevision(Operation operation, boolean required, String description) {
+        if (operation == null || operation.getParameters() == null) {
+            return;
+        }
+        for (var parameter : operation.getParameters()) {
+            if ("query".equals(parameter.getIn()) && "expectedRevision".equals(parameter.getName())) {
+                parameter.required(required).description(description);
+                operation.getResponses().addApiResponse("409", new ApiResponse()
+                        .description("A required revision is missing or stale. Reload the saved data before retrying.")
+                        .content(new Content().addMediaType("application/json", new MediaType()
+                                .schema(new Schema<>().$ref("#/components/schemas/ApiResponseVoid")))));
+            }
+        }
     }
 
     /** Describe constraints that springdoc cannot infer from the validation annotations. */

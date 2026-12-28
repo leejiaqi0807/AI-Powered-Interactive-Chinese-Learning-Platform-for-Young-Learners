@@ -99,7 +99,7 @@ export const practiceApi = {
   set(type: PracticeType, id: number) {
     return apiGet<PracticeSet>(practicePath(type, id))
   },
-  check(type: PracticeType, id: number, answer: PracticeItemAnswer, operationId?: string, expectedRevision?: string) {
+  check(type: PracticeType, id: number, answer: PracticeItemAnswer, operationId: string, expectedRevision: string) {
     return apiPost<AnswerCheck>(`${practicePath(type, id)}/check`, answer, {
       params: { operationId, expectedRevision },
     })
@@ -109,9 +109,9 @@ export const practiceApi = {
     type: PracticeType,
     id: number,
     answers: readonly PracticeItemAnswer[],
-    strokeCount?: number,
-    operationId?: string,
-    expectedRevision?: string,
+    strokeCount: number | undefined,
+    operationId: string,
+    expectedRevision: string,
   ) {
     return apiPost<PracticeResult>(
       `${practicePath(type, id)}/complete`,
@@ -123,11 +123,11 @@ export const practiceApi = {
    * The one hint for an item; Matching names the word the student is stuck on (a board has one hint). `run` is the
    * played copy's own (`PracticeSet`): the server counts the run's hints against the level's limit.
    */
-  hint(type: PracticeType, id: number, itemKey: string, run: HintRun & { readonly revision?: string }) {
+  hint(type: PracticeType, id: number, itemKey: string, run: HintRun & { readonly revision: string }) {
     return apiPost<HintStep>(`${practicePath(type, id)}/hint`, { itemKey, ...runOf(run) }, withRevision(run.revision))
   },
   /** Typing: the words the typed pinyin spells (none until the pinyin of a word is complete). */
-  candidates(id: number, itemKey: string, pinyin: string, expectedRevision?: string) {
+  candidates(id: number, itemKey: string, pinyin: string, expectedRevision: string) {
     return apiPost<{ words: string[] }>(
       `${practicePath('TYPING', id)}/candidates`,
       { itemKey, pinyin },

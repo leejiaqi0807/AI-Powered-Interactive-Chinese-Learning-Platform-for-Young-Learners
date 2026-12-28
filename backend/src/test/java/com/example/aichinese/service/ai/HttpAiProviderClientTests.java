@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClient;
 
 import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.support.StubHttpServer;
@@ -32,7 +32,7 @@ import com.example.aichinese.support.StubHttpServer;
 class HttpAiProviderClientTests {
 
     /** No connect or read timeout of its own. */
-    private final RestTemplate unboundedClient = new RestTemplate();
+    private final RestClient unboundedClient = RestClient.create();
     private final ExecutorService calls = Executors.newVirtualThreadPerTaskExecutor();
 
     @AfterEach
@@ -125,7 +125,7 @@ class HttpAiProviderClientTests {
     }
 
     private String post(StubHttpServer server) {
-        return unboundedClient.postForObject(server.baseUrl() + "/responses", "{}", String.class);
+        return unboundedClient.post().uri(server.baseUrl() + "/responses").body("{}").retrieve().body(String.class);
     }
 
     /** One question through the real provider client. */

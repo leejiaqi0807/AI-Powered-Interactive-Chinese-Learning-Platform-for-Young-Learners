@@ -186,14 +186,14 @@ public class AdminAiController {
     /**
      * "Use these settings for all text features": copies one feature's saved Custom settings to the text features
      * (features switched Off stay off). {@code expectedRevision} is the source feature's revision the admin confirmed;
-     * missing or stale is 409. The page also sends target revisions keyed by feature name to protect concurrent edits.
+     * the body must include the revisions of the features being changed. A missing or stale revision returns 409.
      */
     @PostMapping("/providers/apply-to-all")
     public ApiResponse<AdminAiProvidersDto.Response> applyProviderToAll(
             @AuthenticationPrincipal SecurityUserDetails currentUser,
             @RequestParam String from,
             @RequestParam(required = false) Long expectedRevision,
-            @RequestBody(required = false) Map<AiFeature, Long> targetRevisions) {
+            @RequestBody Map<AiFeature, Long> targetRevisions) {
         return ApiResponse.success("AI provider settings copied to the text features.", providerSettingsService
                 .applyToAll(currentUser, AiProviderSettingsService.feature(from), expectedRevision, targetRevisions));
     }

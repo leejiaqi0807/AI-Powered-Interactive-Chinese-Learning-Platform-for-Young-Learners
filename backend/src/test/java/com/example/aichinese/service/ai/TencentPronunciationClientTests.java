@@ -31,7 +31,7 @@ import com.example.aichinese.entity.value.PronunciationFeedback.IssueKind;
 import com.example.aichinese.entity.value.PronunciationFeedback.ToneComparison;
 import com.example.aichinese.service.FileStorageService.PracticeUpload;
 import com.example.aichinese.service.ai.TencentPronunciationClient.Failure;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 class TencentPronunciationClientTests {
 

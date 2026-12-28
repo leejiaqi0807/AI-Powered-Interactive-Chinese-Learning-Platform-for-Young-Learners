@@ -168,7 +168,7 @@ public class StudentClassActivityService {
     }
 
     private void requireRevision(OpenActivity open, String expected, Material material) {
-        if (expected != null && !expected.equals(revision(open, material))) {
+        if (!revision(open, material).equals(expected)) {
             throw new ResponseStatusException(CONFLICT, "This activity changed. Reload it to start again.");
         }
     }

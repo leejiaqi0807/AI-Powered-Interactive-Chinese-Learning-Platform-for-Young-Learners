@@ -1,6 +1,5 @@
 package com.example.aichinese.config;
 
-import java.io.IOException;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -8,16 +7,17 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAccessor;
 
-import org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer;
+import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 /**
  * Timestamps are kept as server-local {@link LocalDateTime} (entities, {@code LocalDateTime.now()}), and a browser
@@ -30,10 +30,10 @@ import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 public class JsonTimeConfig {
 
     @Bean
-    Jackson2ObjectMapperBuilderCustomizer serverLocalTimestampsWithOffset() {
-        return builder -> builder
-                .serializerByType(LocalDateTime.class, new ServerLocalDateTimeSerializer())
-                .deserializerByType(LocalDateTime.class, new ServerLocalDateTimeDeserializer());
+    JsonMapperBuilderCustomizer serverLocalTimestampsWithOffset() {
+        return builder -> builder.addModule(new SimpleModule("server-local-time")
+                .addSerializer(LocalDateTime.class, new ServerLocalDateTimeSerializer())
+                .addDeserializer(LocalDateTime.class, new ServerLocalDateTimeDeserializer()));
     }
 
     private static final class ServerLocalDateTimeSerializer extends StdSerializer<LocalDateTime> {
@@ -43,8 +43,7 @@ public class JsonTimeConfig {
         }
 
         @Override
-        public void serialize(LocalDateTime value, JsonGenerator generator, SerializerProvider provider)
-                throws IOException {
+        public void serialize(LocalDateTime value, JsonGenerator generator, SerializationContext provider) {
             generator.writeString(
                     value.atZone(ZoneId.systemDefault()).toOffsetDateTime().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
         }
@@ -57,7 +56,7 @@ public class JsonTimeConfig {
         }
 
         @Override
-        public LocalDateTime deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+        public LocalDateTime deserialize(JsonParser parser, DeserializationContext context) {
             String text = parser.getValueAsString();
             if (text == null) {
                 return (LocalDateTime) context.handleUnexpectedToken(LocalDateTime.class, parser);

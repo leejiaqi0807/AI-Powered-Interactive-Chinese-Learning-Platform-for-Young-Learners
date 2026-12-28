@@ -1,5 +1,7 @@
 # MandarinSpark 桌面业务验收
 
+安装时先核对[当前运行版本](toolchain.md)和[数据库要求](database.md)。[桌面核验](verification.md)和本页分别保留两次验收的运行结果。
+
 2026 年 12 月 26 日启动 · 新加坡时间 · 最终验收 · 仅桌面浏览器
 
 下文的执行结果、用例编号和条件编号对应当次验收及其离线交付包。用例和条件表中的源码链接指向当前仓库。复验时请以新生成的清单和运行记录为准。
@@ -109,7 +111,7 @@ B287 使用 20 个独立会话，登录、读取课时、答题、读取进度�
 
 使用新建、可随时清空的本机 MySQL 实例和仅供测试使用的账号。严禁指向开发、生产或已有业务数据。演示服务每次启动会重建 `ai_chinese_learning_e2e`。初装课程组另用新建空库 `ai_chinese_learning_e2e_library`，执行后保留其状态。后端集成测试使用 `ai_chinese_learning_test`。确保这三个库仅限本次验证，调用账号拥有必要的测试库权限、启用 performance_schema，并可读取 `performance_schema.table_io_waits_summary_by_table`。各组使用单工作进程按顺序执行。
 
-在 JDK 21、MySQL 8.4、Node.js 22（22.18 及以上）、FFmpeg、仓库 Maven Wrapper 和锁文件依赖可用时，从仓库根目录运行。先按项目说明安装依赖及 Chromium，Edge 复核还需已安装的 Microsoft Edge。本次环境实际使用 MySQL 8.4.13、Node.js 22.23.5、Playwright 1.63、FFmpeg 9.0.2。回环端口 5185、8185、25285 和 25816 需空闲。未复用日常开发数据库。
+使用[当前工具链](toolchain.md)和打开 InnoDB 原生外键检查的 MySQL 26.10。准备好前端依赖和 Chromium 后，从仓库根目录运行。Edge 复核还需安装 Microsoft Edge。回环端口 5185、8185、25285 和 25816 需空闲。
 
 先通过专用进程环境设置 `DB_HOST=127.0.0.1`、`DB_PORT`、`DB_USERNAME`、`DB_PASSWORD` 及 `MS_TEST_DATADIR`。最后一项应为本机测试实例实际使用的绝对数据目录。验证脚本会和 MySQL 返回的目录核对。选用新的输出目录，避免覆盖历史证据。
 

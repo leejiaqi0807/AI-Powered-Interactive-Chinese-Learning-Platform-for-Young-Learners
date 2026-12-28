@@ -82,7 +82,7 @@ public class PracticeService {
     @Transactional(readOnly = true)
     public PracticeSetResponse set(SecurityUserDetails currentUser, PracticeType type, Long id) {
         StudentProfile student = accessService.requireStudent(currentUser);
-        PublishedSet published = published(type, id, null, false);
+        PublishedSet published = published(type, id, false);
         PracticeActivityContent set = published.set();
         SetContent content = published.content();
         List<String> matchingChoices = type == PracticeType.MATCHING
@@ -120,7 +120,7 @@ public class PracticeService {
             UUID operationId, String expectedRevision) {
         StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
         return receipts.run(operationId, currentUser.getUserId(), List.of("practice.check", type, id, answer),
-                AnswerCheckResponse.class, () -> check(student, type, published(type, id, expectedRevision, true), answer));
+                AnswerCheckResponse.class, () -> check(student, type, currentSet(type, id, expectedRevision, true), answer));
     }
 
     private AnswerCheckResponse check(StudentProfile student, PracticeType type, PublishedSet published,
@@ -175,7 +175,7 @@ public class PracticeService {
     public HintDto.Step hint(
             SecurityUserDetails currentUser, PracticeType type, Long id, HintDto.Request request, String expectedRevision) {
         StudentProfile student = accessService.requireStudentForSubmission(currentUser, null);
-        PublishedSet published = published(type, id, expectedRevision, true);
+        PublishedSet published = currentSet(type, id, expectedRevision, true);
         PracticeActivityContent set = published.set();
         StudentProfile locked = accessService.lockProfile(student);
         hintPolicyService.requireHintsOn(locked);
@@ -200,7 +200,7 @@ public class PracticeService {
     public TypingCandidatesDto.Response candidates(
             SecurityUserDetails currentUser, Long id, TypingCandidatesDto.Request request, String expectedRevision) {
         accessService.requireStudent(currentUser);
-        Item item = item(published(PracticeType.TYPING, id, expectedRevision, false).content(), request.itemKey());
+        Item item = item(currentSet(PracticeType.TYPING, id, expectedRevision, false).content(), request.itemKey());
         String typed = Pinyin.typed(request.pinyin());
         if (typed.isEmpty() || !typed.equals(Pinyin.typed(item.data().pinyin()))) {
             return new TypingCandidatesDto.Response(List.of());
@@ -220,7 +220,7 @@ public class PracticeService {
             UUID operationId, String expectedRevision) {
         StudentProfile student = accessService.requireStudentForSubmission(currentUser, operationId);
         return receipts.run(operationId, currentUser.getUserId(), List.of("practice.complete", type, id, request),
-                PracticeCompleteResponse.class, () -> complete(student, type, published(type, id, expectedRevision, true), request));
+                PracticeCompleteResponse.class, () -> complete(student, type, currentSet(type, id, expectedRevision, true), request));
     }
 
     private PracticeCompleteResponse complete(StudentProfile student, PracticeType type, PublishedSet published,
@@ -316,14 +316,19 @@ public class PracticeService {
     private record PublishedSet(PracticeActivityContent set, SetContent content) {
     }
 
-    private PublishedSet published(PracticeType type, Long id, String expectedRevision, boolean lockForGrading) {
+    private PublishedSet published(PracticeType type, Long id, boolean lockForGrading) {
         PracticeActivityContent set = directory.findPublished(type, id, lockForGrading)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "This practice set is not available."));
-        SetContent content = catalog.content(set);
-        if (expectedRevision != null && !revision(content).equals(expectedRevision)) {
+        return new PublishedSet(set, catalog.content(set));
+    }
+
+    /** Grade and charge hints only against the exercises the learner actually opened. */
+    private PublishedSet currentSet(PracticeType type, Long id, String expectedRevision, boolean lockForGrading) {
+        PublishedSet published = published(type, id, lockForGrading);
+        if (!revision(published.content()).equals(expectedRevision)) {
             throw new ResponseStatusException(CONFLICT, "This practice set changed. Open the latest version to try again.");
         }
-        return new PublishedSet(set, content);
+        return published;
     }
 
     /** The key of a Practice item's waiting mistake (one row per item and student). */

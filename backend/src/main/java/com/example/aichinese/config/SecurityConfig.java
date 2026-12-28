@@ -22,7 +22,7 @@ import org.springframework.web.filter.CorsFilter;
 import com.example.aichinese.security.JwtAuthenticationFilter;
 import com.example.aichinese.security.JwtSecurityErrorHandler;
 import com.example.aichinese.security.JwtService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.DispatcherType;
 

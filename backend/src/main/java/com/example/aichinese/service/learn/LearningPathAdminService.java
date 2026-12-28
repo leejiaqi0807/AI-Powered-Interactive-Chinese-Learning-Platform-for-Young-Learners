@@ -182,7 +182,7 @@ public class LearningPathAdminService {
         if (current.equals(request)) {
             return toQuestionDetail(question, current);
         }
-        if (expectedRevision != null && !receipts.fingerprint(current).equals(expectedRevision)) {
+        if (!receipts.fingerprint(current).equals(expectedRevision)) {
             throw new ResponseStatusException(CONFLICT, "This question changed. Reopen it before saving your edits.");
         }
         PublishStatus before = question.getPublishStatus();

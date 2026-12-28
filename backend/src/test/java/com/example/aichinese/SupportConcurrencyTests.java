@@ -249,7 +249,7 @@ class SupportConcurrencyTests extends ApiIntegrationTest {
 
     // Queue the pause ahead of delivery, after the transaction has released both the learner and the ticket.
     private void beforeLearnerNotice(Runnable change, Runnable concurrentChange) throws Exception {
-        withPausedOperation(pause -> withAfterMethod(notificationRepository, "deleteUnread",
+        withPausedOperation(pause -> withAfterMethod(notificationRepository, "findReplaceableIds",
                 () -> AfterCommit.run(pause), change), concurrentChange);
     }
 

@@ -104,6 +104,22 @@ test('filtered AI and audit downloads keep the newest 10000 and 5000 rows with n
   await expect(usageLimit).toBeVisible()
   for (const control of [feature, result, role]) await expect(control).toHaveValue('')
 
+  // Returning one field to All keeps the other two in force, independently of Clear all.
+  await usage(() => feature.selectOption('CHAT_TUTOR'))
+  await usage(() => result.selectOption('FAILED'))
+  await usage(() => role.selectOption('STUDENT'))
+  for (const [control, where] of [
+    [feature, "status='FAILED' AND user_role='STUDENT'"],
+    [result, "user_role='STUDENT'"],
+    [role, '1=1'],
+  ] as const) {
+    const expanded = await usage(() => control.selectOption(''))
+    await expect(control).toHaveValue('')
+    expect(expanded.page).toBe(0)
+    expect(expanded.totalItems).toBe(Number(fixtureSql('SELECT COUNT(*) FROM ai_usage_logs WHERE ' + where)))
+    await expect(page.locator('.admin-ai-usage tbody tr').first()).toBeVisible()
+  }
+
   const audit = (action: () => Promise<unknown>) => readPage<AuditEntry>(page, '/admin/audit-logs', action)
   await audit(() => page.goto('/admin/audit-log'))
   const logLimit = page.locator('#admin-audit-export-limit')

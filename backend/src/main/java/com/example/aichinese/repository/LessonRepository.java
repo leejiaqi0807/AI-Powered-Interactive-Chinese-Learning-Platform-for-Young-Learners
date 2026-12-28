@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.lang.NonNull;
+import org.jspecify.annotations.NonNull;
 
 import com.example.aichinese.entity.CoursePackage;
 import com.example.aichinese.entity.Lesson;

@@ -15,7 +15,7 @@ import org.springframework.http.HttpHeaders;
 
 import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.util.TextUtils;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /** Claude Messages with an optional photo, effort level and server-side refusal fallback. */
 final class AnthropicMessages extends AiProtocol {

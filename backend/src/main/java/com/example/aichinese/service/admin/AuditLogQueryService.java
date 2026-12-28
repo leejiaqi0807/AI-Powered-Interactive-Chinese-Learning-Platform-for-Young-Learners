@@ -126,12 +126,12 @@ public class AuditLogQueryService {
         return entityManager.createQuery(select + SOURCES + """
                 where (:userId is null or a.actorUser.id = :userId or (a.targetType = :userType and a.targetId = :userId))
                   and (:action is null or a.actionType = :action)
-                  and (:email is null or locate(:email, lower(a.actorEmail)) > 0)
-                  and (:keyword is null or locate(:event, lower(a.actionType)) > 0
-                       or locate(:keyword, lower(coalesce(a.targetLabel, target.displayName))) > 0
-                       or locate(:keyword, collate(lower(target.email) as utf8mb4_0900_ai_ci)) > 0
-                       or locate(:keyword, lower(a.actorEmail)) > 0
-                       or locate(:keyword, lower(actor.displayName)) > 0
+                  and (:email is null or locate(:email, collate(lower(a.actorEmail) as utf8mb4_0900_bin)) > 0)
+                  and (:keyword is null or locate(:event, collate(lower(a.actionType) as utf8mb4_0900_bin)) > 0
+                       or locate(:keyword, collate(lower(coalesce(a.targetLabel, target.displayName)) as utf8mb4_0900_bin)) > 0
+                       or locate(:keyword, collate(lower(target.email) as utf8mb4_0900_bin)) > 0
+                       or locate(:keyword, collate(lower(a.actorEmail) as utf8mb4_0900_bin)) > 0
+                       or locate(:keyword, collate(lower(actor.displayName) as utf8mb4_0900_bin)) > 0
                        or a.actionType in :matchedActions
                        or (a.actionType like 'ADMIN_AI_PROVIDER%' and a.targetLabel in :matchedFeatures)
                        or (:deletedAccounts = true and (actor.displayName = :deletedName or a.targetLabel = :deletedName)))

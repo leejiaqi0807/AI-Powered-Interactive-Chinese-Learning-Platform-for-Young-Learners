@@ -77,11 +77,12 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "At the Café");
         String itemKey = practiceCatalog.content(set).items().get(0).key();
         PracticeItemAnswerRequest wrong = new PracticeItemAnswerRequest(itemKey, "wrong", null, false);
+        String revision = practiceService.set(first.principal(), PracticeType.LISTENING, set.getId()).revision();
 
         withPausedOperation(
                 pause -> withAfterMethod(mistakeRepository, "findLockedByStudentIdAndItemRef", pause, () ->
-                        practiceService.check(first.principal(), PracticeType.LISTENING, set.getId(), wrong, null, null)),
-                () -> practiceService.check(second.principal(), PracticeType.LISTENING, set.getId(), wrong, null, null));
+                        practiceService.check(first.principal(), PracticeType.LISTENING, set.getId(), wrong, null, revision)),
+                () -> practiceService.check(second.principal(), PracticeType.LISTENING, set.getId(), wrong, null, revision));
 
         assertThat(mistakeRepository.countByStudentIdAndClearedAtIsNull(first.profile().getId())).isEqualTo(1);
         assertThat(mistakeRepository.countByStudentIdAndClearedAtIsNull(second.profile().getId())).isEqualTo(1);
@@ -145,7 +146,8 @@ class MistakeAndStreakConcurrencyTests extends ApiIntegrationTest {
                 .map(card -> new PracticeItemAnswerRequest(card.key(), "GOT_IT", null, false))
                 .toList();
         practiceService.complete(learner.principal(), PracticeType.FLASHCARDS, cards.getId(),
-                new PracticeCompleteRequest(ratings, null), null, null);
+                new PracticeCompleteRequest(ratings, null), null,
+                practiceService.set(learner.principal(), PracticeType.FLASHCARDS, cards.getId()).revision());
         return learner;
     }
 

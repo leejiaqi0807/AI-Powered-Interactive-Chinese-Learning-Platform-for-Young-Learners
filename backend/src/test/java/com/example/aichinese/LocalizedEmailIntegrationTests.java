@@ -200,7 +200,7 @@ class LocalizedEmailIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.authDelete(item, admin)).andExpect(status().isOk());
         mockMvc.perform(api.authGet(item, admin))
                 .andExpect(jsonPath("$.data.state").value("CANCELLED"))
-                .andExpect(jsonPath("$.data.sentAt").value(first.required("sentAt").asText()));
+                .andExpect(jsonPath("$.data.sentAt").value(first.required("sentAt").asString()));
         mockMvc.perform(api.authPost(item + "/restore", admin)).andExpect(status().isOk());
         mockMvc.perform(api.authGet(item, admin)).andExpect(jsonPath("$.data.state").value("PENDING"));
     }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { START_LOCATION } from 'vue-router'
 
 import { testRouter } from '@/test/routes'
 
@@ -34,6 +35,18 @@ describe('scrollBehavior', () => {
     style.scrollPaddingTop = 'auto'
     media.mockReturnValue({ matches: false })
     expect(scroll(target, from, null)).toEqual({ el: '#help', top: 0, behavior: 'smooth' })
+  })
+
+  it('prefers a valid fragment over stale coordinates on reload and keeps history restoration intact', async () => {
+    const contact = document.createElement('section')
+    contact.id = 'privacy-contact'
+    document.body.append(contact)
+    const location = await at('/privacy#privacy-contact')
+    const saved = { left: 0, top: 741 }
+    expect(scroll(location, START_LOCATION, saved)).toMatchObject({ el: '#privacy-contact', behavior: 'instant' })
+    expect(scroll(location, await at('/terms'), saved)).toBe(saved)
+    expect(scroll(await at('/privacy'), START_LOCATION, saved)).toBe(saved)
+    expect(scroll(await at('/privacy#missing'), START_LOCATION, saved)).toBe(saved)
   })
 
   it('scrolls to a section again when its link is clicked a second time', async () => {

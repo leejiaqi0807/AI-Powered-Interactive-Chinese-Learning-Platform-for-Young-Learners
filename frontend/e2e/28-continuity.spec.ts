@@ -77,19 +77,23 @@ async function openLesson(page: Page, request: APIRequestContext, name: string, 
     lessonPath,
     activityPath: (type: ClassActivityType) => `${lessonPath}/activities/${type.toLowerCase()}/${activityId(type)}`,
     async traceElsewhere() {
-      await resultOf(request.post(`${classes}/activities/tracing/${activityId('TRACING')}/complete`, { headers }))
+      const tracing = `${classes}/activities/tracing/${activityId('TRACING')}`
+      const { revision } = await resultOf<ActivityPlay>(request.get(tracing, { headers }))
+      await resultOf(request.post(tracing + '/complete', { headers, params: { expectedRevision: revision } }))
     },
     async matchElsewhere() {
       const matching = `${classes}/activities/matching/${activityId('MATCHING')}`
-      const { words } = await resultOf<ActivityPlay>(request.get(matching, { headers }))
+      const { words, revision } = await resultOf<ActivityPlay>(request.get(matching, { headers }))
       const pairs = []
       for (const { id } of words) {
         const { meaning } = await resultOf<MatchHint>(
-          request.post(matching + '/hint', { headers, data: { wordId: id } }),
+          request.post(matching + '/hint', { headers, params: { expectedRevision: revision }, data: { wordId: id } }),
         )
         pairs.push({ wordId: id, meaning })
       }
-      const result = await resultOf<ActivityOutcome>(request.post(matching + '/check', { headers, data: { pairs } }))
+      const result = await resultOf<ActivityOutcome>(
+        request.post(matching + '/check', { headers, params: { expectedRevision: revision }, data: { pairs } }),
+      )
       expect(result.done).toBe(true)
     },
     submitQuizElsewhere: () => submitClassQuiz(request, headers, quiz.id),

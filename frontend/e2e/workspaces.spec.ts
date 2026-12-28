@@ -1,5 +1,8 @@
-import { E2E_ACCOUNTS } from './accounts'
-import { fixtureSql } from './localDatabase'
+import type { Page } from '@playwright/test'
+
+import type { AiResponseReportReason } from '../src/types/api'
+import { E2E_ACCOUNTS, type E2eAccount } from './accounts'
+import { fixtureSql, userId } from './localDatabase'
 import {
   CONNECTION_RESET,
   expect,
@@ -7,8 +10,11 @@ import {
   newStudent,
   postponeSetup,
   registerStudent,
+  resetNextRequest,
+  resultOf,
   signIn,
   signOut,
+  submitRegistration,
   test,
 } from './support'
 import { adminPages, learnerPages } from './workspacePaths'
@@ -423,4 +429,444 @@ test('classmates using the same computer keep score and support bookmarks separa
   await page.goto(resultLink)
   await expect(score).toContainText('80%')
   await expect(page.locator('.quiz-review-item')).toHaveCount(1)
+})
+
+async function asDualRole(page: Page, run: (learner: E2eAccount, id: number) => Promise<void>) {
+  const learner = await registerStudent(page, 'Support Workspaces', 'support-workspaces')
+  await postponeSetup(page)
+  await signOut(page, learner)
+  const id = userId(learner.email)
+  // As in the workspace switch test, only the new disposable account has this extra role.
+  fixtureSql(`INSERT INTO user_roles (user_id, role_id) SELECT ${id}, id FROM roles WHERE name='ADMIN'`)
+  try {
+    await run(learner, id)
+    await signOut(page, learner)
+  } finally {
+    fixtureSql(`DELETE ur FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=${id} AND r.name='ADMIN'`)
+  }
+}
+
+test('a dual-role requester keeps the learner reply but no finished admin task in the shared inbox', async ({
+  page,
+  otherDevice,
+}) => {
+  await asDualRole(page, async (learner, id) => {
+    await signIn(page, learner, '/student/support')
+    const subject = 'Which keyboard can I use?'
+    await page.locator('#ticket-subject').fill(subject)
+    await page.locator('#ticket-body').fill('I want to practise typing Chinese.')
+    await page.getByTestId('ticket-send').click()
+    await expect(page.getByTestId('ticket-title')).toContainText(subject)
+    const number = new URL(page.url()).searchParams.get('request')
+    expect(number).toMatch(/^\d+$/)
+    await page.goto('/admin/notifications')
+    const notices = page.getByTestId('notification-item').filter({ hasText: '#' + number })
+    await expect(notices).toHaveCount(1)
+    await expect(notices).toContainText(subject)
+
+    const agent = otherDevice.page
+    await signIn(agent, E2E_ACCOUNTS.admin, '/admin/notifications')
+    await agent.getByTestId('notification-item').filter({ hasText: subject }).getByTestId('notification-open').click()
+    const detail = agent.getByTestId('admin-support-detail')
+    await expect(detail).toContainText(subject)
+    const reply = 'You can use the pinyin keyboard.'
+    await detail.getByTestId('admin-support-reply').fill(reply)
+    await detail.getByTestId('admin-support-send').click()
+    await expect(detail).toContainText('Delivered in Support')
+    await page.reload()
+    await expect(notices.filter({ hasText: 'Support replied' })).toBeVisible()
+    expect(await notices.allInnerTexts()).toHaveLength(1)
+    await notices.getByTestId('notification-open').click()
+    await expect(page).toHaveURL('/student/support?request=' + number)
+    await expect(page.locator('.support-messages')).toContainText(reply)
+    await page.getByTestId('ticket-close').click()
+    await page.getByTestId('confirm-dialog-confirm').click()
+    await expect(page.locator('.support-panel').last()).toContainText('This request is closed.')
+    await page.goto('/student/notifications')
+    await expect(notices).toHaveCount(1)
+    await expect(notices.getByTestId('notification-mark-read')).toHaveCount(0)
+    expect(
+      fixtureSql(`SELECT target_path, notification_status FROM notifications
+      WHERE user_id=${id} AND target_type='SupportRequest'`).trim(),
+    ).toBe('/student/support?request=' + number + '\tREAD')
+  })
+})
+
+async function sendHintReport(page: Page, note: string, reason?: AiResponseReportReason) {
+  const mode = page.getByTestId('hint-mode-on-request')
+  await mode.click()
+  await expect(mode).toHaveAttribute('aria-pressed', 'true')
+  await page.goto('/student/learn/lessons/1')
+  await page.getByTestId('hint-show').click()
+  await expect(page.getByTestId('hint-card')).toBeVisible()
+  await page.getByTestId('hint-report').click()
+  if (reason) await page.getByTestId('hint-report-dialog').getByRole('combobox').selectOption(reason)
+  await page.getByTestId('hint-report-dialog').getByRole('textbox').fill(note)
+  await page.getByTestId('hint-report-send').click()
+  await expect(page.getByTestId('hint-report')).toBeDisabled()
+}
+
+test('a dual-role reporter keeps the review decision after the task leaves the admin queue', async ({
+  page,
+  otherDevice,
+}) => {
+  await asDualRole(page, async (learner, id) => {
+    await signIn(page, learner, '/student/account')
+    const note = 'Please add a tone example to this hint.'
+    await sendHintReport(page, note)
+    await page.goto('/student/notifications')
+    const notices = page.getByTestId('notification-item')
+    await expect(notices.filter({ hasText: 'AI report needs review' })).toBeVisible()
+    const agent = otherDevice.page
+    await signIn(agent, E2E_ACCOUNTS.admin, '/admin/notifications')
+    await agent
+      .getByTestId('notification-item')
+      .filter({ hasText: learner.name })
+      .filter({ hasText: 'AI report needs review' })
+      .getByTestId('notification-open')
+      .click()
+    const detail = agent.getByTestId('admin-ai-report-detail')
+    await expect(detail).toContainText(note)
+    const reply = 'Thank you for pointing out the missing example.'
+    await detail.getByRole('textbox').fill(reply)
+    await detail.getByRole('button', { name: 'Resolve', exact: true }).click()
+    await expect(detail).toContainText(reply)
+    await page.reload()
+    const decision = notices.filter({ hasText: /admin replied/i })
+    await expect(decision).toBeVisible()
+    expect(await notices.filter({ hasText: 'AI report needs review' }).count()).toBe(0)
+    await decision.getByTestId('notification-open').click()
+    await expect(page.getByTestId('ai-my-reports')).toContainText(reply)
+    await page.reload()
+    await expect(page.getByTestId('ai-my-reports')).toContainText(reply)
+    expect(
+      fixtureSql(`SELECT notification_type, notification_status FROM notifications
+      WHERE user_id=${id} AND target_type='AI_RESPONSE_REPORT'`).trim(),
+    ).toBe('AI_REPORT_REVIEW\tREAD')
+  })
+})
+
+test('undo reading an admin task cannot put a withdrawn ticket back into unread work', async ({
+  page,
+  otherDevice,
+}) => {
+  const learner = otherDevice.page
+  await registerStudent(learner, 'Question Author', 'withdraw-task')
+  await postponeSetup(learner)
+  await learner.goto('/student/support')
+  const subject = 'Where is the class catalogue?'
+  await learner.locator('#ticket-subject').fill(subject)
+  await learner.locator('#ticket-body').fill('I would like to browse new classes.')
+  await learner.getByTestId('ticket-send').click()
+  await expect(learner.getByTestId('ticket-title')).toContainText(subject)
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/notifications')
+  const task = page.getByTestId('notification-item').filter({ hasText: subject })
+  await task.getByTestId('notification-mark-read').click()
+  const undo = page.getByTestId('toast').getByRole('button', { name: 'Undo' })
+  await undo.hover()
+  await learner.getByTestId('ticket-close').click()
+  await learner.getByTestId('confirm-dialog-confirm').click()
+  await expect(learner.locator('.support-panel').last()).toContainText('This request is closed.')
+  const response = page.waitForResponse('**/notifications/unread')
+  await undo.click()
+  expect(await resultOf(response)).toEqual([])
+  await page.reload()
+  await expect(task).toBeVisible()
+  await expect(task.getByTestId('notification-mark-read')).toHaveCount(0)
+  await task.getByTestId('notification-open').click()
+  await expect(page.getByTestId('admin-support-detail')).toContainText(subject)
+  await expect(page.getByTestId('admin-support-reopen')).toBeVisible()
+})
+
+test('undo all restores an open ticket but excludes the AI report reviewed on a second device', async ({
+  page,
+  otherDevice,
+}) => {
+  const learner = await registerStudent(page, 'Two Open Tasks', 'two-tasks')
+  await postponeSetup(page)
+  await page.goto('/student/support')
+  const subject = 'Opening a lesson guide'
+  await page.locator('#ticket-subject').fill(subject)
+  await page.locator('#ticket-body').fill('Which guide goes with my lesson?')
+  await page.getByTestId('ticket-send').click()
+  await expect(page.getByTestId('ticket-title')).toContainText(subject)
+  await page.goto('/student/account')
+  const note = 'Is the example in this tip appropriate for beginners?'
+  await sendHintReport(page, note, 'INAPPROPRIATE_CONTENT')
+  await page.getByTestId('focus-close').click()
+  const leave = page.getByTestId('confirm-dialog-confirm')
+  await expect(leave.or(page.getByTestId('topbar-account'))).toBeVisible()
+  if (await leave.isVisible()) await leave.click()
+  await expect(page).toHaveURL(/\/student\/learn(?:\?|$)/)
+  await signOut(page, learner)
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai')
+  const detail = page.getByTestId('admin-ai-report-detail')
+  await expect(detail).toContainText(note)
+  await expect(detail).toContainText('Unsafe or inappropriate')
+  const decision = 'This example is suitable for a first lesson.'
+  await detail.getByRole('textbox').fill(decision)
+
+  const inbox = otherDevice.page
+  await signIn(inbox, E2E_ACCOUNTS.admin, '/admin/notifications')
+  const notices = inbox.getByTestId('notification-item')
+  const report = notices.filter({ hasText: learner.name }).filter({ hasText: 'AI report needs review' })
+  const ticket = notices.filter({ hasText: subject })
+  for (const row of [ticket, report]) await expect(row.getByTestId('notification-mark-read')).toBeVisible()
+  const marked = inbox.waitForResponse('**/notifications/read-all')
+  await inbox.getByTestId('notifications-mark-all').click()
+  const ids = await resultOf<number[]>(marked)
+  const undo = inbox.getByTestId('toast').getByRole('button', { name: 'Undo' })
+  await undo.hover()
+  for (const row of [ticket, report]) await expect(row.getByTestId('notification-mark-read')).toHaveCount(0)
+  await detail.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(detail).toContainText(decision)
+  const response = inbox.waitForResponse('**/notifications/unread')
+  await undo.click()
+  expect(await resultOf<number[]>(response)).toHaveLength(ids.length - 1)
+  await expect(ticket.getByTestId('notification-mark-read')).toBeVisible()
+  await expect(report.getByTestId('notification-mark-read')).toHaveCount(0)
+  await inbox.reload()
+  await expect(report).toBeVisible()
+  await expect(report.getByTestId('notification-mark-read')).toHaveCount(0)
+  await ticket.getByTestId('notification-open').click()
+  const support = inbox.getByTestId('admin-support-detail')
+  await expect(support).toContainText(subject)
+  const answer = 'Use the guide for your current unit.'
+  await support.getByTestId('admin-support-reply').fill(answer)
+  await support.getByTestId('admin-support-send').click()
+  await expect(support).toContainText('Delivered in Support')
+  await signOut(page, E2E_ACCOUNTS.admin)
+  await signIn(page, learner, '/student/notifications')
+  const received = page.getByTestId('notification-item')
+  await received
+    .filter({ hasText: /admin replied/i })
+    .getByTestId('notification-open')
+    .click()
+  await expect(page.getByTestId('ai-my-reports')).toContainText(decision)
+  await expect(page.getByTestId('ai-my-reports')).toContainText('Unsafe or inappropriate')
+  await page.goto('/student/notifications')
+  await received.filter({ hasText: 'Support replied' }).getByTestId('notification-open').click()
+  await expect(page.locator('.support-messages')).toContainText(answer)
+  await page.getByTestId('ticket-close').click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await expect(page.locator('.support-panel').last()).toContainText('This request is closed.')
+})
+
+for (const fromVideo of [false, true]) {
+  test(
+    'every support topic reaches staff and closes in its own thread from ' + (fromVideo ? 'lesson video' : 'Support'),
+    async ({ page, otherDevice, expectedConsoleErrors }) => {
+      test.setTimeout(165_000)
+      const learner = await registerStudent(page, 'Help Topics', fromVideo ? 'player-topics' : 'ticket-topics')
+      const uid = userId(learner.email)
+      await postponeSetup(page)
+      const lesson = '/student/classes/1/lessons/1'
+      const agent = otherDevice.page
+      if (fromVideo) {
+        await page.goto('/student/classes/1')
+        await page.getByTestId('join-class').click()
+        await expect(page).toHaveURL('/student/classes')
+        await page.locator('.student-classes-actions .btn-primary').click()
+        await expect(page).toHaveURL(lesson)
+        await expect(page.locator('.lesson-video-row a')).toBeVisible()
+        await signIn(agent, E2E_ACCOUNTS.admin, '/admin/content/classes/1/lessons/1')
+        await agent.locator('#lesson-video-file').setInputFiles('e2e/fixtures/Playback.webm')
+        await expect(agent.locator('.lesson-video-file')).toContainText('Playback')
+        await agent.getByTestId('open-publish').click()
+        await agent.getByTestId('publish-confirm').click()
+        await expect(agent.getByTestId('publish-dialog')).toBeHidden()
+        await page.reload()
+        await expect(page.locator('.lesson-video')).toContainText('Playback')
+        expectedConsoleErrors.push(CONNECTION_RESET)
+      } else await page.goto('/student/support')
+      const threads = []
+      const topics = [
+        ['CLASSES', 'Classes'],
+        ['LEARNING', 'Learn & Practice'],
+        ['AI_HELPER', 'AI Helper'],
+        ['SAFETY', 'Safety concern'],
+        ['OTHER', 'Something else'],
+        ['ACCOUNT', 'Account & sign-in'],
+      ] as const
+      for (const [topic, label] of topics) {
+        const message = 'Please check the lesson access for ' + label + '.'
+        const subject = 'Help with ' + label
+        if (fromVideo) {
+          if (threads.length) await page.reload()
+          await resetNextRequest(page, '**/stream*')
+          await page.getByTestId('video-play').click()
+          await expect(page.getByTestId('video-error')).toBeVisible()
+          await page.getByTestId('video-report').click()
+          await page.getByTestId('report-problem').getByRole('combobox').selectOption(topic)
+          await page.getByTestId('report-problem-message').fill(message)
+        } else {
+          if (threads.length) await page.getByTestId('new-ticket').click()
+          await page.locator('#ticket-topic').selectOption(topic)
+          await page.locator('#ticket-subject').fill(subject)
+          await page.locator('#ticket-body').fill(message)
+        }
+        const sent = page.waitForResponse(
+          (r) => r.request().method() === 'POST' && r.url().endsWith('/users/me/support'),
+        )
+        await page.getByTestId(fromVideo ? 'report-problem-send' : 'ticket-send').click()
+        const { number } = await resultOf<{ number: number }>(sent)
+        expect(number).toBeGreaterThan(0)
+        threads.push({ number, topic, label, message, reply: 'Checked your request about ' + label + '.' })
+        if (fromVideo) await expect(page.getByTestId('report-problem')).toBeHidden()
+        else await expect(page.getByTestId('ticket-title')).toContainText(subject)
+      }
+      if (fromVideo) {
+        const watched = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/video/watched'))
+        await page.getByTestId('video-retry').click()
+        await expect(page.locator('.lesson-video video')).toBeVisible()
+        expect((await watched).status()).toBe(200)
+        await expect.poll(() => page.locator('.lesson-video video').evaluate((el) => el.ended)).toBe(true)
+        await agent.goto('/admin/notifications')
+      } else await signIn(agent, E2E_ACCOUNTS.admin, '/admin/notifications')
+      const ticket = (client: Page, number: number) =>
+        client.getByTestId('notification-item').filter({ hasText: new RegExp('#' + number + '(?![0-9])') })
+      const detail = agent.getByTestId('admin-support-detail')
+      for (const { number, label, message, reply } of threads) {
+        await ticket(agent, number).getByTestId('notification-open').click()
+        await expect(detail.locator('header')).toContainText(label)
+        await expect(detail).toContainText(message)
+        if (fromVideo) await expect(detail).toContainText('Page: ' + lesson)
+        await detail.getByTestId('admin-support-reply').fill(reply)
+        await detail.getByTestId('admin-support-send').click()
+        await expect(detail).toContainText('Delivered in Support')
+        await expect(detail).toContainText(reply)
+        await agent.goto('/admin/notifications')
+        await expect(ticket(agent, number).getByTestId('notification-mark-read')).toHaveCount(0)
+      }
+      for (const { number, topic, message, reply } of threads) {
+        await page.goto('/student/notifications')
+        await ticket(page, number).getByTestId('notification-open').click()
+        await expect(page).toHaveURL('/student/support?request=' + number)
+        const messages = page.locator('.support-messages li')
+        await expect(messages).toHaveCount(2)
+        await expect(messages.first()).toContainText(message)
+        await expect(messages.last()).toContainText(reply)
+        await page.getByTestId('ticket-close').click()
+        await page.getByTestId('confirm-dialog-confirm').click()
+        await expect(page.locator('.support-panel').last()).toContainText('This request is closed.')
+        expect(
+          fixtureSql(
+            'SELECT request_topic,request_status,closed_by FROM support_requests WHERE requester_user_id=' +
+              uid +
+              ' AND request_number=' +
+              number,
+          ).trim(),
+        ).toBe(topic + '\tSOLVED\tREQUESTER')
+      }
+      await page.reload()
+      await expect(page.locator('.support-panel').last()).toContainText('This request is closed.')
+      expect(Number(fixtureSql('SELECT COUNT(*) FROM support_requests WHERE requester_user_id=' + uid))).toBe(
+        topics.length,
+      )
+    },
+  )
+}
+
+test('changing a live class theme and suggested unit follows the visitor through enrolment', async ({
+  page,
+  otherDevice,
+}) => {
+  test.setTimeout(130_000)
+  const visitor = otherDevice.page
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/content/classes/1/details')
+  const title = await page.getByTestId('class-title').inputValue()
+  const category = page.locator('select[id$="-theme"]')
+  const unit = page.locator('select[id$="-best-after"]')
+  const description = page.locator('textarea')
+  const about = await description.inputValue()
+  const original = [await category.inputValue(), await unit.inputValue()] as const
+  const save = page.getByTestId('save-details')
+  const card = visitor.locator('.class-catalogue-card').filter({ hasText: title })
+  const facts = visitor.getByTestId('pub-class-facts')
+  const choices = await category.locator('option').count()
+  const units = await unit.locator('option').count()
+  expect(choices).toBe(6)
+  expect(units).toBeGreaterThan(1)
+  async function saveDetails(expected: readonly string[]) {
+    const saved = page.waitForResponse(
+      (r) => r.request().method() === 'PUT' && new URL(r.url()).pathname.endsWith('/admin/classes/1'),
+    )
+    await save.click()
+    expect((await saved).status()).toBe(200)
+    await expect(save).toBeDisabled()
+    expect(fixtureSql('SELECT category_id,best_after_unit FROM course_packages WHERE id=1').trim()).toBe(
+      expected.join('\t'),
+    )
+  }
+  // Check each choice first, then remove all optional metadata before registering.
+  for (let index = units - 1; index >= 0; index--) {
+    const themeIndex = index === 0 ? 0 : 1 + ((index - 1) % (choices - 1))
+    await category.selectOption({ index: themeIndex })
+    await unit.selectOption({ index })
+    if (!index) await description.clear()
+    const theme = await category.locator('option:checked').innerText()
+    const suggested = await unit.inputValue()
+    const draft = (await unit.locator('option:checked').innerText()).includes('draft, not shown to learners')
+    await saveDetails(index ? [await category.inputValue(), suggested] : ['NULL', 'NULL'])
+    await visitor.goto('/classes')
+    await expect(card).toBeVisible()
+    const tag = card.locator('.class-catalogue-card-tags')
+    if (index) {
+      await expect(tag).toHaveText(theme)
+      const filters = visitor.getByRole('group', { name: 'Filter classes by theme' })
+      const filter = filters.getByRole('button').filter({ hasText: theme })
+      await filter.click()
+      await expect(filter).toHaveAttribute('aria-pressed', 'true')
+      if (draft) await expect(card).not.toContainText('best after Unit')
+      else await expect(card).toContainText('best after Unit ' + suggested)
+    } else {
+      await expect(tag).toHaveCount(0)
+      await expect(card.getByTestId('class-card-description')).toHaveCount(0)
+      await expect(card).not.toContainText('best after Unit')
+    }
+    await card.getByRole('link').click()
+    await expect(facts).toBeVisible()
+    if (index) {
+      await expect(facts).toContainText(theme)
+      if (draft) await expect(facts).not.toContainText('best after Unit')
+      else await expect(facts).toContainText('best after Unit ' + suggested + ' of Learn')
+    } else {
+      await expect(facts).not.toContainText('best after Unit')
+      await expect(visitor.locator('.pub-class-about')).toHaveCount(0)
+    }
+  }
+  await visitor.getByTestId('pub-class-register').click()
+  await submitRegistration(visitor, newStudent('Class Visitor', 'live-class'))
+  await expect(visitor).toHaveURL('/student/classes/1')
+  await expect(visitor.locator('h1')).toHaveText(title)
+  await expect(visitor.locator('.student-class-join-about')).toHaveCount(0)
+  await expect(visitor.getByTestId('class-preview-facts')).not.toContainText('best after Unit')
+  await category.selectOption(original[0])
+  await unit.selectOption(original[1])
+  await description.fill(about)
+  await saveDetails(original)
+  await visitor.reload()
+  await expect(visitor.locator('.student-class-join-about')).toHaveText(about)
+  await expect(visitor.getByTestId('class-preview-facts')).toContainText('best after Unit ' + original[1] + ' of Learn')
+  // Hiding a Learn unit must hide the recommendation without erasing the association.
+  await page.goto('/admin/content/learning-path')
+  await page.getByTestId('open-unit-' + original[1]).click()
+  await page.getByTestId('unit-unpublish').click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await expect(page.getByTestId('unit-publish')).toBeVisible()
+  await visitor.reload()
+  await expect(visitor.getByTestId('join-class')).toBeVisible()
+  await expect(visitor.getByTestId('class-preview-facts')).not.toContainText('best after Unit')
+  expect(fixtureSql('SELECT best_after_unit FROM course_packages WHERE id=1').trim()).toBe(original[1])
+  await page.getByTestId('unit-publish').click()
+  await page.getByTestId('confirm-dialog-confirm').click()
+  await expect(page.getByTestId('unit-unpublish')).toBeVisible()
+  await visitor.reload()
+  await expect(visitor.getByTestId('class-preview-facts')).toContainText('best after Unit ' + original[1] + ' of Learn')
+  await visitor.getByTestId('join-class').click()
+  await expect(visitor).toHaveURL('/student/classes')
+  await expect(visitor.getByTestId('my-class-next')).toContainText('Meeting Classmates')
+  await visitor.locator('.student-classes-actions .btn-primary').click()
+  await expect(visitor).toHaveURL('/student/classes/1/lessons/1')
+  await expect(visitor.locator('h1')).toHaveText('Meeting Classmates')
 })

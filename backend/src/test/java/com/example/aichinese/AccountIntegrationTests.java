@@ -686,12 +686,12 @@ class AccountIntegrationTests extends ApiIntegrationTest {
                         .cookie(issuedRefreshCookie(browserSession)))
                 .andExpect(status().isOk())
                 .andReturn();
-        mockMvc.perform(api.changePasswordRequest(api.data(refreshed).path("token").asText(),
+        mockMvc.perform(api.changePasswordRequest(api.data(refreshed).path("token").asString(),
                         USER_PASSWORD, NEW_PASSWORD, NEW_PASSWORD))
                 .andExpect(status().isOk())
                 .andExpect(refreshCookieEndsWithTheBrowser());
 
-        String keptSession = api.okData(login(email, NEW_PASSWORD, true)).path("token").asText();
+        String keptSession = api.okData(login(email, NEW_PASSWORD, true)).path("token").asString();
         String nextPassword = "OtherPassword789!";
         mockMvc.perform(api.changePasswordRequest(keptSession, NEW_PASSWORD, nextPassword, nextPassword))
                 .andExpect(status().isOk())

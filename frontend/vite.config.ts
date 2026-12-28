@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => {
       testTimeout: 15_000,
     },
     build: {
+      target: 'esnext',
       // Cache startup dependencies separately and load shared controls together. Pages and the video SDK stay lazy.
       rolldownOptions: {
         output: {

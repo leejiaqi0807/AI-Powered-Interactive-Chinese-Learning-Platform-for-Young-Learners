@@ -179,8 +179,8 @@ public class AiProviderSettingsService {
     /**
      * Copies a TEXT or IMAGE feature's saved CUSTOM settings (provider, base URL, model, effort and key) to every TEXT
      * feature, and to the handwriting check when the provider reads images. A feature an admin switched OFF stays off.
-     * Verify the source and every target that would change against the confirmation snapshot. Older clients send
-     * only the source revision. Already matching settings make a retry safe even after a successful first copy.
+     * Verify the source and every changed target against the confirmation snapshot. A retry after a successful
+     * copy is safe because matching settings need no further write.
      */
     public AdminAiProvidersDto.Response applyToAll(SecurityUserDetails admin, AiFeature from, Long expectedRevision,
             Map<AiFeature, Long> targetRevisions) {
@@ -218,7 +218,7 @@ public class AiProviderSettingsService {
                     || copied.matches(row, true, cipher.decrypt(row.getSecretCiphertext())))) {
                 continue;
             }
-            if (targetRevisions != null && !isCurrent(targetRevisions.get(target), row)) {
+            if (targetRevisions == null || !isCurrent(targetRevisions.get(target), row)) {
                 throw new ResponseStatusException(CONFLICT, STALE_REVISION_MESSAGE);
             }
             AiFeatureConfig copy = row != null ? row : newRow(target);

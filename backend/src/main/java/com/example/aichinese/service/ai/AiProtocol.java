@@ -11,7 +11,7 @@ import org.springframework.http.HttpHeaders;
 import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.util.AiInputSanitizer;
 import com.example.aichinese.util.TextUtils;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import lombok.RequiredArgsConstructor;
 
@@ -52,7 +52,7 @@ abstract class AiProtocol {
 
     /** Normalize protocol tags only. Spaces at the edges of adjacent text fragments can separate words. */
     static String responseTag(JsonNode node, String field) {
-        return TextUtils.trimToNull(node.path(field).textValue());
+        return TextUtils.trimToNull(node.path(field).stringValue(null));
     }
 
     /**
@@ -74,7 +74,7 @@ abstract class AiProtocol {
             if (!textType.equals(type)) {
                 continue;
             }
-            String fragment = block.path("text").textValue();
+            String fragment = block.path("text").stringValue(null);
             if (fragment == null) {
                 return PROVIDER_FAILED_ERROR;
             }

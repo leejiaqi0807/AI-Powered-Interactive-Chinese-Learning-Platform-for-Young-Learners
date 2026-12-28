@@ -253,7 +253,7 @@ class NotificationServiceTests {
                 .isEqualTo(2);
 
         // An unread reminder from before says the same with an older number.
-        verify(notificationRepository).deleteUnreadOfType(List.of(11L, 12L, 13L), NotificationType.DAILY_GOAL_REMINDER);
+        verify(notificationRepository).findReplaceableReminderIds(List.of(11L, 12L, 13L), NotificationType.DAILY_GOAL_REMINDER);
         verify(notificationRepository).saveAll(savedBatch.capture());
         assertThat(savedBatch.getValue())
                 .extracting(n -> n.getUser().getId(), Notification::getMessage)
@@ -412,12 +412,12 @@ class NotificationServiceTests {
         List<Long> requested = List.of(5L, 6L, 999L);
         List<Long> ownedRead = List.of(5L);
         when(notificationRepository.findReadIds(USER_ID, requested)).thenReturn(ownedRead);
-        when(notificationRepository.lockIdsInOrder(ownedRead, NotificationStatus.READ)).thenReturn(ownedRead);
+        when(notificationRepository.lockUndoableIdsInOrder(ownedRead)).thenReturn(ownedRead);
 
         List<Long> restored = service.markUnread(learner, requested);
 
         assertThat(restored).containsExactly(5L);
-        verify(notificationRepository).lockIdsInOrder(ownedRead, NotificationStatus.READ);
+        verify(notificationRepository).lockUndoableIdsInOrder(ownedRead);
         verify(notificationRepository).markLockedUnread(eq(ownedRead), any(LocalDateTime.class));
     }
 

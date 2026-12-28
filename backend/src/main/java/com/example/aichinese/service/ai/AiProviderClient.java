@@ -5,6 +5,7 @@ import static com.example.aichinese.service.ai.AiProviderResult.STOPPED_ERROR;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -16,22 +17,17 @@ import java.util.concurrent.TimeoutException;
 
 import jakarta.annotation.PreDestroy;
 
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
-import org.springframework.boot.web.client.RestTemplateBuilder;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
-import org.springframework.web.client.RestTemplate;
 
 import com.example.aichinese.config.AiProperties;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -55,39 +51,29 @@ public class AiProviderClient implements AutoCloseable {
      * the caller (the chat stream, the browser) must never still be waiting when the server stops.
      */
     private final Duration deadline;
-    private final RestTemplate restTemplate;
+    private final HttpClient httpClient;
+    private final RestClient restClient;
     private final ExecutorService callExecutor = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("ai-provider-call-", 0).factory());
 
-    public AiProviderClient(AiProperties aiProperties, RestTemplateBuilder restTemplateBuilder) {
+    public AiProviderClient(AiProperties aiProperties, RestClient.Builder builder) {
         this.maxOutputTokens = aiProperties.getMaxOutputTokens();
         this.deadline = Duration.ofSeconds(aiProperties.getTimeoutSeconds());
-        // Connect and read timeouts both use the configured AI timeout too (SDD 5.6); never follow 3xx redirects so
-        // bearer credentials cannot be forwarded to an unvalidated host, and treat any non-2xx status (including 3xx)
-        // as an HTTP failure so it logs and records its status code instead of reporting an empty response body.
-        this.restTemplate = restTemplateBuilder
+        // A provider redirect must never forward the configured credential to another host.
+        this.httpClient = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NEVER)
                 .connectTimeout(deadline)
-                .readTimeout(deadline)
-                .redirects(ClientHttpRequestFactorySettings.Redirects.DONT_FOLLOW)
-                .errorHandler(new DefaultResponseErrorHandler() {
-                    @Override
-                    protected boolean hasError(HttpStatusCode statusCode) {
-                        return !statusCode.is2xxSuccessful();
-                    }
-
-                    @Override
-                    protected byte[] getResponseBody(ClientHttpResponse response) {
-                        // Only the HTTP status is useful here. An error body may be large or echo credentials.
-                        return new byte[0];
-                    }
-                })
                 .build();
+        var factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(deadline);
+        this.restClient = builder.requestFactory(factory).build();
     }
 
     @Override
     @PreDestroy
     public void close() {
         callExecutor.shutdownNow();
+        httpClient.shutdownNow();
     }
 
     static AiProtocol protocolFor(String provider) {
@@ -111,10 +97,11 @@ public class AiProviderClient implements AutoCloseable {
             headers.setContentType(MediaType.APPLICATION_JSON);
             headers.setBearerAuth(target.apiKey());
             var body = protocol.request(target, maxOutputTokens, prompt, headers);
-            var request = new HttpEntity<>(body, headers);
-            JsonNode response = within(callExecutor, deadline, () -> restTemplate.execute(
-                    url, HttpMethod.POST, restTemplate.httpEntityCallback(request, JsonNode.class),
-                    AiProviderClient::readResponse));
+            JsonNode response = within(callExecutor, deadline, () -> restClient.post()
+                    .uri(url)
+                    .headers(outgoing -> outgoing.putAll(headers))
+                    .body(body)
+                    .exchange((request, reply) -> readResponse(reply)));
             return protocol.parse(response, prompt.expectJson());
         } catch (RuntimeException failure) {
             // Provider bodies and exception messages can echo the key or the learner's prompt.
@@ -133,6 +120,11 @@ public class AiProviderClient implements AutoCloseable {
     }
 
     private static JsonNode readResponse(ClientHttpResponse response) throws IOException {
+        var status = response.getStatusCode();
+        if (!status.is2xxSuccessful()) {
+            // Error payloads can be large and may echo credentials. Keep only the HTTP status.
+            throw new RestClientResponseException("Provider request failed", status, "", null, null, null);
+        }
         var headers = response.getHeaders();
         if (headers.getContentLength() > MAX_RESPONSE_BYTES) {
             throw new IOException("Provider response too large.");

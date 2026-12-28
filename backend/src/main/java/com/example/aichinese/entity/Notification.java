@@ -54,4 +54,8 @@ public class Notification extends BaseEntity {
 
     @Column(name = "read_at")
     private LocalDateTime readAt;
+
+    /** A withdrawal leaves read history intact but ends the right to undo that read. */
+    @Column(name = "read_undoable", nullable = false)
+    private boolean readUndoable;
 }

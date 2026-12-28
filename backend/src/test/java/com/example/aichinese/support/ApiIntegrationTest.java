@@ -12,7 +12,7 @@ import java.util.function.Predicate;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Example;
 import org.springframework.data.domain.Pageable;
@@ -48,7 +48,7 @@ import com.example.aichinese.service.account.RefreshTokenService;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.service.learn.PracticeSetDirectory;
 import com.example.aichinese.util.PaginationUtils;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Shared setup of the MockMvc integration tests: the test profile with the seeded admin account of

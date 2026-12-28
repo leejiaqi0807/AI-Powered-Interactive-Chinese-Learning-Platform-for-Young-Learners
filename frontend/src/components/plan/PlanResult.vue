@@ -199,12 +199,13 @@ const learnHeading = computed(() => {
     : t('plan.result.learnFor', { for: t(`plan.reason.${props.plan.goal.reason}_for`) })
 })
 
-/**
- * What the daily time is for: Learn lessons, and the learner's class from its week, or optional classes after the
- * milestone.
- */
+/** A new or reopened draft can have no Learn lessons left, even while it still suggests optional classes. */
 const dailyTimeFor = computed(() => {
-  const { steps, milestone } = props.plan
+  const { steps, milestone, progress, pathFinished } = props.plan
+  if (progress.status === 'CLASSES_LEFT') return t('plan.status.CLASSES_LEFT')
+  if (pathFinished || progress.status === 'COMPLETE' || progress.status === 'NO_LESSONS') {
+    return t('plan.side.reviewWeeks')
+  }
   if (milestone && steps.some((step) => step.status === 'OPTIONAL')) return t('plan.result.weekAfterMilestone')
   const joined = steps.find((step) => step.status === 'IN_MY_CLASSES')
   return joined ? t('plan.result.weekLearnClass', { week: joined.weekFrom }) : t('plan.result.weekLearn')

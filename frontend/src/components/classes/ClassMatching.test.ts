@@ -227,6 +227,7 @@ describe('ClassMatching', () => {
     api.matchingHint.mockResolvedValue({ wordId: 1, meaning: 'mum' })
     aiHelperApi.report.mockImplementation(acceptReport)
     const wrapper = mountMatching()
+    await flushPromises()
 
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     await flushPromises()
@@ -266,10 +267,14 @@ describe('ClassMatching', () => {
 
   it('offers no hint when the lesson does not allow hints or the learner turned them off', async () => {
     await useMode('ON_REQUEST')
-    expect(mountMatching({ hintsAllowed: false }).find('[data-testid="class-hint-offer"]').exists()).toBe(false)
+    const disabled = mountMatching({ hintsAllowed: false })
+    await flushPromises()
+    expect(disabled.find('[data-testid="class-hint-offer"]').exists()).toBe(false)
 
     await useMode('OFF')
-    expect(mountMatching().find('[data-testid="class-hint-offer"]').exists()).toBe(false)
+    const off = mountMatching()
+    await flushPromises()
+    expect(off.find('[data-testid="class-hint-offer"]').exists()).toBe(false)
   })
 
   it('keeps the hint tied to the selected word when requests finish out of order', async () => {
@@ -277,6 +282,7 @@ describe('ClassMatching', () => {
     const first = deferred<{ wordId: number; meaning: string }>()
     api.matchingHint.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ wordId: 2, meaning: 'dad' })
     const wrapper = mountMatching()
+    await flushPromises()
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     await wrapper.get('[data-testid="match-word-2"]').trigger('click')
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
@@ -295,6 +301,7 @@ describe('ClassMatching', () => {
     const pending = deferred<{ wordId: number; meaning: string }>()
     api.matchingHint.mockReturnValueOnce(pending.promise)
     const wrapper = mountMatching()
+    await flushPromises()
 
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     await pair(wrapper, 1, 'mum')
@@ -365,6 +372,7 @@ describe('ClassMatching', () => {
   it('does not request a hint for a board from another session', async () => {
     await useMode('ON_REQUEST')
     const wrapper = mountMatching()
+    await flushPromises()
     setAccessToken('other-session')
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     expect(api.matchingHint).not.toHaveBeenCalled()
@@ -422,6 +430,7 @@ describe('ClassMatching', () => {
     aiHelperApi.report.mockImplementation(acceptReport)
     api.checkMatching.mockResolvedValueOnce(BOTH_WRONG)
     const wrapper = mountMatching()
+    await flushPromises()
 
     await wrapper.get('[data-testid="class-hint-show"]').trigger('click')
     await flushPromises()

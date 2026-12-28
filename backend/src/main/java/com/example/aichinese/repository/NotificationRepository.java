@@ -78,7 +78,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     /** Only the Revision lists emptied by this correction, across both Practice and Learn. */
     @Query("""
             select n.id from Notification n
-            where n.notificationType = MISTAKES_TO_REVIEW and n.notificationStatus = UNREAD
+            where n.notificationType = MISTAKES_TO_REVIEW and (n.notificationStatus = UNREAD or n.readUndoable)
               and n.user.id in (
                   select m.student.user.id from LearningMistake m
                   where m.itemRef in :itemRefs and m.clearedAt = :clearedAt
@@ -89,13 +89,22 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     List<Long> findObsoleteReviewReminders(@Param("itemRefs") Collection<String> itemRefs,
             @Param("clearedAt") LocalDateTime clearedAt);
 
-    /** Those of {@code ids} that are the user's own and read. */
+    /** Check ownership before taking any write locks. */
     @Query("""
             select n.id from Notification n
-            where n.user.id = :userId and n.notificationStatus = READ and n.id in :ids
+            where n.user.id = :userId and n.readUndoable and n.id in :ids
             order by n.id asc
             """)
     List<Long> findReadIds(@Param("userId") Long userId, @Param("ids") Collection<Long> ids);
+
+    /** The record might have been withdrawn, replaced, or restored since the ownership check. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select n.id from Notification n
+            where n.id in :ids and n.notificationStatus = READ and n.readUndoable
+            order by n.id asc
+            """)
+    List<Long> lockUndoableIdsInOrder(@Param("ids") Collection<Long> ids);
 
     /**
      * Acquires primary-key write locks in strictly ascending id order so concurrent bulk marks and account deletions
@@ -112,37 +121,43 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            update Notification n set n.notificationStatus = READ, n.readAt = :now, n.updatedAt = :now
+            update Notification n set n.notificationStatus = READ, n.readAt = :now, n.updatedAt = :now, n.readUndoable = true
             where n.id in :ids
             """)
     void markLockedRead(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            update Notification n set n.notificationStatus = UNREAD, n.readAt = null, n.updatedAt = :now
+            update Notification n set n.notificationStatus = UNREAD, n.readAt = null, n.updatedAt = :now, n.readUndoable = false
             where n.id in :ids
             """)
     void markLockedUnread(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
 
-    /** Takes back a notice these users have not read yet; one that was read stays. */
-    @Modifying(flushAutomatically = true)
-    @Query("delete from Notification n where n.user.id in :userIds and n.targetType = :targetType"
-            + " and n.targetId = :targetId and n.title = :title and n.notificationStatus = UNREAD")
-    void deleteUnread(@Param("userIds") Collection<Long> userIds, @Param("targetType") String targetType,
+    /** Both an unread message and an undoable read are superseded by the next one. */
+    @Query("select n.id from Notification n where n.user.id in :userIds and n.targetType = :targetType"
+            + " and n.targetId = :targetId and n.title = :title and (n.notificationStatus = UNREAD or n.readUndoable)"
+            + " order by n.id")
+    List<Long> findReplaceableIds(@Param("userIds") Collection<Long> userIds, @Param("targetType") String targetType,
             @Param("targetId") Long targetId, @Param("title") String title);
 
-    /** The same for everyone but {@code exceptUserId}: the admins' notices about a record that needs nothing more. */
-    @Modifying(flushAutomatically = true)
-    @Query("delete from Notification n where n.targetType = :targetType and n.targetId = :targetId"
-            + " and n.notificationStatus = UNREAD and (:exceptUserId is null or n.user.id <> :exceptUserId)")
-    void deleteUnreadOfOthers(@Param("targetType") String targetType, @Param("targetId") Long targetId,
-            @Param("exceptUserId") Long exceptUserId);
+    /** The destination distinguishes an admin task from a learner receipt for the same account and record. */
+    @Query("select n.id from Notification n where n.targetType = :targetType and n.targetId = :targetId"
+            + " and n.targetPath = :targetPath and (n.notificationStatus = UNREAD or n.readUndoable) order by n.id")
+    List<Long> findTaskIds(@Param("targetType") String targetType, @Param("targetId") Long targetId,
+            @Param("targetPath") String targetPath);
 
-    /** Unread notices of one kind, such as a reminder that is no longer true or is sent again. */
+    @Query("select n.id from Notification n where n.user.id in :userIds and n.notificationType = :type"
+            + " and (n.notificationStatus = UNREAD or n.readUndoable) order by n.id")
+    List<Long> findReplaceableReminderIds(@Param("userIds") Collection<Long> userIds, @Param("type") NotificationType type);
+
+    /** The caller has locked these ids, including rows that were read while waiting for the locks. */
     @Modifying(flushAutomatically = true)
-    @Query("delete from Notification n where n.user.id in :userIds and n.notificationType = :type"
-            + " and n.notificationStatus = UNREAD")
-    void deleteUnreadOfType(@Param("userIds") Collection<Long> userIds, @Param("type") NotificationType type);
+    @Query("delete from Notification n where n.id in :ids and n.notificationStatus = UNREAD")
+    void deleteLockedUnread(@Param("ids") Collection<Long> ids);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Notification n set n.readUndoable = false where n.id in :ids and n.readUndoable")
+    void retireLockedReads(@Param("ids") Collection<Long> ids);
 
     /** The last of these notices about a record. */
     Optional<Notification> findFirstByUserIdAndTargetTypeAndTargetIdAndTitleInOrderByIdDesc(

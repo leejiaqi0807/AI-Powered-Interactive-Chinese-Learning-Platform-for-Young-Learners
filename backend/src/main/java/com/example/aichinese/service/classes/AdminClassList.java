@@ -28,7 +28,8 @@ import lombok.RequiredArgsConstructor;
 public class AdminClassList {
 
     private static final String CLASS_SELECT = """
-            select 'CLASS' as type, c.id, c.title, c.id as class_id, null as class_title,
+            select 'CLASS' as type, c.id, c.title, c.id as class_id,
+                   cast(null as char character set utf8mb4) as class_title,
                    c.content_status as status, c.updated_at, false as has_unpublished_changes
             from course_packages c
             """;
@@ -43,10 +44,11 @@ public class AdminClassList {
             left join lessons rev on rev.revision_of_lesson_id = l.id
             where l.revision_of_lesson_id is null
             """;
+    // Fold case, then match literally. The default MySQL collation also folds pinyin tones.
     private static final String FILTER_CLAUSE = """
              where (:status is null or content.status = :status)
-               and (:keyword is null or locate(:keyword, lower(content.title)) > 0
-                    or locate(:keyword, lower(content.class_title)) > 0)
+               and (:keyword is null or locate(:keyword, lower(content.title) collate utf8mb4_0900_bin) > 0
+                    or locate(:keyword, lower(content.class_title) collate utf8mb4_0900_bin) > 0)
             """;
 
     private final JdbcClient jdbc;

@@ -25,8 +25,6 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
 
     boolean existsByMandarinLevel(LevelCheckLevel level);
 
-    boolean existsByPublishStatus(PublishStatus publishStatus);
-
     /**
      * Exclude submitted ids before picking the least answered question per skill and tier (the oldest on a tie), so
      * every published question gets its turn and a retake meets new ones. A graded question moved to another skill
@@ -53,9 +51,9 @@ public interface LevelCheckQuestionRepository extends JpaRepository<LevelCheckQu
     @Query("""
             select q from LevelCheckQuestion q
             where (:status is null or q.publishStatus = :status)
-              and (:keyword is null or locate(:keyword, lower(q.prompt)) > 0
-                   or locate(:keyword, lower(q.hanzi)) > 0
-                   or locate(:keyword, lower(q.audioText)) > 0)
+              and (:keyword is null or locate(:keyword, collate(lower(q.prompt) as utf8mb4_0900_bin)) > 0
+                   or locate(:keyword, collate(lower(q.hanzi) as utf8mb4_0900_bin)) > 0
+                   or locate(:keyword, collate(lower(q.audioText) as utf8mb4_0900_bin)) > 0)
             order by q.mandarinLevel asc,
                      case when q.difficulty = EASY then 0 when q.difficulty = MEDIUM then 1 else 2 end,
                      q.id asc

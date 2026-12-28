@@ -36,8 +36,8 @@ import com.example.aichinese.service.ai.AiProviderSettingsService;
 import com.example.aichinese.service.ai.AiTestSupport;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.StubHttpServer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.TextNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.StringNode;
 import com.sun.net.httpserver.HttpExchange;
 
 /**
@@ -150,7 +150,7 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.liveVideoDeploymentId").doesNotExist());
 
         JsonNode reply = api.chat(student, Map.of("message", "How do I say hello?", "languagePreference", "en"));
-        assertThat(reply.path("status").asText()).isEqualTo("SUCCESS");
+        assertThat(reply.path("status").asString()).isEqualTo("SUCCESS");
         assertThat(AUTHORIZATIONS).containsExactly("Bearer " + KEY);
         assertThat(jdbc.queryForMap("select provider_name, model_name from ai_usage_logs order by id desc limit 1"))
                 .containsEntry("provider_name", "openai")
@@ -322,16 +322,13 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
     void applyingToAllCannotOverwriteAnUnseenTargetChangeOrPartiallyCopy() throws Exception {
         String admin = api.adminToken();
         mockMvc.perform(save(admin, "CHAT_TUTOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
-        Map<String, Long> revisions = new HashMap<>();
-        for (AiFeature feature : AiFeature.values()) {
-            if (feature.kind().textProvider() && feature != AiFeature.CHAT_TUTOR) {
-                revisions.put(feature.name(), 0L);
-            }
-        }
+        Map<String, Long> revisions = targetVersions(AiFeature.CHAT_TUTOR, 0L);
         mockMvc.perform(save(admin, "HANDWRITING_CHECK", 0, customOpenAi("sk-other-1234")))
                 .andExpect(status().isOk());
 
         String path = applyAll("CHAT_TUTOR", 1);
+        mockMvc.perform(api.authPost(path, admin)).andExpect(status().isBadRequest());
+        mockMvc.perform(api.jsonPost(path, admin, Map.of())).andExpect(status().isConflict());
         mockMvc.perform(api.jsonPost(path, admin, revisions))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(STALE));
@@ -355,28 +352,29 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
     @Test
     void oneFeaturesSettingsCanBeUsedForEveryTextFeature() throws Exception {
         String admin = api.adminToken();
-        mockMvc.perform(api.authPost(applyAll("CHAT_TUTOR", 0), admin))
+        mockMvc.perform(api.jsonPost(applyAll("CHAT_TUTOR", 0), admin, Map.of()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Save this feature with its own (Custom) settings first."));
         mockMvc.perform(save(admin, "STORY_GENERATOR", 0, Map.of("source", "OFF"))).andExpect(status().isOk());
         mockMvc.perform(save(admin, "CHAT_TUTOR", 0, customOpenAi(KEY))).andExpect(status().isOk());
-        mockMvc.perform(api.authPost(PROVIDERS + "/apply-to-all?from=CHAT_TUTOR", admin))
+        mockMvc.perform(api.jsonPost(PROVIDERS + "/apply-to-all?from=CHAT_TUTOR", admin, Map.of()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(STALE));
-        mockMvc.perform(api.authPost(applyAll("CHAT_TUTOR", 0), admin))
+        mockMvc.perform(api.jsonPost(applyAll("CHAT_TUTOR", 0), admin, Map.of()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message").value(STALE));
         assertThat(auditDescriptions(AiProviderSettingsService.APPLY_ALL_ACTION)).isEmpty();
 
-        MvcResult applied = mockMvc.perform(api.authPost(applyAll("CHAT_TUTOR", 1), admin))
+        MvcResult applied = mockMvc.perform(api.jsonPost(applyAll("CHAT_TUTOR", 1), admin,
+                        targetVersions(AiFeature.CHAT_TUTOR, 0L)))
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode features = api.data(applied).path("features");
         for (JsonNode feature : features) {
-            String name = feature.path("feature").asText();
-            boolean copied = List.of("TEXT", "IMAGE").contains(feature.path("kind").asText())
+            String name = feature.path("feature").asString();
+            boolean copied = List.of("TEXT", "IMAGE").contains(feature.path("kind").asString())
                     && !"STORY_GENERATOR".equals(name);
-            assertThat(feature.path("source").asText()).as(name)
+            assertThat(feature.path("source").asString()).as(name)
                     .isEqualTo(copied ? "CUSTOM" : "STORY_GENERATOR".equals(name) ? "OFF" : "DEFAULT");
             assertThat(feature.path("apiKeySet").asBoolean()).as(name).isEqualTo(copied);
             assertThat(feature.path("status").path("available").asBoolean()).as(name).isEqualTo(copied);
@@ -394,13 +392,14 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(save(admin, "QUIZ_DRAFT", 1, Map.of("source", "CUSTOM", "provider", "deepseek",
                 "apiBaseUrl", provider.baseUrl(), "modelName", "deepseek-chat", "apiKey", "sk-deepseek-5678")))
                 .andExpect(status().isOk());
-        mockMvc.perform(api.authPost(applyAll("QUIZ_DRAFT", 2), admin))
+        mockMvc.perform(api.jsonPost(applyAll("QUIZ_DRAFT", 2), admin,
+                        targetVersions(AiFeature.QUIZ_DRAFT, 1L)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.features[0].provider").value("deepseek"))
                 .andExpect(jsonPath("$.data.features[0].apiKeyHint").value("…5678"))
                 .andExpect(jsonPath("$.data.features[3].source").value("OFF"))
                 .andExpect(jsonPath("$.data.features[6].provider").value("openai"));
-        mockMvc.perform(api.authPost(applyAll("PRONUNCIATION_CHECK", 0), admin))
+        mockMvc.perform(api.jsonPost(applyAll("PRONUNCIATION_CHECK", 0), admin, Map.of()))
                 .andExpect(status().isBadRequest());
     }
 
@@ -520,6 +519,16 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         return api.jsonPut(PROVIDERS + "/" + feature + "?expectedRevision=" + revision, admin, body);
     }
 
+    private static Map<String, Long> targetVersions(AiFeature source, long revision) {
+        Map<String, Long> revisions = new HashMap<>();
+        for (AiFeature feature : AiFeature.values()) {
+            if (feature.kind().textProvider() && feature != source) {
+                revisions.put(feature.name(), revision);
+            }
+        }
+        return revisions;
+    }
+
     private static String applyAll(String from, long expectedRevision) {
         return PROVIDERS + "/apply-to-all?from=" + from + "&expectedRevision=" + expectedRevision;
     }
@@ -551,6 +560,6 @@ class AdminAiProvidersIntegrationTests extends ApiIntegrationTest {
         StubHttpServer.respondJson(exchange, """
                 {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":%s}]}],
                  "usage":{"total_tokens":7}}
-                """.formatted(TextNode.valueOf("OK. 你好 (nǐ hǎo) means hello.")));
+                """.formatted(StringNode.valueOf("OK. 你好 (nǐ hǎo) means hello.")));
     }
 }

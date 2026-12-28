@@ -36,6 +36,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.example.aichinese.dto.ai.CreateAiResponseReportRequest;
+import com.example.aichinese.dto.ai.ReviewAiResponseReportRequest;
 import com.example.aichinese.dto.classes.ClassRequests;
 import com.example.aichinese.dto.support.CreateSupportRequest;
 import com.example.aichinese.entity.Notification;
@@ -57,7 +58,7 @@ import com.example.aichinese.service.learn.LearnerNotifications;
 import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.util.AfterCommit;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Notifications against the database. They are written after the commit that caused them, only for those they still
@@ -82,6 +83,83 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactions;
+
+    @Test
+    void dualRoleInboxKeepsLearnerReceiptsWhenAdminTasksAreWithdrawn() throws Exception {
+        String email = uniqueEmail("two-workspaces");
+        api.registerStudent(email);
+        var admin = principalFor(ADMIN_EMAIL);
+        try (var ignored = temporaryAdminRole(user(email).getId())) {
+            var learner = principalFor(email);
+            var report = aiResponseReportService.createReport(learner, new CreateAiResponseReportRequest(
+                    null, null, null, "HINT", "INCORRECT_CONTENT", "Tone looks wrong.", "What is ma?", "Tone 2."), null);
+            var ticket = supportService.create(learner, new CreateSupportRequest(
+                    SupportTopic.LEARNING, "Audio stopped", "Cannot replay audio.", null), null);
+            Long requestId = supportRequestId(ticket.number());
+            assertThat(notificationsOf(email)).extracting(Notification::getTargetPath)
+                    .containsExactlyInAnyOrder("/admin/ai?report=" + report.id(), "/admin/support?request=" + requestId);
+
+            aiResponseReportService.reviewReport(admin, report.id(), new ReviewAiResponseReportRequest("RESOLVED", "Fixed."));
+            supportService.reply(admin, requestId, "Try again.", null, null, null);
+            // Closing an answered request withdraws admin tasks again. The unread answer must survive it.
+            supportService.solve(admin, requestId, null, null);
+            assertThat(notificationsOf(email)).allMatch(n -> n.getNotificationStatus() == NotificationStatus.UNREAD)
+                    .extracting(Notification::getTargetPath)
+                    .containsExactlyInAnyOrder("/student/ai/ask?report=" + report.id(), "/student/support?request=" + ticket.number());
+        }
+    }
+
+    @Test
+    void undoRestoresOnlyTasksThatStillWaitForTheAdmin() throws Exception {
+        var learner = registerLearner("withdraw-tasks").principal();
+        var admin = principalFor(ADMIN_EMAIL);
+        var report = aiResponseReportService.createReport(learner, new CreateAiResponseReportRequest(
+                null, null, null, "HINT", "INCORRECT_CONTENT", "A wrong tone.", "Hello", "Tone 2."), null);
+        var ticket = supportService.create(learner, new CreateSupportRequest(
+                SupportTopic.LEARNING, "Keyboard", "How do I change it?", null), null);
+        Long ticketId = supportRequestId(ticket.number());
+        var notices = notificationsOf(ADMIN_EMAIL);
+        Long review = firstIdAmong(notices, notificationRepository.findIdsByTarget(
+                AiResponseReportService.TARGET_TYPE, List.of(report.id())));
+        Long help = firstIdAmong(notices, notificationRepository.findIdsByTarget(
+                SupportService.TARGET_TYPE, List.of(ticketId)));
+        notificationService.markAsRead(admin, review);
+        notificationService.markAsRead(admin, help);
+
+        aiResponseReportService.reviewReport(admin, report.id(), new ReviewAiResponseReportRequest("DISMISSED", "Checked."));
+        assertThat(notificationService.markUnread(admin, List.of(review, help))).containsExactly(help);
+        notificationService.markAsRead(admin, help);
+        supportService.solve(admin, ticketId, null, null);
+        assertThat(notificationService.markUnread(admin, List.of(review, help))).isEmpty();
+        assertThat(notificationRepository.findAllById(List.of(review, help))).hasSize(2)
+                .allMatch(n -> n.getNotificationStatus() == NotificationStatus.READ && n.getReadAt() != null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void withdrawalAndUndoRecheckTheSameNoticeAfterWaiting(boolean undoFirst) throws Exception {
+        var learner = registerLearner("notice-withdrawal").principal();
+        String email = learner.getUsername();
+        long lessonId = Long.MAX_VALUE - learner.getUserId();
+        notificationService.safeCreateNotification(user(email), lessonNotice(lessonId));
+        Long id = notificationsOf(email).getFirst().getId();
+        notificationService.markAsRead(learner, id);
+        Runnable withdraw = () -> readCommitted(transactions).executeWithoutResult(status ->
+                notificationService.withdrawUnread("LESSON", lessonId));
+        Runnable undo = () -> assertThat(notificationService.markUnread(learner, List.of(id)))
+                .isEqualTo(undoFirst ? List.of(id) : List.of());
+        if (undoFirst) {
+            withPausedOperation(pause -> withAfterMethod(notificationRepository, "findIdsByTarget", pause, withdraw), undo);
+            assertThat(notificationsOf(email)).isEmpty();
+        } else {
+            withPausedOperation(pause -> withAfterMethod(notificationRepository, "findReadIds", pause, undo), withdraw);
+            assertThat(notificationsOf(email)).singleElement().satisfies(notice -> {
+                assertThat(notice.getNotificationStatus()).isEqualTo(NotificationStatus.READ);
+                assertThat(notice.isReadUndoable()).isFalse();
+            });
+        }
+        assertThat(notificationService.markUnread(learner, List.of(id))).isEmpty();
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -274,7 +352,7 @@ class NotificationIntegrationTests extends ApiIntegrationTest {
         api.registerStudentAccount(email);
         User learner = user(email);
         withPausedOperation(
-                pause -> withAfterMethod(notificationRepository, "deleteUnread", pause,
+                pause -> withAfterMethod(notificationRepository, "findReplaceableIds", pause,
                         () -> notificationService.safeCreateNotification(learner, lessonNotice(Long.MAX_VALUE))),
                 () -> notificationService.safeCreateNotification(learner, lessonNotice(Long.MAX_VALUE - 1)));
         assertThat(notificationsOf(email)).hasSize(2);

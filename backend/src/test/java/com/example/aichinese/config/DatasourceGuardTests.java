@@ -3,17 +3,28 @@ package com.example.aichinese.config;
 import static com.example.aichinese.support.ConfigFixtures.environment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 
 import javax.sql.DataSource;
 
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.configuration.Configuration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.boot.autoconfigure.flyway.FlywayMigrationInitializer;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationInitializer;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -22,6 +33,77 @@ import jakarta.persistence.EntityManagerFactory;
 class DatasourceGuardTests {
 
     private static final String ENCRYPTED_PROD_URL = "jdbc:mysql://db.example:3306/app?sslMode=REQUIRED";
+
+    private static DataSource database(String product, int major, int minor) throws SQLException {
+        return database(product, major, minor, true);
+    }
+
+    private static DataSource database(String product, int major, int minor, boolean safeChecks) throws SQLException {
+        DataSource source = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        DatabaseMetaData metadata = mock(DatabaseMetaData.class);
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.getMetaData()).thenReturn(metadata);
+        when(metadata.getDatabaseProductName()).thenReturn(product);
+        when(metadata.getDatabaseMajorVersion()).thenReturn(major);
+        when(metadata.getDatabaseMinorVersion()).thenReturn(minor);
+        Statement statement = mock(Statement.class);
+        ResultSet checks = mock(ResultSet.class);
+        when(connection.createStatement()).thenReturn(statement);
+        when(statement.executeQuery(anyString())).thenReturn(checks);
+        when(checks.next()).thenReturn(true);
+        when(checks.getBoolean(1)).thenReturn(safeChecks);
+        return source;
+    }
+
+    @Test
+    void refusesUnsafeForeignKeyOrUniqueCheckingBeforeAnyDdl() throws SQLException {
+        var source = database("MySQL", 26, 10, false);
+        var connection = source.getConnection();
+        var flyway = mock(Flyway.class);
+        var guard = new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL));
+        assertThatThrownBy(() -> guard.persistentMigrations(source).migrate(flyway))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("innodb_native_foreign_keys=ON");
+        verifyNoInteractions(flyway);
+        var reset = new SchemaResetConfig.SchemaReset(source, "scratch");
+        assertThatThrownBy(reset::emptyDatabase).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("foreign_key_checks").hasMessageContaining("unique_checks");
+        verify(connection, never()).getCatalog();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "MySQL,8,4", "MySQL,26,7", "MariaDB,26,10" })
+    void refusesUnsupportedServersBeforeMigrationOrReset(String product, int major, int minor) throws SQLException {
+        var unsupported = database(product, major, minor);
+        var supported = database("MySQL", 26, 10);
+        var flyway = mock(Flyway.class);
+        var config = mock(Configuration.class);
+        when(flyway.getConfiguration()).thenReturn(config);
+        when(config.getDataSource()).thenReturn(unsupported);
+        var guard = new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL));
+        for (var source : List.of(unsupported, supported)) {
+            assertThatThrownBy(() -> guard.persistentMigrations(source).migrate(flyway))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("MySQL 26.10");
+        }
+        when(config.getSchemas()).thenReturn(new String[0]);
+        var reset = new SchemaResetConfig.SchemaReset(unsupported, "scratch");
+        assertThatThrownBy(() -> reset.migrate(flyway)).hasRootCauseMessage(
+                "MandarinSpark requires MySQL 26.10.x. Check the database server before startup.");
+        verify(flyway, never()).migrate();
+        verify(unsupported.getConnection(), never()).getCatalog();
+    }
+
+    @Test
+    void currentApplicationAndMigrationServersAllowOneMigration() throws SQLException {
+        var flyway = mock(Flyway.class);
+        var config = mock(Configuration.class);
+        when(flyway.getConfiguration()).thenReturn(config);
+        var migrations = database("MySQL", 26, 10);
+        when(config.getDataSource()).thenReturn(migrations);
+        new DatasourceGuard(prodEnv(ENCRYPTED_PROD_URL))
+                .persistentMigrations(database("MySQL", 26, 10)).migrate(flyway);
+        verify(flyway).migrate();
+    }
 
     private static MockEnvironment prodEnv(String datasourceUrl) {
         return environment("prod")
@@ -134,6 +216,7 @@ class DatasourceGuardTests {
             "spring.datasource.password, replace-with-db-pass, DB_PASSWORD",
             "spring.datasource.password, REPLACE_DB_PASSWORD, DB_PASSWORD",
             "spring.flyway.enabled, false, spring.flyway.enabled",
+            "spring.flyway.validate-on-migrate, false, spring.flyway.validate-on-migrate",
             "spring.flyway.baseline-on-migrate, true, spring.flyway.baseline-on-migrate",
             "spring.jpa.hibernate.ddl-auto, update, spring.jpa.hibernate.ddl-auto",
             "spring.jpa.properties.hibernate.hbm2ddl.auto, create, hibernate.hbm2ddl.auto",

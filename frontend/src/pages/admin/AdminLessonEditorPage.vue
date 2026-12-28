@@ -350,7 +350,7 @@ const classRoute = computed<RouteLocationRaw>(() =>
     : { name: 'admin-classes' },
 )
 /** The address of one of the lesson's tabs. Content, the first one, goes without a name. */
-function tabRoute(name?: 'activities' | 'quiz' | 'preview'): RouteLocationRaw {
+function tabRoute(name: 'activities' | 'quiz' | 'preview' | null = null): RouteLocationRaw {
   return { name: 'admin-lesson', params: { classId: resolvedClassId.value, lessonId: lessonId.value, tab: name } }
 }
 const contentRoute = computed(() => tabRoute())

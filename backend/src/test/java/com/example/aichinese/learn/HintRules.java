@@ -10,8 +10,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.support.LearningApiTestClient;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The admin's hint rule per level, changed by a test and put back after it: the test classes share one database, and
@@ -49,7 +49,7 @@ final class HintRules implements AutoCloseable {
     void setHsk1(int perSet) throws Exception {
         JsonNode levels = original().required("levels");
         ObjectNode first = levels.valueStream()
-                .filter(level -> "HSK1".equals(level.required("tier").asText()))
+                .filter(level -> "HSK1".equals(level.required("tier").asString()))
                 .map(ObjectNode.class::cast)
                 .findFirst().orElseThrow();
         first.put("perSet", perSet);
@@ -63,14 +63,14 @@ final class HintRules implements AutoCloseable {
 
     static Map<String, Object> questionHint(long questionId, JsonNode run) {
         return Map.of("questionId", questionId,
-                "runStartedAt", run.required("runStartedAt").asText(),
-                "runSignature", run.required("runSignature").asText());
+                "runStartedAt", run.required("runStartedAt").asString(),
+                "runSignature", run.required("runSignature").asString());
     }
 
     static Map<String, Object> practiceHint(PracticeCatalog.Item item, JsonNode run) {
         return Map.of("itemKey", item.key(),
-                "runStartedAt", run.required("runStartedAt").asText(),
-                "runSignature", run.required("runSignature").asText());
+                "runStartedAt", run.required("runStartedAt").asString(),
+                "runSignature", run.required("runSignature").asString());
     }
 
     /** Simulate a client changing the start time while keeping the original signature. */
@@ -81,7 +81,7 @@ final class HintRules implements AutoCloseable {
     }
 
     private void update(JsonNode levels) throws Exception {
-        String revision = api.read(PATH, admin).required("revision").asText();
+        String revision = api.read(PATH, admin).required("revision").asString();
         mockMvc.perform(api.jsonPut(PATH, admin, Map.of("levels", levels)).param("expectedRevision", revision))
                 .andExpect(status().isOk());
     }

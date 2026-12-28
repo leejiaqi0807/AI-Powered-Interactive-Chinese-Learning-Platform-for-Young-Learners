@@ -70,8 +70,8 @@
            cleanly). -->
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ liveStatus }}</span>
       <p v-if="recorder.isRecording.value" class="learn-say-note">
-        <span>{{ t('learn.sayRecording') }}</span
-        >{{ ' ' }}<span aria-hidden="true">{{ formatClock(recorder.elapsedSeconds.value) }}</span
+        <span>{{ t('learn.sayRecording') }}</span>{{ ' '
+        }}<span aria-hidden="true">{{ formatClock(recorder.elapsedSeconds.value) }}</span
         >{{ ' ' }}<span><CjkText :text="t('learn.sayRecordingLine', { phrase: hanzi })" /></span>
       </p>
       <p v-else-if="problem" class="learn-say-note" role="alert">{{ problem }}</p>

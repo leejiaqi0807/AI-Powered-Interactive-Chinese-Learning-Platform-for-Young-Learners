@@ -108,7 +108,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
         MvcResult secondLogin = mockMvc.perform(api.loginRequest(email, USER_PASSWORD))
                 .andExpect(status().isOk())
                 .andReturn();
-        String secondSession = api.data(secondLogin).path("token").asText();
+        String secondSession = api.data(secondLogin).path("token").asString();
         Cookie secondRefreshCookie = issuedRefreshCookie(secondLogin);
         User user = user(email);
         // Proposal Table 6.2 "bcrypt": BCrypt format with the configured cost and a matching raw password.
@@ -129,7 +129,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.message").value("Password changed successfully. Other sessions have been signed out."))
                 .andExpect(header().exists(HttpHeaders.SET_COOKIE))
                 .andReturn();
-        String freshToken = api.data(changed).path("token").asText();
+        String freshToken = api.data(changed).path("token").asString();
 
         // Session revocation: both older tokens stop working, the fresh one works.
         mockMvc.perform(api.authGet("/api/v1/auth/me", firstSession)).andExpect(status().isUnauthorized());
@@ -210,7 +210,7 @@ class AccountSecurityIntegrationTests extends ApiIntegrationTest {
     @Test
     void adminsCanAlsoManageTheirAccount() throws Exception {
         String adminToken = api.adminToken();
-        String originalName = api.read("/api/v1/auth/me", adminToken).path("fullName").asText();
+        String originalName = api.read("/api/v1/auth/me", adminToken).path("fullName").asString();
         try {
             mockMvc.perform(api.jsonPut(PROFILE_PATH, adminToken, Map.of("displayName", "Platform Admin")))
                     .andExpect(status().isOk())

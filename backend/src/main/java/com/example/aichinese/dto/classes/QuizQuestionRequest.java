@@ -28,8 +28,7 @@ public record QuizQuestionRequest(
         @Max(value = 100, message = "Question points must be 100 or fewer.")
         Integer points,
         @Size(max = 10, message = "A quiz question cannot contain more than 10 options.")
-        @Valid
-        List<@NotNull(message = "Quiz option must not be null.") QuizOptionRequest> options,
+        List<@NotNull(message = "Quiz option must not be null.") @Valid QuizOptionRequest> options,
         @Size(max = 2000, message = "Explanation must be 2000 characters or fewer.")
         String explanation,
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { controlAudit, templateLocations } from '../frontend/e2e/controlAudit.ts'
+import { responseInspector } from '../frontend/e2e/responseAudit.ts'
 import AuditReporter from './reporter.mjs'
 
 test('the reporter keeps only complete audit lines even across split UTF-8 bytes and CRLF', () => {
@@ -60,4 +61,41 @@ test('the development server only marks controls and ignores files outside the s
   const { code } = plugin.transform(template, '/src/Example.vue')
   assert.match(code, /data-audit-at="Example.vue:3:5"/)
   assert.doesNotMatch(code, /data-audit-watch|auditBranch|auditMount/)
+})
+
+test('optional response checks follow schemas and never retain values or dynamic map keys', async () => {
+  const operation = (schema) => ({ get: { responses: { 200: { content: { 'application/json': { schema } } } } } })
+  const inspect = responseInspector({
+    components: {
+      schemas: {
+        Answer: {
+          type: 'object',
+          required: ['status'],
+          properties: {
+            status: { enum: ['DONE', 'PENDING'] },
+            score: { type: 'integer' },
+            errors: { type: 'object', additionalProperties: { type: 'string' } },
+          },
+        },
+      },
+    },
+    paths: {
+      '/answers/{id}': operation({ $ref: '#/components/schemas/Answer' }),
+      '/answers/all': operation({ type: 'array', items: { $ref: '#/components/schemas/Answer' } }),
+    },
+  })
+  const mock = (body) => ({ status: () => 200, request: () => ({ method: () => 'GET' }), json: async () => body })
+  assert.equal(await inspect(mock({ status: 'PENDING', score: null }), '/answers/17'), 'ok')
+  assert.equal(await inspect(mock({ status: 'private' }), '/answers/17'), 'root.status.enum')
+  assert.equal(await inspect(mock({ status: 'PENDING', errors: { private: 10 } }), '/answers/17'), 'root.errors.*.type')
+  assert.equal(await inspect(mock([{ status: 'DONE', score: 2 }, {}]), '/answers/all'), 'root[].status.required')
+  assert.equal(await inspect(mock([{ status: 'DONE', score: 2.5 }]), '/answers/all'), 'root[].score.type')
+  assert.equal(await inspect(mock({}), '/other'), 'undocumented')
+  const unreadable = {
+    ...mock({}),
+    json: async () => {
+      throw new Error('body not available')
+    },
+  }
+  assert.equal(await inspect(unreadable, '/answers/1'), 'unreadable')
 })

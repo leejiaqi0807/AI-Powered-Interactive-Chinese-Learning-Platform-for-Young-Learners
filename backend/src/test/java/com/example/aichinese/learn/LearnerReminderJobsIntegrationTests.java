@@ -193,11 +193,13 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
                 withRowLock(jdbc, "learning_mistakes",
                         pause -> withAfterMethod(mistakes, "countForReminder",
                                 args -> ((List<?>) args[0]).contains(userId), pause, deliver),
-                        () -> library.update(admin, PracticeType.LISTENING, id, correction, null));
+                        () -> library.update(admin, PracticeType.LISTENING, id, correction,
+                                library.detail(PracticeType.LISTENING, id).revision()));
             } else {
                 deliver.run();
                 assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).hasSize(2);
-                library.update(admin, PracticeType.LISTENING, id, correction, null);
+                library.update(admin, PracticeType.LISTENING, id, correction,
+                                library.detail(PracticeType.LISTENING, id).revision());
             }
             assertThat(mistakes.countByStudentUserIdAndClearedAtIsNull(userId)).isZero();
             assertThat(of(email, NotificationType.MISTAKES_TO_REVIEW)).extracting(Notification::getId)
@@ -383,13 +385,13 @@ class LearnerReminderJobsIntegrationTests extends ApiIntegrationTest {
     /** Earns the 10 XP of a flashcard set. */
     private void reviewCards(String token) throws Exception {
         PracticeActivityContent cards = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
-        mockMvc.perform(api.jsonPost("/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete", token,
+        mockMvc.perform(api.playCurrent("/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete", token,
                         Map.of("answers", gotItRatings(cards))))
                 .andExpect(status().isOk());
     }
 
     private void answerWrong(String token, PracticeActivityContent set, PracticeCatalog.Item item) throws Exception {
-        mockMvc.perform(api.jsonPost("/api/v1/students/practice/listening/sets/" + set.getId() + "/check", token,
+        mockMvc.perform(api.playCurrent("/api/v1/students/practice/listening/sets/" + set.getId() + "/check", token,
                         Map.of("itemKey", item.key(), "answer", wrongOption(item))))
                 .andExpect(status().isOk());
     }

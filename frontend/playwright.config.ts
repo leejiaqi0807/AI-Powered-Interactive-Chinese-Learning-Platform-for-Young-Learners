@@ -79,7 +79,12 @@ export default defineConfig({
   globalSetup: './e2e/global-setup.ts',
   use: {
     ...(process.env.E2E_DESKTOP_EDGE === '1'
-      ? { ...devices['Desktop Edge'], channel: 'msedge' }
+      ? {
+          ...devices['Desktop Edge'],
+          channel: 'msedge',
+          // Allow an isolated, version-checked Edge alongside the desktop user's existing installation.
+          launchOptions: { executablePath: process.env.E2E_EDGE_EXECUTABLE_PATH || undefined },
+        }
       : devices['Desktop Chrome']),
     baseURL: E2E_FRONTEND_URL,
     // No retries are configured, so keep the trace of every failing test.

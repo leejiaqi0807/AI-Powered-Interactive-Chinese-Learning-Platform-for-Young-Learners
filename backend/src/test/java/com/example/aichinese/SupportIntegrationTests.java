@@ -53,8 +53,8 @@ import com.example.aichinese.service.support.SupportService;
 import com.example.aichinese.support.WithEmailDelivery;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.TestUploadFixtures;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Help & support end to end: a learner's "Report a problem" and a visitor's Help page request, the admin queue, its
@@ -172,8 +172,8 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         var reply = Map.of("body", "First answer");
         mockMvc.perform(api.jsonPost(staff + "/replies", admin, reply)).andExpect(status().isOk());
         var thread = api.read(mine, token);
-        String old = thread.requiredAt("/request/updatedAt").asText();
-        String last = thread.requiredAt("/messages/1/id").asText();
+        String old = thread.requiredAt("/request/updatedAt").asString();
+        String last = thread.requiredAt("/messages/1/id").asString();
         solve(staff, admin);
         reopen(staff, admin);
         String follow = mine + "/replies?operationId=" + UUID.randomUUID();
@@ -186,7 +186,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                         .param("expectedUpdatedAt", old).param("lastMessageId", last))
                 .andExpect(status().isConflict());
         String current = api.read(mine, token)
-                .requiredAt("/request/updatedAt").asText();
+                .requiredAt("/request/updatedAt").asString();
         for (int attempt = 0; attempt < 2; attempt++) {
             mockMvc.perform(api.supportFollowUp(follow, token, "First answer")
                             .param("expectedUpdatedAt", current).param("lastMessageId", last))
@@ -287,7 +287,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
                         .file(new MockMultipartFile("screenshot", "other.png", "image/png", image)))
                 .andExpect(status().isConflict());
         JsonNode seen = api.read(ADMIN + "/" + id, admin).path("messages").get(2);
-        assertThat(seen.at("/attachment/fileName").asText()).isEqualTo("page.png");
+        assertThat(seen.at("/attachment/fileName").asString()).isEqualTo("page.png");
         long message = seen.required("id").asLong();
         mockMvc.perform(api.authGet(ADMIN + "/attachments/" + message, admin)).andExpect(content().bytes(image));
         mockMvc.perform(api.authGet(mine + "/attachments/" + message, token)).andExpect(content().bytes(image));
@@ -304,16 +304,16 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         createRequest(token, "Queue place second");
         Long id = supportRequestId(number);
         String staff = ADMIN + "/" + id;
-        String since = queuePlace(admin, number).required("waitingSince").asText();
+        String since = queuePlace(admin, number).required("waitingSince").asString();
 
         // Closed by mistake and undone.
         solve(staff, admin);
         reopen(staff, admin);
-        assertThat(queuePlace(admin, number).required("waitingSince").asText()).isEqualTo(since);
+        assertThat(queuePlace(admin, number).required("waitingSince").asString()).isEqualTo(since);
         // A reply that did not reach them.
         doThrow(new MailSendException("Simulated unavailable mail relay")).when(mailSender).send(any(SimpleMailMessage.class));
         mockMvc.perform(api.jsonPost(staff + "/replies", admin, Map.of("body", "Which lesson is it?"))).andExpect(status().isOk());
-        assertThat(queuePlace(admin, number).required("waitingSince").asText()).isEqualTo(since);
+        assertThat(queuePlace(admin, number).required("waitingSince").asString()).isEqualTo(since);
         // Something they add. The undelivered reply is not in their thread, so it cannot stand in the way.
         String mine = OWN + "/" + number;
         var thread = api.read(mine, token);
@@ -321,11 +321,11 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         int adminNotices = adminNotices(id).size();
         mockMvc.perform(api.supportFollowUp(mine + "/replies?operationId=" + UUID.randomUUID()
                         + "&lastMessageId=" + thread.at("/messages/0/id").asLong(), token, "It is lesson 3.")
-                        .param("expectedUpdatedAt", thread.at("/request/updatedAt").asText()))
+                        .param("expectedUpdatedAt", thread.at("/request/updatedAt").asString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.request.status").value("OPEN"))
                 .andExpect(jsonPath("$.data.messages.length()").value(2));
-        assertThat(queuePlace(admin, number).required("waitingSince").asText()).isEqualTo(since);
+        assertThat(queuePlace(admin, number).required("waitingSince").asString()).isEqualTo(since);
         assertThat(adminNotices(id)).hasSize(adminNotices);
 
         // An answer ends the wait; a question after it starts another one, behind the others.
@@ -336,7 +336,7 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.supportFollowUp(mine + "/replies?operationId=" + UUID.randomUUID(), token, "Still broken."))
                 .andExpect(status().isOk());
         JsonNode later = queuePlace(admin, number);
-        assertThat(OffsetDateTime.parse(later.required("waitingSince").asText())).isAfter(OffsetDateTime.parse(since));
+        assertThat(OffsetDateTime.parse(later.required("waitingSince").asString())).isAfter(OffsetDateTime.parse(since));
         assertThat(later.required("index").asInt()).isEqualTo(1);
     }
 
@@ -526,11 +526,11 @@ class SupportIntegrationTests extends ApiIntegrationTest {
         String path = ADMIN + "/" + supportRequestId(createRequest(learner, "Status change"));
         String admin = api.adminToken();
         String original = api.read(path, admin)
-                .required("request").required("updatedAt").asText();
+                .required("request").required("updatedAt").asString();
         String solved = api.okData(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", original))
-                .required("request").required("updatedAt").asText();
+                .required("request").required("updatedAt").asString();
         String reopened = api.okData(api.authPost(path + "/reopen", admin).param("expectedUpdatedAt", solved))
-                .required("request").required("updatedAt").asText();
+                .required("request").required("updatedAt").asString();
         mockMvc.perform(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", original))
                 .andExpect(status().isConflict());
         mockMvc.perform(api.authPost(path + "/solve", admin).param("expectedUpdatedAt", reopened))

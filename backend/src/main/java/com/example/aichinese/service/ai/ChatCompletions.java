@@ -10,7 +10,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The Chat Completions protocol ({@code POST /chat/completions}) of the alternative providers ({@code deepseek},
@@ -66,11 +66,11 @@ final class ChatCompletions extends AiProtocol {
         if (!message.isObject()) {
             return AiProviderResult.failure("Provider response message format was invalid.", tokens);
         }
-        String refusal = message.path("refusal").textValue();
+        String refusal = message.path("refusal").stringValue(null);
         if (refusal != null && !refusal.isBlank()) {
             return AiProviderResult.failure(FILTERED_ERROR, tokens);
         }
-        String text = message.path("content").textValue();
+        String text = message.path("content").stringValue(null);
         return textResult(text, tokens, cut);
     }
 }

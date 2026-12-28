@@ -30,7 +30,7 @@ import com.example.aichinese.repository.LearnLessonCompletionRepository;
 import com.example.aichinese.repository.LearnUnitRepository;
 import com.example.aichinese.service.learn.LearnPathService;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 /**
  * The Learn path: sequential unlock, server-checked answers, first-completion XP, checkpoint and unit badges, hints
  * held to the level's limit.
@@ -95,7 +95,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         assertThat(third.path("currentStreak").asInt()).isEqualTo(1);
         JsonNode fourth = complete(token, lessons.get(3));
         assertThat(fourth.path("xp").path("xpEarned").asInt()).isZero();
-        assertThat(fourth.at("/dailyReview/outcome").asText()).isEqualTo("LIMIT_REACHED");
+        assertThat(fourth.at("/dailyReview/outcome").asString()).isEqualTo("LIMIT_REACHED");
         assertThat(fourth.at("/dailyReview/dailyLimit").asInt()).isEqualTo(3);
         // A paid lesson stays paid even at the cap. Only a different lesson should show LIMIT_REACHED.
         assertThat(complete(token, first).required("dailyReview").isNull()).isTrue();
@@ -146,7 +146,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.levels[1].locked").value(true))
                 .andReturn());
 
-        List<String> unitTitles = path.findValuesAsText("title");
+        List<String> unitTitles = path.findValuesAsString("title");
         assertThat(unitTitles).contains("Pinyin and tones", "Questions and counting", "Time and completed actions", "Comparing")
                 .doesNotContain("Actions and experience", "Abilities and reasons");
         long publishedLessons = learnLessonRepository.findPathInOrder().stream()
@@ -273,7 +273,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                     .andReturn()).path("levels");
             JsonNode unit = levels.get(levels.size() - 1).path("units").get(0);
             assertThat(unit.path("id").asLong()).isEqualTo(empty.getId());
-            assertThat(unit.path("state").asText()).isEqualTo("LOCKED");
+            assertThat(unit.path("state").asString()).isEqualTo("LOCKED");
             assertThat(unit.required("lessons")).isEmpty();
         } finally {
             unitRepository.delete(empty);
@@ -319,11 +319,11 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
 
     /** The lesson has questions of this type. Each leaves out the field that would give its answer away. */
     private static void assertRedacted(JsonNode lesson, String type, String hidden, String shown) {
-        assertThat(lesson.path("questions").valueStream().filter(question -> question.path("type").asText().startsWith(type)))
+        assertThat(lesson.path("questions").valueStream().filter(question -> question.path("type").asString().startsWith(type)))
                 .isNotEmpty()
                 .allSatisfy(question -> {
                     assertThat(question.required(hidden).isNull()).isTrue();
-                    assertThat(question.required(shown).asText("")).isNotBlank();
+                    assertThat(question.required(shown).asString("")).isNotBlank();
                 });
     }
 
@@ -480,7 +480,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
                 continue;
             }
             JsonNode result = complete(token, lesson);
-            result.path("xp").path("newBadges").forEach(badge -> badges.add(badge.asText()));
+            result.path("xp").path("newBadges").forEach(badge -> badges.add(badge.asString()));
         }
         assertThat(badges).contains("FIRST_STEPS", "LESSON_FINISHER", "UNIT_CHAMPION", "XP_STARTER");
         // Unit 1 is complete at seven lessons even with its bonus chest unopened. The next lesson starts Unit 2.
@@ -571,13 +571,13 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             assertThat(complete(token, lesson).path("xp").path("newBadges").toString()).doesNotContain("UNIT_CHAMPION");
         }
         JsonNode review = complete(token, unitFour.getLast());
-        assertThat(review.path("kind").asText()).isEqualTo("REVIEW");
+        assertThat(review.path("kind").asString()).isEqualTo("REVIEW");
         assertThat(review.path("xp").path("newBadges").toString()).contains("UNIT_CHAMPION");
         LearnLesson checkpoint = path.stream()
                 .filter(lesson -> lesson.getLessonKind() == LearnLessonKind.CHECKPOINT)
                 .findFirst()
                 .orElseThrow();
-        assertThat(review.path("nextLesson").path("title").asText()).isEqualTo(checkpoint.getTitle());
+        assertThat(review.path("nextLesson").path("title").asString()).isEqualTo(checkpoint.getTitle());
         mockMvc.perform(api.authGet(PATH, token))
                 .andExpect(jsonPath("$.data.levels[0].units[3].state").value("DONE"))
                 .andExpect(jsonPath("$.data.levels[0].units[3].completedCount").value(unitFour.size()))
@@ -748,7 +748,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
 
             JsonNode passed = complete(token, gate);
             assertThat(passed.path("passed").asBoolean()).isTrue();
-            assertThat(passed.path("nextLesson").path("title").asText()).isEqualTo(next.getTitle());
+            assertThat(passed.path("nextLesson").path("title").asString()).isEqualTo(next.getTitle());
             assertPlayerAccess(student);
         }
     }
@@ -810,7 +810,7 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
             // A hint request names its run, with the server's signature.
             mockMvc.perform(api.jsonPost(lessonPath + "/hint", token,
                             Map.of("questionId", questions.get(2).getId(),
-                                    "runStartedAt", run.path("runStartedAt").asText())))
+                                    "runStartedAt", run.path("runStartedAt").asString())))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
             mockMvc.perform(api.jsonPost(lessonPath + "/hint", token,
@@ -857,15 +857,15 @@ class LearnPathIntegrationTests extends ApiIntegrationTest {
         }
         JsonNode lesson = api.read(LESSONS + initials.getId(), token);
         JsonNode sample = lesson.path("questions").get(0);
-        assertThat(sample.path("type").asText()).isEqualTo("PINYIN");
-        assertThat(sample.path("hanzi").asText()).isEqualTo("爸");
-        assertThat(sample.path("options").findValuesAsText("text")).containsExactly("bà", "pà", "mà");
-        assertThat(lesson.path("questions").findValuesAsText("type"))
+        assertThat(sample.path("type").asString()).isEqualTo("PINYIN");
+        assertThat(sample.path("hanzi").asString()).isEqualTo("爸");
+        assertThat(sample.path("options").findValuesAsString("text")).containsExactly("bà", "pà", "mà");
+        assertThat(lesson.path("questions").findValuesAsString("type"))
                 .containsOnly("PINYIN", "LISTEN_CHOOSE", "LISTEN_BUILD");
 
         JsonNode drill = lesson.path("questions").get(1);
-        assertThat(drill.path("type").asText()).isEqualTo("LISTEN_BUILD");
-        assertThat(drill.required("tiles")).extracting(JsonNode::asText)
+        assertThat(drill.path("type").asString()).isEqualTo("LISTEN_BUILD");
+        assertThat(drill.required("tiles")).extracting(JsonNode::asString)
                 .containsExactlyInAnyOrder("mā", "pà", "dú", "hē", "bà", "tū", "gē");
         mockMvc.perform(api.jsonPost(LESSONS + initials.getId() + "/check", token,
                         Map.of("questionId", drill.path("id").asLong(), "answer", "mā bà dú hē")))

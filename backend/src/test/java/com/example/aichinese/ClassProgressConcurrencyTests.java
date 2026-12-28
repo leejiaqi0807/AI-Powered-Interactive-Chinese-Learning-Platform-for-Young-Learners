@@ -222,8 +222,9 @@ class ClassProgressConcurrencyTests extends ApiIntegrationTest {
 
         whileAnotherSubmissionHoldsTheAccount(learner, () -> classes.join(learner, published.classId(), UUID.randomUUID()));
         var flashcards = classes.lesson(learner, published.lessonId()).activities().getFirst();
+        String revision = activities.play(learner, flashcards.type(), flashcards.id()).revision();
         whileAnotherSubmissionHoldsTheAccount(learner, () -> activities.complete(
-                learner, flashcards.type(), flashcards.id(), null, UUID.randomUUID()));
+                learner, flashcards.type(), flashcards.id(), revision, UUID.randomUUID()));
 
         assertThat(classes.lesson(learner, published.lessonId()).stepsDone()).isOne();
     }

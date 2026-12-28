@@ -51,7 +51,7 @@ import com.example.aichinese.service.TransactionalEmailDispatcher.EmailDeliveryR
 import com.example.aichinese.service.account.RefreshTokenService;
 import com.example.aichinese.support.ApiIntegrationTest;
 import com.example.aichinese.support.WithEmailDelivery;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import jakarta.servlet.http.Cookie;
 
@@ -680,7 +680,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
 
         JsonNode existingBody = objectMapper.readTree(existingResult.getResponse().getContentAsString());
         JsonNode missingBody = objectMapper.readTree(missingResult.getResponse().getContentAsString());
-        assertThat(existingBody.path("message").asText()).isEqualTo(missingBody.path("message").asText());
+        assertThat(existingBody.path("message").asString()).isEqualTo(missingBody.path("message").asString());
         assertThat(existingBody.path("data").isNull()).isTrue();
         assertThat(missingBody.path("data").isNull()).isTrue();
     }
@@ -840,7 +840,7 @@ class AuthControllerIntegrationTests extends ApiIntegrationTest {
     }
 
     private String accessToken(MvcResult result) throws Exception {
-        return api.data(result).path("token").asText();
+        return api.data(result).path("token").asString();
     }
 
     private void assertRefreshCookieIssued(MvcResult result) {

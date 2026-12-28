@@ -80,8 +80,7 @@ public class NotificationService {
         this.jdbc = jdbc;
         this.notificationTransactionTemplate = new TransactionTemplate(transactionManager);
         this.notificationTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        // A new record has no older notice to replace. At REPEATABLE READ that empty delete would lock the index gap all
-        // new notices share, so two deliveries at the same moment would deadlock and one of them would be lost.
+        // Notice delivery must see withdrawals committed while waiting for the recipient or target lock.
         this.notificationTransactionTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.userRepository = userRepository;
     }
@@ -156,20 +155,20 @@ public class NotificationService {
         if (replaced.isEmpty()) {
             return 0;
         }
-        notificationRepository.deleteUnreadOfType(replaced, type);
+        withdrawInOrder(notificationRepository.findReplaceableReminderIds(replaced, type));
         return saveForActiveRecipients(recipients, reminders::get);
     }
 
     /**
      * The learner's profile lock still excludes the reminder job. Capture the existing ids on this connection,
-     * then withdraw only those still unread after commit. A new goal or review can already have a new reminder.
+     * then withdraw only those ids after commit. A new goal or review can already have a new reminder.
      */
     public void safeWithdrawReminder(Long userId, NotificationType type) {
         List<Long> ids;
         try {
             ids = jdbc.sql("""
                     select id from notifications
-                    where user_id = ? and notification_status = 'UNREAD' and notification_type = ?
+                    where user_id = ? and (notification_status = 'UNREAD' or read_undoable) and notification_type = ?
                     order by id
                     """).params(userId, type.name()).query(Long.class).list();
         } catch (DataAccessException exception) {
@@ -178,7 +177,7 @@ public class NotificationService {
             return;
         }
         if (!ids.isEmpty()) {
-            AfterCommit.runDatabaseWork(() -> runBestEffort(() -> deleteInOrder(ids, NotificationStatus.UNREAD),
+            AfterCommit.runDatabaseWork(() -> runBestEffort(() -> withdrawInOrder(ids),
                     exception -> log.warn("Withdrawing a {} notification failed for user id {}: {}",
                             type, userId, ExceptionLogUtils.safeSummary(exception))));
         }
@@ -236,8 +235,8 @@ public class NotificationService {
      */
     private void replaceUnread(List<Long> recipientIds, Notification notice) {
         if (notice.getTargetId() != null) {
-            notificationRepository.deleteUnread(
-                    recipientIds, notice.getTargetType(), notice.getTargetId(), notice.getTitle());
+            withdrawInOrder(notificationRepository.findReplaceableIds(
+                    recipientIds, notice.getTargetType(), notice.getTargetId(), notice.getTitle()));
         }
     }
 
@@ -328,6 +327,7 @@ public class NotificationService {
         if (changed) {
             notification.setNotificationStatus(NotificationStatus.READ);
             notification.setReadAt(LocalDateTime.now());
+            notification.setReadUndoable(true);
         }
 
         return new NotificationResponse.ReadResult(toNotificationResponse(notification), changed);
@@ -373,44 +373,59 @@ public class NotificationService {
         TreeSet<Long> noticeIds = new TreeSet<>();
         targetIdsByType.forEach((type, ids) -> PaginationUtils.forEachBatch(ids, STATUS_BATCH_SIZE,
                 batch -> noticeIds.addAll(notificationRepository.findIdsByTarget(type, batch))));
-        deleteInOrder(List.copyOf(noticeIds), null);
+        forEachLocked(List.copyOf(noticeIds), notificationRepository::deleteByIdIn);
     }
 
-    /** The admins need not look at a record any more. {@code learnerId}, whom it is about, keeps their own notices. */
+    /** A dual-role account shares one inbox. Withdraw only the task that opens the admin workspace. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void withdrawAdminTask(String targetType, Long targetId, Long learnerId) {
-        notificationRepository.deleteUnreadOfOthers(targetType, targetId, learnerId);
+    public void withdrawAdminTask(String targetType, Long targetId, String adminPath) {
+        withdrawInOrder(notificationRepository.findTaskIds(targetType, targetId, adminPath));
+    }
+
+    /** Withdraw a specific reply or status change without affecting other messages about the same request. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdrawForRecipient(Long userId, String targetType, Long targetId, String title) {
+        withdrawInOrder(notificationRepository.findReplaceableIds(List.of(userId), targetType, targetId, title));
     }
 
     /** Takes back everyone's unread notices about a record: what they announced did not last. Read ones stay. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void withdrawUnread(String targetType, Long targetId) {
-        deleteInOrder(notificationRepository.findIdsByTarget(targetType, List.of(targetId)), NotificationStatus.UNREAD);
+        withdrawInOrder(notificationRepository.findIdsByTarget(targetType, List.of(targetId)));
     }
 
     /** Takes back one learner's unread notices about the lessons of a class. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void withdrawUnreadOfClass(Long userId, String lessonType, Long classId) {
-        deleteInOrder(notificationRepository.findIdsAboutLessonsOfClass(userId, lessonType, classId), NotificationStatus.UNREAD);
+        withdrawInOrder(notificationRepository.findIdsAboutLessonsOfClass(userId, lessonType, classId));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void withdrawCorrectedReviewReminders(Collection<String> itemRefs, LocalDateTime clearedAt) {
-        deleteInOrder(notificationRepository.findObsoleteReviewReminders(itemRefs, clearedAt), NotificationStatus.UNREAD);
+        withdrawInOrder(notificationRepository.findObsoleteReviewReminders(itemRefs, clearedAt));
     }
 
-    private void deleteInOrder(List<Long> ids, NotificationStatus status) {
+    /** Withdrawals and Undo take the same locks. Keep the history of a read, never revive a stale unread item. */
+    private void withdrawInOrder(List<Long> ids) {
+        forEachLocked(ids, locked -> {
+            notificationRepository.deleteLockedUnread(locked);
+            notificationRepository.retireLockedReads(locked);
+        });
+    }
+
+    private void forEachLocked(List<Long> ids, Consumer<List<Long>> action) {
         PaginationUtils.forEachBatch(ids, STATUS_BATCH_SIZE, batch -> {
-            List<Long> locked = notificationRepository.lockIdsInOrder(batch, status);
+            List<Long> locked = notificationRepository.lockIdsInOrder(batch, null);
             if (!locked.isEmpty()) {
-                notificationRepository.deleteByIdIn(locked);
+                action.accept(locked);
             }
         });
     }
 
     /**
      * Marks the given notifications of the user unread again (the Undo of "Mark all as read"); ids of other users'
-     * notifications, unknown ids and notifications already unread are left alone. Returns the ids it marked.
+     * notifications, unknown ids, withdrawn notices and notifications already unread are left alone.
+     * Returns the ids it marked.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<Long> markUnread(SecurityUserDetails currentUser, Collection<Long> ids) {
@@ -422,7 +437,7 @@ public class NotificationService {
         if (candidates.isEmpty()) {
             return List.of();
         }
-        List<Long> read = notificationRepository.lockIdsInOrder(candidates, NotificationStatus.READ);
+        List<Long> read = notificationRepository.lockUndoableIdsInOrder(candidates);
         if (!read.isEmpty()) {
             notificationRepository.markLockedUnread(read, LocalDateTime.now());
         }

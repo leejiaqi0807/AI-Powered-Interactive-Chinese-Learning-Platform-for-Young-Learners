@@ -18,7 +18,7 @@ import com.example.aichinese.entity.base.PracticeActivityContent;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 /**
  * Answers given with how sure the student is (and what that does to Revision and the week's counts), hints by level
  * and by the student's setting, and pinyin typing that only offers words for a complete spelling.
@@ -41,11 +41,11 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         try {
             mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
             JsonNode set = api.read(TYPING + id, student);
-            String key = set.path("items").get(0).path("key").asText();
+            String key = set.path("items").get(0).path("key").asString();
             String candidates = TYPING + id + "/candidates";
-            JsonNode response = api.okData(api.jsonPost(candidates, student, Map.of("itemKey", key, "pinyin", pinyin)));
-            assertThat(response.path("words")).extracting(JsonNode::asText).containsExactlyInAnyOrder(hanzi, "中闻", "众文");
-            mockMvc.perform(api.jsonPost(candidates, student, Map.of("itemKey", key, "pinyin", pinyin + "a")))
+            JsonNode response = api.okData(api.playCurrent(candidates, student, Map.of("itemKey", key, "pinyin", pinyin)));
+            assertThat(response.path("words")).extracting(JsonNode::asString).containsExactlyInAnyOrder(hanzi, "中闻", "众文");
+            mockMvc.perform(api.playCurrent(candidates, student, Map.of("itemKey", key, "pinyin", pinyin + "a")))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.fieldErrors.pinyin[0]").value("Pinyin must not exceed 200 characters."));
         } finally {
@@ -61,33 +61,33 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         String path = LISTENING + set.getId() + "/check";
         JsonNode run = api.read(LISTENING + set.getId(), token);
 
-        mockMvc.perform(api.jsonPost(path, token, answer(items.get(0), wrongOption(items.get(0)), "GUESS")))
+        mockMvc.perform(api.playCurrent(path, token, answer(items.get(0), wrongOption(items.get(0)), "GUESS")))
                 .andExpect(jsonPath("$.data.correct").value(false));
-        mockMvc.perform(api.jsonPost(path, token, answer(items.get(1), wrongOption(items.get(1)), "SURE")))
+        mockMvc.perform(api.playCurrent(path, token, answer(items.get(1), wrongOption(items.get(1)), "SURE")))
                 .andExpect(jsonPath("$.data.correct").value(false));
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.hintsUsed").value(0))
                 .andExpect(jsonPath("$.data.mostHintsIn").doesNotExist());
-        mockMvc.perform(api.jsonPost(path, token, answer(items.get(2), items.get(2).gradable().answer(), "GUESS")))
+        mockMvc.perform(api.playCurrent(path, token, answer(items.get(2), items.get(2).gradable().answer(), "GUESS")))
                 .andExpect(jsonPath("$.data.correct").value(true));
         // A client-sent hintUsed is ignored: only hints recorded by the server demote a sure answer to a guess...
         Map<String, Object> spoofed = new HashMap<>(answer(items.get(3), items.get(3).gradable().answer(), "SURE"));
         spoofed.put("hintUsed", true);
-        mockMvc.perform(api.jsonPost(path, token, spoofed))
+        mockMvc.perform(api.playCurrent(path, token, spoofed))
                 .andExpect(jsonPath("$.data.correct").value(true))
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("SURE"));
         // ...and after a hint it gave, the answer counts as a guess, whatever was sent.
-        mockMvc.perform(api.jsonPost(LISTENING + set.getId() + "/hint", token, practiceHint(items.get(4), run)))
+        mockMvc.perform(api.playCurrent(LISTENING + set.getId() + "/hint", token, practiceHint(items.get(4), run)))
                 .andExpect(status().isOk());
-        mockMvc.perform(api.jsonPost(path, token, answer(items.get(4), items.get(4).gradable().answer(), "SURE")))
+        mockMvc.perform(api.playCurrent(path, token, answer(items.get(4), items.get(4).gradable().answer(), "SURE")))
                 .andExpect(jsonPath("$.data.correct").value(true))
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("GUESS"));
 
         // The sure mistake leads in both lists: in the review before an older guess, on the Revision tab before a newer one.
         mockMvc.perform(api.authGet("/api/v1/students/mistakes/review", token))
                 .andExpect(jsonPath("$.data.questions[0].prompt").value(items.get(1).data().prompt()));
-        mockMvc.perform(api.jsonPost(path, token, answer(items.get(0), wrongOption(items.get(0)), "GUESS")))
+        mockMvc.perform(api.playCurrent(path, token, answer(items.get(0), wrongOption(items.get(0)), "GUESS")))
                 .andExpect(jsonPath("$.data.correct").value(false));
         mockMvc.perform(api.authGet("/api/v1/students/mistakes", token))
                 .andExpect(jsonPath("$.data.all").value(2))
@@ -118,17 +118,17 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         String path = LISTENING + set.getId() + "/check";
         JsonNode nudgedRun = api.read(LISTENING + set.getId(), nudgedStudent);
 
-        mockMvc.perform(api.jsonPost(LISTENING + set.getId() + "/hint", nudgedStudent, practiceHint(nudgedItem, nudgedRun)))
+        mockMvc.perform(api.playCurrent(LISTENING + set.getId() + "/hint", nudgedStudent, practiceHint(nudgedItem, nudgedRun)))
                 .andExpect(status().isOk());
         int nudgedRows = jdbc.update("""
                 update served_hints set created_at = date_add(created_at, interval 2 second)
                 where student_id = ? and item_ref = ?
                 """, studentProfile(nudgedEmail).getId(), "PRACTICE#LISTENING#" + set.getId() + "#" + nudgedItem.key());
         assertThat(nudgedRows).isEqualTo(1);
-        mockMvc.perform(api.jsonPost(path, nudgedStudent, answer(nudgedItem, nudgedItem.gradable().answer(), "SURE")))
+        mockMvc.perform(api.playCurrent(path, nudgedStudent, answer(nudgedItem, nudgedItem.gradable().answer(), "SURE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("GUESS"));
-        mockMvc.perform(api.jsonPost(path, nudgedStudent, answer(nudgedItem, nudgedItem.gradable().answer(), "SURE")))
+        mockMvc.perform(api.playCurrent(path, nudgedStudent, answer(nudgedItem, nudgedItem.gradable().answer(), "SURE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("SURE"));
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", nudgedStudent))
@@ -154,13 +154,13 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         List<PracticeCatalog.Item> items = practiceCatalog.content(listening).items();
         String set = LISTENING + listening.getId();
         JsonNode questions = api.read(set, token);
-        mockMvc.perform(api.jsonPost(set + "/hint", token, practiceHint(items.get(0), questions)))
+        mockMvc.perform(api.playCurrent(set + "/hint", token, practiceHint(items.get(0), questions)))
                 .andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.hintsUsed").value(2))
                 .andExpect(jsonPath("$.data.mostHintsIn").doesNotExist());
 
-        mockMvc.perform(api.jsonPost(set + "/hint", token, practiceHint(items.get(1), questions)))
+        mockMvc.perform(api.playCurrent(set + "/hint", token, practiceHint(items.get(1), questions)))
                 .andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.hintsUsed").value(3))
@@ -175,7 +175,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         PracticeCatalog.Item tracingItem = practiceCatalog.content(tracing).items().getFirst();
         String tracingPath = "/api/v1/students/practice/tracing/sets/" + tracing.getId();
         JsonNode tracingRun = api.read(tracingPath, token);
-        mockMvc.perform(api.jsonPost(tracingPath + "/hint", token, practiceHint(tracingItem, tracingRun)))
+        mockMvc.perform(api.playCurrent(tracingPath + "/hint", token, practiceHint(tracingItem, tracingRun)))
                 .andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(status().isOk())
@@ -187,7 +187,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         var item = practiceCatalog.content(listening).items().getFirst();
         String path = LISTENING + listening.getId();
         JsonNode run = api.read(path, token);
-        mockMvc.perform(api.jsonPost(path + "/hint", token, practiceHint(item, run))).andExpect(status().isOk());
+        mockMvc.perform(api.playCurrent(path + "/hint", token, practiceHint(item, run))).andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.hintsUsed").value(2))
                 .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
@@ -202,22 +202,22 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         String path = LISTENING + listening.getId();
         JsonNode run = api.read(path, token);
         String week = "/api/v1/students/progress/answers";
-        mockMvc.perform(api.jsonPost(path + "/hint", token, practiceHint(item, run))).andExpect(status().isOk());
+        mockMvc.perform(api.playCurrent(path + "/hint", token, practiceHint(item, run))).andExpect(status().isOk());
         assertThat(jdbc.update("update served_hints set created_at = created_at - interval 8 day where student_id = ?",
                 studentProfile(email).getId())).isEqualTo(1);
         mockMvc.perform(api.authGet(week, token)).andExpect(jsonPath("$.data.hintsUsed").value(0));
 
         // A hint opened before the seven-day window still counts when the answer is checked this week.
-        mockMvc.perform(api.jsonPost(path + "/check", token, answer(item, item.gradable().answer(), "SURE")))
+        mockMvc.perform(api.playCurrent(path + "/check", token, answer(item, item.gradable().answer(), "SURE")))
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("GUESS"));
         mockMvc.perform(api.authGet(week, token))
                 .andExpect(jsonPath("$.data.hintsUsed").value(1))
                 .andExpect(jsonPath("$.data.mostHintsIn").value("LISTENING"));
 
         // A new hint for the same item is a separate event. Checking the retry cannot count it twice.
-        mockMvc.perform(api.jsonPost(path + "/hint", token, practiceHint(item, run))).andExpect(status().isOk());
+        mockMvc.perform(api.playCurrent(path + "/hint", token, practiceHint(item, run))).andExpect(status().isOk());
         mockMvc.perform(api.authGet(week, token)).andExpect(jsonPath("$.data.hintsUsed").value(2));
-        mockMvc.perform(api.jsonPost(path + "/check", token, answer(item, item.gradable().answer(), "SURE")))
+        mockMvc.perform(api.playCurrent(path + "/check", token, answer(item, item.gradable().answer(), "SURE")))
                 .andExpect(jsonPath("$.data.effectiveConfidence").value("GUESS"));
         mockMvc.perform(api.authGet(week, token)).andExpect(jsonPath("$.data.hintsUsed").value(2));
     }
@@ -229,20 +229,20 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         String path = TYPING + set.getId();
 
         JsonNode first = api.read(path, token).path("items").get(0);
-        assertThat(first.path("meaning").asText()).isEqualTo("Thank you");
+        assertThat(first.path("meaning").asString()).isEqualTo("Thank you");
         assertThat(first.path("hanzi").isNull()).isTrue();
         assertThat(first.path("pinyin").isNull()).isTrue();
         assertThat(first.path("options").size()).isZero();
-        String key = first.path("key").asText();
+        String key = first.path("key").asString();
 
-        JsonNode words = api.okData(api.jsonPost(path + "/candidates", token,
+        JsonNode words = api.okData(api.playCurrent(path + "/candidates", token,
                 Map.of("itemKey", key, "pinyin", "Xiè xie")));
-        assertThat(words.path("words")).extracting(JsonNode::asText).hasSize(5).contains("谢谢", "写写", "歇歇");
+        assertThat(words.path("words")).extracting(JsonNode::asString).hasSize(5).contains("谢谢", "写写", "歇歇");
         assertThat(words.toString()).doesNotContain("pinyin").doesNotContain("correct");
 
-        mockMvc.perform(api.jsonPost(path + "/candidates", token, Map.of("itemKey", key, "pinyin", "xie")))
+        mockMvc.perform(api.playCurrent(path + "/candidates", token, Map.of("itemKey", key, "pinyin", "xie")))
                 .andExpect(jsonPath("$.data.words.length()").value(0));
-        mockMvc.perform(api.jsonPost(path + "/check", token,
+        mockMvc.perform(api.playCurrent(path + "/check", token,
                         Map.of("itemKey", key, "answer", "写写", "confidence", "SURE")))
                 .andExpect(jsonPath("$.data.correct").value(false))
                 .andExpect(jsonPath("$.data.correctAnswer").value("谢谢"))
@@ -252,11 +252,11 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.page.items[0].meaning").value("Thank you"));
         // In the review the words are offered alike: none carries pinyin, so the answer is not the one that has it.
         JsonNode reviewed = api.read("/api/v1/students/mistakes/review", token).path("questions").get(0);
-        assertThat(reviewed.path("meaning").asText()).isEqualTo("Thank you");
+        assertThat(reviewed.path("meaning").asString()).isEqualTo("Thank you");
         assertThat(reviewed.path("options").size()).isEqualTo(5);
         reviewed.path("options").forEach(option -> assertThat(option.hasNonNull("pinyin")).isFalse());
         // Revision does not ask how sure the learner is: another wrong answer there was not a sure one.
-        String otherWrong = reviewed.path("options").valueStream().map(option -> option.path("text").asText())
+        String otherWrong = reviewed.path("options").valueStream().map(option -> option.path("text").asString())
                 .filter(option -> !option.equals("谢谢") && !option.equals("写写")).findFirst().orElseThrow();
         mockMvc.perform(api.jsonPost("/api/v1/students/mistakes/review/complete", token, Map.of("answers",
                         List.of(Map.of("questionId", reviewed.path("id").asLong(), "answer", otherWrong)))))
@@ -287,19 +287,19 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         JsonNode run = api.read(LISTENING + set.getId(), token);
 
         // A listening ladder leads with the sound to listen for, then rules an answer out: HSK 1 gets both.
-        JsonNode hint = api.okData(api.jsonPost(path, token, practiceHint(item, run)));
-        assertThat(hint.path("kind").asText()).isEqualTo("FIRST_SOUND");
-        assertThat(hint.path("text").asText()).isNotBlank();
+        JsonNode hint = api.okData(api.playCurrent(path, token, practiceHint(item, run)));
+        assertThat(hint.path("kind").asString()).isEqualTo("FIRST_SOUND");
+        assertThat(hint.path("text").asString()).isNotBlank();
         assertThat(hint.path("ruledOut").size()).isEqualTo(1);
-        assertThat(hint.path("ruledOut").get(0).asText()).isNotEqualTo(answer);
+        assertThat(hint.path("ruledOut").get(0).asString()).isNotEqualTo(answer);
 
         // Asked again, the item gets the same hint.
-        JsonNode again = api.okData(api.jsonPost(path, token, practiceHint(item, run)));
+        JsonNode again = api.okData(api.playCurrent(path, token, practiceHint(item, run)));
         assertThat(again).isEqualTo(hint);
 
         mockMvc.perform(api.jsonPut("/api/v1/students/hint-settings", token, Map.of("mode", "OFF")))
                 .andExpect(jsonPath("$.data.mode").value("OFF"));
-        mockMvc.perform(api.jsonPost(path, token, practiceHint(item, run)))
+        mockMvc.perform(api.playCurrent(path, token, practiceHint(item, run)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value("Hints are off in your settings."));
     }
@@ -316,7 +316,7 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
             String admin = rules.adminToken();
             JsonNode initial = rules.original();
             assertThat(initial.required("levels")).hasSize(3);
-            String revision = initial.required("revision").asText();
+            String revision = initial.required("revision").asString();
             String auditSql = "select count(*) from audit_logs where action_type = 'ADMIN_PLATFORM_SETTINGS_UPDATED'";
             long before = jdbc.queryForObject(auditSql, Long.class);
             mockMvc.perform(api.jsonPut(path, admin, Map.of("levels", levels)).param("expectedRevision", revision))
@@ -357,21 +357,21 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
 
             // Two items with a hint use the run's two hints, though no answer was checked.
             for (PracticeCatalog.Item item : items.subList(0, 2)) {
-                mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(item, run)))
+                mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(item, run)))
                         .andExpect(status().isOk());
             }
             Map<String, Object> thirdHint = practiceHint(items.get(2), run);
-            mockMvc.perform(api.jsonPost(path + "/hint", student, thirdHint))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, thirdHint))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("There are no hints left in this set."));
             // An item that already had its hint in this run gets it again when it asks again.
-            mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(items.get(1), run)))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(items.get(1), run)))
                     .andExpect(status().isOk());
             // Checks change nothing about the run's hint count: the run still counts the two items.
-            mockMvc.perform(api.jsonPost(path + "/check", student,
+            mockMvc.perform(api.playCurrent(path + "/check", student,
                             answer(items.get(1), items.get(1).gradable().answer(), "SURE")))
                     .andExpect(status().isOk());
-            mockMvc.perform(api.jsonPost(path + "/hint", student, thirdHint))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, thirdHint))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("There are no hints left in this set."));
             // The sure right answer after its hint was a guess.
@@ -383,28 +383,28 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
 
             // A run starting at another instant, or a request without the server's signature, gets no hint.
             var moved = HintRules.withLaterStart(thirdHint);
-            mockMvc.perform(api.jsonPost(path + "/hint", student, moved))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, moved))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
-            mockMvc.perform(api.jsonPost(path + "/hint", student, Map.of("itemKey", items.get(2).key())))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, Map.of("itemKey", items.get(2).key())))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
             // A run of another set is not a run of this one.
             PracticeActivityContent other = practiceSet(PracticeType.LISTENING, "At the Café");
             JsonNode otherRun = api.read(LISTENING + other.getId(), student);
-            mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(items.get(2), otherRun)))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(items.get(2), otherRun)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("Open the questions again to get a hint."));
 
             // Both tabs were already open when the first tab used its allowance.
-            mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(items.get(2), otherTab)))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(items.get(2), otherTab)))
                     .andExpect(status().isOk());
             // Lowering the allowance stops new hints but preserves an item the learner already asked about.
             rules.setHsk1(1);
-            mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(items.get(3), otherTab)))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(items.get(3), otherTab)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("There are no hints left in this set."));
-            mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(items.get(1), run)))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(items.get(1), run)))
                     .andExpect(status().isOk());
         }
     }
@@ -424,27 +424,27 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
             rules.setHsk1(0);
             JsonNode run = api.read(path, student);
             JsonNode otherTab = api.read(path, student);
-            JsonNode first = api.okData(api.jsonPost(path + "/hint", student, practiceHint(words.get(0), run)));
-            assertThat(first.path("kind").asText()).isEqualTo("PAIR");
-            assertThat(first.path("words").get(0).asText()).isEqualTo(words.get(0).data().hanzi());
-            mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(words.get(1), run)))
+            JsonNode first = api.okData(api.playCurrent(path + "/hint", student, practiceHint(words.get(0), run)));
+            assertThat(first.path("kind").asString()).isEqualTo("PAIR");
+            assertThat(first.path("words").get(0).asString()).isEqualTo(words.get(0).data().hanzi());
+            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(1), run)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("There is no further hint for this item."));
             // The word already given is given again.
-            mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(words.get(0), run)))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(0), run)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.kind").value("PAIR"))
                     .andExpect(jsonPath("$.data.words[0]").value(words.get(0).data().hanzi()));
 
             // The pair checked after its hint is an answer after a hint.
-            mockMvc.perform(api.jsonPost(path + "/check", student,
+            mockMvc.perform(api.playCurrent(path + "/check", student,
                             Map.of("itemKey", words.get(0).key(), "answer", words.get(0).gradable().answer())))
                     .andExpect(jsonPath("$.data.correct").value(true));
             mockMvc.perform(api.authGet("/api/v1/students/progress/answers", student))
                     .andExpect(jsonPath("$.data.hintsUsed").value(1))
                     .andExpect(jsonPath("$.data.mostHintsIn").value("MATCHING"));
 
-            mockMvc.perform(api.jsonPost(path + "/hint", student, practiceHint(words.get(2), otherTab)))
+            mockMvc.perform(api.playCurrent(path + "/hint", student, practiceHint(words.get(2), otherTab)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.kind").value("PAIR"))
                     .andExpect(jsonPath("$.data.words[0]").value(words.get(2).data().hanzi()));
@@ -456,21 +456,21 @@ class ConfidenceHintsTypingIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("started"));
         PracticeActivityContent set = practiceSet(PracticeType.LISTENING, "Asking the Way");
         String path = LISTENING + set.getId();
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of())))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", List.of())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Answer or skip every item before you finish the set."));
         mockMvc.perform(api.authGet("/api/v1/students/practice/listening/sets", token))
                 .andExpect(jsonPath("$.data.sets[?(@.id == " + set.getId() + ")].started").value(contains(false)));
         var skips = api.read(path, token).path("items").valueStream()
-                .map(item -> Map.of("itemKey", item.path("key").asText())).toList();
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", skips)))
+                .map(item -> Map.of("itemKey", item.path("key").asString())).toList();
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", skips)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.allCorrect").value(false));
         JsonNode sets = api.read("/api/v1/students/practice/listening/sets", token).required("sets");
         assertThat(sets).extracting(item -> item.required("id").asLong()).contains(set.getId());
         sets.forEach(summary -> {
             boolean played = summary.path("id").asLong() == set.getId();
-            assertThat(summary.required("started").asBoolean()).as(summary.path("title").asText()).isEqualTo(played);
+            assertThat(summary.required("started").asBoolean()).as(summary.path("title").asString()).isEqualTo(played);
             assertThat(summary.required("done").asBoolean(true)).isFalse();
         });
     }

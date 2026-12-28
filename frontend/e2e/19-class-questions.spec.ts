@@ -49,6 +49,7 @@ async function reviewMissingPicture(page: Page, types: QuizQuestionType[]) {
   await expect(error).toBeVisible()
   await expect(page.locator('.quiz-review-item')).toContainText('coffee')
   await expect(page.locator('.quiz-review-item')).toContainText('茶')
+  await expect(page.locator('.quiz-review-item .quiz-review-line.is-muted')).toHaveCount(0)
   await page.reload()
   await decoded()
   await expect(page.getByTestId('quiz-result')).toContainText('80%')
@@ -142,7 +143,8 @@ test('all ten question formats are saved, five per quiz, with a deletion undone 
       await page.getByTestId(position === 0 ? 'add-first-question' : 'add-question').click()
       await editor.locator('select').selectOption(type)
       await editor.locator('textarea[id$="-text"]').fill(prompt)
-      await editor.locator('textarea[id$="-explanation"]').fill('Review ' + type)
+      // A picture can have a correct answer without a separate explanation.
+      if (type !== 'MATCH_WORD_IMAGE') await editor.locator('textarea[id$="-explanation"]').fill('Review ' + type)
       if (type === 'REARRANGE_SENTENCE' || type === 'FILL_BLANK') {
         await editor.locator('input[id$="-answer"]').fill(answer)
       } else if (type !== 'TRUE_FALSE') {
@@ -169,9 +171,14 @@ test('all ten question formats are saved, five per quiz, with a deletion undone 
         await options.first().getByRole('textbox').last().fill('Try again.')
         if (type === 'MATCH_WORD_IMAGE' || type === 'LISTEN_CHOOSE') {
           await expect(save).toBeDisabled()
-          await editor
-            .locator('[type=url]')
-            .fill('https://example.test/tea.' + (type === 'MATCH_WORD_IMAGE' ? 'png' : 'mp3'))
+          const media = editor.locator('[type=url]')
+          await media.fill('missing address')
+          await expect(media).toHaveAttribute('aria-invalid', 'true')
+          await expect(editor.getByRole('alert')).toBeVisible()
+          await expect(save).toBeDisabled()
+          await media.fill('https://example.test/tea.' + (type === 'MATCH_WORD_IMAGE' ? 'png' : 'mp3'))
+          await expect(editor.getByRole('alert')).toHaveCount(0)
+          await expect(save).toBeEnabled()
         }
       }
       await save.click()

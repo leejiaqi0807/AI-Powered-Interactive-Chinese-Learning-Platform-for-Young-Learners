@@ -10,10 +10,11 @@ import type {
   PracticeCheck,
   PracticeCheckResult,
   StudentAiResponseReportResponse,
+  XiaomeiReply,
 } from '../src/types/ai'
 import type { PageResponse } from '../src/types/api'
 import type { AuditEntry } from '../src/types/ops'
-import { E2E_ACCOUNTS } from './accounts'
+import { E2E_ACCOUNTS, E2E_PROVIDER_PORT } from './accounts'
 import { fixtureSql, studentId, userId } from './localDatabase'
 import { mailbox, nextLink, startMailbox } from './localMailbox'
 import { cafeOrders, firstMilestone, model, planSummary, startProvider, stopProvider } from './localProvider'
@@ -80,8 +81,32 @@ test('a failed turn stays out of history and a saved answer can be reviewed afte
   await expect(page.locator('.ai-answer.is-problem')).toBeVisible()
   await expect(input).toHaveValue(failedQuestion)
   await input.fill(question)
+  // Chromium need not cache SSE bodies for response.text(). Observe a clone, leaving the live stream to the UI.
+  const capture = await page.evaluateHandle(() => {
+    const original = globalThis.fetch
+    const body: { text?: Promise<string> } = {}
+    globalThis.fetch = async (...args) => {
+      const response = await original.apply(globalThis, args)
+      if (new URL(response.url).pathname.endsWith('/ai/chat/stream')) {
+        globalThis.fetch = original
+        body.text = response.clone().text()
+      }
+      return response
+    }
+    return body
+  })
+  const stream = page.waitForResponse('**/ai/chat/stream')
   await page.locator('.ai-ask-bar [type=submit]').click()
   await expect(page.locator('.ai-thread .ai-answer').last()).toHaveText(answer)
+  const replyStream = await stream
+  expect(replyStream.headers()['content-type']).toContain('text/event-stream')
+  const raw = await capture.evaluate((body) => body.text)
+  await capture.dispose()
+  const events = (raw ?? '').split(/\r?\n\r?\n/)
+  const deltas = events.filter((event) => /^event: ?delta\r?$/m.test(event))
+  expect(deltas.length).toBeGreaterThan(0)
+  expect(deltas.map((event) => /^data: ?(.*)$/m.exec(event)?.[1]).join('')).toBe(answer)
+  expect(events.filter((event) => /^event: ?complete\r?$/m.test(event))).toHaveLength(1)
   expect(requests.some((body) => body.includes(failedQuestion))).toBeTruthy()
   expect(requests.at(-1)).toContain(question)
   expect(requests.at(-1)).not.toContain(failedQuestion)
@@ -556,12 +581,23 @@ test('cancelling a report on the AI-assisted plan preserves the learner plan', a
   const report = page.getByTestId('plan-report')
   await report.click()
   const form = page.getByTestId('ai-report-dialog')
+  const reason = form.getByRole('combobox')
+  await expect(reason).toHaveValue('DOES_NOT_MATCH_INPUT')
+  for (const category of ['INCORRECT_CONTENT', 'UNCLEAR_EXPLANATION', 'INAPPROPRIATE_CONTENT', 'OTHER']) {
+    await reason.selectOption(category)
+    await expect(reason).toHaveValue(category)
+  }
   await form.getByRole('textbox').fill('Keep this plan, no report needed.')
   await form.getByRole('button', { name: 'Cancel' }).click()
   await expect(form).toBeHidden()
   await page.reload()
   await expect(report).toBeEnabled()
   await expect(page.getByTestId('plan-reported')).toHaveCount(0)
+  await report.click()
+  await expect(reason).toHaveValue('DOES_NOT_MATCH_INPUT')
+  await expect(form.getByRole('textbox')).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(form).toBeHidden()
 })
 
 test('reading earlier turns pauses following and Latest message returns to the end before clearing history', async ({
@@ -678,6 +714,11 @@ test('a report pushed off the first page still opens from its link and the decis
   expect(link.searchParams.get('report')).toBe(String(id))
   await pager.getByRole('button', { name: 'Previous' }).click()
   await expect(first).toHaveCount(0)
+  await expect(detail).toContainText('Please review example 11.')
+  await expect(page).toHaveURL((url) => url.searchParams.get('report') === String(ids.at(-1)))
+  // Open the saved link from another document. A late response from pagination belongs to the old queue.
+  await page.goto('/admin/dashboard')
+  await expect(page.getByTestId('admin-home-queue-support')).toBeVisible()
   const loaded = page.waitForResponse((r) => r.url().endsWith('/admin/ai/reports/' + id))
   await page.goto(link.href)
   expect((await resultOf<AdminAiResponseReportResponse>(loaded)).id).toBe(id)
@@ -951,6 +992,7 @@ test('an AI-assisted draft keeps a single report, recovers the class choice and 
   )
   expect(plan).toBeGreaterThan(0)
   await preview.getByTestId('plan-report').click()
+  await expect(page.getByTestId('ai-report-dialog').getByRole('combobox')).toHaveValue('DOES_NOT_MATCH_INPUT')
   const note = page.getByTestId('ai-report-dialog').getByRole('textbox')
   const text = 'The plan needs more speaking practice. '.padEnd(1000, '试')
   await note.fill(text + '!')
@@ -985,7 +1027,7 @@ test('an AI-assisted draft keeps a single report, recovers the class choice and 
   await expect(page.getByTestId('plan-report')).toHaveCount(0)
   expect(
     fixtureSql(`SELECT COUNT(*),MAX(CHAR_LENGTH(description)),MAX(LOCATE('${planSummary}',ai_response_snapshot)>0)
-    FROM ai_response_reports WHERE feature_key='LEARNING_PLAN' AND student_user_id=${owner}`).trim(),
+    FROM ai_response_reports WHERE feature_key='LEARNING_PLAN' AND student_user_id=${owner} AND reason_category='DOES_NOT_MATCH_INPUT'`).trim(),
   ).toBe('1\t1000\t1')
   await signOut(page, learner)
   await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai?report=' + id)
@@ -1453,7 +1495,13 @@ test('reporting a Xiaomei reply and summary tracks both decisions even after for
   await expect(page.getByText(/whether Xiaomei forgot this/)).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
   expect(saved()).toBe(1)
+  // The pending note is hidden immediately. Confirm the retry committed before checking the database or expiring Undo.
+  const forgotten = page.waitForResponse(
+    (r) => r.request().method() === 'DELETE' && /\/ai\/conversation\/memory\/\d+$/.test(r.url()),
+  )
   await note.getByRole('button').click()
+  expect(await resultOf<unknown[]>(forgotten)).toEqual([])
+  await expect(page.getByText('Xiaomei will forget this.')).toBeVisible()
   await expect(note).toHaveCount(0)
   expect(saved()).toBe(0)
   // Simulate an Undo which reaches the server after the retention window has elapsed.
@@ -1915,4 +1963,214 @@ test('a correction without a tip remains in the summary and a Chinese story uses
   await check.getByText('Tea', { exact: true }).click()
   await check.getByRole('button', { name: '检查答案' }).click()
   await expect(check).toContainText('答对 2 / 2')
+})
+
+test('each custom text provider reaches its local protocol, stores usage and returns to the default', async ({
+  page,
+  otherDevice,
+}) => {
+  test.setTimeout(150_000)
+  const learner = otherDevice.page
+  const student = await registerStudent(learner, 'Protocol Learner', 'provider-types')
+  await postponeSetup(learner)
+  const uid = userId(student.email)
+  await signIn(page, E2E_ACCOUNTS.admin, '/admin/ai/providers')
+  const chat = page.getByTestId('ai-provider-CHAT_TUTOR')
+  const original = chat.getByTestId('ai-provider-source-DEFAULT')
+  const custom = chat.getByTestId('ai-provider-source-CUSTOM')
+  const provider = chat.getByLabel(/^Provider/)
+  const base = chat.getByLabel(/^API base URL/)
+  const modelName = chat.getByLabel(/^Model/)
+  const key = chat.getByLabel(/^API key/)
+  const effort = chat.locator('select[id$="-effort"]')
+  const save = chat.getByTestId('ai-provider-save')
+  await expect(original).toBeChecked()
+  let turns = 0
+  async function ask(route: string, name: string, tokens: number) {
+    await learner.goto('/student/ai/ask')
+    const message = 'How should I greet a friend in the morning on day ' + ++turns + '?'
+    const field = learner.locator('.ai-ask-bar textarea')
+    await field.fill(message)
+    await field.press('Enter')
+    await expect(learner.locator('.ai-thread .ai-answer').last()).toHaveText(answer)
+    expect(requests.at(-1)).toContain(message)
+    expect(requests.at(-1)).toContain(name)
+    const record = () =>
+      fixtureSql(
+        "SELECT provider_name,model_name,token_count,status FROM ai_usage_logs WHERE feature_key='CHAT_TUTOR' AND user_id=" +
+          uid +
+          ' ORDER BY id DESC LIMIT 1',
+      ).trim()
+    await expect.poll(record).toBe([route, name, tokens, 'SUCCESS'].join('\t'))
+    await learner.reload()
+    await learner.getByTestId('open-chat-history').click()
+    const history = learner.getByTestId('chat-history')
+    const saved = history.locator('details').filter({ hasText: message })
+    await saved.locator('summary').click()
+    await expect(saved.locator('.ai-answer')).toHaveText(answer)
+    await learner.keyboard.press('Escape')
+  }
+  try {
+    await custom.check()
+    for (const route of ['anthropic', 'openai-compatible', 'deepseek', 'openai']) {
+      await provider.selectOption(route)
+      const url = 'http://127.0.0.1:' + E2E_PROVIDER_PORT + '/' + route
+      const name = 'local-' + route
+      await base.fill(url)
+      await modelName.fill(name)
+      await key.fill('local-protocol-test-only')
+      if (route === 'anthropic') {
+        for (const level of ['low', 'medium', 'high', 'xhigh', 'max', '', 'high']) {
+          await effort.selectOption(level)
+          await saveAndWait(save)
+          await page.reload()
+          await expect(effort).toHaveValue(level)
+          await expect(key).toHaveValue('')
+        }
+      } else {
+        await expect(effort).toHaveCount(0)
+        await saveAndWait(save)
+        await page.reload()
+      }
+      await expect(custom).toBeChecked()
+      await expect(provider).toHaveValue(route)
+      await expect(base).toHaveValue(url)
+      await expect(modelName).toHaveValue(name)
+      await expect(key).toHaveValue('')
+      await expect(chat.getByTestId('ai-provider-key-hint')).toContainText('…only')
+      const probe = page.waitForResponse('**/admin/ai/providers/CHAT_TUTOR/test')
+      await chat.getByTestId('ai-provider-test').click()
+      expect((await resultOf<AdminAiProviderTestResult>(probe)).ok).toBe(true)
+      await expect(chat.getByTestId('ai-provider-test-detail')).toHaveCount(0)
+      await ask(route, name, route === 'anthropic' ? 28 : route === 'openai' ? 25 : 24)
+      const sent = JSON.parse(requireFixture(requests.at(-1), 'local model request')) as {
+        output_config?: { effort: string }
+      }
+      if (route === 'anthropic') expect(sent.output_config?.effort).toBe('high')
+      else expect(sent.output_config).toBeUndefined()
+    }
+  } finally {
+    await page.reload()
+    await original.check()
+    if (await save.isEnabled()) await saveAndWait(save)
+    await page.reload()
+    await expect(original).toBeChecked()
+  }
+  await ask('openai', 'local-test-model', 25)
+  expect(
+    Number(fixtureSql("SELECT COUNT(*) FROM ai_usage_logs WHERE feature_key='CHAT_TUTOR' AND user_id=" + uid)),
+  ).toBe(turns)
+})
+
+test('missing pinyin or translation retains the unsent line and never completes the conversation early', async ({
+  page,
+}) => {
+  await useLocalSpeech(page, 'success')
+  const learner = await registerStudent(page, 'Conversation Recovery', 'retry-talk')
+  await postponeSetup(page)
+  const uid = userId(learner.email)
+  await page.goto('/student/ai/talk')
+  const field = page.locator('.ai-talk-type input')
+  const current = page.getByTestId('ai-talk-line')
+  const end = page.getByTestId('ai-talk-end')
+  const problem = page.locator('.ai-talk').getByRole('alert')
+  const history = () =>
+    fixtureSql(
+      "SELECT status FROM ai_usage_logs WHERE feature_key='XIAOMEI_CONVERSATION' AND user_id=" + uid + ' ORDER BY id',
+    )
+      .trim()
+      .split(/\s+/)
+  const opening = await current.innerText()
+  await field.fill('你好')
+  try {
+    for (const missing of ['pinyin', 'translation'] as const) {
+      model.omitReplyField = missing
+      const reply = page.waitForResponse('**/ai/conversation/reply')
+      await field.press('Enter')
+      const result = await resultOf<XiaomeiReply>(reply)
+      expect(result.status).toBe('FAILED')
+      expect(result.reply).toBeNull()
+      await expect(problem).toContainText(/incomplete/i)
+      await expect(field).toHaveValue('你好')
+      await expect(current).toHaveText(opening)
+      await expect(end).toBeDisabled()
+      await expect(page.getByTestId('ai-talk-summary')).toHaveCount(0)
+    }
+  } finally {
+    model.omitReplyField = null
+  }
+  expect(history()).toEqual(['FAILED', 'FAILED'])
+  await field.press('Enter')
+  await expect(current).toHaveText('你喝什么？')
+  await expect(problem).toHaveCount(0)
+  await expect(end).toBeDisabled()
+  await field.fill('我喝茶')
+  await field.press('Enter')
+  await expect(current).toHaveText('好喝吗？')
+  await end.click()
+  const summary = page.getByTestId('ai-talk-summary')
+  await expect(summary).toContainText('You used a complete sentence about tea.')
+  await expect.poll(history).toEqual(['FAILED', 'FAILED', 'SUCCESS', 'SUCCESS', 'SUCCESS'])
+  await summary.locator('.ai-summary-head button').click()
+  await expect(field).toHaveValue('')
+  await expect(end).toBeDisabled()
+})
+
+test('the last daily reply keeps the transcript through an offline notes read and a next-day summary', async ({
+  page,
+  expectedConsoleErrors,
+}) => {
+  await useLocalSpeech(page, 'success')
+  const learner = await registerStudent(page, 'Daily Conversation', 'talk-limit')
+  const uid = userId(learner.email)
+  await postponeSetup(page)
+  await page.goto('/student/ai/talk')
+  const input = page.locator('.ai-talk-type input')
+  const line = page.getByTestId('ai-talk-line')
+  const blocked = page.getByTestId('ai-blocked')
+  const quota = () => Number(fixtureSql('SELECT day_count FROM ai_usage_quota_counters WHERE user_id=' + uid))
+  await input.fill('你好')
+  await input.press('Enter')
+  await expect(line).toHaveText('你喝什么？')
+  expect(quota()).toBe(1)
+  fixtureSql('UPDATE ai_usage_quota_counters SET day_count=99 WHERE user_id=' + uid)
+  await input.fill('我喝茶')
+  await input.press('Enter')
+  await expect(line).toHaveText('好喝吗？')
+  await expect(blocked).toBeVisible()
+  expect(quota()).toBe(100)
+  const count = requests.length
+  expectedConsoleErrors.push(CONNECTION_RESET)
+  await resetNextRequest(page, '**/ai/conversation/memory')
+  await page.getByTestId('ai-talk-end').click()
+  const summary = page.getByTestId('ai-talk-summary')
+  const retry = summary.getByRole('button', { name: 'Try again' })
+  await expect(summary).toContainText('Summaries aren’t available right now.')
+  await expect(summary.locator('.ai-transcript')).toContainText('我喝茶')
+  const error = summary.locator('.field-error')
+  await expect(error).toBeVisible()
+  const notes = page.waitForResponse('**/ai/conversation/memory')
+  await retry.click()
+  expect((await notes).status()).toBe(200)
+  await expect(error).toHaveCount(0)
+  await expect(summary.getByTestId('ai-summary-memory')).toBeVisible()
+  await page.getByTestId('ai-check-availability').click()
+  await expect(page.getByTestId('ai-still-unavailable')).toBeVisible()
+  expect(requests).toHaveLength(count)
+  expect(quota()).toBe(100)
+  fixtureSql(
+    'UPDATE ai_usage_quota_counters SET minute_started_at=NOW()-INTERVAL 1 DAY,usage_day=usage_day-INTERVAL 1 DAY WHERE user_id=' +
+      uid,
+  )
+  await page.getByTestId('ai-check-availability').click()
+  await expect(blocked).toBeHidden()
+  await retry.click()
+  await expect(summary).toContainText('You used a complete sentence about tea.')
+  await expect(summary.getByTestId('ai-memory-note')).toContainText('I drink tea.')
+  await expect(summary.locator('.ai-transcript')).toContainText('好喝吗？')
+  expect(quota()).toBe(1)
+  expect(requests).toHaveLength(count + 1)
+  await summary.locator('.ai-summary-head button').click()
+  await expect(input).toHaveValue('')
+  await expect(page.getByTestId('ai-talk-end')).toBeDisabled()
 })

@@ -21,15 +21,20 @@ test('a visitor can stop and explore the postcard, listen to the greeting and re
   await buttons.last().click()
   await expect(page.locator('.postcard-origin')).toHaveAttribute('aria-live', 'off')
   await page.goto('/classes')
-  const cards = page.locator('.class-catalogue-card')
-  await expect(cards.first()).toBeVisible()
-  const total = await cards.count()
-  await page.locator('.filter-chip').nth(1).click()
+  // Loading placeholders share the card style but have no class link.
+  const classes = page.locator('.class-catalogue-card-link')
+  await expect(classes.first()).toBeVisible()
+  const titles = await classes.allTextContents()
+  const theme = page.locator('.filter-chip').nth(1)
+  await theme.click()
+  await expect(theme).toHaveAttribute('aria-pressed', 'true')
+  await expect(classes.first()).toBeVisible()
+  expect(await classes.count()).toBeLessThan(titles.length)
   await page.getByTestId('catalogue-see-all').click()
   await expect(page.getByTestId('catalogue-see-all')).toHaveCount(0)
-  await expect(cards).toHaveCount(total)
+  await expect(classes).toHaveText(titles)
   await page.reload()
-  await expect(cards).toHaveCount(total)
+  await expect(classes).toHaveText(titles)
 })
 
 test('terms and privacy index links reach the selected section and survive reload', async ({ page }) => {
@@ -50,7 +55,9 @@ test('terms and privacy index links reach the selected section and survive reloa
     }
     const last = await requiredAttribute(links.last(), 'href')
     await page.reload()
+    await expect(page).toHaveURL(path + last)
     await expect(page.locator(last)).toBeInViewport()
+    await expect(links.last()).toHaveAttribute('aria-current', 'location')
   }
 })
 

@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 
 import com.example.aichinese.entity.Notification;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.JsonNode;
 
 /** Server-local timestamps reach the browser as instants, and come back as the same moments. */
 class JsonTimeIntegrationTests extends ApiIntegrationTest {
@@ -45,7 +45,7 @@ class JsonTimeIntegrationTests extends ApiIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
 
         JsonNode first = objectMapper.readTree(body).at("/data/items/0");
-        String createdAt = first.path("createdAt").asText();
+        String createdAt = first.path("createdAt").asString();
         assertThat(createdAt).matches("\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?(Z|[+-]\\d\\d:\\d\\d)");
         assertThat(OffsetDateTime.parse(createdAt).toInstant())
                 .isEqualTo(notificationRepository.findById(notification.getId()).orElseThrow()
@@ -68,9 +68,9 @@ class JsonTimeIntegrationTests extends ApiIntegrationTest {
         }
         assertThat(objectMapper.readValue("\"   \"", LocalDateTime.class)).isNull();
         assertThatThrownBy(() -> objectMapper.readValue("\"not-a-timestamp\"", LocalDateTime.class))
-                .isInstanceOf(JsonMappingException.class);
+                .isInstanceOf(DatabindException.class);
         assertThatThrownBy(() -> objectMapper.readValue("12345", LocalDateTime.class))
-                .isInstanceOf(JsonMappingException.class);
+                .isInstanceOf(DatabindException.class);
     }
 
     @Test
@@ -80,6 +80,6 @@ class JsonTimeIntegrationTests extends ApiIntegrationTest {
         String timestamp = rules.getOffset(OffsetDateTime.MAX.toInstant()).equals(ZoneOffset.MIN)
                 ? OffsetDateTime.MIN.toString() : OffsetDateTime.MAX.toString();
         assertThatThrownBy(() -> objectMapper.readValue('"' + timestamp + '"', LocalDateTime.class))
-                .isInstanceOf(JsonMappingException.class);
+                .isInstanceOf(DatabindException.class);
     }
 }

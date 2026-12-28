@@ -85,9 +85,9 @@ function draft(count: number): AiQuizGeneratorResponse {
   }
 }
 
-function mountPanel(current: LessonEditor = lesson()) {
+function mountPanel(current: LessonEditor = lesson(), onSaving?: (saving: boolean) => void) {
   return mount(LessonQuizPanel, {
-    props: { editor: current },
+    props: { editor: current, onSaving },
     global: { stubs: { teleport: true } },
   })
 }
@@ -342,13 +342,14 @@ describe('LessonQuizPanel', () => {
   it('adds no more of a batch once the admin has left the editor', async () => {
     const pending = deferred<LessonEditor>()
     api.addQuestion.mockReturnValueOnce(pending.promise)
-    const wrapper = mountPanel()
+    const onSaving = vi.fn()
+    const wrapper = mountPanel(lesson(), onSaving)
     await receiveDraft(wrapper, 3)
     wrapper.unmount()
     pending.resolve(lesson({ questions: questions(1) }))
     await flushPromises()
     expect(api.addQuestion).toHaveBeenCalledOnce()
-    expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])
+    expect(onSaving.mock.calls).toEqual([[true], [false]])
   })
 
   it('keeps the current error translated after a draft fails to save', async () => {
@@ -829,12 +830,13 @@ describe('LessonQuizPanel', () => {
   })
 
   it('emits saving false on unmount while an AI draft is in flight', async () => {
-    const wrapper = mountPanel(lesson({ questions: questions(2) }))
+    const onSaving = vi.fn()
+    const wrapper = mountPanel(lesson({ questions: questions(2) }), onSaving)
     draftPanel(wrapper).vm.$emit('generating', true)
     await flushPromises()
     expect(wrapper.emitted('saving')?.at(-1)).toEqual([true])
 
     wrapper.unmount()
-    expect(wrapper.emitted('saving')?.at(-1)).toEqual([false])
+    expect(onSaving.mock.calls).toEqual([[true], [false]])
   })
 })

@@ -25,7 +25,7 @@ import com.example.aichinese.entity.enums.ContentStatus;
 import com.example.aichinese.entity.enums.PracticeType;
 import com.example.aichinese.service.learn.PracticeCatalog;
 import com.example.aichinese.support.ApiIntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /** Practice sets: no answer keys before answering, server checks, first-time XP, flashcard ratings and mistakes. */
 class PracticeIntegrationTests extends ApiIntegrationTest {
@@ -66,7 +66,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 jdbc.update("update tracing_exercises set target_character = ? where id = ?", "\u3164", id);
                 String sets = "/api/v1/students/practice/tracing/sets";
                 mockMvc.perform(api.authGet(sets + "/" + id, token)).andExpect(status().isNotFound());
-                assertThat(api.read(sets, token).findValuesAsText("title")).doesNotContain(title);
+                assertThat(api.read(sets, token).findValuesAsString("title")).doesNotContain(title);
                 jdbc.update("update tracing_exercises set target_character = '学', stroke_count = null where id = ?", id);
             }
             case DRAG_DROP -> jdbc.update("delete from drag_drop_items where drag_drop_activity_id = ?", id);
@@ -78,7 +78,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(), "strokeCount", 0)))
                 .andExpect(status().isNotFound());
         mockMvc.perform(api.authGet(path, token)).andExpect(status().isNotFound());
-        assertThat(api.read(list, token).findValuesAsText("title")).doesNotContain(title);
+        assertThat(api.read(list, token).findValuesAsString("title")).doesNotContain(title);
         assertThat(studentProfile(email).getTotalPoints()).isZero();
     }
 
@@ -92,7 +92,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         jdbc.update("update listening_exercises set question_payload = ? where id = ?", payload, id);
 
         String list = "/api/v1/students/practice/listening/sets";
-        assertThat(api.read(list, token).findValuesAsText("title")).doesNotContain(title);
+        assertThat(api.read(list, token).findValuesAsString("title")).doesNotContain(title);
         mockMvc.perform(api.authGet(list + "/" + id, token)).andExpect(status().isNotFound());
     }
 
@@ -105,14 +105,14 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String firstCheck = checks + UUID.randomUUID();
         var answer = Map.of("itemKey", item.key(), "answer", "一杯茶", "confidence", "SURE");
         for (int retry = 0; retry < 2; retry++) {
-            mockMvc.perform(api.jsonPost(firstCheck, token, answer))
+            mockMvc.perform(api.playCurrent(firstCheck, token, answer))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
         }
-        mockMvc.perform(api.jsonPost(firstCheck, token, Map.of("itemKey", item.key(), "answer", "一碗米饭")))
+        mockMvc.perform(api.playCurrent(firstCheck, token, Map.of("itemKey", item.key(), "answer", "一碗米饭")))
                 .andExpect(status().isConflict());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.sureAndRight").value(1));
-        mockMvc.perform(api.jsonPost(checks + UUID.randomUUID(), token, answer)).andExpect(status().isOk());
+        mockMvc.perform(api.playCurrent(checks + UUID.randomUUID(), token, answer)).andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.sureAndRight").value(2));
 
@@ -120,11 +120,11 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String finish = "/api/v1/students/practice/flashcards/sets/" + cards.getId() + "/complete?operationId=";
         String firstFinish = finish + UUID.randomUUID();
         var ratings = Map.of("answers", gotItRatings(cards));
-        JsonNode original = api.data(mockMvc.perform(api.jsonPost(firstFinish, token, ratings))
+        JsonNode original = api.data(mockMvc.perform(api.playCurrent(firstFinish, token, ratings))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(10)).andReturn());
-        JsonNode replay = api.okData(api.jsonPost(firstFinish, token, ratings));
+        JsonNode replay = api.okData(api.playCurrent(firstFinish, token, ratings));
         assertThat(replay).isEqualTo(original);
-        mockMvc.perform(api.jsonPost(finish + UUID.randomUUID(), token, ratings))
+        mockMvc.perform(api.playCurrent(finish + UUID.randomUUID(), token, ratings))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.xp.xpEarned").value(0));
     }
 
@@ -141,7 +141,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].example").value("我在图书馆看书。"));
         var stillLearning = practiceCatalog.content(set).items().stream()
                 .map(card -> Map.of("itemKey", card.key(), "answer", "STILL_LEARNING")).toList();
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", stillLearning)))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", stillLearning)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.allCorrect").value(false))
                 .andExpect(jsonPath("$.data.correctCount").value(0))
@@ -151,7 +151,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.xp.newBadges[0]").value("FIRST_STEPS"));
         mockMvc.perform(api.authGet(path, token)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.done").value(false));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", gotItRatings(set))))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", gotItRatings(set))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.allCorrect").value(true))
                 .andExpect(jsonPath("$.data.correctCount").value(6))
@@ -178,14 +178,14 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
             answers.add(Map.of("itemKey", cards.get(i).key(), "answer", i < 2 ? "STILL_LEARNING" : "GOT_IT"));
         }
 
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", answers.subList(1, answers.size()))))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", answers.subList(1, answers.size()))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Rate each card Got it or Still learning."));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", List.of(
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", List.of(
                         Map.of("itemKey", cards.get(0).key(), "answer", "MAYBE")))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Rate each card Got it or Still learning."));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", answers)))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", answers)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.correctCount").value(4))
                 .andExpect(jsonPath("$.data.allCorrect").value(false))
@@ -195,25 +195,25 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         assertThat(list.path("practice").asInt()).isEqualTo(2);
         assertThat(list.path("page").path("items")).allSatisfy(row -> {
             assertThat(row.path("stillLearning").asBoolean()).isTrue();
-            assertThat(row.path("type").asText()).isEqualTo("MEANING");
+            assertThat(row.path("type").asString()).isEqualTo("MEANING");
             assertThat(row.path("yourAnswer").isNull()).isTrue();
         });
-        assertThat(list.path("page").path("items").findValuesAsText("hanzi")).containsExactlyInAnyOrder("你好", "谢谢");
+        assertThat(list.path("page").path("items").findValuesAsString("hanzi")).containsExactlyInAnyOrder("你好", "谢谢");
 
         JsonNode review = api.read("/api/v1/students/mistakes/review", token);
         assertThat(review.required("context")).hasSize(2).allSatisfy(context -> {
             assertThat(context.path("stillLearning").asBoolean()).isTrue();
-            assertThat(context.path("sourceTitle").asText()).isEqualTo("Greetings");
+            assertThat(context.path("sourceTitle").asString()).isEqualTo("Greetings");
         });
         JsonNode hello = review.path("questions").get(0);
         assertThat(hello.path("options").size()).isEqualTo(4);
-        assertThat(hello.path("options").findValuesAsText("text")).contains(
-                hello.path("hanzi").asText().equals("你好") ? "hello" : "thank you");
+        assertThat(hello.path("options").findValuesAsString("text")).contains(
+                hello.path("hanzi").asString().equals("你好") ? "hello" : "thank you");
 
         // Skip the first, answer the second right: one cleared, one still waiting, still a card being learned.
         long skipped = hello.path("id").asLong();
         JsonNode second = review.path("questions").get(1);
-        String right = second.path("hanzi").asText().equals("你好") ? "hello" : "thank you";
+        String right = second.path("hanzi").asString().equals("你好") ? "hello" : "thank you";
         Map<String, Object> skip = new HashMap<>();
         skip.put("questionId", skipped);
         skip.put("answer", null);
@@ -226,7 +226,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.page.items[0].id").value(skipped))
                 .andExpect(jsonPath("$.data.page.items[0].stillLearning").value(true));
 
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", answers))).andExpect(status().isOk());
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", answers))).andExpect(status().isOk());
         mockMvc.perform(api.authGet("/api/v1/students/mistakes", token))
                 .andExpect(jsonPath("$.data.page.items[*].id")
                         .value(containsInAnyOrder((int) skipped, second.path("id").asInt())));
@@ -237,7 +237,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         String token = api.registerStudent(uniqueEmail("practice-next"));
         // The seeded flashcards in list order: the HSK 1 sets, then Travel Words (HSK 2).
         assertThat(api.read("/api/v1/students/practice/flashcards/sets", token).path("sets"))
-                .extracting(set -> set.path("title").asText())
+                .extracting(set -> set.path("title").asString())
                 .containsExactly("Campus Words", "Food and Drink", "Numbers and Prices", "Family", "Greetings", "Travel Words");
 
         assertThat(finishCards(token, "Food and Drink")).isEqualTo("Numbers and Prices");
@@ -255,10 +255,10 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
     /** Reviews the flashcard set with this title, every card "Got it", and returns the next set offered, or null. */
     private String finishCards(String token, String title) throws Exception {
         PracticeActivityContent set = practiceSet(PracticeType.FLASHCARDS, title);
-        JsonNode result = api.okData(api.jsonPost(
+        JsonNode result = api.okData(api.playCurrent(
                 "/api/v1/students/practice/flashcards/sets/" + set.getId() + "/complete", token,
                 Map.of("answers", gotItRatings(set))));
-        return result.path("nextSet").isNull() ? null : result.path("nextSet").path("title").asText();
+        return result.path("nextSet").isNull() ? null : result.path("nextSet").path("title").asString();
     }
 
     @Test
@@ -277,7 +277,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         assertThat(listening.path("xpReward").asInt()).isEqualTo(15);
 
         PracticeCatalog.Item first = items.get(0);
-        mockMvc.perform(api.jsonPost(path + "/check", token, Map.of("itemKey", first.key(), "answer", "一碗米饭")))
+        mockMvc.perform(api.playCurrent(path + "/check", token, Map.of("itemKey", first.key(), "answer", "一碗米饭")))
                 .andExpect(jsonPath("$.data.correct").value(false))
                 .andExpect(jsonPath("$.data.correctAnswer").value("一杯茶"))
                 .andExpect(jsonPath("$.data.explanation").isNotEmpty());
@@ -294,7 +294,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         answers.add(Map.of("itemKey", first.key(), "answer", "一碗米饭"));
         items.subList(1, items.size()).forEach(item ->
                 answers.add(Map.of("itemKey", item.key(), "answer", item.gradable().answer())));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", answers)))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", answers)))
                 .andExpect(jsonPath("$.data.correctCount").value(4))
                 .andExpect(jsonPath("$.data.allCorrect").value(false))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(0));
@@ -304,7 +304,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath(summary + ".started").value(true));
 
         answers.set(0, Map.of("itemKey", first.key(), "answer", "一杯茶"));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", answers)))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", answers)))
                 .andExpect(jsonPath("$.data.allCorrect").value(true))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(15));
         mockMvc.perform(api.authGet(setsPath, token))
@@ -321,7 +321,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         student.setTotalPoints(95);
         studentProfileRepository.save(student);
         PracticeActivityContent set = practiceSet(PracticeType.FLASHCARDS, "Campus Words");
-        mockMvc.perform(api.jsonPost("/api/v1/students/practice/flashcards/sets/" + set.getId() + "/complete", token,
+        mockMvc.perform(api.playCurrent("/api/v1/students/practice/flashcards/sets/" + set.getId() + "/complete", token,
                         Map.of("answers", gotItRatings(set))))
                 .andExpect(jsonPath("$.data.xp.rankUp.rank").value(2))
                 .andExpect(jsonPath("$.data.xp.rankUp.rankXp").value(100))
@@ -343,7 +343,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
             answers.add(Map.of("itemKey", item.key()));
             answers.add(Map.of("itemKey", item.key(), "answer", item.gradable().answer()));
         }
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", answers)))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", answers)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.correctCount").value(0))
                 .andExpect(jsonPath("$.data.allCorrect").value(false))
@@ -367,14 +367,14 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         PracticeCatalog.Item first = items.get(0);
         JsonNode run = api.read(path, token);
 
-        mockMvc.perform(api.jsonPost(path + "/hint", token, practiceHint(first, run)))
+        mockMvc.perform(api.playCurrent(path + "/hint", token, practiceHint(first, run)))
                 .andExpect(status().isOk());
-        mockMvc.perform(api.jsonPost(path + "/check", token, skip(first, true)))
+        mockMvc.perform(api.playCurrent(path + "/check", token, skip(first, true)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.correct").value(false))
                 .andExpect(jsonPath("$.data.correctAnswer").value("一杯茶"))
                 .andExpect(jsonPath("$.data.explanation").isNotEmpty());
-        mockMvc.perform(api.jsonPost(path + "/check", token,
+        mockMvc.perform(api.playCurrent(path + "/check", token,
                         Map.of("itemKey", first.key(), "answer", "\u00a0\u202f", "audioFailed", true, "confidence", "SURE")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.correct").value(false));
@@ -383,7 +383,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         // The hint was opened, whatever became of the question.
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
                 .andExpect(jsonPath("$.data.hintsUsed").value(1));
-        mockMvc.perform(api.jsonPost(path + "/check", token,
+        mockMvc.perform(api.playCurrent(path + "/check", token,
                         Map.of("itemKey", first.key(), "answer", "一杯茶", "confidence", "SURE")))
                 .andExpect(jsonPath("$.data.correct").value(true));
         mockMvc.perform(api.authGet("/api/v1/students/progress/answers", token))
@@ -392,14 +392,14 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.hintsUsed").value(1));
 
         PracticeCatalog.Item second = items.get(1);
-        mockMvc.perform(api.jsonPost(path + "/check", token,
+        mockMvc.perform(api.playCurrent(path + "/check", token,
                         Map.of("itemKey", second.key(), "answer", wrongOption(second), "audioFailed", true)))
                 .andExpect(jsonPath("$.data.correct").value(false));
-        mockMvc.perform(api.jsonPost(path + "/check", token, skip(items.get(2), false)))
+        mockMvc.perform(api.playCurrent(path + "/check", token, skip(items.get(2), false)))
                 .andExpect(jsonPath("$.data.correct").value(false));
         PracticeActivityContent sentences = practiceSet(PracticeType.DRAG_DROP, "Places on Campus");
         PracticeCatalog.Item sentence = practiceCatalog.content(sentences).items().get(0);
-        mockMvc.perform(api.jsonPost("/api/v1/students/practice/drag-drop/sets/" + sentences.getId() + "/check",
+        mockMvc.perform(api.playCurrent("/api/v1/students/practice/drag-drop/sets/" + sentences.getId() + "/check",
                         token, skip(sentence, true)))
                 .andExpect(jsonPath("$.data.correct").value(false));
         mockMvc.perform(api.authGet("/api/v1/students/mistakes", token))
@@ -422,16 +422,16 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         PracticeActivityContent sentences = practiceSet(PracticeType.DRAG_DROP, "Places on Campus");
         String path = "/api/v1/students/practice/drag-drop/sets/" + sentences.getId();
         JsonNode firstSentence = api.read(path, token).path("items").get(0);
-        assertThat(firstSentence.path("meaning").asText()).isEqualTo("I go to the library.");
+        assertThat(firstSentence.path("meaning").asString()).isEqualTo("I go to the library.");
         assertThat(firstSentence.path("hanzi").isNull()).isTrue();
         assertThat(firstSentence.path("tiles").size()).isEqualTo(5);
 
-        mockMvc.perform(api.jsonPost(path + "/check", token,
-                        Map.of("itemKey", firstSentence.path("key").asText(), "answer", "我 去 图书馆")))
+        mockMvc.perform(api.playCurrent(path + "/check", token,
+                        Map.of("itemKey", firstSentence.path("key").asString(), "answer", "我 去 图书馆")))
                 .andExpect(jsonPath("$.data.correct").value(true))
                 .andExpect(jsonPath("$.data.correctAnswer").value("我去图书馆"));
-        mockMvc.perform(api.jsonPost(path + "/check", token,
-                        Map.of("itemKey", firstSentence.path("key").asText(), "answer", "图书馆 去 我")))
+        mockMvc.perform(api.playCurrent(path + "/check", token,
+                        Map.of("itemKey", firstSentence.path("key").asString(), "answer", "图书馆 去 我")))
                 .andExpect(jsonPath("$.data.correct").value(false));
 
         PracticeActivityContent pairs = practiceSet(PracticeType.MATCHING, "Numbers Match");
@@ -440,7 +440,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         List<Map<String, String>> matches = practiceCatalog.content(pairs).items().stream()
                 .map(item -> Map.of("itemKey", item.key(), "answer", item.data().meaning()))
                 .toList();
-        mockMvc.perform(api.jsonPost(pairsPath + "/complete", token, Map.of("answers", matches)))
+        mockMvc.perform(api.playCurrent(pairsPath + "/complete", token, Map.of("answers", matches)))
                 .andExpect(jsonPath("$.data.allCorrect").value(true))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(15));
     }
@@ -454,7 +454,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         var items = practiceCatalog.content(set).items();
         var word = items.getFirst();
         String path = "/api/v1/students/practice/matching/sets/" + set.getId();
-        String revision = api.read(path, token).required("revision").asText();
+        String revision = api.read(path, token).required("revision").asString();
         String review = "/api/v1/students/mistakes/review?source=PRACTICE";
         for (int attempt = 1; attempt <= misses; attempt++) {
             String operation = UUID.randomUUID().toString();
@@ -515,10 +515,10 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 })).toList();
         assertThat(answers).extracting(answer -> answer.get("answer")).contains("八 点 我 上课", "七 点 我们 见");
         for (var answer : answers) {
-            mockMvc.perform(api.jsonPost(path + "/check", token, answer))
+            mockMvc.perform(api.playCurrent(path + "/check", token, answer))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(true));
         }
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("answers", answers)))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("answers", answers)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.allCorrect").value(true))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(set.getXpReward()));
@@ -538,12 +538,12 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         try {
             mockMvc.perform(api.authPost(library + "/" + id + "/publish", admin)).andExpect(status().isOk());
             String path = "/api/v1/students/practice/drag-drop/sets/" + id;
-            String key = api.read(path, student).required("items").get(0).required("key").asText();
+            String key = api.read(path, student).required("items").get(0).required("key").asString();
             String attempt = sentence + " " + extra;
             var answer = Map.of("itemKey", key, "answer", attempt);
-            mockMvc.perform(api.jsonPost(path + "/check", student, answer))
+            mockMvc.perform(api.playCurrent(path + "/check", student, answer))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.correct").value(false));
-            mockMvc.perform(api.jsonPost(path + "/complete", student, Map.of("answers", List.of(answer))))
+            mockMvc.perform(api.playCurrent(path + "/complete", student, Map.of("answers", List.of(answer))))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.allCorrect").value(false));
             String review = "/api/v1/students/mistakes/review";
             long mistake = api.read(review, student).required("questions").get(0).required("id").asLong();
@@ -554,7 +554,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.left").value(1));
             assertThat(jdbc.queryForObject("select your_answer from learning_mistakes where id = ?", String.class, mistake))
                     .isEqualTo(retry.get("answer"));
-            mockMvc.perform(api.jsonPost(path + "/check", student, Map.of("itemKey", key, "answer", attempt + "啊")))
+            mockMvc.perform(api.playCurrent(path + "/check", student, Map.of("itemKey", key, "answer", attempt + "啊")))
                     .andExpect(status().isBadRequest());
         } finally {
             deletePracticeSet(PracticeType.DRAG_DROP, id);
@@ -577,13 +577,13 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.strokeCount").value(8))
                 .andExpect(jsonPath("$.data.characterStrokes.length()").value(2))
                 .andExpect(jsonPath("$.data.characterStrokes[0]").value(4));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("strokeCount", 3)))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("strokeCount", 3)))
                 .andExpect(jsonPath("$.data.allCorrect").value(false))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(0));
-        mockMvc.perform(api.jsonPost(path + "/complete", token, Map.of("strokeCount", 8)))
+        mockMvc.perform(api.playCurrent(path + "/complete", token, Map.of("strokeCount", 8)))
                 .andExpect(jsonPath("$.data.allCorrect").value(true))
                 .andExpect(jsonPath("$.data.xp.xpEarned").value(10));
-        mockMvc.perform(api.jsonPost(path + "/check", token, Map.of("itemKey", "0", "answer", "学")))
+        mockMvc.perform(api.playCurrent(path + "/check", token, Map.of("itemKey", "0", "answer", "学")))
                 .andExpect(status().isBadRequest());
     }
 
@@ -596,7 +596,7 @@ class PracticeIntegrationTests extends ApiIntegrationTest {
         try {
             mockMvc.perform(api.authGet("/api/v1/students/practice/listening/sets/" + set.getId(), token))
                     .andExpect(status().isNotFound());
-            assertThat(api.read("/api/v1/students/practice/listening/sets", token).findValuesAsText("title"))
+            assertThat(api.read("/api/v1/students/practice/listening/sets", token).findValuesAsString("title"))
                     .doesNotContain("Weather Today");
         } finally {
             jdbc.update("update listening_exercises set content_status = ? where id = ?",

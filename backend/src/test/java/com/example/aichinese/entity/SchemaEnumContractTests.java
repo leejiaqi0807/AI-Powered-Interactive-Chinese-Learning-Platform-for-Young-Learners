@@ -60,7 +60,8 @@ import com.example.aichinese.entity.enums.SupportTopic;
  */
 class SchemaEnumContractTests {
 
-    private static final Pattern ENUM_VALUE = Pattern.compile("'([^']+)'");
+    // A CHECK can compare a BIT flag and an enum in the same expression. Only the latter names enum values.
+    private static final Pattern ENUM_VALUE = Pattern.compile("(?i:\\bb'[01]+')|'([^']+)'");
     private static final Pattern CREATE_TABLE = Pattern.compile(
             "^CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?`?(\\w+)`?",
             Pattern.CASE_INSENSITIVE);
@@ -125,6 +126,7 @@ class SchemaEnumContractTests {
     private static final Map<String, Enum<?>[]> EXPECTED_STATE_CHECKS = Map.of(
             "chk_ai_practice_checks_pronunciation", PracticeCheckType.values(),
             "chk_course_packages_archived_at", ContentStatus.values(),
+            "chk_notification_undo_read", NotificationStatus.values(),
             "chk_lessons_status_before_archive", ContentStatus.values());
 
     private final Set<String> columns = new LinkedHashSet<>();
@@ -219,6 +221,7 @@ class SchemaEnumContractTests {
     private static Set<String> extractEnumValues(String rawEnumBody) {
         return ENUM_VALUE.matcher(rawEnumBody).results()
                 .map(match -> match.group(1))
+                .filter(value -> value != null)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 }

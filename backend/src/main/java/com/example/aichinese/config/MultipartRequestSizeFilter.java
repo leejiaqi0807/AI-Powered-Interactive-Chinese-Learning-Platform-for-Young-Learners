@@ -12,7 +12,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.util.UrlPathHelper;
 
 import com.example.aichinese.exception.FriendlyErrorMessageResolver;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -35,7 +35,7 @@ import lombok.RequiredArgsConstructor;
  * Nothing in the chain reads the request body.</p>
  */
 @Component
-@Order(org.springframework.boot.autoconfigure.security.SecurityProperties.DEFAULT_FILTER_ORDER + 1)
+@Order(org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties.DEFAULT_FILTER_ORDER + 1)
 @RequiredArgsConstructor
 public class MultipartRequestSizeFilter extends OncePerRequestFilter {
 
@@ -84,7 +84,7 @@ public class MultipartRequestSizeFilter extends OncePerRequestFilter {
             ApiErrorResponseWriter.write(
                     objectMapper,
                     response,
-                    HttpStatus.PAYLOAD_TOO_LARGE,
+                    HttpStatus.CONTENT_TOO_LARGE,
                     FriendlyErrorMessageResolver.UPLOAD_TOO_LARGE);
             return;
         }

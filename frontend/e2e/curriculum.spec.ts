@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test'
 
 import type { LearnPath, LessonPlay, LessonResult } from '../src/types/learn'
+import type { LearningPlan } from '../src/types/plan'
 import { E2E_ACCOUNTS } from './accounts'
-import { changeUnits, publishedUnits } from './studentSupport'
+import { buildPlanPreview, changeUnits, expectReadOnlyQuiz, publishedUnits } from './studentSupport'
 import { fixtureSql, readFixture, studentId } from './localDatabase'
 import { useLocalSpeech } from './localSpeech'
 import { finishCourse } from './courseJourney'
@@ -237,6 +238,27 @@ test('a new learner plays every published stop and retries each failed checkpoin
     'aria-valuenow',
     String(total % 100),
   )
+
+  // A learner may finish every lesson before building a first plan. No earlier result should be lost or paid twice.
+  const finished = saved()
+  await page.goto('/student/home')
+  await page.getByTestId('home-build').getByRole('link').click()
+  const next = await buildPlanPreview(page)
+  await expect(page.getByTestId('plan-result-skipped')).toContainText('No lessons currently in this plan')
+  await expect(page.locator('.plan-result-week-meta').first()).toHaveText('Review and practise for your goal')
+  await next.click()
+  await expect(page.getByTestId('plan-path')).toBeVisible()
+  await next.click()
+  await expect(page).toHaveURL('/student/home')
+  await signOut(page, learner)
+  await signIn(page, learner, '/student/progress/plan')
+  const complete = page.getByTestId('plan-path-finished')
+  await expect(complete).toContainText('You have finished every lesson on your path.')
+  await complete.getByRole('link', { name: 'Open Practice' }).click()
+  await expect(page).toHaveURL('/student/practice/flashcards')
+  await page.goto('/student/learn')
+  await expect(page.getByTestId('next-goal')).toContainText('You finished the whole path')
+  expect(saved()).toEqual(finished)
 })
 
 test('the entire Everyday Conversations class leads from enrolment through all activities and quizzes to completion', async ({
@@ -257,7 +279,7 @@ test('the entire Everyday Conversations class leads from enrolment through all a
   await expect(page.getByTestId('restore-class')).toBeVisible()
   await signOut(page, E2E_ACCOUNTS.admin)
   await signIn(page, learner, firstLesson)
-  await expect(page.getByTestId('quiz-start')).toBeDisabled()
+  await expectReadOnlyQuiz(page.getByTestId('quiz-start'))
   await expect(page.locator('.student-lesson-best-figure')).toHaveText('100%')
   await expect(page.locator('a.student-lesson-activity')).toHaveCount(0)
   await expect(page.getByTestId('video-play')).toHaveCount(0)
@@ -436,4 +458,64 @@ test('a shortened level tests only live content before Home offers a paid review
   await resume.click()
   await expect(page.getByTestId('skip')).toBeVisible()
   expect(balance()).toBe('190\t8\t' + (before[2]! + 2))
+})
+
+test('a first plan during a publication gap leads to the remaining class work', async ({ page, otherDevice }) => {
+  test.setTimeout(180_000)
+  const staff = otherDevice.page
+  const units = publishedUnits()
+  const classId = Number(
+    fixtureSql("SELECT id FROM course_packages WHERE title='Travel Mandarin' AND content_status='PUBLISHED'"),
+  )
+  expect(classId).toBeGreaterThan(0)
+  expect(units.length).toBeGreaterThan(0)
+  const course = '/student/classes/' + classId
+  await signIn(staff, E2E_ACCOUNTS.admin, '/admin/content/learning-path')
+  const student = await registerStudent(page, 'Travel Student', 'class-only')
+  await postponeSetup(page)
+  await page.goto(course)
+  await page.getByTestId('join-class').click()
+  await expect(page).toHaveURL('/student/classes')
+  await expect(page.locator(`a[href="${course}"]`).first()).toBeVisible()
+
+  try {
+    await changeUnits(staff, [...units].reverse(), false)
+    expect(publishedUnits()).toEqual([])
+    await page.goto('/student/home')
+    await page.getByTestId('home-build').getByRole('link').click()
+    const drafted = resultOf<LearningPlan>(
+      page.waitForResponse(
+        (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/students/plan',
+      ),
+    )
+    const next = await buildPlanPreview(page)
+    expect((await drafted).progress.status).toBe('CLASSES_LEFT')
+    await expect(page.locator('.plan-result-week-meta').first()).toHaveText('Only class lessons left')
+    await next.click()
+    await expect(page.getByTestId('plan-path')).toContainText('Travel Mandarin')
+    await next.click()
+    await expect(page).toHaveURL('/student/home')
+    await signOut(page, student)
+    await signIn(page, student, '/student/progress/plan')
+    await page.locator(`.plan-road-joined a[href="${course}"]`).click()
+    await expect(page).toHaveURL(course)
+    await page.getByTestId('continue-class').click()
+    await expect(page).toHaveURL(new RegExp(course + '/lessons/\\d+$'))
+  } finally {
+    await staff.reload()
+    const active = publishedUnits()
+    await changeUnits(
+      staff,
+      units.filter((n) => !active.includes(n)),
+      true,
+    )
+  }
+  expect(publishedUnits()).toEqual(units)
+  await page.goto('/student/learn')
+  await expect(page.getByTestId('next-goal')).toBeVisible()
+  expect(
+    fixtureSql(
+      `SELECT COUNT(*) FROM learning_plans WHERE student_id=${studentId(student.email)} AND confirmed AND active`,
+    ).trim(),
+  ).toBe('1')
 })

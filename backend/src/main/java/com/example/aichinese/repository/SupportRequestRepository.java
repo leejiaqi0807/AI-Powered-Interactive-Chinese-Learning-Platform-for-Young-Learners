@@ -51,9 +51,9 @@ public interface SupportRequestRepository extends JpaRepository<SupportRequest, 
     /** A literal search: the request's number, its subject, or who sent it. A null {@code keyword} matches all. */
     String SEARCH = """
              (:keyword is null or cast(r.number as string) = :number
-                 or locate(:keyword, lower(r.subject)) > 0
-                 or locate(:keyword, lower(coalesce(requester.email, r.requesterEmail))) > 0
-                 or locate(:keyword, lower(requester.displayName)) > 0)
+                 or locate(:keyword, collate(lower(r.subject) as utf8mb4_0900_bin)) > 0
+                 or locate(:keyword, collate(lower(coalesce(requester.email, r.requesterEmail)) as utf8mb4_0900_bin)) > 0
+                 or locate(:keyword, collate(lower(requester.displayName) as utf8mb4_0900_bin)) > 0)
             """;
 
     /** One status of the admin queue, in the order of {@code pageable}. */

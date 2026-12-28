@@ -10,7 +10,7 @@ import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.flyway.FlywayProperties;
+import org.springframework.boot.flyway.autoconfigure.FlywayProperties;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.FileSystemResource;
@@ -108,9 +108,10 @@ class DatabaseMigrationConfigurationTests {
     }
 
     @Test
-    void oneSchemaDefinesEveryTable() throws IOException {
+    void everyProfileStartsFromTheSingleSchemaBaseline() throws IOException {
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
-            assertThat(files.map(path -> path.getFileName().toString())).containsExactly("V1__schema.sql");
+            assertThat(files.map(path -> path.getFileName().toString()).sorted())
+                    .containsExactly("V1__schema.sql");
         }
     }
 

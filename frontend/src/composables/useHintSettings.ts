@@ -103,11 +103,10 @@ async function saveMode(mode: HintMode): Promise<HintSettings | null> {
 }
 
 /**
- * The student's hint setting with the rule of their level, loaded once per sign-in and shared by every Practice
- * player; the Account page writes a changed setting back with `saveMode`. Another sign-in (a different student on
- * this browser) loads its own, and an answer for an earlier sign-in is dropped. A mode saved, or a level changed, in
- * another tab or on another device is read again here. A failed load leaves hints off for this page (Practice works
- * without them), sets `failed` for a page that says so, and tries again on the next use.
+ * Each visit to Account or a new player checks the current preference and level rule. An administrator on
+ * another device can change the rule without sending a local study event. Concurrent readers share the request
+ * and an active mode save, and responses from a previous sign-in are dropped. A failed load leaves hints off
+ * until the next read. Practice still works without them.
  */
 export function useHintSettings() {
   watch(
@@ -115,9 +114,10 @@ export function useHintSettings() {
     (version, previous) => {
       const session = getAuthSessionVersion()
       syncSession(session)
-      if (saving.value || (!pending && settings.value && requestedVersion === version)) return
-      // A new player must not offer an invalidated hint while it waits for the new rules.
+      if (saving.value) return
+      // A new player must not offer the last player's hint while it waits for current rules.
       if (previous === undefined) settings.value = null
+      else if (!pending && settings.value && requestedVersion === version) return
       void fetchSettings(session)
     },
     { immediate: true },

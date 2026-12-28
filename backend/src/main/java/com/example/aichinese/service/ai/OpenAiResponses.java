@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import org.springframework.http.HttpHeaders;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The default provider's protocol: the OpenAI Responses API ({@code POST /v1/responses}), which the project proposal

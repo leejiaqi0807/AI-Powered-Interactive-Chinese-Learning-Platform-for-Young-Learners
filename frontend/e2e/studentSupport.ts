@@ -8,6 +8,21 @@ import { E2E_ACCOUNTS } from './accounts'
 import { fixtureSql } from './localDatabase'
 import { API_BASE_URL, requireFixture, resultOf, signIn } from './support'
 
+/** Preview and archived lessons show the quiz button, but neither may create a new attempt. */
+export async function expectReadOnlyQuiz(button: Locator): Promise<void> {
+  const page = button.page()
+  const path = page.url()
+  const attempts = () => fixtureSql('SELECT COUNT(*), MAX(id), MAX(updated_at) FROM quiz_attempts')
+  const before = attempts()
+  await expect(button).toBeDisabled()
+  await button.scrollIntoViewIfNeeded()
+  const box = requireFixture(await button.boundingBox(), 'disabled quiz button')
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page).toHaveURL(path)
+  await expect(button).toBeDisabled()
+  expect(attempts()).toBe(before)
+}
+
 /** Skip the questions on screen, of a lesson, a review or a level check, until `end` takes their place. */
 export async function skipUntil(page: Page, end: Locator): Promise<void> {
   const skip = page.getByTestId('skip')

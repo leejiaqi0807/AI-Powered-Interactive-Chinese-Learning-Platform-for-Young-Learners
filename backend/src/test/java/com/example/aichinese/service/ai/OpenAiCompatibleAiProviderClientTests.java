@@ -22,8 +22,8 @@ import com.example.aichinese.config.AiProperties;
 import com.example.aichinese.entity.enums.AiChatSenderRole;
 import com.example.aichinese.entity.enums.AiFeature;
 import com.example.aichinese.support.StubHttpServer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Unit coverage for Chat Completions and for wrong settings: a missing key, model or endpoint is a failure result,
@@ -89,13 +89,13 @@ class OpenAiCompatibleAiProviderClientTests {
             assertThat(response.requestHeader("Authorization")).isEqualTo("Bearer " + API_KEY);
             ObjectMapper json = new ObjectMapper();
             JsonNode body = json.readTree(response.requestBody());
-            assertThat(body.path("model").textValue()).isEqualTo(MODEL_NAME);
+            assertThat(body.path("model").stringValue(null)).isEqualTo(MODEL_NAME);
             assertThat(body.path("messages")).isEqualTo(json.readTree("""
                     [{"role":"system","content":"System instruction"},
                      {"role":"assistant","content":"Previous answer"},
                      {"role":"user","content":"Say hello"}]
                     """));
-            assertThat(body.at("/response_format/type").textValue()).isEqualTo("json_object");
+            assertThat(body.at("/response_format/type").stringValue(null)).isEqualTo("json_object");
         }
     }
 

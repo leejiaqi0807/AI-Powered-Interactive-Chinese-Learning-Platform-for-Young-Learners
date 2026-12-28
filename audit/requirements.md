@@ -4,6 +4,8 @@
 
 ## 版本与判定原则
 
+下方“已修复”等原始标记属于旧版验收。当前修复清单与执行结论见[本次核验](verification.md)。
+
 - 规格书含 140 项功能需求、27 项非功能需求和 6 条业务规则。Must 和 Should 来自规格书。业务规则单独标记，不推定优先级。
 - “现行一致”指测试目标与现行规则一致。“已修复”指本轮直接修复了对应问题。执行结论需结合当次运行记录核实。核对接口、单元、组件、数据库或源码的结论仅适用于该层。
 - 本地模型、语音、视频及邮件服务可以复核平台行为、接口约定、异常及重试。它们不能证明外部厂商可达、自然语言效果、真实邮件投递或真人设备体验。受控日期使用隔离时钟或隔离数据建立时间条件。
@@ -266,7 +268,43 @@
 | <a id="t34"></a>T34 | 公开内容、404、403、服务不可用与未知路由 | [B001](cases.md#b001)–[B013](cases.md#b013)、[B019](cases.md#b019)–[B020](cases.md#b020)、[B145](cases.md#b145)、[B164](cases.md#b164)、[B204](cases.md#b204)、[B226](cases.md#b226)–[B227](cases.md#b227)、[B349](cases.md#b349) | 真实导航，部分错误由受控中断触发 |
 | <a id="t35"></a>T35 | 上传类型、文件头、权限及清理 | [B068](cases.md#b068)、[B136](cases.md#b136)–[B137](cases.md#b137)、[B208](cases.md#b208)、[B239](cases.md#b239)、[B248](cases.md#b248)、[B270](cases.md#b270)、[B328](cases.md#b328)、[B336](cases.md#b336)–[B338](cases.md#b338)、[B341](cases.md#b341) | 结合 FileStorageServiceTests 及上传测试 |
 | <a id="t36"></a>T36 | 响应头、跨域、请求标识、错误结构及生产配置保护 | [B010](cases.md#b010)、[B017](cases.md#b017)、[B024](cases.md#b024)–[B026](cases.md#b026)、[B273](cases.md#b273)、[B276](cases.md#b276)、[B340](cases.md#b340) | 以 SecurityHeadersIntegrationTests、CorsConfigTests 和启动保护测试补证，未部署生产 |
-| <a id="t37"></a>T37 | 旧版六次迁移、实体结构和两类测试库隔离 | [B236](cases.md#b236)、[B238](cases.md#b238)、[B319](cases.md#b319)–[B325](cases.md#b325) | 版本差异。当前只有合并的 V1，在独立实例验证初始化与重建，不证明历史升级 |
+| <a id="t37"></a>T37 | 旧版六次迁移、实体结构和两类测试库隔离 | [B236](cases.md#b236)、[B238](cases.md#b238)、[B319](cases.md#b319)–[B325](cases.md#b325) | 版本差异。当前为[统一 V1](database.md)，另核对旧 V1 加通知迁移后的等价结构。未重建论文所述六次迁移 |
 | <a id="t38"></a>T38 | 密码与令牌存储、前端产物不含服务密钥 | [B240](cases.md#b240)、[B244](cases.md#b244)、[B272](cases.md#b272)、[B274](cases.md#b274)、[B276](cases.md#b276)、[B343](cases.md#b343) | 配置、存储和常规构建制品检查，未审生产凭据 |
 | <a id="t39"></a>T39 | 20 人并发、跨浏览器布局与全套测试 | [B123](cases.md#b123)–[B131](cases.md#b131)、[B287](cases.md#b287)、[B350](cases.md#b350) | 本机并发与两种桌面浏览器，未做公网压测 |
 | <a id="t40"></a>T40 | 无支付或计费流程 | — | 负向范围核查，依据路由、接口、数据表和依赖清单 |
+
+## 新版用例对照
+
+B001 至 B368 的原始对应关系和历史判断保留在上表。扩充及新增的用例补充以下核查点。每个链接只表示这条用例涉及该项，不代表单独满足整项要求。当前版本执行状态另见[本次核验](verification.md)。
+
+| 用例 | 对应核查点 |
+| --- | --- |
+| [B236](cases.md#b236) | [FR-PLAN-02](#fr-plan-02)、[FR-PLAN-04](#fr-plan-04)、[UC-03](#uc-03) |
+| [B369](cases.md#b369) | [NFR-QUAL-02](#nfr-qual-02)、[FR-SUP-01](#fr-sup-01) |
+| [B370](cases.md#b370) | [FR-AUTH-08](#fr-auth-08)、[FR-AUTH-11](#fr-auth-11)、[UC-21](#uc-21)、[UC-23](#uc-23) |
+| [B371](cases.md#b371) | [FR-AUTH-14](#fr-auth-14)、[FR-AUTH-11](#fr-auth-11)、[UC-21](#uc-21)、[UC-23](#uc-23) |
+| [B372](cases.md#b372) | [FR-AUTH-08](#fr-auth-08)、[UC-23](#uc-23) |
+| [B373](cases.md#b373) | [FR-CLS-04](#fr-cls-04)、[UC-09](#uc-09)、[T18](#t18) |
+| [B374](cases.md#b374) | [FR-AUTH-13](#fr-auth-13)、[UC-23](#uc-23) |
+| [B375](cases.md#b375) | [FR-PLAN-07](#fr-plan-07)、[FR-PLAN-08](#fr-plan-08)、[UC-03](#uc-03) |
+| [B376](cases.md#b376) | [FR-AUTH-10](#fr-auth-10)、[FR-SUP-03](#fr-sup-03)、[FR-NOTIF-01](#fr-notif-01)、[FR-NOTIF-02](#fr-notif-02)、[UC-24](#uc-24)、[UC-32](#uc-32)、[T29](#t29) |
+| [B377](cases.md#b377) | [FR-PRAC-07](#fr-prac-07)、[FR-ADM-07](#fr-adm-07)、[FR-NOTIF-01](#fr-notif-01)、[FR-NOTIF-02](#fr-notif-02)、[UC-16](#uc-16)、[UC-24](#uc-24)、[UC-30](#uc-30)、[T27](#t27) |
+| [B378](cases.md#b378) | [FR-SUP-03](#fr-sup-03)、[FR-NOTIF-02](#fr-notif-02)、[NFR-QUAL-10](#nfr-qual-10)、[UC-24](#uc-24)、[UC-32](#uc-32)、[T28](#t28) |
+| [B379](cases.md#b379) | [FR-PRAC-01](#fr-prac-01)、[FR-PRAC-02](#fr-prac-02)、[FR-PROG-02](#fr-prog-02)、[FR-ADM-06](#fr-adm-06)、[UC-05](#uc-05)、[UC-29](#uc-29)、[T31](#t31) |
+| [B380](cases.md#b380) | [FR-PRAC-04](#fr-prac-04)、[FR-PRAC-06](#fr-prac-06)、[FR-ADM-09](#fr-adm-09)、[UC-07](#uc-07)、[UC-31](#uc-31)、[T13](#t13) |
+| [B381](cases.md#b381) | [FR-AUTH-12](#fr-auth-12)、[FR-AUTH-13](#fr-auth-13)、[FR-AUTH-14](#fr-auth-14)、[FR-SUP-02](#fr-sup-02)、[FR-SUP-05](#fr-sup-05)、[NFR-SEC-05](#nfr-sec-05)、[UC-23](#uc-23)、[UC-32](#uc-32) |
+| [B382](cases.md#b382) | [FR-AI-11](#fr-ai-11)、[FR-ADM-07](#fr-adm-07)、[FR-SUP-03](#fr-sup-03)、[FR-NOTIF-02](#fr-notif-02)、[NFR-QUAL-10](#nfr-qual-10)、[UC-16](#uc-16)、[UC-24](#uc-24)、[UC-30](#uc-30)、[T28](#t28) |
+| [B383](cases.md#b383) | [FR-AI-02](#fr-ai-02)、[FR-AI-07](#fr-ai-07)、[FR-AI-12](#fr-ai-12)、[FR-ADM-09](#fr-adm-09)、[NFR-SEC-02](#nfr-sec-02)、[NFR-QUAL-07](#nfr-qual-07)、[UC-31](#uc-31)、[T27](#t27) |
+| [B384](cases.md#b384) | [FR-PLAN-02](#fr-plan-02)、[FR-PLAN-03](#fr-plan-03)、[FR-PROG-03](#fr-prog-03)、[FR-ADM-06](#fr-adm-06)、[UC-01](#uc-01)、[UC-02](#uc-02)、[UC-29](#uc-29)、[T08](#t08) |
+| [B385](cases.md#b385) | [FR-AI-01](#fr-ai-01)、[FR-AI-07](#fr-ai-07)、[FR-AI-12](#fr-ai-12)、[UC-11](#uc-11) |
+| [B386](cases.md#b386) | [FR-SUP-03](#fr-sup-03)、[FR-NOTIF-01](#fr-notif-01)、[UC-24](#uc-24)、[UC-32](#uc-32)、[T29](#t29) |
+| [B387](cases.md#b387) | [FR-SUP-01](#fr-sup-01)、[FR-SUP-03](#fr-sup-03)、[FR-CLS-03](#fr-cls-03)、[FR-CONT-02](#fr-cont-02)、[FR-NOTIF-01](#fr-notif-01)、[UC-08](#uc-08)、[UC-24](#uc-24)、[UC-32](#uc-32) |
+| [B388](cases.md#b388) | [FR-CLS-01](#fr-cls-01)、[FR-CLS-02](#fr-cls-02)、[FR-CONT-01](#fr-cont-01)、[FR-ADM-06](#fr-adm-06)、[UC-08](#uc-08)、[UC-27](#uc-27) |
+| [B389](cases.md#b389) | [FR-PROG-13](#fr-prog-13)、[FR-NOTIF-01](#fr-notif-01)、[FR-NOTIF-02](#fr-notif-02)、[NFR-QUAL-10](#nfr-qual-10)、[UC-05](#uc-05)、[UC-24](#uc-24)、[UC-29](#uc-29)、[T28](#t28) |
+| [B390](cases.md#b390) | [FR-SUP-03](#fr-sup-03)、[FR-NOTIF-01](#fr-notif-01)、[FR-NOTIF-02](#fr-notif-02)、[NFR-QUAL-10](#nfr-qual-10)、[UC-24](#uc-24)、[UC-32](#uc-32)、[T28](#t28) |
+| [B391](cases.md#b391) | [FR-PROG-02](#fr-prog-02)、[FR-PROG-11](#fr-prog-11)、[FR-NOTIF-02](#fr-notif-02)、[FR-NOTIF-05](#fr-notif-05)、[UC-05](#uc-05)、[UC-24](#uc-24)、[T28](#t28) |
+| [B392](cases.md#b392) | [FR-CLS-02](#fr-cls-02)、[FR-CONT-12](#fr-cont-12)、[FR-NOTIF-01](#fr-notif-01)、[FR-NOTIF-02](#fr-notif-02)、[NFR-QUAL-10](#nfr-qual-10)、[UC-08](#uc-08)、[UC-24](#uc-24)、[UC-27](#uc-27)、[T20](#t20)、[T28](#t28) |
+| [B393](cases.md#b393) | [FR-AI-01](#fr-ai-01)、[FR-AI-10](#fr-ai-10)、[FR-AI-13](#fr-ai-13)、[NFR-QUAL-05](#nfr-qual-05)、[UC-11](#uc-11) |
+| [B394](cases.md#b394) | [FR-CONT-05](#fr-cont-05)、[FR-CONT-06](#fr-cont-06)、[FR-CONT-08](#fr-cont-08)、[NFR-QUAL-10](#nfr-qual-10)、[UC-27](#uc-27) |
+| [B395](cases.md#b395) | [FR-PRAC-01](#fr-prac-01)、[FR-PRAC-02](#fr-prac-02)、[FR-PROG-02](#fr-prog-02)、[FR-ADM-06](#fr-adm-06)、[NFR-QUAL-10](#nfr-qual-10)、[UC-05](#uc-05)、[UC-29](#uc-29) |
+| [B396](cases.md#b396) | [FR-PLAN-02](#fr-plan-02)、[FR-PLAN-04](#fr-plan-04)、[FR-LRN-01](#fr-lrn-01)、[FR-CLS-02](#fr-cls-02)、[FR-CONT-01](#fr-cont-01)、[UC-03](#uc-03)、[UC-08](#uc-08) |

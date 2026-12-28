@@ -159,7 +159,7 @@ class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.aiReports.items[0].id").value(ids.get(2)))
                 .andExpect(jsonPath("$.data.aiReports.items[0].reason").value("UNCLEAR_EXPLANATION"))
                 .andExpect(jsonPath("$.data.aiReports.items[0].studentName").value(user(email).getDisplayName()))
-                .andExpect(jsonPath("$.data.aiReports.items[0].reportedAt").value(objectMapper.valueToTree(reportedAt).asText()))
+                .andExpect(jsonPath("$.data.aiReports.items[0].reportedAt").value(objectMapper.valueToTree(reportedAt).asString()))
                 .andExpect(jsonPath("$.data.aiReports.items[1].id").value(ids.get(1)));
     }
 
@@ -199,11 +199,11 @@ class HomeAndDashboardIntegrationTests extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.data.classDrafts.items[0].id").value(newest))
                 .andExpect(jsonPath("$.data.classDrafts.items[0].title").value("Draft with lessons"))
                 .andExpect(jsonPath("$.data.classDrafts.items[0].lessonCount").value(2))
-                .andExpect(jsonPath("$.data.classDrafts.items[0].updatedAt").value(objectMapper.valueToTree(archivedAt).asText()))
+                .andExpect(jsonPath("$.data.classDrafts.items[0].updatedAt").value(objectMapper.valueToTree(archivedAt).asString()))
                 .andExpect(jsonPath("$.data.classDrafts.items[1].id").value(empty))
                 .andExpect(jsonPath("$.data.classDrafts.items[1].title").value("Empty draft"))
                 .andExpect(jsonPath("$.data.classDrafts.items[1].lessonCount").value(0))
-                .andExpect(jsonPath("$.data.classDrafts.items[1].updatedAt").value(objectMapper.valueToTree(edited).asText()));
+                .andExpect(jsonPath("$.data.classDrafts.items[1].updatedAt").value(objectMapper.valueToTree(edited).asString()));
     }
 
     @Test

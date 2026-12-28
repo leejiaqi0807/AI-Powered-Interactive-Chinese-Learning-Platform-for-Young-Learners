@@ -82,12 +82,19 @@ describe('Learn API', () => {
       [() => practiceApi.sets('DRAG_DROP'), 'GET /students/practice/drag-drop/sets'],
       [() => practiceApi.set('FLASHCARDS', 3), 'GET /students/practice/flashcards/sets/3'],
       [
-        () => practiceApi.check('LISTENING', 3, { itemKey: 'q1', answer: 'A', confidence: 'SURE' }),
+        () =>
+          practiceApi.check('LISTENING', 3, { itemKey: 'q1', answer: 'A', confidence: 'SURE' }, 'attempt', 'set-v1'),
         'POST /students/practice/listening/sets/3/check',
       ],
-      [() => practiceApi.complete('TRACING', 3, [], 12), 'POST /students/practice/tracing/sets/3/complete'],
-      [() => practiceApi.hint('MATCHING', 3, 'w1', RUN), 'POST /students/practice/matching/sets/3/hint'],
-      [() => practiceApi.candidates(3, 'w1', 'nihao'), 'POST /students/practice/typing/sets/3/candidates'],
+      [
+        () => practiceApi.complete('TRACING', 3, [], 12, 'finish', 'set-v1'),
+        'POST /students/practice/tracing/sets/3/complete',
+      ],
+      [
+        () => practiceApi.hint('MATCHING', 3, 'w1', { ...RUN, revision: 'set-v1' }),
+        'POST /students/practice/matching/sets/3/hint',
+      ],
+      [() => practiceApi.candidates(3, 'w1', 'nihao', 'set-v1'), 'POST /students/practice/typing/sets/3/candidates'],
       [() => hintApi.settings(), 'GET /students/hint-settings'],
       [() => hintApi.setMode('OFF'), 'PUT /students/hint-settings'],
       [() => revisionApi.list(null, 20, 0), 'GET /students/mistakes'],
@@ -112,7 +119,7 @@ describe('Learn API', () => {
     await learnApi.hint(5, 11, RUN)
     await revisionApi.hint(4, null)
     await revisionApi.hint(5, RUN, 3)
-    await practiceApi.hint('TYPING', 3, 'w1', RUN)
+    await practiceApi.hint('TYPING', 3, 'w1', { ...RUN, revision: 'set-v1' })
 
     expect(calls.map((call) => call.data)).toEqual([
       { questionId: 11, ...RUN },
@@ -284,7 +291,7 @@ describe('Learn API', () => {
     const calls = installAxiosCapture((config) => axiosResponse(config, 200, { success: true, data: { sets, words } }))
 
     await expect(practiceApi.sets('DRAG_DROP')).resolves.toEqual(sets)
-    await expect(practiceApi.candidates(3, 'w1', 'xiexie')).resolves.toEqual(words)
+    await expect(practiceApi.candidates(3, 'w1', 'xiexie', 'set-v1')).resolves.toEqual(words)
     expect(calls[1]?.data).toEqual({ itemKey: 'w1', pinyin: 'xiexie' })
   })
 
